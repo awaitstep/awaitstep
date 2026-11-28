@@ -417,6 +417,37 @@ describe('test sessions adapter', () => {
       expect(await db.adapter.getOwnedTestSession('missing', 'u-1', 'p-1', CUTOFFS)).toBeNull()
     })
 
+    it('lists a user’s unfinished sessions past the ones they used last, in every project', async () => {
+      seed(db.sqlite, {
+        id: 'used-last',
+        workflowId: 'wf-2',
+        createdAt: T0,
+        lastUsedAt: '2026-10-19T11:59:00.000Z',
+      })
+      seed(db.sqlite, { id: 'used-before', createdAt: T0, lastUsedAt: '2026-10-19T11:50:00.000Z' })
+      seed(db.sqlite, {
+        id: 'starting',
+        status: 'starting',
+        createdAt: T0,
+        lastUsedAt: '2026-10-19T11:40:00.000Z',
+      })
+      seed(db.sqlite, { id: 'done', status: 'stopped', createdAt: T0 })
+      seed(db.sqlite, { id: 'theirs', userId: 'u-2', createdAt: T0 })
+      seed(db.sqlite, {
+        id: 'other-project',
+        workflowId: 'wf-other',
+        createdAt: T0,
+        lastUsedAt: '2026-10-19T11:30:00.000Z',
+      })
+
+      const ids = async (keep: number) =>
+        (await db.adapter.listTestSessionsInTheWay('u-1', keep)).map((s) => s.id)
+      expect(await ids(0)).toEqual(['used-last', 'used-before', 'starting', 'other-project'])
+      expect(await ids(1)).toEqual(['used-before', 'starting', 'other-project'])
+      expect(await ids(4)).toEqual([])
+      expect(await db.adapter.listTestSessionsInTheWay('u-3', 0)).toEqual([])
+    })
+
     it('re-attaches to the newest live session, per user', async () => {
       seed(db.sqlite, {
         id: 'older',

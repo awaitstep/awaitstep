@@ -1316,7 +1316,10 @@ export const endpoints: EndpointDef[] = [
     path: '/api/workflows/:workflowId/test-sessions',
     label: 'Start or re-attach a test session',
     permission: 'workflows:write',
-    params: [{ name: 'workflowId', in: 'path', required: true }],
+    params: [
+      { name: 'workflowId', in: 'path', required: true },
+      { name: 'stopOthers', in: 'query', required: false },
+    ],
     hasBody: false,
   },
   {

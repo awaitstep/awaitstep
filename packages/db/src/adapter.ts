@@ -1013,6 +1013,11 @@ export interface DatabaseAdapter {
   ): Promise<ExpiringTestSession[]>
   /** Every unfinished session for a workflow, whoever started it. */
   listUnfinishedTestSessionsForWorkflow(workflowId: string): Promise<TestSession[]>
+  /**
+   * A user's unfinished sessions, anywhere, past the `keep` they used last:
+   * the ones in the way of a new start under a per-user cap of `keep + 1`.
+   */
+  listTestSessionsInTheWay(userId: string, keep: number): Promise<TestSession[]>
   /** Writes off a runtime's sessions without touching their workers (boot cleanup). */
   markTestSessionRuntimeAbandoned(
     runtime: TestSession['runtime'],

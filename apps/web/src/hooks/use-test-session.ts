@@ -201,6 +201,9 @@ export function useTestSession({
     const streamPath = `/test-sessions/${pathSegment(sessionId)}/stream`
     const controller = new AbortController()
     let attempt = 0
+    // A stream that ends for good says only that; asking once more gets the
+    // session's own reason (the 410 below), e.g. a start on another workflow.
+    let ended = false
 
     async function connect(): Promise<void> {
       while (!controller.signal.aborted) {
@@ -214,7 +217,11 @@ export function useTestSession({
             signal: controller.signal,
           })
           if (response.status === 410 || response.status === 404) {
-            // Gone for good: re-read it so the summary can say why.
+            if (response.status === 410) {
+              const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+              if (typeof body?.error === 'string') setActionError(body.error)
+            }
+            // Gone for good: re-read it so the panel shows no session.
             await refetchSession()
             return
           }
@@ -256,8 +263,12 @@ export function useTestSession({
           )
 
           if (final) {
-            await refetchSession()
-            return
+            if (ended) {
+              await refetchSession()
+              return
+            }
+            ended = true
+            continue
           }
           if (closed) {
             // The stream expired on schedule — reconnect straight away.

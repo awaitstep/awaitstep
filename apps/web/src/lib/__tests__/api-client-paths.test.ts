@@ -38,6 +38,11 @@ describe('API paths built from ids', () => {
     )
   })
 
+  it('starts a test session asking for the user’s other sessions to stop', async () => {
+    await api.startTestSession('wf_1')
+    expect(requested()).toContain('/workflows/wf_1/test-sessions?stopOthers=true&projectId=prj_1')
+  })
+
   it('encodes nested ids as well', async () => {
     await api.getWorkflowRun('../projects/p1', 'r/1')
     expect(requested()).toContain('/workflows/..%2Fprojects%2Fp1/runs/r%2F1?projectId=prj_1')

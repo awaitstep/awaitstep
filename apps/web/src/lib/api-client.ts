@@ -685,11 +685,16 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(workflowId)}/test-sessions`))
     },
 
-    /** Starts one, or returns the session this user already has. */
+    /**
+     * Starts one, or returns the session this user already has. Pressing
+     * Start asks for this workflow's session now, so the user's sessions
+     * elsewhere that would be in the way are stopped.
+     */
     startTestSession(workflowId: string): Promise<StartTestSessionResponse> {
-      return request(withProject(`/workflows/${pathSegment(workflowId)}/test-sessions`), {
-        method: 'POST',
-      })
+      return request(
+        withProject(`/workflows/${pathSegment(workflowId)}/test-sessions?stopOthers=true`),
+        { method: 'POST' },
+      )
     },
 
     /**

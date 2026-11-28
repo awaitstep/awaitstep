@@ -34,6 +34,12 @@ export interface StartTestSessionInput extends TestSessionDeps {
   projectId: string
   userId: string
   nodeRegistry?: AppNodeRegistry
+  /**
+   * Stop the user's other sessions that are in the way of this one, rather
+   * than refusing. The dashboard's Start asks for this; the route refuses it
+   * from an API key, whose maker's sessions may sit beyond the key's scope.
+   */
+  stopOthers?: boolean
 }
 
 export type StartTestSessionResult =
@@ -241,6 +247,40 @@ export async function startTestSession(
     // the old one built may be what the new one runs.
     if (runner.replaces) await db.markTestSessionStopped(existing.id, 'stopped', replaced)
     else await stopTestSession({ db, runner, limits }, existing, 'stopped', replaced)
+  }
+
+  // Asked to, whatever else the user still has open (a tab closed on another
+  // workflow) gives way, least recently used first, rather than refusing them
+  // until it idles out.
+  if (input.stopOthers && limits.maxConcurrentPerUser > 0) {
+    const inTheWay = await db.listTestSessionsInTheWay(userId, limits.maxConcurrentPerUser - 1)
+    // Only for a start the other caps would let through: a full project quota
+    // or a full instance must not cost the user the session they still have.
+    // (A runner refusing the build later still can; that is not known yet.)
+    if (inTheWay.length > 0) {
+      const usage = await db.getTestSessionUsage(projectId, userId, quotaWindowStart(limits))
+      const after = {
+        ...usage,
+        activeForUser: 0,
+        activeEverywhere: usage.activeEverywhere - inTheWay.length,
+      }
+      if (
+        after.activeEverywhere >= limits.maxConcurrentTotal ||
+        after.createdInWindow >= limits.maxPerWindowPerProject
+      ) {
+        const refusal = testSessionStartRefusal(after, limits)
+        return { ok: false, status: refusal.status, error: refusal.error }
+      }
+    }
+    await Promise.allSettled(
+      inTheWay.map((session) =>
+        stopTestSession({ db, runner, limits }, session, 'stopped', {
+          // Not which: the new one may sit where the old one's readers can't see.
+          error: 'Stopped: you started another test session',
+          userId,
+        }),
+      ),
+    )
   }
 
   const id = nanoid()

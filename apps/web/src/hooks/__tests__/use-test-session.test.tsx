@@ -301,6 +301,46 @@ describe('log stream refused with 401', () => {
   })
 })
 
+describe('a session stopped from elsewhere', () => {
+  it('says why, from one more read of the stream, then shows no session', async () => {
+    let calls = 0
+    const fetchMock = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) {
+        const closed = `event: closed\ndata: ${JSON.stringify({ final: true, reason: 'Test session is no longer running' })}\n\n`
+        return new Response(closed, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'Stopped: you started another test session' }), {
+        status: 410,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    useOrgStore.setState({ activeProjectId: 'p1' })
+    try {
+      // Live when first read; gone by the time the stream has ended.
+      api.getTestSession
+        .mockResolvedValueOnce({ session: session('old') })
+        .mockResolvedValue({ session: null })
+      const { result } = renderHook(
+        () =>
+          useTestSession({ workflowId: 'wf', versionId: 'v1', currentHashes: { 'a.ts': 'h1' } }),
+        { wrapper },
+      )
+      await waitFor(() =>
+        expect(result.current.actionError).toBe('Stopped: you started another test session'),
+      )
+      await waitFor(() => expect(result.current.session).toBeNull())
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('a triggered workflow instance', () => {
   /** An SSE response with these events, then the end of the stream. */
   function sse(events: Array<{ event: string; data: unknown }>, final = false) {
