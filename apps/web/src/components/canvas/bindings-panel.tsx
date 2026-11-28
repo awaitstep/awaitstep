@@ -355,7 +355,7 @@ export function BindingsPanel() {
   }
 
   return (
-    <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+    <div className="flex flex-col items-end gap-2">
       <TooltipProvider delayDuration={150}>
         <div
           role="toolbar"

@@ -1,4 +1,4 @@
-import { Command, Download, Search, Variable } from 'lucide-react'
+import { Command, Download, FileKey, Search } from 'lucide-react'
 import { useState } from 'react'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
 import { IDE_SHORTCUTS, formatShortcut, type IdeShortcutId } from '../../lib/ide/shortcuts'
@@ -121,7 +121,7 @@ export function IdeHeader({
     {
       id: 'env-vars',
       label: 'Environment variables…',
-      icon: Variable,
+      icon: FileKey,
       onSelect: handleEnvVars,
       shortcut: hint('envVars'),
       takesFocus: true,

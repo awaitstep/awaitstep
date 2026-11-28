@@ -115,6 +115,7 @@ export function TopBarMenu({ groups, status = [], barRef, onFollow }: TopBarMenu
       <DropdownMenuContent
         align="end"
         side="top"
+        sideOffset={10}
         className="min-w-[220px] max-w-[320px]"
         onCloseAutoFocus={handleCloseAutoFocus}
       >

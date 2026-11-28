@@ -12,6 +12,7 @@ import { clearWorkflowHistory, useWorkflowStore } from '../../stores/workflow-st
 import { SimulationPanel } from './simulation-panel'
 import { ValidationPanel } from './validation-panel'
 import { BindingsPanel } from './bindings-panel'
+import { LastRunOverlay } from './last-run-overlay'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { EditorToolbar } from './editor-toolbar'
 import { EditorDialogs, type CanvasConfirmAction } from './editor-dialogs'
@@ -385,7 +386,11 @@ export function CanvasView({
                   {canPickTemplate && !isReadOnly && showTemplatePicker && (
                     <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
                   )}
-                  <BindingsPanel />
+                  {/* Top right: Last run and Bindings side by side. */}
+                  <div className="absolute right-4 top-4 z-10 flex items-start gap-2">
+                    {!isNew && <LastRunOverlay workflowId={workflowId} />}
+                    <BindingsPanel />
+                  </div>
                   {/* The action bar floats at the bottom centre, above a check or simulation panel when one is open. */}
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
                     <div

@@ -1,4 +1,4 @@
-import { Download, LayoutTemplate, ListChecks, Variable } from 'lucide-react'
+import { Download, FileKey, LayoutTemplate, ListChecks } from 'lucide-react'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import type { TopBarMenuItem } from '../workflows/top-bar-menu'
 import type { TopBarVersion } from '../workflows/unified-top-bar'
@@ -49,7 +49,7 @@ export function canvasMenuGroups(args: CanvasMenuArgs): TopBarMenuItem[][] {
   const envVars: TopBarMenuItem = {
     id: 'env-vars',
     label: 'Environment variables…',
-    icon: Variable,
+    icon: FileKey,
     onSelect: args.onOpenEnvVars,
     shortcut: formatShortcut(IDE_SHORTCUTS.envVars, isMac),
     disabled: args.isNew,

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Panel } from '@xyflow/react'
 import { History } from 'lucide-react'
 import type { Edge as IREdge } from '@awaitstep/ir'
 import { useLastRunSteps } from '../../hooks/use-last-run-steps'
@@ -62,20 +61,20 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
   else if (on && lastRun.run) caption = `${lastRun.run.status} · ${timeAgo(lastRun.run.createdAt)}`
 
   return (
-    <Panel position="top-right" className="flex items-center gap-2">
-      {caption && <span className="text-xs text-muted-foreground">{caption}</span>}
+    <div className="flex items-center gap-2 rounded-full border border-border bg-card/95 p-1 shadow-md backdrop-blur-sm">
+      {caption && <span className="pl-2 text-xs text-muted-foreground">{caption}</span>}
       <Button
         type="button"
-        variant={on ? 'secondary' : 'outline'}
+        variant={on ? 'secondary' : 'ghost'}
         size="sm"
         aria-pressed={on}
         title="Colour the canvas by the latest run"
         onClick={handleToggle}
-        className="gap-1.5 bg-card"
+        className="h-8 gap-1.5 rounded-full"
       >
         <History aria-hidden="true" className="size-3.5" />
         Last run
       </Button>
-    </Panel>
+    </div>
   )
 }
