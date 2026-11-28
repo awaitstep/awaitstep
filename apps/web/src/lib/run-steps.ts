@@ -325,8 +325,6 @@ export interface RunTimeline {
   rows: TimelineRow[]
   /** Width of the whole run window the bars are laid out against. */
   spanMs: number
-  /** Every durable step the provider bills for (do, sleep, waitForEvent, rollback). */
-  billableSteps: number
 }
 
 export interface TimelineRunContext {
@@ -381,5 +379,5 @@ export function buildRunTimeline(
     }
   })
   rows.sort((a, b) => a.startOffsetMs - b.startOffsetMs)
-  return { rows, spanMs: Math.max(1, end - origin), billableSteps: steps.length }
+  return { rows, spanMs: Math.max(1, end - origin) }
 }
