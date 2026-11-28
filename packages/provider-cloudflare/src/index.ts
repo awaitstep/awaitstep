@@ -105,7 +105,12 @@ export { createBuiltinGeneratorRegistry, builtinGenerators } from './codegen/gen
 export { appliedStepSettings } from '@awaitstep/codegen'
 export type { AppliedStepSettings } from '@awaitstep/codegen'
 export { workerName, workflowClassName, sanitizedWorkflowName } from './naming.js'
-export { generateWranglerConfig, WRANGLER_BASE_CONFIG } from './wrangler-config.js'
+export {
+  generateWranglerConfig,
+  WRANGLER_BASE_CONFIG,
+  defaultCompatibilityDate,
+  LOCAL_RUNTIME_COMPATIBILITY_DATE,
+} from './wrangler-config.js'
 export type { WranglerWorkflowConfig } from './wrangler-config.js'
 export {
   cloudflareRouteSchema,
