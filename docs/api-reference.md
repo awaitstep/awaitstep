@@ -3471,7 +3471,9 @@ Returns `201` with `{ session, reused: false }`. A session reports its `id`,
 `workflowId`, `versionId`, `runtime`, `status`, `error` and clocks; the
 container and process behind it are not part of the response.
 `capabilities` says what the session's runner can do for one run beyond its
-status and send-event: `{ steps, terminate }`.
+status and send-event: `{ steps, terminate }`. Both are `true` on Cloud and on a
+self-hosted install (local and container test sessions alike); a custom runner
+may report `false`.
 
 A session also reports `files`: the project files it was built from, as
 `{ "<path>": "<content hash>" }` (at most 100 entries), or `null` for a session

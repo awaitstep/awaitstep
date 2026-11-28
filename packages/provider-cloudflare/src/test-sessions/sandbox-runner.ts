@@ -1,6 +1,7 @@
 import type {
   GeneratedBundle,
   StartedTestSessionHandle,
+  TestInstanceSteps,
   TestSessionHandle,
   TestSessionLogPage,
   TestSessionResponse,
@@ -10,7 +11,9 @@ import type {
 } from '@awaitstep/codegen'
 import { assertRegistryDependencies } from '@awaitstep/ir'
 import { buildDevWorkspaceFiles } from '../dev-workspace.js'
-import { logPageFromBuffers } from './log-page.js'
+import { completeLines, logPageFromBuffers } from './log-page.js'
+import { isStepLine, stepMarker, stepsFromLines, stepToken } from './step-records.js'
+import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
 
 // The Sandbox instance is injected from the Worker entry point as a factory,
 // the same seam the deployer uses: importing @cloudflare/sandbox here would
@@ -21,6 +24,14 @@ type Sandbox = any
 const WORKSPACE = '/workspace'
 const WRANGLER_PORT = 8787
 const PROCESS_ID = 'wrangler-dev'
+
+/**
+ * A session's step marker. The runner keeps no state, so the session's token
+ * is its process id, which only the runner and the session's record hold.
+ */
+function markerOf(processId: string): string {
+  return stepMarker(processId)
+}
 const INSTALL_TIMEOUT_MS = 120_000
 const READY_TIMEOUT_MS = 90_000
 const DEFAULT_SLEEP_AFTER = '30m'
@@ -80,8 +91,10 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
     const containerId = this.containerId(target.sessionId)
     const sandbox = this.sandboxFor(containerId)
 
+    // The session's token: in the process id, never in an API response.
+    const processId = `${PROCESS_ID}-${stepToken()}`
     try {
-      const files = await buildDevWorkspaceFiles(bundle, target)
+      const files = await buildDevWorkspaceFiles(bundle, target, { token: processId })
       const nestedDirs = [
         ...new Set(
           files
@@ -113,7 +126,7 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
         `npx wrangler dev --port ${WRANGLER_PORT} --ip 0.0.0.0`,
         {
           cwd: WORKSPACE,
-          processId: PROCESS_ID,
+          processId,
           // Keep the record (and its logs) after an exit: a crash on startup
           // is the one case where the output matters most.
           autoCleanup: false,
@@ -123,7 +136,8 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
       const handle: StartedTestSessionHandle = {
         sessionId: target.sessionId,
         containerId,
-        processId: String(process?.id ?? PROCESS_ID),
+        // The id asked for, which the marker and terminate are made from.
+        processId,
         port: WRANGLER_PORT,
       }
       await this.waitForReady(process, handle)
@@ -166,10 +180,43 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
     })
   }
 
+  /**
+   * One instance's steps, from the step lines in the process's output. The
+   * container keeps the output, so nothing here does: it is read again each
+   * time, while the pane watches one instance.
+   */
+  async instanceSteps(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestInstanceSteps | null> {
+    const sandbox = this.sandboxFor(handle.containerId)
+    const output = (await sandbox.getProcessLogs(handle.processId)) ?? {}
+    const marker = markerOf(handle.processId)
+    return stepsFromLines(
+      [...completeLines(output.stdout), ...completeLines(output.stderr)],
+      marker,
+      instanceId,
+    )
+  }
+
+  /** Ends one instance through the session's own entry; the session stays up. */
+  async terminate(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestSessionResponse> {
+    const url = `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`
+    return this.proxy(handle, url, {
+      method: 'POST',
+      headers: { [TEST_ACTION_HEADER]: 'terminate', [TEST_TOKEN_HEADER]: handle.processId },
+    })
+  }
+
   async logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage> {
     const sandbox = this.sandboxFor(handle.containerId)
     const output = await sandbox.getProcessLogs(handle.processId)
-    return logPageFromBuffers(output ?? {}, after)
+    const marker = markerOf(handle.processId)
+    // Step lines are the Instance pane's, not Output's.
+    return logPageFromBuffers(output ?? {}, after, Date.now(), (line) => isStepLine(line, marker))
   }
 
   async stop(handle: TestSessionHandle): Promise<void> {
@@ -210,7 +257,10 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
         .slice(-10)
         .map((entry) => entry.text)
         .join('\n')
-      const reason = tail || (err instanceof Error ? err.message : String(err))
+      // The process id is the session's token: kept out of the error the client sees.
+      const reason = (tail || (err instanceof Error ? err.message : String(err)))
+        .split(handle.processId)
+        .join('[process]')
       throw new Error(
         `wrangler dev did not become ready within ${Math.round(
           this.readyTimeoutMs / 1000,

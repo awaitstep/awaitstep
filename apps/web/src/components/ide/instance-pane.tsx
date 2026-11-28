@@ -251,7 +251,7 @@ function InstanceSteps({
   if (session.capabilities?.steps !== true) {
     return (
       <p className="text-2xs text-muted-foreground">
-        Steps show on Cloud test runs. This runner reports the instance’s status only.
+        This runner reports the instance’s status only.
       </p>
     )
   }

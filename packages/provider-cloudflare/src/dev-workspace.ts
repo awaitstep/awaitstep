@@ -19,10 +19,22 @@ import { workerName, workflowClassName, sanitizedWorkflowName } from './naming.j
 import { buildWorkerPackageJson, hasDependencies } from './deploy/package-manifest.js'
 import { assertBundleContained, buildContainedBundle } from './bundle-containment.js'
 import { runToEnd } from './deploy/run-to-end.js'
+import {
+  TEST_ENTRY_PATH,
+  TEST_LOG_PATH,
+  TEST_LOG_SOURCE,
+  testEntrySource,
+} from './test-sessions/test-entry.js'
 
 const INSTALL_TIMEOUT_MS = 60_000
 const SECRET_FILE_MODE = 0o600
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** What a test session's workspace adds to local dev's. */
+export interface TestWorkspace {
+  /** The session's random token (`stepToken`): its step marker, and the key to terminate. */
+  token: string
+}
 
 export interface DevWorkspaceFile {
   path: string
@@ -49,6 +61,7 @@ export interface DevWorkspaceFile {
 export async function buildDevWorkspaceFiles(
   bundle: GeneratedBundle,
   options: LocalDevOptions,
+  test?: TestWorkspace,
 ): Promise<DevWorkspaceFile[]> {
   // Compiled here so no caller can forget: `.ts` on disk leaves `#app/worker`
   // unresolvable and every handler-module workflow fails to start.
@@ -71,6 +84,21 @@ export async function buildDevWorkspaceFiles(
   const subWorkflowBindings = ir ? getSubWorkflowBindings(ir.nodes) : []
   const subScriptBindings = ir ? getSubScriptBindings(ir.nodes) : []
   const isScript = options.kind === 'script'
+  const className = compiled.entryClass ?? workflowClassName(options.workflowName)
+  // A test session's workflow runs through its own entry: steps reported, one instance endable.
+  const testEntry = test && !isScript
+  if (testEntry) {
+    files.push({ path: TEST_LOG_PATH, content: TEST_LOG_SOURCE })
+    files.push({
+      path: TEST_ENTRY_PATH,
+      content: testEntrySource({
+        entry: compiled.entry,
+        className,
+        token: test.token,
+        secretNames: Object.keys(options.secrets ?? {}),
+      }),
+    })
+  }
 
   files.push({
     path: 'wrangler.json',
@@ -81,10 +109,10 @@ export async function buildDevWorkspaceFiles(
       ...(isScript
         ? {}
         : {
-            className: compiled.entryClass ?? workflowClassName(options.workflowName),
+            className,
             workflowName: sanitizedWorkflowName(options.workflowName),
           }),
-      main: `./${compiled.entry}`,
+      main: `./${testEntry ? TEST_ENTRY_PATH : compiled.entry}`,
       vars: options.vars,
       bindings: bindings.length > 0 ? bindings : undefined,
       overrides: ir ? cloudflareWranglerOverrides(ir) : undefined,

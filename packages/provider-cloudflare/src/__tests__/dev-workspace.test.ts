@@ -6,6 +6,8 @@ import type { GeneratedBundle, LocalDevOptions } from '@awaitstep/codegen'
 import type { WorkflowIR } from '@awaitstep/ir'
 import { buildDevWorkspaceFiles, formatDevVars, writeDevWorkspace } from '../dev-workspace.js'
 import { generateWorkflowBundle } from '../codegen/generate.js'
+import { stepMarker } from '../test-sessions/step-records.js'
+import { TEST_ENTRY_PATH, TEST_LOG_PATH, TEST_LOG_SOURCE } from '../test-sessions/test-entry.js'
 
 const entrySource = `
 import { WorkflowEntrypoint } from 'cloudflare:workers'
@@ -71,6 +73,27 @@ describe('buildDevWorkspaceFiles', () => {
     const files = await buildDevWorkspaceFiles(bundle, options())
     const config = JSON.parse(await fileNamed(files, 'wrangler.json'))
     expect(config.main).toBe('./worker.js')
+  })
+
+  it('runs a test session through its test entry, and only a test session', async () => {
+    const token = 'f'.repeat(32)
+    const tested = await buildDevWorkspaceFiles(bundle, options(), { token })
+    const config = JSON.parse(await fileNamed(tested, 'wrangler.json'))
+    expect(config.main).toBe(`./${TEST_ENTRY_PATH}`)
+    // The binding still names the workflow's class: the entry re-exports it, wrapped.
+    expect(config.workflows[0].class_name).toBe('GeneratedFlow')
+    const entry = await fileNamed(tested, TEST_ENTRY_PATH)
+    expect(entry).toContain(JSON.stringify(stepMarker(token)))
+    // The held console.log comes first, before the workflow's module runs.
+    expect(entry.indexOf(TEST_LOG_PATH)).toBeLessThan(entry.indexOf('"./worker.js"'))
+    expect(await fileNamed(tested, TEST_LOG_PATH)).toBe(TEST_LOG_SOURCE)
+    expect(entry).toContain('import * as entry from "./worker.js"')
+    expect(entry).toContain('export class GeneratedFlow extends entry.GeneratedFlow')
+
+    // Local dev runs the workflow's own entry, as a deploy does.
+    const plain = await buildDevWorkspaceFiles(bundle, options())
+    expect(plain.map((file) => file.path)).not.toContain(TEST_ENTRY_PATH)
+    expect(plain.map((file) => file.path)).not.toContain(TEST_LOG_PATH)
   })
 
   it('names the class the generated code exports, not the workflow', async () => {

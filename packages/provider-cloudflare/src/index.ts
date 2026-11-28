@@ -140,13 +140,31 @@ export {
 export type { NodeTestSessionRunnerOptions } from './test-sessions/node-runner.js'
 export { logPageFromBuffers, logPageFromEntries } from './test-sessions/log-page.js'
 export {
+  isStepLine,
+  parseStepMarker,
+  stepMarker,
+  StepRecords,
+  stepsFromLines,
+  stepToken,
+} from './test-sessions/step-records.js'
+export type { StepEvent } from './test-sessions/step-records.js'
+export {
+  TEST_ACTION_HEADER,
+  TEST_ENTRY_PATH,
+  TEST_LOG_PATH,
+  TEST_LOG_SOURCE,
+  TEST_TOKEN_HEADER,
+  testEntrySource,
+} from './test-sessions/test-entry.js'
+export type { TestEntryOptions } from './test-sessions/test-entry.js'
+export {
   buildDevWorkspaceFiles,
   writeDevWorkspace,
   prepareHostWorkspace,
   prepareHostDeploy,
   formatDevVars,
 } from './dev-workspace.js'
-export type { DevWorkspaceFile } from './dev-workspace.js'
+export type { DevWorkspaceFile, TestWorkspace } from './dev-workspace.js'
 export { compileBundle } from './compile-bundle.js'
 export { CloudflareResourcesAPI } from './resources.js'
 export type {

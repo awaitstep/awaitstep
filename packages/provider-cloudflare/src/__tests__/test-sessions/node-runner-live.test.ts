@@ -1,0 +1,157 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { WorkflowIR } from '@awaitstep/ir'
+import type { StartedTestSessionHandle, TestInstanceSteps } from '@awaitstep/codegen'
+import { CloudflareWorkflowsAdapter } from '../../adapter.js'
+import { NodeTestSessionRunner } from '../../test-sessions/node-runner.js'
+
+/** Real wrangler dev: what a self-hosted test session runs. */
+
+const SECRET = 'hunter2-very-secret'
+
+const ir: WorkflowIR = {
+  metadata: {
+    name: 'traced',
+    version: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  nodes: [
+    {
+      id: 'fetch',
+      type: 'step',
+      name: 'Fetch',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { code: 'return { ok: true };' },
+    },
+    {
+      id: 'nap',
+      type: 'sleep',
+      name: 'Nap',
+      position: { x: 0, y: 100 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { duration: '3 seconds' },
+    },
+    {
+      id: 'approve',
+      type: 'wait_for_event',
+      name: 'Approve',
+      position: { x: 0, y: 200 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { eventType: 'approve', timeout: '10 minutes' },
+    },
+  ],
+  edges: [
+    { id: 'e1', source: 'fetch', target: 'nap' },
+    { id: 'e2', source: 'nap', target: 'approve' },
+  ],
+  entryNodeId: 'fetch',
+}
+
+const runner = new NodeTestSessionRunner({ portRange: { from: 8870, to: 8899 } })
+let handle: StartedTestSessionHandle
+
+async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  const deadline = Date.now() + 30_000
+  for (;;) {
+    const value = await read()
+    if (done(value) || Date.now() > deadline) return value
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+}
+
+const statusOf = (steps: TestInstanceSteps | null) =>
+  (steps?.steps ?? []).map((step) => `${step.kind}:${step.status}`)
+
+describe.skipIf(process.platform === 'win32')('a self-hosted test session, live', () => {
+  beforeAll(async () => {
+    const adapter = new CloudflareWorkflowsAdapter()
+    const bundle = adapter.generate(ir)
+    const target = {
+      sessionId: 'live-steps-1',
+      workflowId: 'traced',
+      workflowName: 'traced',
+      ir,
+      secrets: { API_TOKEN: SECRET },
+    }
+    const started = await runner.start(bundle, target)
+    handle = {
+      sessionId: target.sessionId,
+      containerId: runner.containerId(target.sessionId),
+      ...started,
+    }
+  }, 120_000)
+
+  afterAll(async () => {
+    if (handle) await runner.stop(handle)
+  })
+
+  it('reports each step as it goes, keeps step lines out of Output, and ends one instance', async () => {
+    const triggered = await runner.trigger(handle, {})
+    const instanceId = (triggered.body as { instanceId: string }).instanceId
+    expect(instanceId).toBeTruthy()
+
+    const napping = await until(
+      () => runner.instanceSteps(handle, instanceId),
+      (steps) => statusOf(steps).includes('sleep:waiting'),
+    )
+    expect(statusOf(napping)).toEqual(['do:complete', 'sleep:waiting'])
+
+    const waiting = await until(
+      () => runner.instanceSteps(handle, instanceId),
+      (steps) => statusOf(steps).includes('waitForEvent:waiting'),
+    )
+    expect(statusOf(waiting)).toEqual(['do:complete', 'sleep:complete', 'waitForEvent:waiting'])
+    const fetched = waiting!.steps[0]!
+    expect(fetched.attemptCount).toBe(1)
+    // Nothing reads its return, so nothing of it is kept: as Cloudflare keeps it.
+    expect(fetched.output).toBeUndefined()
+
+    const sent = await runner.sendEvent(handle, instanceId, 'approve', {
+      by: 'ada',
+      token: SECRET,
+      big: 'x'.repeat(9000),
+    })
+    expect(sent.status).toBeLessThan(300)
+    const approved = await until(
+      () => runner.instanceSteps(handle, instanceId),
+      (steps) => statusOf(steps).includes('waitForEvent:complete'),
+    )
+    const event = approved!.steps[2]!
+    // What it took, without the session's secret, cut to what a step keeps.
+    expect(event.outputTruncated).toBe(true)
+    expect(event.output).toContain('"by":"ada"')
+    expect(event.output).toContain('[secret]')
+    expect(JSON.stringify(approved)).not.toContain(SECRET)
+
+    // The marker is random: the session id the code could learn gives none.
+    const entry = await readFile(join(handle.containerId, 'awaitstep-test-entry.js'), 'utf-8')
+    expect(entry).toContain('awaitstep-step:')
+    expect(entry).not.toContain(`awaitstep-step:${handle.sessionId}`)
+
+    const log = await readFile(join(handle.containerId, 'output.log'), 'utf-8')
+    expect(log).not.toContain('awaitstep-step')
+    const page = await runner.logs(handle)
+    expect(page.entries.some((entry) => entry.text.includes('awaitstep-step'))).toBe(false)
+
+    const second = await runner.trigger(handle, {})
+    const secondId = (second.body as { instanceId: string }).instanceId
+    await until(
+      () => runner.instanceSteps(handle, secondId),
+      (steps) => statusOf(steps).includes('waitForEvent:waiting'),
+    )
+    const ended = await runner.terminate(handle, secondId)
+    expect(ended.status).toBe(200)
+    const status = await until(
+      () => runner.instanceStatus(handle, secondId),
+      (answer) => (answer.body as { status?: string })?.status === 'terminated',
+    )
+    expect((status.body as { status: string }).status).toBe('terminated')
+    expect((await runner.terminate(handle, 'no-such-instance')).status).toBe(404)
+  }, 120_000)
+})
