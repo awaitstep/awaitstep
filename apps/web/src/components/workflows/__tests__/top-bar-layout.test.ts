@@ -7,12 +7,12 @@ type Tiers = Record<keyof typeof BAR_TIERS, number>
 
 // Widths measured in headless Chrome with the real bar, long names and every
 // pill showing (see "Top bar layout" in plan/qa-notes-unified-bar.md). Each row
-// is the worst of the canvas and Code bars from that width on.
+// is the worst of the canvas and Code bars from that width on. Test run, Undo,
+// Redo, Save and ⋮ have since moved into the floating action bar, so these are
+// upper bounds for what is left (save status, View only, Deploy).
 const actionsRows = (t: Tiers) => [
   { from: 0, px: 120 },
-  { from: t.toggles, px: 206 },
-  { from: t.history, px: 272 },
-  { from: t.labels, px: 375 },
+  { from: t.access, px: 375 },
   { from: t.statusText, px: 423 },
   { from: t.deploySlot, px: 469 },
 ]
@@ -55,26 +55,22 @@ describe('top bar widths', () => {
   })
 
   it('catches a step taken too early', () => {
-    expect(firstShortfall({ ...BAR_TIERS, history: 540 })).not.toBeNull()
-    expect(firstShortfall({ ...BAR_TIERS, labels: 700 })).not.toBeNull()
+    expect(firstShortfall({ ...BAR_TIERS, access: 700 })).not.toBeNull()
     expect(firstShortfall({ ...BAR_TIERS, deploySlot: 900 })).not.toBeNull()
     expect(firstShortfall({ ...BAR_TIERS, deployPill: 1000 })).not.toBeNull()
   })
 
-  it('collapses in the order people miss least: toggles last of the controls, the deploy pill first of the badges', () => {
-    expect(BAR_TIERS.toggles).toBeLessThan(BAR_TIERS.switchLabels)
-    expect(BAR_TIERS.switchLabels).toBeLessThanOrEqual(BAR_TIERS.history)
-    expect(BAR_TIERS.history).toBeLessThan(BAR_TIERS.labels)
+  it('collapses in the order people miss least: the switch labels last, the deploy pill first of the badges', () => {
+    expect(BAR_TIERS.switchLabels).toBeLessThan(BAR_TIERS.access)
     expect(BAR_TIERS.nodeCount).toBeLessThan(BAR_TIERS.deployPill)
     expect(BAR_TIERS.deploySlot).toBeLessThan(BAR_TIERS.deployPill)
   })
 
-  it('moves things into ⋯ exactly below their width', () => {
-    expect(collapsedAt(BAR_TIERS.history - 1).history).toBe(true)
-    expect(collapsedAt(BAR_TIERS.history).history).toBe(false)
+  it('moves things into ⋮ exactly below their width', () => {
+    expect(collapsedAt(BAR_TIERS.access - 1).access).toBe(true)
+    expect(collapsedAt(BAR_TIERS.access).access).toBe(false)
     expect(collapsedAt(BAR_TIERS.deployPill - 1).deployPill).toBe(true)
     expect(collapsedAt(BAR_TIERS.deployPill).deployPill).toBe(false)
-    expect(collapsedAt(0).toggles).toBe(true)
   })
 })
 

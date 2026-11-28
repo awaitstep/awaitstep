@@ -1,11 +1,13 @@
 import { useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from '@tanstack/react-router'
-import { ArrowLeft, History, Loader2, Rocket, Save, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, History, Rocket, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { DeployBadge } from '../../lib/workflows/deploy-badge'
 import { RouterShellLink, useGoTo } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
-import { TopBarMenu, type TopBarMenuItem, type TopBarStatusEntry } from './top-bar-menu'
+import { EditorActionBar } from './editor-action-bar'
+import type { TopBarMenuItem, TopBarStatusEntry } from './top-bar-menu'
 import { ViewSwitch, type EditorView } from './view-switch'
 import { WorkflowTitle } from './workflow-title'
 
@@ -25,11 +27,11 @@ export type TopBarVersion =
 
 export interface TopBarToggle {
   id: string
-  /** Shown beside the icon on wider screens; icon-only without it. */
-  label?: string
+  /** The button's name ("Start test run"); its tooltip is `title`. */
+  label: string
   icon: LucideIcon
   pressed: boolean
-  /** Names the toggle for assistive tech and the tooltip, shortcut included. */
+  /** The tooltip: what pressing does, or why it is off. */
   title: string
   disabled?: boolean
   onClick: () => void
@@ -66,34 +68,41 @@ export interface UnifiedTopBarProps {
   /** Canvas | Code. Hidden for a workflow that has no row yet. */
   showViewSwitch?: boolean
   onSelectView: (view: EditorView) => void
+  /** The floating bar's toggles (Test run). */
   toggles: TopBarToggle[]
-  /** Surface-specific controls left of Save (the canvas's undo and redo). */
+  /** The floating bar's controls between the toggles and Save (the canvas's undo and redo). */
   history?: ReactNode
-  /** Controls enabled extensions add (`EditorExtensions`), before the history controls. */
+  /** Controls enabled extensions add (`EditorExtensions`), before the save status. */
   extensions?: ReactNode
   /** Save state shown beside the Save button (saving, unsaved, error). */
   saveStatus?: ReactNode
   /** Why the viewer can't edit, when it is a permission rather than an old version. */
   accessBadge?: { label: string; title: string }
   save: TopBarSave
-  /** The surface's Deploy action. Without one its slot stays empty so ⋯ does not move. */
+  /** The surface's Deploy action. Without one its slot stays empty so the actions do not shift. */
   deploy?: TopBarDeploy
   menu: TopBarMenuItem[][]
+  /**
+   * Where the floating action bar (toggles, history, Save, ⋮) is drawn: a slot
+   * at the bottom centre of the canvas or editor. Nothing floats until it exists.
+   */
+  actionBarSlot: HTMLElement | null
 }
 
 /**
  * The one bar both editing surfaces wear: identity and status on the left,
- * the Canvas | Code switch in the middle, view toggles and workflow actions on
- * the right. Both routes remount when you switch, so the zones sit on the same
- * pixels and the move reads as changing view rather than loading a page.
- * Only the toggles and the history controls differ between surfaces.
+ * the Canvas | Code switch in the middle, save status and Deploy on the right.
+ * Both routes remount when you switch, so the zones sit on the same pixels and
+ * the move reads as changing view rather than loading a page. The editing
+ * actions (toggles, history, Save, ⋮) float over the canvas or editor in
+ * `EditorActionBar`, drawn into `actionBarSlot`.
  *
  * Room is a grid of three columns: the name's column takes what is left and
  * truncates first, the switch sits in the middle, and the actions column is
  * never narrower than its content. While there is room on both sides the
  * switch is centred; when there is not it gives up centring rather than
  * overlap anything. Below that, things collapse by the bar's own width (see
- * `BAR_TIERS`): words become icons, then badges and Undo/Redo move into ⋯.
+ * `BAR_TIERS`): words become icons, then badges move into ⋮.
  */
 export function UnifiedTopBar({
   surface,
@@ -113,6 +122,7 @@ export function UnifiedTopBar({
   save,
   deploy,
   menu,
+  actionBarSlot,
 }: UnifiedTopBarProps) {
   const router = useRouter()
   const follow = useGoTo()
@@ -129,16 +139,6 @@ export function UnifiedTopBar({
     }
   }
 
-  // Below the width the toggles fit, they are choices in ⋯ instead.
-  const toggleItems: TopBarMenuItem[] = toggles.map((toggle) => ({
-    id: `toggle-${toggle.id}`,
-    label: toggle.title,
-    icon: toggle.icon,
-    onSelect: toggle.onClick,
-    disabled: toggle.disabled,
-    hint: toggle.pressed ? 'Showing' : undefined,
-    whenCollapsed: 'toggles' as const,
-  }))
   // The old version's badge is what matters there; the pills would crowd the name.
   const viewing = version.kind === 'viewing'
   const nodeLabel = `${nodeCount} node${nodeCount === 1 ? '' : 's'}`
@@ -224,12 +224,6 @@ export function UnifiedTopBar({
           data-zone="actions"
           className="flex items-center justify-end justify-self-end gap-1 @[640px]:gap-1.5"
         >
-          <div data-zone="toggles" className="hidden shrink-0 items-center gap-1 @[520px]:flex">
-            {toggles.map((toggle) => (
-              <BarToggle key={toggle.id} toggle={toggle} />
-            ))}
-          </div>
-          <div className="hidden h-5 w-px shrink-0 bg-muted/70 @[800px]:block" />
           {accessBadge && (
             <span
               title={accessBadge.title}
@@ -239,17 +233,7 @@ export function UnifiedTopBar({
             </span>
           )}
           {extensions}
-          {history}
           {saveStatus}
-          <SaveButton save={save} />
-          <div data-zone="menu" className="shrink-0">
-            <TopBarMenu
-              groups={[toggleItems, ...menu]}
-              status={status}
-              barRef={barRef}
-              onFollow={follow}
-            />
-          </div>
           <div
             data-zone="deploy"
             className={cn(
@@ -263,6 +247,19 @@ export function UnifiedTopBar({
           </div>
         </div>
       </div>
+      {actionBarSlot &&
+        createPortal(
+          <EditorActionBar
+            toggles={toggles}
+            history={history}
+            save={save}
+            menu={menu}
+            status={status}
+            barRef={barRef}
+            onFollow={follow}
+          />,
+          actionBarSlot,
+        )}
     </header>
   )
 }
@@ -298,31 +295,6 @@ function VersionBadge({ version }: { version: TopBarVersion }) {
   )
 }
 
-function BarToggle({ toggle }: { toggle: TopBarToggle }) {
-  const Icon = toggle.icon
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={toggle.onClick}
-      disabled={toggle.disabled}
-      title={toggle.title}
-      aria-label={toggle.title}
-      aria-pressed={toggle.pressed}
-      className={cn(
-        'h-8',
-        toggle.label ? 'gap-1.5 px-2 @[800px]:px-2.5' : 'w-8 px-0',
-        toggle.pressed
-          ? 'bg-muted/70 text-foreground'
-          : 'text-muted-foreground hover:text-foreground',
-      )}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {toggle.label && <span className="hidden text-xs @[800px]:inline">{toggle.label}</span>}
-    </Button>
-  )
-}
-
 /**
  * Not the `disabled` attribute: it takes the button out of the Tab order and
  * hides its tooltip, so a keyboard or screen-reader user could never learn why
@@ -348,49 +320,6 @@ function SoftDisabled({
         </span>
       )}
     </>
-  )
-}
-
-function SaveButton({ save }: { save: TopBarSave }) {
-  // Saving is also the moment Save is refused: its own word says so, once.
-  const off = save.disabled || save.saving
-  function handleClick() {
-    if (!off) save.onClick()
-  }
-  return (
-    <SoftDisabled disabled={off} reason={save.saving ? 'Saving…' : save.title}>
-      {(aria) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleClick}
-          title={save.saving ? 'Saving…' : save.title}
-          aria-label={save.count ? `${save.label} (${save.count})` : save.label}
-          aria-busy={save.saving || undefined}
-          className={cn(
-            'h-8 shrink-0 gap-1.5 px-2 @[800px]:px-2.5',
-            off
-              ? 'cursor-not-allowed text-muted-foreground hover:bg-transparent hover:text-muted-foreground'
-              : 'text-foreground hover:text-foreground',
-          )}
-          {...aria}
-        >
-          {save.saving ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Save className="h-3.5 w-3.5" />
-          )}
-          <span className="hidden text-xs @[800px]:inline">
-            {save.saving ? 'Saving…' : save.label}
-          </span>
-          {save.count !== undefined && save.count > 0 && (
-            <span className="rounded-full bg-status-warning/15 px-1.5 py-px text-2xs tabular-nums text-status-warning">
-              {save.count}
-            </span>
-          )}
-        </Button>
-      )}
-    </SoftDisabled>
   )
 }
 

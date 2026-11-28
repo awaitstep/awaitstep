@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { actionToast, LONG_TOAST_MS, failureLine } from '../../lib/action-toast'
 import {
-  ChevronDown,
-  ChevronRight,
   Database,
   HardDrive,
   Archive,
@@ -41,8 +39,8 @@ import { useApi, useQueries } from '../../contexts/api-client-context'
 import { useProviderCapabilities } from '../../hooks/use-provider-capabilities'
 import { AddBindingDialog } from './add-binding-dialog'
 import { MapBindingDialog } from './map-binding-dialog'
-import { Badge } from '../ui/badge'
-import { Button } from '../ui/button'
+import { TooltipProvider } from '../ui/tooltip'
+import { ActionBarButton } from '../workflows/editor-action-bar'
 
 const BINDING_META: Record<ClientBindingType, { label: string; icon: typeof Database }> = {
   kv: { label: 'KV', icon: HardDrive },
@@ -142,8 +140,6 @@ export function BindingsPanel() {
   const api = useApi()
   const capabilities = useProviderCapabilities()
   const supportsQueue = capabilities.some((capability) => capability.handlerKinds.includes('queue'))
-  const providerLabel =
-    capabilities.length === 1 ? capabilities[0]?.label : capabilities.map((c) => c.label).join(', ')
   const queries = useQueries()
   const [expanded, setExpanded] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -350,52 +346,49 @@ export function BindingsPanel() {
     actionToast.success(`${mapTarget.name} mapped on ${connectionName}`)
   }
 
-  return (
-    <div className="absolute top-4 right-4 z-10">
-      <div className="rounded-lg border border-border bg-card/95 shadow-md backdrop-blur-sm">
-        <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-          <Button
-            onClick={() => setExpanded(!expanded)}
-            variant="ghost"
-            size="sm"
-            className="p-0 gap-2 hover:bg-transparent"
-          >
-            {expanded ? (
-              <ChevronDown className="h-3 w-3 text-muted-foreground/60" />
-            ) : (
-              <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
-            )}
-            <span className="font-medium text-muted-foreground">Bindings</span>
-            <Badge variant="success" className="rounded-full">
-              {bindings.length}
-            </Badge>
-          </Button>
-          {providerLabel && (
-            <Badge
-              dot
-              variant="warning"
-              className="text-2xs rounded"
-              title={`These resources are supplied by ${providerLabel}`}
-            >
-              {providerLabel} only
-            </Badge>
-          )}
-          <Button
-            type="button"
-            aria-label="Add binding"
-            title={readOnly ? 'Read-only' : 'Add binding'}
-            disabled={readOnly}
-            onClick={() => setAddOpen(true)}
-            size="icon"
-            variant="secondary"
-            className="size-5 ml-auto"
-          >
-            <Plus className="size-2" />
-          </Button>
-        </div>
+  function handleToggleExpanded() {
+    setExpanded((open) => !open)
+  }
 
+  function handleOpenAdd() {
+    setAddOpen(true)
+  }
+
+  return (
+    <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+      <TooltipProvider delayDuration={150}>
+        <div
+          role="toolbar"
+          aria-label="Bindings"
+          className="flex items-center gap-0.5 rounded-full border border-border bg-card/95 p-1 shadow-md backdrop-blur-sm"
+        >
+          <ActionBarButton
+            label={`Bindings (${bindings.length})`}
+            tooltip={expanded ? 'Hide bindings' : 'Show bindings'}
+            onClick={handleToggleExpanded}
+            pressed={expanded}
+          >
+            <Link className="h-4 w-4" />
+            {bindings.length > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-medium tabular-nums text-primary-foreground">
+                {bindings.length}
+              </span>
+            )}
+          </ActionBarButton>
+          <ActionBarButton
+            label="Add binding"
+            tooltip={readOnly ? 'Read-only' : 'Add binding'}
+            onClick={handleOpenAdd}
+            off={readOnly}
+          >
+            <Plus className="h-4 w-4" />
+          </ActionBarButton>
+        </div>
+      </TooltipProvider>
+
+      <div className="w-max max-w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border bg-card/95 shadow-md backdrop-blur-sm empty:hidden">
         {expanded && (
-          <div className="border-t border-border/50 px-3 py-2 space-y-1">
+          <div className="space-y-1 px-3 py-2">
             {bindings.length === 0 && (
               <p className="text-xs text-muted-foreground">No bindings declared yet.</p>
             )}

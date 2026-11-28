@@ -23,7 +23,7 @@ export function testRunIsLive(status: TestSession['status'] | null, starting: bo
 }
 
 /**
- * The test run button both editing surfaces show in the top bar. With no live
+ * The test run button both editing surfaces float in their action bar. With no live
  * session it starts one; with one it shows or hides its panel.
  */
 export function testRunToggle(input: TestRunToggleInput): TopBarToggle {

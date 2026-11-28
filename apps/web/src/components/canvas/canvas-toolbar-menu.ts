@@ -1,8 +1,7 @@
-import { Download, LayoutTemplate, ListChecks, Variable, Redo2, Undo2 } from 'lucide-react'
+import { Download, LayoutTemplate, ListChecks, Variable } from 'lucide-react'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import type { TopBarMenuItem } from '../workflows/top-bar-menu'
 import type { TopBarVersion } from '../workflows/unified-top-bar'
-import { redoWithFeedback, undoWithFeedback } from './time-travel'
 
 export const BLANK_DEPLOY_REASON = 'Add a step first'
 
@@ -33,8 +32,6 @@ export function panelElement(id: 'templates') {
 interface CanvasMenuArgs {
   readOnly: boolean
   isMac: boolean
-  canUndo: boolean
-  canRedo: boolean
   nodeCount: number
   onOpenEnvVars: () => void
   /** Nothing is stored yet, so there is no workflow for the variables to belong to. */
@@ -44,7 +41,7 @@ interface CanvasMenuArgs {
   onCheck: () => void
 }
 
-/** The canvas's ⋯ menu, in groups: setup, export, checks, and (narrow bars only) history. */
+/** The canvas's ⋮ menu, in groups: setup, export, checks. */
 export function canvasMenuGroups(args: CanvasMenuArgs): TopBarMenuItem[][] {
   const { readOnly, isMac } = args
 
@@ -57,7 +54,7 @@ export function canvasMenuGroups(args: CanvasMenuArgs): TopBarMenuItem[][] {
     shortcut: formatShortcut(IDE_SHORTCUTS.envVars, isMac),
     disabled: args.isNew,
     ...(args.isNew && { hint: 'Save the workflow first' }),
-    // A dialog that takes focus and hands it back to ⋯ itself.
+    // A dialog that takes focus and hands it back to ⋮ itself.
     takesFocus: true,
   }
 
@@ -89,30 +86,5 @@ export function canvasMenuGroups(args: CanvasMenuArgs): TopBarMenuItem[][] {
     ? []
     : [{ id: 'check', label: 'Check workflow', icon: ListChecks, onSelect: args.onCheck }]
 
-  const history: TopBarMenuItem[] = readOnly
-    ? []
-    : [
-        {
-          id: 'undo',
-          label: 'Undo',
-          icon: Undo2,
-          shortcut: isMac ? '⌘Z' : 'Ctrl+Z',
-          disabled: !args.canUndo,
-          hint: args.canUndo ? undefined : 'Nothing to undo',
-          onSelect: undoWithFeedback,
-          whenCollapsed: 'history',
-        },
-        {
-          id: 'redo',
-          label: 'Redo',
-          icon: Redo2,
-          shortcut: isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z',
-          disabled: !args.canRedo,
-          hint: args.canRedo ? undefined : 'Nothing to redo',
-          onSelect: redoWithFeedback,
-          whenCollapsed: 'history',
-        },
-      ]
-
-  return [setup, exporting, checks, history]
+  return [setup, exporting, checks]
 }

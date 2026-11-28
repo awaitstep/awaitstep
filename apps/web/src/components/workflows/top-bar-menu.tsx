@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type RefObject } from 'react'
-import { MoreHorizontal, type LucideIcon } from 'lucide-react'
+import { MoreVertical, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { collapsedAt, type Collapsed } from './top-bar-layout'
 import { focusMoreActions } from './top-bar-focus'
 
@@ -31,20 +32,18 @@ export interface TopBarMenuItem {
   hint?: string
   /**
    * The action moves focus itself (a dialog opens and takes it). Without
-   * this the menu hands focus back to ⋯ as it closes.
+   * this the menu hands focus back to ⋮ as it closes.
    */
   takesFocus?: boolean
   /**
    * Where focus goes once the menu has closed, for an action that opens a
-   * panel which does not take focus on its own. Falls back to ⋯ when it
+   * panel which does not take focus on its own. Falls back to ⋮ when it
    * finds nothing, so focus never drops to the page.
    */
   focusTarget?: () => HTMLElement | null | undefined
-  /** Listed only while the bar has no room for this on itself. */
-  whenCollapsed?: 'history' | 'toggles'
 }
 
-/** Status the bar moves into ⋯ when it has no room beside the name. */
+/** Status the bar moves into ⋮ when it has no room beside the name. */
 export interface TopBarStatusEntry {
   id: string
   /** The bar width below which the entry is listed here. */
@@ -65,7 +64,7 @@ interface TopBarMenuProps {
 
 type PendingFocus = 'taken' | (() => HTMLElement | null | undefined)
 
-/** The ⋯ menu: a real menu (arrow keys, Esc returns focus to ⋯). */
+/** The ⋮ menu: a real menu (arrow keys, Esc returns focus to ⋮). Needs a `TooltipProvider` above it. */
 export function TopBarMenu({ groups, status = [], barRef, onFollow }: TopBarMenuProps) {
   const pendingFocusRef = useRef<PendingFocus | null>(null)
   const [collapsed, setCollapsed] = useState<Collapsed>(() => collapsedAt(0))
@@ -93,26 +92,29 @@ export function TopBarMenu({ groups, status = [], barRef, onFollow }: TopBarMenu
     item.onSelect()
   }
 
-  const visibleGroups = groups
-    .map((group) => group.filter((item) => !item.whenCollapsed || collapsed[item.whenCollapsed]))
-    .filter((group) => group.length > 0)
+  const visibleGroups = groups.filter((group) => group.length > 0)
   const visibleStatus = status.filter((entry) => collapsed[entry.collapsedKey])
 
   return (
     <DropdownMenu onOpenChange={handleOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="More actions"
-          title="More actions"
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+              aria-label="More actions"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">More actions</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         align="end"
+        side="top"
         className="min-w-[220px] max-w-[320px]"
         onCloseAutoFocus={handleCloseAutoFocus}
       >

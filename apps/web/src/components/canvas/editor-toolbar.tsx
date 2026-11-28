@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Undo2, Redo2 } from 'lucide-react'
 import { EnvVarsDialog } from '../workflows/env-vars-dialog'
-import { Button } from '../ui/button'
 import { useTemporalStore } from '../../stores/workflow-store'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useIdeShortcuts, type IdeShortcutListing } from '../../hooks/use-ide-shortcuts'
@@ -9,6 +8,7 @@ import { redoWithFeedback, undoWithFeedback } from './time-travel'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { useInspectorToggle } from '../../hooks/use-inspector-toggle'
 import type { EditorView } from '../workflows/view-switch'
+import { ActionBarButton } from '../workflows/editor-action-bar'
 import { UnifiedTopBar, type TopBarToggle } from '../workflows/unified-top-bar'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { deployBadge } from '../../lib/workflows/deploy-badge'
@@ -65,6 +65,8 @@ export interface EditorToolbarProps {
   viewOnlyReason?: string
   /** The `?version=` being viewed, carried over to the code workspace link. */
   versionParam?: string
+  /** The slot at the bottom centre of the canvas the action bar floats in. */
+  actionBarSlot: HTMLElement | null
 }
 
 export function EditorToolbar({
@@ -95,6 +97,7 @@ export function EditorToolbar({
   readOnlyVersion,
   viewOnlyReason,
   versionParam,
+  actionBarSlot,
 }: EditorToolbarProps) {
   const switchView = useSwitchView(workflowId)
   const links = useWorkflowLinks(workflowId)
@@ -138,7 +141,7 @@ export function EditorToolbar({
     void switchView('canvas')
   }
 
-  // The panes' own toggles are in the status bar; the bar keeps the one that starts something.
+  // The panes' own toggles are in the status bar; the action bar keeps the one that starts something.
   const toggles: TopBarToggle[] = [testRun]
 
   const blank = nodeCount === 0 && (isNew || currentVersion === 0)
@@ -225,8 +228,6 @@ export function EditorToolbar({
         menu={canvasMenuGroups({
           readOnly: !!readOnly,
           isMac,
-          canUndo,
-          canRedo,
           nodeCount,
           onOpenEnvVars: handleOpenEnvVars,
           isNew,
@@ -234,42 +235,34 @@ export function EditorToolbar({
           onExport,
           onCheck,
         })}
+        actionBarSlot={actionBarSlot}
       />
       <EnvVarsDialog workflowId={workflowId} open={envOpen} onOpenChange={setEnvOpen} />
     </>
   )
 }
 
-/**
- * Undo/redo bound to the store's temporal history, enabled as edits land and
- * labeled with their shortcuts. When the bar has no room the same two live in the ⋯ menu.
- */
+/** Undo and redo in the action bar, bound to the store's temporal history and named with their shortcuts. */
 function UndoRedoButtons({ canUndo, canRedo }: { canUndo: boolean; canRedo: boolean }) {
   const isMac = isMacPlatform()
   return (
-    <div className="hidden shrink-0 items-center gap-0.5 @[680px]:flex">
-      <Button
-        variant="ghost"
-        size="sm"
+    <>
+      <ActionBarButton
+        label="Undo"
+        tooltip={canUndo ? `Undo (${isMac ? '⌘Z' : 'Ctrl+Z'})` : 'Nothing to undo'}
         onClick={undoWithFeedback}
-        disabled={!canUndo}
-        title={`Undo (${isMac ? '⌘Z' : 'Ctrl+Z'})`}
-        aria-label="Undo"
-        className="h-8 w-8 px-0 text-muted-foreground hover:text-foreground"
+        off={!canUndo}
       >
-        <Undo2 className="h-3.5 w-3.5" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
+        <Undo2 className="h-4 w-4" />
+      </ActionBarButton>
+      <ActionBarButton
+        label="Redo"
+        tooltip={canRedo ? `Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'})` : 'Nothing to redo'}
         onClick={redoWithFeedback}
-        disabled={!canRedo}
-        title={`Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Shift+Z'})`}
-        aria-label="Redo"
-        className="h-8 w-8 px-0 text-muted-foreground hover:text-foreground"
+        off={!canRedo}
       >
-        <Redo2 className="h-3.5 w-3.5" />
-      </Button>
-    </div>
+        <Redo2 className="h-4 w-4" />
+      </ActionBarButton>
+    </>
   )
 }

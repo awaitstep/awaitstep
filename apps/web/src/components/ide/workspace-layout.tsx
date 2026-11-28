@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
 import { useShallow } from 'zustand/react/shallow'
@@ -89,6 +89,7 @@ export function WorkspaceLayout({
   dialogs,
 }: WorkspaceLayoutProps) {
   const access = useEditorAccess()
+  const [actionBarSlot, setActionBarSlot] = useState<HTMLDivElement | null>(null)
   const capabilities = useProviderCapabilities()
   const scheduleConfigKey = capabilities.find(
     (capability) => capability.scheduleConfigKey,
@@ -230,6 +231,7 @@ export function WorkspaceLayout({
         onSave={actions.saveAll}
         onDeploy={handleDeploy}
         testRun={testRun}
+        actionBarSlot={actionBarSlot}
       />
       <div className="relative min-h-0 flex-1">
         <Group
@@ -287,7 +289,12 @@ export function WorkspaceLayout({
               defaultLayout={initialLayouts.editor}
               onLayoutChanged={handleLayoutChanged('editor')}
             >
-              <Panel id="editor" minSize="30">
+              <Panel id="editor" minSize="30" className="relative">
+                {/* The action bar floats at the bottom centre of the editor, above the dock. */}
+                <div
+                  ref={setActionBarSlot}
+                  className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center [&>*]:pointer-events-auto"
+                />
                 <EditorGroup
                   workflowId={workflowId}
                   files={files}

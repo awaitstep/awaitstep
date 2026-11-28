@@ -70,6 +70,7 @@ export function CanvasView({
   // Functions never show the template picker — templates are workflow-shaped.
   const [showTemplatePicker, setShowTemplatePicker] = useState(!!template && kindParam !== 'script')
   const [confirmAction, setConfirmAction] = useState<CanvasConfirmAction | null>(null)
+  const [actionBarSlot, setActionBarSlot] = useState<HTMLDivElement | null>(null)
 
   const ready = useApiReady()
   const { registry: nodeRegistry } = useNodeRegistry()
@@ -365,6 +366,7 @@ export function CanvasView({
                   readOnlyVersion={readOnlyVersion}
                   viewOnlyReason={access.reason ?? undefined}
                   versionParam={versionParam}
+                  actionBarSlot={actionBarSlot}
                 />
                 <div className="relative flex-1 overflow-hidden">
                   <LazyCanvas
@@ -384,8 +386,17 @@ export function CanvasView({
                     <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
                   )}
                   <BindingsPanel />
-                  <SimulationPanel />
-                  <ValidationPanel />
+                  {/* The action bar floats at the bottom centre, above a check or simulation panel when one is open. */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
+                    <div
+                      ref={setActionBarSlot}
+                      className="flex justify-center pb-4 [&>*]:pointer-events-auto"
+                    />
+                    <div className="pointer-events-auto">
+                      <SimulationPanel />
+                      <ValidationPanel />
+                    </div>
+                  </div>
                   <CanvasSidePanels />
                 </div>
                 {testRun.dock}

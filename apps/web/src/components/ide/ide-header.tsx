@@ -39,6 +39,8 @@ interface IdeHeaderProps {
   onDeploy: () => void
   /** The test run button: starts a run, or shows the one that is live. */
   testRun: TopBarToggle
+  /** The slot at the bottom centre of the editor the action bar floats in. */
+  actionBarSlot: HTMLElement | null
 }
 
 export function IdeHeader({
@@ -56,6 +58,7 @@ export function IdeHeader({
   onSave,
   onDeploy,
   testRun,
+  actionBarSlot,
 }: IdeHeaderProps) {
   const showDialog = useIdeStore((s) => s.showDialog)
   const nodeCount = useWorkflowStore((s) => s.nodes.length)
@@ -110,7 +113,7 @@ export function IdeHeader({
     return 'Deploy'
   }
 
-  // The panes' own toggles are in the status bar; the bar keeps the one that starts something.
+  // The panes' own toggles are in the status bar; the action bar keeps the one that starts something.
   const toggles: TopBarToggle[] = [testRun]
 
   const workflowActions: TopBarMenuItem[] = [
@@ -191,6 +194,7 @@ export function IdeHeader({
           title: deployTitle(),
         }}
         menu={[workflowActions, navigation]}
+        actionBarSlot={actionBarSlot}
       />
       <EnvVarsDialog workflowId={workflowId} open={envOpen} onOpenChange={setEnvOpen} />
     </>

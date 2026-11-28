@@ -125,7 +125,7 @@ export function SimulationPanel() {
   const allComplete = paths.length > 0 && paths.every((p) => p.completed) && issues.length === 0
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20 flex max-h-[280px] flex-col border-t border-border bg-card shadow-lg">
+    <div className="flex max-h-[280px] flex-col border-t border-border bg-card shadow-lg">
       {/* Header */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex items-center gap-2">
