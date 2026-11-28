@@ -1648,6 +1648,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listUnfinishedTestSessionsForWorkflow(workflowId: string): Promise<TestSession[]> {
     return this._testSessions.listUnfinishedForWorkflow(workflowId)
   }
+  listTestSessionsInTheWay(userId: string, keep: number): Promise<TestSession[]> {
+    return this._testSessions.listInTheWay(userId, keep)
+  }
   markTestSessionRuntimeAbandoned(
     runtime: TestSession['runtime'],
     error: string,

@@ -3462,9 +3462,10 @@ variables and dependencies); otherwise it is stopped and a new one starts
 
 **Permission:** `workflows:write`
 
-| Param        | In   | Required | Description |
-| ------------ | ---- | -------- | ----------- |
-| `workflowId` | path | yes      | Workflow ID |
+| Param        | In    | Required | Description                                                                                                                                                                                                                                                                                                        |
+| ------------ | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `workflowId` | path  | yes      | Workflow ID                                                                                                                                                                                                                                                                                                        |
+| `stopOthers` | query | no       | `true` stops your other sessions that are in the way (least recently used first) instead of answering `409`; a start the project quota or the instance capacity would refuse anyway stops nothing. The dashboard's Start sends it; an API key gets `403` (stop a session with `DELETE /test-sessions/:sessionId`). |
 
 Returns `201` with `{ session, reused: false }`. A session reports its `id`,
 `workflowId`, `versionId`, `runtime`, `status`, `error` and clocks; the
@@ -3484,7 +3485,7 @@ session started before it was recorded). Compare it with `graphHash` from
 version's id and changes this.
 
 Refusals: `400` no saved version to run, `409` the user already has a session
-running (stop it first; a key counts as the person who made it), another start
+running (stop it first, or sign in and pass `stopOthers=true`; a key counts as the person who made it), another start
 overlapped (start again) or the session was stopped while starting, `429` the instance's capacity or the project's quota, `503`
 sessions switched off, `502` the worker could not start (the message carries the
 worker's own output), `504` the start took longer than the start timeout.

@@ -4,6 +4,7 @@ import {
   createTestApp,
   resetStore,
   patchTestSession,
+  getTestSession,
   mockDb,
   FakeTestSessionRunner,
   TEST_USER_ID,
@@ -144,8 +145,7 @@ describe('test session routes', () => {
       expect(runner.started).toHaveLength(1)
     })
 
-    it('refuses a second workflow while one session is running', async () => {
-      await start(app)
+    async function secondWorkflow() {
       await mockDb.createWorkflow({
         id: 'wf-2',
         projectId: TEST_PROJECT_ID,
@@ -158,13 +158,156 @@ describe('test session routes', () => {
         ir: JSON.stringify(validIR),
       })
       await mockDb.updateWorkflow('wf-2', { currentVersionId: version.id })
+    }
 
-      const res = await app.request(url('/api/workflows/wf-2/test-sessions'), { method: 'POST' })
-      // A conflict with the user's own session, not a rate limit: stopping it frees the slot.
-      expect(res.status).toBe(409)
-      expect((await res.json()) as { error: string }).toMatchObject({
+    it('refuses a second workflow while one session is running, unless asked to stop it', async () => {
+      const first = (await (await start(app)).json()) as { session: { id: string } }
+      await secondWorkflow()
+
+      // An API key acts as its maker: it must not end their open session unasked.
+      const refused = await app.request(url('/api/workflows/wf-2/test-sessions'), {
+        method: 'POST',
+      })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()) as { error: string }).toMatchObject({
         error: expect.stringContaining('stop it'),
       })
+      expect(runner.stopped).toEqual([])
+
+      const res = await app.request(url('/api/workflows/wf-2/test-sessions?stopOthers=true'), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(201)
+      expect(runner.stopped).toContain(first.session.id)
+      expect(getTestSession(first.session.id)).toMatchObject({
+        status: 'stopped',
+        error: 'Stopped: you started another test session',
+      })
+    })
+
+    it('stops only what is in the way: the least recently used past the cap, and only the user’s own', async () => {
+      const two = createTestApp({
+        testSessionRunner: runner,
+        testSessionLimits: { maxConcurrentPerUser: 2 },
+      })
+      const theirs = await mockDb.reserveTestSession(
+        {
+          id: 'theirs',
+          workflowId: 'wf-1',
+          userId: 'someone-else',
+          runtime: 'node',
+          containerId: 'fake-theirs',
+        },
+        {
+          cutoffs: testSessionCutoffs(LIMITS),
+          projectId: TEST_PROJECT_ID,
+          maxConcurrentPerUser: 5,
+          maxConcurrentTotal: 50,
+          maxPerWindowPerProject: 100,
+          quotaWindowStart: new Date(0).toISOString(),
+        },
+      )
+      const first = (await (await start(two)).json()) as { session: { id: string } }
+      await secondWorkflow()
+      const second = (await (
+        await two.request(url('/api/workflows/wf-2/test-sessions?stopOthers=true'), {
+          method: 'POST',
+        })
+      ).json()) as { session: { id: string } }
+      // Both fit under a cap of two: nothing stopped.
+      expect(runner.stopped).toEqual([])
+
+      // wf-1's session was used last, so a third start stops wf-2's.
+      patchTestSession(first.session.id, { lastUsedAt: new Date(Date.now() + 1_000).toISOString() })
+      await mockDb.createWorkflow({
+        id: 'wf-3',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'Third',
+      })
+      const v3 = await mockDb.createVersion({
+        id: 'v-3',
+        workflowId: 'wf-3',
+        ir: JSON.stringify(validIR),
+      })
+      await mockDb.updateWorkflow('wf-3', { currentVersionId: v3.id })
+      const third = await two.request(url('/api/workflows/wf-3/test-sessions?stopOthers=true'), {
+        method: 'POST',
+      })
+
+      expect(third.status).toBe(201)
+      expect(runner.stopped).toEqual([second.session.id])
+      expect(getTestSession(first.session.id)?.status).toBe('running')
+      expect(getTestSession(theirs!.id)?.status).toBe('starting')
+    })
+
+    it('hands back the session it would reuse, stopping nothing, when asked to stop others', async () => {
+      const first = (await (await start(app)).json()) as { session: { id: string } }
+      const res = await app.request(url('/api/workflows/wf-1/test-sessions?stopOthers=true'), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as { session: { id: string } }).session.id).toBe(first.session.id)
+      expect(runner.stopped).toEqual([])
+    })
+
+    it.each([
+      ['the project’s quota', { maxPerWindowPerProject: 1 }, 429],
+      ['the instance’s capacity', { maxConcurrentTotal: 1 }, 429],
+    ])(
+      'keeps the session it would stop when %s refuses the start anyway',
+      async (_, caps, status) => {
+        const capped = createTestApp({
+          testSessionRunner: runner,
+          testSessionLimits: caps,
+        })
+        const first = (await (await start(capped)).json()) as { session: { id: string } }
+        await secondWorkflow()
+        if ('maxConcurrentTotal' in caps) {
+          await mockDb.reserveTestSession(
+            {
+              id: 'theirs',
+              workflowId: 'wf-1',
+              userId: 'someone-else',
+              runtime: 'node',
+              containerId: 'fake-theirs',
+            },
+            {
+              cutoffs: testSessionCutoffs(LIMITS),
+              projectId: 'elsewhere',
+              maxConcurrentPerUser: 5,
+              maxConcurrentTotal: 50,
+              maxPerWindowPerProject: 100,
+              quotaWindowStart: new Date(0).toISOString(),
+            },
+          )
+        }
+
+        const res = await capped.request(url('/api/workflows/wf-2/test-sessions?stopOthers=true'), {
+          method: 'POST',
+        })
+        expect(res.status).toBe(status)
+        expect(runner.stopped).toEqual([])
+        expect(getTestSession(first.session.id)?.status).toBe('running')
+      },
+    )
+
+    it('treats stopOthers=false as not asking', async () => {
+      await start(app)
+      await secondWorkflow()
+      const res = await app.request(url('/api/workflows/wf-2/test-sessions?stopOthers=false'), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(409)
+      expect(runner.stopped).toEqual([])
+    })
+
+    it('refuses a stopOthers that is not true or false', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/test-sessions?stopOthers=yes'), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(422)
+      expect(runner.started).toHaveLength(0)
     })
 
     it('reports that sessions are disabled when the caps are zeroed', async () => {
@@ -564,6 +707,25 @@ describe('test session routes', () => {
         permissions: JSON.stringify(presetPermissions('workspace', 'full')),
       })
     }
+
+    it('cannot stop its maker’s other sessions, which may sit beyond its scope', async () => {
+      const { session } = (await (await start(app)).json()) as { session: { id: string } }
+      await pinnedKey('key-own', OWN_KEY, TEST_WORKSPACE_ID)
+      await mockDb.createWorkflow({
+        id: 'wf-2',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'Other',
+      })
+
+      const res = await app.request(
+        url('/api/workflows/wf-2/test-sessions?stopOthers=true'),
+        asKey(OWN_KEY, { method: 'POST' }),
+      )
+      expect(res.status).toBe(403)
+      expect(runner.stopped).toEqual([])
+      expect(getTestSession(session.id)?.status).toBe('running')
+    })
 
     it('cannot trigger, stream or stop a session in another workspace', async () => {
       // The session routes resolve by session id, so the pin has to be in
