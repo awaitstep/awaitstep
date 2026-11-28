@@ -6,6 +6,7 @@ import type {
   GeneratedBundle,
   ProcessLogEntry,
   StartedTestSessionHandle,
+  TestInstanceSteps,
   TestSessionHandle,
   TestSessionLogPage,
   TestSessionResponse,
@@ -18,6 +19,8 @@ import {
   prepareHostWorkspace,
   writeDevWorkspace,
 } from '../dev-workspace.js'
+import { isStepLine, parseStepMarker, stepMarker, StepRecords, stepToken } from './step-records.js'
+import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
 import { isPortListening } from '../local-dev.js'
 import { logPageFromEntries } from './log-page.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
@@ -66,6 +69,10 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   readonly runtime = 'node' as const
   private readyTimeoutMs: number
   private portRange: { from: number; to: number }
+  /** Each running session's steps, by session id: they live as long as its process. */
+  private steps = new Map<string, StepRecords>()
+  /** Each running session's token, by session id: terminate carries it. */
+  private tokens = new Map<string, string>()
 
   constructor(options?: NodeTestSessionRunnerOptions) {
     this.readyTimeoutMs = options?.readyTimeoutMs ?? READY_TIMEOUT_MS
@@ -83,8 +90,12 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     // and its installed dependencies stay on the host.
     const discard = () => rm(dir, { recursive: true, force: true }).catch(() => {})
     await discard()
+    // Only this runner and the test entry know it: the code cannot print a
+    // step line or end an instance.
+    const token = stepToken()
+    const marker = stepMarker(token)
     try {
-      await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target))
+      await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target, { token }))
       await prepareHostWorkspace(dir, target.dependencies)
     } catch (err) {
       await discard()
@@ -94,9 +105,14 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     const port = await this.claimPort()
     let child: ChildProcess
     try {
-      child = await this.spawnWrangler(dir, port)
+      const records = new StepRecords()
+      this.steps.set(target.sessionId, records)
+      this.tokens.set(target.sessionId, token)
+      child = await this.spawnWrangler(dir, port, marker, records)
     } catch (err) {
       claimedPorts.delete(port)
+      this.steps.delete(target.sessionId)
+      this.tokens.delete(target.sessionId)
       await discard()
       throw err
     }
@@ -151,6 +167,31 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     })
   }
 
+  /** What the session's step lines said of one instance; nothing yet for one not heard of. */
+  async instanceSteps(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestInstanceSteps | null> {
+    return this.steps.get(handle.sessionId)?.read(instanceId) ?? { steps: [] }
+  }
+
+  /** Ends one instance through the session's own entry; the session stays up. */
+  async terminate(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestSessionResponse> {
+    return request(
+      `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
+      {
+        method: 'POST',
+        headers: {
+          [TEST_ACTION_HEADER]: 'terminate',
+          [TEST_TOKEN_HEADER]: this.tokens.get(handle.sessionId) ?? '',
+        },
+      },
+    )
+  }
+
   async logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage> {
     const entries = await readLogEntries(handle.containerId)
     return logPageFromEntries(entries, entries.length, after)
@@ -175,6 +216,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
       }
     }
     if (handle.port) claimedPorts.delete(handle.port)
+    this.steps.delete(handle.sessionId)
+    this.tokens.delete(handle.sessionId)
     await rm(handle.containerId, { recursive: true, force: true }).catch(() => {})
   }
 
@@ -189,7 +232,12 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     throw new Error('No free port for a test session')
   }
 
-  private async spawnWrangler(dir: string, port: number): Promise<ChildProcess> {
+  private async spawnWrangler(
+    dir: string,
+    port: number,
+    marker: string,
+    records: StepRecords,
+  ): Promise<ChildProcess> {
     // Our own wrangler, by absolute path, with a withheld environment: the
     // workspace's node_modules is user-controlled, and `npx` would prefer
     // whatever `wrangler` it finds there. See wrangler-exec.ts.
@@ -212,8 +260,23 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     })
 
     const logPath = join(dir, LOG_FILE)
-    child.stdout?.on('data', lineWriter(logPath, 'stdout'))
-    child.stderr?.on('data', lineWriter(logPath, 'stderr'))
+    // Step lines go to the session's step records, never to its Output.
+    // This runs in the child's 'data' listener: a throw there would take the API down.
+    const steps = (line: string) => {
+      if (!isStepLine(line, marker)) return false
+      try {
+        const event = parseStepMarker(line, marker)
+        if (event) records.write(event)
+      } catch {
+        // A step line that cannot be recorded is dropped, never shown.
+      }
+      return true
+    }
+    // Decoded as a stream, so a character split across chunks stays whole.
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', lineWriter(logPath, 'stdout', steps))
+    child.stderr?.on('data', lineWriter(logPath, 'stderr', steps))
 
     return spawned
   }
@@ -252,14 +315,26 @@ export class NodeTestSessionRunner implements TestSessionRunner {
  * the remainder is held until the rest of it arrives rather than written as
  * an entry the reader would see twice, half each time.
  */
-function lineWriter(logPath: string, stream: ProcessLogEntry['stream']) {
+/** The most of an unfinished line held back; a step line is far shorter. */
+const MAX_PENDING = 64 * 1024
+
+export function lineWriter(
+  logPath: string,
+  stream: ProcessLogEntry['stream'],
+  taken: (line: string) => boolean,
+) {
   let pending = ''
-  return (data: Buffer) => {
-    pending += data.toString()
+  return (data: string | Buffer) => {
+    pending += typeof data === 'string' ? data : data.toString()
     const lines = pending.split('\n')
     pending = lines.pop() ?? ''
+    // Output with no newline would otherwise grow in the API's memory: shown as a line of its own.
+    if (pending.length > MAX_PENDING) {
+      lines.push(pending)
+      pending = ''
+    }
     const written = lines
-      .filter((text) => text.length > 0)
+      .filter((text) => text.length > 0 && !taken(text))
       .map((text) => JSON.stringify({ timestamp: Date.now(), stream, text }))
     if (written.length === 0) return
     void appendFile(logPath, `${written.join('\n')}\n`, 'utf-8').catch(() => {})
