@@ -69,7 +69,7 @@ import { toRunDetail } from './run-detail.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
-import { WRANGLER_BASE_CONFIG } from './wrangler-config.js'
+import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
   detectBindings,
   validateBindingDeclarations,
@@ -372,7 +372,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const parsed = cloudflareDeploymentConfigSchema.safeParse(config)
     const c = (parsed.success ? parsed.data : config) as CloudflareDeploymentConfig
     const preview: Record<string, unknown> = {
-      compatibility_date: c.compatibilityDate ?? WRANGLER_BASE_CONFIG.compatibility_date,
+      compatibility_date: c.compatibilityDate ?? defaultCompatibilityDate(),
       compatibility_flags: c.compatibilityFlags ?? WRANGLER_BASE_CONFIG.compatibility_flags,
     }
 

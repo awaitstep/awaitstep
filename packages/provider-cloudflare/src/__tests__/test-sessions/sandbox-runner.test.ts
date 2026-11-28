@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { toBundle } from '@awaitstep/codegen'
 import type { TestSessionTarget } from '@awaitstep/codegen'
 import { SandboxTestSessionRunner } from '../../test-sessions/sandbox-runner.js'
+import { stepMarker } from '../../test-sessions/step-records.js'
+import {
+  TEST_ACTION_HEADER,
+  TEST_ENTRY_PATH,
+  TEST_TOKEN_HEADER,
+} from '../../test-sessions/test-entry.js'
 
 interface FetchCall {
   url: string
@@ -111,10 +117,11 @@ describe('SandboxTestSessionRunner', () => {
     expect(sandbox.files.has('/workspace/worker.ts')).toBe(false)
     expect(sandbox.started[0]!.command).toContain('wrangler dev')
     // A fixed process id is what lets a later request re-attach to the logs.
-    expect(sandbox.started[0]!.options?.processId).toBe('wrangler-dev')
+    const processId = sandbox.started[0]!.options?.processId
+    expect(processId).toMatch(/^wrangler-dev-[0-9a-f]{32}$/)
     // Keeping the record is what preserves a crash's output.
     expect(sandbox.started[0]!.options?.autoCleanup).toBe(false)
-    expect(started).toEqual({ processId: 'wrangler-dev', port: 8787 })
+    expect(started).toEqual({ processId, port: 8787 })
   })
 
   it('asks for a container that outlives the session idle window', async () => {
@@ -278,5 +285,80 @@ describe('SandboxTestSessionRunner', () => {
       },
     }))
     await expect(runner.stop({ sessionId: 's', containerId: 'test-s' })).resolves.toBeUndefined()
+  })
+
+  describe('steps and terminate', () => {
+    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
+    const line = (event: Record<string, unknown>) =>
+      `${stepMarker('p')}${JSON.stringify({ instanceId: 'i-1', kind: 'do', index: 1, at: 0, ...event })}`
+
+    it('runs a workflow session through its test entry; a script keeps its own', async () => {
+      const sandbox = makeFakeSandbox()
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await runner.start(bundle, target({ secrets: { API_TOKEN: 'hunter2-secret' } }))
+      const config = JSON.parse(sandbox.files.get('/workspace/wrangler.json')!) as { main: string }
+      expect(config.main).toBe(`./${TEST_ENTRY_PATH}`)
+      const entry = sandbox.files.get(`/workspace/${TEST_ENTRY_PATH}`)!
+      // A random marker, carried in the process id: never one the session id gives.
+      const processId = sandbox.started.at(-1)!.options!.processId!
+      expect(processId).toMatch(/^wrangler-dev-[0-9a-f]{32}$/)
+      expect(entry).toContain(JSON.stringify(stepMarker(processId)))
+      expect(entry).not.toContain(stepMarker('S-Abc123'))
+      const again = makeFakeSandbox()
+      await new SandboxTestSessionRunner(() => again).start(bundle, target())
+      expect(again.started.at(-1)!.options!.processId).not.toBe(processId)
+      // Its secrets by name, read from the env at run time: never their values.
+      expect(entry).toContain('"API_TOKEN"')
+      expect(entry).not.toContain('hunter2-secret')
+
+      const script = makeFakeSandbox()
+      await new SandboxTestSessionRunner(() => script).start(bundle, target({ kind: 'script' }))
+      expect(script.files.has(`/workspace/${TEST_ENTRY_PATH}`)).toBe(false)
+      expect(JSON.parse(script.files.get('/workspace/wrangler.json')!).main).toBe('./worker.js')
+    })
+
+    it('reads one instance’s steps from the step lines, and leaves them out of Output', async () => {
+      const logs = {
+        stdout: [
+          'hello',
+          line({ name: 'Fetch', event: 'attempt', attempt: 1 }),
+          line({ name: 'Fetch', event: 'done', output: { ok: true } }),
+          line({ instanceId: 'i-2', name: 'Other', event: 'attempt', attempt: 1 }),
+          // A line the code printed with a marker it guessed: not a step here.
+          `${stepMarker('s')}${JSON.stringify({ instanceId: 'i-1', name: 'Forged', kind: 'do', index: 1, at: 0, event: 'done' })}`,
+          'bye',
+          '',
+        ].join('\n'),
+      }
+      const runner = new SandboxTestSessionRunner(() => makeFakeSandbox({ logs }))
+
+      const steps = await runner.instanceSteps(handle, 'i-1')
+      expect(steps!.steps.map((step) => [step.name, step.status, step.output])).toEqual([
+        ['Fetch', 'complete', { ok: true }],
+      ])
+
+      const page = await runner.logs(handle)
+      expect(page.entries.map((entry) => entry.text)).toEqual([
+        'hello',
+        expect.stringContaining('Forged'),
+        'bye',
+      ])
+      // The cursor counts what was shown: a new line after the step lines still comes through.
+      logs.stdout += 'later\n'
+      expect((await runner.logs(handle, page.cursor)).entries.map((e) => e.text)).toEqual(['later'])
+    })
+
+    it('ends one instance through the session’s own entry', async () => {
+      const sandbox = makeFakeSandbox()
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await runner.terminate(handle, 'inst/1')
+      const call = sandbox.fetchCalls.at(-1)!
+      expect(call.url).toBe('http://localhost:8787/?instanceId=inst%2F1')
+      expect(call.init.method).toBe('POST')
+      const headers = call.init.headers as Record<string, string>
+      expect(headers[TEST_ACTION_HEADER]).toBe('terminate')
+      // The session's token, from its process id: what the entry checks.
+      expect(headers[TEST_TOKEN_HEADER]).toBe('p')
+    })
   })
 })

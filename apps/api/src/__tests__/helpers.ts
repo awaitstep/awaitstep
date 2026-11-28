@@ -121,6 +121,11 @@ export function patchTestSession(id: string, patch: Partial<TestSession>): void 
   store.testSessions.set(id, { ...session, ...patch })
 }
 
+/** A stored test session row as it is now. */
+export function getTestSession(id: string): TestSession | undefined {
+  return store.testSessions.get(id)
+}
+
 /** The user can no longer edit where their sessions' workflows sit. */
 export function loseTestSessionEdit(userId: string) {
   store.testSessionNonEditors.add(userId)
@@ -1720,6 +1725,15 @@ const mockDb: DatabaseAdapter = {
       .map((session) => ({ session, expiry: sessionExpiry(session, cutoffs) }))
   },
 
+  async listTestSessionsInTheWay(userId, keep) {
+    return [...store.testSessions.values()]
+      .filter((s) => s.userId === userId && isUnfinishedSession(s))
+      .sort(
+        (a, b) =>
+          b.lastUsedAt.localeCompare(a.lastUsedAt) || b.createdAt.localeCompare(a.createdAt),
+      )
+      .slice(Math.max(0, keep))
+  },
   async listUnfinishedTestSessionsForWorkflow(workflowId) {
     return [...store.testSessions.values()]
       .filter((s) => s.workflowId === workflowId && isUnfinishedSession(s))

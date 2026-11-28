@@ -20,11 +20,14 @@ export const STREAM_TOUCH_MS = 60_000
 /** Statuses an instance does not leave: the stream stops reading it. */
 const SETTLED = new Set(['complete', 'errored', 'terminated'])
 /**
- * Reads of a settled instance before the stream stops. Its steps are read
- * after its status: a run settles only once its last step record is written,
- * so the read that says settled has them all.
+ * Reads of a settled instance before the stream stops. On Cloud a run
+ * settles only once its last step record is written, so one read has them
+ * all. A self-hosted runner hears of steps through the worker's output, with
+ * no order against the status: while a step still reads as open, the stream
+ * reads again, up to this many times.
  */
-const SETTLED_READS = 1
+export const SETTLED_READS = 3
+const OPEN_STEP = new Set(['running', 'waiting'])
 
 export interface StreamClock {
   now(): number
@@ -84,6 +87,7 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
   let cursor = input.after
   let lastInstance = ''
   let settledReads = 0
+  let instanceDone = false
   let lastTouch = Number.NEGATIVE_INFINITY
 
   const end = async (reason: string) => {
@@ -116,7 +120,7 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
       // tick either recovers or the session shows as gone.
     }
 
-    if (instanceId && settledReads < SETTLED_READS) {
+    if (instanceId && !instanceDone) {
       try {
         const status = await deps.runner.instanceStatus(handle, instanceId)
         const steps = await deps.runner.instanceSteps?.(handle, instanceId)
@@ -127,7 +131,11 @@ export async function followTestSession(input: FollowTestSessionInput): Promise<
           await send('instance', event)
         }
         const word = asRecord(status.body)?.['status']
-        if (typeof word === 'string' && SETTLED.has(word)) settledReads++
+        if (typeof word === 'string' && SETTLED.has(word)) {
+          settledReads++
+          const open = steps?.steps.some((step) => OPEN_STEP.has(step.status)) ?? false
+          instanceDone = !open || settledReads >= SETTLED_READS
+        }
       } catch (err) {
         if (isGone(err)) return gone(err)
         // Same again: report what we can, keep the stream.

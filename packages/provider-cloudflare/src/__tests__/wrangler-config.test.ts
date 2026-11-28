@@ -1,8 +1,67 @@
-import { describe, it, expect } from 'vitest'
-import { generateWranglerConfig, WRANGLER_BASE_CONFIG } from '../wrangler-config.js'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { createRequire } from 'node:module'
+import {
+  defaultCompatibilityDate,
+  generateWranglerConfig,
+  LOCAL_RUNTIME_COMPATIBILITY_DATE,
+  WRANGLER_BASE_CONFIG,
+} from '../wrangler-config.js'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('defaultCompatibilityDate', () => {
+  const later = new Date('2099-03-04T23:59:00Z')
+  const earlier = new Date('2026-01-02T00:30:00Z')
+
+  it.each([
+    ['a deploy takes the day it is built', {}, later, '2099-03-04'],
+    [
+      'a local run takes it too while the runtime runs it',
+      { localDev: true },
+      earlier,
+      '2026-01-02',
+    ],
+    [
+      'a local run takes the runtime’s newest past that',
+      { localDev: true },
+      later,
+      LOCAL_RUNTIME_COMPATIBILITY_DATE,
+    ],
+  ])('%s', (_, options, now, expected) => {
+    expect(defaultCompatibilityDate({ ...options, now })).toBe(expected)
+  })
+
+  it('matches the newest date the pinned wrangler’s runtime runs', () => {
+    // Bumping wrangler moves it: a local run then may ask for later dates.
+    const fromWrangler = createRequire(
+      createRequire(import.meta.url).resolve('wrangler/package.json'),
+    )
+    const workerd = fromWrangler('workerd') as { compatibilityDate: string }
+    expect(LOCAL_RUNTIME_COMPATIBILITY_DATE).toBe(workerd.compatibilityDate)
+  })
+
+  it('is what a config without a date gets: today to deploy, at most the runtime’s locally', () => {
+    const base = { workerName: 'w', className: 'C', workflowName: 'w', main: './w.js' }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2099-03-04T12:00:00Z'))
+    expect(JSON.parse(generateWranglerConfig(base)).compatibility_date).toBe('2099-03-04')
+    expect(JSON.parse(generateWranglerConfig({ ...base, localDev: true })).compatibility_date).toBe(
+      LOCAL_RUNTIME_COMPATIBILITY_DATE,
+    )
+    expect(
+      JSON.parse(
+        generateWranglerConfig({ ...base, localDev: true, compatibilityDate: '2025-06-01' }),
+      ).compatibility_date,
+    ).toBe('2025-06-01')
+  })
+})
 
 describe('generateWranglerConfig', () => {
   it('generates valid JSON with workflow binding', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-28T23:59:59Z'))
     const config = generateWranglerConfig({
       workerName: 'awaitstep-my-workflow',
       className: 'MyWorkflow',
@@ -13,7 +72,7 @@ describe('generateWranglerConfig', () => {
     const parsed = JSON.parse(config)
     expect(parsed.name).toBe('awaitstep-my-workflow')
     expect(parsed.main).toBe('./worker.js')
-    expect(parsed.compatibility_date).toBe(WRANGLER_BASE_CONFIG.compatibility_date)
+    expect(parsed.compatibility_date).toBe('2026-11-28')
     expect(parsed.compatibility_flags).toEqual(WRANGLER_BASE_CONFIG.compatibility_flags)
     expect(parsed.workflows).toHaveLength(1)
     expect(parsed.kv_namespaces).toBeUndefined()

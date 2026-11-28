@@ -7,6 +7,7 @@ import {
   flatSteps,
   focusStep,
   runWhereabouts,
+  stepsMeta,
   type StepGroup,
 } from '../run-step-list'
 
@@ -93,6 +94,65 @@ describe('buildStepList', () => {
       types: new Map(),
     })
     expect(entry!.kind === 'step' && entry.state).toBe('interrupted')
+  })
+})
+
+describe('stepsMeta', () => {
+  const items = (...ks: RunStep['kind'][]) => flatSteps(list(ks.map((kind) => step({ kind }))))
+  const meta = (runStatus: string, billable: boolean, ...ks: RunStep['kind'][]) =>
+    stepsMeta(items(...ks), { runStatus, long: false, billable })
+
+  it.each([
+    ['a finished run', 'complete', true, ['do', 'sleep', 'waitForEvent'], '3 billable steps'],
+    ['a running run', 'running', true, ['do'], '1 billable step so far'],
+    ['a run waiting on a sleep', 'waiting', true, ['do', 'sleep'], '2 billable steps so far'],
+    [
+      'rollbacks, not billed',
+      'errored',
+      true,
+      ['do', 'rollback', 'rollback'],
+      '1 billable step · 2 rollbacks',
+    ],
+    ['a rollback only', 'errored', true, ['rollback'], '0 billable steps · 1 rollback'],
+    [
+      'rollbacks while running',
+      'running',
+      true,
+      ['do', 'rollback'],
+      '1 billable step so far · 1 rollback',
+    ],
+    ['no steps yet', 'queued', true, [], '0 billable steps so far'],
+    ['a test run', 'running', false, ['do', 'rollback'], '2 steps so far'],
+    ['a finished test run', 'complete', false, ['do'], '1 step'],
+  ] as const)('counts %s', (_, runStatus, billable, ks, expected) => {
+    expect(meta(runStatus, billable, ...ks)).toBe(expected)
+  })
+
+  it("counts a loop's grouped iterations one by one", () => {
+    const entries = list([
+      step({ nodeId: 'loop', stepName: 'work [0]' }),
+      step({ nodeId: 'loop', stepName: 'work [1]' }),
+      step({ nodeId: 'crm' }),
+    ])
+    expect(entries.some((e) => e.kind === 'group')).toBe(true)
+    expect(
+      stepsMeta(flatSteps(entries), { runStatus: 'complete', long: false, billable: true }),
+    ).toBe('3 billable steps')
+  })
+
+  it('keeps the billable count on a long list and adds the failures', () => {
+    const all = flatSteps(
+      list(
+        [step(), step({ kind: 'rollback' }), step({ status: 'errored', error: 'boom' })],
+        'errored',
+      ),
+    )
+    expect(stepsMeta(all, { runStatus: 'errored', long: true, billable: true })).toBe(
+      '2 billable steps · 1 rollback · 1 failed',
+    )
+    expect(stepsMeta(all, { runStatus: 'errored', long: true, billable: false })).toBe(
+      '3 steps · 1 failed',
+    )
   })
 })
 

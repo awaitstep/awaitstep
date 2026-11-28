@@ -15,10 +15,13 @@ export function logPageFromBuffers(
   buffers: { stdout?: string; stderr?: string },
   after?: string,
   now: number = Date.now(),
+  skip?: (line: string) => boolean,
 ): TestSessionLogPage {
   const seen = parseCursor(after)
-  const stdout = completeLines(buffers.stdout)
-  const stderr = completeLines(buffers.stderr)
+  // Skipped lines are left out before counting, so the cursor counts only what is shown.
+  const shown = (lines: string[]) => (skip ? lines.filter((line) => !skip(line)) : lines)
+  const stdout = shown(completeLines(buffers.stdout))
+  const stderr = shown(completeLines(buffers.stderr))
 
   const entries: ProcessLogEntry[] = [
     ...stdout
@@ -48,7 +51,7 @@ export function logPageFromEntries(
   return { entries: entries.slice(Math.max(0, from - dropped)), cursor: String(total) }
 }
 
-function completeLines(buffer: string | undefined): string[] {
+export function completeLines(buffer: string | undefined): string[] {
   if (!buffer) return []
   const lines = buffer.split('\n')
   // Anything after the final newline is a partial write still in flight.

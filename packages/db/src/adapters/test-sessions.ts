@@ -381,6 +381,21 @@ export class TestSessionsAdapter {
   }
 
   /**
+   * The user's unfinished sessions in every project, newest use first, past
+   * the first `keep`. The per-user cap is at most 10, so 100 rows is all of
+   * them; SQLite takes no OFFSET without a LIMIT.
+   */
+  async listInTheWay(userId: string, keep: number): Promise<TestSession[]> {
+    return this.db
+      .select()
+      .from(this.table)
+      .where(and(eq(this.table.userId, userId), this.unfinished()))
+      .orderBy(desc(this.table.lastUsedAt), desc(this.table.createdAt))
+      .limit(100)
+      .offset(Math.max(0, keep))
+  }
+
+  /**
    * Writes off every unfinished session of a runtime without touching the
    * workers behind them. Used at boot: a node session's process id and port
    * refer to a process this host no longer has, and in a container those

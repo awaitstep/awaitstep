@@ -412,7 +412,6 @@ describe('buildRunTimeline', () => {
     expect(timeline.rows.map((r) => r.id)).toEqual(['b', 'a'])
     expect(timeline.rows[1]).toMatchObject({ startOffsetMs: 1000, durationMs: 2000 })
     expect(timeline.spanMs).toBe(3000)
-    expect(timeline.billableSteps).toBe(2)
   })
 
   it('extends in-flight steps of an active run to now', () => {

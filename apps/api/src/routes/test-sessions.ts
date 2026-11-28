@@ -48,6 +48,10 @@ const sendEventSchema = z.object({
   payload: payloadSchema,
 })
 
+const startQuerySchema = z.object({
+  stopOthers: z.enum(['true', 'false']).optional(),
+})
+
 const streamQuerySchema = z.object({
   after: z.string().max(64).optional(),
   instanceId: z.string().refine(isInstanceId, { message: BAD_INSTANCE_ID }).optional(),
@@ -105,37 +109,54 @@ function deps(c: {
 
 // ── Start / re-attach ──────────────────────────────────
 
-workflowTestSessions.post('/:workflowId/test-sessions', async (c) => {
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const context = deps(c)
-  if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
+workflowTestSessions.post(
+  '/:workflowId/test-sessions',
+  zValidator('query', startQuerySchema),
+  async (c) => {
+    const workflow = c.get('workflow')
+    if (!workflow) return c.json({ error: 'Not found' }, 404)
+    const context = deps(c)
+    if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
 
-  const userId = c.get('userId')
-  const projectId = c.get('projectId')
+    const userId = c.get('userId')
+    const projectId = c.get('projectId')
+    const stopOthers = c.req.valid('query').stopOthers === 'true'
+    // The sessions in the way may sit in projects the key cannot reach: only
+    // the person, signed in, stops them this way.
+    if (stopOthers && c.get('apiKey')) {
+      return c.json(
+        {
+          error:
+            'An API key cannot stop other test sessions; stop one with DELETE /test-sessions/:id',
+        },
+        403,
+      )
+    }
 
-  // A live session is handed back rather than refused (the cap would turn a
-  // second click into an error about the very session asked for), but only
-  // when it runs the code that would be built now; startTestSession decides.
-  const result = await startTestSession({
-    ...context,
-    workflow,
-    organizationId: c.get('organizationId'),
-    projectId,
-    userId,
-    ...(c.get('nodeRegistry') && { nodeRegistry: c.get('nodeRegistry') }),
-  })
-  if (!result.ok) {
-    return c.json(
-      { error: result.error, ...(result.details !== undefined && { details: result.details }) },
-      result.status as 400,
-    )
-  }
-  if (result.reused) {
-    return c.json({ session: serialize(result.session, context.runner), reused: true })
-  }
-  return c.json({ session: serialize(result.session, context.runner), reused: false }, 201)
-})
+    // A live session is handed back rather than refused (the cap would turn a
+    // second click into an error about the very session asked for), but only
+    // when it runs the code that would be built now; startTestSession decides.
+    const result = await startTestSession({
+      ...context,
+      workflow,
+      organizationId: c.get('organizationId'),
+      projectId,
+      userId,
+      stopOthers,
+      ...(c.get('nodeRegistry') && { nodeRegistry: c.get('nodeRegistry') }),
+    })
+    if (!result.ok) {
+      return c.json(
+        { error: result.error, ...(result.details !== undefined && { details: result.details }) },
+        result.status as 400,
+      )
+    }
+    if (result.reused) {
+      return c.json({ session: serialize(result.session, context.runner), reused: true })
+    }
+    return c.json({ session: serialize(result.session, context.runner), reused: false }, 201)
+  },
+)
 
 workflowTestSessions.get('/:workflowId/test-sessions', async (c) => {
   const workflow = c.get('workflow')

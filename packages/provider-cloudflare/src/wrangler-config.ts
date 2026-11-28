@@ -2,8 +2,27 @@ import { deriveQueueName, toCFQueueName, type BindingRequirement } from './codeg
 import type { SubWorkflowBinding } from './codegen/generators/sub-workflow.js'
 import type { SubScriptBinding } from './codegen/generators/sub-script.js'
 
+/**
+ * The newest compatibility date the local runtime of the pinned wrangler
+ * (`PINNED_WRANGLER_VERSION`, its `workerd`) runs. It refuses to start a
+ * Worker asking for a later one, so a local run (local dev, a test session)
+ * asks for no later date. A test keeps it equal to the installed runtime's.
+ */
+export const LOCAL_RUNTIME_COMPATIBILITY_DATE = '2026-11-19'
+
+/**
+ * The compatibility date a workflow gets when its settings name none: the
+ * day it is built (UTC), so it runs on the runtime as it is that day. A local
+ * run takes the local runtime's newest date when that is earlier.
+ */
+export function defaultCompatibilityDate(options: { localDev?: boolean; now?: Date } = {}): string {
+  const today = (options.now ?? new Date()).toISOString().slice(0, 10)
+  return options.localDev && today > LOCAL_RUNTIME_COMPATIBILITY_DATE
+    ? LOCAL_RUNTIME_COMPATIBILITY_DATE
+    : today
+}
+
 export const WRANGLER_BASE_CONFIG = {
-  compatibility_date: '2025-04-01',
   compatibility_flags: ['nodejs_compat'],
   observability: {
     enabled: false,
@@ -117,7 +136,8 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
       ]
 
   const wranglerConfig: Record<string, unknown> = {
-    compatibility_date: config.compatibilityDate ?? WRANGLER_BASE_CONFIG.compatibility_date,
+    compatibility_date:
+      config.compatibilityDate ?? defaultCompatibilityDate({ localDev: config.localDev }),
     compatibility_flags: config.compatibilityFlags ?? WRANGLER_BASE_CONFIG.compatibility_flags,
     observability: config.observability ?? WRANGLER_BASE_CONFIG.observability,
     name: config.workerName,
