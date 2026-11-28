@@ -10,7 +10,7 @@ import {
 } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
-import { Label } from '../ui/label'
+import { FormField } from '../ui/form-field'
 
 interface MapBindingDialogProps {
   open: boolean
@@ -45,10 +45,15 @@ export function MapBindingDialog({
     onOpenChange(next)
   }
 
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setResourceId(event.target.value)
+    setError(null)
+  }
+
   async function handleSave() {
     const value = resourceId.trim()
     if (!value) {
-      setError('Choose the resource this binding uses on this connection.')
+      setError('Enter a value.')
       return
     }
     setSaving(true)
@@ -66,43 +71,30 @@ export function MapBindingDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>Map {bindingName}</DialogTitle>
-          <DialogDescription>
-            Choose the {bindingLabel.toLowerCase()} this workflow uses on {connectionName}. This
-            mapping belongs to the connection, not to the workflow code.
-          </DialogDescription>
+          <DialogTitle className="font-mono">{bindingName}</DialogTitle>
+          <DialogDescription>On {connectionName}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="binding-resource-id">Resource ID or name</Label>
+        <FormField
+          label={resourceLabel ?? `${bindingLabel} ID`}
+          id="binding-resource-id"
+          error={error}
+        >
           <Input
-            id="binding-resource-id"
             value={resourceId}
-            onChange={(event) => {
-              setResourceId(event.target.value)
-              setError(null)
-            }}
-            placeholder={
-              resourceLabel
-                ? `Enter the ${resourceLabel.toLowerCase()}`
-                : 'Paste the Cloudflare resource ID'
-            }
+            onChange={handleChange}
+            placeholder="From the Cloudflare dashboard"
             autoComplete="off"
             spellCheck={false}
           />
-          <p className="text-2xs text-muted-foreground">
-            You can find this in the Cloudflare dashboard. Other connections can map the same
-            binding to a different resource.
-          </p>
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </div>
+        </FormField>
 
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button loading={saving} onClick={handleSave}>
-            Save mapping
+            Save
           </Button>
         </DialogFooter>
       </DialogContent>

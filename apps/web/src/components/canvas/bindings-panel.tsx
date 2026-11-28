@@ -12,9 +12,11 @@ import {
   Zap,
   Globe,
   Link,
+  Pencil,
   Plus,
+  Trash2,
 } from 'lucide-react'
-import { HANDLER_QUEUE_DIR, PROJECT_HANDLERS_PATH } from '@awaitstep/ir'
+import { HANDLER_QUEUE_DIR, PROJECT_HANDLERS_PATH, type ResourceDeclaration } from '@awaitstep/ir'
 import { handlerModuleScaffold } from '@awaitstep/codegen'
 import {
   deriveQueueName,
@@ -34,11 +36,24 @@ import {
   type ClientBindingType,
 } from '@awaitstep/provider-cloudflare/codegen'
 import { cn } from '../../lib/utils'
+import {
+  BINDING_SOURCE_LABELS,
+  bindingResourceField,
+  bindingRowAction,
+  groupBindingsByType,
+  resourceMapping,
+  savedResourceFor,
+  type SavedResource,
+  takesResource,
+  takesResourceName,
+  type BindingSource,
+} from './binding-fields'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { useApi, useQueries } from '../../contexts/api-client-context'
 import { useProviderCapabilities } from '../../hooks/use-provider-capabilities'
 import { AddBindingDialog } from './add-binding-dialog'
 import { MapBindingDialog } from './map-binding-dialog'
+import { Button } from '../ui/button'
 import { TooltipProvider } from '../ui/tooltip'
 import { ActionBarButton } from '../workflows/editor-action-bar'
 
@@ -56,13 +71,13 @@ const BINDING_META: Record<ClientBindingType, { label: string; icon: typeof Data
   workflow: { label: 'Workflow', icon: Link },
 }
 
+const BINDING_TYPE_ORDER = Object.keys(BINDING_META)
+
 const PROVIDER_PROFILE_PATH = 'providers/cloudflare.ts'
-const MAP_RESOURCE_LABELS: Partial<Record<ClientBindingType, string>> = {
-  r2: 'Bucket name',
-  queue: 'Queue name',
-  vectorize: 'Index name',
-  service: 'Service name',
-  workflow: 'Workflow binding',
+/** What Set ID / Set name asks for: a namespace ID, a bucket name, … */
+function mapFieldLabel(type: ClientBindingType): string | undefined {
+  const field = bindingResourceField(type, true)
+  return 'label' in field ? field.label : undefined
 }
 
 const CLIENT_BINDING_TYPES = new Set<ClientBindingType>(
@@ -73,16 +88,13 @@ function isClientBindingType(value: string): value is ClientBindingType {
   return CLIENT_BINDING_TYPES.has(value as ClientBindingType)
 }
 
-const NAME_MAPPING_KINDS = new Set<ClientBindingType>(['r2', 'queue', 'service', 'vectorize'])
-const MAPPING_KINDS = new Set<ClientBindingType>([
-  'kv',
-  'd1',
-  'r2',
-  'queue',
-  'vectorize',
-  'hyperdrive',
-  'service',
-])
+type BindingRow = ClientBinding & {
+  source: BindingSource
+  /** Step code also uses it, so removing the declaration leaves the row. */
+  usedInCode?: boolean
+  /** A bucket, queue, … name (or ID) declared with the binding, on every account. */
+  declaredResource?: string
+}
 
 /**
  * The queue a binding produces to, as Cloudflare names it: the same
@@ -149,6 +161,7 @@ export function BindingsPanel() {
   const workflowId = useWorkflowStore((s) => s.workflowId)
   const runtimeResources = useWorkflowStore((s) => s.runtimeResources)
   const upsertRuntimeResource = useWorkflowStore((s) => s.upsertRuntimeResource)
+  const removeRuntimeResource = useWorkflowStore((s) => s.removeRuntimeResource)
   const queryClient = useQueryClient()
   const switchView = useSwitchView(workflowId ?? 'new')
   const saved = workflowId !== null && workflowId !== 'new'
@@ -186,23 +199,24 @@ export function BindingsPanel() {
     queryFn: () => api.getDeployConfig(workflowId!, connectionId!),
     enabled: saved && connectionId !== null,
   })
-  const mappings = (deployConfig?.config.bindings ?? {}) as Record<
-    string,
-    { resourceId?: string; resourceName?: string }
-  >
+  const mappings = (deployConfig?.config.bindings ?? {}) as Record<string, SavedResource>
 
   const supportedKinds = useMemo(
     () => new Set(capabilities.flatMap((capability) => capability.bindingKinds)),
     [capabilities],
   )
   const bindings = useMemo(() => {
-    const rows = new Map<string, ClientBinding & { declared: boolean }>()
+    const rows = new Map<string, BindingRow>()
+    const inCode = (key: string) => {
+      const row = rows.get(key)
+      return row?.source === 'code' || row?.usedInCode === true
+    }
     if (nodes.length > 0 && supportedKinds.size > 0) {
       for (const binding of detectBindingsFromNodes(
         nodes as Parameters<typeof detectBindingsFromNodes>[0],
       )) {
         if (supportedKinds.has(binding.type)) {
-          rows.set(`${binding.type}:${binding.name}`, { ...binding, declared: false })
+          rows.set(`${binding.type}:${binding.name}`, { ...binding, source: 'code' })
         }
       }
     }
@@ -214,7 +228,7 @@ export function BindingsPanel() {
         rows.set(`${binding.kind}:${binding.name}`, {
           name: binding.name,
           type: binding.kind,
-          declared: false,
+          source: 'code',
         })
       }
     }
@@ -224,26 +238,33 @@ export function BindingsPanel() {
         rows.set(`${binding.kind}:${binding.name}`, {
           name: binding.name,
           type: binding.kind,
-          declared: false,
+          source: 'code',
         })
       }
     }
     if (profileFile?.source) {
       for (const binding of extractCloudflareSource(profileFile.source).profile?.bindings ?? []) {
         if (!supportedKinds.has(binding.kind)) continue
-        rows.set(`${binding.kind}:${binding.name}`, {
+        const key = `${binding.kind}:${binding.name}`
+        rows.set(key, {
           name: binding.name,
           type: binding.kind,
-          declared: true,
+          source: 'profile',
+          usedInCode: inCode(key),
+          ...(binding.resourceName && { declaredResource: binding.resourceName }),
         })
       }
     }
     for (const resource of runtimeResources) {
       if (!isClientBindingType(resource.kind)) continue
-      rows.set(`${resource.kind}:${resource.name}`, {
+      const key = `${resource.kind}:${resource.name}`
+      const declaredResource = resource.resourceId ?? resource.resourceName
+      rows.set(key, {
         name: resource.name,
         type: resource.kind,
-        declared: true,
+        source: 'workflow',
+        usedInCode: inCode(key),
+        ...(declaredResource && { declaredResource }),
       })
     }
     return [...rows.values()]
@@ -334,16 +355,46 @@ export function BindingsPanel() {
 
   async function handleMapSave(resourceId: string) {
     if (!workflowId || !connectionId || !mapTarget) return
-    const config = deployConfig?.config ?? {}
-    const nextBindings = {
-      ...(config.bindings as Record<string, unknown> | undefined),
-      [mapTarget.name]: NAME_MAPPING_KINDS.has(mapTarget.type)
-        ? { kind: mapTarget.type, resourceName: resourceId }
-        : { kind: mapTarget.type, resourceId },
-    }
-    await api.putDeployConfig(workflowId, connectionId, { bindings: nextBindings })
+    await writeMapping(mapTarget, resourceId)
     await queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })
-    actionToast.success(`${mapTarget.name} mapped on ${connectionName}`)
+    actionToast.success(`${mapTarget.name} set on ${connectionName}`)
+  }
+
+  // Only this binding is sent: the server merges per name, and resending the
+  // cached others could put back a value changed since.
+  function writeMapping(binding: ClientBinding, value: string) {
+    return api.putDeployConfig(workflowId!, connectionId!, {
+      bindings: { [binding.name]: resourceMapping(binding.type, value) },
+    })
+  }
+
+  // The binding is part of the workflow (saved with it); the id is the
+  // connection's own setting and is saved straight away, like Set ID.
+  async function handleAdd(resource: ResourceDeclaration, mappedId?: string) {
+    upsertRuntimeResource(resource)
+    setExpanded(true)
+    if (!mappedId || !workflowId || !connectionId) return
+    const binding = { name: resource.name, type: resource.kind as ClientBindingType }
+    try {
+      await writeMapping(binding, mappedId)
+      await queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })
+    } catch (err) {
+      actionToast.error(`${resource.name} was added, but its ID couldn’t be saved`, {
+        description: failureLine(err, 'Set it from the list.'),
+      })
+    }
+  }
+
+  // Removing is an unsaved edit, so the connection keeps the binding's
+  // resource: discarding the edit brings both back. A name that returns as
+  // another type does not reuse it (savedResourceFor), and deploy ignores
+  // resources for names the workflow no longer uses.
+  function handleRemove(binding: ClientBinding) {
+    removeRuntimeResource(binding.name, binding.type)
+  }
+
+  function handleEditProfile() {
+    void switchView('ide', { file: PROVIDER_PROFILE_PATH })
   }
 
   function handleToggleExpanded() {
@@ -355,7 +406,7 @@ export function BindingsPanel() {
   }
 
   return (
-    <div className="flex flex-col items-end gap-2">
+    <div className="relative">
       <TooltipProvider delayDuration={150}>
         <div
           role="toolbar"
@@ -386,121 +437,219 @@ export function BindingsPanel() {
         </div>
       </TooltipProvider>
 
-      <div className="w-max max-w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border bg-card/95 shadow-md backdrop-blur-sm empty:hidden">
-        {expanded && (
-          <div className="space-y-1 px-3 py-2">
-            {bindings.length === 0 && (
-              <p className="text-xs text-muted-foreground">No bindings declared yet.</p>
-            )}
-            {bindings.map((binding) => {
-              const meta = BINDING_META[binding.type]
-              const label =
-                capabilities.find((capability) => capability.bindingKinds.includes(binding.type))
-                  ?.bindingKindLabels[binding.type] ?? meta.label
-              const Icon = meta.icon
-              const isQueue = binding.type === 'queue'
-              const queue = isQueue ? queueOf(binding) : null
-              const alreadyConsumed =
-                queue !== null &&
-                (consumedQueues.includes(queue) || hasQueueHandler(triggerCode, queue))
-              return (
-                <div
-                  key={`${binding.type}:${binding.name}`}
-                  className="flex items-center gap-2 text-xs"
-                >
-                  <span
-                    className={cn(
-                      'flex items-center gap-1 rounded px-1.5 py-0.5 font-medium',
-                      'bg-muted/60 text-muted-foreground',
-                    )}
-                  >
-                    <Icon className="h-3 w-3" />
-                    {label}
-                  </span>
-                  <span className="font-mono text-foreground/70">{binding.name}</span>
-                  <span className="text-2xs text-muted-foreground/60">
-                    {binding.declared ? 'Declared' : 'Detected'}
-                  </span>
-                  {MAPPING_KINDS.has(binding.type) ? (
-                    connectionId ? (
-                      mappings[binding.name]?.resourceId || mappings[binding.name]?.resourceName ? (
-                        <button
-                          type="button"
-                          onClick={() => setMapTarget(binding)}
-                          disabled={readOnly}
-                          className="rounded px-1.5 py-0.5 text-2xs text-primary-ink hover:bg-primary-ink/10 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Mapped
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setMapTarget(binding)}
-                          disabled={readOnly}
-                          className="rounded px-1.5 py-0.5 text-2xs text-primary-ink hover:bg-primary-ink/10 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Map
-                        </button>
-                      )
-                    ) : (
-                      <span className="text-2xs text-muted-foreground/60">Map when you deploy</span>
-                    )
-                  ) : (
-                    <span className="text-2xs text-muted-foreground/60">No mapping needed</span>
-                  )}
-                  {isQueue &&
-                    supportsQueue &&
-                    (alreadyConsumed ? (
-                      <span className="text-muted-foreground/60 text-xs italic">consumed</span>
-                    ) : (
-                      <button
-                        onClick={() => handleConsumeClick(binding)}
-                        disabled={!canConsume}
-                        className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-primary-ink hover:bg-primary-ink/10 disabled:cursor-not-allowed disabled:opacity-50"
-                        title={
-                          canConsume
-                            ? `Create ${HANDLER_QUEUE_DIR}${queue}.ts`
-                            : readOnly
-                              ? 'Read-only'
-                              : 'Save the workflow first'
-                        }
-                      >
-                        <Plus className="h-3 w-3" />
-                        Consume
-                      </button>
-                    ))}
-                </div>
-              )
-            })}
-            <p className="pt-1 text-2xs text-muted-foreground/60">
-              Map resources when you deploy. A test run emulates them and needs no account.
-            </p>
+      {/* The list floats under the pill, so opening it moves nothing beside it. */}
+      {expanded && (
+        <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-sm">
+          <div className="flex items-baseline justify-between border-b border-border/60 px-3 py-2">
+            <span className="text-xs font-semibold text-foreground">Bindings</span>
+            <span className="text-2xs text-muted-foreground">Emulated in test runs</span>
           </div>
-        )}
-      </div>
+          {bindings.length === 0 ? (
+            <p className="px-3 py-3 text-xs text-muted-foreground">No bindings yet</p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto py-1">
+              {groupBindingsByType(bindings, BINDING_TYPE_ORDER).map((group) => {
+                const meta = BINDING_META[group.type]
+                const Icon = meta.icon
+                const label =
+                  capabilities.find((capability) => capability.bindingKinds.includes(group.type))
+                    ?.bindingKindLabels[group.type] ?? meta.label
+                return (
+                  <li key={group.type}>
+                    <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-2xs font-medium text-muted-foreground">
+                      <Icon aria-hidden="true" className="h-3 w-3" />
+                      <span>{label}</span>
+                      <span className="tabular-nums text-muted-foreground/60">
+                        {group.items.length}
+                      </span>
+                    </div>
+                    <ul>
+                      {group.items.map((binding) => {
+                        const isQueue = binding.type === 'queue'
+                        const queue = isQueue ? queueOf(binding) : null
+                        const alreadyConsumed =
+                          queue !== null &&
+                          (consumedQueues.includes(queue) || hasQueueHandler(triggerCode, queue))
+                        const onConnection = savedResourceFor(binding.type, mappings[binding.name])
+                        const setValue = onConnection ?? binding.declaredResource
+                        const mapped = setValue !== undefined
+                        const mappable = takesResource(binding.type)
+                        const note = !mappable ? null : !connectionId ? 'Set when you deploy' : null
+                        return (
+                          <li
+                            key={binding.name}
+                            className="flex items-center gap-2 px-3 py-1.5 hover:bg-muted/30"
+                          >
+                            <div className="min-w-0 flex-1 pl-[18px]">
+                              <p className="truncate font-mono text-xs text-foreground">
+                                {binding.name}
+                              </p>
+                              {(BINDING_SOURCE_LABELS[binding.source] || note) && (
+                                <p className="truncate text-2xs text-muted-foreground">
+                                  {[BINDING_SOURCE_LABELS[binding.source], note]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                            {mappable && connectionId && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setMapTarget(binding)}
+                                disabled={readOnly}
+                                title={
+                                  mapped
+                                    ? `${mapFieldLabel(binding.type)} on ${connectionName}: ${setValue}`
+                                    : `Which resource ${binding.name} uses on ${connectionName}`
+                                }
+                                className={cn(
+                                  'h-6 shrink-0 gap-1 rounded-full px-2 text-2xs',
+                                  mapped
+                                    ? 'text-muted-foreground hover:text-foreground'
+                                    : 'border-primary-ink/40 text-primary-ink hover:bg-primary-ink/10 hover:text-primary-ink',
+                                )}
+                              >
+                                {mapped && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 rounded-full bg-status-success"
+                                  />
+                                )}
+                                <span className={cn(mapped && 'max-w-28 truncate font-mono')}>
+                                  {mapped
+                                    ? setValue
+                                    : takesResourceName(binding.type)
+                                      ? 'Set name'
+                                      : 'Set ID'}
+                                </span>
+                              </Button>
+                            )}
+                            {isQueue &&
+                              supportsQueue &&
+                              (alreadyConsumed ? (
+                                <span className="shrink-0 text-2xs text-muted-foreground">
+                                  Consumed
+                                </span>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleConsumeClick(binding)}
+                                  disabled={!canConsume}
+                                  className="h-6 shrink-0 gap-1 rounded-full px-2 text-2xs text-muted-foreground hover:text-foreground"
+                                  title={
+                                    canConsume
+                                      ? `Create ${HANDLER_QUEUE_DIR}${queue}.ts`
+                                      : readOnly
+                                        ? 'Read-only'
+                                        : 'Save the workflow first'
+                                  }
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  Consume
+                                </Button>
+                              ))}
+                            <BindingRowButton
+                              binding={binding}
+                              readOnly={readOnly}
+                              canOpenCode={saved}
+                              onRemove={handleRemove}
+                              onEditProfile={handleEditProfile}
+                            />
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       <AddBindingDialog
         open={addOpen}
         onOpenChange={setAddOpen}
         existingNames={bindings.map((binding) => binding.name)}
-        onAdd={(resource) => upsertRuntimeResource(resource)}
+        connectionName={connectionId ? connectionName : null}
+        onAdd={handleAdd}
       />
       {mapTarget && (
         <MapBindingDialog
-          key={`${mapTarget.name}:${mappings[mapTarget.name]?.resourceId ?? mappings[mapTarget.name]?.resourceName ?? ''}`}
+          key={`${mapTarget.name}:${savedResourceFor(mapTarget.type, mappings[mapTarget.name]) ?? ''}`}
           open
           onOpenChange={(open) => {
             if (!open) setMapTarget(null)
           }}
           bindingName={mapTarget.name}
           bindingLabel={BINDING_META[mapTarget.type]?.label ?? mapTarget.type}
-          resourceLabel={MAP_RESOURCE_LABELS[mapTarget.type]}
+          resourceLabel={mapFieldLabel(mapTarget.type)}
           connectionName={connectionName}
-          currentValue={
-            mappings[mapTarget.name]?.resourceId ?? mappings[mapTarget.name]?.resourceName ?? ''
-          }
+          currentValue={savedResourceFor(mapTarget.type, mappings[mapTarget.name]) ?? ''}
           onSave={handleMapSave}
         />
       )}
     </div>
+  )
+}
+
+interface BindingRowButtonProps {
+  binding: BindingRow
+  readOnly: boolean
+  canOpenCode: boolean
+  onRemove: (binding: ClientBinding) => void
+  onEditProfile: () => void
+}
+
+function BindingRowButton({
+  binding,
+  readOnly,
+  canOpenCode,
+  onRemove,
+  onEditProfile,
+}: BindingRowButtonProps) {
+  const action = bindingRowAction(binding.source)
+  if (action === 'none') return null
+  if (action === 'edit-profile') {
+    if (!canOpenCode) return null
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={`Edit ${binding.name} in ${PROVIDER_PROFILE_PATH}`}
+        title={`Edit in ${PROVIDER_PROFILE_PATH}`}
+        onClick={onEditProfile}
+        className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+      >
+        <Pencil className="h-3 w-3" />
+      </Button>
+    )
+  }
+  function handleClick() {
+    onRemove(binding)
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={`Remove ${binding.name}`}
+      title={
+        readOnly
+          ? 'Read-only'
+          : binding.usedInCode
+            ? 'Remove binding (still listed while step code uses it)'
+            : 'Remove binding'
+      }
+      disabled={readOnly}
+      onClick={handleClick}
+      className="h-6 w-6 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+    >
+      <Trash2 className="h-3 w-3" />
+    </Button>
   )
 }

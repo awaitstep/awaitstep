@@ -14,6 +14,7 @@ import { Input } from '../ui/input'
 import { Select } from '../ui/select'
 import type { ClientBindingType } from '@awaitstep/provider-cloudflare/codegen'
 import { FormField } from '../ui/form-field'
+import { bindingNameExample, bindingResourceField } from './binding-fields'
 
 const BINDING_OPTIONS: Array<{ value: ClientBindingType; label: string }> = [
   { value: 'kv', label: 'KV namespace' },
@@ -28,12 +29,8 @@ const BINDING_OPTIONS: Array<{ value: ClientBindingType; label: string }> = [
   { value: 'service', label: 'Service binding' },
 ]
 
-const RESOURCE_LABELS: Partial<Record<ClientBindingType, string>> = {
-  r2: 'Bucket name',
-  queue: 'Queue name',
-  vectorize: 'Index name',
-  service: 'Service name',
-  workflow: 'Workflow binding name',
+function kindLabel(kind: ClientBindingType): string {
+  return BINDING_OPTIONS.find((option) => option.value === kind)?.label ?? kind
 }
 
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -42,20 +39,25 @@ interface AddBindingDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   existingNames: readonly string[]
-  onAdd: (resource: ResourceDeclaration) => void
+  /** The connection an id is mapped on; null when the workflow has none yet. */
+  connectionName: string | null
+  /** `mappedId` is the resource id to map on that connection, when one was given. */
+  onAdd: (resource: ResourceDeclaration, mappedId?: string) => void
 }
 
 export function AddBindingDialog({
   open,
   onOpenChange,
   existingNames,
+  connectionName,
   onAdd,
 }: AddBindingDialogProps) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<ClientBindingType>('kv')
   const [resourceName, setResourceName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
-  const resourceLabel = RESOURCE_LABELS[kind]
+  const field = bindingResourceField(kind, connectionName !== null)
+  const example = bindingNameExample(kind)
 
   function reset() {
     setName('')
@@ -69,6 +71,21 @@ export function AddBindingDialog({
     onOpenChange(next)
   }
 
+  function handleNameChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setName(event.target.value)
+    setNameError(null)
+  }
+
+  // A bucket name typed for R2 is not a KV namespace ID: start the field over.
+  function handleKindChange(value: string) {
+    setKind(value as ClientBindingType)
+    setResourceName('')
+  }
+
+  function handleResourceChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setResourceName(event.target.value)
+  }
+
   function handleAdd() {
     const bindingName = name.trim().toUpperCase()
     if (!NAME_PATTERN.test(bindingName)) {
@@ -79,13 +96,18 @@ export function AddBindingDialog({
       setNameError(`${bindingName} is already declared.`)
       return
     }
-    const bindingResource = resourceName.trim()
-    onAdd({
-      name: bindingName,
-      kind,
-      provider: 'cloudflare',
-      ...(bindingResource && { resourceName: bindingResource }),
-    })
+    const resource = resourceName.trim()
+    const declared = field.target === 'declaration' && resource
+    const mapped = field.target === 'mapping' && resource ? resource : undefined
+    onAdd(
+      {
+        name: bindingName,
+        kind,
+        provider: 'cloudflare',
+        ...(declared && { resourceName: resource }),
+      },
+      mapped,
+    )
     handleOpenChange(false)
   }
 
@@ -94,19 +116,12 @@ export function AddBindingDialog({
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Add Cloudflare binding</DialogTitle>
-          <DialogDescription>
-            Declare the resource here. The physical namespace, database or bucket is chosen when you
-            deploy.
-          </DialogDescription>
+          <DialogDescription>Name the resource your step code uses.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <FormField label="Type" id="binding-kind">
-            <Select
-              value={kind}
-              onValueChange={(value) => setKind(value as ClientBindingType)}
-              options={BINDING_OPTIONS}
-            />
+            <Select value={kind} onValueChange={handleKindChange} options={BINDING_OPTIONS} />
           </FormField>
 
           <FormField
@@ -115,32 +130,51 @@ export function AddBindingDialog({
             error={nameError}
             hint={
               <span>
-                This is the name your step code uses, e.g. <code>kv(env, 'KV_USERS')</code>.
+                The name your step code uses, e.g. <code>{example.call}</code>.
               </span>
             }
           >
             <Input
               value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-                setNameError(null)
-              }}
-              placeholder="KV_USERS"
+              onChange={handleNameChange}
+              placeholder={example.name}
               autoComplete="off"
               spellCheck={false}
             />
           </FormField>
 
-          {resourceLabel && (
-            <FormField label={resourceLabel} id="binding-resource">
+          {field.target === 'declaration' && (
+            <FormField label={field.label} id="binding-resource" optional>
               <Input
                 value={resourceName}
-                onChange={(event) => setResourceName(event.target.value)}
-                placeholder="Optional — defaults to the binding name"
+                onChange={handleResourceChange}
+                placeholder="Defaults to the binding name"
                 autoComplete="off"
                 spellCheck={false}
               />
             </FormField>
+          )}
+
+          {field.target === 'mapping' && (
+            <FormField
+              label={`${field.label} on ${connectionName}`}
+              id="binding-resource"
+              hint="Optional. Each account can set its own when it deploys."
+            >
+              <Input
+                value={resourceName}
+                onChange={handleResourceChange}
+                placeholder="Paste the Cloudflare ID"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </FormField>
+          )}
+
+          {field.target === 'mapping-later' && (
+            <p className="text-xs text-muted-foreground">
+              Pick the {kindLabel(kind)} when you deploy.
+            </p>
           )}
         </div>
 

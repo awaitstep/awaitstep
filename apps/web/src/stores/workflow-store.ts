@@ -280,6 +280,8 @@ interface WorkflowState {
   setWorkflowEnvVars: (vars: WorkflowEnvVar[]) => void
   /** Add or replace a provider-owned binding declaration. */
   upsertRuntimeResource: (resource: ResourceDeclaration) => void
+  /** Remove a binding declared with the workflow (not one the profile file or step code holds). */
+  removeRuntimeResource: (name: string, kind: string) => void
   setDeployConfig: (config: DeployConfig) => void
   runValidation: (nodeRegistry?: NodeRegistry) => PublishValidationResult
   clearValidation: () => void
@@ -1046,6 +1048,20 @@ export const useWorkflowStore = create<WorkflowState>()(
         set({
           runtimeResources: next,
           runtimeProvider: resource.provider ?? get().runtimeProvider,
+          isDirty: true,
+        })
+      },
+
+      removeRuntimeResource: (name, kind) => {
+        const resources = get().runtimeResources
+        const next = resources.filter(
+          (existing) => !(existing.name === name && existing.kind === kind),
+        )
+        if (next.length === resources.length) return
+        // The provider came with the declarations: with none left, nothing ties the workflow to one.
+        set({
+          runtimeResources: next,
+          ...(next.length === 0 && { runtimeProvider: null }),
           isDirty: true,
         })
       },
