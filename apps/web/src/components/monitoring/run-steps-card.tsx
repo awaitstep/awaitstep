@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { failedOnly, flatSteps, type StepListEntry, type StepItem } from '../../lib/run-step-list'
+import {
+  failedOnly,
+  flatSteps,
+  stepsMeta,
+  type StepListEntry,
+  type StepItem,
+} from '../../lib/run-step-list'
 import { RunCard } from './parts/run-card'
 import { GroupRow, StepRow, stepRowDomId } from './parts/step-rows'
 import { SegmentedFilter } from '../ui/segmented-filter'
@@ -20,6 +26,8 @@ interface RunStepsCardProps {
   onSelect: (id: string) => void
   /** The step to jump to: where it failed, or where it is now. */
   focus: StepItem | undefined
+  /** Count the steps as the provider bills them (the run page); a test run's pane says only how many. */
+  billable?: boolean
 }
 
 /** One row per step on a shared time axis; a loop's iterations fold into one (26a/26c). */
@@ -32,6 +40,7 @@ export function RunStepsCard({
   selectedId,
   onSelect,
   focus,
+  billable = true,
 }: RunStepsCardProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -62,9 +71,7 @@ export function RunStepsCard({
     })
   }
 
-  const meta = long
-    ? `${all.length} steps · ${failedCount} failed`
-    : `${all.length} billable step${all.length === 1 ? '' : 's'}${runStatus === 'running' ? ' so far' : ''}`
+  const meta = stepsMeta(all, { runStatus, long, billable })
 
   const actions = long ? (
     <>

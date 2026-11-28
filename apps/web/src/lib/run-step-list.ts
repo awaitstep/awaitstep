@@ -159,6 +159,33 @@ export function flatSteps(entries: StepListEntry[]): StepItem[] {
   return entries.flatMap((e) => (e.kind === 'group' ? e.items : [e]))
 }
 
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/**
+ * The step count beside the card's title. Cloudflare bills each step it runs,
+ * sleeps and waits included, but not rollbacks or retries (a step tried three
+ * times is one record): `billable` counts the same way. A test run's steps
+ * aren't the person's usage, so its pane says only how many there are. A long
+ * list adds how many failed.
+ */
+export function stepsMeta(
+  items: StepItem[],
+  { runStatus, long, billable }: { runStatus: string; long: boolean; billable: boolean },
+): string {
+  const soFar = isTerminalRunStatus(runStatus) ? '' : ' so far'
+  const rollbacks = billable ? items.filter((i) => i.step.kind === 'rollback').length : 0
+  const parts = [
+    billable
+      ? `${plural(items.length - rollbacks, 'billable step')}${soFar}`
+      : `${plural(items.length, 'step')}${soFar}`,
+  ]
+  if (rollbacks > 0) parts.push(plural(rollbacks, 'rollback'))
+  if (long) parts.push(`${items.filter((i) => i.state === 'failed').length} failed`)
+  return parts.join(' · ')
+}
+
 /** Only failed steps; a group keeps just its failed iterations. */
 export function failedOnly(entries: StepListEntry[]): StepListEntry[] {
   return entries.flatMap((entry): StepListEntry[] => {
