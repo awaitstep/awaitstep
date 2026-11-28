@@ -4,6 +4,7 @@ import type { TestSession } from '@awaitstep/db'
 import { FakeTestSessionRunner, mockDb, resetStore } from './helpers.js'
 import {
   followTestSession,
+  SETTLED_READS,
   STREAM_MAX_MS,
   STREAM_TICK_MS,
   type StreamClock,
@@ -147,7 +148,7 @@ describe('followTestSession', () => {
     expect(runner.instanceStatusCalls).toBe(1)
   })
 
-  // A run settles only after its last step record is written, so steps read after it are whole.
+  // On Cloud a run settles only after its last step record is written, so steps read after it are whole.
   it('reads an instance’s steps after its status, never beside it', async () => {
     const order: string[] = []
     runner.instanceBody = { status: 'complete' }
@@ -163,5 +164,40 @@ describe('followTestSession', () => {
     }
     await follow({ instanceId: 'inst-1', until: STREAM_MAX_MS })
     expect(order).toEqual(['status', 'steps'])
+  })
+
+  // A self-hosted runner hears of a step through the worker's output, which can trail the status.
+  it('reads a settled instance again while a step still reads as open, then stops', async () => {
+    runner.instanceBody = { status: 'complete' }
+    let reads = 0
+    runner.instanceSteps = async () => {
+      reads++
+      const status = reads >= 2 ? ('complete' as const) : ('running' as const)
+      return { steps: [{ name: 'last', kind: 'do' as const, index: 1, status, attemptCount: 1 }] }
+    }
+    await follow({ instanceId: 'inst-1', until: STREAM_MAX_MS })
+    expect(runner.instanceStatusCalls).toBe(2)
+    const last = sent.filter((item) => item.event === 'instance').at(-1)!.data
+    expect(last).toEqual({
+      status: 'complete',
+      steps: [expect.objectContaining({ status: 'complete' })],
+    })
+  })
+
+  it('gives up on a step that never closes after the instance settled', async () => {
+    runner.instanceBody = { status: 'terminated' }
+    runner.instanceSteps = async () => ({
+      steps: [
+        {
+          name: 'nap',
+          kind: 'sleep' as const,
+          index: 1,
+          status: 'waiting' as const,
+          attemptCount: 1,
+        },
+      ],
+    })
+    await follow({ instanceId: 'inst-1', until: STREAM_MAX_MS })
+    expect(runner.instanceStatusCalls).toBe(SETTLED_READS)
   })
 })
