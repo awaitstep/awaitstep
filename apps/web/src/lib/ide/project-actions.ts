@@ -203,6 +203,16 @@ export function createProjectFileActions(deps: ProjectActionDeps): ProjectFileAc
   let justSaved: { op: PendingFileOp; written?: FileOpSaved['written'] }[] = []
   const specifierOf = deps.importSpecifierOf ?? importSpecifier
   const isStep = (path: string) => ownerOf(path) === 'step'
+  // Generated code and Library modules are never this workflow's to write: no
+  // save of one sends a request, whatever asked for it (⌘S on its tab, a stray draft).
+  // A draft built on a stored version was a project file's when it was typed (the
+  // file has since been deleted, uncovering the generated one): that one is still
+  // the person's to settle, so it goes through and meets its conflict.
+  function isReadOnlyFile(path: string): boolean {
+    const owner = ownerOf(path)
+    if (owner !== 'generated' && owner !== 'library') return false
+    return !getStore().drafts[path]?.baseHash
+  }
 
   // After a batch of file writes has landed: the version records the files
   // as they are now, then the workspace reads everything back.
@@ -264,7 +274,7 @@ export function createProjectFileActions(deps: ProjectActionDeps): ProjectFileAc
   }
 
   async function overwriteFile(path: string, serverHash: string | null): Promise<boolean> {
-    if (!canEdit()) return false
+    if (!canEdit() || isReadOnlyFile(path)) return false
     const store = liveStore()
     if (!store || store.drafts[path] === undefined) return false
     if (withoutErrors([path]).length === 0) return false
@@ -295,6 +305,8 @@ export function createProjectFileActions(deps: ProjectActionDeps): ProjectFileAc
     const fileOp = pendingOpFor(path)
     if (fileOp) return saveFileOp(fileOp)
     if (deletedPathOf(path) !== null) return 'unchanged'
+    // After the pending changes: a delete's save key is no file's path, so no one owns it.
+    if (isReadOnlyFile(path)) return 'unchanged'
     // Step code is routed before any file logic: it is never PUT.
     if (isStep(path)) {
       // The pending graph edits go with it (its node may be one of them): a
@@ -489,7 +501,7 @@ export function createProjectFileActions(deps: ProjectActionDeps): ProjectFileAc
 
     async recreateFile(path) {
       // A step's node is gone: its code can only be copied, not recreated here.
-      if (!canEdit() || isStep(path)) return false
+      if (!canEdit() || isStep(path) || isReadOnlyFile(path)) return false
       const source = getStore().drafts[path]?.source
       if (source === undefined) return false
       if (withoutErrors([path]).length === 0) return false
