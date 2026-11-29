@@ -4,25 +4,86 @@ title: Environment Variables
 
 # Environment Variables
 
-All configuration is passed to AwaitStep via environment variables in the `.env` file (or directly in `docker-compose.yml`).
+All configuration is passed to AwaitStep via environment variables in the `.env` file (or directly in `docker-compose.yml`). Restart the containers after changing one: `docker compose up -d`.
 
-## Security
+## Required
 
-These variables are required. The application will not start without them.
+AwaitStep will not start without these two.
 
-| Variable               | Description                                                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `TOKEN_ENCRYPTION_KEY` | 32-byte hex string used to encrypt stored Cloudflare API tokens. Generate with `openssl rand -hex 32`.                               |
-| `BETTER_AUTH_SECRET`   | Secret key for the auth library. Generate with `openssl rand -hex 32`.                                                               |
-| `BETTER_AUTH_URL`      | The public URL of your AwaitStep instance, e.g. `https://workflows.example.com`. Used for OAuth redirect URIs and magic link emails. |
+| Variable               | Description                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts stored Cloudflare tokens. Exactly 64 hex characters (32 bytes), from `openssl rand -hex 32`. Never change it once data is stored: stored credentials can no longer be decrypted. |
+| `BETTER_AUTH_SECRET`   | Signs session tokens. Generate with `openssl rand -hex 32`. Changing it signs everyone out.                                                                                               |
+
+:::danger
+Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a copy of your `.env` with your backups.
+:::
+
+## Address and ports
+
+| Variable          | Default                        | Description                                                                                                                                                         |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_URL` | `http://localhost:<PORT>`      | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks |
+| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                              |
+| `PORT`            | `8080`                         | The port the API listens on. The web server reaches the API on this port.                                                                                           |
+| `WEB_PORT`        | `3000`                         | The port the web UI listens on.                                                                                                                                     |
+| `API_URL`         | `http://localhost:<PORT>`      | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                           |
+
+The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach.
 
 ## Database
 
-| Variable       | Default                    | Description                                                                               |
-| -------------- | -------------------------- | ----------------------------------------------------------------------------------------- |
-| `DATABASE_URL` | `file:/app/data/db.sqlite` | Database connection string. Omit for SQLite. Set to a `postgresql://` URL for PostgreSQL. |
+| Variable       | Default       | Description                                                                                                             |
+| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | unset: SQLite | Postgres connection string, `postgres://` or `postgresql://`. Unset means SQLite.                                       |
+| `DATA_DIR`     | `/app/data`   | The folder that holds the SQLite file, `awaitstep.db`. The image mounts its volume at `/app/data`, so leave this alone. |
 
 See [Database](./database) for details.
+
+## Sign-in
+
+AwaitStep has no passwords. Set at least one way to sign in: an email link, GitHub or Google.
+
+### Email
+
+| Variable             | Default                             | Description                                                                                                                                                                                     |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`     | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email, and the email form shows on the sign-in page.                                               |
+| `RESEND_FROM_EMAIL`  | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
+| `LOG_EMAIL_LINKS`    | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| `MAGIC_LINK_ENABLED` | (off)                               | Set to `true` to show the email form on the sign-in page when `RESEND_API_KEY` is not set. Needed with `LOG_EMAIL_LINKS=1`. Read by the web server.                                             |
+
+A fresh install with no email service and no OAuth app signs in with `MAGIC_LINK_ENABLED=true` and `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
+
+### OAuth
+
+All fields for a provider are needed if any are set.
+
+| Variable               | Description                    |
+| ---------------------- | ------------------------------ |
+| `GITHUB_CLIENT_ID`     | GitHub OAuth app client ID     |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret |
+| `GOOGLE_CLIENT_ID`     | Google OAuth client ID         |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret     |
+
+To create a GitHub OAuth app: **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**. Set the callback URL to `<BETTER_AUTH_URL>/api/auth/callback/github`.
+
+To create a Google OAuth client: **Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID**. Set the redirect URI to `<BETTER_AUTH_URL>/api/auth/callback/google`.
+
+The sign-in page shows a GitHub or Google button when its client ID is set. `GITHUB_ENABLED=true` and `GOOGLE_ENABLED=true` show the button without a client ID; they are for managed setups, and you do not need them.
+
+## Cloudflare sign-in
+
+These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare Connection](./cloudflare-connection).
+
+| Variable                         | Default                                                                         | Description                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_OAUTH_CLIENT_ID`     | (none)                                                                          | The client ID of an OAuth client you created in Cloudflare.                                                     |
+| `CLOUDFLARE_OAUTH_CLIENT_SECRET` | (none)                                                                          | Its secret. Both are needed, and so is `BETTER_AUTH_URL` (or `WEB_URL`): without an address, the button is off. |
+| `CLOUDFLARE_OAUTH_REDIRECT_URI`  | `<BETTER_AUTH_URL origin>/api/oauth/cloudflare/callback`                        | The callback registered on the client.                                                                          |
+| `CLOUDFLARE_OAUTH_SCOPES`        | the five scopes in [Cloudflare Connection](./cloudflare-connection#permissions) | Space- or comma-separated scopes to request. The client must allow every one.                                   |
+
+Create the Cloudflare OAuth client with both the `authorization_code` and `refresh_token` grants. Without the second, Cloudflare returns no refresh token.
 
 ## Image storage
 
@@ -39,33 +100,33 @@ Uploaded profile photos and organization logos. By default the database keeps th
 
 With `IMAGE_STORE=s3`, a missing `S3_*` setting stops startup. Images already stored are not moved when you switch stores.
 
-## OAuth
-
-Configure at least one auth provider. All fields within a provider are required if any field for that provider is set.
-
-| Variable               | Description                    |
-| ---------------------- | ------------------------------ |
-| `GITHUB_CLIENT_ID`     | GitHub OAuth app client ID     |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret |
-| `GOOGLE_CLIENT_ID`     | Google OAuth client ID         |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret     |
-
-To create a GitHub OAuth app: **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**. Set the callback URL to `<BETTER_AUTH_URL>/api/auth/callback/github`.
-
-To create a Google OAuth client: **Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID**. Set the redirect URI to `<BETTER_AUTH_URL>/api/auth/callback/google`.
-
-## Email
-
-| Variable         | Description                                                                       |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `RESEND_API_KEY` | API key for [Resend](https://resend.com). Required for magic link authentication. |
-
 ## Application
 
-| Variable       | Default           | Description                                                             |
-| -------------- | ----------------- | ----------------------------------------------------------------------- |
-| `APP_NAME`     | `AwaitStep`       | Display name shown in the UI and email templates.                       |
-| `REGISTRY_URL` | Built-in registry | URL of a custom node registry. Omit to use the default public registry. |
+| Variable       | Default                                                                                     | Description                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_NAME`     | (none)                                                                                      | The name in emails and in the `package.json` of each deploy. Unset, emails say `AwaitStep` and the package is `awaitstep-worker`. It does not name Workers. |
+| `REGISTRY_URL` | the public registry (`https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`) | URL of a custom node registry. Omit it to use the default.                                                                                                  |
+| `NODE_ENV`     | `production`                                                                                | Set by the image. AwaitStep does not read it.                                                                                                               |
+
+## Test sessions
+
+A test session is a short-lived Worker started with **Start test run** on the canvas, with a time limit and a count limit. Defaults apply when a variable is unset or is not a number. For the three time limits, `0` or a negative value also gets the default, and any other value is moved into the allowed range. For the three counts, a negative value gets the default, a positive one is rounded and moved into the range from 1 up, and `0` turns test sessions off for everyone.
+
+| Variable                             | Default | Allowed   | Description                                                                         |
+| ------------------------------------ | ------- | --------- | ----------------------------------------------------------------------------------- |
+| `ENABLE_TEST_SESSIONS`               | on      |           | `false`, `0`, `no`, `off` or `disabled`, in any case, stops all new sessions.       |
+| `TEST_SESSION_IDLE_MINUTES`          | `10`    | 1 – 60    | Minutes without activity before a session is stopped.                               |
+| `TEST_SESSION_MAX_MINUTES`           | `60`    | 5 – 480   | The longest a session may live.                                                     |
+| `TEST_SESSION_START_TIMEOUT_MINUTES` | `5`     | 0.5 – 30  | How long a session may take to start.                                               |
+| `TEST_SESSION_MAX_PER_USER`          | `1`     | 0 – 10    | Sessions one person may hold at once. `0` stops all new sessions, for everyone.     |
+| `TEST_SESSION_MAX_TOTAL`             | `10`    | 0 – 50    | Sessions everyone may hold at once. `0` stops all new sessions.                     |
+| `TEST_SESSION_MAX_PER_PROJECT`       | `50`    | 0 – 10000 | Sessions one project may start in 24 hours. `0` stops all new sessions, everywhere. |
+
+## Local dev routes
+
+| Variable           | Default | Description                                                                                                                                                                                                                                                                                               |
+| ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENABLE_LOCAL_DEV` | (off)   | Set to `true` to add the API routes `/api/workflows/<id>/local-dev/*` (start, stop, trigger, logs). They run the workflow on the server with `wrangler dev`, inside the container. The dashboard does not use them: to test from the canvas, use a test session. Only the exact value `true` turns it on. |
 
 ## Network
 
@@ -74,12 +135,25 @@ To create a Google OAuth client: **Google Cloud Console → APIs & Services → 
 | `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
 | `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                |
 
+Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
+
+## Development only
+
+These are read by the development server (`pnpm dev`), not by the Docker image, so they do nothing in a Docker deployment.
+
+| Variable                                           | Description                                                                                      |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `CORS_ORIGIN`                                      | Allowed browser origins for the dev API. The image uses `BETTER_AUTH_URL`.                       |
+| `BETTERSTACK_SOURCE_TOKEN`, `BETTERSTACK_ENDPOINT` | Ship dev logs to Better Stack.                                                                   |
+| `CLOUDFLARE_OAUTH_STUB`                            | Set to `0` to turn off the stand-in Cloudflare OAuth server the dev API offers without a client. |
+
 ## Complete .env example
 
 ```bash
 # ── Security ─────────────────────────────────────────────────────────────────
 TOKEN_ENCRYPTION_KEY=your_64_char_hex_string_here
 BETTER_AUTH_SECRET=another_64_char_hex_string_here
+TRUSTED_PROXY_SECRET=a_third_64_char_hex_string_here
 BETTER_AUTH_URL=https://workflows.example.com
 
 # ── Database ──────────────────────────────────────────────────────────────────
@@ -96,18 +170,22 @@ BETTER_AUTH_URL=https://workflows.example.com
 # S3_SECRET_ACCESS_KEY=
 # S3_REGION=auto
 
-# ── GitHub OAuth ──────────────────────────────────────────────────────────────
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
+# ── Sign-in ───────────────────────────────────────────────────────────────────
+# GITHUB_CLIENT_ID=
+# GITHUB_CLIENT_SECRET=
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# RESEND_API_KEY=
+# RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
+# No email service or OAuth app (private test instance only):
+# MAGIC_LINK_ENABLED=true
+# LOG_EMAIL_LINKS=1
 
-# ── Google OAuth ──────────────────────────────────────────────────────────────
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-
-# ── Magic Link ────────────────────────────────────────────────────────────────
-RESEND_API_KEY=
+# ── Cloudflare sign-in (optional) ─────────────────────────────────────────────
+# CLOUDFLARE_OAUTH_CLIENT_ID=
+# CLOUDFLARE_OAUTH_CLIENT_SECRET=
 
 # ── Application ───────────────────────────────────────────────────────────────
-APP_NAME=AwaitStep
+# APP_NAME=AwaitStep
 # REGISTRY_URL=https://your-custom-registry.example.com
 ```
