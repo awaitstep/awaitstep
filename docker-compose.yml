@@ -1,44 +1,82 @@
+# AwaitStep with Caddy in front. Put three secrets in .env, then run
+# `docker compose up -d` and open http://localhost:8080.
+#
+#   TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
+#   BETTER_AUTH_SECRET=<openssl rand -hex 32>
+#   TRUSTED_PROXY_SECRET=<openssl rand -hex 32>
+#
+# AwaitStep serves the API on 8080 and the web UI on 3000. Caddy sends
+# /api/* to the first and everything else to the second.
+#
+# To serve on another address or port, change the left side of '8080:80'
+# and set BETTER_AUTH_URL in .env to that address (default
+# http://localhost:8080). Sign-in only accepts requests from it.
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:latest
-    container_name: awaitstep
+    # TODO(2.0.0): switch to :latest once 2.0.0 is released; latest is v1 until then.
+    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
     restart: unless-stopped
-    ports:
-      - '${PORT:-8080}:8080'
+    expose:
+      - '8080'
+      - '3000'
+    env_file:
+      - .env
     volumes:
       - awaitstep-data:/app/data
-    environment:
-      PORT: '8080'
-      TOKEN_ENCRYPTION_KEY: '${TOKEN_ENCRYPTION_KEY}'
-      BETTER_AUTH_SECRET: '${BETTER_AUTH_SECRET}'
-      BETTER_AUTH_URL: '${BETTER_AUTH_URL:-http://localhost:8080}'
-      # DATABASE_URL: "postgres://user:pass@host:5432/awaitstep"
-      # Photos and logos in a bucket instead of the database (see the minio service below):
-      # IMAGE_STORE: "s3"
-      # S3_ENDPOINT: "http://minio:9000"
-      # S3_BUCKET: "awaitstep"
-      # S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID}"
-      # S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY}"
-      # GITHUB_CLIENT_ID: ""
-      # GITHUB_CLIENT_SECRET: ""
-      # GOOGLE_CLIENT_ID: ""
-      # GOOGLE_CLIENT_SECRET: ""
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8080/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
-  # Optional: an S3-compatible bucket for photos and logos. Uncomment with the
-  # S3_* lines above. In the console (:9001), create the `awaitstep` bucket and
-  # an access key limited to it; that key, not the root user, goes in S3_*.
+  # Optional: photos and logos in a bucket instead of the database. Uncomment
+  # this service, then in the console (port 9001) create the `awaitstep`
+  # bucket and an access key limited to it. That key, not the root user, goes
+  # in .env as S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY, with IMAGE_STORE=s3,
+  # S3_ENDPOINT=http://minio:9000 and S3_BUCKET=awaitstep.
   # Pin the image to a RELEASE.* tag rather than latest.
   # minio:
   #   image: minio/minio:latest
   #   restart: unless-stopped
   #   command: server /data --console-address ':9001'
   #   environment:
-  #     MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
-  #     MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+  #     MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+  #     MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
   #   volumes:
   #     - minio-data:/data
 
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # The same TRUSTED_PROXY_SECRET as AwaitStep's .env: Caddy proves with it
+    # that it may name the client. Without it every user shares Caddy's limits.
+    environment:
+      TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET}
+    ports:
+      - '8080:80'
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+
+configs:
+  caddyfile:
+    content: |
+      :80 {
+        handle /api/* {
+          reverse_proxy awaitstep:8080 {
+            header_up X-AwaitStep-Proxy {$$TRUSTED_PROXY_SECRET}
+            header_up X-AwaitStep-Client {client_ip}
+          }
+        }
+        handle {
+          reverse_proxy awaitstep:3000 {
+            header_up X-AwaitStep-Proxy {$$TRUSTED_PROXY_SECRET}
+            header_up X-AwaitStep-Client {client_ip}
+          }
+        }
+      }
+
 volumes:
   awaitstep-data:
-    driver: local
   # minio-data:
