@@ -360,6 +360,26 @@ export const AUDIT_EVENTS = {
     target: theirAccount,
   },
   'account.export': { kind: 'auth', action: fixed('downloaded the data of'), target: theirAccount },
+  'account.authenticator_on': {
+    kind: 'auth',
+    action: fixed('turned on an authenticator app for'),
+    target: theirAccount,
+  },
+  'account.authenticator_off': {
+    kind: 'auth',
+    action: fixed('turned off the authenticator app for'),
+    target: theirAccount,
+  },
+  'account.passkey_add': {
+    kind: 'auth',
+    action: fixed('added a passkey to'),
+    target: theirAccount,
+  },
+  'account.passkey_remove': {
+    kind: 'auth',
+    action: fixed('removed a passkey from'),
+    target: theirAccount,
+  },
   'account.delete': { kind: 'danger', action: fixed('deleted'), target: theirAccount },
   'connection.verify.failed': {
     kind: 'auth',

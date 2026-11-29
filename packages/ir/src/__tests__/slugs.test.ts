@@ -25,6 +25,7 @@ describe('SLUG_PATTERN', () => {
 describe('isReservedSlug', () => {
   it('names the pages a route already owns at each level', () => {
     expect(isReservedSlug('org', 'dashboard')).toBe(true)
+    expect(isReservedSlug('org', 'welcome')).toBe(true)
     expect(isReservedSlug('org', 'acme')).toBe(false)
     expect(isReservedSlug('project', 'settings')).toBe(true)
     expect(isReservedSlug('project', 'dashboard')).toBe(false)

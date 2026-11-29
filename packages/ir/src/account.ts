@@ -44,6 +44,55 @@ export interface ApiAccount {
   /** One row per provider the instance turns on, plus the email link when it sends them. */
   signInMethods: SignInMethod[]
   providers: AccountProviders
+  secondStep: SecondStep
+}
+
+/** A passkey as Your account lists it: never its key. */
+export interface AccountPasskey {
+  id: string
+  name: string | null
+  createdAt: string | null
+}
+
+/** What the person can confirm sensitive actions with. */
+export interface SecondStep {
+  /** An authenticator app is on. */
+  authenticator: boolean
+  passkeys: AccountPasskey[]
+}
+
+/**
+ * The `code` of a 403 that asks the person to confirm with their
+ * authenticator app or passkey first; the same request then goes through.
+ */
+export const CONFIRM_REQUIRED = 'CONFIRM_REQUIRED'
+
+/** What the person can confirm with; a refusal to confirm first carries it for the dialog. */
+export interface ConfirmWays {
+  authenticator: boolean
+  passkey: boolean
+}
+
+/** How long a confirmation lasts for the session that gave it. */
+export const CONFIRM_WINDOW_MS = 10 * 60_000
+
+/**
+ * How long a confirmation covers what can't be undone (deleting the account or
+ * an organization): long enough to send the request again after confirming,
+ * so those are asked each time.
+ */
+export const CONFIRM_EACH_TIME_MS = 60_000
+
+/** Whether a session must confirm before a sensitive action: only people with a second step are asked. */
+export function needsConfirm(
+  state: { confirmedAt: string | null; authenticator: boolean; passkey: boolean },
+  now: Date,
+  windowMs: number = CONFIRM_WINDOW_MS,
+): boolean {
+  if (!state.authenticator && !state.passkey) return false
+  if (!state.confirmedAt) return true
+  const at = Date.parse(state.confirmedAt)
+  return Number.isNaN(at) || now.getTime() - at > windowMs || at > now.getTime() + 60_000
 }
 
 export type SessionDevice = 'desktop' | 'phone' | 'terminal'

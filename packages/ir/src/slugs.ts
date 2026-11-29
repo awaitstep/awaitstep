@@ -28,6 +28,7 @@ export const RESERVED_SLUGS = {
     'runs',
     'settings',
     'sign-in',
+    'welcome',
     'workflows',
   ],
   project: [
