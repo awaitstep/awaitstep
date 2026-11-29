@@ -3,7 +3,7 @@ import { Slot } from '@radix-ui/react-slot'
 import { joinIds } from './form-field'
 
 interface InputGroupProps {
-  /** Fixed text before the value, e.g. "awaitstep.dev/acme/". */
+  /** Fixed text before the value, e.g. "app.example.com/acme/". */
   prefix: string
   /** One `Input`. */
   children: ReactElement

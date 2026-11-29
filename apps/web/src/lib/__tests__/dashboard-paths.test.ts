@@ -19,6 +19,9 @@ import {
   projectPath,
   projectPagePath,
   projectWorkspacesPath,
+  shownAddress,
+  shownOrgAddress,
+  shownProjectAddress,
   variableDialogPath,
   withOverlay,
   workspacePath,
@@ -276,5 +279,29 @@ describe('extension page addresses', () => {
       '/acme/project-101/sales/ext/x/a/b%20c',
     )
     expect(orgSettingsExtensionPath('a/b', 'x', 'q?')).toBe('/a%2Fb/settings/ext/x/q%3F')
+  })
+})
+
+describe('shown addresses', () => {
+  it.each([
+    ['an org', () => shownOrgAddress('acme', 'app.example.com'), 'app.example.com/acme'],
+    ['an org not named yet', () => shownOrgAddress('', 'app.example.com'), 'app.example.com/…'],
+    [
+      'a project',
+      () => shownProjectAddress('acme', 'billing', 'localhost:8080'),
+      'localhost:8080/acme/billing',
+    ],
+    [
+      'a project not named yet',
+      () => shownProjectAddress('acme', '', 'localhost:8080'),
+      'localhost:8080/acme/…',
+    ],
+    ['a prefix', () => shownAddress('/acme/', 'app.example.com'), 'app.example.com/acme/'],
+  ])('shows %s under the host given', (_label, address, expected) => {
+    expect(address()).toBe(expected)
+  })
+
+  it('never falls back to a fixed host when there is no page to read one from', () => {
+    expect(shownOrgAddress('acme')).toBe('/acme')
   })
 })

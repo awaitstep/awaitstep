@@ -74,7 +74,7 @@ export const WithSuccess: Story = {
 export const UrlPrefix: Story = {
   render: () => (
     <FormField label="URL" hint="Changing it breaks existing links to this project.">
-      <InputGroup prefix="awaitstep.dev/acme/">
+      <InputGroup prefix="app.example.com/acme/">
         <Input defaultValue="project-101" />
       </InputGroup>
     </FormField>

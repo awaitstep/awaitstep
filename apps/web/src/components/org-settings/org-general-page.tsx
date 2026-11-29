@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { Trash2 } from 'lucide-react'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useDeleteOrg, useUpdateOrg } from '../../data/dashboard/org-settings'
-import { dashboardPath, orgSettingsPath } from '../../lib/dashboard-paths'
+import { dashboardPath, orgSettingsPath, shownAddress } from '../../lib/dashboard-paths'
 import { readAsDataUrl, readLogo } from '../../lib/read-file'
 import type { OrgScope } from '../../types/dashboard/scope'
 import { BlockedAction } from '../ui/blocked-action'
@@ -200,7 +200,7 @@ function OrgGeneral({ slug, scope }: { slug: string; scope: OrgScope }) {
             hint="Changing it breaks existing links to this organization’s projects."
             error={slugError}
           >
-            <InputGroup prefix="awaitstep.dev/">
+            <InputGroup prefix={shownAddress('/')}>
               <Input
                 value={urlSlug}
                 onChange={(e) => handleSlug(e.target.value)}
