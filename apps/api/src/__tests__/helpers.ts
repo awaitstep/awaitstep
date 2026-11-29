@@ -959,6 +959,17 @@ const mockDb: DatabaseAdapter = {
   async getAccount() {
     return notMocked('getAccount')
   },
+  async completeOnboarding() {
+    return notMocked('completeOnboarding')
+  },
+  // Nobody in these tests has a second step unless a test says so.
+  async getConfirmState() {
+    return { confirmedAt: null, authenticator: false, passkey: false, lockedUntil: null }
+  },
+  async markSessionConfirmed() {},
+  async reserveConfirmGuess() {
+    return null
+  },
   async soleOwnedOrgNames() {
     return []
   },

@@ -113,6 +113,29 @@ describe('GET /api/account', () => {
   })
 })
 
+describe('POST /api/account/onboarding/complete', () => {
+  const complete = (init: RequestInit) => h.app.request('/api/account/onboarding/complete', init)
+
+  it('stamps the first-run screens done, and answers the same stamp again', async () => {
+    const first = await complete(h.as('u-ama', { method: 'POST' }))
+    expect(first.status).toBe(200)
+    const { onboardedAt } = (await first.json()) as { onboardedAt: string }
+    expect(Number.isNaN(Date.parse(onboardedAt))).toBe(false)
+
+    const again = await complete(h.as('u-ama', { method: 'POST' }))
+    expect(await again.json()).toEqual({ onboardedAt })
+    const [ben] = await h.db
+      .select({ onboardedAt: h.schema.user.onboardedAt })
+      .from(h.schema.user)
+      .where(eq(h.schema.user.id, 'u-ben'))
+    expect(ben!.onboardedAt).toBeNull()
+  })
+
+  it('needs a session', async () => {
+    expect((await complete({ method: 'POST' })).status).toBe(401)
+  })
+})
+
 describe('POST /api/account/orgs/:orgId/leave', () => {
   it('leaves an organization with every row below it and records it there', async () => {
     await h.seed.projectGrant('p-g', 'u-ama', 'member')
