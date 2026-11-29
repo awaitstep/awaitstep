@@ -13,6 +13,7 @@ import {
 } from '../ide/project-actions'
 import { GRAPH_EDITS_KEY, type StepSaveOutcome } from '../ide/step-save'
 import { useIdeStore } from '../../stores/ide-store'
+import type { FileOwner } from '../ide/project'
 
 function file(path: string, source: string, hash?: string): SourceFile {
   return { path, source, role: 'module', ...(hash && { hash }) }
@@ -26,6 +27,9 @@ const baseline = new Map<string, SourceFile>([
   ['handlers.ts', file('handlers.ts', '@fetch function handler() {}')],
   [STEP, { path: STEP, source: 'return 1', role: 'source', hash: 'h-step' }],
 ])
+
+/** The bundle's entry is generated from the canvas; the Library owns its module. */
+const OWNERS: Record<string, FileOwner> = { 'worker.ts': 'generated', 'modules/mail.ts': 'library' }
 
 function setup(
   baselineOverride = baseline,
@@ -69,7 +73,7 @@ function setup(
     getStore: useIdeStore.getState,
     isCurrent,
     getProjectPaths: () => new Set(baselineOverride.keys()),
-    ownerOf: (path) => (path.startsWith('steps/') ? 'step' : 'project'),
+    ownerOf: (path) => OWNERS[path] ?? (path.startsWith('steps/') ? 'step' : 'project'),
     saveSteps,
     commit,
     refresh,
@@ -983,5 +987,51 @@ describe('project file actions in a workspace that cannot edit', () => {
     editable = true
     expect(await actions.saveFile('config/env.ts')).toBe(true)
     expect(client.putProjectFile).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('project file actions on files the workflow does not own', () => {
+  beforeEach(() => useIdeStore.getState().resetSession())
+
+  const READ_ONLY = [
+    ['a generated file', 'worker.ts'],
+    ['a Library module', 'modules/mail.ts'],
+  ] as const
+
+  it.each(READ_ONLY)('saving %s sends nothing and reports no error', async (_label, path) => {
+    const { actions, client, notify, commit } = setup(
+      new Map([...baseline, ['modules/mail.ts', file('modules/mail.ts', 'export {}')]]),
+    )
+    expect(await actions.saveFile(path)).toBe(false)
+    expect(await actions.saveFiles([path])).toEqual([false])
+    expect(client.putProjectFile).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it.each(READ_ONLY)('a stray draft of %s is never written', async (_label, path) => {
+    const { actions, client } = setup()
+    useIdeStore.getState().setDraft(path, 'edited', null)
+    expect(await actions.saveFile(path)).toBe(false)
+    expect(await actions.saveAll()).toBe(0)
+    expect(await actions.overwriteFile(path, null)).toBe(false)
+    expect(await actions.recreateFile(path)).toBe(false)
+    expect(client.putProjectFile).not.toHaveBeenCalled()
+  })
+
+  it('a draft typed on a stored file still meets its conflict once the file is gone', async () => {
+    const { actions, client } = setup()
+    useIdeStore.getState().setDraft('worker.ts', 'mine', 'h-was-stored')
+    await actions.saveFile('worker.ts')
+    expect(client.putProjectFile).toHaveBeenCalledWith('wf-1', 'worker.ts', 'mine', {
+      ifMatch: 'h-was-stored',
+    })
+  })
+
+  it('saving a generated file beside a project file writes only the project file', async () => {
+    const { actions, client } = setup()
+    useIdeStore.getState().setDraft('config/env.ts', 'new env', 'h-env')
+    expect(await actions.saveFiles(['worker.ts', 'config/env.ts'])).toEqual([false, true])
+    expect(client.putProjectFile.mock.calls.map((call) => call[1])).toEqual(['config/env.ts'])
   })
 })

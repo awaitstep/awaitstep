@@ -67,7 +67,10 @@ function setup() {
     getBaseline: baseline,
     getStore: useIdeStore.getState,
     getProjectPaths: () => new Set(baseline().keys()),
-    ownerOf: (path) => (path.startsWith('steps/') ? 'step' : 'project'),
+    // As the workspace's: a path that is no project file's (a delete's save key
+    // among them) counts as generated.
+    ownerOf: (path) =>
+      path.startsWith('steps/') ? 'step' : baseline().has(path) ? 'project' : 'generated',
     saveSteps: vi.fn(async () => new Map<string, StepSaveOutcome>()),
     commit,
     refresh,
