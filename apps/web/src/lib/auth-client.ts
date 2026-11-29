@@ -1,6 +1,12 @@
 import { createAuthClient } from 'better-auth/react'
 import { ApiError } from './api-client'
-import { magicLinkClient, organizationClient } from 'better-auth/client/plugins'
+import {
+  inferAdditionalFields,
+  magicLinkClient,
+  organizationClient,
+  twoFactorClient,
+} from 'better-auth/client/plugins'
+import { passkeyClient } from '@better-auth/passkey/client'
 import { actionToast, failureLine } from './action-toast'
 import { signInPath } from './auth-redirect'
 import { browserDraftStorage, clearAllDrafts, suspendDraftWrites } from './ide/draft-persistence'
@@ -10,7 +16,17 @@ import { forgetRememberedInputs } from '../stores/remembered-inputs'
 
 export const authClient = createAuthClient({
   baseURL: '',
-  plugins: [magicLinkClient(), organizationClient()],
+  plugins: [
+    magicLinkClient(),
+    organizationClient(),
+    // An authenticator app confirms sensitive changes; a passkey signs in and confirms.
+    twoFactorClient(),
+    passkeyClient(),
+    // The API's own field on the person: when the first-run screens were done.
+    inferAdditionalFields({
+      user: { onboardedAt: { type: 'string', required: false, input: false } },
+    }),
+  ],
 })
 
 export const { signIn, signOut } = authClient

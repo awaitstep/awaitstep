@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
-import type { InviteDetails, InvitePlace } from '../../types/dashboard/invites'
+import { orgPath, projectPath, workspacePath } from '../../lib/dashboard-paths'
+import type { AcceptedInvite, InviteDetails, InvitePlace } from '../../types/dashboard/invites'
 import type { OrgRole } from '../../types/dashboard/session'
 
 const PLACE_ROLE: Record<string, { label: string; detail: string }> = {
@@ -19,7 +20,10 @@ const ORG_ROLE: Record<Exclude<OrgRole, 'member'>, { label: string; detail: stri
 }
 
 /** "Editor · Build, run and deploy workflows": the role an invite gives, in words. */
-export function inviteRole(invite: InviteDetails): { label: string; detail: string } {
+export function inviteRole(invite: Pick<InviteDetails, 'orgRole' | 'place'>): {
+  label: string
+  detail: string
+} {
   if (invite.orgRole !== 'member') return ORG_ROLE[invite.orgRole]
   if (!invite.place) return { label: 'Member', detail: 'Sees what someone adds them to' }
   return PLACE_ROLE[`${invite.place.kind}:${invite.place.role}`]!
@@ -37,4 +41,12 @@ export function shortDay(iso: string): string {
 
 export function firstName(name: string): string {
   return name.split(' ')[0]!
+}
+
+/** Where Accept goes: the invite's first workspace, else its project, else the org's Projects. */
+export function landingPath(landing: AcceptedInvite): string {
+  const { org, project, workspace } = landing
+  if (project && workspace) return workspacePath({ org, project, workspace })
+  if (project) return projectPath({ org, project })
+  return orgPath(org)
 }

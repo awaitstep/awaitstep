@@ -17,11 +17,16 @@ export function useInvite(token: string) {
 
 /** Invites waiting for the viewer, on /dashboard's "Waiting for you". */
 export function useMyInvites() {
-  return useQuery({
+  return useQuery(myInvitesQuery())
+}
+
+/** The same read, for code that needs the answer before choosing a page. */
+export function myInvitesQuery() {
+  return {
     queryKey: dashKeys.myInvites(),
     queryFn: (): Promise<PendingInvite[]> =>
       dashboardApi.listMyInvites().then((res) => res.data.map(toPendingInvite)),
-  })
+  }
 }
 
 /** What answering an invite changes: the invite, the inviter's Inbox and Members list. */
@@ -58,6 +63,54 @@ export function useAcceptInvite(token: string) {
           dashKeys.inAnyOrg('projects'),
         ]),
       ]).then(() => undefined),
+  })
+}
+
+/** One invite's answer when several are accepted in a row. */
+export interface AcceptOutcome {
+  token: string
+  /** Where it opens; missing when this one was refused. */
+  landing?: AcceptedInvite
+  error?: string
+}
+
+/**
+ * Accept one or more invites, one request each, in order (the first-run
+ * invitations step). One refusal doesn't stop the rest: each answers for itself.
+ */
+export function useAcceptInvites() {
+  const client = useQueryClient()
+  return useMutation({
+    // Each row shows its own answer.
+    meta: { toast: 'silent' },
+    mutationFn: async (tokens: string[]): Promise<AcceptOutcome[]> => {
+      const outcomes: AcceptOutcome[] = []
+      for (const token of tokens) {
+        try {
+          outcomes.push({
+            token,
+            landing: toAcceptedInvite(await dashboardApi.acceptInvite(token)),
+          })
+        } catch (failure) {
+          const error = failure instanceof Error ? failure.message : 'Couldn’t accept the invite'
+          outcomes.push({ token, error })
+        }
+      }
+      return outcomes
+    },
+    onSettled: () =>
+      invalidateAll(client, [
+        dashKeys.myInvites(),
+        dashKeys.inAnyOrg('notifications'),
+        dashKeys.inAnyOrg('invitations'),
+        dashKeys.orgs(),
+        dashKeys.viewer(),
+        dashKeys.scope(),
+        dashKeys.inAnyOrg('orgMembers'),
+        dashKeys.inAnyOrg('members'),
+        dashKeys.inAnyOrg('workspaces'),
+        dashKeys.inAnyOrg('projects'),
+      ]),
   })
 }
 

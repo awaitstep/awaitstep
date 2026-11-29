@@ -1,6 +1,8 @@
 import { createFileRoute, Navigate, Outlet, redirect, useMatches } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie } from '@tanstack/react-start/server'
+import { welcomeGate } from '../components/onboarding/onboarding-steps'
+import { ConfirmItsYou } from '../components/second-step/confirm-its-you'
 import { safeRedirectPath } from '../lib/auth-redirect'
 import { apiFetch } from '../lib/cf-context'
 import { sendsToDashboard } from '../lib/shell-routes'
@@ -37,6 +39,9 @@ export const Route = createFileRoute('/_authed')({
       await saveRedirectPath({ data: location.href })
       throw redirect({ to: '/sign-in' })
     }
+    // A new account goes through the first-run screens before anything else.
+    const welcome = welcomeGate(data.sessionData.user, location)
+    if (welcome) throw redirect({ to: '/welcome', search: welcome, replace: true })
     return data
   },
   staleTime: 5 * 60 * 1000,
@@ -61,6 +66,7 @@ function AuthedLayout() {
     <>
       <OrgWrapper organizations={loaderData.organizations} />
       <Outlet />
+      <ConfirmItsYou />
     </>
   )
 }

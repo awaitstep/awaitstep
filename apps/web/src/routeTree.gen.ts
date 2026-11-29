@@ -17,6 +17,7 @@ import { Route as AuthedOrgRouteImport } from './routes/_authed/$org'
 import { Route as AuthedOrglessRouteImport } from './routes/_authed/_orgless'
 import { Route as AuthedChooseOrgRouteImport } from './routes/_authed/choose-org'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedWelcomeRouteImport } from './routes/_authed/welcome'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AuthedOrgIndexRouteImport } from './routes/_authed/$org.index'
 import { Route as AuthedOrgProjectRouteImport } from './routes/_authed/$org.$project'
@@ -112,6 +113,11 @@ const AuthedChooseOrgRoute = AuthedChooseOrgRouteImport.update({
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedWelcomeRoute = AuthedWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => AuthedRoute,
 } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
@@ -451,6 +457,7 @@ export interface FileRoutesByFullPath {
   '/$org': typeof AuthedOrgRouteWithChildren
   '/choose-org': typeof AuthedChooseOrgRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
   '/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
@@ -516,6 +523,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/choose-org': typeof AuthedChooseOrgRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
   '/$org/api-keys': typeof AuthedOrgApiKeysRoute
   '/$org/audit': typeof AuthedOrgAuditRoute
@@ -582,6 +590,7 @@ export interface FileRoutesById {
   '/_authed/_orgless': typeof AuthedOrglessRouteWithChildren
   '/_authed/choose-org': typeof AuthedChooseOrgRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/welcome': typeof AuthedWelcomeRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_authed/$org/$project': typeof AuthedOrgProjectRouteWithChildren
   '/_authed/$org/api-keys': typeof AuthedOrgApiKeysRoute
@@ -650,6 +659,7 @@ export interface FileRouteTypes {
     | '/$org'
     | '/choose-org'
     | '/dashboard'
+    | '/welcome'
     | '/invite/$token'
     | '/$org/$project'
     | '/$org/api-keys'
@@ -715,6 +725,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/choose-org'
     | '/dashboard'
+    | '/welcome'
     | '/invite/$token'
     | '/$org/api-keys'
     | '/$org/audit'
@@ -780,6 +791,7 @@ export interface FileRouteTypes {
     | '/_authed/_orgless'
     | '/_authed/choose-org'
     | '/_authed/dashboard'
+    | '/_authed/welcome'
     | '/invite/$token'
     | '/_authed/$org/$project'
     | '/_authed/$org/api-keys'
@@ -904,6 +916,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthedDashboardRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/welcome': {
+      id: '/_authed/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof AuthedWelcomeRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/invite/$token': {
@@ -1503,6 +1522,7 @@ interface AuthedRouteChildren {
   AuthedOrglessRoute: typeof AuthedOrglessRouteWithChildren
   AuthedChooseOrgRoute: typeof AuthedChooseOrgRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedWelcomeRoute: typeof AuthedWelcomeRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -1510,6 +1530,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrglessRoute: AuthedOrglessRouteWithChildren,
   AuthedChooseOrgRoute: AuthedChooseOrgRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedWelcomeRoute: AuthedWelcomeRoute,
 }
 
 const AuthedRouteWithChildren =

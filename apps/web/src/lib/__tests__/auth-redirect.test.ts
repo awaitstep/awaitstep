@@ -8,7 +8,17 @@ describe('safeRedirectPath', () => {
   })
 
   it('refuses anything that could leave the site', () => {
-    for (const value of ['https://evil.test', '//evil.test', '/\\evil.test', 'invite', '', 7]) {
+    for (const value of [
+      'https://evil.test',
+      '//evil.test',
+      '/\\evil.test',
+      '/\t/evil.test',
+      '/\n/evil.test',
+      '/a\\..\\evil.test',
+      'invite',
+      '',
+      7,
+    ]) {
       expect(safeRedirectPath(value)).toBeUndefined()
     }
   })

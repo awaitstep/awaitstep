@@ -10,14 +10,37 @@ export interface FooterLink {
 interface AuthLayoutProps {
   /** Docs, Status, Privacy. */
   footerLinks: FooterLink[]
+  /**
+   * On wide screens, gives half the page to a quiet dotted panel (the
+   * marketing site's page-head pattern): for sign-in.
+   */
+  scene?: boolean
   /** One `AuthCard`. */
   children: ReactNode
 }
 
-/** The frame for screens before the dashboard: sign-in, invites, choosing an org. */
-export function AuthLayout({ footerLinks, children }: AuthLayoutProps) {
+/**
+ * The dotted half, fading out towards the edges; the dots drift and glint
+ * (`scene-dots` and `scene-glints` in styles.css) in the theme's own colours.
+ */
+function ScenePanel() {
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
+    <div
+      aria-hidden="true"
+      className="relative hidden overflow-hidden border-l border-border bg-background lg:block"
+    >
+      <div className="absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_100%)]">
+        <div className="scene-dots absolute inset-0" />
+        <div className="scene-glints absolute inset-0" />
+      </div>
+    </div>
+  )
+}
+
+/** The frame for screens before the dashboard: sign-in, invites, choosing an org. */
+export function AuthLayout({ footerLinks, scene, children }: AuthLayoutProps) {
+  const column = (
+    <div className="flex min-h-svh flex-col">
       <header className="flex items-center gap-2.5 px-7 py-5 text-sm font-semibold">
         <Logo className="h-5 w-auto" />
         AwaitStep
@@ -30,6 +53,13 @@ export function AuthLayout({ footerLinks, children }: AuthLayoutProps) {
           </ShellLink>
         ))}
       </footer>
+    </div>
+  )
+  if (!scene) return <div className="bg-background text-foreground">{column}</div>
+  return (
+    <div className="grid min-h-svh bg-background text-foreground lg:grid-cols-2">
+      {column}
+      <ScenePanel />
     </div>
   )
 }

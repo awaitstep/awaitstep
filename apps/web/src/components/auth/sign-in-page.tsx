@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Mail } from 'lucide-react'
+import { KeyRound, Mail } from 'lucide-react'
 import { actionToast, failureLine } from '../../lib/action-toast'
 import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
@@ -13,6 +13,7 @@ import { Tile } from '../ui/tile'
 import { AuthLayout } from '../shell/auth-layout'
 import { MagicLinkForm } from './magic-link-form'
 import { SignInAlert } from './sign-in-alert'
+import { passkeyProblem } from '../second-step/second-step-format'
 import { problemCopy, problemFromCode, type SignInProblem } from './sign-in-problem'
 import { useCountdown } from './use-countdown'
 
@@ -52,6 +53,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
   const forInvite = isInvitePath(redirectPath)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [problem, setProblem] = useState<SignInProblem | null>(() => problemFromCode(errorCode))
   const lock = useCountdown()
   // The limit lifts by itself: when the clock runs out the alert goes too.
@@ -120,13 +122,31 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
     handleSocial('google')
   }
 
+  // A passkey signs in on its own. Closing the browser's prompt is not a failure.
+  function handlePasskey() {
+    setProblem(null)
+    setPasskeyBusy(true)
+    authClient.signIn
+      .passkey()
+      .then((res) => {
+        if (!res.error) {
+          window.location.assign(redirectPath ?? '/dashboard')
+          return
+        }
+        const message = passkeyProblem(res.error, 'That passkey didn’t work.')
+        if (message !== null) fail({ message, status: res.error.status })
+      })
+      .catch(() => fail())
+      .finally(() => setPasskeyBusy(false))
+  }
+
   function handleDifferentEmail() {
     setSentTo(null)
   }
 
   if (sentTo) {
     return (
-      <AuthLayout footerLinks={FOOTER_LINKS}>
+      <AuthLayout footerLinks={FOOTER_LINKS} scene>
         <AuthCard
           width="sm"
           title="Check your email"
@@ -152,7 +172,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
   }
 
   return (
-    <AuthLayout footerLinks={FOOTER_LINKS}>
+    <AuthLayout footerLinks={FOOTER_LINKS} scene>
       <AuthCard
         width="sm"
         title={forInvite ? 'Sign in to accept your invitation' : 'Sign in to AwaitStep'}
@@ -193,6 +213,16 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
             onSend={handleMagicLink}
           />
         )}
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full"
+          onClick={handlePasskey}
+          loading={passkeyBusy}
+        >
+          <KeyRound aria-hidden="true" />
+          Sign in with a passkey
+        </Button>
         {!hasOAuth && !authMethods.magicLink && (
           <p className="text-sm text-muted-foreground">
             No sign-in methods are enabled. Check your instance’s environment variables.

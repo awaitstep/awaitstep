@@ -3,6 +3,7 @@ import type { ConnectionAccount } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { authError } from './errors'
 import { authClient } from '../../lib/auth-client'
+import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { AccessGrant } from '../../types/dashboard/access'
 import type {
@@ -340,7 +341,8 @@ export function useDeleteOrg(org: string) {
     meta: { toast: { success: 'Organization deleted', error: 'Couldn’t delete the organization' } },
     mutationFn: async (): Promise<void> => {
       if (!current) throw new Error('The organization has not loaded yet')
-      const res = await authClient.organization.delete({ organizationId: current.id })
+      const organizationId = current.id
+      const res = await withConfirm(() => authClient.organization.delete({ organizationId }))
       if (res.error) throw orgAuthError(res.error, 'Could not delete the organization')
     },
     onSuccess: () => invalidateAll(client, [['dash']], { org }),

@@ -9,8 +9,8 @@ import {
 import { ApiError } from '../../lib/api-client'
 import { handleSignOut } from '../../lib/auth-client'
 import { signInPath } from '../../lib/auth-redirect'
-import { invitePath, orgPath, projectPath, workspacePath } from '../../lib/dashboard-paths'
-import type { AcceptedInvite } from '../../types/dashboard/invites'
+import { invitePath } from '../../lib/dashboard-paths'
+import { landingPath } from './invite-format'
 import { LoadError } from '../ui/load-error'
 import { Bone, LoadingRegion } from '../ui/skeletons'
 import { AuthLayout } from '../shell/auth-layout'
@@ -24,14 +24,6 @@ import {
 } from './invite-states'
 
 const FOOTER_LINKS = [{ label: 'Docs', href: 'https://docs.awaitstep.dev' }]
-
-/** Where Accept goes: the invite's first workspace, else its project, else the org's Projects. */
-export function landingPath(landing: AcceptedInvite): string {
-  const { org, project, workspace } = landing
-  if (project && workspace) return workspacePath({ org, project, workspace })
-  if (project) return projectPath({ org, project })
-  return orgPath(org)
-}
 
 interface InvitePageProps {
   token: string

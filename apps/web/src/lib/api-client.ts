@@ -22,6 +22,7 @@ import type {
 } from '@awaitstep/codegen'
 import { useOrgStore } from '../stores/org-store'
 import { API_BASE, pathSegment } from './api-path'
+import { askToConfirm, confirmRefusal } from './confirm-gate'
 
 export { API_BASE }
 
@@ -135,8 +136,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+function send(path: string, options?: RequestInit): Promise<Response> {
+  return fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -144,6 +145,20 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     },
     ...options,
   })
+}
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  let res = await send(path, options)
+  // A sensitive change from a session that hasn't confirmed lately: ask, then send it again.
+  if (res.status === 403) {
+    const ways = confirmRefusal(
+      await res
+        .clone()
+        .json()
+        .catch(() => null),
+    )
+    if (ways && (await askToConfirm(ways))) res = await send(path, options)
+  }
 
   if (!res.ok) {
     const { message, field, hasReason, diagnostics } = await readErrorBody(res)

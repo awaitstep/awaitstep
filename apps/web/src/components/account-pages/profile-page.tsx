@@ -9,7 +9,7 @@ import { YourDataSection } from './your-data-section'
 /**
  * `/account/profile` (`AccountProfile`): the same in every org. `currentOrg` is
  * the org whose rail frames this page (none when you're in no organization) —
- * where "leave" and account deletion land.
+ * where "leave" lands. Deleting the account goes to the sign-in page.
  */
 export function ProfilePage({ currentOrg }: { currentOrg: string | null }) {
   const account = useAccount()
@@ -22,7 +22,7 @@ export function ProfilePage({ currentOrg }: { currentOrg: string | null }) {
             {/* Starts the name again from the saved one when `?as=` switches person. */}
             <AboutYouSection key={data.person.id} account={data} />
             <AccountOrgsSection currentOrg={currentOrg} orgs={data.orgs} />
-            <YourDataSection account={data} currentOrg={currentOrg} />
+            <YourDataSection account={data} />
           </>
         )}
       </LoadedQuery>

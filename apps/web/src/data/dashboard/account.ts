@@ -7,8 +7,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../lib/api-client'
 import type { ApiAccount } from '@awaitstep/ir'
 import { authClient } from '../../lib/auth-client'
+import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
+import { actionToast } from '../../lib/action-toast'
+import { signInPath } from '../../lib/auth-redirect'
 import { useAuthStore } from '../../stores/auth-store'
+import { useOrgStore } from '../../stores/org-store'
 import { announceSignOut } from '../../lib/auth-signal'
 import { forgetRememberedInputs } from '../../stores/remembered-inputs'
 import type {
@@ -48,10 +52,14 @@ async function refreshSession(): Promise<void> {
   if (res.data) useAuthStore.getState().setSession(res.data)
 }
 
+/** Names a profile save in flight, for a screen that must wait for it (`useIsMutating`). */
+export const PROFILE_SAVE_KEY = ['profile-save'] as const
+
 /** Name and photo: they show on every page that lists the person, so every query refetches. */
 export function useUpdateProfile() {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: PROFILE_SAVE_KEY,
     meta: { toast: { success: 'Profile saved', error: 'Couldn’t save your profile' } },
     mutationFn: async (update: ProfileUpdate) => {
       try {
@@ -95,13 +103,13 @@ export function useLeaveOrg(currentOrg: string | null) {
 }
 
 /** Delete account: every membership goes, the org in the URL with them. */
-export function useDeleteAccount(currentOrg: string | null) {
-  const client = useQueryClient()
+export function useDeleteAccount() {
   return useMutation({
-    meta: { toast: { success: 'Account deleted', error: 'Couldn’t delete your account' } },
+    // Said on the sign-in page: this one is left with a full load.
+    meta: { toast: { success: null, error: 'Couldn’t delete your account' } },
     // The confirm dialog holds Delete until the email is typed; the server takes no copy of it.
     mutationFn: async (_confirmEmail: string) => {
-      const res = await authClient.deleteUser({})
+      const res = await withConfirm(() => authClient.deleteUser({}))
       if (res.error) {
         if (needsFreshSignIn(res.error)) throw signInAgain('delete your account')
         throw authError(res.error, 'Could not delete your account')
@@ -110,10 +118,13 @@ export function useDeleteAccount(currentOrg: string | null) {
       await clearAllDrafts(browserDraftStorage).catch(() => undefined)
       forgetRememberedInputs()
       announceSignOut()
+      actionToast.successAfterReload('Account deleted')
       useAuthStore.getState().clear()
+      useOrgStore.getState().clear()
+      // A full load, as signing out does: nothing of the account stays in
+      // memory, and no signed-in page is drawn for a person who is gone.
+      window.location.assign(signInPath())
     },
-    onSuccess: () =>
-      invalidateAll(client, [EVERYTHING], currentOrg ? { org: currentOrg } : undefined),
   })
 }
 
@@ -169,7 +180,8 @@ export function useDisconnectProvider() {
     meta: { toast: { success: 'Account disconnected', error: 'Couldn’t disconnect the account' } },
     mutationFn: async (method: SignInMethod & { provider: SignInProvider }) => {
       if (!method.accountId) throw new ApiError('That account is not connected', 400)
-      const res = await authClient.unlinkAccount({ accountId: method.accountId })
+      const accountId = method.accountId
+      const res = await withConfirm(() => authClient.unlinkAccount({ accountId }))
       if (res.error) {
         if (needsFreshSignIn(res.error)) throw signInAgain('disconnect it')
         throw authError(res.error, 'Could not disconnect the account')
