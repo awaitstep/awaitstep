@@ -1,5 +1,18 @@
-import { aliasedTable, and, asc, desc, eq, gt, ne, sql, type SQL } from 'drizzle-orm'
-import type { AccountExportRow, AccountRow, AccountSessionRow } from '../types.js'
+import {
+  aliasedTable,
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
+import type { AccountExportRow, AccountRow, AccountSessionRow, ConfirmStateRow } from '../types.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -17,6 +30,8 @@ type AnyTable = any
 
 export interface AccountTables extends AccessTables {
   account: AnyTable
+  twoFactor: AnyTable
+  passkey: AnyTable
 }
 
 /** The providers a person links; better-auth's `credential` and others never list. */
@@ -52,6 +67,16 @@ export class AccountAdapter {
     return sql`(select ${list} from ${aliasedFrom(a)} where ${a.userId} = ${userId} and ${a.providerId} in ${PROVIDERS})`
   }
 
+  private passkeyList(userId: SQL | unknown): SQL {
+    const p = aliasedTable(this.t.passkey, 'acc_p')
+    const list = jsonArrayOf(
+      this.dialect,
+      { id: p.id, name: p.name, createdAt: isoText(this.dialect, p.createdAt) },
+      sql`${p.createdAt}, ${p.id}`,
+    )
+    return sql`(select ${list} from ${aliasedFrom(p)} where ${p.userId} = ${userId})`
+  }
+
   /** The Profile page's read, or null for no such person. */
   async getAccount(userId: string): Promise<AccountRow | null> {
     const u = aliasedTable(this.t.user, 'acc_u')
@@ -84,6 +109,8 @@ export class AccountAdapter {
           sql`(select ${orgs} from ${aliasedFrom(m)} inner join ${aliasedFrom(o)} on ${o.id} = ${m.organizationId} where ${m.userId} = ${u.id})`,
         ),
         providers: fieldOf(this.providerList(u.id)),
+        authenticator: u.twoFactorEnabled,
+        passkeys: fieldOf(this.passkeyList(u.id)),
       })
       .from(u)
       .where(eq(u.id, userId))
@@ -100,6 +127,10 @@ export class AccountAdapter {
       },
       orgs: readJsonArray(row.orgs),
       providers: readJsonArray(row.providers),
+      secondStep: {
+        authenticator: Boolean(row.authenticator),
+        passkeys: readJsonArray(row.passkeys),
+      },
     }
   }
 
@@ -147,6 +178,94 @@ export class AccountAdapter {
       .where(and(eq(s.id, sessionId), eq(s.userId, userId), ne(s.id, currentId)))
       .returning({ id: s.id })
     return gone.length > 0
+  }
+
+  /** Stamps the first-run screens done, once: a repeat answers the first stamp. */
+  async completeOnboarding(userId: string, now: Date): Promise<string | null> {
+    const u = this.t.user
+    const rows: { onboardedAt: string | null }[] = await this.db
+      .update(u)
+      .set({ onboardedAt: sql`coalesce(${u.onboardedAt}, ${now.toISOString()})` })
+      .where(eq(u.id, userId))
+      .returning({ onboardedAt: u.onboardedAt })
+    return rows[0]?.onboardedAt ?? null
+  }
+
+  /** Whether the session has a second step to confirm with, and when it last did; null for no such session. */
+  async getConfirmState(sessionId: string, userId: string): Promise<ConfirmStateRow | null> {
+    const s = this.t.session
+    const u = this.t.user
+    const tf = this.t.twoFactor
+    const p = this.t.passkey
+    const rows = await this.db
+      .select({
+        confirmedAt: isoText(this.dialect, s.confirmedAt),
+        authenticator: u.twoFactorEnabled,
+        passkey: sql<boolean>`exists (select 1 from ${p} where ${p.userId} = ${u.id})`,
+        lockedUntil: isoText(this.dialect, tf.lockedUntil),
+      })
+      .from(s)
+      .innerJoin(u, eq(u.id, s.userId))
+      .leftJoin(tf, eq(tf.userId, u.id))
+      .where(and(eq(s.id, sessionId), eq(s.userId, userId)))
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    return {
+      confirmedAt: row.confirmedAt ?? null,
+      authenticator: Boolean(row.authenticator),
+      passkey: Boolean(row.passkey),
+      lockedUntil: row.lockedUntil ?? null,
+    }
+  }
+
+  /** The session proved a second step at `now`; the person's wrong-code count starts over. */
+  async markSessionConfirmed(sessionId: string, userId: string, now: Date): Promise<void> {
+    const s = this.t.session
+    const tf = this.t.twoFactor
+    await Promise.all([
+      this.db
+        .update(s)
+        .set({ confirmedAt: now.toISOString() })
+        .where(and(eq(s.id, sessionId), eq(s.userId, userId))),
+      this.db
+        .update(tf)
+        .set({ failedVerificationCount: 0, lockedUntil: null })
+        .where(eq(tf.userId, userId)),
+    ])
+  }
+
+  /**
+   * Takes one of the person's guesses before a code is checked, in one
+   * statement, so guesses sent together can't all be checked ahead of the
+   * lock. The `max`th in a row locks codes until `now + lockMs` (and is still
+   * checked). Null: locked, or no authenticator to guess at. A right code
+   * gives the guesses back (`markSessionConfirmed`).
+   */
+  async reserveConfirmGuess(
+    userId: string,
+    now: Date,
+    max: number,
+    lockMs: number,
+  ): Promise<{ lockedUntil: string | null } | null> {
+    const tf = this.t.twoFactor
+    const next = sql`coalesce(${tf.failedVerificationCount}, 0) + 1`
+    const until = new Date(now.getTime() + lockMs).toISOString()
+    const rows: { lockedUntil: string | null }[] = await this.db
+      .update(tf)
+      .set({
+        failedVerificationCount: sql`case when ${next} >= ${max} then 0 else ${next} end`,
+        // A lock that has run out stays as it is: only one still ahead refuses.
+        lockedUntil: sql`case when ${next} >= ${max} then ${until} else ${tf.lockedUntil} end`,
+      })
+      .where(
+        and(
+          eq(tf.userId, userId),
+          or(isNull(tf.lockedUntil), lte(tf.lockedUntil, now.toISOString())),
+        ),
+      )
+      .returning({ lockedUntil: isoText(this.dialect, tf.lockedUntil) })
+    return rows[0] ?? null
   }
 
   /** Signs out every session of the person but the current one; how many went. */

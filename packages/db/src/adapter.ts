@@ -166,6 +166,7 @@ import type {
   ProjectMoveOutcome,
   PersonAuditInsert,
   AccountRow,
+  ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
   AuditListFilter,
@@ -565,6 +566,25 @@ export interface DatabaseAdapter {
   // Your account (B10): the person's own rows, across every organization
   /** The Profile page: the person, their organizations (role, visible projects, only owner) and linked providers. */
   getAccount(userId: string): Promise<AccountRow | null>
+  /**
+   * Marks the first-run screens (/welcome) done; answers when they were, the
+   * first time's stamp on a repeat, or null for no such person.
+   */
+  completeOnboarding(userId: string, now?: Date): Promise<string | null>
+  /** Whether the session has a second step to confirm with, and when it last confirmed; null for no such session. */
+  getConfirmState(sessionId: string, userId: string): Promise<ConfirmStateRow | null>
+  /** The session proved a second step; the person's wrong-code count starts over. */
+  markSessionConfirmed(sessionId: string, userId: string, now?: Date): Promise<void>
+  /**
+   * Takes one guess before a code is checked; the `max`th in a row locks codes
+   * for `lockMs`. Null when locked (or there is no authenticator): don't check.
+   */
+  reserveConfirmGuess(
+    userId: string,
+    max: number,
+    lockMs: number,
+    now?: Date,
+  ): Promise<{ lockedUntil: string | null } | null>
   /** The organizations the person is the only owner of, by name — what blocks deleting the account. */
   soleOwnedOrgNames(userId: string): Promise<string[]>
   /** Unexpired sessions, the current one first. */

@@ -1682,6 +1682,21 @@ export interface AccountRow {
   }[]
   /** Each linked provider (`github`, `google`) and when it was linked. */
   providers: { id: string; providerId: string; connectedAt: string }[]
+  /** Whether an authenticator app is on, and the person's passkeys, oldest first. */
+  secondStep: {
+    authenticator: boolean
+    passkeys: { id: string; name: string | null; createdAt: string | null }[]
+  }
+}
+
+/** What decides whether a session must confirm before a sensitive action. */
+export interface ConfirmStateRow {
+  /** When this session last proved a second step, or null. */
+  confirmedAt: string | null
+  authenticator: boolean
+  passkey: boolean
+  /** Until when codes are refused after too many wrong ones, or null. */
+  lockedUntil: string | null
 }
 
 /** A session as the Sessions page lists it, before its user agent and address are read. */

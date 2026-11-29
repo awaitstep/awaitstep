@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, text, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, boolean, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 
 export const user = pgTable(
@@ -16,6 +16,9 @@ export const user = pgTable(
     updatedAt: isoTimestamp('updated_at')
       .notNull()
       .default(sql`now()`),
+    // When the person finished (or left) the first-run screens at /welcome; null until then.
+    onboardedAt: isoTimestamp('onboarded_at'),
+    twoFactorEnabled: boolean('two_factor_enabled').default(false),
   },
   (table) => [index('idx_user_email').on(table.email)],
 )
@@ -34,6 +37,8 @@ export const session = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('active_organization_id'),
+    // When this session last proved a second step (a code or a passkey); null until then.
+    confirmedAt: isoTimestamp('confirmed_at'),
   },
   (table) => [
     index('idx_session_user_id').on(table.userId),
@@ -74,6 +79,48 @@ export const verification = pgTable(
     updatedAt: isoTimestamp('updated_at').default(sql`now()`),
   },
   (table) => [index('idx_verification_identifier').on(table.identifier)],
+)
+
+// The authenticator app (better-auth two-factor): one row per person. The
+// secret and recovery codes are encrypted; none of it leaves the API.
+export const twoFactor = pgTable(
+  'two_factor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: boolean('verified').default(true),
+    failedVerificationCount: integer('failed_verification_count').default(0),
+    lockedUntil: isoTimestamp('locked_until'),
+  },
+  (table) => [uniqueIndex('idx_two_factor_user_id').on(table.userId)],
+)
+
+// Passkeys (better-auth passkey): a way to sign in, many per person.
+export const passkey = pgTable(
+  'passkey',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credential_id').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    createdAt: isoTimestamp('created_at'),
+    aaguid: text('aaguid'),
+  },
+  (table) => [
+    index('idx_passkey_user_id').on(table.userId),
+    uniqueIndex('idx_passkey_credential_id').on(table.credentialID),
+  ],
 )
 
 export const organization = pgTable('organization', {

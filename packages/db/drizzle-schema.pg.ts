@@ -92,6 +92,8 @@ export const user = pgTable(
     image: text('image'),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
+    onboardedAt: timestamp('onboarded_at', { mode: 'string' }),
+    twoFactorEnabled: boolean('two_factor_enabled').default(false),
   },
   (table) => [index('idx_user_email').on(table.email)],
 )
@@ -110,6 +112,8 @@ export const session = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('active_organization_id'),
+    // When this session last proved a second step (a code or a passkey); null until then.
+    confirmedAt: timestamp('confirmed_at', { mode: 'string' }),
   },
   (table) => [
     index('idx_session_user_id').on(table.userId),
@@ -150,6 +154,48 @@ export const verification = pgTable(
     updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow(),
   },
   (table) => [index('idx_verification_identifier').on(table.identifier)],
+)
+
+// The authenticator app (better-auth two-factor): one row per person. The
+// secret and recovery codes are encrypted; none of it leaves the API.
+export const twoFactor = pgTable(
+  'two_factor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: boolean('verified').default(true),
+    failedVerificationCount: integer('failed_verification_count').default(0),
+    lockedUntil: timestamp('locked_until', { mode: 'string' }),
+  },
+  (table) => [uniqueIndex('idx_two_factor_user_id').on(table.userId)],
+)
+
+// Passkeys (better-auth passkey): a way to sign in, many per person.
+export const passkey = pgTable(
+  'passkey',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credential_id').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    createdAt: timestamp('created_at', { mode: 'string' }),
+    aaguid: text('aaguid'),
+  },
+  (table) => [
+    index('idx_passkey_user_id').on(table.userId),
+    uniqueIndex('idx_passkey_credential_id').on(table.credentialID),
+  ],
 )
 
 // Organization tables (better-auth organization plugin)

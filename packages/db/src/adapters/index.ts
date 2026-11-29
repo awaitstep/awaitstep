@@ -131,6 +131,7 @@ import type {
   ProjectMoveOutcome,
   PersonAuditInsert,
   AccountRow,
+  ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
   AuditListFilter,
@@ -265,6 +266,8 @@ export interface SchemaRef {
   user?: unknown
   session?: unknown
   account?: unknown
+  twoFactor?: unknown
+  passkey?: unknown
   invitation?: unknown
   projectMembers?: unknown
   workspaceMembers?: unknown
@@ -613,7 +616,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     if (roles) {
       this._account = new AccountAdapter(
         db,
-        { ...tables, account: schema.account },
+        {
+          ...tables,
+          account: schema.account,
+          twoFactor: schema.twoFactor,
+          passkey: schema.passkey,
+        },
         this._dialect,
         roles,
       )
@@ -1140,6 +1148,27 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
 
   getAccount(userId: string): Promise<AccountRow | null> {
     return this.account.getAccount(userId)
+  }
+
+  completeOnboarding(userId: string, now: Date = new Date()): Promise<string | null> {
+    return this.account.completeOnboarding(userId, now)
+  }
+
+  getConfirmState(sessionId: string, userId: string): Promise<ConfirmStateRow | null> {
+    return this.account.getConfirmState(sessionId, userId)
+  }
+
+  markSessionConfirmed(sessionId: string, userId: string, now: Date = new Date()): Promise<void> {
+    return this.account.markSessionConfirmed(sessionId, userId, now)
+  }
+
+  reserveConfirmGuess(
+    userId: string,
+    max: number,
+    lockMs: number,
+    now: Date = new Date(),
+  ): Promise<{ lockedUntil: string | null } | null> {
+    return this.account.reserveConfirmGuess(userId, now, max, lockMs)
   }
 
   soleOwnedOrgNames(userId: string): Promise<string[]> {
