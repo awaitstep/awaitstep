@@ -125,6 +125,42 @@ export class AuditAdapter {
     )
   }
 
+  /**
+   * One row per organization on the install, acted by `userId`. Their address
+   * stays out: the person may not be in that organization.
+   */
+  async insertForInstance(entry: PersonAuditInsert): Promise<void> {
+    const o = this.t.organization
+    const u = this.t.user
+    await this.db.insert(this.t.auditEvents).select(
+      this.db
+        .select({
+          id: sql<string>`${entry.idPrefix} || '_' || ${o.id}`.as('id'),
+          organizationId: o.id,
+          projectId: sql<null>`null`.as('project_id'),
+          workspaceId: sql<null>`null`.as('workspace_id'),
+          level: sql<string>`'organization'`.as('level'),
+          kind: sql<string>`${entry.kind ?? 'auth'}`.as('kind'),
+          event: sql<string>`${entry.event}`.as('event'),
+          actorType: sql<string>`'user'`.as('actor_type'),
+          actorId: sql<string>`${entry.userId}`.as('actor_id'),
+          // As every row's: names are theirs to choose, so a bounded copy.
+          actorName: sql<string>`substr(${u.name}, 1, ${sql.raw(String(ACTOR_NAME_MAX))})`.as(
+            'actor_name',
+          ),
+          actorEmail: sql<null>`null`.as('actor_email'),
+          action: sql<string>`${entry.action}`.as('action'),
+          target: entry.target === undefined ? o.name : sql<string>`${entry.target}`.as('target'),
+          detail: sql<string>`${entry.detail}`.as('detail'),
+          meta: sql<string>`${entry.meta ?? '{}'}`.as('meta'),
+          ip: sql<string | null>`${entry.ip}`.as('ip'),
+          createdAt: sql<string>`${entry.createdAt}`.as('created_at'),
+        })
+        .from(o)
+        .innerJoin(u, eq(u.id, entry.userId)),
+    )
+  }
+
   private conditions(e: AnyTable, filter: AuditListFilter): SQL[] {
     const conditions: SQL[] = [
       eq(e.organizationId, filter.organizationId),

@@ -13,6 +13,8 @@ export const user = sqliteTable(
     // When the person finished (or left) the first-run screens at /welcome; null until then.
     onboardedAt: text('onboardedAt'),
     twoFactorEnabled: integer('twoFactorEnabled', { mode: 'boolean' }).default(false),
+    // Runs this install: may open Instance settings. Never set on Cloud.
+    instanceOwner: integer('instanceOwner', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('idx_user_email').on(table.email)],
 )
@@ -74,6 +76,43 @@ export const verification = sqliteTable(
   },
   (table) => [index('idx_verification_identifier').on(table.identifier)],
 )
+
+// How a self-hosted install works for everyone on it: one row, id `instance`.
+// Instance owners change it on the Instance settings page; Cloud never reads it.
+export const instanceSettings = sqliteTable('instance_settings', {
+  id: text('id').primaryKey(),
+  // `open`: anyone can create an account. `invited`: only with a pending invite.
+  signups: text('signups', { enum: ['open', 'invited'] })
+    .notNull()
+    .default('open'),
+  // JSON array of lowercase domains; empty allows any address.
+  allowedDomains: text('allowed_domains').notNull().default('[]'),
+  orgCreation: text('org_creation', { enum: ['anyone', 'owners'] })
+    .notNull()
+    .default('anyone'),
+  requireSecondStep: integer('require_second_step', { mode: 'boolean' }).notNull().default(false),
+  // JSON array of feature switches turned off on the page.
+  disabledFeatures: text('disabled_features').notNull().default('[]'),
+  // Off: no new audit events are written; the ones kept stay readable.
+  auditLog: integer('audit_log', { mode: 'boolean' }).notNull().default(true),
+  // Where node templates and icons come from; null uses REGISTRY_URL.
+  registryUrl: text('registry_url'),
+  // When the first-run instance setup was saved or skipped; null until then.
+  setupAt: text('setup_at'),
+  updatedAt: text('updated_at'),
+  updatedBy: text('updated_by'),
+})
+
+// Addresses an owner made instance owners before they had an account. The
+// first sign-in with the address proven its own makes that account an owner
+// and removes the row; until then it lets the address sign up and sign in.
+export const instanceOwnerInvites = sqliteTable('instance_owner_invites', {
+  // Lowercase.
+  email: text('email').primaryKey(),
+  invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+})
 
 // The authenticator app (better-auth two-factor): one row per person. The
 // secret and recovery codes are encrypted; none of it leaves the API.
