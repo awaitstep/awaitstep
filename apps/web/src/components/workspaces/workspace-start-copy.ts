@@ -50,7 +50,7 @@ export function sharedSentence(sharedIn: number, sharedOut: number): string {
 /** The Reuse card's line: what the project already shares with this workspace. */
 export function reuseSentence(sharedIn: SharedItem[], projectName: string): string {
   if (sharedIn.length === 0) {
-    return 'Nothing is shared with this workspace yet. What other workspaces share shows up in the library.'
+    return 'Nothing is shared with this workspace yet.'
   }
   const noun = sharedIn.every((item) => item.kind === 'workflow') ? 'workflow' : 'item'
   return `${projectName} already shares ${plural(sharedIn.length, noun)} with this workspace. Call them instead of rebuilding.`

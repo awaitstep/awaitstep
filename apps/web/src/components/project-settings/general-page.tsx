@@ -41,7 +41,7 @@ interface GeneralPageProps {
 function lockText(name: string, on: boolean): string {
   return on
     ? `On. ${name} and its workspaces can’t be deleted until a project admin or org owner turns this off.`
-    : `Off. Turn on to stop ${name} and its workspaces from being deleted by mistake. Project admins and org owners can change this.`
+    : `Off. Turn on to stop ${name} and its workspaces from being deleted by mistake.`
 }
 
 interface FormValues {
@@ -169,7 +169,7 @@ function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
       ? undefined
       : can.toggleLock.reason
   const lockDescription = setLock.error?.message ?? lockText(project.name, lock !== null)
-  const deleteSummary = `Deletes ${plural(names.length, 'workspace')}, ${plural(workflows, 'workflow')}, their run history and every project key. Deployed workers keep running on Cloudflare until you remove them.`
+  const deleteSummary = `Deletes ${plural(names.length, 'workspace')}, ${plural(workflows, 'workflow')}, their run history and every project key.`
   const deleteWarning = `This removes ${listNames(names)}, ${plural(workflows, 'workflow')} and all their history. It can’t be undone.`
   const deleteDescription = remove.error?.message ?? deleteWarning
 

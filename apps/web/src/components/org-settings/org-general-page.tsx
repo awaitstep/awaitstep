@@ -214,7 +214,7 @@ function OrgGeneral({ slug, scope }: { slug: string; scope: OrgScope }) {
             icon={<Trash2 aria-hidden="true" />}
             tone="danger"
             title={`Delete ${org.name}`}
-            description="Only owners can delete an organization. Delete or move every project first, after turning off any deletion locks. Deployed workers keep running on Cloudflare."
+            description="Only owners can delete an organization."
             action={
               <BlockedAction reason={deleteReason}>
                 <Button

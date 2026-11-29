@@ -56,7 +56,7 @@ function lockText(workspace: Workspace, on: boolean, projectName: string): strin
   }
   return on
     ? `On. ${workspace.name} can’t be deleted until its admins or editors turn this off.`
-    : `Off. Turn on to stop ${workspace.name} from being deleted by mistake. Its admins and editors can change this.`
+    : `Off. Turn on to stop ${workspace.name} from being deleted by mistake`
 }
 
 /**
@@ -155,7 +155,7 @@ export function GeneralTab({ slugs, scope, projectName }: GeneralTabProps) {
   const moveReason = can.manageSettings.allowed ? undefined : can.manageSettings.reason
   const deleteReason = can.delete.allowed ? undefined : can.delete.reason
   const { workflows, functions } = workspace.counts
-  const deleteSummary = `Deletes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and their run history. Blocked while other workspaces call its shared workflows. A project’s last workspace can’t be deleted.`
+  const deleteSummary = `Deletes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and their run history.`
   const deleteWarning = `This removes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and all their history from ${projectName}. It can’t be undone.`
   const deleteDescription = remove.error?.message ?? deleteWarning
   const nameError = update.error?.message

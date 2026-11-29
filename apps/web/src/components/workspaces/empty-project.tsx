@@ -194,8 +194,7 @@ export function EmptyProject({
         <section className="flex flex-col gap-4 rounded border border-border bg-card p-5.5">
           <h2 className="text-sm font-semibold">More than one team here?</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Give each team its own workspace, with separate people, keys and workflows. Anything set
-            for the whole project still applies to every workspace.
+            Give each team its own workspace, with separate people, keys and workflows.
           </p>
           <span className="flex flex-wrap gap-2.5" aria-hidden="true">
             <span className="flex items-center gap-2 rounded-[10px] bg-muted px-3 py-2 text-xs">
