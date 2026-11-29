@@ -92,7 +92,8 @@ export function CanvasView({
   useEffect(() => {
     return () => {
       resetWorkflowStore()
-      useCanvasLayoutStore.getState().closePalette()
+      // The next canvas starts with its nodes showing, whatever was hidden on this one.
+      useCanvasLayoutStore.getState().resetPalette()
       // A preview belongs to the graph it was opened on, not the next one; so does a test run's panel.
       useCanvasLayoutStore.getState().setCodePreviewOpen(false)
       useCanvasLayoutStore.getState().setTestRunOpen(false)
@@ -375,8 +376,9 @@ export function CanvasView({
                     workflowId={isNew ? null : workflowId}
                     versionParam={versionParam}
                   />
+                  {/* Ends above the graph's zoom controls (bottom left), so a long list never covers them. */}
                   {!isReadOnly && (
-                    <div className="absolute left-4 top-4 z-10">
+                    <div className="pointer-events-none absolute bottom-28 left-4 top-4 z-10 flex flex-col items-start [&>*]:pointer-events-auto">
                       <NodePalette
                         onAddNode={handleAddNode}
                         onBrowseMarketplace={handleBrowseMarketplace}

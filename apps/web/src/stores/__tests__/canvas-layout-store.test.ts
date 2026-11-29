@@ -1,19 +1,34 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCanvasLayoutStore } from '../canvas-layout-store'
 
 beforeEach(() => {
   localStorage.clear()
-  useCanvasLayoutStore.setState({ paletteOpen: false, inspectorOpen: true, codePreviewOpen: false })
+  useCanvasLayoutStore.setState({ paletteOpen: true, inspectorOpen: true, codePreviewOpen: false })
 })
 
 describe('canvas layout store', () => {
+  it('starts with the palette showing', () => {
+    expect(useCanvasLayoutStore.getInitialState().paletteOpen).toBe(true)
+  })
+
+  it.each([
+    ['shown on a wide window', true, true],
+    ['hidden on a phone, where it would cover the graph', false, false],
+  ])('resets the palette for the next canvas: %s', (_label, wide, shown) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: wide }))
+    useCanvasLayoutStore.getState().setPaletteOpen(!shown)
+    useCanvasLayoutStore.getState().resetPalette()
+    expect(useCanvasLayoutStore.getState().paletteOpen).toBe(shown)
+    vi.unstubAllGlobals()
+  })
+
   it('toggles the palette without touching the inspector', () => {
     useCanvasLayoutStore.getState().togglePalette()
-    expect(useCanvasLayoutStore.getState().paletteOpen).toBe(true)
-    expect(useCanvasLayoutStore.getState().inspectorOpen).toBe(true)
-    useCanvasLayoutStore.getState().closePalette()
     expect(useCanvasLayoutStore.getState().paletteOpen).toBe(false)
+    expect(useCanvasLayoutStore.getState().inspectorOpen).toBe(true)
+    useCanvasLayoutStore.getState().setPaletteOpen(true)
+    expect(useCanvasLayoutStore.getState().paletteOpen).toBe(true)
   })
 
   it('sets the inspector explicitly, so asking to see it never hides it', () => {

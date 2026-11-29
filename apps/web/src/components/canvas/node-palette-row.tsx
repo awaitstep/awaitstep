@@ -1,4 +1,5 @@
 import type { NodeDefinition, NodeType } from '@awaitstep/ir'
+import { GripVertical } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { getNodeVisuals } from '../../lib/node-icon-map'
@@ -42,6 +43,25 @@ export function PaletteRow({
   }
 
   function handleClick() {
+    onAdd(type)
+  }
+
+  // A row the pointer used gives the focus back, so Space (pan) or Enter on the canvas
+  // afterwards never adds the node again.
+  function releaseFocus(event: React.SyntheticEvent<HTMLElement>) {
+    event.currentTarget.blur()
+  }
+
+  function handleRowClick(event: React.MouseEvent<HTMLElement>) {
+    releaseFocus(event)
+    onAdd(type)
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent) {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    // With a modifier it is another shortcut (⌘↵ saves); held down, it would add a node per repeat.
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return
+    event.preventDefault()
     onAdd(type)
   }
 
@@ -98,12 +118,20 @@ export function PaletteRow({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       draggable
       onDragStart={handleDragStart}
-      onClick={handleClick}
-      className="flex cursor-grab items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/60 active:cursor-grabbing"
+      onDragEnd={releaseFocus}
+      onClick={handleRowClick}
+      onKeyDown={handleKeyDown}
+      className="group flex cursor-grab items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
     >
       {content}
+      <GripVertical
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+      />
     </div>
   )
 }
