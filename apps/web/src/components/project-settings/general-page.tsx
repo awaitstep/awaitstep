@@ -4,7 +4,12 @@ import { ArrowRight, Trash2 } from 'lucide-react'
 import { useDeleteProject, useUpdateProject } from '../../data/dashboard/projects'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useSetLock } from '../../data/dashboard/locks'
-import { orgPath, projectPagePath, type ProjectSlugs } from '../../lib/dashboard-paths'
+import {
+  orgPath,
+  projectPagePath,
+  shownAddress,
+  type ProjectSlugs,
+} from '../../lib/dashboard-paths'
 import { listNames } from '../../lib/name-list'
 import { plural } from '../../lib/plural'
 import type { Project } from '../../types/dashboard/projects'
@@ -198,7 +203,7 @@ function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
             hint="Changing it breaks existing links to this project."
             error={slugError}
           >
-            <InputGroup prefix={`awaitstep.dev/${slugs.org}/`}>
+            <InputGroup prefix={shownAddress(`/${slugs.org}/`)}>
               <Input
                 value={values.slug}
                 onChange={(e) => handleChange('slug', e.target.value)}

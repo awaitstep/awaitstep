@@ -81,6 +81,15 @@ export function useProjectSummary(org: string, project: string) {
   })
 }
 
+/**
+ * The slug a new project named `name` gets beside `siblings`: its name's, stepped
+ * past the slugs they hold and the pages the org owns.
+ */
+export function newProjectSlug(name: string, siblings: readonly { slug: string }[]): string {
+  const taken = new Set(siblings.map((p) => p.slug))
+  return availableSlug('project', slugify(name.trim()) || 'project', (slug) => taken.has(slug))
+}
+
 /** Creates the project with its Default workspace; resolves to both, so the page can open it. */
 export function useCreateProject(org: string) {
   const client = useQueryClient()
@@ -91,13 +100,12 @@ export function useCreateProject(org: string) {
       input: NewProjectInput,
     ): Promise<{ project: Project; workspace: Workspace }> => {
       const name = input.name.trim()
-      const base = slugify(name) || 'project'
       // The slug steps past the org's existing ones, as the dummy server does: the list
       // the org home already holds, else one read.
-      const taken = new Set((await client.ensureQueryData(projects)).map((p) => p.slug))
+      const siblings = await client.ensureQueryData(projects)
       const created = await dashboardApi.createProject(org, {
         name,
-        slug: availableSlug('project', base, (slug) => taken.has(slug)),
+        slug: newProjectSlug(name, siblings),
         description: input.description?.trim() || undefined,
       })
       const { defaultWorkspace, ...row } = created

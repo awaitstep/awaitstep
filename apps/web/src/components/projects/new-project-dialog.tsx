@@ -1,8 +1,11 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { FolderPlus, Package, ShieldCheck } from 'lucide-react'
-import { useCreateProject } from '../../data/dashboard/projects'
-import { workspacePath, projectWorkspacesPath } from '../../lib/dashboard-paths'
-import { slugify } from '@awaitstep/ir'
+import { newProjectSlug, useCreateProject, useProjects } from '../../data/dashboard/projects'
+import {
+  workspacePath,
+  projectWorkspacesPath,
+  shownProjectAddress,
+} from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -27,7 +30,9 @@ export function NewProjectDialog({ open, onOpenChange, org, then }: NewProjectDi
   const goTo = useGoTo()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const slug = slugify(name, '')
+  // The org home already holds the list, so the URL shown is the one the project gets.
+  const siblings = useProjects(org.slug, { enabled: open }).data
+  const slug = name.trim() ? newProjectSlug(name, siblings ?? []) : ''
   const redirecting = createProject.isPending || createProject.isSuccess
 
   function handleSubmit(event: SubmitEvent) {
@@ -54,7 +59,7 @@ export function NewProjectDialog({ open, onOpenChange, org, then }: NewProjectDi
     createProject.reset()
   }
 
-  const urlHint = `URL: awaitstep.dev/${org.slug}/${slug || '…'}`
+  const urlHint = `URL: ${shownProjectAddress(org.slug, slug)}`
 
   return (
     <ModalDialog

@@ -1,4 +1,5 @@
 import type { ScopeSlugs } from '../types/dashboard/scope'
+import { isBrowser } from './utils'
 
 // Every href in the new dashboard is built here, so the URL shape lives in one
 // place: /{org}/{project}/{workspace}/{page}.
@@ -66,6 +67,27 @@ export { RESERVED_SLUGS, isReservedSlug } from '@awaitstep/ir'
 
 function segment(slug: string): string {
   return encodeURIComponent(slug)
+}
+
+/**
+ * A dashboard path as people read it on this deployment, host first and no
+ * scheme: `app.example.com/acme`. The host is the one the app is open on.
+ */
+export function shownAddress(
+  path: string,
+  host: string = isBrowser ? window.location.host : '',
+): string {
+  return `${host}${path}`
+}
+
+/** The address an org's slug gives it; `…` stands in for a slug not typed yet. */
+export function shownOrgAddress(org: string, host?: string): string {
+  return shownAddress(`/${org || '…'}`, host)
+}
+
+/** The address a project's slug gives it, under its org's. */
+export function shownProjectAddress(org: string, project: string, host?: string): string {
+  return shownAddress(`/${org}/${project || '…'}`, host)
 }
 
 export function orgPath(org: string, page: OrgPage = 'projects'): string {

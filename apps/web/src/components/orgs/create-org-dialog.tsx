@@ -2,7 +2,7 @@ import { useId, useState, type SubmitEvent } from 'react'
 import { Building2, ShieldCheck } from 'lucide-react'
 import { slugify } from '@awaitstep/ir'
 import { useCreateOrg } from '../../data/dashboard/session'
-import { isReservedSlug, orgPath } from '../../lib/dashboard-paths'
+import { isReservedSlug, orgPath, shownOrgAddress } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
@@ -74,7 +74,7 @@ export function CreateOrgDialog({ open, onOpenChange }: CreateOrgDialogProps) {
       <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4.5">
         <FormField
           label="Organization name"
-          hint={`URL: awaitstep.dev/${slug || '…'}`}
+          hint={`URL: ${shownOrgAddress(slug)}`}
           error={error}
           required
         >
