@@ -21,13 +21,14 @@
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
     "@react-email/render": "^2.1.1",
+    "@react-email/ui": "6.11.3",
     "@types/react": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-email": "^6.11.3",
     "tsup": "9.0.0",
     "tsx": "^4.23.15",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.0.5"
   }
