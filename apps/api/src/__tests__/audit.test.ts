@@ -3,6 +3,7 @@ import { stubCloudflare } from './fixtures/cloudflare.js'
 import { and, eq } from 'drizzle-orm'
 import { presetPermissions, type AuditEvent } from '@awaitstep/ir'
 import { recordSignIn, purgeExpiredAuditEvents } from '../lib/audit.js'
+import { AUDIT_OFF, AUDIT_ON } from './fixtures/audit-switch.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The organization audit log (B7) through the real API on a real database:
@@ -420,8 +421,28 @@ describe('audit log', () => {
       expect(await events()).toEqual([])
     })
 
+    it('records nothing new while an owner has the audit log off, and keeps what is there', async () => {
+      const off = createSqliteApp({ instance: {} })
+      await seedAcme(off)
+      const lock = (locked: boolean) =>
+        off.app.request('/api/projects/p-101/lock', off.as('u-ama', off.json({ locked }, 'PUT')))
+      expect((await lock(true)).status).toBe(200)
+      await off.db.update(off.schema.instanceSettings).set({ auditLog: false })
+      off.rules!.clear()
+      expect((await lock(false)).status).toBe(200)
+      await recordSignIn(off.adapter, off.rules!, { id: 'sess-off', userId: 'u-ama' })
+      const res = await off.app.request('/api/audit-events?org=acme&period=90d', off.as('u-ama'))
+      const kept: AuditEvent[] = (await res.json()).data
+      expect(kept.map((e) => e.event)).toEqual(['project.lock'])
+    })
+
+    it('records no sign-in where the audit log is off', async () => {
+      await recordSignIn(h.adapter, AUDIT_OFF, { id: 'sess-2', userId: 'u-ama' })
+      expect(await events()).toEqual([])
+    })
+
     it('records a sign-in in every organization the person is in', async () => {
-      await recordSignIn(h.adapter, {
+      await recordSignIn(h.adapter, AUDIT_ON, {
         id: 'sess-1',
         userId: 'u-ama',
         ipAddress: '81.2.69.142',

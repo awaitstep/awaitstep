@@ -1,4 +1,5 @@
 import type { Hono } from 'hono'
+import type { InstanceRules } from './lib/instance-rules.js'
 import type { OssFeature } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
@@ -60,6 +61,13 @@ export interface InvitationEmail {
   expiresAt: string
 }
 
+/** An owner invite: signing in with `to` makes that account an instance owner. */
+export interface OwnerInviteEmail {
+  to: string
+  inviterName: string
+  expiresAt: string
+}
+
 /** The note to an inviter that someone asked for a new invite after theirs expired. */
 export interface InviteRequestEmail {
   to: string
@@ -107,6 +115,8 @@ export interface AppEmails {
   sendInviteRequest(data: InviteRequestEmail): Promise<void>
   sendAccessRequest(data: AccessRequestEmail): Promise<void>
   sendRunFailed(data: RunFailedEmail): Promise<void>
+  /** True when a mail service sent it; false when there is none (the link is logged instead). */
+  sendOwnerInvite(data: OwnerInviteEmail): Promise<boolean>
 }
 
 export interface AppEnv {
@@ -135,13 +145,25 @@ export interface AppEnv {
      */
     projectRole: ProjectRole | null
     workspaceRole: WorkspaceRole | null
-    user: { id: string; email: string; name?: string; emailVerified?: boolean } | null
+    user: {
+      id: string
+      email: string
+      name?: string
+      emailVerified?: boolean
+      /** Runs this install (Instance settings). */
+      instanceOwner?: boolean | null
+      twoFactorEnabled?: boolean | null
+    } | null
     session: { id: string; userId: string; expiresAt: Date; createdAt?: Date | string } | null
     workflow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined
-    /** The open-source features this instance switches off (`AppDeps.disabledFeatures`). */
+    /** The open-source features switched off: at startup (`AppDeps.disabledFeatures`) or by an owner in Instance settings. */
     disabledFeatures: ReadonlySet<OssFeature>
+    /** The ones switched off at startup alone: no owner can turn these back on. */
+    startupDisabledFeatures: ReadonlySet<OssFeature>
+    /** The install's own rules (Instance settings); switched off on a hosted service. */
+    instanceRules: InstanceRules
     /** The caller's role where the library item lives; null for a project item when they hold no project role. */
     libraryRole: WorkspaceRole | null
     connection: Connection | undefined

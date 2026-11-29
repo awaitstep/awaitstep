@@ -80,6 +80,14 @@ account.get('/', async (c) => {
   return c.json(body)
 })
 
+// Whether the instance wants this person to add a second step before
+// anything else: what the signed-in layout asks when the rule is on.
+account.get('/second-step-setup', async (c) => {
+  const user = c.get('user')
+  const required = user ? await c.get('instanceRules').secondStepMissing(user) : false
+  return c.json({ required })
+})
+
 /** The first-run screens (/welcome) are done: stamped once, the same answer on a repeat. */
 account.post('/onboarding/complete', async (c) => {
   const onboardedAt = await c.get('db').completeOnboarding(c.get('userId'))

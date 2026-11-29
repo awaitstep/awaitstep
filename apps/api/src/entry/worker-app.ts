@@ -1,5 +1,6 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
+import { createInstanceRules, parseOwnerEmails } from '../lib/instance-rules.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import {
@@ -73,6 +74,8 @@ export interface Env extends WorkerDatabaseBindings {
   RESEND_API_KEY?: string
   RESEND_FROM_EMAIL?: string
   APP_NAME?: string
+  /** Addresses that own the install (Instance settings), comma-separated. */
+  INSTANCE_OWNER_EMAIL?: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
   GOOGLE_CLIENT_ID?: string
@@ -155,6 +158,20 @@ function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof creat
  * Postgres-backed app refuses its queries. A wrapping entry adds its own
  * deps (extensions) on top.
  */
+/**
+ * The runtime's `waitUntil`, so work after a response (a sign-in link's mail)
+ * isn't cut off with it. Imported here, not at the top: only workerd has the
+ * module, and this file's tests run on Node.
+ */
+async function workerWaitUntil(): Promise<AuthOptions['runInBackground']> {
+  try {
+    const { waitUntil } = await import('cloudflare:workers')
+    return waitUntil
+  } catch {
+    return undefined
+  }
+}
+
 export async function buildWorkerDeps(
   env: Env,
   baseURL: string,
@@ -186,18 +203,34 @@ export async function buildWorkerDeps(
 
   const { emails, sendMagicLink } = workerEmails(env, baseURL, logger)
 
+  // The install's own rules (Instance settings); a wrapping entry switches them off.
+  const instanceRules = createInstanceRules(db, {
+    ownerEmails: parseOwnerEmails(env.INSTANCE_OWNER_EMAIL),
+  })
   const authOptions: AuthOptions = {
+    instance: instanceRules.auth,
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, session),
+    onSessionCreated: async (session) => {
+      await Promise.all([
+        recordSignIn(db, instanceRules, session),
+        instanceRules.signedIn(session.userId),
+      ])
+    },
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, data),
-    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, event),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, instanceRules, data),
+    deleteUserProblem: async (userId) => {
+      const [orgs, instance] = await Promise.all([
+        db.soleOwnedOrgNames(userId),
+        instanceRules.deleteProblem(userId),
+      ])
+      return deleteBlockedReason(orgs) ?? instance
+    },
+    onAccountEvent: (event) => recordAccountEvent(db, instanceRules, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl: dashboardUrl(env, baseURL),
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -207,6 +240,7 @@ export async function buildWorkerDeps(
       hosts: parseAppOrigins(env.CORS_ORIGIN).map((origin) => new URL(origin).host),
     }),
     sendMagicLink,
+    runInBackground: await workerWaitUntil(),
     github: env.GITHUB_CLIENT_ID
       ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET! }
       : undefined,
@@ -218,7 +252,10 @@ export async function buildWorkerDeps(
 
   const nodeRegistry = buildNodeRegistry(registryData as unknown as RegistryFile)
   const registryUrl = env.REGISTRY_URL ?? DEFAULT_REGISTRY_URL
-  const remoteNodeRegistry = createRemoteNodeRegistry({ baseUrl: registryUrl })
+  const remoteNodeRegistry = createRemoteNodeRegistry({
+    baseUrl: registryUrl,
+    override: () => instanceRules.registryUrl(),
+  })
 
   const sleepAfter = env.SANDBOX_SLEEP_AFTER ?? '5m'
   const maxDeployMs = env.SANDBOX_DEPLOY_TIMEOUT
@@ -239,6 +276,7 @@ export async function buildWorkerDeps(
 
   const deps: AppDeps = {
     accountProviders: accountProvidersOf(authOptions),
+    instanceRules,
     db,
     auth,
     logger,

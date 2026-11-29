@@ -5,6 +5,7 @@ import { handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
 import { createAuth, type AuthOptions } from '../auth/config.js'
 import { deleteBlockedReason } from '@awaitstep/ir'
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { AUDIT_ON } from './fixtures/audit-switch.js'
 import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
 
 // better-auth itself, on the harness's real database: the organization
@@ -24,11 +25,11 @@ function authOn(
     secret: 'x'.repeat(40),
     database: drizzleAdapter(h.db, { provider: 'sqlite', schema: h.schema }),
     rateLimit: false,
-    onSessionCreated: (session) => recordSignIn(h.adapter, session),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(h.adapter, data),
+    onSessionCreated: (session) => recordSignIn(h.adapter, AUDIT_ON, session),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(h.adapter, AUDIT_ON, data),
     deleteUserProblem: async (userId) =>
       deleteBlockedReason(await h.adapter.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(h.adapter, event),
+    onAccountEvent: (event) => recordAccountEvent(h.adapter, AUDIT_ON, event),
     ...(onMagicLink && { sendMagicLink: async ({ token }) => onMagicLink(token) }),
     ...extra,
   })

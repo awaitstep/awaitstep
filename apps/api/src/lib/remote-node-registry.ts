@@ -36,11 +36,16 @@ export interface RegistryIndex {
 }
 
 export interface RemoteNodeRegistryConfig {
+  /** The configured registry (`REGISTRY_URL`). */
   baseUrl: string
+  /** The registry an instance owner chose instead, read on each use; null keeps `baseUrl`. */
+  override?: () => Promise<string | null>
   cacheTtlMs?: number
 }
 
 export interface RemoteNodeRegistry {
+  /** The configured registry, used while no override is set. */
+  readonly defaultBaseUrl?: string
   getIndex(): Promise<RegistryIndex>
   getNodeBundle(nodeId: string, version: string): Promise<NodeBundle>
 }
@@ -71,12 +76,21 @@ async function sha256(input: string): Promise<string> {
 }
 
 export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): RemoteNodeRegistry {
-  const { baseUrl, cacheTtlMs = 300_000 } = config
+  const { baseUrl: defaultBaseUrl, override, cacheTtlMs = 300_000 } = config
   let cachedIndex: RegistryIndex | null = null
   let cachedAt = 0
+  let cachedFrom = ''
 
-  async function fetchJson<T>(url: string): Promise<T> {
-    const res = await fetch(url)
+  /** Where to fetch from now. An owner's registry may not redirect elsewhere: a 3xx is a failure. */
+  async function source(): Promise<{ base: string; init: RequestInit }> {
+    const chosen = override ? await override() : null
+    return chosen
+      ? { base: chosen, init: { redirect: 'manual' } }
+      : { base: defaultBaseUrl, init: {} }
+  }
+
+  async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
+    const res = await fetch(url, init)
     if (!res.ok) {
       throw new Error(`Registry fetch failed: ${res.status} ${res.statusText} (${url})`)
     }
@@ -84,8 +98,8 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
   }
 
   /** A file the registry may not have: null only when it answers 404; any other failure throws. */
-  async function fetchText(url: string): Promise<string | null> {
-    const res = await fetch(url)
+  async function fetchText(url: string, init: RequestInit): Promise<string | null> {
+    const res = await fetch(url, init)
     if (res.status === 404) return null
     if (!res.ok) {
       throw new Error(`Registry fetch failed: ${res.status} ${res.statusText} (${url})`)
@@ -102,17 +116,27 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
     }
   }
 
-  return {
-    async getIndex(): Promise<RegistryIndex> {
-      const now = Date.now()
-      if (cachedIndex && now - cachedAt < cacheTtlMs) {
-        return cachedIndex
-      }
-      cachedIndex = await fromRegistry('Couldn’t reach the node registry. Try again later.', () =>
-        fetchJson<RegistryIndex>(`${baseUrl}/index.json`),
-      )
-      cachedAt = now
+  /** The index of the registry at `base`; a different one than the cache came from is read afresh. */
+  async function indexFrom(base: string, init: RequestInit): Promise<RegistryIndex> {
+    const now = Date.now()
+    if (cachedIndex && cachedFrom === base && now - cachedAt < cacheTtlMs) {
       return cachedIndex
+    }
+    const index = await fromRegistry('Couldn’t reach the node registry. Try again later.', () =>
+      fetchJson<RegistryIndex>(`${base}/index.json`, init),
+    )
+    cachedIndex = index
+    cachedFrom = base
+    cachedAt = now
+    return index
+  }
+
+  return {
+    defaultBaseUrl,
+
+    async getIndex(): Promise<RegistryIndex> {
+      const { base, init } = await source()
+      return indexFrom(base, init)
     },
 
     async getNodeBundle(nodeId: string, version: string): Promise<NodeBundle> {
@@ -124,12 +148,13 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
           `Unusable node id or version: ${JSON.stringify(nodeId).slice(0, 120)}@${JSON.stringify(version).slice(0, 60)}`,
         )
       }
-      const versionBase = `${baseUrl}/nodes/${nodeId}/${version}`
+      const { base, init } = await source()
+      const versionBase = `${base}/nodes/${nodeId}/${version}`
       const label = `${nodeId} ${version}`
 
       const unreachable = `Couldn’t download ${label} from the node registry. Try again later.`
       const rawDefinition = await fromRegistry(unreachable, () =>
-        fetchJson<unknown>(`${versionBase}/node.json`),
+        fetchJson<unknown>(`${versionBase}/node.json`, init),
       )
       const parsedDefinition = nodeDefinitionSchema.safeParse(rawDefinition)
       if (!parsedDefinition.success) {
@@ -143,12 +168,12 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
       const templates: Partial<Record<Provider, string>> = {}
       await fromRegistry(unreachable, async () => {
         for (const provider of definition.providers) {
-          const providerTemplate = await fetchText(`${versionBase}/templates/${provider}.ts`)
+          const providerTemplate = await fetchText(`${versionBase}/templates/${provider}.ts`, init)
           if (providerTemplate) {
             templates[provider] = providerTemplate
             continue
           }
-          const defaultTemplate = await fetchText(`${versionBase}/template.ts`)
+          const defaultTemplate = await fetchText(`${versionBase}/template.ts`, init)
           if (defaultTemplate) {
             templates[provider] = defaultTemplate
           }
@@ -162,7 +187,8 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
         )
       }
 
-      const index = await this.getIndex()
+      // The same registry the files came from, even if an owner changes it meanwhile.
+      const index = await indexFrom(base, init)
       const nodeEntry = index.nodes.find((n) => n.id === nodeId)
       const versionEntry = nodeEntry?.versions.find((v) => v.version === version)
       if (!versionEntry?.checksum && !versionEntry?.stableChecksum) {

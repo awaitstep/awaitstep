@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { createApp } from '../../app.js'
 import { createAuth } from '../../auth/config.js'
 import { recordAccountEvent, recordSignIn } from '../../lib/audit.js'
+import { AUDIT_ON } from './audit-switch.js'
 import { secondStepCheck } from '../../lib/confirm-state.js'
 import { createSqliteApp } from '../sqlite-app.js'
 
@@ -66,8 +67,8 @@ export async function setUpSecondStep(email = 'ama@acme.test') {
     sendMagicLink: async (data) => {
       token = data.token
     },
-    onSessionCreated: (session) => recordSignIn(h.adapter, session),
-    onAccountEvent: (event) => recordAccountEvent(h.adapter, event),
+    onSessionCreated: (session) => recordSignIn(h.adapter, AUDIT_ON, session),
+    onAccountEvent: (event) => recordAccountEvent(h.adapter, AUDIT_ON, event),
     secondStepCheck: (session, windowMs) =>
       secondStepCheck(h.adapter, session, undefined, windowMs),
   })

@@ -129,7 +129,7 @@ describe('createRemoteNodeRegistry', () => {
 
       expect(index.nodes).toHaveLength(1)
       expect(index.nodes[0].id).toBe('test_node')
-      expect(fetch).toHaveBeenCalledWith('https://example.com/index.json')
+      expect(fetch).toHaveBeenCalledWith('https://example.com/index.json', {})
     })
 
     it('caches the index within TTL', async () => {
@@ -374,5 +374,44 @@ describe('createRemoteNodeRegistry', () => {
         'The node registry’s test_node 1.0.0 isn’t a valid node.',
       )
     })
+  })
+})
+
+describe('an owner’s registry', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is read instead of the configured one, without following redirects, and re-read when it changes', async () => {
+    serve({ checksum: '' })
+    let chosen: string | null = 'https://nodes.example.com/reg'
+    const registry = createRemoteNodeRegistry({
+      baseUrl: 'https://raw.example.com/registry',
+      override: async () => chosen,
+    })
+    expect(registry.defaultBaseUrl).toBe('https://raw.example.com/registry')
+    await registry.getIndex()
+    const fetchMock = vi.mocked(fetch)
+    expect(fetchMock).toHaveBeenLastCalledWith('https://nodes.example.com/reg/index.json', {
+      redirect: 'manual',
+    })
+    await registry.getIndex()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    chosen = null
+    await registry.getIndex()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenLastCalledWith('https://raw.example.com/registry/index.json', {})
+  })
+
+  it('fails when the owner’s registry answers with a redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 302, statusText: 'Found' }),
+    )
+    const registry = createRemoteNodeRegistry({
+      baseUrl: 'https://raw.example.com/registry',
+      override: async () => 'https://nodes.example.com/reg',
+    })
+    await expect(registry.getIndex()).rejects.toBeInstanceOf(RegistryBundleError)
   })
 })

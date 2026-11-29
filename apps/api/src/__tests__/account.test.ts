@@ -205,6 +205,20 @@ describe('sessions', () => {
     expect(JSON.stringify(data)).not.toContain('token')
   })
 
+  it('records no sign-out where an instance owner turned the audit log off', async () => {
+    h = createSqliteApp({ instance: {} })
+    await seedAcme(h)
+    await addSession('session-u-ama', 'u-ama', '2026-10-28T09:00:00.000Z')
+    await addSession('s-phone', 'u-ama', '2026-10-28T11:00:00.000Z')
+    await h.db.update(h.schema.instanceSettings).set({ auditLog: false })
+    const res = await h.app.request(
+      '/api/account/sessions/s-phone',
+      h.as('u-ama', { method: 'DELETE' }),
+    )
+    expect(res.status).toBe(200)
+    expect(auditOf('org-acme')).toEqual([])
+  })
+
   it('signs out another session, and refuses the current one and other people’s', async () => {
     const del = (id: string) =>
       h.app.request(`/api/account/sessions/${id}`, h.as('u-ama', { method: 'DELETE' }))

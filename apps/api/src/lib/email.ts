@@ -4,6 +4,7 @@ import {
   renderInvitationEmail,
   renderInviteRequestEmail,
   renderMagicLinkEmail,
+  renderOwnerInviteEmail,
   renderRunFailedEmail,
 } from '@awaitstep/email'
 import type {
@@ -11,6 +12,7 @@ import type {
   AppEmails,
   InvitationEmail,
   InviteRequestEmail,
+  OwnerInviteEmail,
   RunFailedEmail,
 } from '../types.js'
 
@@ -92,6 +94,11 @@ export function createEmailService(options: EmailServiceOptions) {
         text,
       })
     },
+
+    async sendOwnerInvite(data: OwnerInviteEmail & { url: string }) {
+      const { html, text, subject } = await renderOwnerInviteEmail({ ...data, appName, appUrl })
+      await resend.emails.send({ from, to: data.to, subject, html, text })
+    },
   }
 }
 
@@ -153,6 +160,16 @@ export function createAppEmails(options: {
       if (options.service) return options.service.sendRunFailed(data)
       const what = data.call ? `A call to ${data.workflowName}` : data.workflowName
       options.log(`${what} failed; told ${data.to}: ${data.url} (no email service)`)
+    },
+    // The link is the public sign-in page, no secret: logged whole without a mail service.
+    async sendOwnerInvite(data) {
+      const url = `${base}/sign-in`
+      if (options.service) {
+        await options.service.sendOwnerInvite({ ...data, url })
+        return true
+      }
+      options.log(`Owner invite for ${data.to}: sign in at ${url} (no email service)`)
+      return false
     },
   }
 }
