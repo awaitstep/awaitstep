@@ -20,6 +20,8 @@ import { cn } from '../../lib/utils'
 interface NodesTabProps {
   org: { slug: string; name: string }
   nodes: OrgNode[]
+  /** The registry an instance owner chose, named so installs from it are a choice. */
+  ownerRegistry?: string | null
   /** Org owners and admins install, update and uninstall; everyone else looks. */
   canManage: boolean
   /** Why someone can't, for the notice. */
@@ -28,7 +30,14 @@ interface NodesTabProps {
 }
 
 /** Resources → Nodes (`OrgResources`): filters, then Installed and Available cards. */
-export function NodesTab({ org, nodes, canManage, reason, asDialog }: NodesTabProps) {
+export function NodesTab({
+  org,
+  nodes,
+  ownerRegistry,
+  canManage,
+  reason,
+  asDialog,
+}: NodesTabProps) {
   const install = useInstallNode(org.slug)
   const uninstall = useUninstallNode(org.slug)
   const update = useUpdateNode(org.slug)
@@ -113,6 +122,11 @@ export function NodesTab({ org, nodes, canManage, reason, asDialog }: NodesTabPr
 
   return (
     <>
+      {ownerRegistry && (
+        <Banner tone="info">
+          Nodes come from {ownerRegistry}, a registry an instance owner chose.
+        </Banner>
+      )}
       {!canManage && reason && (
         <div className="max-w-sm">
           <Banner tone="warn">{reason}</Banner>

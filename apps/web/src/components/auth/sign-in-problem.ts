@@ -1,3 +1,5 @@
+import { signInRefusalMessage } from '@awaitstep/ir'
+
 /** What went wrong on the sign-in page, in the four ways SignIn shows (the board's error states). */
 export type SignInProblem =
   { kind: 'provider' } | { kind: 'expired' } | { kind: 'rate' } | { kind: 'failed'; detail: string }
@@ -22,6 +24,9 @@ export function cleanErrorCode(value: unknown): string | undefined {
 export function problemFromCode(code: unknown): SignInProblem | null {
   const clean = cleanErrorCode(code)
   if (!clean) return null
+  // The instance refused the sign-up or sign-in: its own reason is the message.
+  const refusal = signInRefusalMessage(clean)
+  if (refusal) return { kind: 'failed', detail: refusal }
   return LINK_CODES.has(clean.toUpperCase()) ? { kind: 'expired' } : { kind: 'provider' }
 }
 

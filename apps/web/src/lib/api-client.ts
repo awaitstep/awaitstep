@@ -1,3 +1,4 @@
+import { secondStepSetupHref } from './second-step-setup'
 import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
@@ -151,13 +152,15 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   let res = await send(path, options)
   // A sensitive change from a session that hasn't confirmed lately: ask, then send it again.
   if (res.status === 403) {
-    const ways = confirmRefusal(
-      await res
-        .clone()
-        .json()
-        .catch(() => null),
-    )
+    const body: unknown = await res
+      .clone()
+      .json()
+      .catch(() => null)
+    const ways = confirmRefusal(body)
     if (ways && (await askToConfirm(ways))) res = await send(path, options)
+    // The instance began requiring a second step while this person was signed in.
+    const setup = typeof window === 'undefined' ? null : secondStepSetupHref(body, window.location)
+    if (setup) window.location.assign(setup)
   }
 
   if (!res.ok) {

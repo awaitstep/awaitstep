@@ -10,6 +10,7 @@ import {
   useSetWorkspaceConnection,
 } from '../../data/dashboard/project-connections'
 import { orgPath, type ProjectSlugs } from '../../lib/dashboard-paths'
+import { useFeatureOn } from '../../lib/feature-switches'
 import type {
   ProjectConnection,
   ProjectWorkspaceConnection,
@@ -65,6 +66,7 @@ export function ProjectConnectionsPage({
   const setDefault = useSetDefaultConnection(slugs.org, slugs.project)
   const setWorkspace = useSetWorkspaceConnection(slugs.org, slugs.project)
   const replace = useReplaceProjectConnectionToken(slugs.org, slugs.project)
+  const tokensOn = useFeatureOn('connections.apiTokens')
   const rename = useRenameProjectConnection(slugs.org, slugs.project)
   const remove = useRemoveProjectConnection(slugs.org, slugs.project)
   const startOAuth = useStartCloudflareOAuth()
@@ -108,7 +110,7 @@ export function ProjectConnectionsPage({
     return {
       onMakeDefault: () => setDefault.mutate(connection.id),
       onRename: () => open({ kind: 'rename', connection }),
-      onReplaceToken: () => open({ kind: 'token', connection }),
+      onReplaceToken: tokensOn ? () => open({ kind: 'token', connection }) : undefined,
       onReconnect: () =>
         startOAuth.start({
           org: slugs.org,

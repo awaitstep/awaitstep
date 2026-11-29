@@ -107,7 +107,8 @@ export function ResourcesPage({
                   // Filters belong to one org: switching org starts afresh.
                   key={org}
                   org={orgRef}
-                  nodes={data}
+                  nodes={data.nodes}
+                  ownerRegistry={data.ownerRegistry}
                   canManage={can.allowed}
                   reason={can.reason}
                 />

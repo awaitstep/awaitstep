@@ -9,7 +9,12 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { ScopeMultiPicker } from '../shell/scope-multi-picker'
 import { projectPickId } from '../shell/scope-picks'
 import { ProviderPicker } from '../connections/new-account/provider-picker'
-import { NEW_ACCOUNT_PROVIDERS, type NewAccountDetails } from '../connections/new-account/providers'
+import {
+  NEW_ACCOUNT_PROVIDERS,
+  providerFormOn,
+  type NewAccountDetails,
+} from '../connections/new-account/providers'
+import { useDisabledFeatures } from '../../lib/feature-switches'
 
 /** Errors shown under their own field; any other is shown under the form. */
 const FIELD_ERRORS = new Set(['name', 'accountId', 'token'])
@@ -31,6 +36,9 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
   const [all, setAll] = useState(false)
   const [picks, setPicks] = useState<string[]>([])
   const provider = NEW_ACCOUNT_PROVIDERS.find((p) => p.id === providerId)
+  // Pasted credentials switched off: the step only signs in with the provider.
+  const disabled = useDisabledFeatures()
+  const formOn = provider !== undefined && providerFormOn(provider, disabled)
   // The project list is only shown once a provider is picked.
   const projects = useProjects(org.slug, { enabled: provider !== undefined })
   const pickerProjects = (projects.data ?? []).map((p) => ({ id: p.id, name: p.name }))
@@ -93,36 +101,38 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
           onSubmit={handleConnect}
           onEdit={handleEdit}
         />
-        <FieldGroup legend="Which projects may deploy with it">
-          <label className="flex items-center gap-2 text-xs text-foreground/90">
-            <input
-              type="checkbox"
-              checked={all}
-              onChange={handleAll}
-              className="size-4 accent-primary-ink"
-            />
-            All projects, including new ones
-          </label>
-          {all ? (
-            <p className="rounded border border-dashed border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-              Every project in {org.name} can deploy with this account, including new ones.
-            </p>
-          ) : (
-            <>
-              <ScopeMultiPicker
-                label="Projects that may deploy with it"
-                projects={pickerProjects}
-                value={picks}
-                onChange={setPicks}
-                placeholder={`Search ${pickerProjects.length} projects`}
-                addPlaceholder="Add another project"
+        {formOn && (
+          <FieldGroup legend="Which projects may deploy with it">
+            <label className="flex items-center gap-2 text-xs text-foreground/90">
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={handleAll}
+                className="size-4 accent-primary-ink"
               />
-              <span className="text-2xs text-muted-foreground">
-                {`${picks.length} of ${pickerProjects.length} projects selected`}
-              </span>
-            </>
-          )}
-        </FieldGroup>
+              All projects, including new ones
+            </label>
+            {all ? (
+              <p className="rounded border border-dashed border-border px-3.5 py-2.5 text-xs text-muted-foreground">
+                Every project in {org.name} can deploy with this account, including new ones.
+              </p>
+            ) : (
+              <>
+                <ScopeMultiPicker
+                  label="Projects that may deploy with it"
+                  projects={pickerProjects}
+                  value={picks}
+                  onChange={setPicks}
+                  placeholder={`Search ${pickerProjects.length} projects`}
+                  addPlaceholder="Add another project"
+                />
+                <span className="text-2xs text-muted-foreground">
+                  {`${picks.length} of ${pickerProjects.length} projects selected`}
+                </span>
+              </>
+            )}
+          </FieldGroup>
+        )}
       </>
     )
   }
@@ -139,7 +149,7 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          {provider && (
+          {provider && formOn && (
             <Button type="submit" form={formId} loading={connect.isPending}>
               {provider.submitLabel(connect.isPending)}
             </Button>

@@ -26,7 +26,8 @@ interface ConnectionCardProps {
   actions?: {
     onAddProject: (projectId: string) => void
     onRemoveProject: (projectId: string) => void
-    onReplaceToken: () => void
+    /** Absent while the instance switches pasted tokens off. */
+    onReplaceToken?: () => void
     onReconnect?: () => void
     onRename: () => void
     onRemove: () => void
@@ -150,7 +151,7 @@ export function ConnectionCard({
         <Badge variant={status.variant} className="font-normal">
           {status.text}
         </Badge>
-        {actions && needsToken && (
+        {actions?.onReplaceToken && needsToken && (
           <Button type="button" variant="outline" size="sm" onClick={actions.onReplaceToken}>
             Replace token
           </Button>
@@ -174,7 +175,11 @@ export function ConnectionCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={actions.onRename}>Rename…</DropdownMenuItem>
-              <DropdownMenuItem onSelect={actions.onReplaceToken}>Replace token…</DropdownMenuItem>
+              {actions.onReplaceToken && (
+                <DropdownMenuItem onSelect={actions.onReplaceToken}>
+                  Replace token…
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={actions.onRemove}>Remove connection…</DropdownMenuItem>
             </DropdownMenuContent>

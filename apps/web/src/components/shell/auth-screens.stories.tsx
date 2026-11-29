@@ -57,7 +57,7 @@ function SignInDemo({ initiallySent = false }: { initiallySent?: boolean }) {
       <AuthCard
         width="sm"
         title="Check your email"
-        lead={`We sent a sign-in link to ${email}.`}
+        lead={`If ${email} can sign in here, a link is on its way.`}
         actions={
           <Button variant="outline" size="lg" onClick={handleBack}>
             Use a different email

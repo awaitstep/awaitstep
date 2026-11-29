@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/cf-context'
 import { sendsToDashboard } from '../lib/shell-routes'
 import { useAuthStore } from '../stores/auth-store'
 import { useInstanceStore } from '../stores/instance-store'
-import { loadAuthData, type AuthData } from '../lib/auth-data'
+import { loadAuthData, welcomeNeeds, type AuthData } from '../lib/auth-data'
 import { useOrgStore } from '../stores/org-store'
 import OrgWrapper from '../wrappers/org'
 
@@ -40,7 +40,7 @@ export const Route = createFileRoute('/_authed')({
       throw redirect({ to: '/sign-in' })
     }
     // A new account goes through the first-run screens before anything else.
-    const welcome = welcomeGate(data.sessionData.user, location)
+    const welcome = welcomeGate(data.sessionData.user, location, welcomeNeeds(data))
     if (welcome) throw redirect({ to: '/welcome', search: welcome, replace: true })
     return data
   },

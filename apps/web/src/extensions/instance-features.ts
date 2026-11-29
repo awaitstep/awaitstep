@@ -1,4 +1,10 @@
-import { isExtensionId, isOssFeature, type OssFeature } from '@awaitstep/ir'
+import {
+  isExtensionId,
+  isOssFeature,
+  readInstancePublicRules,
+  type InstancePublicRules,
+  type OssFeature,
+} from '@awaitstep/ir'
 
 type Fetch = (path: string, init?: RequestInit) => Promise<Response>
 
@@ -10,6 +16,8 @@ export interface InstanceInfo {
   disabled: OssFeature[]
   /** Where other systems run a workflow, when not the API's own `/api/run`. */
   runUrl?: string
+  /** The install's own rules (self-hosted Instance settings); absent where there are none. */
+  rules?: InstancePublicRules
 }
 
 const NOTHING: InstanceInfo = { features: [], disabled: [] }
@@ -29,7 +37,9 @@ export async function readInstance(fetch: Fetch): Promise<InstanceInfo> {
       disabled?: unknown
       runUrl?: unknown
     } | null
+    const rules = readInstancePublicRules(body)
     return {
+      ...(rules && { rules }),
       features: Array.isArray(body?.features) ? body.features.filter(isExtensionId) : [],
       // A name this dashboard doesn't know has nothing here to hide.
       disabled: Array.isArray(body?.disabled) ? body.disabled.filter(isOssFeature) : [],

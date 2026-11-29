@@ -11,22 +11,39 @@ import { AuthCard } from '../ui/auth-card'
 import { Button } from '../ui/button'
 import { Tile } from '../ui/tile'
 import { OnboardingFrame } from './onboarding-frame'
+import type { WelcomeNeeds } from './onboarding-steps'
 
 type View = 'choose' | 'authenticator' | 'passkey'
 
 /**
- * The Security step (40b–40e): optionally add a passkey, an authenticator
- * app, or both. Nothing is saved by looking; leaving it by any button marks
+ * The Security step (40b–40e): add a passkey, an authenticator app, or
+ * both — optional unless the instance requires one. Nothing is saved by looking; leaving it by any button marks
  * the first-run screens done.
  */
-export function SecurityStep({ next }: { next: string | undefined }) {
+interface SecurityStepProps {
+  next: string | undefined
+  /** The instance requires a second step: there is no skipping. */
+  required?: boolean
+  /** What comes after the account's steps (the owner's instance setup). */
+  needs?: WelcomeNeeds
+  /** The step was left and the next screen isn't ready: its buttons stay loading. */
+  leaving?: boolean
+}
+
+export function SecurityStep({
+  next,
+  required = false,
+  needs = {},
+  leaving = false,
+}: SecurityStepProps) {
   const [view, setView] = useState<View>('choose')
   // Back slides the earlier screen in from the left; every other move, from the right.
   const [back, setBack] = useState(false)
   const [passkey, setPasskey] = useState<AccountPasskey | null>(null)
   const addPasskey = useAddPasskey()
   const authenticator = useAuthenticatorFlow()
-  const leave = useLeaveSecurityStep(next)
+  const leave = useLeaveSecurityStep(next, needs)
+  const leavePending = leave.isPending || leaving
   const leaveError = leave.error ? (
     <p role="alert" className="text-2xs text-status-error">
       {leave.error.message}
@@ -81,7 +98,7 @@ export function SecurityStep({ next }: { next: string | undefined }) {
             <Button
               type="button"
               onClick={handleLeave}
-              loading={leave.isPending}
+              loading={leavePending}
               disabled={!authenticator.saved}
             >
               Done
@@ -147,7 +164,7 @@ export function SecurityStep({ next }: { next: string | undefined }) {
           lead="You can now sign in with it, no email link needed."
           actions={
             <>
-              <Button type="button" onClick={handleLeave} loading={leave.isPending}>
+              <Button type="button" onClick={handleLeave} loading={leavePending}>
                 Continue
                 <ArrowRight aria-hidden="true" />
               </Button>
@@ -178,14 +195,18 @@ export function SecurityStep({ next }: { next: string | undefined }) {
     )
   }
 
-  const busy = addPasskey.isPending || authenticator.starting || leave.isPending
+  const busy = addPasskey.isPending || authenticator.starting || leavePending
   const problem = addPasskey.error?.message
   return (
     <OnboardingFrame current="security" width="sm" screen="choose" back={back}>
       <AuthCard
         width="sm"
         title="Protect your account"
-        lead="Optional. You can add these later in Account."
+        lead={
+          required
+            ? 'This instance requires a passkey or an authenticator app.'
+            : 'Optional. You can add these later in Account.'
+        }
       >
         <div className="flex flex-col gap-2.5">
           <ActionCard
@@ -213,11 +234,13 @@ export function SecurityStep({ next }: { next: string | undefined }) {
           </p>
         )}
         {leaveError}
-        <div>
-          <Button type="button" variant="ghost" onClick={handleLeave} loading={leave.isPending}>
-            Skip for now
-          </Button>
-        </div>
+        {!required && (
+          <div>
+            <Button type="button" variant="ghost" onClick={handleLeave} loading={leavePending}>
+              Skip for now
+            </Button>
+          </div>
+        )}
       </AuthCard>
     </OnboardingFrame>
   )

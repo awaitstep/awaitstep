@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { Check } from 'lucide-react'
 import { CLOUDFLARE_PERMISSIONS } from '@awaitstep/provider-cloudflare/oauth-permissions'
 import { useOAuthStatus, useStartCloudflareOAuth } from '../../../data/dashboard/org-settings'
+import { useFeatureOn } from '../../../lib/feature-switches'
 import { Button } from '../../ui/button'
 import { FormField } from '../../ui/form-field'
 import { Input } from '../../ui/input'
@@ -13,11 +14,13 @@ const CLOUDFLARE_TOKENS_URL = 'https://dash.cloudflare.com/?to=/:account/api-tok
 
 /**
  * Connecting a Cloudflare account: sign in with Cloudflare when this
- * deployment offers it, or a name, account ID and API token.
+ * deployment offers it, or a name, account ID and API token unless the
+ * instance switches pasted tokens off.
  */
 export function CloudflareConnect({ formId, place, errorOn, onSubmit, onEdit }: ConnectStepProps) {
   const oauthStatus = useOAuthStatus()
   const oauthEnabled = oauthStatus.data?.enabled === true
+  const tokensOn = useFeatureOn('connections.apiTokens')
   const startOAuth = useStartCloudflareOAuth()
   const [name, setName] = useState('')
   const [accountId, setAccountId] = useState('')
@@ -69,36 +72,43 @@ export function CloudflareConnect({ formId, place, errorOn, onSubmit, onEdit }: 
               Signing in with Cloudflare connects the account for every project.
             </p>
           )}
-          <OrDivider />
+          {tokensOn && <OrDivider />}
         </>
       )}
-      <TokenPermissions />
-      <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <FormField label="Name" error={errorOn('name')}>
-          <Input value={name} onChange={handleName} placeholder="Checkout staging" />
-        </FormField>
-        <FormField label="Account ID" error={errorOn('accountId')}>
-          <Input
-            value={accountId}
-            onChange={handleAccountId}
-            placeholder="32-character ID from the Cloudflare dashboard"
-            className="font-mono"
-          />
-        </FormField>
-        <FormField
-          label="API token"
-          error={errorOn('token')}
-          hint="Encrypted when saved. You won’t see it again."
-        >
-          <Input
-            type="password"
-            value={token}
-            onChange={handleToken}
-            placeholder="Paste the token"
-            className="font-mono"
-          />
-        </FormField>
-      </form>
+      {!tokensOn && !oauthEnabled && oauthStatus.data && (
+        <p className="text-xs text-muted-foreground">
+          This instance has no way to connect a Cloudflare account. Ask an instance owner.
+        </p>
+      )}
+      {tokensOn && <TokenPermissions />}
+      {tokensOn && (
+        <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+          <FormField label="Name" error={errorOn('name')}>
+            <Input value={name} onChange={handleName} placeholder="Checkout staging" />
+          </FormField>
+          <FormField label="Account ID" error={errorOn('accountId')}>
+            <Input
+              value={accountId}
+              onChange={handleAccountId}
+              placeholder="32-character ID from the Cloudflare dashboard"
+              className="font-mono"
+            />
+          </FormField>
+          <FormField
+            label="API token"
+            error={errorOn('token')}
+            hint="Encrypted when saved. You won’t see it again."
+          >
+            <Input
+              type="password"
+              value={token}
+              onChange={handleToken}
+              placeholder="Paste the token"
+              className="font-mono"
+            />
+          </FormField>
+        </form>
+      )}
     </div>
   )
 }

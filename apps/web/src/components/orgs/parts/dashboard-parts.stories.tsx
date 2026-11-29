@@ -98,7 +98,7 @@ export const NoOrganization: Story = {
         <h1 className="text-3xl font-semibold text-foreground">Welcome to AwaitStep, Daniel</h1>
         <p className="text-sm text-muted-foreground">Signed in as daniel@acme.test.</p>
       </div>
-      <NoOrgState email="daniel@acme.test" />
+      <NoOrgState email="daniel@acme.test" canCreate />
     </EntryFrame>
   ),
 }

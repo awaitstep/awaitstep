@@ -14,7 +14,12 @@ import { Bone } from '../ui/skeletons'
 import { AvailableList } from './parts/available-list'
 import { availableNote } from './project-connections-copy'
 import { ProviderPicker } from '../connections/new-account/provider-picker'
-import { NEW_ACCOUNT_PROVIDERS, type NewAccountDetails } from '../connections/new-account/providers'
+import {
+  NEW_ACCOUNT_PROVIDERS,
+  providerFormOn,
+  type NewAccountDetails,
+} from '../connections/new-account/providers'
+import { useDisabledFeatures } from '../../lib/feature-switches'
 
 export type AddTab = 'org' | 'new'
 
@@ -51,6 +56,9 @@ export function AddConnectionDialog({
   const [providerId, setProviderId] = useState<string | null>(null)
   const [makeDefault, setMakeDefault] = useState(true)
   const provider = NEW_ACCOUNT_PROVIDERS.find((p) => p.id === providerId)
+  // Pasted credentials switched off: the step only signs in with the provider.
+  const disabled = useDisabledFeatures()
+  const formOn = provider !== undefined && providerFormOn(provider, disabled)
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
@@ -102,7 +110,7 @@ export function AddConnectionDialog({
         : undefined
   const pending = add.isPending || create.isPending
   // A new account has nothing to submit until its provider is picked.
-  const canSubmit = tab === 'org' || provider !== undefined
+  const canSubmit = tab === 'org' || formOn
   const submitDisabled = pending || (tab === 'org' && picked.length === 0)
   let cta = ''
   if (tab === 'org') cta = picked.length === 1 ? 'Add 1 account' : `Add ${picked.length} accounts`
@@ -151,15 +159,17 @@ export function AddConnectionDialog({
           Only {projectName} can see it or deploy with it. An account for the whole organization is
           connected on {orgName}’s Connections page.
         </p>
-        <label className="flex items-center gap-2 text-xs text-foreground/90">
-          <input
-            type="checkbox"
-            checked={makeDefault}
-            onChange={handleMakeDefault}
-            className="size-4 accent-primary-ink"
-          />
-          Make it {projectName}’s default
-        </label>
+        {formOn && (
+          <label className="flex items-center gap-2 text-xs text-foreground/90">
+            <input
+              type="checkbox"
+              checked={makeDefault}
+              onChange={handleMakeDefault}
+              className="size-4 accent-primary-ink"
+            />
+            Make it {projectName}’s default
+          </label>
+        )}
       </>
     )
   }

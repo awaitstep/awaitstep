@@ -8,6 +8,7 @@ import {
   useUpdateConnection,
 } from '../../data/dashboard/org-settings'
 import { useProjects } from '../../data/dashboard/projects'
+import { useFeatureOn } from '../../lib/feature-switches'
 import type { Connection } from '../../types/dashboard/org-settings'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -34,6 +35,7 @@ interface OrgConnectionsPageProps {
 export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgConnectionsPageProps) {
   const scope = useOrgScope(org)
   const canManage = scope?.viewerCan.manageSettings.allowed === true
+  const tokensOn = useFeatureOn('connections.apiTokens')
   const connections = useConnections(org)
   // The picker's list is fetched when a card's project picker opens.
   const [projectsOpen, setProjectsOpen] = useState(false)
@@ -91,7 +93,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           connection,
           projectIds(connection).filter((id) => id !== projectId),
         ),
-      onReplaceToken: () => open('token', connection),
+      onReplaceToken: tokensOn ? () => open('token', connection) : undefined,
       onReconnect: () => handleReconnect(connection),
       onRename: () => open('rename', connection),
       onRemove: () => open('remove', connection),

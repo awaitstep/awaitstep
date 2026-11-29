@@ -10,7 +10,7 @@ vi.mock('../lib/cf-context', () => ({
   runWithCfContext: (_ctx: unknown, fn: () => unknown) => fn(),
 }))
 
-const { default: worker } = await import('../worker')
+const { default: worker, createWebWorker } = await import('../worker')
 const { Route: SandboxRoute } = await import('../routes/quick-test-sandbox[.]html')
 const { QUICK_TEST_SANDBOX_POLICY, QUICK_TEST_SANDBOX_SRC, QUICK_TEST_SANDBOX_CACHE } =
   await import('../lib/ide/quick-test-sandbox-page')
@@ -78,6 +78,26 @@ describe('the web Worker’s page policy', () => {
       env({ REGISTRY_URL: 'https://icons.example.org/registry' }),
     )
     expect(response.headers.get('Content-Security-Policy')).toContain('https://icons.example.org')
+  })
+
+  it('names the registry an owner chose, asking the API at most every 30 seconds', async () => {
+    let clock = 0
+    let chosen: string | null = 'https://nodes.owner.example/reg'
+    const api = vi.fn(async () => Response.json({ registryUrl: chosen }))
+    const fresh = createWebWorker(() => clock)
+    const bindings = env({ API: { fetch: api }, REGISTRY_URL: 'https://icons.example.org/r' })
+    const policy = async () =>
+      (await fresh.fetch(new Request('https://app.example/acme'), bindings)).headers.get(
+        'Content-Security-Policy',
+      )
+    expect(await policy()).toContain('https://nodes.owner.example')
+    chosen = null
+    clock = 29_000
+    expect(await policy()).toContain('https://nodes.owner.example')
+    expect(api).toHaveBeenCalledTimes(1)
+    clock = 30_000
+    expect(await policy()).toContain('https://icons.example.org')
+    expect(api).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the quick-test sandbox page’s own policy and caching, from its real route', async () => {

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { OssFeature } from '@awaitstep/ir'
 import { CloudflareConnect } from './cloudflare-connect'
 import { CloudflareLogo } from './cloudflare-logo'
 
@@ -39,7 +40,21 @@ export interface NewAccountProvider {
   icon?: ComponentType<{ className?: string }>
   /** The footer's button while this provider's step is open. */
   submitLabel: (pending: boolean) => string
+  /**
+   * The switch its pasted-credentials form needs. Off, the step offers only
+   * its other ways in (signing in with the provider) and the dialog has
+   * nothing to submit.
+   */
+  formSwitch?: OssFeature
   Connect: ComponentType<ConnectStepProps>
+}
+
+/** Whether the provider's form, and the dialog's submit button, are offered. */
+export function providerFormOn(
+  provider: Pick<NewAccountProvider, 'formSwitch'>,
+  disabled: readonly OssFeature[],
+): boolean {
+  return provider.formSwitch === undefined || !disabled.includes(provider.formSwitch)
 }
 
 /** The providers Add account offers, on the org's and a project's Connections, in order. A new one is one entry here. */
@@ -50,6 +65,7 @@ export const NEW_ACCOUNT_PROVIDERS: NewAccountProvider[] = [
     description: 'Deploy to Workers on your Cloudflare account.',
     icon: CloudflareLogo,
     submitLabel: (pending) => (pending ? 'Checking token…' : 'Check token and connect'),
+    formSwitch: 'connections.apiTokens',
     Connect: CloudflareConnect,
   },
 ]

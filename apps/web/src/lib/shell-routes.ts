@@ -58,7 +58,8 @@ export function isCanvasRoute(
 /**
  * How an org-less page (your account, the API Playground) is framed: in the
  * dashboard rail of the org it borrows; with no organization at all, your
- * account in /dashboard's frame (it is yours, org or not), and anything else
+ * account and the instance's settings in /dashboard's frame (they are yours,
+ * org or not), and anything else
  * sent to /dashboard, which offers to make an organization.
  */
 export function orgLessFrame(
@@ -66,5 +67,5 @@ export function orgLessFrame(
   pageKind: string | undefined,
 ): 'rail' | 'entry' | 'to-dashboard' {
   if (hasOrg) return 'rail'
-  return pageKind === 'account' ? 'entry' : 'to-dashboard'
+  return pageKind === 'account' || pageKind === 'instance' ? 'entry' : 'to-dashboard'
 }

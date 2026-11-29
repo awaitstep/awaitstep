@@ -11,6 +11,7 @@ import { SearchField } from '../ui/search-field'
 import { Bone, LoadingRegion } from '../ui/skeletons'
 import { firstName } from '../invites/invite-format'
 import { CreateOrgDialog } from './create-org-dialog'
+import { useMayCreateOrg } from '../../lib/instance-rules'
 import { EntryFrame } from './parts/entry-frame'
 import { EntryAccountMenu } from '../navigation/account-menu-container'
 import { EntryShortcuts } from '../shortcuts/entry-shortcuts'
@@ -30,7 +31,14 @@ function plural(count: number): string {
   return `${count} ${count === 1 ? 'organization' : 'organizations'}`
 }
 
-function YourOrgs({ orgs, lastUsed }: { orgs: OrgListing[]; lastUsed: string | null }) {
+interface YourOrgsProps {
+  orgs: OrgListing[]
+  lastUsed: string | null
+  /** The instance lets this person create organizations. */
+  canCreate: boolean
+}
+
+function YourOrgs({ orgs, lastUsed, canCreate }: YourOrgsProps) {
   const headingId = useId()
   const switchOrg = useSwitchOrg()
   const [query, setQuery] = useState('')
@@ -66,16 +74,18 @@ function YourOrgs({ orgs, lastUsed }: { orgs: OrgListing[]; lastUsed: string | n
             <OrgCard org={org} lastUsed={org.slug === lastUsed} onOpen={handleOpen} />
           </li>
         ))}
-        <li className="grid">
-          <ActionCard
-            href={withNewDialog(dashboardPath(), 'org')}
-            icon={Plus}
-            tone="ok"
-            title="Create an organization"
-            description="For a new company or a side project."
-            variant="dashed"
-          />
-        </li>
+        {canCreate && (
+          <li className="grid">
+            <ActionCard
+              href={withNewDialog(dashboardPath(), 'org')}
+              icon={Plus}
+              tone="ok"
+              title="Create an organization"
+              description="For a new company or a side project."
+              variant="dashed"
+            />
+          </li>
+        )}
       </ul>
       {query.trim() && shown.length === 0 && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -119,6 +129,7 @@ export function DashboardPage({ dialog, onCloseDialog }: DashboardPageProps) {
   const viewer = useViewer()
   const orgs = useOrgs()
   const invites = useMyInvites()
+  const canCreate = useMayCreateOrg()
 
   function handleRetry() {
     if (viewer.isError) void viewer.refetch()
@@ -165,9 +176,9 @@ export function DashboardPage({ dialog, onCloseDialog }: DashboardPageProps) {
         {/* Invites are extra: if they fail to load, the organizations still show. */}
         <WaitingInvites invites={invites.data ?? []} />
         {hasOrgs ? (
-          <YourOrgs orgs={ordered} lastUsed={lastUsed} />
+          <YourOrgs orgs={ordered} lastUsed={lastUsed} canCreate={canCreate} />
         ) : (
-          <NoOrgState email={me.email} />
+          <NoOrgState email={me.email} canCreate={canCreate} />
         )}
       </>
     )
@@ -184,7 +195,7 @@ export function DashboardPage({ dialog, onCloseDialog }: DashboardPageProps) {
       {/* Keyed on open: each opening starts with an empty name and no old error. */}
       <CreateOrgDialog
         key={dialog === 'org' ? 'open' : 'closed'}
-        open={dialog === 'org'}
+        open={dialog === 'org' && canCreate}
         onOpenChange={handleDialogChange}
       />
     </EntryFrame>

@@ -32,6 +32,8 @@ interface SignInPageProps {
   authMethods: AuthMethods
   /** Back from a provider or an email link that failed: the `?error=` code. */
   errorCode?: string
+  /** The instance takes new accounts by invite only. */
+  inviteOnly?: boolean
 }
 
 const SIGN_IN_FAILED = 'Sign-in failed. Please try again.'
@@ -48,7 +50,7 @@ interface AuthRefusal {
  * `SignIn`: GitHub, Google and an email link. Real auth, the one W1 page not
  * on sample data; only its look changed.
  */
-export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageProps) {
+export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }: SignInPageProps) {
   const hasOAuth = authMethods.github || authMethods.google
   const forInvite = isInvitePath(redirectPath)
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -99,7 +101,8 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
       .then((res) => {
         if (res.error) return fail(res.error, retryAfter)
         setSentTo(email)
-        actionToast.success('Sign-in link sent')
+        // The same answer for every address: it can't say whether mail went out.
+        actionToast.success('Check your email')
       })
       .catch(() => fail())
       .finally(() => setLoading(false))
@@ -150,7 +153,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
         <AuthCard
           width="sm"
           title="Check your email"
-          lead={`We sent a sign-in link to ${sentTo}.${forInvite ? ' Open it to accept your invitation.' : ''}`}
+          lead={`If ${sentTo} can sign in here, a link is on its way.${forInvite ? ' Open it to accept your invitation.' : ''}`}
           actions={
             <Button type="button" variant="outline" onClick={handleDifferentEmail}>
               Use a different email
@@ -179,7 +182,9 @@ export function SignInPage({ redirectPath, authMethods, errorCode }: SignInPageP
         lead={
           forInvite
             ? 'Use the email address the invite was sent to. You’ll come straight back to the invite.'
-            : 'Build durable workflows with your team.'
+            : inviteOnly
+              ? 'New accounts are by invite only.'
+              : 'Build durable workflows with your team.'
         }
       >
         {shown && <SignInAlert {...problemCopy(shown, authMethods.magicLink)} />}

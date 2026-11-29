@@ -13,13 +13,28 @@ export const ONBOARDING_STEPS = [
 
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id']
 
-/** The step a `?step=` names; anything else is the first. */
-export function parseStep(value: unknown): OnboardingStepId {
+/**
+ * A screen of /welcome: a step of the stepper, or `instance` — the install's
+ * first-run setup, which its owner sees once after their own account's steps.
+ */
+export type WelcomeStepId = OnboardingStepId | 'instance'
+
+/** The screen a `?step=` names; anything else is the first. */
+export function parseStep(value: unknown): WelcomeStepId {
+  if (value === 'instance') return 'instance'
   return ONBOARDING_STEPS.find((step) => step.id === value)?.id ?? 'you'
 }
 
+/** What the install still asks of this person before the dashboard. */
+export interface WelcomeNeeds {
+  /** The instance requires a second step and they have none. */
+  secondStep?: boolean
+  /** They own the install and its first-run setup isn't done. */
+  instanceSetup?: boolean
+}
+
 export interface WelcomeSearch {
-  step?: OnboardingStepId
+  step?: WelcomeStepId
   /** The app path the person was heading to before the screens took over. */
   next?: string
 }
@@ -43,29 +58,52 @@ export function validateWelcomeSearch(search: Record<string, unknown>): WelcomeS
 
 /**
  * Where the signed-in layout sends a page load: /welcome (remembering the
- * page asked for) while the account hasn't been through the screens, else
- * nowhere. Bare /dashboard is where the screens end anyway, so it isn't remembered.
+ * page asked for) while the account hasn't been through the screens, then
+ * while the install asks for a second step or its owner's first-run setup;
+ * else nowhere. Bare /dashboard is where the screens end anyway, so it isn't remembered.
  */
 export function welcomeGate(
   user: { onboardedAt?: string | null },
   location: { pathname: string; href: string },
+  needs: WelcomeNeeds = {},
 ): WelcomeSearch | null {
-  if (user.onboardedAt || isWelcomePath(location.pathname)) return null
+  if (isWelcomePath(location.pathname)) return null
   const next = location.href === '/dashboard' ? undefined : safeNext(location.href)
-  return next ? { next } : {}
+  const onward = next ? { next } : {}
+  if (!user.onboardedAt) return onward
+  if (needs.secondStep) return { step: 'security', ...onward }
+  if (needs.instanceSetup) return { step: 'instance', ...onward }
+  return null
 }
 
 /**
  * The screen /welcome shows. Until the account is through: the name, then
  * Security once there is a name (leaving Security marks it through). After:
- * only the invitations step, else on to where the person was heading.
+ * Security again if the install requires a second step they don't have, the
+ * invitations step, the install's first-run setup for its owner, else on to
+ * where the person was heading.
  */
 export function welcomeScreen(
   user: { onboardedAt?: string | null; name?: string | null },
-  step: OnboardingStepId,
-): OnboardingStepId | 'leave' {
-  if (user.onboardedAt) return step === 'invitations' ? 'invitations' : 'leave'
-  return step === 'security' && (user.name?.trim() ?? '') !== '' ? 'security' : 'you'
+  step: WelcomeStepId,
+  needs: WelcomeNeeds = {},
+): WelcomeStepId | 'leave' {
+  if (!user.onboardedAt) {
+    return step === 'security' && (user.name?.trim() ?? '') !== '' ? 'security' : 'you'
+  }
+  if (needs.secondStep) return 'security'
+  if (step === 'invitations') return 'invitations'
+  return step === 'instance' && needs.instanceSetup ? 'instance' : 'leave'
+}
+
+/**
+ * Where a welcome screen goes on to: the owner's first-run instance setup if
+ * it is still to do, else where the person was heading.
+ */
+export function afterAccountSteps(next: string | undefined, needs: WelcomeNeeds): string {
+  if (!needs.instanceSetup) return afterWelcome(next)
+  const onward = safeNext(next)
+  return `${WELCOME_PATH}?step=instance${onward ? `&next=${encodeURIComponent(onward)}` : ''}`
 }
 
 /** Where the screens end when nothing more specific is known. */
