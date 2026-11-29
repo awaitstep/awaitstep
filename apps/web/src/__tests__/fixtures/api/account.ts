@@ -59,6 +59,7 @@ export function accounts(now: Date): Partial<Record<PersonId, ApiAccount>> {
       deleteBlockedReason: "You're the only owner of Acme Inc",
       signInMethods: methods(now, 56),
       providers: PROVIDERS,
+      secondStep: { authenticator: false, passkeys: [] },
     },
     [PRIYA]: {
       person: person(PRIYA),
@@ -76,6 +77,7 @@ export function accounts(now: Date): Partial<Record<PersonId, ApiAccount>> {
       deleteBlockedReason: null,
       signInMethods: methods(now, null),
       providers: PROVIDERS,
+      secondStep: { authenticator: false, passkeys: [] },
     },
     [DANIEL]: {
       person: person(DANIEL),
@@ -102,6 +104,7 @@ export function accounts(now: Date): Partial<Record<PersonId, ApiAccount>> {
       deleteBlockedReason: "You're the only owner of Daniel’s sandbox",
       signInMethods: methods(now, null),
       providers: PROVIDERS,
+      secondStep: { authenticator: false, passkeys: [] },
     },
   }
 }

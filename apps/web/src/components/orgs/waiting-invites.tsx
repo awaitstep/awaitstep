@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useDeclineInvite, useUndoDeclineInvite } from '../../data/dashboard/invites'
 import type { PendingInvite } from '../../types/dashboard/invites'
+import { withKeptInvites, type KeptInvite } from '../invites/kept-invites'
 import { InviteRow } from './parts/invite-row'
 
 interface InviteAnswersProps {
@@ -37,23 +38,6 @@ function InviteAnswers({ invite, declined, onDeclined, onUndone }: InviteAnswers
   )
 }
 
-interface Declined {
-  invite: PendingInvite
-  /** Where it stood when declined, so it doesn't jump once the list drops it. */
-  index: number
-}
-
-/** The open invites, with any declined here that the list no longer has put back in place. */
-function withDeclined(open: PendingInvite[], declined: Declined[]): PendingInvite[] {
-  const rows = [...open]
-  for (const { invite, index } of [...declined].sort((a, b) => a.index - b.index)) {
-    if (!rows.some((row) => row.token === invite.token)) {
-      rows.splice(Math.min(index, rows.length), 0, invite)
-    }
-  }
-  return rows
-}
-
 /**
  * "Waiting for you" (17a): open invites with Review and join and Decline. A
  * declined one stays on the page with Undo until you leave it (D-DB-10);
@@ -61,8 +45,8 @@ function withDeclined(open: PendingInvite[], declined: Declined[]): PendingInvit
  */
 export function WaitingInvites({ invites }: { invites: PendingInvite[] }) {
   const headingId = useId()
-  const [declined, setDeclined] = useState<Declined[]>([])
-  const rows = withDeclined(invites, declined)
+  const [declined, setDeclined] = useState<KeptInvite[]>([])
+  const rows = withKeptInvites(invites, declined)
 
   function handleDeclined(invite: PendingInvite) {
     const index = rows.findIndex((row) => row.token === invite.token)

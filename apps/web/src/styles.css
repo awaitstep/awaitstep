@@ -392,6 +392,46 @@ html.light {
   max-width: var(--settings-max-width);
 }
 
+/* The sign-in page's dotted panel: a grid of dots drifting slowly, and a
+   brighter copy of it seen only through soft spots that pass over, so dots
+   light up and fade. Two background layers and two animations, no script. */
+@keyframes scene-drift {
+  to {
+    background-position: 22px 22px;
+  }
+}
+@keyframes scene-glint {
+  to {
+    mask-position:
+      340px 340px,
+      -520px 260px;
+  }
+}
+@utility scene-dots {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  animation: scene-drift 9s linear infinite;
+}
+@utility scene-glints {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 70%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  mask-image:
+    radial-gradient(closest-side, black, transparent),
+    radial-gradient(closest-side, black, transparent);
+  mask-size:
+    340px 340px,
+    260px 260px;
+  animation:
+    scene-drift 9s linear infinite,
+    scene-glint 16s linear infinite;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;

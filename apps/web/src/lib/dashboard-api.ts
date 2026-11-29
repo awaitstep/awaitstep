@@ -1281,6 +1281,19 @@ export const dashboardApi = {
     return request('/account')
   },
 
+  /** The first-run screens (/welcome) are done; a repeat answers the first time's stamp. */
+  completeOnboarding(): Promise<{ onboardedAt: string }> {
+    return request('/account/onboarding/complete', { method: 'POST' })
+  },
+
+  /**
+   * "Confirm it's you" with a 6-digit code or a recovery code; the first right
+   * code also turns a new authenticator app on.
+   */
+  confirmWithCode(code: string): Promise<{ ok: true }> {
+    return request('/account/confirm', { method: 'POST', body: JSON.stringify({ code }) })
+  },
+
   /** Their project and workspace roles there go too; the only owner gets a `409`. */
   leaveOrg(orgId: string): Promise<{ ok: true }> {
     return request(apiPath`/account/orgs/${orgId}/leave`, { method: 'POST' })

@@ -4,12 +4,13 @@ import { parseSurface } from './workflows/surfaces'
  * Route subtrees that draw their own shell: the new dashboard (W1) brings its
  * rail and panel, so the old sidebar must not wrap it. `_orgless` is the new
  * dashboard's rail around top-level, org-less pages (your account, the API
- * Playground).
+ * Playground). The first-run screens (/welcome) come before any organization.
  */
 export const OWN_SHELL_ROUTE_PREFIXES: readonly string[] = [
   '/_authed/$org',
   '/_authed/_orgless',
   '/_authed/dashboard',
+  '/_authed/welcome',
 ]
 
 function hasOwnShell(routeId: string): boolean {

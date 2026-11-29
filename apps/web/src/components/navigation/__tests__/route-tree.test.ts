@@ -96,6 +96,16 @@ describe('dashboard route tree', () => {
     expect(leafRoute(`/${slug}`)).not.toBe('/_authed/$org/')
   })
 
+  it('reserves every fixed top-level page, so no org can take its URL', () => {
+    const topLevel = Object.values(router.routesById)
+      .map((route) => route.fullPath.replace(/\/$/, ''))
+      .filter((path) => /^\/[a-z][a-z0-9-]*$/.test(path))
+    expect(topLevel).toContain('/welcome')
+    for (const path of new Set(topLevel)) {
+      expect(isReservedSlug('org', path.slice(1)), path).toBe(true)
+    }
+  })
+
   it('keeps the retired top-level pages out of the org namespace', () => {
     for (const slug of retiredOrgSlugs) {
       expect(isReservedSlug('org', slug), slug).toBe(true)

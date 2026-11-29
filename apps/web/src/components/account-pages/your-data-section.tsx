@@ -1,27 +1,22 @@
 import { useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useDeleteAccount, useExportAccount } from '../../data/dashboard/account'
-import { dashboardPath } from '../../lib/dashboard-paths'
 import { downloadJsonFile } from '../../lib/download-file'
 import type { Account } from '../../types/dashboard/account'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { SectionHeader } from '../ui/section-header'
-import { useGoTo } from '../navigation/router-shell-link'
 import { exportFileName } from './account-format'
 
 interface YourDataSectionProps {
   account: Account
-  /** The org framing the page, if any; deleting the account leaves it. */
-  currentOrg: string | null
 }
 
 /** Your data (`AccountProfile`): Download JSON, and Delete account. */
-export function YourDataSection({ account, currentOrg }: YourDataSectionProps) {
+export function YourDataSection({ account }: YourDataSectionProps) {
   const exporter = useExportAccount()
-  const remove = useDeleteAccount(currentOrg)
-  const goTo = useGoTo()
+  const remove = useDeleteAccount()
   const [deleting, setDeleting] = useState(false)
   const email = account.person.email
 
@@ -42,7 +37,7 @@ export function YourDataSection({ account, currentOrg }: YourDataSectionProps) {
 
   function handleDelete() {
     // The dialog holds Delete until the email is typed, so what was typed is the email.
-    remove.mutate(email, { onSuccess: () => goTo(dashboardPath()) })
+    remove.mutate(email)
   }
 
   return (
@@ -53,28 +48,21 @@ export function YourDataSection({ account, currentOrg }: YourDataSectionProps) {
           title="Export your data"
           description="Download your profile, sign-in methods, sessions and memberships as JSON."
           action={
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleExport}
-                disabled={exporter.isPending}
-              >
-                {exporter.isSuccess ? 'Downloaded' : 'Download JSON'}
-              </Button>
-              {exporter.error && (
-                <span role="alert" className="text-2xs text-status-error">
-                  {exporter.error.message}
-                </span>
-              )}
-            </>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={exporter.isPending}
+            >
+              {exporter.isSuccess ? 'Downloaded' : 'Download JSON'}
+            </Button>
           }
         />
         <DataRow
           danger
           title="Delete your account"
-          description="Signs you out everywhere and removes you from every organization. Workflows you built stay with their organization."
+          description="Signs you out everywhere and removes you from every organization."
           action={
             <BlockedAction reason={account.deleteBlockedReason ?? undefined}>
               <Button

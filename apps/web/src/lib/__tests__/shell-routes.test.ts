@@ -67,6 +67,10 @@ describe('sendsToDashboard', () => {
   it('leaves the new dashboard alone: it handles having no org itself', () => {
     expect(sendsToDashboard(0, 0, dashboard)).toBe(false)
     expect(sendsToDashboard(0, 0, orgHome)).toBe(false)
+    // The first-run screens come before any organization exists.
+    expect(sendsToDashboard(0, 0, matchesFor('__root__', '/_authed', '/_authed/welcome'))).toBe(
+      false,
+    )
   })
 
   it('lets you through with an org, including one just created that the cached list lacks', () => {
