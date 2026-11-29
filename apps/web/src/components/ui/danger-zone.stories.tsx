@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>
 
 const PROJECT_LOCK_TEXT = {
   on: "On. Project 101 and its workspaces can't be deleted until a project admin or org owner turns this off.",
-  off: 'Off. Turn on to stop Project 101 and its workspaces from being deleted by mistake. Project admins and org owners can change this.',
+  off: 'Off. Turn on to stop Project 101 and its workspaces from being deleted by mistake.',
 }
 
 function ProjectDangerZone({ initiallyLocked }: { initiallyLocked: boolean }) {
@@ -55,7 +55,7 @@ function ProjectDangerZone({ initiallyLocked }: { initiallyLocked: boolean }) {
         icon={<Trash2 aria-hidden="true" />}
         tone="danger"
         title="Delete this project"
-        description="Deletes 3 workspaces, 8 workflows, their run history and every project key. Deployed workers keep running on Cloudflare until you remove them."
+        description="Deletes 3 workspaces, 8 workflows, their run history and every project key."
         action={
           <BlockedAction reason={locked ? 'Turn off the deletion lock first' : undefined}>
             <Button variant="outline" size="sm" className="border-destructive/40 text-status-error">
@@ -102,7 +102,7 @@ export const WorkspaceInheritedLock: Story = {
         icon={<Trash2 aria-hidden="true" />}
         tone="danger"
         title="Delete this workspace"
-        description="Deletes 4 workflows, 2 functions and their run history. Blocked while other workspaces call its shared workflows. A project's last workspace can't be deleted."
+        description="Deletes 4 workflows, 2 functions and their run history."
         action={
           <BlockedAction reason="Locked by Project 101">
             <Button variant="outline" size="sm">

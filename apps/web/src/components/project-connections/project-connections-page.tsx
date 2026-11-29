@@ -294,7 +294,7 @@ export function ProjectConnectionsPage({
       {overlay?.kind === 'rename' && (
         <TextFieldDialog
           title={`Rename ${overlay.connection.name}`}
-          description="Renames the account in AwaitStep only. Your Cloudflare account is unchanged."
+          description="Renames the account in AwaitStep not on Cloudflare."
           leading={
             <Tile tone="info" size="lg">
               <Pencil />
