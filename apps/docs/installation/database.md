@@ -20,7 +20,7 @@ Make sure `/app/data` is a persistent Docker volume:
 
 ```yaml
 volumes:
-  - awaitstep_data:/app/data
+  - awaitstep-data:/app/data
 ```
 
 ## PostgreSQL
@@ -45,32 +45,62 @@ Database migrations run automatically on startup. You do not need to run any mig
 
 ### SQLite
 
-The database file is a single file at `/app/data/awaitstep.db`. Back it up by copying the file while the application is idle, or use the SQLite backup API:
+SQLite runs in WAL mode, so the data lives in three files in `/app/data`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. A backup needs all three. Copying only `awaitstep.db` while AwaitStep runs can miss recent changes.
+
+The image has no SQLite command-line tool, so copy the files instead. Stop AwaitStep, copy the whole volume with a throwaway container, then start it again. Find your volume name with `docker volume ls | grep awaitstep-data` (see [Data persistence](./docker-compose#data-persistence)):
 
 ```bash
-# Copy the file out of the Docker volume
+docker compose stop awaitstep
 docker run --rm \
-  -v awaitstep_data:/data \
-  -v $(pwd):/backup \
-  alpine cp /data/awaitstep.db /backup/awaitstep.db.bak
+  -v <volume>:/data \
+  -v "$PWD":/backup \
+  alpine sh -c 'umask 077 && tar czf /backup/awaitstep-$(date +%F).tgz -C /data .'
+docker compose start awaitstep
 ```
 
-For a consistent snapshot while the app is running, use the SQLite online backup:
+This leaves `awaitstep-<date>.tgz` in the current folder, readable by its owner only (on Linux the owner is root, so use `sudo` to move it).
+
+Restoring needs both the archive and the `.env`: the `.env` holds `TOKEN_ENCRYPTION_KEY`, which stored credentials need. Keep a copy of the `.env` somewhere safe, but not next to the archives. Anyone with both can read every stored credential.
+
+### Restoring SQLite
+
+Restore with the same `.env` you used for the backup. With a new `TOKEN_ENCRYPTION_KEY`, stored credentials cannot be decrypted.
+
+On a new server or a new folder, create the containers and the volume without starting them, unpack the archive into the volume, then start:
 
 ```bash
-docker exec <container_name> sqlite3 /app/data/awaitstep.db ".backup /app/data/db.backup.sqlite"
+docker compose up --no-start
+docker run --rm \
+  -v <volume>:/data \
+  -v "$PWD":/backup \
+  alpine tar xzf /backup/awaitstep-2026-01-01.tgz -C /data
+docker compose up -d
+```
+
+To replace data an installation already has, delete its volume first, then restore into a fresh one. `down -v` deletes the volume and the database in it, so take the backup you want to keep before this:
+
+```bash
+docker compose down -v
+docker compose up --no-start
+docker run --rm \
+  -v <volume>:/data \
+  -v "$PWD":/backup \
+  alpine tar xzf /backup/awaitstep-2026-01-01.tgz -C /data
+docker compose up -d
 ```
 
 ### PostgreSQL
 
-Use `pg_dump`:
+The database is outside the AwaitStep volume, so back it up where it runs. Run `pg_dump` from a machine that can reach the database, with `DATABASE_URL` set to the value from `.env`:
 
 ```bash
-pg_dump "$DATABASE_URL" > awaitstep_$(date +%Y%m%d).sql
+(umask 077 && pg_dump "$DATABASE_URL" > awaitstep_$(date +%Y%m%d).sql)
 ```
 
-Restore with:
+Restore the same way, with `psql`:
 
 ```bash
 psql "$DATABASE_URL" < awaitstep_20260101.sql
 ```
+
+The `umask` makes the dump readable by its owner only. As with SQLite, keep the `.env` apart from the dumps, and keep a copy of it: a restore needs its `TOKEN_ENCRYPTION_KEY`.
