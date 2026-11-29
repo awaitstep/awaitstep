@@ -72,6 +72,14 @@ To create a Google OAuth client: **Google Cloud Console → APIs & Services → 
 
 The sign-in page shows a GitHub or Google button when its client ID is set. `GITHUB_ENABLED=true` and `GOOGLE_ENABLED=true` show the button without a client ID; they are for managed setups, and you do not need them.
 
+## Instance owner
+
+| Variable               | Default | Description                                                                                                                                                                                                                        |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in. When unset, the oldest account on the install is the owner. Set it before the first sign-up on a public address, or to get back in if you lose the owner. |
+
+Instance owners change the install's rules in the dashboard, under the account menu → **Instance settings**: who can sign up, allowed email domains, who can create organizations, a required second step, and feature switches.
+
 ## Cloudflare sign-in
 
 These add a **Setup with Cloudflare.com** button to **Connections → Add account**. Without them, people connect an account with an API token. See [Cloudflare Connection](./cloudflare-connection).
@@ -105,7 +113,7 @@ With `IMAGE_STORE=s3`, a missing `S3_*` setting stops startup. Images already st
 | Variable       | Default                                                                                     | Description                                                                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_NAME`     | (none)                                                                                      | The name in emails and in the `package.json` of each deploy. Unset, emails say `AwaitStep` and the package is `awaitstep-worker`. It does not name Workers. |
-| `REGISTRY_URL` | the public registry (`https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`) | URL of a custom node registry. Omit it to use the default.                                                                                                  |
+| `REGISTRY_URL` | the public registry (`https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`) | URL of a custom node registry. Omit it to use the default. An instance owner can override it in Instance settings → Features (https only).                  |
 | `NODE_ENV`     | `production`                                                                                | Set by the image. AwaitStep does not read it.                                                                                                               |
 
 ## Test sessions

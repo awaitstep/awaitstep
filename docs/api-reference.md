@@ -88,7 +88,29 @@ endpoints below stay), `connections.apiTokens` (connecting with a pasted
 token, see [Connections](#connections)), `docs` (the dashboard's Docs
 link) and `landing` (the landing page at `/`, which then opens the dashboard,
 or sign-in when signed out). A self-hosted instance switches none
-off. An extension's routes live under
+off at startup; its owners can switch `playground`, `connections.apiTokens`,
+`docs` and `landing` off in [Instance settings](#instance-settings-self-hosted),
+and those show here too.
+
+A self-hosted instance also answers its own rules, which sign-in and the
+dashboard read:
+
+```json
+{
+  "features": [],
+  "disabled": [],
+  "signups": "open",
+  "orgCreation": "anyone",
+  "requireSecondStep": false,
+  "setupDone": true,
+  "auditLog": true
+}
+```
+
+`signups` is `open` or `invited`, `orgCreation` is `anyone` or `owners`,
+`setupDone` says whether an owner has been through first-run setup, and
+`auditLog: false` that an owner stopped recording audit events. A hosted
+instance sends none of the five. An extension's routes live under
 `/ext/<id>` and take a session: an API key there is `403`
 `{ "error": "This endpoint is not available to API keys" }`.
 
@@ -3592,6 +3614,11 @@ description from its installed bundle, and `latest` = its installed version, so
 it can still be uninstalled. `503` when the instance has no node registry
 configured.
 
+Beside `nodes`, `ownerRegistry` names the registry an instance owner chose
+(`"nodes.acme.com/registry"`), or is `null` for the one the install is
+configured with. The page says so above the nodes, since installing one runs
+its code.
+
 ### `GET /marketplace/:nodeId`
 
 Get details for a specific marketplace node, including available versions and installation status.
@@ -3826,6 +3853,151 @@ instance that hides the Connections pages names another page instead (the extens
 package's `oauthReturnPath`, such as `/{org}/integrations`). An expired or
 unknown `state` gets a short HTML page.
 
+### Instance settings (self-hosted)
+
+The rules of a self-hosted install, for its **instance owners**: the oldest
+account on the install (or the addresses in `INSTANCE_OWNER_EMAIL`), and
+anyone an owner adds. No `?org=`. Anyone else gets `403`
+`{ "error": "Only instance owners can do this" }`; an instance without the
+feature (a hosted one) gets `403`
+`{ "error": "Instance settings aren’t available here" }`. The four writes
+ask to [confirm it's you](#your-account) first and allow 30 a minute.
+
+Every change here, and every new owner (by invite, by `INSTANCE_OWNER_EMAIL`,
+or as the install's first account), is written to the audit log of every
+organization on the install, with the owner as the actor. These entries are
+written even with `auditLog` off.
+
+#### `GET /instance/settings`
+
+```json
+{
+  "signups": "open",
+  "allowedDomains": ["acme.com"],
+  "orgCreation": "anyone",
+  "requireSecondStep": false,
+  "owners": 1,
+  "signInMethods": { "github": true, "google": false, "emailLink": true }
+}
+```
+
+`owners` is how many owners there are. `signInMethods` is read from the
+environment and can't be changed here.
+
+#### `GET /instance/features`
+
+```json
+{
+  "disabledFeatures": ["docs"],
+  "auditLog": true,
+  "registryUrl": null,
+  "owners": 1,
+  "lockedSwitches": {
+    "landing": { "reason": "Switched off in this install’s configuration", "on": false }
+  },
+  "defaultRegistryUrl": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry"
+}
+```
+
+`registryUrl` is the node registry an owner chose, or `null` for the one the
+install is configured with (`defaultRegistryUrl`, from `REGISTRY_URL`).
+`lockedSwitches` names the feature
+switches that can't be changed, with the reason and where each is held:
+`on: false` for one the install's configuration turned off, `on: true` for
+`connections.apiTokens` while there is no Cloudflare OAuth (a pasted token is
+then the only way to connect, so a saved "off" doesn't apply).
+
+#### `PATCH /instance/settings`
+
+Any of the fields below; only the ones sent change. Unknown fields are `400`.
+
+```json
+{
+  "signups": "invited",
+  "allowedDomains": ["acme.com", "acme.dev"],
+  "orgCreation": "owners",
+  "requireSecondStep": true,
+  "disabledFeatures": ["playground"],
+  "auditLog": false,
+  "registryUrl": "https://nodes.acme.com/registry",
+  "setupDone": true
+}
+```
+
+- `signups: "invited"`: only an address with an open invitation can create an
+  account. Existing accounts sign in as before.
+- `allowedDomains` (up to 50): only these addresses can sign up or sign in.
+  Empty allows any. Owners can always sign in. Inviting an address outside
+  the list is refused (`422`). A value that isn't a domain is
+  `400` with the reason. A sign-in link asked for an address these rules
+  keep out gets the same `200` as any other and no mail, so the page can't
+  be used to learn which addresses have accounts or owner rights. GitHub and
+  Google sign-ins still say why they were refused.
+- `orgCreation: "owners"`: only instance owners create organizations.
+- `requireSecondStep`: turning it on is `400` while the owner saving has no
+  passkey or authenticator app of their own. Once on, a signed-in person with no passkey or authenticator app
+  gets `403` `{ "error": "…", "code": "SECOND_STEP_SETUP_REQUIRED" }` from
+  everything but `/account`, `/scope` and `/me/*` until they add one, and the
+  same from `/api/auth/organization/*` (all but `/list`). API keys are not
+  affected.
+- `disabledFeatures`: any of `playground`, `connections.apiTokens`, `docs`,
+  `landing`. `connections.apiTokens` can only be switched off when Cloudflare
+  OAuth is configured (`400` otherwise).
+- `auditLog: false` stops writing audit events in every organization; past
+  ones stay readable. Instance changes are still written (see above), and so
+  are failed token checks, which the lockout counts but the log doesn't show.
+- `registryUrl`: where the Marketplace reads nodes from, at once. `https`
+  only, with no port, credentials, query or fragment, and not a private,
+  loopback or local host (`400` with the reason). Redirects from it are refused.
+  `null` goes back to `REGISTRY_URL`.
+- `setupDone: true` marks first-run setup as done; it can't be undone.
+
+Answers `{ "ok": true }`. Other API processes follow within 30 seconds.
+
+#### `GET /instance/owners`
+
+```json
+{
+  "owners": [
+    { "id": "usr_…", "name": "Ama Mensah", "email": "ama@acme.test", "image": null, "you": true }
+  ],
+  "invites": [
+    {
+      "email": "kofi@other.io",
+      "invitedAt": "2026-11-29T10:00:00.000Z",
+      "expiresAt": "2026-12-06T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+#### `POST /instance/owners`
+
+`{ "email": "kofi@acme.test" }`. An account that has proven that address is
+made an owner: `201` `{ "owner": { … } }`. Any other address is invited for 7
+days (adding it again renews it): `201`
+`{ "invite": { "email", "invitedAt", "expiresAt" }, "emailed": true }`. The
+invite is emailed, from the same hourly budget as organization invitations;
+`emailed: false` when it wasn't (no mail service, the budget spent, or the
+send failed). The first sign-in that proves the address makes that account an
+owner, past invite-only sign-ups and the allowed domains.
+
+#### `DELETE /instance/owner-invites/:email`
+
+Withdraws an open invite: `{ "ok": true }`; `404`
+`{ "error": "No invite is open for that address" }`.
+
+#### `GET /instance/registry`
+
+No session. `{ "registryUrl": "https://nodes.acme.com/registry" }`, or `null`
+when no owner chose one. The web Worker reads it for its image policy; every
+page's Content-Security-Policy names it anyway.
+
+#### `DELETE /instance/owners/:userId`
+
+`{ "ok": true }`; `409` for the last owner, `404` when that account isn't an
+owner.
+
 ### Your account
 
 The person's own rows, the same in every organization (B10): no `?org=`, and
@@ -3994,6 +4166,11 @@ at most 512 KB and 4096 px on a side (the dashboard shrinks a pick of up to
 2 MB to 256 px first). Its metadata (location, camera, comments) is dropped
 before it is stored. A refusal is `400` with `"field": "image"`; over
 512 KB is `413`. `DELETE` answers `{ "image": null }`.
+
+#### `GET /account/second-step-setup`
+
+`{ "required": true }` when the instance requires a second step and the
+person has neither a passkey nor an authenticator app; `false` otherwise.
 
 #### `GET /account/sessions`
 
