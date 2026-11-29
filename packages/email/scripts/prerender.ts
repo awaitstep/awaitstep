@@ -20,6 +20,7 @@ import { RunFailedEmail } from '../src/templates/run-failed.js'
 import { KeyExpiringEmail } from '../src/templates/key-expiring.js'
 import { NewSignInEmail } from '../src/templates/new-sign-in.js'
 import { WelcomeEmail } from '../src/templates/welcome.js'
+import { OwnerInviteEmail } from '../src/templates/owner-invite.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const outDir = resolve(__dirname, '../src/templates/__generated__')
@@ -141,6 +142,20 @@ await renderTemplate(
   },
   'welcome',
   'WELCOME',
+)
+
+await renderTemplate(
+  OwnerInviteEmail as never,
+  {
+    url: '__SIGN_IN_URL__',
+    headline: '__HEADLINE__',
+    leadLine: '__LEAD_LINE__',
+    noteLine: '__NOTE_LINE__',
+    previewLine: '__PREVIEW_LINE__',
+    ...common,
+  },
+  'owner-invite',
+  'OWNER_INVITE',
 )
 
 console.log('[prerender] done')
