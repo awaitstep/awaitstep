@@ -23,7 +23,7 @@ describe('T1 sign-in link', () => {
       timeZone: 'Europe/Amsterdam',
     })
     expect(subject).toBe('Sign in to AwaitStep')
-    expect(text).toContain('sign in as daniel@acme.test')
+    expect(text).toContain('Sign in as daniel@acme.test.')
     expect(text).toContain('Requested from Chrome on macOS')
     expect(text).toContain('Near Amsterdam, NL (approximate)')
     expect(text).toMatch(/When 31 Oct 2026, 19:02 (CET|GMT\+1)/)
@@ -31,12 +31,11 @@ describe('T1 sign-in link', () => {
     noTokens(html)
   })
 
-  it('leaves the request rows out when nothing is known and offers no settings link', async () => {
+  it('leaves the request rows and the address line out when nothing is known', async () => {
     const { text, html } = await renderMagicLinkEmail({ url: 'https://app.test/x' })
     expect(text).not.toContain('Requested from')
-    expect(text).toContain('You can’t turn off security emails.')
-    expect(text).toContain('Contact support')
-    expect(text).not.toContain('Notification settings')
+    expect(text).not.toContain('Sent to')
+    expect(text).toContain('This link works once and expires in 5 minutes.')
     noTokens(html)
   })
 })
@@ -51,33 +50,24 @@ describe('T2 invitation', () => {
     expiresAt: '2030-11-01T00:00:00Z',
   }
 
-  it('shows the organization, the role and what it allows', async () => {
+  it('says who invited, where the invite leads and how to accept it', async () => {
     const { text, subject, html } = await renderInvitationEmail({
       ...base,
       workspaceName: 'Sales',
       projectName: 'Project 101',
-      place: 'Sales in Project 101 (Editor)',
       to: 'daniel@acme.test',
     })
     expect(subject).toBe('Ama Mensah invited you to Acme Inc on AwaitStep')
-    expect(text).toContain('Organization Acme Inc')
-    expect(text).toContain('Workspace Sales in Project 101')
-    expect(text).toContain('Your role Editor · build, run and deploy workflows')
-    expect(text).toContain('Invited email daniel@acme.test')
-    expect(text.split('daniel@acme.test')).toHaveLength(3) // the row and the footer, not the note
-    expect(text).toContain('Sign in with the invited address to accept it.')
-    expect(text).toContain('This invite expires on 1 Nov 2030.')
-    expect(text).toContain(
-      'Sent to daniel@acme.test because Ama Mensah invited this address to Acme Inc.',
-    )
-    expect(html).toContain('>AM<')
+    expect(text).toContain('Ama Mensah invited you to Acme Inc')
+    expect(text).toContain('You’ll join Sales in Project 101 as an editor.')
+    expect(text).toContain('Expires 1 Nov 2030. Sign in as daniel@acme.test to accept.')
+    expect(text.split('daniel@acme.test')).toHaveLength(2) // said once
     noTokens(html)
   })
 
-  it('does not claim the invitee is limited to one workspace for an org-wide role', async () => {
+  it('words an org-wide role without a place', async () => {
     const { text } = await renderInvitationEmail({ ...base, role: 'admin' })
-    expect(text).not.toContain('other projects or workspaces')
-    expect(text).toContain('Your role Admin')
+    expect(text).toContain('You’ll join as an admin.')
   })
 
   it('escapes the inviter and the organization', async () => {
@@ -93,7 +83,7 @@ describe('T2 invitation', () => {
 })
 
 describe('T3 access request', () => {
-  it('asks a decision with Approve and Decline, the role asked for and the message', async () => {
+  it('names the asker, their message and one way to the request', async () => {
     const { html, text, subject } = await renderAccessRequestEmail({
       url: 'https://app.test/acme/inbox',
       askerName: 'Daniel Kim',
@@ -102,19 +92,16 @@ describe('T3 access request', () => {
       projectName: 'Project 101',
       requestedRole: 'viewer',
       message: 'Need to check the provisioning runs.',
-      approveUrl: 'https://app.test/a',
-      declineUrl: 'https://app.test/d',
-      editUrl: 'https://app.test/e',
       to: 'admin@acme.test',
     })
     expect(subject).toBe('Daniel Kim asked to join IT')
-    expect(text).toContain('Person Daniel Kim · daniel@acme.test')
-    expect(text).toContain('Role asked for Viewer · see workflows and runs')
-    expect(text).toContain('Message “Need to check the provisioning runs.”')
-    expect(text).toContain('Sent to admin@acme.test because you can manage who joins IT.')
-    expect(html).toContain('href="https://app.test/a"')
-    expect(html).toContain('href="https://app.test/d"')
-    expect(html).toContain('href="https://app.test/e"')
+    expect(text).toContain('Daniel Kim wants to join IT')
+    expect(text).toContain('Email daniel@acme.test')
+    expect(text).toContain('Role Viewer')
+    expect(text).toContain('“Need to check the provisioning runs.”')
+    expect(text).toContain('Open request (https://app.test/acme/inbox)')
+    expect(text).not.toMatch(/Approve|Decline/)
+    expect(text).toContain('Sent to admin@acme.test.')
     noTokens(html)
   })
 
@@ -127,8 +114,8 @@ describe('T3 access request', () => {
       kind: 'edit',
     })
     expect(subject).toBe('Priya Shah asked for edit access to Sales')
-    expect(text).toContain('Priya Shah can view this workspace today.')
-    expect(text).not.toContain('Edit access instead')
+    expect(text).toContain('Priya Shah wants edit access to Sales')
+    expect(text).toContain('They can view Sales today.')
   })
 })
 
@@ -140,26 +127,29 @@ describe('T4 workflow failing', () => {
     placeName: 'Project 101 · Sales',
   }
 
-  it('counts the failures, shows the strip, the error and the way to the workflow', async () => {
+  it('counts the failures, shows the error and the way to the workflow', async () => {
     const { html, text, subject } = await renderRunFailedEmail({
       ...base,
+      projectName: 'Project 101',
+      workspaceName: 'Sales',
       failedRuns: 3,
       recentRuns: 4,
-      runHistory: [false, false, false, false, true, true, false, true],
       errorMessage: '502 Bad Gateway',
       lastFailure: '5 minutes ago',
       workflowUrl: 'https://app.test/wf',
     })
     expect(subject).toBe('Lead enrichment failed 3 times in the last hour')
-    expect(text).toContain('Lead enrichment is failing')
-    expect(text).toContain('3 of the last 4 runs stopped at the same step.')
-    expect(text).toContain('Workspace Sales in Project 101')
+    expect(text).toContain('Lead enrichment failed at Fetch company')
+    expect(text).toContain('3 of the last 4 runs failed. In Sales, Project 101.')
     expect(text).toContain('Error 502 Bad Gateway')
-    expect(html).toContain(
-      'aria-label="The last 8 runs, oldest first: passed, passed, passed, passed, failed, failed, passed, failed"',
-    )
+    expect(text).toContain('At most one email an hour for this workflow.')
     expect(html).toContain('href="https://app.test/wf"')
     noTokens(html)
+  })
+
+  it('promises no recovery mail and does not call one failure "failing"', async () => {
+    const { text } = await renderRunFailedEmail(base)
+    expect(text).not.toMatch(/recovers|is failing|from now on/)
   })
 
   it('sends the recovery as its own state', async () => {
@@ -167,7 +157,7 @@ describe('T4 workflow failing', () => {
     expect(subject).toBe('Lead enrichment recovered')
     expect(text).toContain('are passing again')
     expect(text).not.toContain('Error')
-    expect(html).toContain('ae-ok')
+    expect(text).not.toContain('At most one email')
     noTokens(html)
   })
 })
@@ -187,14 +177,13 @@ describe('T5 API key expiring', () => {
       reaches: 'Project 101 · read only',
       lastUsed: '2 hours ago',
       reviewUrl: 'https://app.test/keys/1',
-      levelName: 'Project 101',
       to: 'daniel@acme.test',
     })
     expect(subject).toBe('API key “Read-only dashboard” expires in 3 days')
     expect(text).toContain('Your API key expires in 3 days')
-    expect(text).toContain('rejected from 3 Nov 2030 at 00:00 UTC')
-    expect(text).toContain('Reaches Project 101 · read only')
-    expect(text).toContain('Sent to daniel@acme.test because you manage API keys in Project 101.')
+    expect(text).toContain('“Read-only dashboard” stops working on 3 Nov 2030 at 00:00 UTC.')
+    expect(text).toContain('Reaches Project 101 read only')
+    expect(text).toContain('Sent to daniel@acme.test.')
     expect(html).toContain('href="https://app.test/keys/1"')
     noTokens(html)
   })
@@ -220,8 +209,8 @@ describe('T6 new sign-in', () => {
     expect(text).toContain('Device Chrome on Windows 11')
     expect(text).toContain('Signed in with GitHub')
     expect(text).toContain('31 Oct 2026, 17:47 UTC')
-    expect(text).toContain('Sent to daniel@acme.test to keep your account safe.')
-    expect(text).not.toContain('Notification settings')
+    expect(text).toContain('Not you? Sign that device out.')
+    expect(text).toContain('Sent to daniel@acme.test.')
     expect(html).toContain('href="https://app.test/account/sessions"')
     noTokens(html)
   })
@@ -251,7 +240,7 @@ describe('T7 welcome', () => {
     expect(text).toContain('You’re in Acme Inc.')
     expect(text).toContain('Connect Cloudflare')
     expect(text).toContain('Deploy and watch it run')
-    expect(text).toContain('Notification settings')
+    expect(text).not.toMatch(/two minutes/)
     expect(html).toContain('href="https://app.test/connect"')
     expect(html).toContain('href="https://app.test/dashboard"')
     noTokens(html)
@@ -271,15 +260,10 @@ describe('T7 welcome', () => {
 
 describe('plain text', () => {
   it('leaves out the hidden preview text and decodes apostrophes', async () => {
-    const { text } = await renderNewSignInEmail({
-      url: 'https://app.test/s',
-      device: 'Chrome',
-      near: 'Rotterdam, NL',
-      signedInAt: '2026-10-31T17:47:00Z',
-    })
-    expect(text.startsWith('Security')).toBe(true)
+    const { text } = await renderMagicLinkEmail({ url: 'https://app.test/x' })
+    expect(text.startsWith('AwaitStep')).toBe(true)
     expect(text).not.toMatch(/[\u200b-\u200d\ufeff]/)
-    expect(text).toContain("a device we haven't seen before")
+    expect(text).toContain("Didn't ask for this?")
     expect(text).not.toContain('&#')
   })
 })
@@ -289,6 +273,94 @@ describe('dark mode', () => {
     const { html } = await renderMagicLinkEmail({ url: 'https://app.test/x' })
     expect(html).toContain('prefers-color-scheme: dark')
     expect(html).toContain('color-scheme')
+  })
+
+  it('paints the light page only on an element the dark class can repaint', async () => {
+    const { html } = await renderMagicLinkEmail({ url: 'https://app.test/x' })
+    const painted = html.match(/<[a-z]+\b[^>]*background-color:#FFFFFF[^>]*>/gi) ?? []
+    expect(painted.length).toBeGreaterThan(0)
+    for (const tag of painted) expect(tag).toMatch(/class="[^"]*\bae-page\b/)
+  })
+})
+
+describe('one layout for every mail', () => {
+  const all = async () => [
+    await renderMagicLinkEmail({ url: 'https://app.test/x', to: 'a@b.test', device: 'Chrome' }),
+    await renderInvitationEmail({
+      url: 'https://app.test/i',
+      orgName: 'Acme',
+      inviterName: 'Ama',
+      role: 'member',
+      place: 'Sales in Project 101 (Editor)',
+      expiresAt: '2030-11-01T00:00:00Z',
+      to: 'a@b.test',
+    }),
+    await renderAccessRequestEmail({
+      url: 'https://app.test/i',
+      askerName: 'A',
+      askerEmail: 'a@b.test',
+      workspaceName: 'W',
+      projectName: 'P',
+      requestedRole: 'editor',
+      to: 'a@b.test',
+    }),
+    await renderRunFailedEmail({
+      url: 'https://app.test/r',
+      workflowName: 'W',
+      stepName: 'S',
+      placeName: 'P · W',
+      errorMessage: 'boom',
+      to: 'a@b.test',
+    }),
+    await renderKeyExpiringEmail({
+      url: 'https://app.test/k',
+      keyName: 'k',
+      daysLeft: 3,
+      expiresAt: '2030-11-03T00:00:00Z',
+      reaches: 'Project 101 · read only',
+      to: 'a@b.test',
+    }),
+    await renderNewSignInEmail({
+      url: 'https://app.test/s',
+      device: 'Chrome',
+      signedInAt: '2026-10-31T17:47:00Z',
+      near: 'Rotterdam, NL',
+      to: 'a@b.test',
+    }),
+    await renderWelcomeEmail({
+      name: 'D',
+      connectUrl: 'https://app.test/c',
+      templatesUrl: 'https://app.test/t',
+      openUrl: 'https://app.test/o',
+      to: 'a@b.test',
+    }),
+  ]
+
+  it('uses three text sizes, no bold, no capitals and no dot separators', async () => {
+    for (const { html, text } of await all()) {
+      const sizes = new Set([...html.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => m[1]))
+      for (const size of sizes) expect(['13', '15', '20']).toContain(size)
+      expect(html).not.toMatch(/font-weight:\s*(600|700|bold)/)
+      expect(html).not.toMatch(/text-transform|letter-spacing/)
+      expect(text).not.toContain('·')
+    }
+  })
+
+  it('links only to pages that exist', async () => {
+    for (const { text } of await all()) {
+      expect(text).not.toMatch(/Notification settings|Status|Contact support/)
+      expect(text).not.toMatch(/awaitstep\.dev\/(status|support)|\/settings\/notifications/)
+    }
+  })
+
+  it('stays short', async () => {
+    for (const { text } of await all()) {
+      const words = text
+        .replace(/\(https?:[^)]*\)|https?:\S+/g, '')
+        .split(/\s+/)
+        .filter(Boolean)
+      expect(words.length).toBeLessThanOrEqual(60)
+    }
   })
 })
 
@@ -307,23 +379,24 @@ describe('review fixes', () => {
       errorMessage: '502 Bad Gateway',
       lastFailure: '5 minutes ago',
     })
-    expect(text).not.toContain('Failing step')
+    expect(text).not.toContain('failed at')
     expect(text).not.toContain('502 Bad Gateway')
     expect(html).not.toContain('Fetch company')
   })
 
   it('T4 words one run, all runs failed, and no known step', async () => {
     const one = await renderRunFailedEmail({ ...failing, failedRuns: 1, recentRuns: 1 })
-    expect(one.text).toContain('The last run stopped at the same step.')
+    expect(one.text).toContain('The last run failed.')
     const all = await renderRunFailedEmail({ ...failing, failedRuns: 4, recentRuns: 4 })
-    expect(all.text).toContain('The last 4 runs stopped at the same step.')
+    expect(all.text).toContain('The last 4 runs failed.')
     const unknown = await renderRunFailedEmail({
       ...failing,
       stepName: null,
       failedRuns: 3,
       recentRuns: 4,
     })
-    expect(unknown.text).toContain('3 of the last 4 runs stopped before finishing.')
+    expect(unknown.text).toContain('3 of the last 4 runs failed.')
+    expect(unknown.text).toMatch(/^Lead enrichment failed$/m)
   })
 
   it('T4 keeps a project name that contains the separator when names are given apart', async () => {
@@ -333,8 +406,7 @@ describe('review fixes', () => {
       projectName: 'Acme · EU',
       workspaceName: 'Sales',
     })
-    expect(text).toContain('Workspace Sales in Acme · EU')
-    expect(text).toContain('you get failure alerts for Sales.')
+    expect(text).toContain('In Sales, Acme · EU.')
   })
 
   it('T2 as the API sends it does not contradict the place with the org role', async () => {
@@ -346,14 +418,12 @@ describe('review fixes', () => {
       place: 'Sales in Project 101 (Editor)',
       expiresAt: '2030-11-01T00:00:00Z',
     })
-    expect(text).toContain('Where Sales in Project 101 (Editor)')
-    expect(text).not.toContain('Your role')
-    expect(text).toContain('Ama Mensah invited you to join')
-    expect(text).not.toMatch(/^AM\b/m)
-    expect(html).toContain('You’ll join Sales in Project 101 (Editor).')
+    expect(text).toContain('You’ll join Sales in Project 101 (Editor).')
+    expect(text).not.toMatch(/as a member/)
+    expect(html).not.toMatch(/<p\b[^>]*><\/p>/)
   })
 
-  it('T3 as the API sends it promises no buttons it lacks and leaves no empty note', async () => {
+  it('T3 as the API sends it leaves no empty paragraph or project row', async () => {
     const { html, text } = await renderAccessRequestEmail({
       url: 'https://app.test/acme/inbox',
       askerName: 'Priya Shah',
@@ -361,10 +431,9 @@ describe('review fixes', () => {
       projectName: '',
       kind: 'edit',
     })
-    expect(html).toContain('Edit access to Sales. Open your Inbox to approve or decline.')
+    expect(html).toContain('They can view Sales today. Open your Inbox to decide.')
     expect(html).not.toMatch(/<p\b[^>]*><\/p>/)
-    expect(text).toContain('Workspace Sales')
-    expect(text).not.toContain('in \n')
+    expect(text).not.toContain('Project')
   })
 
   it('writes September the same way in every date', () => {
@@ -420,7 +489,7 @@ describe('review fixes', () => {
 
   it('does not decode an entity twice in the text version', async () => {
     const { text } = await renderRunFailedEmail({ ...failing, workflowName: 'a &lt;b&gt;' })
-    expect(text).toContain('a &lt;b&gt; is failing')
+    expect(text).toContain('a &lt;b&gt; failed at Fetch company')
   })
 
   it('prints the link behind each button in the text version', async () => {
@@ -435,15 +504,15 @@ describe('review fixes', () => {
     expect(text).toContain('Accept invite (https://app.test/invite/1?x=1&y=2)')
   })
 
-  it('falls back to the public site for the logo and settings link without a web origin', async () => {
+  it('falls back to the public site for the logo and font without a web origin', async () => {
     const { html } = await renderKeyExpiringEmail({
       url: 'https://app.test/k',
       keyName: 'k',
       daysLeft: 7,
       expiresAt: '2030-11-03T00:00:00Z',
     })
-    expect(html).toContain('href="https://awaitstep.dev/settings/notifications"')
-    expect(html).toContain('src="https://awaitstep.dev/logo.png"')
+    expect(html).toContain('url(https://awaitstep.dev/fonts/Satoshi-Variable.woff2)')
+    expect(html).toContain('src="https://awaitstep.dev/logo-email.png"')
     expect(html).toContain(`© <!-- -->${new Date().getFullYear()}`)
   })
 
@@ -464,8 +533,8 @@ describe('review fixes', () => {
       openUrl: 'https://app.test/o',
     })
     expect(w.subject).toBe('Welcome to Orbit')
-    expect(w.text).toMatch(/^Welcome\n/)
-    expect(w.text).toContain('because you created your Orbit account.')
+    expect(w.text).toMatch(/^Orbit\nWelcome\n/)
+    expect(w.text).toContain('Open Orbit')
   })
 
   it('cuts device, place and method text to a short line so a client cannot write a message in a security mail', async () => {
@@ -496,10 +565,14 @@ describe('review fixes', () => {
       askerName: 'A',
       workspaceName: 'W',
       projectName: 'P',
-      approveUrl: ' JaVaScRiPt:alert(1)',
-      declineUrl: 'data:text/html,x',
-      editUrl: 'javascript:1',
     })
+    const inbox = await renderAccessRequestEmail({
+      url: ' JaVaScRiPt:alert(1)',
+      askerName: 'A',
+      workspaceName: 'W',
+      projectName: 'P',
+    })
+    expect(inbox.html).not.toMatch(/javascript:/i)
     expect(req.html).not.toMatch(/javascript:|data:text/i)
   })
 
@@ -519,7 +592,7 @@ describe('review fixes', () => {
       url: 'https://app.test/x',
       appUrl: 'https://app.test/',
     })
-    expect(html).toContain('src="https://app.test/logo.png"')
+    expect(html).toContain('src="https://app.test/logo-email.png"')
   })
 
   it('loads no remote font stylesheet', async () => {

@@ -1,59 +1,60 @@
-/** Palette from the canvas email boards (`EmailSystem`); light is the base, dark overrides it by class. */
+/** Light is the base; dark overrides it by class. */
 export const LIGHT = {
   brand: '#E1FF41',
   onBrand: '#0A0A0A',
   page: '#FFFFFF',
   text: '#14161A',
   muted: '#4C535E',
-  faint: '#787F8A',
-  line: '#E7E9EC',
-  line2: '#CDD2D8',
+  faint: '#69707B',
+  line: '#EEF0F2',
   link: '#5B6B00',
-  ok: '#0B7A51',
-  danger: '#B42329',
-  rail: '#F0F2F4',
 } as const
 
 export const DARK = {
   page: '#0D0E11',
   text: '#ECEDEE',
   muted: '#A2A8B0',
-  faint: '#7E848D',
-  line: '#22252A',
-  line2: '#343841',
+  faint: '#8A9099',
+  line: '#1E2126',
   link: '#E1FF41',
-  ok: '#7BE0B5',
-  danger: '#F2878A',
-  rail: '#1C1F24',
 } as const
 
-export const FONT = "Outfit, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+export const FONT =
+  "Satoshi, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 export const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
-/** Where the footer links lead. The pages behind Docs, Status, Support and Notification settings are planned in plan/email-footer-pages.md. */
-export const FOOTER_LINKS = {
+/** The three text sizes a mail uses, in px. */
+export const SIZE = { head: 20, body: 15, small: 13 } as const
+
+/** Where the links that leave the app lead. */
+export const LINKS = {
   docs: 'https://docs.awaitstep.dev',
-  status: 'https://awaitstep.dev/status',
-  support: 'https://awaitstep.dev/support',
-  quickstart: 'https://docs.awaitstep.dev',
-  notificationsPath: '/settings/notifications',
+  quickstart: 'https://docs.awaitstep.dev/getting-started/',
+  site: 'https://awaitstep.dev',
 } as const
+
+/** Satoshi for the clients that load a font; the rest fall back to the system face. `appUrl` is the web app's origin. */
+export function fontCss(appUrl: string): string {
+  return `
+@font-face {
+  font-family: Satoshi;
+  src: url(${appUrl}/fonts/Satoshi-Variable.woff2) format('woff2');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+`
+}
 
 /** Dark overrides, keyed by the `ae-*` classes the layout and fragments carry. Clients that drop `<style>` keep the light inline colors. */
 export const DARK_CSS = `
 @media (prefers-color-scheme: dark) {
-  .ae-page { background: ${DARK.page} !important; color: ${DARK.text} !important; }
+  .ae-page { background-color: ${DARK.page} !important; color: ${DARK.text} !important; }
   .ae-text { color: ${DARK.text} !important; }
   .ae-muted { color: ${DARK.muted} !important; }
   .ae-faint { color: ${DARK.faint} !important; }
   .ae-link { color: ${DARK.link} !important; }
-  .ae-ok { color: ${DARK.ok} !important; }
-  .ae-danger { color: ${DARK.danger} !important; }
-  .ae-okbg { background-color: ${DARK.ok} !important; }
-  .ae-dangerbg { background-color: ${DARK.danger} !important; }
-  .ae-rail { background-color: ${DARK.rail} !important; color: ${DARK.muted} !important; }
   .ae-line { border-color: ${DARK.line} !important; }
-  .ae-sep { color: ${DARK.line2} !important; }
 }
 `
 

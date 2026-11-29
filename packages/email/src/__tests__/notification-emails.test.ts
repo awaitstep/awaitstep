@@ -9,8 +9,8 @@ describe('renderAccessRequestEmail', () => {
       workspaceName: 'Sales',
       projectName: 'Project 101',
     })
-    expect(text).toContain('Priya Shah is asking to join Sales')
-    expect(text).toContain('Workspace Sales in Project 101')
+    expect(text).toContain('Priya Shah wants to join Sales')
+    expect(text).toContain('Project Project 101')
     expect(html).toContain('href="https://app.test/acme/inbox"')
     expect(html).not.toMatch(/__[A-Z_]+__/)
   })
@@ -35,16 +35,15 @@ describe('renderRunFailedEmail', () => {
       stepName: 'Fetch company',
       placeName: 'Project 101 · Sales',
     })
-    expect(at.text).toContain(
-      'A run of Lead enrichment in Project 101 · Sales failed at step “Fetch company”',
-    )
+    expect(at.text).toContain('Lead enrichment failed at Fetch company')
+    expect(at.text).toContain('In Project 101, Sales.')
     const unknown = await renderRunFailedEmail({
       url: 'https://app.test/x',
       workflowName: 'Sync',
       stepName: null,
       placeName: 'P · W',
     })
-    expect(unknown.text).toContain('failed before finishing')
+    expect(unknown.text).toMatch(/^Sync failed$/m)
     expect(unknown.html).not.toMatch(/__[A-Z_]+__/)
   })
 })
@@ -60,10 +59,9 @@ describe('a failed function call', () => {
       errorMessage: 'Answered 500',
     })
     expect(mail.subject).toBe('A call to CRM Sync failed')
-    expect(mail.text).toContain('A call to CRM Sync in Project 101 · Sales failed.')
-    expect(mail.text).toContain('Function')
+    expect(mail.text).toContain('A call to CRM Sync failed')
     expect(mail.text).toContain('Answered 500')
-    expect(mail.text).not.toContain('A run of')
+    expect(mail.text).not.toContain('failed at')
   })
 })
 
@@ -76,7 +74,7 @@ describe('names that look like patterns', () => {
       placeName: 'P · W',
       appUrl: 'https://app.test',
     })
-    expect(text).toContain("A run of Sync $` $& $' __APP_URL__ job in P · W failed")
+    expect(text).toContain("Sync $` $& $' __APP_URL__ job failed")
     expect(html).not.toMatch(/__(RUNS_URL|WORKFLOW_NAME|STEP_LINE|PLACE_NAME|APP_NAME)__/)
   })
 })

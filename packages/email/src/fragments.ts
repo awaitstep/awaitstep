@@ -1,4 +1,4 @@
-import { FONT, LIGHT, MONO, styleAttr } from './theme.js'
+import { FONT, LIGHT, MONO, SIZE, styleAttr } from './theme.js'
 
 // Controls (CR/LF included), zero-width and direction characters: never in a name a mail shows.
 export const UNSAFE_TEXT =
@@ -38,77 +38,56 @@ export function esc(s: string): string {
 export interface DetailRow {
   label: string
   value: string
-  /** Quieter text after the value, separator included: "in Project 101", "· daniel@acme.test". */
+  /** Quieter text after the value: "in Project 101", "read only". */
   sub?: string
   mono?: boolean
 }
 
 const cell = {
-  padding: '12px 0',
+  padding: '11px 0',
   borderBottom: `1px solid ${LIGHT.line}`,
-  fontSize: '14.5px',
   lineHeight: '1.5',
   verticalAlign: 'top',
 }
 
-/** The label/value table under a headline; empty when there is nothing to show. */
+/** The label/value lines under the action; empty when there is nothing to show. */
 export function detailRows(rows: DetailRow[]): string {
   if (rows.length === 0) return ''
   const body = rows
     .map((row) => {
       const value = row.mono
-        ? `<span style="${styleAttr({ fontFamily: MONO, fontSize: '13.5px' })}">${esc(row.value)}</span>`
+        ? `<span style="${styleAttr({ fontFamily: MONO, fontSize: `${SIZE.small}px` })}">${esc(row.value)}</span>`
         : esc(row.value)
       const sub = row.sub
         ? ` <span class="ae-faint" style="color:${LIGHT.faint}">${esc(row.sub)}</span>`
         : ''
       return (
         `<tr>` +
-        `<td class="ae-faint ae-line" style="${styleAttr({ ...cell, width: '118px', paddingRight: '20px', fontSize: '13.5px', color: LIGHT.faint })}">${esc(row.label)}</td>` +
-        `<td class="ae-text ae-line" style="${styleAttr({ ...cell, color: LIGHT.text, wordBreak: 'break-word' })}">${value}${sub}</td>` +
+        `<td class="ae-faint ae-line" style="${styleAttr({ ...cell, width: '112px', paddingRight: '16px', fontSize: `${SIZE.small}px`, color: LIGHT.faint })}">${esc(row.label)}</td>` +
+        `<td class="ae-text ae-line" style="${styleAttr({ ...cell, fontSize: `${SIZE.body}px`, color: LIGHT.text, wordBreak: 'break-word' })}">${value}${sub}</td>` +
         `</tr>`
       )
     })
     .join('')
   return (
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ae-line" ` +
-    `style="${styleAttr({ borderCollapse: 'collapse', borderTop: `1px solid ${LIGHT.line}`, margin: '0 0 30px', fontFamily: FONT })}">` +
+    `style="${styleAttr({ borderCollapse: 'collapse', borderTop: `1px solid ${LIGHT.line}`, margin: '32px 0 0', fontFamily: FONT })}">` +
     `<tbody>${body}</tbody></table>`
   )
 }
 
-/** The last runs as a strip of bars, oldest first: `true` is a run that failed. */
-export function runsStrip(failed: boolean[]): string {
-  if (failed.length === 0) return ''
-  const bars = failed
-    .map(
-      (f, i) =>
-        `<td class="${f ? 'ae-dangerbg' : 'ae-okbg'}" style="${styleAttr({
-          height: '7px',
-          fontSize: '1px',
-          lineHeight: '7px',
-          borderRadius: '999px',
-          backgroundColor: f ? LIGHT.danger : LIGHT.ok,
-          opacity: f ? 1 : 0.45,
-        })}">&nbsp;</td>${i < failed.length - 1 ? '<td width="4" style="font-size:1px">&nbsp;</td>' : ''}`,
-    )
-    .join('')
-  const label = `The last ${failed.length} runs, oldest first: ${failed.map((f) => (f ? 'failed' : 'passed')).join(', ')}`
-  return (
-    `<table role="img" aria-label="${esc(label)}" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tbody><tr>${bars}</tr></tbody></table>` +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 30px"><tbody><tr>` +
-    `<td class="ae-faint" style="font-size:12.5px;color:${LIGHT.faint}">Last ${failed.length} runs</td>` +
-    `<td class="ae-faint" align="right" style="font-size:12.5px;color:${LIGHT.faint}">Now</td></tr></tbody></table>`
-  )
+/** A named value inside a sentence, in the strong text color. */
+export function strong(s: string): string {
+  return `<span class="ae-text" style="font-weight:500;color:${LIGHT.text}">${esc(s)}</span>`
 }
 
-/** A lead paragraph with the named values in the strong text color. */
-export function strong(s: string): string {
-  return `<b class="ae-text" style="font-weight:600;color:${LIGHT.text}">${esc(s)}</b>`
+/** A paragraph in the body size and the strong text color: a quoted message. */
+export function paragraph(s: string): string {
+  return `<p class="ae-text" style="${styleAttr({ margin: '0 0 24px', fontSize: `${SIZE.body}px`, lineHeight: '1.6', color: LIGHT.text })}">${esc(s)}</p>`
 }
 
 export function link(href: string, text: string): string {
-  return `<a class="ae-link" href="${esc(safeHref(href))}" style="color:${LIGHT.link};font-weight:500;text-decoration:underline">${esc(text)}</a>`
+  return `<a class="ae-link" href="${esc(safeHref(href))}" style="color:${LIGHT.link};text-decoration:underline">${esc(text)}</a>`
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

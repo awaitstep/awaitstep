@@ -3,7 +3,6 @@ import { INVITATION_HTML } from './templates/__generated__/invitation.js'
 import { INVITE_REQUEST_HTML } from './templates/__generated__/invite-request.js'
 import { ACCESS_REQUEST_HTML } from './templates/__generated__/access-request.js'
 import { RUN_FAILED_HTML } from './templates/__generated__/run-failed.js'
-import { RUN_RECOVERED_HTML } from './templates/__generated__/run-recovered.js'
 import { KEY_EXPIRING_HTML } from './templates/__generated__/key-expiring.js'
 import { NEW_SIGN_IN_HTML } from './templates/__generated__/new-sign-in.js'
 import { WELCOME_HTML } from './templates/__generated__/welcome.js'
@@ -16,9 +15,9 @@ import {
   formatWhen,
   inline,
   link,
+  paragraph,
   safeHref,
   short,
-  runsStrip,
   strong,
   type DetailRow,
 } from './fragments.js'
@@ -66,7 +65,6 @@ function htmlToPlainText(html: string): string {
     .replace(/<(style|title)[\s\S]*?<\/\1>/gi, '')
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div><\/div>/gi, '')
-    .replace(/<td[^>]*class="ae-rail"[^>]*>[\s\S]*?<\/td>/gi, '')
     .replace(
       /<a\s[^>]*href="([^"#][^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
       (_m, href: string, label: string) =>
@@ -102,36 +100,23 @@ function rendered(rawHtml: string, subject: string): RenderedEmail {
   return { html, text: htmlToPlainText(html), subject: subjectText(subject) }
 }
 
-/** "Sent to a@b.test because …", or "Sent because …" when the address isn't known. */
-function sentTo(to: string | undefined, reason: string): string {
-  return `${to ? `Sent to ${to}` : 'Sent'} because ${reason}`
+/** "Sent to a@b.test.", or nothing when the address isn't known. */
+function sentTo(to: string | undefined): string {
+  return to ? `Sent to ${to}.` : ''
 }
 
 function capitalize(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s
 }
 
-function initials(name: string): string {
-  const letters = inline(name)
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => Array.from(w)[0]!.toUpperCase())
-  return letters.join('') || '?'
-}
-
-const ROLE_HINTS: Record<string, string> = {
-  viewer: 'see workflows and runs',
-  editor: 'build, run and deploy workflows',
-}
-
-function roleRow(label: string, role: string): DetailRow {
-  const hint = ROLE_HINTS[role.toLowerCase()]
-  return { label, value: capitalize(role), sub: hint ? `· ${hint}` : undefined }
-}
-
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** "an admin", "an editor", "a viewer". */
+function withArticle(role: string): string {
+  const word = role.toLowerCase()
+  return `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
 }
 
 /** T1 — the sign-in link. */
@@ -150,31 +135,20 @@ export async function renderMagicLinkEmail(props: {
   appUrl?: string
 }): Promise<RenderedEmail> {
   const appName = props.appName ?? 'AwaitStep'
-  const appUrl = props.appUrl ?? ''
   const when = props.requestedAt ? formatWhen(props.requestedAt, props.timeZone) : null
   const rows: DetailRow[] = []
   if (props.device) rows.push({ label: 'Requested from', value: short(props.device) })
   if (props.near) rows.push({ label: 'Near', value: `${short(props.near)} (approximate)` })
   if (when) rows.push({ label: 'When', value: when })
-  const asLine = props.to ? ` as ${strong(props.to)}` : ''
   const html = fill(MAGIC_LINK_HTML, {
     __MAGIC_LINK_URL__: props.url,
-    __LEAD_HTML__: `Use the button below to sign in${asLine}. The link works once and expires in 5 minutes.`,
+    __LEAD_HTML__: `${props.to ? `Sign in as ${strong(props.to)}. ` : ''}This link works once and expires in 5 minutes.`,
     __ROWS_HTML__: detailRows(rows),
-    __FOOTER_NOTE__: sentTo(
-      props.to,
-      'someone asked to sign in with this address. You can’t turn off security emails.',
-    ),
+    __FOOTER_NOTE__: sentTo(props.to),
     __APP_NAME__: appName,
-    __APP_URL__: appUrl,
+    __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, `Sign in to ${appName}`)
-}
-
-/** "Editor in Sales (Project 101)", "a Project admin of Project 101", "an admin" or "a member". */
-function placeLine(role: string, place: string | null): string {
-  if (place) return place
-  return role === 'admin' ? 'an admin' : 'a member'
 }
 
 /** T2 — an admin invited this address to an organization. */
@@ -188,43 +162,30 @@ export async function renderInvitationEmail(props: {
   expiresAt: string
   /** The invited address. */
   to?: string
-  /** With `projectName`, written as its own row; otherwise `place` is. */
+  /** With `projectName`, worded from the two names and `role`; otherwise `place` is used. */
   workspaceName?: string
   projectName?: string
   appName?: string
   appUrl?: string
 }): Promise<RenderedEmail> {
   const appName = props.appName ?? 'AwaitStep'
-  const appUrl = props.appUrl ?? ''
   const day = formatDay(props.expiresAt)
-  const expires = day ? `This invite expires on ${day}.` : 'This invite expires in 7 days.'
-  const rows: DetailRow[] = [{ label: 'Organization', value: props.orgName }]
-  if (props.workspaceName && props.projectName) {
-    rows.push({ label: 'Workspace', value: props.workspaceName, sub: `in ${props.projectName}` })
-  } else if (props.place) {
-    rows.push({ label: 'Where', value: props.place })
-  }
+  const expires = day ? `Expires ${day}.` : 'Expires in 7 days.'
   // `place` already names the role it grants ("Sales in Project 101 (Editor)"), so the org-level role would contradict it.
-  if (!props.place || props.workspaceName) rows.push(roleRow('Your role', props.role))
-  if (props.to) rows.push({ label: 'Invited email', value: props.to })
-  const scope =
-    props.place || props.workspaceName
-      ? `You won’t see other projects or workspaces in ${props.orgName} unless someone adds you. `
-      : ''
+  const leadLine = props.place
+    ? `You’ll join ${props.place}.`
+    : props.workspaceName && props.projectName
+      ? `You’ll join ${props.workspaceName} in ${props.projectName} as ${withArticle(props.role)}.`
+      : `You’ll join as ${withArticle(props.role)}.`
   const html = fill(INVITATION_HTML, {
     __INVITE_URL__: props.url,
-    __ORG_NAME__: props.orgName,
-    __INVITER_NAME__: props.inviterName,
-    __INVITER_INITIALS__: initials(props.inviterName),
-    __ROWS_HTML__: detailRows(rows),
-    __PREVIEW_LINE__: `You’ll join ${props.place ?? placeLine(props.role, null)}. ${expires}`,
-    __NOTE_LINE__: `${scope}${expires}${props.to ? ' Sign in with the invited address to accept it.' : ''}`,
-    __FOOTER_NOTE__: sentTo(
-      props.to,
-      `${props.inviterName} invited this address to ${props.orgName}.`,
-    ),
+    __HEADLINE__: `${props.inviterName} invited you to ${props.orgName}`,
+    __LEAD_LINE__: leadLine,
+    __NOTE_LINE__: `${expires}${props.to ? ` Sign in as ${props.to} to accept.` : ''}`,
+    __PREVIEW_LINE__: `${leadLine} ${expires}`,
+    __FOOTER_NOTE__: '',
     __APP_NAME__: appName,
-    __APP_URL__: appUrl,
+    __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, `${props.inviterName} invited you to ${props.orgName} on ${appName}`)
 }
@@ -238,22 +199,20 @@ export async function renderInviteRequestEmail(props: {
   appName?: string
   appUrl?: string
 }): Promise<RenderedEmail> {
-  const appName = props.appName ?? 'AwaitStep'
-  const appUrl = props.appUrl ?? ''
   const html = fill(INVITE_REQUEST_HTML, {
     __MEMBERS_URL__: props.url,
     __ORG_NAME__: props.orgName,
     __ASKER_EMAIL__: props.askerEmail,
-    __FOOTER_NOTE__: sentTo(props.to, `you invited people to ${props.orgName}.`),
-    __APP_NAME__: appName,
-    __APP_URL__: appUrl,
+    __FOOTER_NOTE__: sentTo(props.to),
+    __APP_NAME__: props.appName ?? 'AwaitStep',
+    __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, `${props.askerEmail} asked for a new invite to ${props.orgName}`)
 }
 
 /** T3 — someone asked a workspace manager for access. */
 export async function renderAccessRequestEmail(props: {
-  /** Where the request waits, the Inbox. Approve and Decline lead here unless given their own. */
+  /** Where the request waits, the Inbox. */
   url: string
   askerName: string
   workspaceName: string
@@ -264,59 +223,31 @@ export async function renderAccessRequestEmail(props: {
   /** The role asked for, "Viewer". */
   requestedRole?: string
   message?: string | null
-  approveUrl?: string
-  declineUrl?: string
-  /** "Edit access instead" leads here when given. */
-  editUrl?: string
   to?: string
   appName?: string
   appUrl?: string
 }): Promise<RenderedEmail> {
-  const appUrl = props.appUrl ?? ''
   const join = (props.kind ?? 'join') === 'join'
-  const rows: DetailRow[] = [
-    {
-      label: 'Person',
-      value: props.askerName,
-      sub: props.askerEmail ? `· ${props.askerEmail}` : undefined,
-    },
-    {
-      label: 'Workspace',
-      value: props.workspaceName,
-      sub: props.projectName ? `in ${props.projectName}` : undefined,
-    },
-  ]
-  if (props.requestedRole) rows.push(roleRow('Role asked for', props.requestedRole))
-  if (props.message) rows.push({ label: 'Message', value: `“${props.message}”` })
-  const where = props.projectName
-    ? `${props.workspaceName} in ${props.projectName}`
-    : props.workspaceName
-  const access = props.requestedRole
-    ? `${capitalize(props.requestedRole)} access`
-    : join
-      ? 'Access'
-      : 'Edit access'
-  const decide =
-    props.approveUrl || props.declineUrl
-      ? 'Approve or decline from this email.'
-      : 'Open your Inbox to approve or decline.'
+  const rows: DetailRow[] = []
+  if (props.askerEmail) rows.push({ label: 'Email', value: props.askerEmail })
+  if (props.projectName) rows.push({ label: 'Project', value: props.projectName })
+  if (props.requestedRole) rows.push({ label: 'Role', value: capitalize(props.requestedRole) })
   const headline = join
-    ? `${props.askerName} is asking to join ${props.workspaceName}`
-    : `${props.askerName} is asking for edit access to ${props.workspaceName}`
+    ? `${props.askerName} wants to join ${props.workspaceName}`
+    : `${props.askerName} wants edit access to ${props.workspaceName}`
+  const leadLine = join
+    ? `They can’t open ${props.workspaceName} yet.`
+    : `They can view ${props.workspaceName} today.`
   const html = fill(ACCESS_REQUEST_HTML, {
-    __APPROVE_URL__: props.approveUrl ?? props.url,
-    __DECLINE_URL__: props.declineUrl ?? props.url,
+    __INBOX_URL__: props.url,
     __HEADLINE__: headline,
-    __LEAD_LINE__: join
-      ? `${props.askerName} can’t open this workspace yet. Nothing changes until you decide.`
-      : `${props.askerName} can view this workspace today. Nothing changes until you decide.`,
+    __LEAD_LINE__: leadLine,
+    __MESSAGE_HTML__: props.message ? paragraph(`“${props.message}”`) : '',
     __ROWS_HTML__: detailRows(rows),
-    __NOTE_HTML__: props.editUrl
-      ? `Want to give a different role? ${link(props.editUrl, 'Edit access instead')}`
-      : '',
-    __PREVIEW_LINE__: `${access} to ${where}. ${decide}`,
-    __FOOTER_NOTE__: sentTo(props.to, `you can manage who joins ${props.workspaceName}.`),
-    __APP_URL__: appUrl,
+    __PREVIEW_LINE__: `${leadLine} Open your Inbox to decide.`,
+    __FOOTER_NOTE__: sentTo(props.to),
+    __APP_NAME__: props.appName ?? 'AwaitStep',
+    __APP_URL__: props.appUrl ?? '',
   })
   return rendered(
     html,
@@ -326,15 +257,14 @@ export async function renderAccessRequestEmail(props: {
   )
 }
 
-/** T4 — a workflow keeps failing at one step, or has recovered. */
+/** T4 — a workflow run failed, or its runs pass again. */
 export async function renderRunFailedEmail(props: {
   url: string
   workflowName: string
   /** The step it failed at, when known. */
   stepName: string | null
-  /** "Project 101 · Sales". */
+  /** "Project 101 · Sales"; used as written when the names below are not given. */
   placeName: string
-  /** The project and workspace names on their own; given, `placeName` is not split to find them. */
   projectName?: string
   workspaceName?: string
   /** `recovered` for the one mail sent when runs pass again. */
@@ -344,8 +274,6 @@ export async function renderRunFailedEmail(props: {
   /** How many of the recent runs failed, "3" of "4". */
   failedRuns?: number
   recentRuns?: number
-  /** The last runs, oldest first; `true` is a failed run. */
-  runHistory?: boolean[]
   errorMessage?: string | null
   /** "5 minutes ago". */
   lastFailure?: string | null
@@ -355,33 +283,27 @@ export async function renderRunFailedEmail(props: {
   appName?: string
   appUrl?: string
 }): Promise<RenderedEmail> {
-  const appName = props.appName ?? 'AwaitStep'
-  const appUrl = props.appUrl ?? ''
   const recovered = props.state === 'recovered'
-  const stepLine = props.stepName ? `at step “${props.stepName}”` : 'before finishing'
   const counted = props.failedRuns !== undefined && props.recentRuns !== undefined
-  const stoppedAt = props.stepName ? 'at the same step' : 'before finishing'
-  const leadLine = props.call
-    ? `A call to ${props.workflowName} in ${props.placeName} failed. Its runs in ${appName} show what it answered.`
-    : recovered
-      ? `Runs of ${props.workflowName} in ${props.placeName} are passing again.`
-      : counted
-        ? props.failedRuns === props.recentRuns
-          ? `The last ${props.recentRuns === 1 ? 'run' : `${props.recentRuns} runs`} stopped ${stoppedAt}. Runs that start from now on will hit it too until it’s fixed.`
-          : `${props.failedRuns} of the last ${plural(props.recentRuns!, 'run')} stopped ${stoppedAt}. Runs that start from now on will hit it too until it’s fixed.`
-        : `A run of ${props.workflowName} in ${props.placeName} failed ${stepLine}. Its runs in ${appName} show the error.`
-  const [splitProject, splitWorkspace] = props.placeName.split(' · ')
-  const project = props.projectName ?? (props.workspaceName ? undefined : splitProject)
-  const workspace = props.workspaceName ?? (props.projectName ? undefined : splitWorkspace)
-  const rows: DetailRow[] = [
-    { label: props.call ? 'Function' : 'Workflow', value: props.workflowName },
-  ]
-  rows.push(
-    workspace
-      ? { label: 'Workspace', value: workspace, sub: project ? `in ${project}` : undefined }
-      : { label: 'Workspace', value: props.placeName },
-  )
-  if (props.stepName && !recovered) rows.push({ label: 'Failing step', value: props.stepName })
+  const place = props.workspaceName
+    ? props.projectName
+      ? `${props.workspaceName}, ${props.projectName}`
+      : props.workspaceName
+    : props.placeName.split(' · ').join(', ')
+  const count = !counted
+    ? ''
+    : props.failedRuns === props.recentRuns
+      ? `The last ${props.recentRuns === 1 ? 'run' : `${props.recentRuns} runs`} failed. `
+      : `${props.failedRuns} of the last ${plural(props.recentRuns!, 'run')} failed. `
+  const leadLine = recovered ? `Runs in ${place} are passing again.` : `${count}In ${place}.`
+  const headline = recovered
+    ? `${props.workflowName} recovered`
+    : props.call
+      ? `A call to ${props.workflowName} failed`
+      : props.stepName
+        ? `${props.workflowName} failed at ${props.stepName}`
+        : `${props.workflowName} failed`
+  const rows: DetailRow[] = []
   if (!recovered && props.errorMessage) {
     rows.push({ label: 'Error', value: props.errorMessage, mono: true })
   }
@@ -394,30 +316,19 @@ export async function renderRunFailedEmail(props: {
       : counted
         ? `${props.workflowName} failed ${plural(props.failedRuns!, 'time')} in the last hour`
         : `${props.workflowName} failed`
-  const html = fill(recovered ? RUN_RECOVERED_HTML : RUN_FAILED_HTML, {
+  const html = fill(RUN_FAILED_HTML, {
     __RUNS_URL__: props.url,
-    __HEADLINE__: recovered
-      ? `${props.workflowName} recovered`
-      : `${props.workflowName} is failing`,
-    __STATUS_LABEL__: recovered ? 'Recovered' : 'Failing',
+    __HEADLINE__: headline,
     __LEAD_LINE__: leadLine,
-    __RUNS_HTML__: props.runHistory ? runsStrip(props.runHistory) : '',
     __ROWS_HTML__: detailRows(rows),
     __OPEN_WORKFLOW_HTML__: props.workflowUrl
       ? link(props.workflowUrl, props.call ? 'Open function' : 'Open workflow')
       : '',
-    __NOTE_LINE__: recovered
-      ? 'This is the only email about this recovery.'
-      : 'You’ll get one email per hour at most while it keeps failing, and one when it recovers.',
-    __PREVIEW_LINE__:
-      props.errorMessage && !recovered
-        ? `${props.stepName ? `Step “${props.stepName}” ` : ''}${props.errorMessage} · ${props.placeName}`
-        : `${props.workflowName} · ${props.placeName}`,
-    __FOOTER_NOTE__: sentTo(
-      props.to,
-      `you get failure alerts for ${workspace ?? props.placeName}.`,
-    ),
-    __APP_URL__: appUrl,
+    __NOTE_LINE__: recovered ? '' : 'At most one email an hour for this workflow.',
+    __PREVIEW_LINE__: props.errorMessage && !recovered ? props.errorMessage : leadLine,
+    __FOOTER_NOTE__: sentTo(props.to),
+    __APP_NAME__: props.appName ?? 'AwaitStep',
+    __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, subject)
 }
@@ -438,38 +349,30 @@ export async function renderKeyExpiringEmail(props: {
   lastUsed?: string | null
   /** The key's own page. */
   reviewUrl?: string
-  /** What the recipient manages keys for, "Project 101". */
-  levelName?: string
   to?: string
+  appName?: string
   appUrl?: string
 }): Promise<RenderedEmail> {
   const day = formatDay(props.expiresAt)
   const clock = formatClock(props.expiresAt)
-  const rows: DetailRow[] = [{ label: 'Key', value: props.keyName }]
+  const rows: DetailRow[] = []
   if (props.keyPrefix) rows.push({ label: 'Starts with', value: props.keyPrefix, mono: true })
   if (props.reaches) {
     const [what, ...rest] = props.reaches.split(' · ')
-    rows.push({
-      label: 'Reaches',
-      value: what!,
-      sub: rest.length ? `· ${rest.join(' · ')}` : undefined,
-    })
+    rows.push({ label: 'Reaches', value: what!, sub: rest.join(', ') || undefined })
   }
   rows.push({ label: 'Last used', value: props.lastUsed || 'Never' })
   const left = plural(Math.max(1, Math.round(props.daysLeft)), 'day')
-  const from = day ? `from ${day}${clock ? ` at ${clock}` : ''}` : 'soon'
+  const stops = day ? `on ${day}${clock ? ` at ${clock}` : ''}` : 'soon'
   const html = fill(KEY_EXPIRING_HTML, {
     __CREATE_URL__: props.url,
-    __STATUS_LABEL__: day ? `Expires ${day}` : `Expires in ${left}`,
     __HEADLINE__: `Your API key expires in ${left}`,
-    __LEAD_LINE__: `Requests that use this key will be rejected ${from}. Create a replacement and update where the old key is used.`,
+    __LEAD_LINE__: `“${props.keyName}” stops working ${stops}. Create a new key and swap it in before then.`,
     __ROWS_HTML__: detailRows(rows),
     __REVIEW_HTML__: props.reviewUrl ? link(props.reviewUrl, 'Review key') : '',
-    __PREVIEW_LINE__: `Requests that use it stop working${day ? ` on ${day}` : ''}. Create a replacement first.`,
-    __FOOTER_NOTE__: sentTo(
-      props.to,
-      props.levelName ? `you manage API keys in ${props.levelName}.` : 'you manage API keys.',
-    ),
+    __PREVIEW_LINE__: `“${props.keyName}” stops working ${stops}.`,
+    __FOOTER_NOTE__: sentTo(props.to),
+    __APP_NAME__: props.appName ?? 'AwaitStep',
     __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, `API key “${props.keyName}” expires in ${left}`)
@@ -500,8 +403,9 @@ export async function renderNewSignInEmail(props: {
   const html = fill(NEW_SIGN_IN_HTML, {
     __SESSIONS_URL__: props.url,
     __ROWS_HTML__: detailRows(rows),
-    __PREVIEW_LINE__: `${[props.near, when].filter(Boolean).join(' · ')}${props.near || when ? '. ' : ''}Not you? Sign that device out.`,
-    __FOOTER_NOTE__: `${props.to ? `Sent to ${props.to}` : 'Sent'} to keep your account safe. You can’t turn off security emails.`,
+    __PREVIEW_LINE__: `${short(props.device)}${when ? `, ${when}` : ''}. Not you? Sign that device out.`,
+    __FOOTER_NOTE__: sentTo(props.to),
+    __APP_NAME__: appName,
     __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, `New sign-in to ${appName} from ${short(props.device)}`)
@@ -523,14 +427,14 @@ export async function renderWelcomeEmail(props: {
 }): Promise<RenderedEmail> {
   const appName = props.appName ?? 'AwaitStep'
   const name = inline(props.name).trim()
-  const where = props.orgName ? `You’re in ${strong(props.orgName)}.` : 'You’re in.'
+  const where = props.orgName ? `You’re in ${strong(props.orgName)}. ` : ''
   const html = fill(WELCOME_HTML, {
     __HEADLINE__: name ? `Welcome, ${name}` : 'Welcome',
-    __LEAD_HTML__: `${where} Here’s the quickest path to a workflow running on your own Cloudflare account.`,
+    __LEAD_HTML__: `${where}Three steps to your first workflow:`,
     __CONNECT_URL__: props.connectUrl,
     __TEMPLATES_URL__: props.templatesUrl,
     __OPEN_URL__: props.openUrl,
-    __FOOTER_NOTE__: sentTo(props.to, `you created your ${appName} account.`),
+    __FOOTER_NOTE__: sentTo(props.to),
     __APP_NAME__: appName,
     __APP_URL__: props.appUrl ?? '',
   })
