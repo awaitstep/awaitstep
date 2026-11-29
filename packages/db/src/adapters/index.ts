@@ -132,6 +132,13 @@ import type {
   PersonAuditInsert,
   AccountRow,
   ConfirmStateRow,
+  InstanceSettingsRow,
+  InstanceRulesRow,
+  SignUpFactsRow,
+  InstanceSettingsPatch,
+  InstanceOwnerRow,
+  InstanceOwnerInviteRow,
+  InstanceOwnersRows,
   AccountSessionRow,
   AccountExportRow,
   AuditListFilter,
@@ -230,6 +237,7 @@ import { ProjectsAdapter } from './projects.js'
 import { InstalledNodesAdapter } from './installed-nodes.js'
 import { DeploymentConfigsAdapter } from './deployment-configs.js'
 import { AccountAdapter } from './account.js'
+import { InstanceAdapter } from './instance.js'
 import { ImagesAdapter } from './images.js'
 import { LibraryFields, type LibraryTables } from './library-fields.js'
 import { LibraryFilesAdapter } from './library-files.js'
@@ -268,6 +276,8 @@ export interface SchemaRef {
   account?: unknown
   twoFactor?: unknown
   passkey?: unknown
+  instanceSettings?: unknown
+  instanceOwnerInvites?: unknown
   invitation?: unknown
   projectMembers?: unknown
   workspaceMembers?: unknown
@@ -325,6 +335,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _installedNodes: InstalledNodesAdapter
   private _deploymentConfigs: DeploymentConfigsAdapter
   private _account?: AccountAdapter
+  private _instance?: InstanceAdapter
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
   private _libraryFiles: LibraryFilesAdapter
@@ -624,6 +635,25 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         },
         this._dialect,
         roles,
+      )
+    }
+    if (
+      schema.instanceSettings &&
+      schema.instanceOwnerInvites &&
+      schema.user &&
+      schema.invitation &&
+      schema.passkey
+    ) {
+      this._instance = new InstanceAdapter(
+        db,
+        {
+          instanceSettings: schema.instanceSettings,
+          instanceOwnerInvites: schema.instanceOwnerInvites,
+          user: schema.user,
+          invitation: schema.invitation,
+          passkey: schema.passkey,
+        },
+        this._dialect,
       )
     }
   }
@@ -1171,6 +1201,80 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this.account.reserveConfirmGuess(userId, now, max, lockMs)
   }
 
+  private get instance(): InstanceAdapter {
+    if (!this._instance) throw new Error('Instance settings need the auth tables')
+    return this._instance
+  }
+
+  getInstanceRules(): Promise<InstanceRulesRow | null> {
+    return this.instance.getRules()
+  }
+
+  getSignUpFacts(email: string, now: Date = new Date()): Promise<SignUpFactsRow | null> {
+    return this.instance.signUpFacts(email, now)
+  }
+
+  claimInstanceOwner(): Promise<string | null> {
+    return this.instance.claimOwner()
+  }
+
+  grantInstanceOwnerByEmail(userId: string, emails: string[]): Promise<boolean> {
+    return this.instance.grantOwnerByEmail(userId, emails)
+  }
+
+  getInstanceSettings(userId: string): Promise<(InstanceSettingsRow & { owners: number }) | null> {
+    return this.instance.getSettings(userId)
+  }
+
+  updateInstanceSettings(
+    userId: string,
+    patch: InstanceSettingsPatch,
+    now: Date = new Date(),
+  ): Promise<InstanceSettingsRow | null> {
+    return this.instance.updateSettings(userId, patch, now)
+  }
+
+  listInstanceOwners(userId: string, now: Date = new Date()): Promise<InstanceOwnersRows | null> {
+    return this.instance.listOwners(userId, now)
+  }
+
+  addInstanceOwner(
+    userId: string,
+    email: string,
+    ttlMs: number,
+    now: Date = new Date(),
+  ): Promise<{ owner: InstanceOwnerRow } | { invite: InstanceOwnerInviteRow } | null> {
+    return this.instance.addOwner(userId, email, now, ttlMs)
+  }
+
+  removeInstanceOwnerInvite(userId: string, email: string): Promise<boolean> {
+    return this.instance.removeOwnerInvite(userId, email)
+  }
+
+  acceptInstanceOwnerInvite(userId: string, now: Date = new Date()): Promise<boolean> {
+    return this.instance.acceptOwnerInvite(userId, now)
+  }
+
+  removeInstanceOwner(
+    userId: string,
+    targetId: string,
+    now: Date = new Date(),
+  ): Promise<{ name: string } | null> {
+    return this.instance.removeOwner(userId, targetId, now)
+  }
+
+  isInstanceOwnerEmail(email: string, now: Date = new Date()): Promise<boolean> {
+    return this.instance.isOwnerEmail(email, now)
+  }
+
+  isOnlyInstanceOwner(userId: string): Promise<boolean> {
+    return this.instance.isOnlyOwner(userId)
+  }
+
+  hasSecondStep(userId: string): Promise<boolean> {
+    return this.instance.hasSecondStep(userId)
+  }
+
   soleOwnedOrgNames(userId: string): Promise<string[]> {
     return this.account.soleOwnedOrgNames(userId)
   }
@@ -1205,6 +1309,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
 
   insertPersonAuditEvents(entry: PersonAuditInsert): Promise<void> {
     return this._audit.insertForPerson(entry)
+  }
+  insertInstanceAuditEvents(entry: PersonAuditInsert): Promise<void> {
+    return this._audit.insertForInstance(entry)
   }
   listAuditEvents(filter: AuditListFilter, pagination?: PaginationParams): Promise<AuditEventPage> {
     return this._audit.list(filter, pagination)
