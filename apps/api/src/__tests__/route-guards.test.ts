@@ -29,13 +29,14 @@ const READ_SCOPE_BY_DESIGN = new Map([
   ['POST /api/library/items/:id/check', 'checks what a publish would do, writes nothing'],
 ])
 
-// better-auth owns its namespace and its own session rules; the health check
-// and the instance's feature list answer everyone, and an uploaded image
+// better-auth owns its namespace and its own session rules; the health check,
+// the instance's feature list and its node registry answer everyone, and an uploaded image
 // anyone holding its unguessable id.
 const OUT_OF_SCOPE = (path: string) =>
   path.startsWith('/api/auth/') ||
   path === '/api/health' ||
   path === '/api/instance' ||
+  path === '/api/instance/registry' ||
   path.startsWith('/api/images/')
 
 // An extension mounted in every sweep, so its routes are probed like the
@@ -55,8 +56,26 @@ const EMPTY_KEY = 'ask_route-guards-empty'
 const FULL_PROJECT_KEY = 'ask_route-guards-project-full'
 const FULL_WORKSPACE_KEY = 'ask_route-guards-workspace-full'
 
+// The global limiter allows 200 requests a minute per router, and the app has
+// more routes than that: a sweep takes a new router before one runs out.
+const SWEEP_CHUNK = 150
+function sweepApp() {
+  let app = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+  let used = 0
+  return () => {
+    if (used >= SWEEP_CHUNK) {
+      app = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+      used = 0
+    }
+    used += 1
+    return app
+  }
+}
+
 // Routes that answer for a person only: every key is refused, for being a key.
 function sessionOnly(method: string, path: string): boolean {
+  // Instance settings of a self-hosted install: its owners, signed in.
+  if (/^\/api\/instance\//.test(path)) return true
   if (/^\/api\/(members\/:userId|invitations|me\/|access-requests|api-keys)/.test(path)) return true
   // A person's Inbox and What's new visit (B8).
   if (/^\/api\/(notifications|releases)/.test(path)) return true
@@ -290,6 +309,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/releases') &&
       !path.startsWith('/api/account') &&
+      !path.startsWith('/api/instance/') &&
       !path.startsWith('/api/ext/') &&
       !path.startsWith('/api/orgs/') &&
       !path.startsWith('/api/projects/:id/move') &&
@@ -302,12 +322,12 @@ describe('mutation route guards', () => {
   it('refuses a key with an empty grid on every route, reads included', async () => {
     // Every route a key may reach carries a cell, and one no mapping covers
     // is closed to keys by the catch-all: nothing answers an empty grid.
-    // Its own router: the global limiter counts per instance, and the probes
+    // Its own routers: the global limiter counts per instance, and the probes
     // above have spent most of this one's minute.
-    const fresh = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+    const fresh = sweepApp()
     const open: string[] = []
     for (const { method, path } of allRoutes) {
-      const res = await fresh.request(concrete(path), {
+      const res = await fresh().request(concrete(path), {
         method,
         headers: { Authorization: `Bearer ${EMPTY_KEY}`, 'Content-Type': 'application/json' },
         ...(method === 'GET' ? {} : { body: '{}' }),
@@ -337,10 +357,10 @@ describe('mutation route guards', () => {
     }
     const levels = [FULL_PROJECT_KEY, FULL_WORKSPACE_KEY, ORG_KEY].map((key) => ({
       key,
-      // A router per key: the global limiter counts per instance. The
+      // Routers per key: the global limiter counts per instance. The
       // per-user write limiter may still answer 429 late in a sweep, which
       // is after the key's gate and so counts as reached.
-      app: createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] }),
+      app: sweepApp(),
     }))
     const bodyOf = (res: Response) =>
       Promise.race([res.text(), new Promise<string>((r) => setTimeout(() => r(''), 2000))])
@@ -355,7 +375,7 @@ describe('mutation route guards', () => {
       for (const level of levels) {
         // A fresh store per probe: a full key deletes what the next one needs.
         await seedGuarded()
-        const res = await level.app.request(concrete(path), {
+        const res = await level.app().request(concrete(path), {
           method,
           headers: { Authorization: `Bearer ${level.key}`, 'Content-Type': 'application/json' },
           ...(method === 'GET' ? {} : { body: '{}' }),

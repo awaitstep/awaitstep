@@ -80,9 +80,10 @@ marketplace.get('/', async (c) => {
   const db = c.get('db')
 
   // The org's installs and how many workflows use each come from one statement.
-  const [fetched, installed] = await Promise.all([
+  const [fetched, installed, chosen] = await Promise.all([
     fromRegistry(() => remoteRegistry.getIndex()),
     db.listNodeUsage(organizationId),
+    c.get('instanceRules').registryUrl(),
   ])
   // The page reads 503 as "can't reach the registry"; installed nodes keep working.
   if ('refusal' in fetched) return c.json({ error: fetched.refusal }, 503)
@@ -122,7 +123,10 @@ marketplace.get('/', async (c) => {
       inRegistry: false,
     }))
 
-  return c.json({ nodes: [...nodes, ...orphans] })
+  // A registry an instance owner chose is named on the page: its code reaches
+  // every organization that installs from it.
+  const ownerRegistry = chosen ? chosen.replace(/^https:\/\//, '') : null
+  return c.json({ nodes: [...nodes, ...orphans], ownerRegistry })
 })
 
 marketplace.get('/:nodeId', async (c) => {

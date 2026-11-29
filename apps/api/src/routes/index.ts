@@ -81,6 +81,8 @@ import { projectPeople, workspaceInvitations } from './place-people.js'
 import { accessRequests, workspaceAccessRequests } from './access-requests.js'
 import { runsQuerySchema, workspaceRunFilter } from './runs-query.js'
 import { account } from './account.js'
+import { instanceSettings } from './instance-settings.js'
+import { requireSecondStepSetup } from '../middleware/second-step-setup.js'
 import { createAccountConfirm } from './account-confirm.js'
 import {
   requireConfirmed,
@@ -114,6 +116,9 @@ export function createRouter(
 
   // Auth — all API routes require authentication
   router.use('*', createAuthMiddleware(auth, options?.acceptedAuth))
+
+  // An instance that requires a second step asks for one before anything else.
+  router.use('*', requireSecondStepSetup)
 
   // A `/x/*` pattern also matches `/x` itself in Hono, so one registration
   // covers a collection and everything under it. Registering both ran each
@@ -216,6 +221,8 @@ export function createRouter(
   router.use('/orgs/*', requireSessionAuth)
   // Your account (B10) is the person's alone: no key reads or changes it.
   router.use('/account/*', requireSessionAuth)
+  // Instance settings (self-hosted): its owners, at a screen.
+  router.use('/instance/*', requireSessionAuth)
 
   // What each role may do, from the capability tables in @awaitstep/ir —
   // the same answer the dashboard's disabled buttons give. After the scope
@@ -553,6 +560,10 @@ export function createRouter(
   // Signing other sessions out asks too, except from a session that has just
   // signed in: the owner's way to throw one out while someone else holding it
   // has the codes locked.
+  router.patch('/instance/settings', requireConfirmed)
+  router.post('/instance/owners', requireConfirmed)
+  router.delete('/instance/owners/:userId', requireConfirmed)
+  router.delete('/instance/owner-invites/:email', requireConfirmed)
   router.delete('/account/sessions', requireConfirmedOrNewSignIn)
   router.delete('/account/sessions/:id', requireConfirmedOrNewSignIn)
   router.post('/account/export', requireConfirmedEachTime)
@@ -625,10 +636,15 @@ export function createRouter(
   router.use('/invitations/*', withEmailBudget)
   router.post('/projects/:id/invitations', withEmailBudget)
   router.post('/workspaces/:id/invitations', withEmailBudget)
+  router.post('/instance/owners', withEmailBudget)
 
   // Each try is one guess at a code; wrong ones also lock in the database.
   router.post('/account/confirm', confirmLimit)
   router.post('/account/onboarding/complete', writeLimit)
+  router.patch('/instance/settings', writeLimit)
+  router.post('/instance/owners', writeLimit)
+  router.delete('/instance/owners/:userId', writeLimit)
+  router.delete('/instance/owner-invites/:email', writeLimit)
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)
@@ -807,6 +823,7 @@ export function createRouter(
   router.route('/releases', releases)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)
+  router.route('/instance', instanceSettings)
   router.route('/orgs', orgLogo)
   mountExtensions(router, options?.extensions ?? [])
 

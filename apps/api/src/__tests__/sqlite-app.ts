@@ -5,12 +5,14 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { DrizzleDatabaseAdapter, schema } from '@awaitstep/db'
 import { createApp, type AppDeps } from '../app.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
+import { createInstanceRules, type InstanceRulesOptions } from '../lib/instance-rules.js'
 import type { Auth } from '../auth/config.js'
 import type {
   AccessRequestEmail,
   AppEmails,
   InvitationEmail,
   InviteRequestEmail,
+  OwnerInviteEmail,
   RunFailedEmail,
 } from '../types.js'
 
@@ -26,6 +28,8 @@ export interface TestPerson {
   name: string
   email: string
   emailVerified: boolean
+  instanceOwner?: boolean
+  twoFactorEnabled?: boolean
 }
 
 const sqliteSchema = schema.sqlite
@@ -33,8 +37,16 @@ const sqliteSchema = schema.sqlite
 export function createSqliteApp(
   options: Pick<
     AppDeps,
-    'enableLocalDev' | 'accountProviders' | 'imageStore' | 'disabledFeatures'
-  > = {},
+    | 'enableLocalDev'
+    | 'accountProviders'
+    | 'imageStore'
+    | 'disabledFeatures'
+    | 'cloudflareOAuth'
+    | 'remoteNodeRegistry'
+  > & {
+    /** Instance settings on, as a self-hosted entry builds them. */
+    instance?: InstanceRulesOptions
+  } = {},
 ) {
   const sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
@@ -56,6 +68,8 @@ export function createSqliteApp(
             email: person.email,
             name: person.name,
             emailVerified: person.emailVerified,
+            instanceOwner: person.instanceOwner ?? false,
+            twoFactorEnabled: person.twoFactorEnabled ?? false,
           },
           session: {
             id: `session-${person.id}`,
@@ -74,6 +88,7 @@ export function createSqliteApp(
     requests: [] as InviteRequestEmail[],
     accessRequests: [] as AccessRequestEmail[],
     runFailures: [] as RunFailedEmail[],
+    ownerInvites: [] as OwnerInviteEmail[],
   }
   const emails: AppEmails = {
     inviteUrl: (id) => `http://web.test/invite/${id}`,
@@ -92,17 +107,48 @@ export function createSqliteApp(
     async sendRunFailed(data) {
       sent.runFailures.push(data)
     },
+    async sendOwnerInvite(data) {
+      sent.ownerInvites.push(data)
+      return true
+    },
   }
 
-  const app = createApp({ db: adapter, auth, corsOrigin: '*', isDev: true, emails, ...options })
+  const { instance, ...appOptions } = options
+  const rules = instance ? createInstanceRules(adapter, instance) : undefined
+  const app = createApp({
+    db: adapter,
+    auth,
+    corsOrigin: '*',
+    isDev: true,
+    emails,
+    ...(rules && { instanceRules: rules }),
+    ...appOptions,
+  })
 
   const T0 = '2026-10-20T00:00:00.000Z'
   const seed = {
-    async person(id: string, name: string, email: string, { emailVerified = true } = {}) {
-      people.set(id, { id, name, email, emailVerified })
-      await db
-        .insert(sqliteSchema.user)
-        .values({ id, name, email, emailVerified, createdAt: T0, updatedAt: T0 })
+    async person(
+      id: string,
+      name: string,
+      email: string,
+      {
+        emailVerified = true,
+        instanceOwner = false,
+        twoFactorEnabled = false,
+        createdAt = T0,
+      } = {},
+    ) {
+      people.set(id, { id, name, email, emailVerified, instanceOwner, twoFactorEnabled })
+      await db.insert(sqliteSchema.user).values({
+        id,
+        name,
+        email,
+        emailVerified,
+        instanceOwner,
+        twoFactorEnabled,
+        createdAt,
+        updatedAt: createdAt,
+      })
     },
     async org(id: string, name: string, slug: string) {
       await db.insert(sqliteSchema.organization).values({ id, name, slug, createdAt: T0 })
@@ -208,7 +254,20 @@ export function createSqliteApp(
 
   const json = (body: unknown, method = 'POST') => ({ method, body: JSON.stringify(body) })
 
-  return { app, adapter, db, schema: sqliteSchema, sqlite, seed, as, json, sent, emails, people }
+  return {
+    app,
+    adapter,
+    db,
+    schema: sqliteSchema,
+    sqlite,
+    seed,
+    as,
+    json,
+    sent,
+    emails,
+    people,
+    rules,
+  }
 }
 
 export type SqliteApp = ReturnType<typeof createSqliteApp>

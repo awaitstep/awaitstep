@@ -1,5 +1,6 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
+import { createInstanceRules, parseOwnerEmails } from '../lib/instance-rules.js'
 import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -128,18 +129,34 @@ async function start() {
     logLink: (message) => logger.warnAsIs(message),
   })
 
+  // The install's own rules (Instance settings); a wrapping entry switches them off.
+  const instanceRules = createInstanceRules(db, {
+    ownerEmails: parseOwnerEmails(process.env['INSTANCE_OWNER_EMAIL']),
+  })
   const authOptions: AuthOptions = {
+    instance: instanceRules.auth,
     baseURL,
     secret: authSecret,
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: (session) => recordSignIn(db, session),
+    onSessionCreated: async (session) => {
+      await Promise.all([
+        recordSignIn(db, instanceRules, session),
+        instanceRules.signedIn(session.userId),
+      ])
+    },
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, data),
-    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
-    onAccountEvent: (event) => recordAccountEvent(db, event),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, instanceRules, data),
+    deleteUserProblem: async (userId) => {
+      const [orgs, instance] = await Promise.all([
+        db.soleOwnedOrgNames(userId),
+        instanceRules.deleteProblem(userId),
+      ])
+      return deleteBlockedReason(orgs) ?? instance
+    },
+    onAccountEvent: (event) => recordAccountEvent(db, instanceRules, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -178,7 +195,10 @@ async function start() {
   }
 
   const registryUrl = process.env['REGISTRY_URL'] ?? DEFAULT_REGISTRY_URL
-  const remoteNodeRegistry = createRemoteNodeRegistry({ baseUrl: registryUrl })
+  const remoteNodeRegistry = createRemoteNodeRegistry({
+    baseUrl: registryUrl,
+    override: () => instanceRules.registryUrl(),
+  })
   logger.info(`Remote node registry: ${registryUrl}`)
 
   // ── API server ──────────────────────────────────────
@@ -203,6 +223,7 @@ async function start() {
 
   const apiApp = createApp({
     accountProviders: accountProvidersOf(authOptions),
+    instanceRules,
     db,
     auth,
     logger,
@@ -279,8 +300,9 @@ async function start() {
     // Pages carry the dashboard's Content-Security-Policy, its script nonce
     // handed to the router as request context — never read from the request,
     // so a client cannot choose it. Static assets above go out without one.
+    // Icons come from the registry an owner chose, when they chose one.
     return withDashboardPolicy((nonce) => ssrServer.fetch(ssrRequest, { context: { nonce } }), {
-      registryUrl,
+      registryUrl: (await instanceRules.registryUrl().catch(() => null)) ?? registryUrl,
     })
   })
 

@@ -10,6 +10,9 @@ import {
   CONFIRM_REQUIRED,
   type ConfirmWays,
   ONLY_WAY_IN,
+  signInRefusalCode,
+  SECOND_STEP_SETUP_MESSAGE,
+  SECOND_STEP_SETUP_REQUIRED,
   stripUnsafeText,
   type AccountProviders,
 } from '@awaitstep/ir'
@@ -72,6 +75,11 @@ export interface AuthOptions {
   google?: { clientId: string; clientSecret: string }
   sendMagicLink?: (data: { email: string; url: string; token: string }) => Promise<void>
   /**
+   * Keeps work going after the response, e.g. a Worker's `waitUntil`. Without
+   * it the work runs on unawaited, which is fine for a long-running server.
+   */
+  runInBackground?: (task: Promise<unknown>) => void
+  /**
    * better-auth's limiter on sign-in, sign-up and the password/email-change
    * paths. Decided by the entry point: left to better-auth it follows
    * NODE_ENV, which a Worker typically does not set.
@@ -111,6 +119,35 @@ export interface AuthOptions {
    * Called after the deletion; a failure is the callee's to log.
    */
   onImageOwnerDeleted?: (owner: { kind: 'user' | 'org'; id: string }) => Promise<void>
+  /**
+   * The instance's own rules (self-hosted Instance settings). Each answers
+   * why not, or null; without them anyone may sign up, sign in and create
+   * organizations, as before.
+   */
+  instance?: {
+    /** Why `email` may not create an account; `verified` is whether the address is proven theirs. */
+    signUpProblem: (email: string, verified: boolean) => Promise<string | null>
+    /** Why this account may not start a session. */
+    signInProblem: (user: {
+      email: string
+      emailVerified?: boolean | null
+      instanceOwner?: boolean | null
+    }) => Promise<string | null>
+    /**
+     * Whether a sign-in link to `email` is quietly not mailed: an address
+     * outside the allowed domains, or one invite-only sign-ups keep out. The
+     * answer is the same as for a sent one, so the page tells nobody which
+     * addresses have an account, an invitation or owner rights.
+     */
+    emailLinkWithheld: (email: string) => Promise<boolean>
+    /** Whether the instance asks this person to add a second step before anything else. */
+    secondStepMissing: (user: { id: string; twoFactorEnabled?: boolean | null }) => Promise<boolean>
+    /** Why this person may not create an organization. */
+    createOrganizationProblem: (user: {
+      id: string
+      instanceOwner?: boolean | null
+    }) => Promise<string | null>
+  }
 }
 
 export interface AccountEvent {
@@ -234,6 +271,26 @@ export const betterAuthLogger = {
 export function createAuth(options: AuthOptions) {
   const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
   const webUrl = options.webUrl ?? options.baseURL
+  /**
+   * The instance refuses a sign-up or sign-in. Where a browser is following a
+   * link (the emailed link, a provider's way back) it is sent to the sign-in
+   * page with the reason's code; a call gets the reason itself.
+   */
+  function instanceRefusal(
+    context: { path?: string; redirect: (url: string) => unknown } | null | undefined,
+    message: string,
+  ): unknown {
+    const code = signInRefusalCode(message)
+    const path = context?.path ?? ''
+    const followsLink =
+      path === '/magic-link/verify' ||
+      path.startsWith('/callback/') ||
+      path.startsWith('/oauth2/callback/')
+    if (context && code && followsLink) {
+      return context.redirect(`${new URL('/sign-in', webUrl).toString()}?error=${code}`)
+    }
+    return new APIError('FORBIDDEN', { message })
+  }
   // A passkey prompt answered while signed in: the session it replaces, to
   // sign out once the new one exists. Keyed by the request's own context.
   const replacedSessions = new WeakMap<object, { token: string; userId: string }>()
@@ -258,7 +315,21 @@ export function createAuth(options: AuthOptions) {
       ...(options.sendMagicLink
         ? [
             magicLink({
-              sendMagicLink: options.sendMagicLink,
+              // The check and the send happen after the answer, so neither
+              // its words nor how long it takes say whether mail went out.
+              // No mail where the instance would not let the address in.
+              sendMagicLink: (data, ctx) => {
+                ctx!.context.runInBackground(
+                  (async () => {
+                    if (await options.instance?.emailLinkWithheld(data.email)) return
+                    await options.sendMagicLink!(data)
+                  })().catch((err: unknown) => {
+                    authLog.error('Failed to send a sign-in link', {
+                      error: err instanceof Error ? err.message : String(err),
+                    })
+                  }),
+                )
+              },
             }),
           ]
         : []),
@@ -288,7 +359,9 @@ export function createAuth(options: AuthOptions) {
         // `/sign-in`, …). The client sends the name slugified; a collision
         // comes back as better-auth's "slug already taken".
         organizationHooks: {
-          beforeCreateOrganization: async ({ organization }) => {
+          beforeCreateOrganization: async ({ organization, user }) => {
+            const problem = await options.instance?.createOrganizationProblem(user)
+            if (problem) throw new APIError('FORBIDDEN', { message: problem })
             refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
           },
@@ -327,6 +400,21 @@ export function createAuth(options: AuthOptions) {
         if (CLOSED_PATHS.has(ctx.path)) closed()
         if (CLOSED_ACCOUNT_PATHS.has(ctx.path)) {
           throw new APIError('FORBIDDEN', { message: USE_THE_ACCOUNT_API })
+        }
+        // The organization plugin's endpoints wait for a second step, as the
+        // API's do; the list stays, since the shell reads it on every page.
+        if (
+          options.instance &&
+          ctx.path.startsWith('/organization/') &&
+          ctx.path !== '/organization/list'
+        ) {
+          const current = await getSessionFromCtx(ctx)
+          if (current && (await options.instance.secondStepMissing(current.user))) {
+            throw new APIError('FORBIDDEN', {
+              message: SECOND_STEP_SETUP_MESSAGE,
+              code: SECOND_STEP_SETUP_REQUIRED,
+            })
+          }
         }
         if (PASSKEY_NAME_PATHS.has(ctx.path)) {
           const name =
@@ -476,6 +564,9 @@ export function createAuth(options: AuthOptions) {
       // `POST /api/account/onboarding/complete` sets it.
       additionalFields: {
         onboardedAt: { type: 'string', required: false, input: false },
+        // Runs this install (Instance settings). Set by the claim rule and by
+        // other owners, never by input.
+        instanceOwner: { type: 'boolean', required: false, input: false, defaultValue: false },
       },
       changeEmail: { enabled: false },
       deleteUser: {
@@ -504,16 +595,23 @@ export function createAuth(options: AuthOptions) {
           // The one image a new account may bring is its GitHub or Google
           // avatar; any other is dropped rather than refused, so a sign-up
           // never fails over a photo.
-          before: async (user) => ({
-            data: {
-              ...user,
-              name: personName(user.name ?? '').slice(0, MAX_PERSON_NAME),
-              image:
-                typeof user.image === 'string' && isProviderImageUrl(user.image)
-                  ? user.image
-                  : null,
-            },
-          }),
+          before: async (user, context) => {
+            const problem = await options.instance?.signUpProblem(
+              user.email,
+              user.emailVerified === true,
+            )
+            if (problem) throw instanceRefusal(context, problem)
+            return {
+              data: {
+                ...user,
+                name: personName(user.name ?? '').slice(0, MAX_PERSON_NAME),
+                image:
+                  typeof user.image === 'string' && isProviderImageUrl(user.image)
+                    ? user.image
+                    : null,
+              },
+            }
+          },
         },
         update: {
           before: async (user) => {
@@ -586,6 +684,18 @@ export function createAuth(options: AuthOptions) {
           // Signing in with a passkey, or the code that turns the authenticator
           // on, is itself a second step just proved.
           before: async (session, context) => {
+            // A sign-in, not the same person's session swapped: the instance
+            // may no longer let this address in.
+            if (
+              options.instance &&
+              context &&
+              !SESSION_SWAP_PATHS.has(context.path ?? '') &&
+              replacedSessions.get(context.context)?.userId !== session.userId
+            ) {
+              const user = await context.context.internalAdapter.findUserById(session.userId)
+              const problem = user ? await options.instance.signInProblem(user) : null
+              if (problem) throw instanceRefusal(context, problem)
+            }
             if (!context?.path) return
             // Turning the authenticator off, and setting a way to confirm up,
             // swap the session and prove nothing: the new one confirmed when
@@ -618,6 +728,9 @@ export function createAuth(options: AuthOptions) {
     // The address the app resolved under its trust policy, set on every
     // request in app.ts — never a forwarding header a client could choose.
     advanced: {
+      ...(options.runInBackground && {
+        backgroundTasks: { handler: options.runInBackground },
+      }),
       ipAddress: {
         ipAddressHeaders: [CLIENT_IP_HEADER],
       },
