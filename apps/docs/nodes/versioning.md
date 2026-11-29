@@ -1,24 +1,31 @@
 # Node Versioning
 
-Custom nodes use semantic versioning (semver). The version is declared in `node.json` and is stored in the `WorkflowIR` alongside each node instance.
+Custom nodes use semantic versioning (semver). A registry node keeps shared fields in `base.json` and each version in a directory with an `overrides.json` that declares `version` and `description`. The version is stored in the `WorkflowIR` alongside each node instance.
 
-## Semver in node.json
+## Semver in the version directory
 
-```json
-{
-  "id": "stripe_charge",
-  "version": "1.0.0",
-  ...
-}
 ```
+registry/nodes/stripe/
+├── base.json
+├── 1.0.0/
+│   ├── overrides.json   # { "version": "1.0.0", "description": "..." }
+│   └── template.ts
+└── 1.1.0/
+    ├── overrides.json   # only changed fields
+    └── template.ts
+```
+
+The generated `<version>/node.json` is owned by CI. Edit the overrides, not the generated file.
 
 Follow standard semver conventions:
 
 | Change                                                                       | Version bump | Example           |
 | ---------------------------------------------------------------------------- | ------------ | ----------------- |
-| Backwards-compatible new feature (new optional config field)                 | Minor        | `1.0.0` → `1.1.0` |
+| Backwards-compatible new feature (new optional config field/action)          | Minor        | `1.0.0` → `1.1.0` |
+| Adding `nullable: true` to an output field (a value may now be null)         | Minor        | `1.0.0` → `1.1.0` |
 | Bug fix, internal change                                                     | Patch        | `1.0.0` → `1.0.1` |
-| Breaking change (required field added, output schema changed, field removed) | Major        | `1.0.0` → `2.0.0` |
+| Breaking change (required field added, output field removed/renamed/retyped) | Major        | `1.0.0` → `2.0.0` |
+| Existing list action moved from an array to the object envelope              | Major        | `1.0.0` → `2.0.0` |
 
 ## How Versions Are Pinned
 
@@ -29,7 +36,7 @@ When a node is installed from the marketplace or added to a workflow, its versio
   "nodes": [
     {
       "id": "charge_card",
-      "type": "stripe_charge",
+      "type": "stripe",
       "version": "1.2.3",
       ...
     }
@@ -76,17 +83,19 @@ Each deploy generates fresh code from the current IR. The generated code is not 
 
 ## Deprecating a Node
 
-If you are a node author and you want to signal that a node should be replaced, set `deprecated: true` in `node.json`:
+If you are a node author and want to signal that a node should be replaced, set `deprecated: true` in `base.json` (or in a version override):
 
 ```json
 {
   "id": "my_old_node",
-  "version": "2.0.0",
   "deprecated": true,
   "deprecationMessage": "Use my_new_node instead. It supports OAuth 2.0.",
   "replacedBy": "my_new_node"
 }
 ```
+
+`version` lives in the version's `overrides.json`; `deprecated` may live in
+`base.json` or in a version override.
 
 Deprecated nodes:
 

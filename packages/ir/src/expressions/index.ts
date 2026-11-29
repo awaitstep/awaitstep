@@ -1,0 +1,30 @@
+export {
+  parseExpressions,
+  parseExpressionContent,
+  scanExpressions,
+  findMalformedExpressions,
+} from './parse.js'
+export type {
+  ExpressionAST,
+  ExpressionSegment,
+  ExpressionLiteral,
+  ExpressionSpan,
+  ParsedExpression,
+  MalformedExpression,
+} from './parse.js'
+export { compileExpression, resolveExpressions } from './compile.js'
+export { resolveExpressionType } from './resolve-type.js'
+export type { NodeDefinitionLookup } from './resolve-type.js'
+export { findExpressions, containsExpressions } from './find.js'
+export { BUILTIN_TEXT_FIELDS, isTextMap, textFieldsOf } from './text-fields.js'
+export type { TextFields } from './text-fields.js'
+export type { FoundExpression } from './find.js'
+export { RESERVED_EXPRESSION_REFS, validateExpressionRefs, expressionRefNodeId } from './refs.js'
+export type { ExpressionValidationError } from './refs.js'
+export {
+  BUILTIN_CODE_FIELDS,
+  codeFieldsOf,
+  nodeExpressionProblems,
+  valueExpressionProblems,
+} from './problems.js'
+export type { ExpressionProblem, ExpressionScope, FieldExpressionProblem } from './problems.js'

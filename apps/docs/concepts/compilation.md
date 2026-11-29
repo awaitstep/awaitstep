@@ -1,6 +1,6 @@
 # Compilation
 
-The compilation pipeline transforms an `ArtifactIR` (`WorkflowIR | ScriptIR`) into a deployable Cloudflare Worker. The pipeline dispatches on `ir.kind`: workflows compile to a `WorkflowEntrypoint` class with `step.do()` wrappers; scripts compile to a fetch handler that calls a generated `runGraph(env, event)` function. Stages 1–5 below are the same for both; only the final wrapper differs.
+The compilation pipeline transforms an `ArtifactIR` (`WorkflowIR | ScriptIR`) into a deployable artifact. The provider-neutral stage dispatches on `ir.kind`: workflows compile to an `awaitstep/workflow.ts` module with `flow.step()` wrappers; scripts compile to an `awaitstep/function.ts` module with a generated `runGraph(env, event)` function. The provider adapter then adds its bootstrap — on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler. <Badge type="warning" text="Cloudflare Only" /> Stages 1–5 below are the same for both; only the final wrapper differs.
 
 ## Pipeline Overview
 
@@ -8,9 +8,10 @@ The compilation pipeline transforms an `ArtifactIR` (`WorkflowIR | ScriptIR`) in
 graph LR
     A["Canvas<br/>(XYFlow)"] -->|serialize| B["WorkflowIR<br/>(JSON)"]
     B -->|validateIR| C["Validated IR"]
-    C -->|generateWorkflow| D["TypeScript Source"]
-    D -->|transpileToJS| E["JavaScript (ESM)"]
-    E -->|wrangler deploy| F["CF Worker"]
+    C -->|generateUniversalWorkflowBundle| D["Portable workflow module"]
+    D -->|provider bootstrap| D2["Provider deploy bundle"]
+    D2 -->|transpileToJS| E["JavaScript (ESM)"]
+    E -->|wrangler deploy| F["Cloudflare Worker (Cloudflare only)"]
 ```
 
 ## Stage 1 — Build IR
@@ -44,21 +45,76 @@ If validation fails, the pipeline stops and returns the errors to the UI. Deploy
 
 The validated IR is passed to either `generateWorkflow` or `generateScript` (in `@awaitstep/provider-cloudflare`) based on `ir.kind`. Both perform a topological sort of the node DAG, then emit TypeScript for each node in execution order using the same per-node generators in mode-aware form.
 
-In **workflow mode**, each node is wrapped in a `step.do()` call, which gives it:
+In **workflow mode**, each node is wrapped in a `flow.step()` call on the
+workflow primitive, which gives it:
 
 - Durable execution (automatic replay on worker restart)
 - Configurable retry logic
 - Persistent output storage
 
-In **script mode**, the same per-node code is emitted without the `step.do()` wrapper — there is no step runner in a fetch handler. Step bodies are inlined raw into the generated `runGraph(env, event)` function. There are no retries, no durable replay; an unhandled error becomes a 500 response unless caught by user `triggerCode`.
+The generated workflow module imports `#awaitstep/runtime`; the provider
+bootstrap implements a small `WorkflowHost` over the runtime's own primitive
+(`step.do` on Cloudflare). Provider-scoped code — a KV namespace, a
+resource binding, a hand-written `cloudflare:*` import — declares the
+workflow as Cloudflare-only and is checked before a deploy. Sub-workflow and
+sub-script calls are not provider-scoped: they call the runtime's platform
+adapter, and the provider decides how the call is carried out.
+
+### Provider profiles and connection mappings
+
+A workflow can name its runtime and its Cloudflare resources without an account
+being connected. The provider profile is a project file:
+
+```ts
+// providers/cloudflare.ts
+import { defineCloudflare } from '#awaitstep/cloudflare'
+
+export default defineCloudflare({
+  bindings: {
+    KV_USERS: { kind: 'kv' },
+    DB_MAIN: { kind: 'd1' },
+  },
+  wrangler: {
+    compatibility_flags: ['nodejs_compat'],
+  },
+})
+```
+
+`kv(env, 'KV_USERS')` usage declares the same binding without a profile. The
+declaration says _what_ the workflow uses; it never carries a resource ID. The
+physical resource is mapped per deployment connection, in the workflow's
+deployment config:
+
+```json
+{
+  "bindings": {
+    "KV_USERS": { "kind": "kv", "resourceId": "<namespace-id>" },
+    "DB_MAIN": { "kind": "d1", "resourceId": "<database-id>" }
+  }
+}
+```
+
+Local test needs neither the profile nor a connection: KV, D1, R2 and queues use
+local emulation, and resources that cannot be emulated produce a warning. A
+connection and its mappings are required only for a deploy. The generated
+`wrangler.json` is an output; `wrangler` fields in the profile are static
+overrides, while routes, cron schedules and queue settings belong to the
+deployment config. Generated fields (`name`, `main`, `workflows`, queues) are
+protected from profile overrides.
+
+In **script mode**, the same per-node code is emitted without the `flow.step()`
+wrapper — there is no step runner in a fetch handler. Step bodies are inlined
+raw into the generated `runGraph(env, event)` function. There are no retries,
+no durable replay; an unhandled error becomes a 500 response unless caught by
+user `triggerCode`.
 
 ### Variable Naming
 
-Node IDs from the IR are sanitized into valid JavaScript identifiers. Each node's output is stored in a variable named `${sanitizedId}_result`.
+Node IDs from the IR are sanitized into valid JavaScript identifiers. Each node's output is stored in a variable named after the node (`Fetch_user`).
 
 ```typescript
-// IR node id: "fetch-user" → variable: "fetch_user_result"
-const fetch_user_result = await step.do('fetch_user', async () => {
+// IR node named "Fetch user" → variable: "Fetch_user"
+const Fetch_user = await flow.step('fetch-user', async (ctx) => {
   // ...
 })
 ```
@@ -82,12 +138,12 @@ IR:
 Generated TypeScript:
 
 ```typescript
-const fetch_user_result = await step.do(
-  'fetch_user',
+const Fetch_user = await flow.step(
+  'fetch-user',
   {
     retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' },
   },
-  async () => {
+  async (ctx) => {
     const response = await fetch('https://api.example.com/users/123', {
       method: 'GET',
     })
@@ -171,38 +227,42 @@ The output of the pipeline is a complete Cloudflare Worker module. The shape dep
 
 ### Workflow shape
 
+The bundle has a portable workflow module, a generated `Env`, the runtime
+module, and a provider bootstrap:
+
 ```typescript
-import { WorkflowEntrypoint, WorkflowEvent, WorkflowStep } from 'cloudflare:workers'
+// awaitstep/workflow.ts — portable, what the canvas preview shows
+import { defineWorkflow } from '#awaitstep/runtime'
+import type { Env } from './env.js'
 
-interface Env {
-  WORKFLOW: Workflow
-  // ...other detected bindings
-}
+export default defineWorkflow<Env>({
+  id: 'my-workflow',
+  async run(flow) {
+    const env = flow.env
+    const event = flow.event
 
-export class MyWorkflow extends WorkflowEntrypoint<Env> {
-  async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-    // Step 1
-    const fetch_user_result = await step.do('fetch_user', async () => {
+    const Fetch_user = await flow.step('fetch-user', async (ctx) => {
       // ...
     })
 
-    // Step 2 — conditional
-    if (fetch_user_result.status === 200) {
-      const send_email_result = await step.do('send_email', async () => {
+    if (Fetch_user.status === 200) {
+      const Send_email = await flow.step('send-email', async (ctx) => {
         // ...
       })
     }
-  }
-}
-
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    // HTTP trigger handler (if configured) creates a new instance.
-    const instance = await env.WORKFLOW.create()
-    return new Response(JSON.stringify({ instanceId: instance.id }))
   },
-}
+})
 ```
+
+```typescript
+// worker.ts — provider-neutral; the deploy build selects the entry.
+export * from '#awaitstep/entry'
+export { default } from '#awaitstep/entry'
+```
+
+The provider entry itself lives in `awaitstep/entry.ts`; on Cloudflare it
+imports `createAwaitstepPlatform(env)` from `awaitstep/platform.ts` and the
+Cloudflare `WorkflowEntrypoint`. <Badge type="warning" text="Cloudflare Only" />
 
 ### Script shape (kind: 'script')
 
@@ -213,7 +273,7 @@ interface Env {
 }
 
 async function runGraph(env: Env, event: { payload: unknown }) {
-  // Per-node generated code — no step.do() wraps, raw inline.
+  // Per-node generated code — no durable-step wraps, raw inline.
   const fetch_user = await fetch('https://api.example.com/users/123')
 
   // Only EXPORT_-prefixed nodes surface on the returned graph object.
@@ -249,7 +309,9 @@ By default, `runGraph` returns an empty object — node outputs are internal to 
 | `EXPORT_FetchUser`  | `graph.FetchUser` (prefix stripped from the variable name)                       |
 | `EXPORT_DirectMail` | `graph.DirectMail` (works inside containers — value is hoisted out of the block) |
 
-A node without `EXPORT_` that isn't referenced by any downstream node is dropped entirely (its `await` becomes a bare statement) — keeps the generated code lean.
+A node that isn't returned and isn't referenced by any downstream node is dropped entirely (its `await` becomes a bare statement) — keeps the generated code lean.
+
+The canvas switch **Return this value** writes the same flag per node (`export`, with `exportAs` for the key). It starts off for a step and for an HTTP request, and on for a sub-workflow and a sub-script; `EXPORT_` always wins over it.
 
 ### Trigger code customization
 

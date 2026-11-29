@@ -40,7 +40,9 @@ const configFieldSchema = z
     required: z.boolean().optional(),
     default: z.unknown().optional(),
     placeholder: z.string().optional(),
+    language: z.enum(['sql']).optional(),
     options: z.array(z.string()).optional(),
+    control: z.string().max(64).optional(),
     envVarName: z.string().optional(),
     validation: fieldValidationSchema.optional(),
   })
@@ -84,7 +86,52 @@ const categorySchema = z.enum([
   'Forms',
 ])
 
-const providerSchema = z.enum(['cloudflare', 'inngest', 'temporal', 'stepfunctions'])
+/**
+ * JSON with object keys sorted at every depth, so a checksum depends on the
+ * definition's content rather than the order its keys were merged in.
+ */
+export function stableStringify(value: unknown): string {
+  function canonical(input: unknown): unknown {
+    if (Array.isArray(input)) return input.map(canonical)
+    if (input !== null && typeof input === 'object') {
+      const output: Record<string, unknown> = Object.create(null)
+      for (const key of Object.keys(input as Record<string, unknown>).sort()) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+          throw new Error(`Unsafe object key in checksum input: ${key}`)
+        }
+        const entry = (input as Record<string, unknown>)[key]
+        if (entry !== undefined) output[key] = canonical(entry)
+      }
+      return output
+    }
+    return input
+  }
+  return JSON.stringify(canonical(value))
+}
+
+/**
+ * The bytes the registry index's `checksum` is computed over, for releases
+ * that predate `nodeBundleChecksumInput`: the definition exactly as its
+ * `node.json` is written (raw, in its own key order — not schema-parsed) and
+ * the templates by provider. The index keeps this checksum so those releases
+ * still verify installs; current clients check `stableChecksum`.
+ */
+export function legacyNodeBundleChecksumInput(
+  definition: unknown,
+  templates: Partial<Record<Provider, string>>,
+): string {
+  return JSON.stringify({ definition, templates })
+}
+
+/** The exact bytes a registry bundle checksum is computed over (the index's `stableChecksum`). */
+export function nodeBundleChecksumInput(
+  definition: NodeDefinition,
+  templates: Partial<Record<Provider, string>>,
+): string {
+  return stableStringify({ definition, templates })
+}
+
+const providerSchema = z.string().regex(/^[a-z][a-z0-9-]*$/)
 
 const runtimeHintsSchema = z
   .object({
@@ -94,6 +141,13 @@ const runtimeHintsSchema = z
     streaming: z.boolean().optional(),
   })
   .strict()
+
+/**
+ * Field names a template node's placement keeps for itself: how it runs
+ * (`inline`) and whether a function returns it (`export`, `exportAs`).
+ * Codegen never passes them to the template, so no node may declare them.
+ */
+export const CUSTOM_NODE_RESERVED_FIELDS = ['inline', 'export', 'exportAs'] as const
 
 export const nodeDefinitionSchema = z
   .object({
@@ -107,7 +161,17 @@ export const nodeDefinitionSchema = z
     docsUrl: z.string().url().optional(),
     author: z.string().min(1),
     license: z.string().min(1),
-    configSchema: z.record(z.string(), configFieldSchema),
+    configSchema: z.record(z.string(), configFieldSchema).superRefine((fields, ctx) => {
+      for (const reserved of CUSTOM_NODE_RESERVED_FIELDS) {
+        if (Object.hasOwn(fields, reserved)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [reserved],
+            message: `"${reserved}" is reserved for how the node runs; rename the field`,
+          })
+        }
+      }
+    }),
     outputSchema: z.record(z.string(), outputFieldSchema),
     providers: z.array(providerSchema).min(1),
     dependencies: z

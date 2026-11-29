@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest'
+import { testCtx as ctx } from '../test-context.js'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { generateLoop } from '../../../codegen/generators/loop.js'
-import { generateNodeCode } from '../../../codegen/generate.js'
+import { generateLoop as generateLoopImpl } from '@awaitstep/codegen'
+import { recurseWithTestCtx as generateNodeCode } from '../test-context.js'
+
+const generateLoop = (
+  node: Parameters<typeof generateLoopImpl>[0],
+  ir: Parameters<typeof generateLoopImpl>[1],
+  generateNode: Parameters<typeof generateLoopImpl>[3],
+  mode?: Parameters<typeof generateLoopImpl>[4],
+) => generateLoopImpl(node, ir, ctx, generateNode, mode)
 
 const V = '1.0.0'
 const P = 'cloudflare'
@@ -48,7 +56,7 @@ describe('generateLoop', () => {
   it('wraps loop in step.do for durable caching', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('await step.do("My Loop"')
+    expect(code).toContain('await flow.step("My Loop (loop-1)"')
     expect(code).toContain('for (let _loop_i')
   })
 
@@ -60,7 +68,7 @@ describe('generateLoop', () => {
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     // Counter comes from .entries() destructure — no separate `let _loop_i = 0` declaration.
     expect(code).toContain('for (const [_loop_i, customer] of (get_customers.customers).entries())')
-    expect(code).toContain('Send Email [${_loop_i}]')
+    expect(code).toContain('Send Email (send) [${_loop_i}]')
     expect(code).not.toContain('let _loop_i = 0')
   })
 
@@ -91,7 +99,7 @@ describe('generateLoop', () => {
     const ir = makeLoopIR({ loopType: 'while' }, [step('poll', 'Poll Status')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('while (true)')
-    expect(code).toContain('Poll Status')
+    expect(code).toContain('flow.step(`Poll Status (poll) ')
   })
 
   it('generates while loop with condition', () => {
@@ -106,24 +114,44 @@ describe('generateLoop', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 5 }, [step('work', 'Do Work')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('for (let _loop_i = 0; _loop_i < 5; _loop_i++)')
-    expect(code).toContain('Do Work')
+    expect(code).toContain('flow.step(`Do Work (work) ')
   })
 
   it('suffixes step names with loop counter for CF idempotency', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('Do Work [${_loop_i}]')
-    expect(code).not.toContain('step.do("Do Work"')
+    expect(code).toContain('Do Work (work) [${_loop_i}]')
+    expect(code).not.toContain('flow.step("work"')
   })
 
-  it('chains multiple body nodes', () => {
+  it('coalesces adjacent config-less body steps into one billable step per iteration', () => {
     const ir = makeLoopIR({ loopType: 'forEach', collection: 'items', itemVar: 'item' }, [
       step('s1', 'Step 1'),
       step('s2', 'Step 2'),
     ])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('Step 1 [${_loop_i}]')
-    expect(code).toContain('Step 2 [${_loop_i}]')
+    // One suffixed step.do under the leader's label; the member label is gone.
+    expect(code).toContain('Step 1 (s1) [${_loop_i}]')
+    expect(code).not.toContain('Step 2 (s2) [${_loop_i}]')
+    // Two step.do total: the loop's own durable wrapper + the merged group.
+    expect(code.match(/flow\.step\(/g)).toHaveLength(2)
+    // Both member results stay referenceable via the destructured return.
+    expect(code).toContain('const { s1, s2 } =')
+    expect(code).toContain('return { s1, s2 };')
+  })
+
+  it('does not coalesce body steps that carry retry config', () => {
+    const configured = {
+      ...step('s2', 'Step 2'),
+      config: { retries: { limit: 3, delay: '5 seconds' } },
+    }
+    const ir = makeLoopIR({ loopType: 'forEach', collection: 'items', itemVar: 'item' }, [
+      step('s1', 'Step 1'),
+      configured,
+    ])
+    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
+    expect(code).toContain('Step 1 (s1) [${_loop_i}]')
+    expect(code).toContain('Step 2 (s2) [${_loop_i}]')
   })
 
   it('assigns result when _output is used in body', () => {
@@ -139,16 +167,25 @@ describe('generateLoop', () => {
       },
     ])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toMatch(/^const \w+ = await step\.do/)
+    expect(code).toMatch(/^const \w+ = await flow\.step/)
     expect(code).toContain('let _output;')
     expect(code).toContain('return _output;')
   })
 
-  it('does not assign result when _output is not used', () => {
-    const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
+  it('does not assign a result when no body step returns a value', () => {
+    const quiet = { ...step('work', 'Do Work'), data: { code: 'console.log("tick");' } }
+    const ir = makeLoopIR({ loopType: 'times', count: 3 }, [quiet])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).not.toMatch(/^const \w+ =/)
-    expect(code).toMatch(/^await step\.do/)
+    expect(code).toMatch(/^await flow\.step/)
+    expect(code).not.toContain('_output = ')
+  })
+
+  it('makes the last value a body step returned the loop’s value', () => {
+    const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
+    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
+    expect(code).toMatch(/^const loop_1 = await flow\.step/)
+    expect(code).toContain('if (work !== undefined) _output = work;')
   })
 
   it('handles empty body', () => {

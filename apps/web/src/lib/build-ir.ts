@@ -1,10 +1,14 @@
+import { IR_VERSION } from '@awaitstep/ir'
+import type { EnvDeclaration, WorkflowRuntime } from '@awaitstep/ir'
+import { splitSecretName } from './env-var-parser'
+import { pinnedSides } from './canvas/node-sides'
 import type { useWorkflowStore } from '../stores/workflow-store'
 
 type StoreState = ReturnType<typeof useWorkflowStore.getState>
 
 export function findEntryNodeId(
-  nodes: { id: string }[],
-  edges: { source: string; target: string }[],
+  nodes: readonly { id: string }[],
+  edges: readonly { source: string; target: string }[],
 ): string {
   const targets = new Set(edges.map((e) => e.target))
   const roots = nodes.filter((n) => !targets.has(n.id))
@@ -36,7 +40,42 @@ export function findEntryNodeId(
   return bestId
 }
 
-export function buildIRFromState(state: Pick<StoreState, 'metadata' | 'nodes' | 'edges' | 'kind'>) {
+type BuildState = Pick<
+  StoreState,
+  | 'metadata'
+  | 'nodes'
+  | 'edges'
+  | 'kind'
+  | 'workflowEnvVars'
+  | 'runtimeResources'
+  | 'runtimeProvider'
+>
+
+/**
+ * The runtime block carries what the canvas owns: env declarations (names +
+ * secrecy only — never values) and binding declarations. Trigger code and
+ * npm dependencies are project files (`handlers.ts`, `package.json`) the
+ * canvas only mirrors, so it never writes them into a version — a stale
+ * mirror could otherwise resurrect a file the code workspace deleted.
+ */
+function buildRuntime(state: BuildState): WorkflowRuntime | undefined {
+  const env: EnvDeclaration[] = state.workflowEnvVars.flatMap((v) => {
+    const { name, isSecret } = splitSecretName(v.name)
+    const trimmed = name.trim()
+    // A bare "SECRET_" or blank row would export an invalid declaration that
+    // the schema rejects on reimport — drop it instead.
+    if (!trimmed) return []
+    return [{ name: trimmed, ...(isSecret && { secret: true }) }]
+  })
+  const runtime: WorkflowRuntime = {
+    ...(env.length > 0 && { env }),
+    ...(state.runtimeResources.length > 0 && { resources: state.runtimeResources }),
+    ...(state.runtimeProvider && { provider: state.runtimeProvider }),
+  }
+  return Object.keys(runtime).length > 0 ? runtime : undefined
+}
+
+export function buildIRFromState(state: BuildState) {
   const irNodes = state.nodes.map((n) => ({
     ...n.data.irNode,
     position: n.position ?? n.data.irNode.position,
@@ -46,17 +85,17 @@ export function buildIRFromState(state: Pick<StoreState, 'metadata' | 'nodes' | 
     source: e.source,
     target: e.target,
     ...(e.label ? { label: String(e.label) } : {}),
+    ...pinnedSides(e),
   }))
+  const runtime = buildRuntime(state)
   const base = {
+    irVersion: IR_VERSION,
     metadata: state.metadata,
     nodes: irNodes,
     edges: irEdges,
     entryNodeId: findEntryNodeId(irNodes, irEdges),
+    ...(runtime && { runtime }),
   }
-  // Scripts require both `kind: 'script'` and a `trigger` per ScriptIRSchema;
-  // default to HTTP since v1 only supports HTTP-triggered scripts.
-  if (state.kind === 'script') {
-    return { ...base, kind: 'script' as const, trigger: { type: 'http' as const } }
-  }
+  if (state.kind === 'script') return { ...base, kind: 'script' as const }
   return base
 }

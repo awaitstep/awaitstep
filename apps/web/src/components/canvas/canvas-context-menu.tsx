@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ComponentType } from 'react'
+import { OPEN_LAYER_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { Copy, Files, Trash2, ClipboardPaste } from 'lucide-react'
+import { isMacPlatform } from '../../lib/platform'
 
 export type ContextMenuAction = 'duplicate' | 'copy' | 'delete' | 'paste'
 
@@ -11,9 +13,7 @@ interface CanvasContextMenuProps {
   onClose: () => void
 }
 
-const isMac =
-  typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || '')
-const mod = isMac ? '⌘' : 'Ctrl+'
+const mod = isMacPlatform() ? '⌘' : 'Ctrl+'
 
 export function CanvasContextMenu({ x, y, type, onAction, onClose }: CanvasContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -36,6 +36,7 @@ export function CanvasContextMenu({ x, y, type, onAction, onClose }: CanvasConte
   return (
     <div
       ref={ref}
+      {...{ [OPEN_LAYER_ATTRIBUTE]: '' }}
       style={{ left: x, top: y }}
       className="fixed z-50 min-w-[180px] rounded-md border border-border bg-card py-1 shadow-lg"
       onContextMenu={(e) => e.preventDefault()}
@@ -94,7 +95,7 @@ function MenuItem({ icon: Icon, label, shortcut, destructive, onClick }: MenuIte
     >
       <Icon className="h-3.5 w-3.5" />
       <span className="flex-1 text-left">{label}</span>
-      {shortcut && <span className="text-[10px] text-muted-foreground">{shortcut}</span>}
+      {shortcut && <span className="text-2xs text-muted-foreground">{shortcut}</span>}
     </button>
   )
 }

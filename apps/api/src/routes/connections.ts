@@ -1,46 +1,161 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
+import type { ConnectionAccount, ConnectionSummary } from '@awaitstep/ir'
+import type {
+  ConnectionAccountRow,
+  ConnectionListOptions,
+  ConnectionListRow,
+  ConnectionTokenCheck,
+} from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
-import { createLogger } from '../lib/logger.js'
+import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
+import { recordAudit } from '../lib/audit.js'
+import { clearConnectionNotices } from '../lib/notify.js'
+import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
+import {
+  acceptsConnections,
+  instanceOperatedProviders,
+  isInstanceOperated,
+} from '../lib/provider-registry.js'
+import {
+  authKindOf,
+  credentialError,
+  MANAGED_CONNECTION,
+  managedMark,
+  parseTokenStatus,
+  scopesOf,
+} from '../lib/connection-fields.js'
+import { revokeConnectionGrant } from '../lib/connection-oauth.js'
+import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
+import { canDeployWithScopes } from '@awaitstep/provider-cloudflare'
+
+const projectsFields = {
+  /** Serves every project, including ones created later. */
+  allProjects: z.boolean().optional(),
+  /** The projects it serves when not all of them; implies `allProjects: false`. */
+  projectIds: z.array(z.string().min(1).max(100)).max(500).optional(),
+}
 
 const createConnectionSchema = z.object({
   provider: z.string().min(1).max(100),
   credentials: z.record(z.string(), z.string()),
   name: z.string().min(1).max(255),
+  ...projectsFields,
 })
+
+const updateConnectionSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
+  /** Merged into what is stored: `{ apiToken }` alone replaces the token and keeps the account. */
+  credentials: z.record(z.string(), z.string()).optional(),
+  ...projectsFields,
+})
+
+const listQuerySchema = paginationQuerySchema.extend({
+  /** Only connections serving this project, by id or by slug. */
+  projectId: z.string().min(1).optional(),
+  project: z.string().min(1).optional(),
+})
+
+const INVALID_PROJECTS = { error: 'Pick projects from this organization', field: 'projects' }
+
+/**
+ * Who reads project names in the list: a person by their roles; a project or
+ * workspace key its own project; an organization key as its creator now —
+ * keys outlive a demotion, and must not keep the sight it took (review L1).
+ */
+function listReader(c: Context<AppEnv>): ConnectionListOptions['visibleTo'] {
+  // A scoped key sees project names only for the projects it reaches — a
+  // project key its own set, a workspace key its one project — never its
+  // creator's full set (which would leak out-of-scope project identifiers).
+  const level = apiKeyLevel(c)
+  if (level === 'project') return { projectIds: apiKeyProjectScopes(c) }
+  if (level === 'workspace') {
+    const project = apiKeyProjectHome(c)
+    return { projectIds: project ? [project] : [] }
+  }
+  return { userId: c.get('userId') }
+}
+
+/** `allProjects` / `projectIds` as the adapter takes them; a list alone narrows. */
+function coverageOf(body: { allProjects?: boolean; projectIds?: string[] }) {
+  if (body.allProjects === undefined && body.projectIds === undefined) return {}
+  const allProjects = body.allProjects ?? false
+  return { allProjects, projectIds: allProjects ? [] : (body.projectIds ?? []) }
+}
 
 export function createConnectionRoutes() {
   const connections = new Hono<AppEnv>()
 
-  connections.get('/', zValidator('query', paginationQuerySchema), async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const { cursor, limit } = c.req.valid('query')
-    const result = await db.listConnectionsByOrganization(organizationId, { cursor, limit })
-    return c.json({ data: result.data.map(redactCredentials), nextCursor: result.nextCursor })
+  connections.get('/', zValidator('query', listQuerySchema), async (c) => {
+    const { cursor, limit, projectId, project } = c.req.valid('query')
+    const result = await c.get('db').listConnections(c.get('organizationId'), {
+      cursor,
+      limit,
+      project: projectId ? { id: projectId } : project ? { slug: project } : undefined,
+      visibleTo: listReader(c),
+    })
+    return c.json({ data: result.data.map(connectionSummary), nextCursor: result.nextCursor })
   })
 
-  connections.post('/', zValidator('json', createConnectionSchema), async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const userId = c.get('userId')
-    const body = c.req.valid('json')
-    const conn = await db.createConnection({
-      id: nanoid(),
-      organizationId,
-      createdBy: userId,
-      provider: body.provider,
-      credentials: JSON.stringify(body.credentials),
-      name: body.name,
-    })
-    return c.json(redactCredentials(conn), 201)
+  // The organization's own accounts with only what an accounts page shows:
+  // no creator, projects or deployments, and never the credentials.
+  connections.get('/accounts', zValidator('query', paginationQuerySchema), async (c) => {
+    const { cursor, limit } = c.req.valid('query')
+    // Accounts are what people connected: what the instance operates is not one.
+    const result = await c
+      .get('db')
+      .listConnectionAccounts(
+        c.get('organizationId'),
+        { cursor, limit },
+        { excludeProviders: instanceOperatedProviders() },
+      )
+    return c.json({ data: result.data.map(connectionAccount), nextCursor: result.nextCursor })
   })
+
+  // Every account connected here comes with a pasted token; OAuth connects through its own routes.
+  connections.post(
+    '/',
+    requireFeature('connections.apiTokens'),
+    zValidator('json', createConnectionSchema),
+    async (c) => {
+      const db = c.get('db')
+      const organizationId = c.get('organizationId')
+      const body = c.req.valid('json')
+      const provider = providerNamed(body.provider)
+      if (!provider) return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
+      const invalid = credentialError(body.provider, body.credentials)
+      if (invalid) return c.json(invalid, 400)
+
+      // "Check token and connect": nothing is stored for a token the provider refuses.
+      const check = await checkCredentialsGated(c, provider, body.credentials)
+      if (!check.ok) return check.response
+
+      const conn = await db.createConnection({
+        id: nanoid(),
+        organizationId,
+        createdBy: c.get('userId'),
+        provider: body.provider,
+        credentials: JSON.stringify(body.credentials),
+        name: body.name,
+        ...coverageOf(body),
+        token: check.token,
+        visibleTo: listReader(c),
+      })
+      if (!conn) return c.json(INVALID_PROJECTS, 400)
+      await recordAudit(c, {
+        event: 'connection.create',
+        facts: { name: body.name, provider: body.provider },
+      })
+      return c.json(connectionSummary(conn), 201)
+    },
+  )
 
   connections.post(
     '/verify-token',
+    requireFeature('connections.apiTokens'),
     zValidator(
       'json',
       z.object({
@@ -49,98 +164,169 @@ export function createConnectionRoutes() {
       }),
     ),
     async (c) => {
-      const { provider, credentials } = c.req.valid('json')
-
-      if (provider === 'cloudflare') {
-        return verifyCloudflareCredentials(c, credentials)
-      }
-
-      return c.json({ error: `Unsupported provider: ${provider}` }, 400)
-    },
-  )
-
-  connections.patch(
-    '/:id',
-    zValidator(
-      'json',
-      z.object({
-        name: z.string().min(1).max(255).optional(),
-        credentials: z.record(z.string(), z.string()).optional(),
-      }),
-    ),
-    async (c) => {
-      const db = c.get('db')
-      const id = c.req.param('id')
       const body = c.req.valid('json')
-
-      const updates: { name?: string; credentials?: string } = {}
-      if (body.name) updates.name = body.name
-      if (body.credentials) updates.credentials = JSON.stringify(body.credentials)
-
-      const conn = await db.updateConnection(id, updates)
-      if (!conn) return c.json({ error: 'Not found' }, 404)
-      return c.json(redactCredentials(conn))
+      const provider = acceptsConnections(body.provider) ? providerNamed(body.provider) : null
+      if (!provider?.inspectCredentials) {
+        return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
+      }
+      // Asks which accounts the token reaches. A named account is only used to
+      // verify an account-owned token at it, never to refuse the check.
+      const check = await checkCredentialsGated(c, provider, body.credentials, {
+        listAccounts: true,
+        checkAccount: false,
+      })
+      if (!check.ok) {
+        // A refused token reads as `valid: false`, as this route always answered.
+        if (check.response.status === 400) {
+          return c.json({ valid: false, accounts: [], expiresAt: null })
+        }
+        return check.response
+      }
+      return c.json({
+        valid: true,
+        accounts: check.inspection.accounts,
+        expiresAt: check.inspection.expiresAt,
+      })
     },
   )
+
+  connections.patch('/:id', zValidator('json', updateConnectionSchema), async (c) => {
+    const db = c.get('db')
+    const id = c.req.param('id')
+    const organizationId = c.get('organizationId')
+    const body = c.req.valid('json')
+    const before = c.get('connection')
+    if (!before) return c.json({ error: 'Not found' }, 404)
+    if (isInstanceOperated(before.provider)) return c.json({ error: MANAGED_CONNECTION }, 403)
+
+    let credentials: string | undefined
+    let token: ConnectionTokenCheck | undefined
+    if (body.credentials && featureOff(c, 'connections.apiTokens')) {
+      return switchedOff(c, 'connections.apiTokens')
+    }
+    if (body.credentials && authKindOf(before.credentials) === 'oauth') {
+      return c.json(
+        { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
+        400,
+      )
+    }
+    if (body.credentials) {
+      const merged = { ...parseCredentials(before.credentials), ...body.credentials }
+      // Stored credentials that can't be read (another encryption key) lose the
+      // account in the merge: the provider's credential rule asks for it again.
+      const invalid = credentialError(before.provider, merged)
+      if (invalid) return c.json(invalid, 400)
+      const provider = providerNamed(before.provider)
+      if (!provider) return c.json({ error: `Unsupported provider: ${before.provider}` }, 400)
+      const check = await checkCredentialsGated(c, provider, merged)
+      if (!check.ok) return check.response
+      credentials = JSON.stringify(merged)
+      token = check.token
+    }
+
+    const coverage = coverageOf(body)
+    const conn = await db.updateConnection(id, {
+      organizationId,
+      ...(body.name && { name: body.name }),
+      ...(credentials && { credentials, token }),
+      ...coverage,
+      visibleTo: listReader(c),
+    })
+    // The row was there when the request began (the ownership read): a write that
+    // changed nothing was refused by its project list, or lost to a delete.
+    if (!conn) {
+      return (coverage.projectIds?.length ?? 0) > 0
+        ? c.json(INVALID_PROJECTS, 400)
+        : c.json({ error: 'Not found' }, 404)
+    }
+    // A new token: the old one's warnings no longer hold.
+    if (credentials) await clearConnectionNotices(db, organizationId, id)
+    const change = [
+      body.name && body.name !== before.name ? `Renamed from ${before.name}` : null,
+      body.credentials ? 'Credentials changed' : null,
+      body.allProjects !== undefined || body.projectIds !== undefined ? 'Projects changed' : null,
+    ].filter((part): part is string => part !== null)
+    if (change.length > 0) {
+      await recordAudit(c, {
+        event: 'connection.update',
+        facts: { name: conn.name, change: change.join(', ') },
+      })
+    }
+    return c.json(connectionSummary(conn))
+  })
 
   connections.delete('/:id', async (c) => {
     const db = c.get('db')
-    await db.deleteConnection(c.req.param('id'))
+    const before = c.get('connection')
+    if (before && isInstanceOperated(before.provider)) {
+      return c.json({ error: MANAGED_CONNECTION }, 403)
+    }
+    // A deleted row must not leave AwaitStep authorized on Cloudflare.
+    if (before) await revokeConnectionGrant(c, before)
+    // A delete that found the row already gone (a concurrent one) records nothing.
+    if (await db.deleteConnection(c.req.param('id'))) {
+      await clearConnectionNotices(db, c.get('organizationId'), c.req.param('id'))
+      await recordAudit(c, {
+        event: 'connection.delete',
+        facts: { name: before?.name ?? c.req.param('id') },
+      })
+    }
     return c.json({ ok: true })
   })
 
   return connections
 }
 
-async function verifyCloudflareCredentials(c: Context, credentials: Record<string, string>) {
-  const apiToken = credentials.apiToken
-  if (!apiToken) {
-    return c.json({ valid: false, accounts: [] }, 200)
+/** The list's row: the account by its suffix, never the credentials. */
+function connectionSummary(row: ConnectionListRow): ConnectionSummary {
+  const scopes = scopesOf(row.credentials)
+  const authKind = authKindOf(row.credentials)
+  // An API token carries whatever the dashboard gave it; an OAuth grant only
+  // deploys with one of the Workers role scopes. Unknown scopes stay optimistic
+  // (a grant stored before scope capture) rather than warning wrongly.
+  const canDeploy = authKind !== 'oauth' || canDeployWithScopes(scopes)
+  return {
+    id: row.id,
+    provider: row.provider,
+    ...managedMark(row.provider),
+    name: row.name,
+    createdByName: row.createdByName,
+    accountSuffix: accountSuffixOf(row.credentials),
+    authKind,
+    canDeploy,
+    allProjects: row.allProjects,
+    projects: row.projects,
+    hiddenProjects: row.hiddenProjects,
+    tokenStatus: parseTokenStatus(row.tokenStatus),
+    tokenExpiresAt: row.tokenExpiresAt,
+    tokenCheckedAt: row.tokenCheckedAt,
+    deployments: row.deployments,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }
-
-  const CF_BASE = 'https://api.cloudflare.com/client/v4'
-  const headers = { Authorization: `Bearer ${apiToken}` }
-
-  const verifyRes = await fetch(`${CF_BASE}/user/tokens/verify`, { headers })
-  if (!verifyRes.ok) {
-    return c.json({ valid: false, accounts: [] }, 200)
-  }
-  const verify = (await verifyRes.json()) as { result: { status: string } }
-  if (verify.result?.status !== 'active') {
-    return c.json({ valid: false, accounts: [] }, 200)
-  }
-
-  const accountsRes = await fetch(`${CF_BASE}/accounts?per_page=50`, { headers })
-  if (!accountsRes.ok) {
-    return c.json({ valid: true, accounts: [] }, 200)
-  }
-  const accountsData = (await accountsRes.json()) as { result: { id: string; name: string }[] }
-
-  return c.json({
-    valid: true,
-    accounts: (accountsData.result ?? []).map((a) => ({ id: a.id, name: a.name })),
-  })
 }
 
-const SAFE_CREDENTIAL_FIELDS = new Set([
-  'accountId',
-  'accountName',
-  'name',
-  'provider',
-  'region',
-  'email',
-])
+/** An accounts page's row: derived from the decrypted credentials, which stay here. */
+function connectionAccount(row: ConnectionAccountRow): ConnectionAccount {
+  const authKind = authKindOf(row.credentials)
+  return {
+    id: row.id,
+    name: row.name,
+    accountSuffix: accountSuffixOf(row.credentials),
+    authKind,
+    canDeploy: authKind !== 'oauth' || canDeployWithScopes(scopesOf(row.credentials)),
+    tokenStatus: parseTokenStatus(row.tokenStatus),
+  }
+}
 
-function redactCredentials(conn: { credentials: string; [key: string]: unknown }) {
+/** The account id's last four characters; null when the stored value cannot be read. */
+function accountSuffixOf(credentials: string): string | null {
   try {
-    const creds = JSON.parse(conn.credentials) as Record<string, string>
-    const redacted: Record<string, string> = {}
-    for (const [key, value] of Object.entries(creds)) {
-      redacted[key] = SAFE_CREDENTIAL_FIELDS.has(key) ? value : '***'
-    }
-    return { ...conn, credentials: redacted }
-  } catch (error) {
-    createLogger('redactCredentials').error('failed', error)
-    return { ...conn, credentials: '****' }
+    const parsed: unknown = JSON.parse(credentials)
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const accountId = (parsed as { accountId?: unknown }).accountId
+    return typeof accountId === 'string' && accountId.length > 0 ? accountId.slice(-4) : null
+  } catch {
+    return null
   }
 }

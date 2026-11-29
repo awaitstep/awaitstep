@@ -13,8 +13,8 @@ Run arbitrary TypeScript inside a durable step.
 | Field        | Type     | Required | Default       | Description                                                                                                          |
 | ------------ | -------- | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `code`       | `code`   | yes      | —             | TypeScript to execute. `ctx.attempt` is the current retry count (1-indexed). Return value must be JSON-serializable. |
-| `retryLimit` | `number` | no       | `5`           | Max retry attempts. Min: 0.                                                                                          |
-| `retryDelay` | `string` | no       | `10 seconds`  | Delay between retries (duration format).                                                                             |
+| `retryLimit` | `number` | no       | `2`           | Max retry attempts. Every step carries this default; Cloudflare's own is 5.                                          |
+| `retryDelay` | `string` | no       | `5 seconds`   | Delay between retries (duration format).                                                                             |
 | `backoff`    | `select` | no       | `exponential` | Backoff strategy: `exponential`, `linear`, `constant`.                                                               |
 | `timeout`    | `string` | no       | —             | Per-attempt timeout (duration format).                                                                               |
 
@@ -23,10 +23,10 @@ Run arbitrary TypeScript inside a durable step.
 **Generated code:**
 
 ```typescript
-const my_step_result = await step.do(
+const my_step_result = await flow.step(
   'my_step',
   {
-    retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' },
+    retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' },
   },
   async () => {
     const response = await fetch('https://api.example.com')
@@ -70,12 +70,12 @@ Run multiple branches concurrently. Execution resumes after all branches complet
 ```typescript
 await Promise.all([
   (async () => {
-    const notify_result = await step.do('notify', async () => {
+    const notify_result = await flow.step('notify', async () => {
       /* ... */
     })
   })(),
   (async () => {
-    const log_result = await step.do('log', async () => {
+    const log_result = await flow.step('log', async () => {
       /* ... */
     })
   })(),
@@ -110,7 +110,7 @@ Repeat a set of steps using one of three loop modes.
 ```typescript
 const loop_results = []
 for (const [i, item] of get_users_result.users.entries()) {
-  const iter_result = await step.do(`loop_iter_${i}`, async () => {
+  const iter_result = await flow.step(`loop_iter_${i}`, async () => {
     return processUser(item)
   })
   loop_results.push(iter_result)
@@ -154,12 +154,12 @@ Run multiple branches concurrently. The first branch to complete wins; all other
 ```typescript
 await Promise.race([
   (async () => {
-    const path_a_result = await step.do('path_a', async () => {
+    const path_a_result = await flow.step('path_a', async () => {
       /* ... */
     })
   })(),
   (async () => {
-    const path_b_result = await step.do('path_b', async () => {
+    const path_b_result = await flow.step('path_b', async () => {
       /* ... */
     })
   })(),
@@ -180,15 +180,15 @@ Wrap a group of steps in try/catch/finally error handling.
 
 ```typescript
 try {
-  const risky_result = await step.do('risky_op', async () => {
+  const risky_result = await flow.step('risky_op', async () => {
     /* ... */
   })
 } catch (err) {
-  const handle_result = await step.do('handle_error', async () => {
+  const handle_result = await flow.step('handle_error', async () => {
     return { error: err.message }
   })
 } finally {
-  await step.do('cleanup', async () => {
+  await flow.step('cleanup', async () => {
     /* ... */
   })
 }
@@ -211,7 +211,7 @@ Pause execution for a duration. Does not count against the 100-step limit.
 **Generated code:**
 
 ```typescript
-await step.sleep('pause', '5 minutes')
+await flow.sleep('pause', '5 minutes')
 ```
 
 ---
@@ -231,36 +231,63 @@ Pause execution until a specific timestamp. Does not count against the 100-step 
 **Generated code:**
 
 ```typescript
-await step.sleepUntil('wait_until', '2025-12-31T09:00:00Z')
+await flow.sleepUntil('wait_until', '2025-12-31T09:00:00Z')
 ```
 
 ---
 
 ## wait_for_event
 
-Pause execution until an external event is received via the `sendEvent` API.
+Pause execution until an external event is received. Send it from a handler with
+`sendEvent` from `#awaitstep/workflow`:
+
+```typescript
+import { sendEvent } from '#awaitstep/workflow'
+
+// The type is the node's eventType; the wait's value is the event, its `payload` what you send.
+await sendEvent(env, instanceId, 'user-approval', { approved: true })
+```
+
+`getInstance(env, instanceId)` looks the run up first (`null` when there is none) and its
+handle has the same `sendEvent(type, payload)`. `sendEvent` throws `InstanceNotFoundError`
+(from `#awaitstep/runtime`) for an unknown id.
+
+From outside, send it through AwaitStep's `POST /api/run/:workflowId` with
+`{ "action": "send-event", "instanceId": "…", "type": "user-approval", "payload": { … } }`.
+The worker's built-in route answers that body, unless `handlers/fetch.ts`
+imports `sendEvent` or `getInstance`: then your handler receives it.
 
 **Config:**
 
-| Field       | Type     | Required | Description                                                                                 |
-| ----------- | -------- | -------- | ------------------------------------------------------------------------------------------- |
-| `eventType` | `string` | yes      | Event type identifier. Alphanumeric, hyphens, underscores. Max 100 chars.                   |
-| `timeout`   | `string` | no       | Max time to wait (e.g. `24 hours`). Workflow throws `TimeoutError` on expiry. Max 365 days. |
+| Field       | Type     | Required | Description                                                                                                                                                              |
+| ----------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `eventType` | `string` | yes      | Event type identifier. Alphanumeric, hyphens, underscores. Max 100 chars.                                                                                                |
+| `timeout`   | `string` | yes      | Max time to wait (e.g. `24 hours`, default `365 days`). Max 365 days. Select the **on-event** and **on-timeout** paths; the timeout path runs on `WorkflowTimeoutError`. |
 
 **Output:**
 
-| Field     | Type     | Description                                     |
-| --------- | -------- | ----------------------------------------------- |
-| `payload` | `object` | The event payload sent via the `sendEvent` API. |
+| Field     | Type     | Description                              |
+| --------- | -------- | ---------------------------------------- |
+| `payload` | `object` | The event payload passed to `sendEvent`. |
 
 **Generated code:**
 
 ```typescript
-const approval_result = await step.waitForEvent('wait_for_approval', {
-  type: 'user-approval',
-  timeout: '48 hours',
-})
-// approval_result.payload contains the event payload
+const approval_result = await flow
+  .waitForEvent('wait_for_approval', {
+    type: 'user-approval',
+    timeout: '48 hours',
+  })
+  .catch((err) => {
+    if (!isWorkflowTimeoutError(err)) throw err
+    return Symbol('timeout')
+  })
+
+if (typeof approval_result === 'symbol') {
+  // on-timeout path
+} else {
+  // on-event path
+}
 ```
 
 ---
@@ -271,14 +298,14 @@ Make a durable HTTP API call with configurable retries.
 
 **Config:**
 
-| Field        | Type     | Required | Default | Description                                                              |
-| ------------ | -------- | -------- | ------- | ------------------------------------------------------------------------ |
-| `method`     | `select` | yes      | `GET`   | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`. |
-| `url`        | `string` | yes      | —       | Request URL. Must be a valid URL.                                        |
-| `headers`    | `json`   | no       | —       | JSON object of request headers.                                          |
-| `body`       | `code`   | no       | —       | Request body. Used for POST, PUT, PATCH.                                 |
-| `retryLimit` | `number` | no       | `5`     | Max retry attempts. Min: 0.                                              |
-| `timeout`    | `string` | no       | —       | Request timeout (duration format).                                       |
+| Field        | Type     | Required | Default | Description                                                                                                                                                                                                      |
+| ------------ | -------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`     | `select` | yes      | `GET`   | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`.                                                                                                                                         |
+| `url`        | `string` | yes      | —       | Request URL. Must be a valid URL.                                                                                                                                                                                |
+| `headers`    | `json`   | no       | —       | JSON object of request headers.                                                                                                                                                                                  |
+| `body`       | `code`   | no       | —       | Request body as a JS expression. Used for POST, PUT, PATCH. A single object or array literal (`{ id: 1 }`) is sent as JSON with `Content-Type: application/json`; anything else is passed to `fetch` as written. |
+| `retryLimit` | `number` | no       | `2`     | Max retry attempts. Min: 0.                                                                                                                                                                                      |
+| `timeout`    | `string` | no       | —       | Request timeout (duration format).                                                                                                                                                                               |
 
 **Output:**
 
@@ -291,7 +318,7 @@ Make a durable HTTP API call with configurable retries.
 **Generated code:**
 
 ```typescript
-const fetch_data_result = await step.do(
+const fetch_data_result = await flow.step(
   'fetch_data',
   {
     retries: { limit: 5, delay: '5 seconds', backoff: 'exponential' },
@@ -318,17 +345,20 @@ const fetch_data_result = await step.do(
 
 ## sub_workflow
 
-Trigger another AwaitStep workflow, optionally waiting for it to complete.
+Call another deployed workflow, optionally waiting for it to complete.
+
+A workflow or function can call what is in its own workspace, and what another workspace of the same project has shared. Calls never cross projects. A call to anything else saves with a warning, and is refused when you deploy, start a test session or run locally.
 
 **Config:**
 
-| Field               | Type         | Required | Default     | Description                                                       |
-| ------------------- | ------------ | -------- | ----------- | ----------------------------------------------------------------- |
-| `workflowId`        | `string`     | yes      | —           | The ID of the child workflow (e.g. `wf_abc123`).                  |
-| `workflowName`      | `string`     | yes      | —           | Human-readable name used to generate the Cloudflare binding name. |
-| `input`             | `expression` | no       | —           | Expression for the params passed to the child workflow.           |
-| `waitForCompletion` | `boolean`    | no       | `true`      | If true, blocks until the child workflow finishes.                |
-| `timeout`           | `string`     | no       | `5 minutes` | Max time to wait for child completion (duration format).          |
+| Field               | Type         | Required | Default     | Description                                                                    |
+| ------------------- | ------------ | -------- | ----------- | ------------------------------------------------------------------------------ |
+| `workflowId`        | `string`     | yes      | —           | The target workflow's AwaitStep id or deployed name.                           |
+| `workflowName`      | `string`     | no       | —           | Provider export name, where the provider has one (Cloudflare: class name).     |
+| `input`             | `expression` | no       | —           | Expression for the params passed to the child workflow.                        |
+| `waitForCompletion` | `boolean`    | no       | `true`      | If true, blocks until the child workflow finishes.                             |
+| `timeout`           | `string`     | no       | `5 minutes` | Max time to wait for child completion (duration format).                       |
+| `params`            | `json`       | no       | —           | Provider-scoped settings, e.g. `{ "cf": { "binding": "ORDER_FULFILLMENT" } }`. |
 
 **Output:**
 
@@ -339,10 +369,29 @@ Trigger another AwaitStep workflow, optionally waiting for it to complete.
 **Generated code:**
 
 ```typescript
-const trigger_fulfillment_result = await step.do('trigger_fulfillment', async () => {
-  const instance = await env.ORDER_FULFILLMENT.create({
-    params: charge_result,
-  })
-  return { instanceId: instance.id }
-})
+const order_instance = await flow.step('order--create', () =>
+  flow.startWorkflow({
+    workflow: 'order-fulfillment',
+    exportName: 'OrderFulfillment',
+    input: charge_result,
+    waitForCompletion: true,
+  }),
+)
+
+const order = await flow.step(
+  'order--await',
+  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
+  async () => {
+    const status = await flow.workflowStatus(order_instance.instanceId, {
+      workflow: 'order-fulfillment',
+      exportName: 'OrderFulfillment',
+    })
+    if (status.status === 'complete') return status.output
+    throw new Error('Still running')
+  },
+)
 ```
+
+The provider's platform adapter maps those calls to its own primitive. On
+Cloudflare, the generated `worker.ts` implements them over the workflow and
+service bindings. <Badge type="warning" text="Cloudflare Only" />

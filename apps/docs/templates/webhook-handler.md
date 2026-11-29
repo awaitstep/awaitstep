@@ -6,6 +6,10 @@ title: Webhook Handler
 
 Receives an incoming HTTP webhook, validates the signature, processes the payload durably, and acknowledges the sender.
 
+::: warning Cloudflare Only
+The generated code in this template is the Cloudflare adapter's output. The workflow module it wraps is provider-neutral.
+:::
+
 ## Why use a workflow for webhooks?
 
 A plain Worker can receive a webhook and return a 200 immediately, but if downstream processing fails, the event is lost. Wrapping webhook processing in a Cloudflare Workflow gives you automatic retries, durable state, and a full execution trace.
@@ -118,7 +122,7 @@ export class WebhookHandlerWorkflow extends WorkflowEntrypoint<Env, Params> {
 
 ## Customising the HTTP trigger code
 
-The default trigger code immediately creates a Workflow instance and returns the `instanceId`. For webhook senders that expect a `200 OK` with no body latency, this is fast enough. If the sender requires a specific response body, customise the trigger code in **Settings → Trigger Code**:
+The default trigger code immediately creates a Workflow instance and returns the `instanceId`. For webhook senders that expect a `200 OK` with no body latency, this is fast enough. If the sender requires a specific response body, customise the HTTP handler in `handlers/fetch.ts` (open **Code** from the canvas toolbar):
 
 ```typescript
 if (request.method === 'POST') {

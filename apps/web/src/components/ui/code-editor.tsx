@@ -1,12 +1,11 @@
-import { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { CF_WORKFLOW_TYPE_DEFS } from '../../lib/cf-workflow-types'
 import { debounce } from '../../lib/debounce'
-
-const MonacoEditor = lazy(() => import('@monaco-editor/react'))
-
-let typesInjected = false
+import { configureMonaco } from '../../lib/monaco/setup'
+import { BASE_EDITOR_OPTIONS, FULLSCREEN_EDITOR_OPTIONS } from '../../lib/monaco/options'
+import { useMonacoTheme } from '../../lib/monaco/theme'
+import { MonacoEditor } from '../../lib/monaco/runtime'
 
 interface CodeEditorProps {
   value: string
@@ -17,54 +16,18 @@ interface CodeEditorProps {
   expandable?: boolean
   title?: string
   debounceMs?: number
+  /** Stable model URI (see workflowModelPath) so panes share one model. */
+  path?: string
+  /** Shows the code without accepting edits (a read-only version). */
+  readOnly?: boolean
+  /** Monaco's error count for the text it just checked, each time it checks. */
+  onValidate?: (errors: number, text: string) => void
 }
 
-function injectTypes(
-  monaco: Parameters<
-    Exclude<React.ComponentProps<typeof MonacoEditor>['beforeMount'], undefined>
-  >[0],
-) {
-  if (!typesInjected) {
-    monaco.languages.typescript.typescriptDefaults.addExtraLib(
-      CF_WORKFLOW_TYPE_DEFS,
-      'cf-workflow-globals.d.ts',
-    )
-    monaco.languages.typescript.javascriptDefaults.addExtraLib(
-      CF_WORKFLOW_TYPE_DEFS,
-      'cf-workflow-globals.d.ts',
-    )
-    monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-      target: monaco.languages.typescript.ScriptTarget.ES2022,
-      module: monaco.languages.typescript.ModuleKind.ESNext,
-      allowJs: true,
-      checkJs: false,
-      strict: false,
-      noEmit: true,
-      allowNonTsExtensions: true,
-    })
-    typesInjected = true
-  }
-}
+/** Monaco's MarkerSeverity.Error. */
+const ERROR_SEVERITY = 8
 
-const editorOptions = {
-  minimap: { enabled: false },
-  fontSize: 11,
-  lineNumbers: 'on' as const,
-  scrollBeyondLastLine: false,
-  wordWrap: 'on' as const,
-  tabSize: 2,
-  automaticLayout: true,
-  padding: { top: 6, bottom: 6 },
-  overviewRulerLanes: 0,
-  hideCursorInOverviewRuler: true,
-  renderLineHighlight: 'none' as const,
-  scrollbar: { vertical: 'auto' as const, horizontal: 'hidden' as const, verticalScrollbarSize: 6 },
-  lineNumbersMinChars: 3,
-  folding: false,
-  glyphMargin: false,
-  quickSuggestions: true,
-  suggestOnTriggerCharacters: true,
-}
+const editorOptions = { ...BASE_EDITOR_OPTIONS, padding: { top: 6, bottom: 6 } }
 
 export function CodeEditor({
   value,
@@ -75,7 +38,11 @@ export function CodeEditor({
   expandable = true,
   title,
   debounceMs,
+  path,
+  readOnly = false,
+  onValidate,
 }: CodeEditorProps) {
+  const monacoTheme = useMonacoTheme()
   const [mounted, setMounted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [localValue, setLocalValue] = useState(value)
@@ -98,7 +65,29 @@ export function CodeEditor({
     if (!pendingRef.current) setLocalValue(value)
   }, [value])
 
-  useEffect(() => () => debouncedOnChange?.cancel(), [debouncedOnChange])
+  // A pending edit is written, not dropped, when the editor goes away or loses focus.
+  useEffect(() => () => debouncedOnChange?.flush(), [debouncedOnChange])
+
+  const editorRef = useRef<{ getValue: () => string } | null>(null)
+  const onValidateRef = useRef(onValidate)
+  onValidateRef.current = onValidate
+
+  const handleMount = useCallback(
+    (editor: {
+      onDidBlurEditorText: (listener: () => void) => unknown
+      getValue: () => string
+    }) => {
+      editorRef.current = editor
+      editor.onDidBlurEditorText(() => debouncedOnChange?.flush())
+    },
+    [debouncedOnChange],
+  )
+
+  const handleValidate = useCallback((markers: readonly { severity: number }[]) => {
+    const text = editorRef.current?.getValue()
+    if (text === undefined) return
+    onValidateRef.current?.(markers.filter((m) => m.severity === ERROR_SEVERITY).length, text)
+  }, [])
 
   const handleChange = useCallback(
     (v: string) => {
@@ -133,11 +122,11 @@ export function CodeEditor({
       <div
         style={{ height }}
         className={cn(
-          'flex items-center justify-center overflow-hidden bg-[oklch(0.12_0_0)] text-xs text-muted-foreground/60',
+          'flex items-center justify-center overflow-hidden bg-editor text-xs text-muted-foreground/60',
           bordered && 'rounded-lg border border-input',
         )}
       >
-        Loading editor...
+        Loading editor…
       </div>
     )
   }
@@ -145,10 +134,10 @@ export function CodeEditor({
   if (fullscreen) {
     return (
       <div
-        className="fixed inset-0 z-50 flex flex-col bg-[oklch(0.10_0_0)]"
+        className="fixed inset-0 z-50 flex flex-col bg-background"
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-[oklch(0.13_0_0)] px-4">
+        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-card px-4">
           <span className="text-xs font-medium text-foreground/60">{title ?? 'Code Editor'}</span>
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground/40">ESC to close</span>
@@ -166,17 +155,13 @@ export function CodeEditor({
               height="100%"
               language={language}
               value={displayValue}
+              path={path}
               onChange={(v) => handleChange(v ?? '')}
-              theme="vs-dark"
-              beforeMount={injectTypes}
-              options={{
-                ...editorOptions,
-                fontSize: 13,
-                lineNumbersMinChars: 4,
-                padding: { top: 16, bottom: 16 },
-                minimap: { enabled: true },
-                folding: true,
-              }}
+              onMount={handleMount}
+              onValidate={handleValidate}
+              theme={monacoTheme}
+              beforeMount={configureMonaco}
+              options={{ ...FULLSCREEN_EDITOR_OPTIONS, readOnly }}
             />
           </Suspense>
         </div>
@@ -186,13 +171,15 @@ export function CodeEditor({
 
   return (
     <div
+      // A definite height lets a percentage (`height="100%"` to fill a pane) resolve.
+      style={{ height }}
       className={cn('group relative overflow-hidden', bordered && 'rounded-lg border border-input')}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {expandable && (
         <button
           onClick={() => setFullscreen(true)}
-          className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md bg-[oklch(0.2_0_0)] text-muted-foreground opacity-0 transition-opacity hover:bg-[oklch(0.25_0_0)] hover:text-foreground group-hover:opacity-100"
+          className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md bg-muted text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
         >
           <Maximize2 className="h-3 w-3" />
         </button>
@@ -201,9 +188,9 @@ export function CodeEditor({
         fallback={
           <div
             style={{ height }}
-            className="flex items-center justify-center bg-[oklch(0.12_0_0)] text-xs text-muted-foreground/60"
+            className="flex items-center justify-center bg-editor text-xs text-muted-foreground/60"
           >
-            Loading editor...
+            Loading editor…
           </div>
         }
       >
@@ -211,10 +198,13 @@ export function CodeEditor({
           height={height}
           language={language}
           value={displayValue}
+          path={path}
           onChange={(v) => handleChange(v ?? '')}
-          theme="vs-dark"
-          beforeMount={injectTypes}
-          options={editorOptions}
+          onMount={handleMount}
+          onValidate={handleValidate}
+          theme={monacoTheme}
+          beforeMount={configureMonaco}
+          options={{ ...editorOptions, readOnly }}
         />
       </Suspense>
     </div>

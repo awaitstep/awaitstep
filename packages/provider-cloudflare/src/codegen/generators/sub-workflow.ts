@@ -1,39 +1,54 @@
 import type { WorkflowNode } from '@awaitstep/ir'
-import { varName, escName, type GenerateMode } from '@awaitstep/codegen'
+import { derivedStepLabel, type GenerateMode, type GenerationContext } from '@awaitstep/codegen'
 
-export function generateSubWorkflow(node: WorkflowNode, mode: GenerateMode = 'workflow'): string {
+/**
+ * @deprecated The builtin set now uses the provider-neutral generator in
+ * `@awaitstep/codegen`; this Cloudflare-shaped emitter is kept for callers
+ * that build bundles directly and is not registered.
+ */
+export function generateSubWorkflow(
+  node: WorkflowNode,
+  ctx: GenerationContext,
+  mode: GenerateMode = 'workflow',
+): string {
   const className = String(node.data.workflowName ?? '')
   const bindingName = classNameToUpperSnake(className)
+  // The name is config text: quote it wherever it lands in emitted source.
+  const bindingLiteral = JSON.stringify(bindingName)
   const input = node.data.input as string | undefined
   const waitForCompletion = node.data.waitForCompletion !== false
-  const instanceVar = `${varName(node.id)}_instance`
+  const instanceVar = `${ctx.varName(node.id)}_instance`
   const paramsArg = input ? `, params: ${input}` : ''
 
   if (mode === 'script') {
     // Scripts can't poll for completion (no durable runtime). Fire-and-forget:
     // a single `const X = await env.X.create(...)` whose value is the
     // WorkflowInstance handle (callers can read `.id`, `.status()`, etc).
-    return `const ${varName(node.id)} = await env.${bindingName}.create({ id: crypto.randomUUID()${paramsArg} });`
+    return `const ${ctx.varName(node.id)} = await env[${bindingLiteral}].create({ id: crypto.randomUUID()${paramsArg}, retention: AWAITSTEP_RETENTION });`
   }
 
-  const lines: string[] = []
+  const lines: string[] = ['import { workflow } from "#awaitstep/cloudflare";']
 
   // Step 1: Create child workflow instance
-  lines.push(`const ${instanceVar} = await step.do("Create ${escName(className)}", async () => {`)
   lines.push(
-    `  const instance = await env.${bindingName}.create({ id: crypto.randomUUID()${paramsArg} });`,
+    `const ${instanceVar} = await flow.step("${derivedStepLabel(node, 'create')}", async () => {`,
+  )
+  lines.push(
+    `  const instance = await workflow(env, ${bindingLiteral}).create({ id: crypto.randomUUID()${paramsArg}, retention: AWAITSTEP_RETENTION });`,
   )
   lines.push(`  return { instanceId: instance.id };`)
   lines.push(`});`)
 
   if (waitForCompletion) {
     // Step 2: Poll until child completes
-    const resultVar = varName(node.id)
+    const resultVar = ctx.varName(node.id)
     lines.push('')
-    lines.push(`const ${resultVar} = await step.do("Await ${escName(className)}", {`)
+    lines.push(`const ${resultVar} = await flow.step("${derivedStepLabel(node, 'await')}", {`)
     lines.push(`  retries: { limit: 60, delay: "5 seconds", backoff: "linear" },`)
     lines.push(`}, async () => {`)
-    lines.push(`  const instance = await env.${bindingName}.get(${instanceVar}.instanceId);`)
+    lines.push(
+      `  const instance = await workflow(env, ${bindingLiteral}).get(${instanceVar}.instanceId);`,
+    )
     lines.push(`  const status = await instance.status();`)
     lines.push(`  if (status.status === "complete") return status.output;`)
     lines.push(
@@ -85,9 +100,14 @@ export function getSubWorkflowBindings(
     if (node.type !== 'sub_workflow') continue
     const className = String(node.data.workflowName ?? '')
     const scriptName = String(node.data.workflowId ?? '')
-    if (!className || !scriptName) continue
-    const binding = classNameToUpperSnake(className)
-    if (seen.has(binding)) continue
+    const params = recordOf(node.data.params)?.['cf']
+    const explicit =
+      params && typeof params === 'object' ? (params as Record<string, unknown>).binding : undefined
+    const binding =
+      typeof explicit === 'string' && explicit.trim().length > 0
+        ? explicit.trim()
+        : className && classNameToUpperSnake(className)
+    if (!binding || seen.has(binding)) continue
     seen.add(binding)
     bindings.push({
       binding,
@@ -97,4 +117,10 @@ export function getSubWorkflowBindings(
     })
   }
   return bindings
+}
+
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
 }

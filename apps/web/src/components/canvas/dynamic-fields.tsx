@@ -1,20 +1,40 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import type { ConfigField } from '@awaitstep/ir'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Select } from '../ui/select'
 import { formatDate } from '../../lib/time'
 import { CodeEditor } from '../ui/code-editor'
+import { ExpressionEditor } from './expression-editor'
 import { DateTimePicker } from '../ui/datetime-picker'
 import { cn } from '../../lib/utils'
+import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
+import { useNodeFieldControl } from '../../extensions/node-field-control'
 
 interface DynamicFieldsProps {
   configSchema: Record<string, ConfigField>
   data: Record<string, unknown>
   onChange: (fieldId: string, value: unknown) => void
+  /** The configured node's id — scopes expression completions to upstream refs. */
+  nodeId?: string
+  /** The code editors show without accepting edits; a disabled fieldset covers the native controls. */
+  readOnly?: boolean
+  /**
+   * A message to show under a field, by field id ("Required"). A placed
+   * node's `{{ … }}` problems are added on their own; these win over them.
+   */
+  errors?: Readonly<Record<string, string>>
 }
 
-export function DynamicFields({ configSchema, data, onChange }: DynamicFieldsProps) {
+export function DynamicFields({
+  configSchema,
+  data,
+  onChange,
+  nodeId,
+  readOnly = false,
+  errors,
+}: DynamicFieldsProps) {
+  const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
   return (
     <div className="space-y-4">
       {Object.entries(configSchema).map(([fieldId, field]) => (
@@ -23,46 +43,115 @@ export function DynamicFields({ configSchema, data, onChange }: DynamicFieldsPro
           field={field}
           value={data[fieldId]}
           onChange={(value) => onChange(fieldId, value)}
+          nodeId={nodeId}
+          readOnly={readOnly}
+          error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
         />
       ))}
     </div>
   )
 }
 
+/** A message for a field, never one inherited from Object (a field named `constructor`). */
+function ownEntry(
+  messages: Readonly<Record<string, string>> | undefined,
+  fieldId: string,
+): string | undefined {
+  return messages && Object.hasOwn(messages, fieldId) ? messages[fieldId] : undefined
+}
+
 interface DynamicFieldProps {
   field: ConfigField
   value: unknown
   onChange: (value: unknown) => void
+  nodeId?: string
+  /** Given to the control, so a `<Label htmlFor>` can name it (see `fieldTakesId`). */
+  id?: string
+  readOnly?: boolean
+  error?: string
 }
 
-function DynamicField({ field, value, onChange }: DynamicFieldProps) {
+/** Whether `FieldRenderer` puts `id` on a single control a label can point at. */
+export function fieldTakesId(field: ConfigField): boolean {
+  switch (field.type) {
+    case 'string':
+      return field.validation?.format !== 'date-time'
+    case 'number':
+    case 'select':
+      return true
+    case 'textarea':
+      // Highlighted text is in the code editor, which has no single control to label.
+      return field.language === undefined
+    case 'expression':
+      return false
+    case 'boolean':
+    case 'multiselect':
+    case 'secret':
+    case 'code':
+    case 'json':
+      return false
+    default:
+      return true
+  }
+}
+
+function DynamicField({ field, value, onChange, nodeId, readOnly, error }: DynamicFieldProps) {
+  const id = useId()
+  // An extension's control for the field, when one is installed for it.
+  const drawControl = useNodeFieldControl(field.control)
+  const controlId = drawControl || fieldTakesId(field) ? id : undefined
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <Label className="text-xs text-muted-foreground">
+        <Label htmlFor={controlId} className="text-xs text-muted-foreground">
           {field.label}
           {field.required && <span className="ml-0.5 text-destructive">*</span>}
         </Label>
       </div>
-      <FieldRenderer field={field} value={value} onChange={onChange} />
+      {drawControl ? (
+        drawControl({ id, value, onChange, readOnly: readOnly === true })
+      ) : (
+        <FieldRenderer
+          field={field}
+          value={value}
+          onChange={onChange}
+          nodeId={nodeId}
+          id={controlId}
+          readOnly={readOnly}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
       {field.description && <p className="text-xs text-muted-foreground/60">{field.description}</p>}
     </div>
   )
 }
 
-function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
+/** One field's control, by its schema type — shared with layouts that place fields themselves. */
+export function FieldRenderer({
+  field,
+  value,
+  onChange,
+  nodeId,
+  id,
+  readOnly = false,
+}: DynamicFieldProps) {
   const stringValue = String(value ?? '')
 
   switch (field.type) {
     case 'string': {
       if (field.validation?.format === 'duration') {
-        return <DurationInput value={stringValue} onChange={onChange} />
+        return <DurationInput id={id} value={stringValue} onChange={onChange} />
       }
       if (field.validation?.format === 'date-time') {
         return <DateTimeField value={stringValue} onChange={onChange} />
       }
       return (
         <Input
+          id={id}
           value={stringValue}
           onChange={(e) => onChange(e.target.value)}
           debounceMs={300}
@@ -75,6 +164,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
     case 'number':
       return (
         <Input
+          id={id}
           type="number"
           value={value !== undefined && value !== null ? String(value) : ''}
           onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
@@ -109,6 +199,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
     case 'select':
       return (
         <Select
+          id={id}
           value={String(value ?? field.default ?? '')}
           onValueChange={onChange}
           options={(field.options ?? []).map((opt) => ({ value: opt, label: opt }))}
@@ -132,7 +223,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
                 className={cn(
                   'rounded-md border px-2 py-1 text-xs transition-colors',
                   isSelected
-                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    ? 'border-primary-ink/40 bg-primary-ink/10 text-primary-ink'
                     : 'border-border bg-transparent text-muted-foreground hover:bg-muted/60',
                 )}
               >
@@ -148,6 +239,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
       return (
         <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
           <svg
+            aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 16 16"
             fill="currentColor"
@@ -172,6 +264,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
           debounceMs={300}
           language="typescript"
           height="160px"
+          readOnly={readOnly}
         />
       )
 
@@ -198,11 +291,22 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
           debounceMs={300}
           language="json"
           height="120px"
+          readOnly={readOnly}
         />
       )
     }
 
     case 'expression':
+      if (nodeId) {
+        return (
+          <ExpressionEditor
+            value={stringValue}
+            onChange={onChange}
+            nodeId={nodeId}
+            placeholder={field.placeholder ?? '{{step_result.fieldName}}'}
+          />
+        )
+      }
       return (
         <Input
           value={stringValue}
@@ -214,8 +318,21 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
       )
 
     case 'textarea':
+      if (field.language) {
+        return (
+          <CodeEditor
+            value={stringValue}
+            onChange={(v) => onChange(v)}
+            debounceMs={300}
+            language={field.language}
+            height="160px"
+            readOnly={readOnly}
+          />
+        )
+      }
       return (
         <textarea
+          id={id}
           value={stringValue}
           onChange={(e) => onChange(e.target.value)}
           placeholder={field.placeholder}
@@ -227,6 +344,7 @@ function FieldRenderer({ field, value, onChange }: DynamicFieldProps) {
     default:
       return (
         <Input
+          id={id}
           value={stringValue}
           onChange={(e) => onChange(e.target.value)}
           debounceMs={300}
@@ -259,7 +377,15 @@ function clampDuration(amount: number, unit: string): number {
   return Math.min(Math.max(1, amount), maxForUnit)
 }
 
-function DurationInput({ value, onChange }: { value: string; onChange: (value: unknown) => void }) {
+function DurationInput({
+  id,
+  value,
+  onChange,
+}: {
+  id?: string
+  value: string
+  onChange: (value: unknown) => void
+}) {
   const { amount, unit } = parseDurationValue(value)
   const maxForUnit = Math.floor(MAX_SECONDS / (UNIT_TO_SECONDS[unit] ?? 1))
   const [localAmount, setLocalAmount] = useState(String(amount || ''))
@@ -268,24 +394,26 @@ function DurationInput({ value, onChange }: { value: string; onChange: (value: u
     setLocalAmount(String(amount || ''))
   }, [amount])
 
+  // Leaving the field writes only a change: an unset duration passed over
+  // stays unset (an empty string would read as "set" to the step config).
+  function handleBlur() {
+    const num = Number(localAmount)
+    const unset = !localAmount.trim() || isNaN(num) || num <= 0
+    const next = unset ? '' : `${clampDuration(num, unit)} ${unit}`
+    if (!unset) setLocalAmount(String(clampDuration(num, unit)))
+    if (next !== value) onChange(next)
+  }
+
   return (
     <div className="flex gap-2">
       <Input
+        id={id}
         type="number"
         min={1}
         max={maxForUnit}
         value={localAmount}
         onChange={(e) => setLocalAmount(e.target.value)}
-        onBlur={() => {
-          const num = Number(localAmount)
-          if (!localAmount.trim() || isNaN(num) || num <= 0) {
-            onChange('')
-            return
-          }
-          const clamped = clampDuration(num, unit)
-          setLocalAmount(String(clamped))
-          onChange(`${clamped} ${unit}`)
-        }}
+        onBlur={handleBlur}
         placeholder="10"
         className="flex-1"
       />

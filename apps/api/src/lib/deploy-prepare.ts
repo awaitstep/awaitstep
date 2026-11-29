@@ -1,20 +1,27 @@
-import type { WorkflowProvider, ProviderConfig, GeneratedArtifact } from '@awaitstep/codegen'
-import type { ArtifactIR } from '@awaitstep/ir'
-import type { DatabaseAdapter, Workflow } from '@awaitstep/db'
+import type { WorkflowProvider, ProviderConfig, GeneratedBundle } from '@awaitstep/codegen'
+import { PROJECT_CONNECTION_REASONS, type ArtifactIR } from '@awaitstep/ir'
+import type { DatabaseAdapter, DeploymentLibraryVersion, Workflow } from '@awaitstep/db'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
 import { resolveProvider } from './provider-resolver.js'
 
+/** A deploy, a config read or a preview with an account that isn't one of the project's (23a). */
+export const CONNECTION_NOT_SERVING = PROJECT_CONNECTION_REASONS.notProjects
+
 export interface DeployContext {
   adapter: WorkflowProvider
-  artifact: GeneratedArtifact
+  bundle: GeneratedBundle
   providerConfig: ProviderConfig
   ir: ArtifactIR
   versionId: string
+  versionNumber: number
   connectionId: string
+  connectionName: string
   resolvedDeploymentConfig: unknown
   connectionProvider: string
+  /** The library versions the bundle carries, recorded with the deployment. */
+  library: DeploymentLibraryVersion[]
 }
 
 export interface DeployPrepareError {
@@ -41,27 +48,46 @@ export async function prepareDeploy(
 ): Promise<DeployContext | DeployPrepareError> {
   const { db, workflow, organizationId, projectId, connectionId, appName } = input
 
-  // Lock check
-  if (await db.isActiveDeploymentLocked(workflow.id)) {
+  // The version live on this account is locked: nothing replaces it there.
+  if (await db.isLiveVersionLocked(workflow.id, connectionId)) {
     return {
-      error: 'Currently deployed version is locked — unlock it before deploying',
+      error: 'The version deployed on this account is locked — unlock it before deploying',
       status: 400,
     }
   }
 
-  // Connection (org filter in SQL)
-  const connection = await db.getProviderConnectionById(connectionId, organizationId)
-  if (!connection) {
+  // Connection, with whether it is one of the workflow's project's accounts —
+  // added or owned, and still serving it (org filter in SQL). Only new deploys
+  // are held to the list: takedown and run controls are not.
+  const found = await db.getConnectionForProject(connectionId, organizationId, projectId)
+  if (!found) {
     return { error: 'Connection not found', status: 404 }
   }
-
-  // Version lock check
-  if (input.versionId) {
-    const version = await db.getWorkflowVersionById(input.versionId)
-    if (version?.locked === 1) {
-      return { error: 'Version is locked', status: 400 }
-    }
+  if (!found.covered) {
+    return { error: CONNECTION_NOT_SERVING, status: 403 }
   }
+  const connection = found.connection
+
+  // Version lock check. The row is handed to the prepare below rather than
+  // read twice — the lock and the IR are two questions about one row.
+  const version = input.versionId ? await db.getWorkflowVersionById(input.versionId) : undefined
+  // Another workflow's version is not found, before anything is said about its lock.
+  if (input.versionId && (!version || version.workflowId !== input.workflow.id)) {
+    return { error: 'Version not found', status: 404 }
+  }
+  if (version?.locked === 1) {
+    return { error: 'Version is locked', status: 400 }
+  }
+
+  // The raw IR is the only place a v2 workflow's `trigger.cron` still lives;
+  // it was removed from the current schema with no deployment-config row to
+  // hold it. Seed it once, while loading an old version for deploy.
+  const rawVersion =
+    version ??
+    (workflow.currentVersionId
+      ? await db.getWorkflowVersionById(workflow.currentVersionId)
+      : undefined)
+  const legacyCron = cronTriggerFromIr(rawVersion?.ir)
 
   // Initial adapter for config schema validation (no installed-node templates yet)
   const initialAdapter = resolveProvider(connection.provider, {
@@ -76,13 +102,17 @@ export async function prepareDeploy(
     connectionId,
     workflow,
     adapter: initialAdapter,
+    ...(legacyCron && { legacyCron }),
   })
   if ('error' in resolvedConfig) {
     return resolvedConfig
   }
 
-  // Shared workflow preparation (IR, validation, env vars, codegen)
-  // This merges installed-node templates into the registry.
+  // Shared workflow preparation (IR, validation, env vars, codegen). It
+  // merges installed-node templates into the registry and generates the
+  // bundle — the deployable one: the connection's provider and the resolved
+  // deployment config are generation's remaining inputs, so they go in here
+  // rather than into a second generate pass whose output nothing had checked.
   const prepared = await prepareWorkflow({
     db,
     workflow,
@@ -90,12 +120,18 @@ export async function prepareDeploy(
     projectId,
     nodeRegistry: input.nodeRegistry,
     versionId: input.versionId,
+    // Null only when the id names no row, which the prepare answers with its
+    // own 404; passing it through would claim the row was never asked for.
+    ...(version && { version }),
+    provider: connection.provider,
+    connectionId: connection.id,
+    deploymentConfig: resolvedConfig.config,
   })
 
   if (isPrepareError(prepared)) return prepared
 
-  // Rebuild adapter with merged template resolver (includes installed nodes)
-  // so codegen can resolve custom node templates like S3, Supabase, etc.
+  // The adapter the deploy itself runs through: same provider and the same
+  // merged template resolver the prepare generated with, plus the deployer.
   const adapter = resolveProvider(connection.provider, {
     templateResolver: prepared.nodeRegistry.templateResolver,
     deployer: input.deployer,
@@ -112,6 +148,7 @@ export async function prepareDeploy(
       ir: prepared.ir,
       ...(prepared.dependencies && { dependencies: prepared.dependencies }),
       ...(appName && { packageName: appName }),
+      ...(prepared.ir.runtime?.triggerCode && { triggerCode: prepared.ir.runtime.triggerCode }),
       deploymentConfig: resolvedConfig.config,
     },
     envVars: prepared.envVars,
@@ -123,18 +160,18 @@ export async function prepareDeploy(
     return { error: credCheck.error ?? 'Invalid credentials', status: 403 }
   }
 
-  // Generate artifact with full provider config (includes credentials + installed node templates)
-  const artifact = adapter.generate(prepared.ir, providerConfig)
-
   return {
     adapter,
-    artifact,
+    bundle: prepared.bundle,
     providerConfig,
     ir: prepared.ir,
     versionId: prepared.versionId,
+    versionNumber: prepared.versionNumber,
     connectionId,
+    connectionName: connection.name,
     resolvedDeploymentConfig: resolvedConfig.config,
     connectionProvider: connection.provider,
+    library: prepared.library,
   }
 }
 
@@ -153,12 +190,17 @@ interface ResolveConfigInput {
   connectionId: string
   workflow: Workflow
   adapter: WorkflowProvider
+  legacyCron?: string
 }
 
 type ResolvedConfig = { config: unknown } | DeployPrepareError
 
 async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<ResolvedConfig> {
   const { provided, db, workflowId, connectionId, workflow, adapter } = input
+  // Each source sits on the kind's defaults: a setting it leaves out deploys as
+  // the default says (a workflow's workers.dev is off, D-9), not as wrangler's.
+  const defaults = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
+  const onDefaults = (config: unknown) => ({ ...defaults, ...(config as Record<string, unknown>) })
 
   // 1. Request body config (highest priority)
   if (provided !== undefined) {
@@ -166,15 +208,20 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
     if (!parsed.success) {
       return { error: 'Invalid deployment config', status: 422, details: parsed.error }
     }
-    return { config: parsed.data }
+    return { config: onDefaults(parsed.data) }
   }
 
   // 2. Stored deployment config
   const stored = await db.getDeploymentConfig(workflowId, connectionId)
   if (stored) {
-    const parsed = adapter.deploymentConfigSchema.safeParse(JSON.parse(stored.config))
+    const storedConfig = JSON.parse(stored.config) as Record<string, unknown>
+    // Strip legacy `triggerCode` written by older deploys before it moved to
+    // workflow.triggerCode. Without this, strict() rejects the whole row and
+    // the user loses their saved routes/flags.
+    delete storedConfig.triggerCode
+    const parsed = adapter.deploymentConfigSchema.safeParse(storedConfig)
     if (parsed.success) {
-      return { config: parsed.data }
+      return { config: withLegacyCron(onDefaults(parsed.data), adapter, input.legacyCron) }
     }
     // Stored config is stale/invalid — fall through to legacy/defaults
   }
@@ -184,22 +231,49 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
   if (legacyConfig) {
     const parsed = adapter.deploymentConfigSchema.safeParse(legacyConfig)
     if (parsed.success) {
-      return { config: parsed.data }
+      return { config: withLegacyCron(onDefaults(parsed.data), adapter, input.legacyCron) }
     }
   }
 
   // 4. Provider defaults
-  return { config: adapter.getDefaultDeploymentConfig() }
+  return { config: withLegacyCron(defaults, adapter, input.legacyCron) }
 }
 
 function normalizeLegacyConfig(workflow: Workflow): unknown | undefined {
   const legacy = workflow.deployConfig ? JSON.parse(workflow.deployConfig) : undefined
-  if (!legacy && !workflow.triggerCode) return undefined
+  if (!legacy) return undefined
 
   return {
     ...(legacy?.route && {
       routes: [{ pattern: legacy.route.pattern, zoneName: legacy.route.zoneName }],
     }),
-    ...(workflow.triggerCode && { triggerCode: workflow.triggerCode }),
   }
+}
+
+/** The raw `trigger.cron` of a pre-v3 document, if it still carries one. */
+export function cronTriggerFromIr(irText: string | undefined): string | undefined {
+  if (!irText) return undefined
+  try {
+    const doc = JSON.parse(irText) as { trigger?: { type?: unknown; expression?: unknown } }
+    return doc.trigger?.type === 'cron' && typeof doc.trigger.expression === 'string'
+      ? doc.trigger.expression
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function withLegacyCron(
+  config: unknown,
+  adapter: WorkflowProvider,
+  cron: string | undefined,
+): unknown {
+  const key = adapter.capabilities?.scheduleConfigKey
+  if (!cron || !key || config === null || typeof config !== 'object' || Array.isArray(config)) {
+    return config
+  }
+  const value = config as Record<string, unknown>
+  const current = value[key]
+  if (Array.isArray(current) && current.length > 0) return config
+  return { ...value, [key]: [cron] }
 }

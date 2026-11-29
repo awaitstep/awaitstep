@@ -58,28 +58,16 @@ Secret fields do not store values directly. Instead, they bind to a named enviro
 Secret values are never stored in the IR or in the AwaitStep database. They exist only in your Cloudflare Worker's encrypted secret store.
 :::
 
-## The Editor Panel
+## Code mode
 
-The bottom panel has four tabs:
+**Code** in the toolbar opens the same workflow as a project in the browser IDE. The explorer has two groups:
 
-### Code
+- **Project** — files you own: the handler modules (`handlers/fetch.ts` for HTTP, `handlers/queue/<queue>.ts` for each queue you consume, `handlers/scheduled.ts` for cron triggers, with anything they share in `handlers/shared.ts`), `package.json` (npm dependencies), and any code or data files you create in any folder. Import them from anywhere as `#app/<path>`. Edits save per file (⌘S) and take effect on the next deploy without creating a new version. A workflow that still has the older annotated `handlers.ts` can convert it from the file's menu.
+- **Generated** — `worker.ts` and `nodes/*.ts`, compiled from the canvas. Read-only: the canvas regenerates them on every save, so put your code in a project file and import it instead.
 
-A read-only Monaco editor showing the TypeScript code that will be compiled from the current workflow IR. Updates in real time as you edit the canvas. Useful for understanding what gets deployed.
+What starts the workflow (manual, HTTP, cron, queue) is provider deployment configuration; the handler code that runs for it is the handler modules (`handlers/fetch.ts`, `handlers/queue/<queue>.ts`, `handlers/scheduled.ts`). The older annotated `handlers.ts` is read for existing projects and can be converted from its file menu.
 
-### IR
-
-A read-only JSON view of the current `WorkflowIR`. Shows the raw IR that is saved to the database and passed to the codegen pipeline.
-
-### Triggers
-
-Configure how the workflow is started:
-
-- **Manual** — only started via the AwaitStep UI or API
-- **HTTP** — triggered by an incoming HTTP request to a generated endpoint
-
-### Dependencies
-
-If your workflow uses custom nodes that require npm packages, they are listed here. Dependencies are installed in the deploy directory before `wrangler deploy` is called.
+The whole project is one TypeScript program: `#app/<path>` and relative imports resolve between your files and the generated ones (JSON files included), types flow across them, and the **Problems** panel lists issues in every file, opened or not. Declarations for the npm packages you import are fetched automatically from the registry CDN, at the version `package.json` declares; a package without types is treated as `any` rather than flagged. A root `tsconfig.json` can switch on strictness options such as `strict` or `noUnusedLocals`; path, library and module settings are fixed by the workspace so the generated modules and the Workers types always stay in the program.
 
 ## Validation
 

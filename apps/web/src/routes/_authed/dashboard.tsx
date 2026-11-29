@@ -1,25 +1,30 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { DashboardStats } from '../../components/dashboard/dashboard-stats'
-import { WorkflowList } from '../../components/dashboard/workflow-list'
-import { RecentRunsList } from '../../components/dashboard/recent-runs-list'
-import { NewArtifactDropdown } from '../../components/dashboard/new-artifact-dropdown'
-import { OnboardingOverlay } from '../../components/dashboard/onboarding-overlay'
-import { RequireProject } from '../../wrappers/require-project'
-import { PageHeader } from '../../components/ui/page-header'
+import { DashboardPage } from '../../components/orgs/dashboard-page'
+import {
+  DashboardProviders,
+  validateDashboardSearch,
+} from '../../components/navigation/dashboard-providers'
 
+// Where sign-in lands when nothing sent you there (17a/17b): every
+// organization you're in. Client-only, like the rest of the new dashboard.
 export const Route = createFileRoute('/_authed/dashboard')({
-  head: () => ({ meta: [{ title: 'Dashboard | AwaitStep' }] }),
-  component: DashboardPage,
+  ssr: false,
+  validateSearch: validateDashboardSearch,
+  head: () => ({ meta: [{ title: 'Your organizations · AwaitStep' }] }),
+  component: DashboardRoute,
 })
 
-function DashboardPage() {
+function DashboardRoute() {
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+
+  function handleCloseDialog() {
+    void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true })
+  }
+
   return (
-    <RequireProject>
-      <PageHeader title="Dashboard" actions={<NewArtifactDropdown />} />
-      <DashboardStats />
-      <WorkflowList />
-      <RecentRunsList />
-      <OnboardingOverlay />
-    </RequireProject>
+    <DashboardProviders>
+      <DashboardPage dialog={search.new} onCloseDialog={handleCloseDialog} />
+    </DashboardProviders>
   )
 }

@@ -1,116 +1,201 @@
 ---
 import Base from '../layouts/Base.astro'
+import HeroVideo from '../components/home/HeroVideo.astro'
+import Shot from '../components/home/Shot.astro'
+import codeShot from '../assets/product/code.png'
+import overviewShot from '../assets/product/overview.png'
+import buildShot from '../assets/product/step-build.png'
+import testShot from '../assets/product/step-test.png'
+import shipShot from '../assets/product/step-ship.png'
+import watchShot from '../assets/product/step-watch.png'
+import { CLOSE, CODE, EDITIONS, FAQ, HERO, KINDS, LOOP, META, SHIP, TEAMS } from '../content/home'
+import { APP_URL, INSTALL_URL, REPO_URL } from '../content/site'
+
+const stepShots = [buildShot, testShot, shipShot, watchShot] as const
+
+const { before: lead, accent: key, after: end } = HERO.titleSecond
+const summary =
+  'A pass through the AwaitStep dashboard: open a project and its workspace, open a workflow, read and edit its code, open a step on the canvas, check what is deployed on each account, and open a run with each of its steps.'
+
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'Organization', name: 'AwaitStep', url: 'https://awaitstep.dev', logo: 'https://awaitstep.dev/logo.svg', sameAs: [REPO_URL] },
+  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'AwaitStep', url: 'https://awaitstep.dev' },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'AwaitStep',
+    url: APP_URL,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Web',
+    description: META.description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: 'AwaitStep in one minute',
+    description:
+      'Open a project, a workspace and a workflow, look through its runs, read its TypeScript, switch to the canvas, and deploy it live.',
+    thumbnailUrl: 'https://awaitstep.dev/video/demo-poster.jpg',
+    contentUrl: 'https://awaitstep.dev/video/demo.mp4',
+    uploadDate: '2026-11-22',
+    duration: 'PT1M13S',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+  },
+]
 ---
 
-<Base>
-  <div class="relative flex min-h-screen flex-col overflow-x-hidden bg-background text-foreground">
-    <link
-      href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&display=swap"
-      rel="stylesheet"
-    />
+<Base title={META.title} description={META.description} jsonLd={jsonLd} overHero closing={CLOSE.statement}>
 
-    <div
-      class="pointer-events-none absolute inset-0 opacity-[0.03]"
-      style="background-image: linear-gradient(rgba(0,0,0,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.06) 1px, transparent 1px); background-size: 64px 64px;"
-    ></div>
-
-    <div
-      class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-      style="width: 800px; height: 600px; background: radial-gradient(ellipse, oklch(0.5 0.14 160 / 8%) 0%, transparent 70%);"
-    ></div>
-
-    <nav class="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
-      <div class="flex items-center gap-1">
-        <svg width="40" height="20" viewBox="0 0 80 38" fill="none">
-          <rect width="52" height="10" rx="2" fill="oklch(0.5 0.14 160)" />
-          <rect x="14" y="14" width="52" height="10" rx="2" fill="oklch(0.5 0.14 160)" fill-opacity="0.62" />
-          <rect x="28" y="28" width="52" height="10" rx="2" fill="oklch(0.5 0.14 160)" fill-opacity="0.32" />
-        </svg>
-        <span class="text-xs font-bold uppercase tracking-tight text-foreground">AwaitStep</span>
+    <section class="hero" aria-labelledby="hero-title">
+      <HeroVideo summary={summary} class="hero__scene" />
+      <div class="container hero__text">
+        <h1 id="hero-title">{HERO.title}<br />{lead}<span class="hero__accent">{key}</span>{end}</h1>
+        <p class="lead">{HERO.line}</p>
+        <div class="actions">
+          <a class="btn" href={APP_URL}>Start building</a>
+          <a class="btn btn--quiet" href="/video/demo.mp4" data-demo-open aria-haspopup="dialog">Watch the demo</a>
+        </div>
+        <dl class="modes">
+          {HERO.modes.map((m) => <div><dt><a href={m.href}>{m.label}</a></dt><dd>{m.value}</dd></div>)}
+        </dl>
       </div>
-      <div class="flex items-center gap-4">
-        <a
-          href="https://docs.awaitstep.dev"
-          class="text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >Docs</a>
-        <a
-          href="https://github.com/awaitstep/awaitstep"
-          class="text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >GitHub</a>
+    </section>
+
+    <dialog class="demo" aria-labelledby="demo-title" data-demo>
+      <div class="demo__body">
+      <div class="demo__head">
+        <h2 id="demo-title">AwaitStep in one minute</h2>
+        <button class="demo__close" type="button" data-demo-close>Close</button>
       </div>
-    </nav>
-
-    <main class="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
-      <div class="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/50 px-3.5 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur-sm">
-        <span class="h-1.5 w-1.5 rounded-full bg-primary" style="animation: pulse-dot 2s ease-in-out infinite;"></span>
-        Open Source Visual Workflow Builder
+      <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" controls playsinline preload="none"></video>
       </div>
+    </dialog>
 
-      <h1 class="mt-8 max-w-2xl text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl">
-        Build and deploy<br />
-        workflows{' '}
-        <span class="relative inline-block">
-          <span
-            class="text-primary"
-            style="font-family: 'Caveat', cursive; font-size: 1.3em; line-height: 1;"
-          >visually</span>
-          <svg
-            class="absolute -bottom-1 left-0 w-full text-primary/50"
-            viewBox="0 0 200 12"
-            fill="none"
-            preserveAspectRatio="none"
-            style="height: 10px;"
-          >
-            <path
-              d="M2 8c30-6 60-2 90-4s70 2 106 0"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              style="stroke-dasharray: 200; stroke-dashoffset: 200; animation: draw 0.8s ease-out 0.5s forwards;"
-            />
-          </svg>
-        </span><span class="text-primary" style="font-family: 'Caveat', cursive;">.</span>
-      </h1>
-
-      <p class="mt-6 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-        A self-hosted visual builder that generates and deploys code directly to Cloudflare
-        Workflows. No proprietary engines, just your code.
-      </p>
-
-      <div class="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-        <a
-          href="https://docs.awaitstep.dev/installation/docker-compose"
-          class="rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >Self-host in 5 minutes</a>
-        <a
-          href="https://github.com/awaitstep/awaitstep"
-          class="flex items-center gap-2 rounded-md border border-border px-5 py-2.5 text-sm font-medium transition-colors hover:bg-card"
-        >
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-          View on GitHub
-        </a>
+    <section class="section loop" data-steps aria-labelledby="loop-title">
+      <div class="loop__track" style={`--beats: ${LOOP.beats.length}`}>
+        <div class="container loop__pin">
+          <h2 id="loop-title">{LOOP.title}</h2>
+          <ol class="loop__beats">
+            {LOOP.beats.map((b, i) => (
+              <li data-step={i} aria-current={i === 0 ? 'step' : undefined}>
+                <span class="loop__bar" aria-hidden="true"><span></span></span>
+                <span class="loop__num" aria-hidden="true">{i + 1}</span>
+                <h3>{b.title}</h3>
+                <p>{b.body}</p>
+              </li>
+            ))}
+          </ol>
+          <p class="loop__now" aria-hidden="true">{LOOP.beats[0].body}</p>
+          <div class="loop__stage">
+            {LOOP.beats.map((b, i) => (
+              <Shot
+                class:list={['loop__shot', i === 0 && 'is-active']}
+                src={stepShots[i]}
+                alt={b.alt}
+              />
+            ))}
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="mt-16 flex w-full max-w-2xl flex-col items-center gap-2">
-        <div class="grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
-          {['Drag & Drop Canvas', 'One-Click Deploy', '30+ Node Types', 'Node Marketplace'].map((label) => (
-            <div class="flex items-center justify-center rounded-lg border border-border/40 bg-card/30 px-4 py-4 text-xs text-muted-foreground/70">
-              {label}
+    <section class="section kinds" aria-labelledby="kinds-title">
+      <div class="container">
+        <h2 id="kinds-title">{KINDS.title}</h2>
+        <div class="kinds__grid">
+          {[KINDS.workflows, KINDS.functions].map((k) => (
+            <div class="kinds__col">
+              <h3>{k.title}</h3>
+              <p>{k.body}</p>
+              <ul class="ticks">{k.points.map((pt) => <li>{pt}</li>)}</ul>
             </div>
           ))}
         </div>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {['API Playground', 'Self-Hosted'].map((label) => (
-            <div class="flex items-center justify-center rounded-lg border border-border/40 bg-card/30 px-8 py-4 text-xs text-muted-foreground/70">
-              {label}
+        <div class="facts">
+          {KINDS.facts.map((f) => <p><strong>{f.value}</strong> {f.label}</p>)}
+          <p class="facts__more">{KINDS.more}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section build" aria-labelledby="build-title">
+      <div class="container">
+        <div class="head">
+          <h2 id="build-title">{CODE.title}</h2>
+          <p class="lead">{CODE.line}</p>
+        </div>
+        <Shot
+          src={codeShot}
+          alt="The AwaitStep Code view: the project's files on the left, the generated workflow.ts in a typed editor, and the same workflow as a canvas preview on the right."
+          caption={CODE.caption}
+        />
+      </div>
+    </section>
+
+    <section class="section ship" aria-labelledby="ship-title">
+      <div class="container">
+        <div class="head">
+          <h2 id="ship-title">{SHIP.title}</h2>
+        </div>
+        <Shot
+          src={overviewShot}
+          alt="A workflow's overview in AwaitStep: live on two accounts with the version on each, its trigger, its versions and its recent runs."
+          caption={SHIP.caption}
+        />
+        <dl class="rows rows--across">
+          {SHIP.points.map((pt) => <div><dt>{pt.title}</dt><dd>{pt.body}</dd></div>)}
+        </dl>
+      </div>
+    </section>
+
+    <section class="section teams" aria-labelledby="teams-title">
+      <div class="container teams__grid">
+        <h2 id="teams-title">{TEAMS.title}</h2>
+        <dl class="rows rows--wide">
+          {TEAMS.rows.map((r) => <div><dt>{r.title}</dt><dd>{r.body}</dd></div>)}
+        </dl>
+      </div>
+    </section>
+
+    <section class="section editions" aria-labelledby="editions-title">
+      <div class="container">
+        <h2 id="editions-title">{EDITIONS.title}</h2>
+        <div class="editions__grid">
+          {[
+            { ...EDITIONS.cloud, href: APP_URL, primary: true },
+            { ...EDITIONS.selfHost, href: INSTALL_URL, primary: false },
+          ].map((e) => (
+            <div class:list={['edition', e.primary && 'edition--primary']}>
+              <h3>{e.name}</h3>
+              <p class="edition__line">{e.line}</p>
+              <ul class="ticks">{e.points.map((pt) => <li>{pt}</li>)}</ul>
+              <a class:list={['btn', !e.primary && 'btn--quiet']} href={e.href}>{e.action}</a>
             </div>
           ))}
         </div>
       </div>
-    </main>
-  </div>
+    </section>
 
-  <footer class="relative z-10 border-t border-border/40 px-6 py-5 text-center text-[11px] text-muted-foreground/50 sm:px-10">
-    Open source under Apache 2.0
-  </footer>
+    <section class="section faq" aria-labelledby="faq-title">
+      <div class="container faq__grid">
+        <h2 id="faq-title">Questions</h2>
+        <div class="faq__list">
+          {FAQ.map((f) => (
+            <details>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
 </Base>
+
+<script>
+  import { initPage } from '../scripts/home'
+  initPage()
+</script>

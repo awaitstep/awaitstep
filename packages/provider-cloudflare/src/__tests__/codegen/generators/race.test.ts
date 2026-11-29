@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest'
+import { testCtx as ctx } from '../test-context.js'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { generateRace } from '../../../codegen/generators/race.js'
-import { generateNodeCode } from '../../../codegen/generate.js'
+import { generateRace as generateRaceImpl } from '@awaitstep/codegen'
+import { recurseWithTestCtx as generateNodeCode } from '../test-context.js'
+
+const generateRace = (
+  node: Parameters<typeof generateRaceImpl>[0],
+  ir: Parameters<typeof generateRaceImpl>[1],
+  generateNode: Parameters<typeof generateRaceImpl>[3],
+  mode?: Parameters<typeof generateRaceImpl>[4],
+) => generateRaceImpl(node, ir, ctx, generateNode, mode)
 
 const V = '1.0.0'
 const P = 'cloudflare'
@@ -48,11 +56,11 @@ describe('generateRace', () => {
     }
     const code = generateRace(raceNode, ir, generateNodeCode)
     expect(code).toContain('Promise.race')
-    expect(code).toContain('Fast')
-    expect(code).toContain('Slow')
+    expect(code).toContain('flow.step("Fast (a)"')
+    expect(code).toContain('flow.step("Slow (b)"')
     expect(code).toContain('async () =>')
     expect(code).not.toContain('Promise.all')
-    expect(code).toContain('await step.do("First wins"')
+    expect(code).toContain('await flow.step("First wins (race-1)"')
     expect(code).toContain('return await Promise.race')
   })
 

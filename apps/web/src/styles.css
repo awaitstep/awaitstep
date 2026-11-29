@@ -1,21 +1,24 @@
-@import '@fontsource-variable/outfit';
+/* Hallmark · checked: 2026-11-20 · genre: modern-minimal (inferred) · scope: app
+ * floor: 0 FAIL in app code · fixed: 13 (10a, 19, 26a, 27, 30a, 33, 34, 39a, 40, 48, 49a, 63, 67) · reflex fixed: 74, 75 · finish: F2, F6, F16
+ * 63 in part: multi-part joins and glued arrows fixed; one dot in a caption kept (the gate allows it); audit details carry the API's own dots
+ * dismissed 4 · the sticky group heads in node-palette and template-picker are bg-card strips with no border, not cards
+ * dismissed 19 · "—" marks an empty table cell, and "Unlock" is the action on a locked version
+ * dismissed 56 · the two sticky top:0 are the md:hidden mobile header and the desktop sidebar column (app-shell.tsx:28,30), never on screen together
+ * dismissed 34 · the static tier reads __root.tsx; overflow-x: clip sits on html and body in @layer base below, and the render tier measures no overflow
+ * structural, printed not rebuilt: F15 org home centres its column while workspace pages left-align; F25 tables open with columns off-screen at 375px
+ * waive 39b · inline text actions sit in their sentence (See the payload, the description editor), the 236px hit is a whole project card, the 56px ones are step rows
+ * waive 72 · the run path's 120px canvas nodes keep their fixed 5px inset so the graph stays compact; the -958px reading is an offscreen measuring span
+ * waive 75 · run path sub-labels are 11px, scaled down by the read-only preview's fitView; the editor shows them at full size
+ * finish-review: subagent · recapture (extensions missing on :3100; rail fit measured: Integrations and What's new 58px in 60px) · 5 findings · 3 resolved, 1 waived (75), 1 partial (4: zero counts neutral; tile hues and audit glyphs listed for the owner)
+ * built: the project · redesign: polish · v2.0.0 */
+@import '@fontsource-variable/jetbrains-mono';
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* Shared with apps/www: Satoshi faces, font variables and base copy style. */
+@import '@awaitstep/theme/theme.css';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant sidebar-collapsed (&:is(html[data-sidebar='collapsed'] *));
-
-/* App-owned font variables: the TanStack Start dev styles endpoint appends the
-   raw tailwindcss/index.css after this file, redefining --font-sans/--font-mono
-   with the defaults. Using our own names keeps the cascade override-proof. */
-:root {
-  --app-font-sans:
-    'Outfit Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-    'Segoe UI Symbol', 'Noto Color Emoji';
-  --app-font-mono:
-    'Outfit Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-    'Courier New', monospace;
-}
 
 @theme inline {
   --font-sans: var(--app-font-sans);
@@ -27,6 +30,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -38,12 +42,19 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-surface-overlay: var(--surface-overlay);
+  --color-editor: var(--editor);
+  --color-control-track: var(--control-track);
+  --color-terminal: var(--terminal);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-error: var(--terminal-error);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-muted: var(--sidebar-muted);
 
   --color-status-success: var(--status-success);
   --color-status-error: var(--status-error);
@@ -64,58 +75,119 @@
   --color-node-default: var(--node-default);
   --color-node-custom: var(--node-custom);
 
+  --color-tone-ok: var(--tone-ok);
+  --color-tone-fail: var(--tone-fail);
+  --color-tone-warn: var(--tone-warn);
+  --color-tone-info: var(--tone-info);
+
+  --color-inherited-border: var(--inherited-border);
+
+  --color-workspace-green: var(--workspace-green);
+  --color-workspace-green-foreground: var(--workspace-green-foreground);
+  --color-workspace-blue: var(--workspace-blue);
+  --color-workspace-blue-foreground: var(--workspace-blue-foreground);
+  --color-workspace-amber: var(--workspace-amber);
+  --color-workspace-amber-foreground: var(--workspace-amber-foreground);
+  --color-workspace-purple: var(--workspace-purple);
+  --color-workspace-purple-foreground: var(--workspace-purple-foreground);
+  --color-workspace-rose: var(--workspace-rose);
+  --color-workspace-rose-foreground: var(--workspace-rose-foreground);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  /* Type scale shifted one notch up: 16px body (sm), 13px secondary (xs),
-     12px meta (2xs), 18px titles (base). */
-  --text-2xs: 0.75rem;
+  /* The app's only type sizes, named for the role they play rather than the
+     size. Every dashboard `text-*` comes from this list (the marketing page
+     uses Tailwind's display sizes); the type-scale test
+     (lib/__tests__/type-scale.test.ts) fails on an ad-hoc size.
+
+       3xs  10  micro tags in the canvas/IDE, canvas node labels, org rail
+       2xs  11  meta, badges, timestamps, dense code
+       xs   12  labels, nav, table cells, secondary text
+       sm   14  body, descriptions, inputs, buttons, list and section titles
+       base 16  card and dialog titles
+       lg   18  panel and feature titles
+       xl   20  stat values, avatar initials
+       2xl  24  page h1
+       3xl  30  empty-state and marketing hero
+
+     Line heights are part of the token so a size change never inherits a
+     line box from its parent. */
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: 0.875rem;
+  --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
-  --text-xs: 0.8125rem;
+  --text-xs: 0.75rem;
   --text-xs--line-height: 1.125rem;
-  --text-sm: 1rem;
-  --text-sm--line-height: 1.5rem;
-  --text-base: 1.125rem;
-  --text-base--line-height: 1.75rem;
-  --text-lg: 1.25rem;
-  --text-lg--line-height: 1.75rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
 }
 
 :root {
   --radius: 0.375rem;
+  /* Tinted backgrounds behind status text and icon tiles. Derived from the
+     status colours so each theme's tint follows its own status shade. */
+  --tone-ok: color-mix(in oklab, var(--status-success) 12%, transparent);
+  --tone-fail: color-mix(in oklab, var(--status-error) 12%, transparent);
+  --tone-warn: color-mix(in oklab, var(--status-warning) 14%, transparent);
+  --tone-info: color-mix(in oklab, var(--status-info) 14%, transparent);
 }
 
-/* Dark */
+/* Dark: near-black surfaces with the lime brand signal. */
 html.dark {
-  --background: oklch(0.13 0.004 260);
-  --foreground: oklch(0.93 0 0);
-  --card: oklch(0.155 0.004 260);
-  --card-foreground: oklch(0.93 0 0);
-  --primary: oklch(0.7 0.15 160);
-  --primary-foreground: oklch(0.13 0.004 260);
-  --secondary: oklch(0.22 0.004 260);
-  --secondary-foreground: oklch(0.93 0 0);
-  --muted: oklch(0.22 0.004 260);
-  --muted-foreground: oklch(0.6 0.01 260);
-  --accent: oklch(0.22 0.004 260);
-  --accent-foreground: oklch(0.93 0 0);
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.18 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --primary: #e1ff41;
+  --primary-foreground: #0a0a0a;
+  /* Brand lime is a fill, not a text colour: dark mode can read it, light
+     mode switches to its accessible ink. */
+  --primary-ink: #e1ff41;
+  --secondary: oklch(0.22 0 0);
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.22 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.22 0 0);
+  --accent-foreground: oklch(0.97 0 0);
   --destructive: oklch(0.65 0.2 25);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.7 0.15 160);
-  --surface-overlay: oklch(0.155 0.004 260);
-  --sidebar: oklch(0.115 0.004 260);
-  --sidebar-foreground: oklch(0.93 0 0);
-  --sidebar-accent: oklch(0.19 0.004 260);
-  --sidebar-accent-foreground: oklch(0.93 0 0);
-  --sidebar-border: oklch(1 0 0 / 8%);
+  --border: oklch(1 0 0 / 10%);
+  /* The canvas's dot grid: as before, the muted text at 30%. */
+  --canvas-dot: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
+  --input: oklch(1 0 0 / 18%);
+  /* A switch's off track: soft, so the thumb on it stays above 3:1. */
+  --control-track: oklch(1 0 0 / 14%);
+  --ring: #e1ff41;
+  --surface-overlay: oklch(0.18 0 0);
+  /* Backdrop behind Monaco: a step below the page. */
+  --editor: oklch(0.13 0 0);
+  --sidebar: oklch(0.13 0 0);
+  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.21 0 0);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-muted: oklch(0.76 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
   --status-success: oklch(0.72 0.14 155);
   --status-error: oklch(0.68 0.17 22);
   --status-warning: oklch(0.78 0.12 75);
   --status-info: oklch(0.7 0.1 230);
   --node-code: oklch(0.7 0.12 250);
+  /* Links inside a loop body / a try block. Named, so an arrow's id has no spaces. */
+  --edge-body: oklch(0.7 0.12 200);
+  --edge-try: oklch(0.7 0.12 55);
   --node-timing: oklch(0.78 0.14 75);
   --node-flow: oklch(0.7 0.15 300);
   --node-parallel: oklch(0.72 0.12 185);
@@ -128,37 +200,78 @@ html.dark {
   --node-race: oklch(0.8 0.14 90);
   --node-default: oklch(0.65 0.12 275);
   --node-custom: oklch(0.6 0.1 0);
+  /* Dashed outline around settings a scope inherits from its parent. */
+  --inherited-border: oklch(1 0 0 / 14%);
+  /* Workspace colours: a tile background and the initial drawn on it. */
+  --workspace-green: oklch(0.475 0.084 168);
+  --workspace-green-foreground: oklch(0.945 0.035 172);
+  --workspace-blue: oklch(0.362 0.087 269);
+  --workspace-blue-foreground: oklch(0.921 0.038 273);
+  --workspace-amber: oklch(0.445 0.075 77);
+  --workspace-amber-foreground: oklch(0.926 0.054 78);
+  --workspace-purple: oklch(0.366 0.11 307);
+  --workspace-purple-foreground: oklch(0.917 0.05 305);
+  --workspace-rose: oklch(0.385 0.093 4);
+  --workspace-rose-foreground: oklch(0.926 0.041 359);
+  /* Toasts (board Toasts): one step above the page, the state on border, icon and title. */
+  --toast-surface: #161616;
+  --toast-muted: #a3a3a3;
+  --toast-faint: #8c8c8c;
+  --toast-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+  --toast-success: #7be0b5;
+  --toast-success-line: #2d6b51;
+  --toast-error: #f2a3a5;
+  --toast-error-line: #7a3034;
+  --toast-warning: #f5c88a;
+  --toast-warning-line: #6e4e24;
+  --toast-info: #a9b8ff;
+  --toast-info-line: #39427f;
+  --toast-neutral: #a3a3a3;
+  --toast-neutral-line: #2a2a2a;
 }
 
-/* Light */
+/* Light: white page, near-black text and the green accent. */
 html.light {
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.16 0.005 260);
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.15 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.005 260);
-  --primary: oklch(0.5 0.14 160);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.94 0.005 260);
-  --secondary-foreground: oklch(0.22 0.005 260);
-  --muted: oklch(0.94 0.005 260);
-  --muted-foreground: oklch(0.45 0.01 260);
-  --accent: oklch(0.94 0.005 260);
-  --accent-foreground: oklch(0.22 0.005 260);
+  --card-foreground: oklch(0.15 0 0);
+  /* A deeper lime than dark mode's: #e1ff41 on white barely shows as a
+     toggle, a selected node's border or a chart bar. */
+  --primary: #bddb00;
+  --primary-foreground: #0a0a0a;
+  --primary-ink: #5b6b00;
+  --secondary: oklch(0.965 0.008 285);
+  --secondary-foreground: oklch(0.21 0.01 285);
+  --muted: oklch(0.965 0.008 285);
+  --muted-foreground: oklch(0.47 0.02 285);
+  --accent: oklch(0.965 0.008 285);
+  --accent-foreground: oklch(0.21 0.01 285);
   --destructive: oklch(0.55 0.2 25);
-  --border: oklch(0 0 0 / 8%);
-  --input: oklch(0 0 0 / 10%);
-  --ring: oklch(0.5 0.14 160);
+  /* Firm enough to see on white: 8% left cards and panels barely outlined. */
+  --border: oklch(0 0 0 / 14%);
+  /* Darker than in dark mode: faint dots vanish on white. */
+  --canvas-dot: oklch(0 0 0 / 35%);
+  --input: oklch(0 0 0 / 45%);
+  --control-track: oklch(0 0 0 / 18%);
+  --ring: #5b6b00;
   --surface-overlay: oklch(1 0 0);
-  --sidebar: oklch(0.965 0.003 260);
-  --sidebar-foreground: oklch(0.16 0.005 260);
-  --sidebar-accent: oklch(0.92 0.005 260);
-  --sidebar-accent-foreground: oklch(0.16 0.005 260);
-  --sidebar-border: oklch(0 0 0 / 8%);
+  /* Backdrop behind Monaco: matches the editor theme, not the app card. */
+  --editor: oklch(1 0 0);
+  --sidebar: oklch(0.13 0 0);
+  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.21 0 0);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-muted: oklch(0.76 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
   --status-success: oklch(0.48 0.14 155);
   --status-error: oklch(0.5 0.2 25);
   --status-warning: oklch(0.52 0.12 60);
   --status-info: oklch(0.5 0.1 230);
   --node-code: oklch(0.5 0.12 250);
+  --edge-body: oklch(0.5 0.12 200);
+  --edge-try: oklch(0.5 0.12 55);
   --node-timing: oklch(0.55 0.14 75);
   --node-flow: oklch(0.5 0.15 300);
   --node-parallel: oklch(0.5 0.12 185);
@@ -171,17 +284,112 @@ html.light {
   --node-race: oklch(0.55 0.14 90);
   --node-default: oklch(0.45 0.12 275);
   --node-custom: oklch(0.4 0.1 0);
+  --inherited-border: oklch(0 0 0 / 18%);
+  --workspace-green: oklch(0.913 0.038 167);
+  --workspace-green-foreground: oklch(0.4 0.08 168);
+  --workspace-blue: oklch(0.896 0.035 272);
+  --workspace-blue-foreground: oklch(0.362 0.087 269);
+  --workspace-amber: oklch(0.92 0.05 78);
+  --workspace-amber-foreground: oklch(0.42 0.075 77);
+  --workspace-purple: oklch(0.9 0.05 306);
+  --workspace-purple-foreground: oklch(0.366 0.11 307);
+  --workspace-rose: oklch(0.91 0.04 2);
+  --workspace-rose-foreground: oklch(0.385 0.093 4);
+  /* Toasts (board ToastsLight). */
+  --toast-surface: #ffffff;
+  --toast-muted: #5e6168;
+  --toast-faint: #52555b;
+  --toast-shadow: 0 4px 16px rgba(16, 24, 40, 0.1);
+  --toast-success: #007a46;
+  --toast-success-line: #9fd8be;
+  --toast-error: #b3262c;
+  --toast-error-line: #f1cbcd;
+  --toast-warning: #8a5a00;
+  --toast-warning-line: #edd6a8;
+  --toast-info: #2f45a6;
+  --toast-info-line: #c6d0f4;
+  --toast-neutral: #52555b;
+  --toast-neutral-line: #dfe1e5;
 }
 
 @layer base {
   * {
     @apply border-border;
-    scrollbar-color: oklch(0.5 0 0 / 40%) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+    color: var(--foreground);
+  }
+  /*
+   * The canvas is painted here rather than left to background propagation
+   * from <body>: body is only `min-h-screen`, so anything the document adds
+   * past the viewport (or any overscroll) exposed the UA's own canvas colour
+   * as darker bands above and below the page.
+   */
+  html {
+    @apply bg-background;
+    overflow-x: clip;
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: var(--app-font-sans);
+    overflow-x: clip;
   }
+  /*
+   * A dialog's scroll lock (Radix) sets overflow: hidden on body. With html
+   * clipped, that makes body its own scroll box and the sticky rail jumps
+   * out of view; lock the page on html instead and leave body as it is.
+   */
+  html:has(> body[data-scroll-locked]) {
+    overflow-y: hidden;
+  }
+  html > body[data-scroll-locked] {
+    overflow: visible !important;
+    overflow-x: clip !important;
+  }
+  /* Spinners, pulses and skeletons stand still; state changes still show, without motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* How wide dashboard page content gets on wide screens, left-aligned in the
+   main column. PageBody uses it; change the width here and nowhere else. */
+:root {
+  --page-max-width: 74rem;
+  /* The same grey reads on both themes' panels. */
+  --scrollbar-thumb: oklch(0.5 0 0 / 40%);
+  /* The log viewer stays dark in both themes: the ANSI palette (lib/ansi.ts) is set for a dark ground. */
+  --terminal: oklch(0.16 0.005 285);
+  --terminal-foreground: oklch(0.87 0.005 285);
+  --terminal-muted: oklch(0.6 0.005 285);
+  --terminal-error: oklch(0.81 0.1 20);
+}
+
+@utility page-width {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
+
+/* How wide settings cards get (forms, the Danger zone, connection cards): their
+   fields and buttons stay together on wide screens. FormCard, DangerZone and
+   ConnectionCard use it. */
+:root {
+  /* 720px, as the OrgGeneral and Access boards draw them. */
+  --settings-max-width: 45rem;
+}
+
+@utility settings-width {
+  width: 100%;
+  max-width: var(--settings-max-width);
 }
 
 @utility scrollbar-none {
@@ -203,11 +411,169 @@ html.light {
   --xy-controls-button-background-color-default: var(--card);
   --xy-controls-button-background-color-hover-default: var(--muted);
   --xy-edge-label-background-color-default: var(--card);
-  --xy-handle-background-color-default: var(--primary);
+  --xy-handle-background-color-default: var(--primary-ink);
 }
 
 /* Selected edge highlight */
 .react-flow__edge.selected .react-flow__edge-path {
-  stroke: var(--primary) !important;
+  stroke: var(--primary-ink) !important;
   stroke-width: 2.5 !important;
+}
+
+/* Toasts — the `Toasts` boards. Sonner runs unstyled; the Toaster
+   (components/ui/toaster.tsx) gives each toast `.action-toast` and Sonner
+   marks its parts with data attributes. The selectors start at the toaster so
+   they outrank the rules Sonner injects at runtime. */
+[data-sonner-toaster][data-sonner-theme] .action-toast[data-sonner-toast] {
+  --toast-tone: var(--toast-neutral);
+  --toast-tone-line: var(--toast-neutral-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 12px;
+  width: var(--width);
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--toast-tone-line);
+  background: var(--toast-surface);
+  box-shadow: var(--toast-shadow);
+  font-family: var(--app-font-sans);
+  color: var(--toast-muted);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast[data-type='success'] {
+  --toast-tone: var(--toast-success);
+  --toast-tone-line: var(--toast-success-line);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast[data-type='error'] {
+  --toast-tone: var(--toast-error);
+  --toast-tone-line: var(--toast-error-line);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast[data-type='warning'] {
+  --toast-tone: var(--toast-warning);
+  --toast-tone-line: var(--toast-warning-line);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast[data-type='info'] {
+  --toast-tone: var(--toast-info);
+  --toast-tone-line: var(--toast-info-line);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-icon] {
+  display: flex;
+  flex-shrink: 0;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  color: var(--toast-tone);
+}
+/* The text takes the rest of the row, so actions wrap underneath it. */
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-content] {
+  flex: 1 1 calc(100% - 28px);
+  min-width: 0;
+  padding-right: 30px;
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-title] {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--toast-tone);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-description] {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--toast-muted);
+}
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-button] {
+  height: 28px;
+  margin-top: 11px;
+  border-radius: 7px;
+  background: transparent;
+  font: 600 var(--text-xs) var(--app-font-sans);
+  cursor: pointer;
+}
+/* The action: bordered in the state colour, under the text. */
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-button][data-action] {
+  order: 1;
+  margin-left: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--toast-tone-line);
+  color: var(--toast-tone);
+}
+/* A second action is always the quiet one. */
+[data-sonner-toaster][data-sonner-theme] .action-toast [data-button][data-cancel] {
+  order: 2;
+  margin-left: -4px;
+  padding: 0 10px;
+  border: 0;
+  color: var(--toast-faint);
+}
+/* Close: a 13 px glyph in a 22 px target, top right; on hover and focus, always on touch. */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast].action-toast [data-close-button] {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--toast-faint);
+  transform: none;
+  opacity: 0;
+  cursor: pointer;
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast].action-toast:hover [data-close-button],
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast].action-toast:focus-within
+  [data-close-button] {
+  opacity: 1;
+}
+/* Sonner's own dark hover (a grey square) outranks a plain rule: match it. */
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast].action-toast
+  [data-close-button]:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--toast-tone);
+}
+@media (hover: none) {
+  [data-sonner-toaster][data-sonner-theme] [data-sonner-toast].action-toast [data-close-button] {
+    opacity: 1;
+  }
+}
+/* Collapsed, each toast behind sits back 4% from the bottom right (Sonner's own
+   step is 5%, from the centre) and shows only its edge: Sonner hides a back
+   toast's content for styled toasts only. */
+[data-sonner-toaster] [data-sonner-toast].action-toast[data-expanded='false'][data-front='false'] {
+  --scale: var(--toasts-before) * 0.04 + 1;
+  transform-origin: bottom right;
+  overflow: hidden;
+}
+[data-sonner-toaster]
+  [data-sonner-toast].action-toast[data-expanded='false'][data-front='false']
+  > * {
+  opacity: 0;
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast].action-toast:focus-visible {
+  box-shadow:
+    var(--toast-shadow),
+    0 0 0 2px var(--ring);
+}
+/* Phone: full width inside the 16 px gutters (the base rule outranks Sonner's own). */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-sonner-theme] .action-toast[data-sonner-toast] {
+    width: calc(100% - var(--mobile-offset-left) * 2);
+  }
+}
+/* Below `md` the dashboard has a tab bar at the bottom: toasts sit 16 px above it. */
+@media (width < 48rem) {
+  body:has([data-mobile-tab-bar]) [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + 16px) !important;
+  }
 }

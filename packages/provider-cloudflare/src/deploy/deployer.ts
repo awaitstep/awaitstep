@@ -1,7 +1,8 @@
 import { basename } from 'node:path'
-import type { GeneratedArtifact } from '@awaitstep/codegen'
+import type { GeneratedBundle } from '@awaitstep/codegen'
 import type { BindingRequirement } from '../codegen/bindings.js'
 import type { SubWorkflowBinding } from '../codegen/generators/sub-workflow.js'
+import type { SubScriptBinding } from '../codegen/generators/sub-script.js'
 
 const SECRET_KEY_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
@@ -10,9 +11,18 @@ export function validateSecretKey(key: string): boolean {
   return SECRET_KEY_PATTERN.test(key)
 }
 
-/** Redact long alphanumeric strings that may be tokens or credentials. */
+/**
+ * Deploy output fit to show or log: long alphanumeric runs (tokens, account
+ * ids) redacted, and email addresses (wrangler names the signed-in account's)
+ * kept to their first letter and domain. Every pattern is bounded.
+ */
 export function redactSensitive(text: string): string {
-  return text.replace(/[A-Za-z0-9_-]{30,}/g, '[REDACTED]')
+  return text
+    .replace(/[A-Za-z0-9_-]{30,}/g, '[REDACTED]')
+    .replace(
+      /(?<![A-Za-z0-9._%+-])([A-Za-z0-9])[A-Za-z0-9._%+-]{0,63}@([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24})\b/g,
+      (_match, first: string, domain: string) => `${first}…@${domain}`,
+    )
 }
 
 /** Ensure a filename has no path traversal components. */
@@ -70,6 +80,8 @@ export interface DeployOptions {
   dependencies?: Record<string, string>
   bindings?: BindingRequirement[]
   subWorkflowBindings?: SubWorkflowBinding[]
+  /** Service bindings collected from `sub_script` nodes. Forwarded to wrangler.json `services[]`. */
+  subScriptBindings?: SubScriptBinding[]
   previewUrls?: boolean
   workersDev?: boolean
   routes?: Array<{ pattern: string; zone_name: string }>
@@ -79,8 +91,34 @@ export interface DeployOptions {
   cronTriggers?: string[]
   placement?: { mode: string }
   limits?: { cpuMs?: number }
-  observability?: { enabled: boolean; headSamplingRate?: number }
+  observability?: {
+    enabled?: boolean
+    head_sampling_rate?: number
+    headSamplingRate?: number
+    logs?: {
+      enabled?: boolean
+      head_sampling_rate?: number
+      persist?: boolean
+      invocation_logs?: boolean
+    }
+    traces?: {
+      enabled?: boolean
+      persist?: boolean
+      head_sampling_rate?: number
+    }
+  }
   logpush?: boolean
+  /** Provider-profile `wrangler` overrides; protected generated fields win. */
+  overrides?: Record<string, unknown>
+  /** Per-queue consumer settings; emitted as `queues.consumers[]` in wrangler.json. */
+  queueConsumers?: Array<{
+    queue: string
+    maxBatchSize?: number
+    maxBatchTimeout?: number
+    maxRetries?: number
+    deadLetterQueue?: string
+    maxConcurrency?: number
+  }>
 }
 
 export interface WranglerDeployResult {
@@ -88,13 +126,69 @@ export interface WranglerDeployResult {
   workerName: string
   workerUrl?: string
   error?: string
+  /** Stopped by a cancel before the upload; nothing reached Cloudflare. */
+  cancelled?: boolean
+}
+
+/** How a deploy is stopped before it uploads. */
+export interface DeployControl {
+  /** Aborting it stops the running step; the deploy returns `cancelled`. */
+  signal?: AbortSignal
+  /**
+   * Asked once, right before `wrangler deploy`. `false`: cancelled — the
+   * deployer uploads nothing and returns `cancelled`. After `true` the upload
+   * runs to its end whatever the signal does.
+   */
+  beforeUpload?: () => Promise<boolean>
+}
+
+/** What a build needs: everything a deploy takes except the account and the secrets. */
+export type BuildOptions = Omit<DeployOptions, 'accountId' | 'apiToken' | 'secrets'>
+
+/** How a module is attached: the entry is `esm`; the rest by wrangler's default rules. */
+export type WorkerModuleType = 'esm' | 'text' | 'data' | 'compiled-wasm'
+
+/** One file of a checked build, as the upload would send it. */
+export interface WorkerBuildModule {
+  /** Its path inside the build, `/`-separated: how the entry imports it. */
+  name: string
+  type: WorkerModuleType
+  content: Uint8Array
+}
+
+/**
+ * The Worker a deploy would upload, built and checked but not uploaded: the
+ * bundled entry and every module beside it, and the wrangler config it was
+ * built with. A host that runs Workers itself (Dynamic Workers) loads these
+ * instead of deploying to an account.
+ */
+export interface WorkerBuild {
+  workerName: string
+  /** The bundled entry's `name` in `modules`. */
+  mainModule: string
+  modules: WorkerBuildModule[]
+  /** The generated wrangler.json, parsed: bindings, compatibility date and flags, crons. */
+  wranglerConfig: Record<string, unknown>
 }
 
 export interface WranglerDeployer {
+  /**
+   * Builds and checks the Worker exactly as `deploy` does, then stops before
+   * the upload: no account, token or secret is used. Throws when the build
+   * fails, and `DeployCancelledError` when `signal` aborts it.
+   */
+  build(
+    bundle: GeneratedBundle,
+    options: BuildOptions,
+    onProgress?: (stage: string, message: string) => void,
+    control?: { signal?: AbortSignal },
+  ): Promise<WorkerBuild>
+
   deploy(
-    artifact: GeneratedArtifact,
+    bundle: GeneratedBundle,
     options: DeployOptions,
     onProgress?: (stage: string, message: string) => void,
+    control?: DeployControl,
   ): Promise<WranglerDeployResult>
 
   deleteWorker(

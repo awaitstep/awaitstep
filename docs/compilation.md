@@ -67,6 +67,8 @@ interface Edge {
   source: string // Source node ID
   target: string // Target node ID
   label?: string // Branch condition label
+  sourceSide?: 'bottom' | 'right' // Canvas layout only; ignored by codegen
+  targetSide?: 'top' | 'left' // Canvas layout only; ignored by codegen
 }
 ```
 
@@ -266,6 +268,8 @@ const api_call = await step.do('API Call', async () => {
 })
 ```
 
+The Body is a JavaScript expression and is passed to `fetch` as written. The one exception is a Body that is a single object or array literal, such as `{ key: 'value' }`: it is wrapped in `JSON.stringify(...)`, and `Content-Type: application/json` is added unless the node already sets a `Content-Type` header. Any other value that should go as JSON, such as a variable holding an object, still needs `JSON.stringify(...)`.
+
 **Wait for Event** — Pauses until an external event arrives:
 
 ```typescript
@@ -277,12 +281,12 @@ const payment = await step.waitForEvent('Wait for Payment', {
 
 **Custom Nodes** — Template-based generation:
 
-1. Fetch the node's template from the template resolver
+1. Fetch the node's template from the template resolver (provider-specific first, then `template.ts`)
 2. Extract the function body from the `export default async function` wrapper
-3. Replace `ctx.config.*` with actual config values
-4. Replace `ctx.env.*` with environment variable references
-5. Replace `ctx.inputs.*` with upstream node output references
-6. Wrap in a `step.do()` call
+3. Replace `ctx.config.*` with the step's params
+4. Replace `ctx.env.*` with `env` references
+5. Replace `ctx.inputs.*` with params
+6. Emit the template as a generated module (`nodes/<varName>.ts`) and call it from a `flow.step(...)`; a container child stays inline in its block
 
 #### Template Resolution
 
@@ -294,7 +298,7 @@ interface TemplateResolver {
 }
 ```
 
-For custom nodes, templates are loaded from the node registry. Provider-specific templates are preferred over the default template.
+For custom nodes, templates are loaded from the node registry for the node version in the IR. A provider-specific `<version>/templates/<provider>.ts` is preferred over the default `<version>/template.ts`.
 
 **6. Import Hoisting**
 

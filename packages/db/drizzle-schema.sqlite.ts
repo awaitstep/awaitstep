@@ -1,4 +1,14 @@
-import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core'
+import {
+  sqliteTable,
+  text,
+  integer,
+  uniqueIndex,
+  index,
+  primaryKey,
+  blob,
+  type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 
 export const envVars = sqliteTable(
   'env_vars',
@@ -6,17 +16,65 @@ export const envVars = sqliteTable(
     id: text('id').primaryKey(),
     organizationId: text('organization_id').notNull(),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     createdBy: text('created_by').notNull(),
     name: text('name').notNull(),
     value: text('value').notNull(),
     isSecret: integer('is_secret', { mode: 'boolean' }).notNull().default(false),
+    // A project's variable reaches every workspace, an organization's every
+    // project, unless narrowed to the rows in env_var_workspaces / env_var_projects.
+    allPlaces: integer('all_places', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
-    uniqueIndex('idx_env_vars_org_name').on(table.organizationId, table.projectId, table.name),
+    uniqueIndex('idx_env_vars_organization_name')
+      .on(table.organizationId, table.name)
+      .where(sql`project_id is null`),
+    uniqueIndex('idx_env_vars_project_name')
+      .on(table.projectId, table.name)
+      .where(sql`project_id is not null and workspace_id is null`),
+    uniqueIndex('idx_env_vars_workspace_name')
+      .on(table.workspaceId, table.name)
+      .where(sql`workspace_id is not null`),
     index('idx_env_vars_org_id').on(table.organizationId),
     index('idx_env_vars_project_id').on(table.projectId),
+    index('idx_env_vars_workspace_id').on(table.workspaceId),
+  ],
+)
+
+// Which workspaces a project's variable reaches, and which projects an
+// organization's reaches, when `all_places` is off. A place with its own
+// row of the same name is skipped by the resolved reads, listed or not.
+export const envVarWorkspaces = sqliteTable(
+  'env_var_workspaces',
+  {
+    envVarId: text('env_var_id')
+      .notNull()
+      .references(() => envVars.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.envVarId, table.workspaceId] }),
+    index('idx_env_var_workspaces_workspace').on(table.workspaceId),
+  ],
+)
+
+export const envVarProjects = sqliteTable(
+  'env_var_projects',
+  {
+    envVarId: text('env_var_id')
+      .notNull()
+      .references(() => envVars.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.envVarId, table.projectId] }),
+    index('idx_env_var_projects_project').on(table.projectId),
   ],
 )
 
@@ -119,6 +177,7 @@ export const member = sqliteTable(
   (table) => [
     index('idx_member_user_id').on(table.userId),
     index('idx_member_org_id').on(table.organizationId),
+    uniqueIndex('uq_member_org_user').on(table.organizationId, table.userId),
   ],
 )
 
@@ -137,6 +196,7 @@ export const invitation = sqliteTable(
     status: text('status').notNull(),
     expiresAt: text('expiresAt').notNull(),
     createdAt: text('createdAt').notNull(),
+    askedForNewAt: text('askedForNewAt'),
   },
   (table) => [index('idx_invitation_org_id').on(table.organizationId)],
 )
@@ -151,12 +211,37 @@ export const projects = sqliteTable(
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     description: text('description'),
+    lockedBy: text('locked_by'),
+    lockedAt: text('locked_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug),
     index('idx_projects_org_id').on(table.organizationId),
+  ],
+)
+
+export const workspaces = sqliteTable(
+  'workspaces',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    description: text('description'),
+    colour: text('colour').notNull().default('green'),
+    createdBy: text('created_by'),
+    lockedBy: text('locked_by'),
+    lockedAt: text('locked_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_workspaces_project_slug').on(table.projectId, table.slug),
+    index('idx_workspaces_project_id').on(table.projectId),
   ],
 )
 
@@ -167,6 +252,7 @@ export const workflows = sqliteTable(
     projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     createdBy: text('created_by').notNull(),
     name: text('name').notNull(),
     description: text('description'),
@@ -178,11 +264,14 @@ export const workflows = sqliteTable(
     triggerCode: text('trigger_code'),
     dependencies: text('dependencies'),
     deployConfig: text('deploy_config'),
+    sharedBy: text('shared_by'),
+    sharedAt: text('shared_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     index('idx_workflows_project_id').on(table.projectId),
+    index('idx_workflows_workspace_id').on(table.workspaceId),
     index('idx_workflows_created_by').on(table.createdBy),
   ],
 )
@@ -196,7 +285,12 @@ export const workflowVersions = sqliteTable(
       .references(() => workflows.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
     ir: text('ir').notNull(),
+    sourceMode: text('source_mode').notNull().default('generated'),
+    source: text('source'),
+    manifest: text('manifest'),
+    baseGeneratedHash: text('base_generated_hash'),
     locked: integer('locked').notNull().default(0),
+    createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [
@@ -214,13 +308,75 @@ export const connections = sqliteTable(
     provider: text('provider').notNull(),
     name: text('name').notNull(),
     credentials: text('credentials').notNull(),
+    // B9: an account serves every project unless narrowed to the rows in
+    // connection_projects; the token's health as Cloudflare last told it.
+    allProjects: integer('all_projects', { mode: 'boolean' }).notNull().default(true),
+    tokenStatus: text('token_status').notNull().default('unchecked'),
+    tokenExpiresAt: text('token_expires_at'),
+    tokenCheckedAt: text('token_checked_at'),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     index('idx_connections_org_id').on(table.organizationId),
     index('idx_connections_created_by').on(table.createdBy),
+    index('idx_connections_token_checked').on(table.tokenCheckedAt),
+    index('idx_connections_project_id').on(table.projectId),
   ],
+)
+
+export const connectionProjects = sqliteTable(
+  'connection_projects',
+  {
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.projectId] }),
+    index('idx_connection_projects_project').on(table.projectId),
+  ],
+)
+
+export const projectConnections = sqliteTable(
+  'project_connections',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.connectionId] }),
+    index('idx_project_connections_connection').on(table.connectionId),
+    uniqueIndex('uq_project_connections_default')
+      .on(table.projectId)
+      .where(sql`is_default = 1`),
+  ],
+)
+
+export const workspaceConnections = sqliteTable(
+  'workspace_connections',
+  {
+    workspaceId: text('workspace_id')
+      .primaryKey()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    setBy: text('set_by'),
+    setAt: text('set_at').notNull(),
+  },
+  (table) => [index('idx_workspace_connections_connection').on(table.connectionId)],
 )
 
 export const workflowRuns = sqliteTable(
@@ -233,37 +389,134 @@ export const workflowRuns = sqliteTable(
     versionId: text('version_id').references(() => workflowVersions.id, {
       onDelete: 'set null',
     }),
+    // The version's number, kept when the version itself is deleted.
+    versionNumber: integer('version_number'),
     connectionId: text('connection_id').references(() => connections.id, { onDelete: 'set null' }),
     instanceId: text('instance_id').notNull(),
+    // The name the run was started under on the provider (the deploy's name for the workflow),
+    // so a rename and redeploy later doesn't lose it. Null on runs from before it was kept.
+    // How it was started ('dashboard' | 'api'), and the payload it was started with (JSON).
+    // Null on runs from before they were kept.
+    trigger: text('trigger'),
+    params: text('params'),
+    // A call's body type as sent, so Run again sends it the same way. Null means JSON.
+    contentType: text('content_type'),
+    // A function call's answer: its HTTP status and how long it took. Null for workflow runs.
+    responseStatus: integer('response_status'),
+    durationMs: integer('duration_ms'),
+    deployedName: text('deployed_name'),
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [index('idx_workflow_runs_workflow_id').on(table.workflowId)],
+  (table) => [
+    index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    uniqueIndex('uq_workflow_runs_instance').on(
+      table.workflowId,
+      table.connectionId,
+      table.instanceId,
+    ),
+  ],
+)
+
+export const workflowRunSteps = sqliteTable(
+  'workflow_run_steps',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id'),
+    stepName: text('step_name').notNull(),
+    kind: text('kind').notNull(),
+    stepIndex: integer('step_index').notNull().default(1),
+    status: text('status').notNull(),
+    attemptCount: integer('attempt_count').notNull().default(1),
+    error: text('error'),
+    startedAt: text('started_at'),
+    endedAt: text('ended_at'),
+    // What the step returned (JSON text), cut at the stored size; read one step at a time.
+    output: text('output'),
+    outputTruncated: integer('output_truncated').notNull().default(0),
+    // Each try, oldest first: [{ start, end, error }] as JSON text.
+    attempts: text('attempts'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_workflow_run_steps_run_id').on(table.runId),
+    uniqueIndex('idx_workflow_run_steps_identity').on(
+      table.runId,
+      table.stepName,
+      table.kind,
+      table.stepIndex,
+    ),
+  ],
 )
 
 export const apiKeys = sqliteTable(
   'api_keys',
   {
     id: text('id').primaryKey(),
-    projectId: text('project_id')
+    organizationId: text('organization_id')
       .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    level: text('level').notNull(),
+    parentKeyId: text('parent_key_id').references((): AnySQLiteColumn => apiKeys.id, {
+      onDelete: 'cascade',
+    }),
     createdBy: text('created_by').notNull(),
     name: text('name').notNull(),
     keyHash: text('key_hash').notNull().unique(),
     keyPrefix: text('key_prefix').notNull(),
+    keySuffix: text('key_suffix'),
     scopes: text('scopes').notNull(),
+    permissions: text('permissions').notNull().default('{}'),
     expiresAt: text('expires_at'),
     lastUsedAt: text('last_used_at'),
     revokedAt: text('revoked_at'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [
-    index('idx_api_keys_project_id').on(table.projectId),
+    index('idx_api_keys_organization_id').on(table.organizationId),
+    index('idx_api_keys_parent_key_id').on(table.parentKeyId),
     index('idx_api_keys_key_hash').on(table.keyHash),
+  ],
+)
+
+export const apiKeyProjects = sqliteTable(
+  'api_key_projects',
+  {
+    keyId: text('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyId, table.projectId] }),
+    index('idx_api_key_projects_project').on(table.projectId),
+  ],
+)
+
+export const apiKeyWorkspaces = sqliteTable(
+  'api_key_workspaces',
+  {
+    keyId: text('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyId, table.workspaceId] }),
+    index('idx_api_key_workspaces_workspace').on(table.workspaceId),
   ],
 )
 
@@ -295,15 +548,29 @@ export const deployments = sqliteTable(
     versionId: text('version_id').references(() => workflowVersions.id, {
       onDelete: 'set null',
     }),
+    // The version's number, kept when the version itself is deleted.
+    versionNumber: integer('version_number'),
     connectionId: text('connection_id').references(() => connections.id, { onDelete: 'set null' }),
     serviceName: text('service_name').notNull(),
     serviceUrl: text('service_url'),
+    deployedName: text('deployed_name'),
     status: text('status').notNull().default('success'),
     error: text('error'),
     configSnapshot: text('config_snapshot'),
+    createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
+    // When it was taken down from its account, and by whom (a user id): the row stays as history.
+    takenDownAt: text('taken_down_at'),
+    takenDownBy: text('taken_down_by'),
+    startedAt: text('started_at'),
+    cancelledBy: text('cancelled_by'),
+    cancelledAt: text('cancelled_at'),
   },
-  (table) => [index('idx_deployments_workflow_id').on(table.workflowId)],
+  (table) => [
+    index('idx_deployments_workflow_id').on(table.workflowId),
+    index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
+    index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+  ],
 )
 
 export const deploymentConfigs = sqliteTable(
@@ -327,5 +594,383 @@ export const deploymentConfigs = sqliteTable(
       table.connectionId,
     ),
     index('idx_deployment_configs_workflow_id').on(table.workflowId),
+  ],
+)
+
+export const workflowFiles = sqliteTable(
+  'workflow_files',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    source: text('source').notNull(),
+    hash: text('hash').notNull(),
+    size: integer('size').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_workflow_files_workflow_id').on(table.workflowId),
+    uniqueIndex('idx_workflow_files_path').on(table.workflowId, table.path),
+  ],
+)
+
+export const testSessions = sqliteTable(
+  'test_sessions',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),
+    versionId: text('version_id').references(() => workflowVersions.id, {
+      onDelete: 'set null',
+    }),
+    userId: text('user_id').notNull(),
+    runtime: text('runtime', { enum: ['sandbox', 'node', 'managed'] }).notNull(),
+    containerId: text('container_id').notNull(),
+    processId: text('process_id'),
+    port: integer('port'),
+    slot: integer('slot').notNull().default(0),
+    status: text('status', { enum: ['starting', 'running', 'stopped', 'failed'] })
+      .notNull()
+      .default('starting'),
+    error: text('error'),
+    createdAt: text('created_at').notNull(),
+    lastUsedAt: text('last_used_at').notNull(),
+    stoppedAt: text('stopped_at'),
+    files: text('files'),
+    sourceHash: text('source_hash'),
+  },
+  (table) => [
+    index('idx_test_sessions_workflow_id').on(table.workflowId),
+    index('idx_test_sessions_user_status').on(table.userId, table.status),
+    index('idx_test_sessions_status_last_used').on(table.status, table.lastUsedAt),
+    // The per-project quota counts a window of a workflow's sessions on
+    // every start; without this it reads every session the project ever had.
+    index('idx_test_sessions_workflow_created').on(table.workflowId, table.createdAt),
+    uniqueIndex('idx_test_sessions_live_slot')
+      .on(table.userId, table.slot)
+      .where(sql`${table.status} in ('starting', 'running')`),
+  ],
+)
+
+// Access below the organization (B2): project and workspace roles, where an
+// invitation leads, and a Viewer's edit-access requests.
+
+export const projectMembers = sqliteTable(
+  'project_members',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['admin', 'member'] }).notNull(),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.userId] }),
+    index('idx_project_members_user_id').on(table.userId),
+  ],
+)
+
+export const workspaceMembers = sqliteTable(
+  'workspace_members',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['admin', 'editor', 'viewer'] }).notNull(),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.userId] }),
+    index('idx_workspace_members_user_id').on(table.userId),
+  ],
+)
+
+export const invitationPlaces = sqliteTable(
+  'invitation_places',
+  {
+    id: text('id').primaryKey(),
+    invitationId: text('invitation_id')
+      .notNull()
+      .references(() => invitation.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+  },
+  (table) => [index('idx_invitation_places_invitation_id').on(table.invitationId)],
+)
+
+export const accessRequests = sqliteTable(
+  'access_requests',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    toUserId: text('to_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'approved', 'declined'] })
+      .notNull()
+      .default('pending'),
+    alreadyEditing: integer('already_editing', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    decidedAt: text('decided_at'),
+    decidedBy: text('decided_by'),
+  },
+  (table) => [
+    index('idx_access_requests_workspace_id').on(table.workspaceId),
+    index('idx_access_requests_user_id').on(table.userId),
+    index('idx_access_requests_to_user_id').on(table.toUserId),
+    uniqueIndex('uq_access_requests_pending')
+      .on(table.workspaceId, table.userId)
+      .where(sql`status = 'pending'`),
+  ],
+)
+
+// The organization's audit log (B7). No id carries a foreign key: a row
+// outlives what it names, and deleting a project is itself an event. Words and names are snapshots, written once.
+export const auditEvents = sqliteTable(
+  'audit_events',
+  {
+    id: text('id').primaryKey(),
+    // No foreign key: deleting the organization leaves its rows to the
+    // 90-day purge, so the evidence outlives whoever removed it.
+    organizationId: text('organization_id').notNull(),
+    projectId: text('project_id'),
+    workspaceId: text('workspace_id'),
+    level: text('level', { enum: ['organization', 'project', 'workspace'] }).notNull(),
+    kind: text('kind', {
+      enum: ['danger', 'key', 'access', 'deploy', 'auth', 'lock'],
+    }).notNull(),
+    event: text('event').notNull(),
+    actorType: text('actor_type', { enum: ['user', 'key'] }).notNull(),
+    actorId: text('actor_id').notNull(),
+    actorName: text('actor_name').notNull(),
+    // A person's address at the time (null for a key): names are theirs to choose.
+    actorEmail: text('actor_email'),
+    action: text('action').notNull(),
+    target: text('target').notNull(),
+    detail: text('detail').notNull().default(''),
+    // The facts the words came from, as JSON. Never a secret value.
+    meta: text('meta').notNull().default('{}'),
+    // Masked when written (`81.2.69.x`); the full address is never kept.
+    ip: text('ip'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_audit_events_org_created').on(table.organizationId, table.createdAt, table.id),
+    index('idx_audit_events_actor_event').on(table.actorId, table.event, table.createdAt),
+    index('idx_audit_events_created').on(table.createdAt),
+  ],
+)
+
+// The Inbox (B8): one row per recipient. Places carry no foreign key — the
+// Inbox names what is gone as gone — but a request row goes with its request.
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: ['failure', 'request', 'expiry', 'people', 'deploy'],
+    }).notNull(),
+    event: text('event').notNull(),
+    // What repeats fold into: one row per person and key.
+    groupKey: text('group_key').notNull(),
+    projectId: text('project_id'),
+    workspaceId: text('workspace_id'),
+    accessRequestId: text('access_request_id').references(() => accessRequests.id, {
+      onDelete: 'cascade',
+    }),
+    // The facts the sentence is written from, as JSON: names as they were.
+    meta: text('meta').notNull().default('{}'),
+    count: integer('count').notNull().default(1),
+    needsAction: integer('needs_action', { mode: 'boolean' }).notNull().default(false),
+    readAt: text('read_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_notifications_user_group').on(table.userId, table.groupKey),
+    index('idx_notifications_inbox').on(table.organizationId, table.userId, table.updatedAt),
+    index('idx_notifications_updated').on(table.updatedAt),
+    index('idx_notifications_access_request').on(table.accessRequestId),
+  ],
+)
+
+// When each person last closed What's new: the notes are the same everywhere.
+export const releaseVisits = sqliteTable('release_visits', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  seenAt: text('seen_at').notNull(),
+  // The notes that visit showed (ids, as JSON): later ones are new to them.
+  seenIds: text('seen_ids').notNull().default('[]'),
+})
+
+// Uploaded photos and logos: whose each is; `data` only for the database store.
+export const images = sqliteTable(
+  'image',
+  {
+    id: text('id').primaryKey(),
+    ownerKind: text('owner_kind', { enum: ['user', 'org'] }).notNull(),
+    ownerId: text('owner_id').notNull(),
+    contentType: text('content_type').notNull(),
+    bytesLen: integer('bytes_len').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: text('created_at').notNull(),
+    data: blob('data', { mode: 'buffer' }),
+    // Set once the row is claimed for deletion: no owner may point at it after.
+    discardedAt: text('discarded_at'),
+  },
+  (table) => [
+    index('idx_image_owner').on(table.ownerKind, table.ownerId),
+    index('idx_image_created').on(table.createdAt),
+  ],
+)
+
+// The Library: reusable modules and custom nodes, owned by a workspace (usable
+// only there) or, workspace_id null, by the project (usable in all its workspaces).
+export const libraryItems = sqliteTable(
+  'library_items',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['module', 'node'] }).notNull(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_library_items_project').on(table.projectId),
+    // One slug per kind per owner; a project item's owner is the project ('').
+    uniqueIndex('idx_library_items_slug').on(
+      table.projectId,
+      sql`coalesce(${table.workspaceId}, '')`,
+      table.kind,
+      table.slug,
+    ),
+  ],
+)
+
+/** The working copy: what Save writes and no consumer ever sees. */
+export const libraryItemFiles = sqliteTable(
+  'library_item_files',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => libraryItems.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    source: text('source').notNull(),
+    hash: text('hash').notNull(),
+    size: integer('size').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('idx_library_item_files_path').on(table.itemId, table.path)],
+)
+
+/** A published version: immutable, at most three kept per item. */
+export const libraryVersions = sqliteTable(
+  'library_versions',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => libraryItems.id, { onDelete: 'cascade' }),
+    version: text('version').notNull(),
+    // Publish order; the version text rises with it.
+    seq: integer('seq').notNull(),
+    // JSON [{ path, source, hash, size }], paths relative to the version.
+    files: text('files').notNull(),
+    // JSON array of the module slugs the version imports.
+    imports: text('imports').notNull().default('[]'),
+    publishedBy: text('published_by'),
+    publishedAt: text('published_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_library_versions_version').on(table.itemId, table.version),
+    uniqueIndex('idx_library_versions_seq').on(table.itemId, table.seq),
+  ],
+)
+
+/**
+ * What a consumer imports or places: a module by the slug its code imports
+ * (resolved when read, so a module created or shadowed later is
+ * judged as a deploy would judge it), or a custom node by its id. The
+ * consumer is a workflow or another library item; its delete cascades.
+ */
+export const libraryUsages = sqliteTable(
+  'library_usages',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'cascade' }),
+    consumerItemId: text('consumer_item_id').references((): AnySQLiteColumn => libraryItems.id, {
+      onDelete: 'cascade',
+    }),
+    // `#modules/<slug>`: a module import.
+    slug: text('slug'),
+    // A custom node the consumer places on its canvas.
+    nodeId: text('node_id').references((): AnySQLiteColumn => libraryItems.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_library_usages_workflow').on(table.workflowId),
+    index('idx_library_usages_consumer_item').on(table.consumerItemId),
+    index('idx_library_usages_slug').on(table.slug),
+    index('idx_library_usages_node').on(table.nodeId),
+    uniqueIndex('idx_library_usages_pair').on(
+      sql`coalesce(${table.workflowId}, '')`,
+      sql`coalesce(${table.consumerItemId}, '')`,
+      sql`coalesce(${table.slug}, '')`,
+      sql`coalesce(${table.nodeId}, '')`,
+    ),
+  ],
+)
+
+/** Which library versions a deployment bundled; the text outlives the version row. */
+export const deploymentLibraryVersions = sqliteTable(
+  'deployment_library_versions',
+  {
+    deploymentId: text('deployment_id')
+      .notNull()
+      .references(() => deployments.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    slug: text('slug').notNull(),
+    version: text('version').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.deploymentId, table.itemId] }),
+    index('idx_deployment_library_versions_item').on(table.itemId),
   ],
 )

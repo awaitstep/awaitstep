@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-
-export type Theme = 'dark' | 'light'
+import type { Theme } from '../lib/theme'
+import { browserStorage } from './ssr-safe-storage'
 
 interface ThemeState {
   theme: Theme
@@ -14,6 +14,6 @@ export const useThemeStore = create<ThemeState>()(
       theme: 'dark',
       setTheme: (theme) => set({ theme }),
     }),
-    { name: 'awaitstep-theme', storage: createJSONStorage(() => localStorage) },
+    { name: 'awaitstep-theme', storage: createJSONStorage(() => browserStorage()) },
   ),
 )

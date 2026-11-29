@@ -1,7 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import type { RemoteNodeRegistry } from '../lib/remote-node-registry.js'
+import { RegistryBundleError, type RemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
-import { createTestApp, resetStore, TEST_ORG_ID } from './helpers.js'
+import {
+  createTestApp,
+  mockDb,
+  recordedAuditEvents,
+  resetStore,
+  setTestOrgRole,
+  TEST_ORG_ID,
+  TEST_USER_ID,
+} from './helpers.js'
 
 const testDefinition: NodeDefinition = {
   id: 'test_node',
@@ -76,6 +84,27 @@ describe('marketplace', () => {
       expect(body.nodes[0].id).toBe('test_node')
       expect(body.nodes[0].installed).toBe(false)
       expect(body.nodes[0].installedVersion).toBeNull()
+      // Only an installed node has a usage count.
+      expect(body.nodes[0].usage).toBeNull()
+    })
+
+    it('answers 503 with a reason when the registry can’t be reached', async () => {
+      app = createTestApp({
+        remoteNodeRegistry: {
+          async getIndex() {
+            throw new RegistryBundleError(
+              'Couldn’t reach the node registry. Try again later.',
+              'Registry fetch failed: 503',
+            )
+          },
+          getNodeBundle: mockRegistry.getNodeBundle,
+        },
+      })
+      const res = await app.request(url(''))
+      expect(res.status).toBe(503)
+      expect(await res.json()).toEqual({
+        error: 'Couldn’t reach the node registry. Try again later.',
+      })
     })
 
     it('returns 503 when registry is not configured', async () => {
@@ -120,6 +149,74 @@ describe('marketplace', () => {
         body: JSON.stringify({ nodeId: 'test_node' }),
       })
       expect(res.status).toBe(409)
+    })
+
+    it('answers 502 with the registry’s readable reason when its bundle is refused', async () => {
+      app = createTestApp({
+        remoteNodeRegistry: {
+          getIndex: mockRegistry.getIndex,
+          async getNodeBundle() {
+            throw new RegistryBundleError(
+              'The node registry’s copy of test_node 1.0.0 doesn’t match its index, so it wasn’t installed. Try again later.',
+              'Checksum mismatch for test_node@1.0.0: expected sha256:aa, got sha256:bb',
+            )
+          },
+        },
+      })
+      const res = await app.request(url('/install'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeId: 'test_node' }),
+      })
+      expect(res.status).toBe(502)
+      const body = await res.json()
+      expect(body).toEqual({
+        error:
+          'The node registry’s copy of test_node 1.0.0 doesn’t match its index, so it wasn’t installed. Try again later.',
+      })
+      // The hashes stay in the log.
+      expect(JSON.stringify(body)).not.toContain('sha256')
+      expect(await mockDb.getInstalledNode(TEST_ORG_ID, 'test_node')).toBeNull()
+    })
+
+    it('answers 502 when the registry’s index can’t be reached', async () => {
+      app = createTestApp({
+        remoteNodeRegistry: {
+          async getIndex() {
+            throw new RegistryBundleError(
+              'Couldn’t reach the node registry. Try again later.',
+              'Registry fetch failed: 503',
+            )
+          },
+          getNodeBundle: mockRegistry.getNodeBundle,
+        },
+      })
+      const res = await app.request(url('/install'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeId: 'test_node' }),
+      })
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({
+        error: 'Couldn’t reach the node registry. Try again later.',
+      })
+    })
+
+    it('leaves any other failure to the server error handler', async () => {
+      app = createTestApp({
+        remoteNodeRegistry: {
+          getIndex: mockRegistry.getIndex,
+          async getNodeBundle() {
+            throw new Error('database is down')
+          },
+        },
+      })
+      const res = await app.request(url('/install'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeId: 'test_node' }),
+      })
+      expect(res.status).toBe(500)
     })
 
     it('returns 404 for unknown node', async () => {
@@ -211,6 +308,97 @@ describe('marketplace', () => {
       const body = await res.json()
       expect(body.nodes[0].installed).toBe(true)
       expect(body.nodes[0].installedVersion).toBe('1.0.0')
+      expect(body.nodes[0].usage).toBe(0)
+      expect(body.nodes[0].inRegistry).toBe(true)
+    })
+
+    it('still lists an installed node the registry no longer has, so it can be removed', async () => {
+      await mockDb.installNode({
+        id: 'inst-gone',
+        organizationId: TEST_ORG_ID,
+        nodeId: 'gone_node',
+        version: '0.9.0',
+        bundle: '{}',
+        installedBy: TEST_USER_ID,
+      })
+      const body = await (await app.request(url(''))).json()
+      expect(body.nodes.find((n: { id: string }) => n.id === 'gone_node')).toMatchObject({
+        installed: true,
+        installedVersion: '0.9.0',
+        latest: '0.9.0',
+        inRegistry: false,
+      })
+    })
+  })
+
+  describe('the audit log (B7)', () => {
+    const post = (path: string, body: unknown) =>
+      app.request(url(path), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    it('records an install, an update and a removal with their versions', async () => {
+      const newer: RemoteNodeRegistry = {
+        async getIndex() {
+          const index = await mockRegistry.getIndex()
+          const node = index.nodes[0]!
+          return {
+            ...index,
+            nodes: [
+              {
+                ...node,
+                latest: '1.1.0',
+                versions: [...node.versions, { ...node.versions[0]!, version: '1.1.0' }],
+              },
+            ],
+          }
+        },
+        getNodeBundle: mockRegistry.getNodeBundle,
+      }
+      app = createTestApp({ remoteNodeRegistry: newer })
+      expect((await post('/install', { nodeId: 'test_node', version: '1.0.0' })).status).toBe(201)
+      expect((await post('/update', { nodeId: 'test_node' })).status).toBe(200)
+      expect((await post('/uninstall', { nodeId: 'test_node' })).status).toBe(200)
+      expect(recordedAuditEvents().map((e) => [e.event, e.action, e.target, e.detail])).toEqual([
+        ['node.install', 'installed the node', 'Test Node', 'v1.0.0 · Dashboard'],
+        ['node.update', 'updated the node', 'Test Node', 'v1.0.0 → v1.1.0 · Dashboard'],
+        ['node.uninstall', 'removed the node', 'Test Node', 'v1.1.0 · Dashboard'],
+      ])
+    })
+
+    it('records nothing when the install is refused', async () => {
+      await post('/install', { nodeId: 'nonexistent' })
+      expect(recordedAuditEvents()).toEqual([])
+    })
+  })
+
+  describe('who changes the installed nodes', () => {
+    const post = (path: string, body: unknown) =>
+      app.request(url(path), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    it('refuses a member install, update and uninstall with the reason, and leaves the install alone', async () => {
+      expect((await post('/install', { nodeId: 'test_node' })).status).toBe(201)
+      setTestOrgRole('member')
+      for (const path of ['/install', '/update', '/uninstall']) {
+        const res = await post(path, { nodeId: 'test_node' })
+        expect(res.status, path).toBe(403)
+        expect(await res.json()).toEqual({ error: 'Only org owners and admins can do this' })
+      }
+      expect(await mockDb.getInstalledNode(TEST_ORG_ID, 'test_node')).not.toBeNull()
+      // Reading stays open to members.
+      expect((await app.request(url(''))).status).toBe(200)
+    })
+
+    it('lets an admin install and uninstall', async () => {
+      setTestOrgRole('admin')
+      expect((await post('/install', { nodeId: 'test_node' })).status).toBe(201)
+      expect((await post('/uninstall', { nodeId: 'test_node' })).status).toBe(200)
     })
   })
 })

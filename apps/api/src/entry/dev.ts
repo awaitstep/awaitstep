@@ -1,18 +1,37 @@
+import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
+import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { DrizzleDatabaseAdapter, schema } from '@awaitstep/db'
+import { organizationCreated } from '../lib/extension-hooks.js'
 import { createApp, createAuth } from '../index.js'
+import { loadExtensionsPackage, EXTENSIONS_PACKAGE } from '../lib/extensions-package-fs.js'
+import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
+import { parseAppOrigins } from '../lib/app-origins.js'
 import { cleanupLocalDevSessions } from '../routes/local-dev.js'
 import { createTokenCrypto } from '../lib/token-crypto.js'
 import { createLogger } from '../lib/logger.js'
+import { imageStoreFromEnv } from '../lib/image-store-env.js'
+import { discardOwnerImages } from '../lib/images.js'
+import { clientIpPolicyFromEnv } from '../lib/client-ip.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
-import { createEmailService } from '../lib/email.js'
-import { NodeWranglerDeployer } from '@awaitstep/provider-cloudflare'
+import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
+import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { startRunSyncLoop } from '../lib/run-sync.js'
+import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
+import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
+import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
+import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
+import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
+import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
+import { createConnectionRefresh } from '../lib/connection-refresh.js'
+import { publicFetch } from './public-fetch.js'
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
 
@@ -34,34 +53,66 @@ async function start() {
     throw new Error('TOKEN_ENCRYPTION_KEY is required. Generate with: openssl rand -hex 32')
   }
   const tokenCrypto = await createTokenCrypto(tokenEncryptionKey)
-  const db = new DrizzleDatabaseAdapter(drizzleDb, sqliteSchema, { tokenCrypto })
-
   const isDev = process.env['NODE_ENV'] !== 'production'
+  const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3001'
+  // Before the adapter: reading a connection renews a stale OAuth access token.
+  const cloudflareOAuth = cloudflareOAuthFromEnv(process.env, {
+    baseURL,
+    isDev,
+    originConfigured: Boolean(process.env['BETTER_AUTH_URL'] || process.env['WEB_URL']),
+  })
+  const db = new DrizzleDatabaseAdapter(drizzleDb, sqliteSchema, {
+    tokenCrypto,
+    refreshConnection: createConnectionRefresh(cloudflareOAuth),
+  })
+  const imageStore = imageStoreFromEnv(process.env, db)
+
   const authSecret = process.env['BETTER_AUTH_SECRET']
   if (!authSecret && !isDev) {
     throw new Error('BETTER_AUTH_SECRET is required in production')
   }
-
-  const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3001'
+  // Dev accepts a comma-separated CORS_ORIGIN list so the web app can run on
+  // alternate ports (e.g. 3003) and still pass auth trusted-origin checks.
+  const corsOrigins = parseAppOrigins(
+    process.env['CORS_ORIGIN'] ?? 'http://localhost:3000,http://localhost:3003',
+  )
   const resendApiKey = process.env['RESEND_API_KEY']
   const appName = process.env['APP_NAME']
+  // The web app's origin, for invite links: the first CORS origin is the Vite dev server.
+  const webUrl = (process.env['WEB_URL'] || corsOrigins[0]) ?? baseURL
+  let emailService: EmailService | null = null
   let sendMagicLink:
-    | ((data: { email: string; url: string; token: string }) => Promise<void>)
-    | undefined
+    ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
   if (resendApiKey) {
-    const emailService = createEmailService({
+    emailService = createEmailService({
       apiKey: resendApiKey,
       fromAddress: process.env['RESEND_FROM_EMAIL'],
       appName,
-      appUrl: baseURL,
+      appUrl: webUrl,
     })
-    sendMagicLink = (data) => emailService.sendMagicLink(data)
+    const service = emailService
+    sendMagicLink = (data) => service.sendMagicLink(data)
   }
-  const auth = createAuth({
+  const authOptions: AuthOptions = {
     baseURL,
     secret: authSecret ?? crypto.randomUUID(),
+    deleteOrganizationProblem: async (organizationId) => {
+      const left = await db.countProjectsInOrganization(organizationId)
+      return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
+    },
+    onSessionCreated: (session) => recordSignIn(db, session),
+    onOrganizationCreated: (data) => organizationCreated(db, data),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, data),
+    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, event),
+    onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
+    rateLimit: !isDev,
     database: sqlite,
-    trustedOrigins: [baseURL, process.env['CORS_ORIGIN'] ?? 'http://localhost:3000'],
+    trustedOrigins: [...new Set([baseURL, ...corsOrigins])],
+    // The web app's addresses (a LAN address, a tunnel's name) reach the API
+    // through the dev server's proxy: sign-in links and callbacks use the one
+    // the request came through.
+    hosts: corsOrigins.map((origin) => new URL(origin).host),
     sendMagicLink,
     github: process.env['GITHUB_CLIENT_ID']
       ? {
@@ -75,7 +126,8 @@ async function start() {
           clientSecret: process.env['GOOGLE_CLIENT_SECRET']!,
         }
       : undefined,
-  })
+  }
+  const auth = createAuth(authOptions)
 
   const betterStackToken = process.env['BETTERSTACK_SOURCE_TOKEN']
   const betterStackEndpoint = process.env['BETTERSTACK_ENDPOINT']
@@ -85,8 +137,19 @@ async function start() {
       ? { sourceToken: betterStackToken, endpoint: betterStackEndpoint }
       : undefined,
   )
+  logger.info(`Image store: ${imageStore.kind}`)
 
-  const corsOrigin = process.env['CORS_ORIGIN'] ?? 'http://localhost:3000'
+  // A workspace that wraps this repo plugs its features in by linking the
+  // extensions package; a plain clone has none.
+  const { extensions, disabled, oauthReturnPath } = await loadExtensionsPackage()
+  if (extensions.length > 0) {
+    logger.info(
+      `Extensions from ${EXTENSIONS_PACKAGE}/api: ${extensions.map((e) => e.id).join(', ')}`,
+    )
+  }
+  if (disabled.length > 0) {
+    logger.info(`Switched off by ${EXTENSIONS_PACKAGE}/api: ${disabled.join(', ')}`)
+  }
 
   // Load node registry (built by `pnpm nodes:build`)
   const registryPath = resolve(__dirname, '../../../../nodes/registry.json')
@@ -102,17 +165,47 @@ async function start() {
   const remoteNodeRegistry = createRemoteNodeRegistry({ baseUrl: registryUrl })
   logger.info(`Remote node registry: ${registryUrl}`)
 
+  const testSessionLimits = testSessionLimitsFromEnv(process.env)
+  const testSessionRunner = new NodeTestSessionRunner()
+  const emails = createAppEmails({
+    webUrl,
+    service: emailService,
+    // The dev server is its own inbox.
+    logLinks: isDev,
+    log: (message) => logger.warn(message),
+    // A link the flag asks to see is the point of its line: it is logged as is.
+    logLink: (message) => logger.warnAsIs(message),
+  })
+
   const app = createApp({
+    accountProviders: accountProvidersOf(authOptions),
     db,
     auth,
     logger,
-    corsOrigin,
+    corsOrigin: corsOrigins,
     isDev,
     enableLocalDev: true,
+    // No real client in a dev .env: the API's own stub answers, so the flow
+    // can be clicked through without a Cloudflare account.
+    cloudflareOAuth,
+    webUrl,
     nodeRegistry,
     remoteNodeRegistry,
     appName,
     deployer: new NodeWranglerDeployer(),
+    testSessionRunner,
+    testSessionLimits,
+    emails,
+    publicFetch,
+    imageStore,
+    extensions,
+    disabledFeatures: disabled,
+    ...(oauthReturnPath && { oauthReturnPath }),
+
+    connectionAddress: (c) => getConnInfo(c).remote.address,
+    // The Vite dev server is not a trusted hop: in dev, SSR calls are keyed
+    // on loopback like any other local caller.
+    clientIpPolicy: clientIpPolicyFromEnv(process.env),
   })
 
   const port = Number(process.env['PORT'] ?? 8080)
@@ -120,15 +213,54 @@ async function start() {
 
   serve({ fetch: app.fetch, port })
 
+  // Background reconciliation: run status + per-step telemetry sync off the
+  // request path, same as the production serve entry.
+  const stopRunSync = startRunSyncLoop(db, 5000, { emails })
+  const stopMaintenance = startMaintenanceLoop(db, imageStore)
+  // The dev entry reaps too: without it a session started here outlives its
+  // window, keeps its port, and holds the developer's own concurrency slot.
+  const stopTestSessionReaper = startTestSessionReaper(
+    { db, runner: testSessionRunner, limits: resolveTestSessionLimits(testSessionLimits) },
+    30_000,
+  )
+  const abandoned = await abandonStaleNodeSessions(db)
+  if (abandoned > 0) {
+    logger.info(`Wrote off ${abandoned} test session(s) left by a previous run`)
+  }
+
   // Clean up local dev sessions on shutdown
+  const stopBackground = () => {
+    stopRunSync()
+    stopMaintenance()
+    stopTestSessionReaper()
+    releaseClaimedPorts()
+  }
+
   process.on('SIGTERM', async () => {
+    stopBackground()
     await cleanupLocalDevSessions()
     process.exit(0)
   })
   process.on('SIGINT', async () => {
+    stopBackground()
     await cleanupLocalDevSessions()
     process.exit(0)
   })
 }
 
-start()
+// A rejection nothing caught, or an exception nothing handled, still ends the
+// process as Node's default does — but logged through the redacting logger:
+// Node's own print would show its text (a database URL, an account id) raw.
+process.on('unhandledRejection', (reason: unknown) => {
+  createLogger('app').error('Unhandled rejection', reason)
+  process.exit(1)
+})
+process.on('uncaughtException', (err: Error) => {
+  createLogger('app').error('Uncaught exception', err)
+  process.exit(1)
+})
+
+start().catch((err: unknown) => {
+  createLogger('app').error(`Startup failed: ${err instanceof Error ? err.message : String(err)}`)
+  process.exit(1)
+})

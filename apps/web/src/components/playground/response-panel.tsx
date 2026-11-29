@@ -1,32 +1,19 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { StatusBadge } from './playground-badges'
-
-const MonacoEditor = lazy(() => import('@monaco-editor/react'))
+import { READONLY_EDITOR_OPTIONS } from '../../lib/monaco/options'
+import { useMonacoTheme } from '../../lib/monaco/theme'
+import { MonacoEditor } from '../../lib/monaco/runtime'
 
 const readOnlyEditorOptions = {
-  readOnly: true,
-  minimap: { enabled: false },
-  fontSize: 11,
-  lineNumbers: 'on' as const,
-  scrollBeyondLastLine: false,
-  wordWrap: 'on' as const,
-  tabSize: 2,
-  automaticLayout: true,
-  padding: { top: 8, bottom: 8 },
-  overviewRulerLanes: 0,
-  hideCursorInOverviewRuler: true,
-  renderLineHighlight: 'none' as const,
+  ...READONLY_EDITOR_OPTIONS,
   scrollbar: {
     vertical: 'hidden' as const,
     horizontal: 'hidden' as const,
     verticalScrollbarSize: 0,
     horizontalScrollbarSize: 0,
   },
-  lineNumbersMinChars: 3,
   folding: true,
-  glyphMargin: false,
-  domReadOnly: true,
   contextmenu: false,
 }
 
@@ -39,6 +26,7 @@ export interface ResponseData {
 }
 
 export function ResponsePanel({ response }: { response: ResponseData }) {
+  const monacoTheme = useMonacoTheme()
   const [headersExpanded, setHeadersExpanded] = useState(false)
 
   const headersText = response.headers.map(([k, v]) => `${k}: ${v}`).join('\n')
@@ -62,14 +50,12 @@ export function ResponsePanel({ response }: { response: ResponseData }) {
           Response Headers ({response.headers.length})
         </button>
         {headersExpanded && (
-          <Suspense
-            fallback={<div className="p-3 text-xs text-muted-foreground/60">Loading...</div>}
-          >
+          <Suspense fallback={<div className="p-3 text-xs text-muted-foreground/60">Loading…</div>}>
             <MonacoEditor
               height={`${Math.min(response.headers.length * 18 + 16, 150)}px`}
               language="plaintext"
               value={headersText}
-              theme="vs-dark"
+              theme={monacoTheme}
               options={readOnlyEditorOptions}
             />
           </Suspense>
@@ -85,7 +71,7 @@ export function ResponsePanel({ response }: { response: ResponseData }) {
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center text-xs text-muted-foreground/60">
-                Loading editor...
+                Loading editor…
               </div>
             }
           >
@@ -93,7 +79,7 @@ export function ResponsePanel({ response }: { response: ResponseData }) {
               height="100%"
               language="json"
               value={response.body}
-              theme="vs-dark"
+              theme={monacoTheme}
               options={readOnlyEditorOptions}
             />
           </Suspense>

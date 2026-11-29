@@ -6,6 +6,10 @@ title: Human Approval
 
 Pauses a workflow at a decision point and waits for a human to approve or reject before continuing. The workflow can wait for days or weeks with no compute cost.
 
+::: warning Cloudflare Only
+The generated code in this template is the Cloudflare adapter's output. The workflow module it wraps is provider-neutral.
+:::
+
 ## Workflow structure
 
 ```mermaid
@@ -159,4 +163,4 @@ export class HumanApprovalWorkflow extends WorkflowEntrypoint<Env, Params> {
 
 ## Handling timeout
 
-If no decision arrives within 72 hours, `step.waitForEvent` throws. Wrap the Wait for Event node in a **Try/Catch** node to handle timeouts — for example, auto-rejecting and notifying the requester that the request expired.
+If no decision arrives within 72 hours, `step.waitForEvent` throws `WorkflowTimeoutError`. Connect the wait node's **on-timeout** path to auto-reject and notify the requester that the request expired.

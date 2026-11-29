@@ -2,7 +2,12 @@ name: Tests
 
 on:
   pull_request:
-    branches: [main, dev]
+    # The full suite, db included, runs here only: local rounds run the tests their changes reach
+    # (`pnpm test:affected`).
+    branches: [main, dev, feat/awaitstep-v2]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,9 +29,20 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          check-latest: true
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Validate agent skills
+        run: pnpm skills:check
+
+      - name: Test root scripts
+        run: pnpm test:scripts
+
+      # `nodes/registry.json` is generated, not committed; the IR tests read it.
+      - name: Build the node registry
+        run: pnpm nodes:build
 
       - name: Test
         run: pnpm test

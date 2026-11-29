@@ -16,18 +16,25 @@ export const stepDefinition: NodeDefinition = {
       description:
         'TypeScript code to execute. ctx.attempt is the current retry (1-indexed). Return value must be serializable.',
     },
+    inline: {
+      type: 'boolean',
+      label: 'Inline (no step)',
+      default: false,
+      description:
+        'Emit this code raw in the surrounding body — no step boundary, no wrapping. You own the scope: declare your own variables, add your own try/catch or IIFE if needed. No retries, no timeout, and in a workflow no durability.',
+    },
     retryLimit: {
       type: 'number',
       label: 'Retry Limit',
-      default: 5,
-      placeholder: '5',
+      default: 2,
+      placeholder: '2',
       validation: { min: 0 },
     },
     retryDelay: {
       type: 'string',
       label: 'Retry Delay',
-      default: '10 seconds',
-      placeholder: '10 seconds',
+      default: '5 seconds',
+      placeholder: '5 seconds',
       validation: { format: 'duration' },
     },
     backoff: {
@@ -42,6 +49,19 @@ export const stepDefinition: NodeDefinition = {
       placeholder: '10 minutes',
       description: 'Per-attempt timeout.',
       validation: { format: 'duration' },
+    },
+    export: {
+      type: 'boolean',
+      label: 'Return this value',
+      default: false,
+      description: 'Put this step’s value in the function’s response (functions only).',
+    },
+    exportAs: {
+      type: 'string',
+      label: 'Response key',
+      placeholder: 'Defaults to the step’s variable name',
+      description: 'Letters, digits and _ only; cannot start with a digit.',
+      validation: { pattern: '^[A-Za-z_$][A-Za-z0-9_$]*$' },
     },
   },
   outputSchema: {},

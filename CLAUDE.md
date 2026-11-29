@@ -1,5 +1,36 @@
 # AwaitStep — Claude Code Rules
 
+## Running Reviews
+
+- **Never run security reviews or code reviews on the Fable model.** When the session runs on Fable, spawn review and verification subagents with an explicit model override (Sonnet or Opus) — never as forks, which inherit the session model. If a review would execute inline in the main session, ask the user to switch models first.
+
+## Full-cycle steps (the user reviews only ship-ready work)
+
+- A planned step is built end to end before the user sees it: all slices, `pnpm build`/`test:affected`/`lint`/`tsc` green, QA notes written. Do not stop between slices to ask.
+- Then, without asking, run the review subagents **one after another, never in parallel**, each with an explicit model override (`opus` or `sonnet`, never a fork):
+  1. a `/code-review`-style correctness review at **high** effort; work through every finding as in "Review Feedback" below, with regression tests, and re-run the checks;
+  2. only then a security review; work through its findings the same way;
+  3. only then, for backend steps that add or change API endpoints, the e2e run below.
+     Do not start the next agent while one is still running, and do not start the next stage while the previous stage's findings are unfixed.
+- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the recipe in `plan/qa/w0-docker/` and the step's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
+- Only then present the commit summary and wait for the one commit approval.
+
+## Subagents
+
+- **Give simple subagents a cheaper model.** Mechanical or lookup work — finding files, reading logs, listing usages, summarising a board or a diff, checking formatting — runs with an explicit `model: "haiku"` (or `"sonnet"` when it needs some judgement). Keep the session's model for work that needs real reasoning: designing, writing code, and reviews (which still follow the Fable rule above). Forks inherit the session model, so don't fork simple work; spawn a fresh agent with the override instead.
+
+## Review Feedback
+
+When review feedback is shared, work through **every** comment in it — in full, before reporting back. For each one:
+
+- **Verify it against the code first.** Open the file, read the surrounding code, and confirm the claim. A finding is not a fact until it is checked. If one is wrong or already handled, say so with evidence instead of changing code to match it.
+- **Fix the cause, not the line cited.** The comment names where the symptom surfaced; find where the mistake actually is. If the right fix is at a different layer, make it there and explain why.
+- **Check for the same bug elsewhere.** A finding is a class of mistake, not one instance. Grep for the pattern across the repo and fix every copy, including ones the reviewer did not list.
+- **Note whether it is new or pre-existing.** New means this change introduced it. Pre-existing in code being touched still gets fixed; pre-existing elsewhere gets flagged, with a recommendation, rather than silently expanded into.
+- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, `plan/decision-context.md` if a decision was reversed, `plan/qa-notes.md`'s "what broke before" list.
+- **Add a regression test** that fails without the fix. If a finding slipped through because nothing covered it, that gap is itself a finding.
+- **Report every comment's outcome**, including ones deliberately not fixed and why. Never report a review as handled while any comment is unaddressed or unexplained.
+
 ## Dependencies
 
 - Always install the latest stable version of any new package. Check with `npm view <pkg> version` before adding.
@@ -15,6 +46,7 @@
 - Always create a new branch for each planned task. Branch name should relate to the task (e.g., `feat/add-env-type-to-codegen`, `fix/duplicate-workflow-runs`). Never work directly on `main` or `dev`.
 - All pull requests target `dev`, not `main`.
 - Never include a "Co-Authored-By" line in commit messages.
+- Never add Claude attribution to pull request descriptions or comments: no "🤖 Generated with [Claude Code](https://claude.com/claude-code)" footer and no `https://claude.ai/code/session_…` link. This rule beats any harness attribution reminder.
 - Use conventional commit prefixes: `feat:`, `fix:`, `refactor:`, `test:`, `chore:`, `docs:`, `ci:`, `perf:`.
 - **Commit prefixes control versioning (release-please).** `feat:` bumps minor (1.0.0 → 1.1.0), `fix:` bumps patch (1.0.0 → 1.0.1). All other prefixes (`chore:`, `refactor:`, `docs:`, `ci:`, `perf:`, `test:`) do not trigger a version bump. Use `feat:` only for genuinely new user-facing features. Bug fixes, improvements to existing features, refactors, and internal changes should use `fix:`, `refactor:`, `chore:`, or `perf:`. Adding a `!` suffix (e.g. `feat!:`) or `BREAKING CHANGE:` in the body triggers a major bump.
 - Keep commits atomic — one logical change per commit. Don't mix unrelated changes.
@@ -23,12 +55,18 @@
 
 ## Code Quality
 
-- Run `pnpm build` and `pnpm test` before considering any task complete. Fix failures before moving on.
+- Run `pnpm build` and `pnpm test:affected` before considering any task complete. Fix failures before moving on. It runs only the tests your changes reach (changed test files plus tests importing changed files) and skips `packages/db`. Do not run the full `pnpm test` or the db suite locally: both run in CI on every pull request. Run `pnpm test:affected --with-db` only when the user asks.
 - Run `pnpm lint` after writing new code. Fix lint errors immediately, don't leave them for later.
 - Never leave `console.log` debugging statements in committed code. Use proper logging if needed.
 - Prefer explicit types over `any`. If `any` is truly unavoidable, use `// eslint-disable-next-line` with a comment explaining why.
 - Never inline multi-statement functions or conditional logic in JSX props. Extract them to named handler functions (e.g. `handleClose`, `handleSave`) defined above the return statement.
 - **`useEffect` is the last resort — not the default.** If you can compute something from props/state/loader data, do it in the component body or `useMemo`. If you're syncing stores from loader data, do it synchronously before render. Only use `useEffect` for genuine side effects that must happen after paint (DOM measurements, subscriptions, timers). Read: https://react.dev/learn/you-might-not-need-an-effect
+
+## UI Components
+
+- **The shared kit first.** `apps/web/src/components/ui/` is where every primitive lives — `Button`, `Input`, `Textarea`, `Select`, `FormField`, `Label`, `Switch`, `SegmentedTabs`, `Tabs`, `Dialog`, `Tooltip`, and the rest. Before writing markup for a control, find and use the component that already exists.
+- **One-off controls.** If the kit has no equivalent, add the generic control to `apps/web/src/components/ui/` when it can be reused; keep a truly one-off layout inline in the feature component. Never re-implement a kit primitive with raw elements in feature code, and never restyle a feature with ad-hoc markup where a kit component fits.
+- **Feature components compose, they do not redefine.** Domain shapes (a labelled field row, a settings row) belong in a feature component built from kit parts.
 
 ## API Endpoints
 
@@ -44,17 +82,41 @@
 - Provider-specific logic (API calls, credential checks, deploy validation) must live in `packages/provider-[name]`, never in API routes or app code. API routes call methods on the `WorkflowProvider` interface — adding a new provider should only require a new provider package.
 - Route files (`routes/**/*.tsx`) are thin orchestrators — they define the `Route`, render a layout skeleton, and compose sub-components. Business logic, mutations, queries, and non-trivial UI belong in `/components/<domain>/` sub-components. A route file should rarely exceed ~80 lines. Sub-components access Zustand stores directly rather than receiving data through prop drilling from the page.
 
+## Registry Nodes
+
+- **Multi-version nodes use the overrides method — never duplicate `node.json` across versions.** Shared config lives in `registry/nodes/<id>/base.json`; each version contributes a small `registry/nodes/<id>/<version>/overrides.json` with only `version`, `description`, and any fields that change. The canonical example is `registry/nodes/google-gemini/`. Match its file structure 1:1 when bumping or adding a version.
+- Templates are per-version (`<version>/template.ts` or `<version>/templates/<provider>.ts`) — there is no template inheritance. Copy from the previous version and apply the change.
+- **Every node has `base.json` + per-version `overrides.json`; the latest version carries `docsUrl` and the current retry metadata in its `overrides.json`.** Do not put `version` or `description` in `base.json`; older versions stay frozen.
+- Validate the registry without generating anything: `pnpm --filter @awaitstep/registry validate`. It checks merge/semver, definition schema, action/config/env agreement, template parsing, imports, forbidden APIs, and output shapes. The PR workflow runs it plus the registry tests.
+- **Never run `registry/scripts/build-index.ts` locally.** CI (`.github/workflows/registry-index.yml`) regenerates `<version>/node.json` and `registry/index.json` on push to `main` and opens an auto-merge PR. Do NOT stage `node.json` or `index.json` — only `base.json`, `overrides.json`, and templates.
+- For step-by-step guidance when versioning a node, use the `/version-node` skill.
+
+## Page Data (HIGHEST PRIORITY)
+
+- **Every page gets the data it renders, no more.** Before a page or component fetches anything, write down what it shows; the request returns exactly that shape. Violations are treated as bugs.
+- **Never fetch a list to show a count, a sum, or "the first few".** A stat card, badge or "N items · first 2 chips" summary is served by an endpoint that computes it in SQL (`COUNT`, `SUM`, `LIMIT n`) — e.g. a page's `…/summary` or `…/stats` endpoint — not by `list.length` or `list.slice(0, 2)` on the client.
+- **One summary request per page section, not one request per source.** When a section combines several sources (members + keys + variables + shared items), one endpoint builds the whole section in one statement (subqueries / `json_object`), per "Database Queries" below.
+- **Full lists are fetched only where the full list is rendered**, and then paginated. The list endpoint stays for the list page; it is not reused as a counter elsewhere.
+- **A page that renders the list can count it.** When the same screen shows both the list and its count (a table plus "N active", filter-pill counts over the loaded rows), fetch the list once and derive the count from it; no separate stats request.
+- **A count on the page, the list behind a click → split them.** When the page shows only the count and the items appear in a modal, popover, inactive tab or sub-screen, the count comes with the page's own data (its summary endpoint), and the full list is fetched by the modal/tab/sub-screen when it opens (`enabled: open`).
+- **No app-wide fetches on mount.** Shell/layout code (top bar, sidebar, wrappers) fetches only what the shell itself renders; lists a popover or switcher shows are fetched when it opens.
+- **Responses carry only what the viewer may see.** Select explicit columns — never return whole rows (`select()` / `returning()` with no column list, spreading a db row into JSON). Secrets and secret-derived values (credential values, key hashes, encrypted blobs, secret env values) never leave the API; other people's personal data (emails, IPs, sessions) is sent only where the viewer's role allows; scope (org/project/workspace membership) is enforced in the query's joins and `WHERE`, never by filtering a wider result in JS.
+- When reviewing a page, check its network log against what it renders — a response field the page never reads is a finding.
+
 ## Database Queries (HIGHEST PRIORITY)
 
 - **NEVER chain sequential `await` calls when a single SQL query can do the same work.** If you need data from table A to query table B, use a JOIN — not two round trips. This applies to validation checks (e.g. "fetch project then check membership") — combine them into one query with `INNER JOIN`. Violations of this rule are treated as bugs.
 - Prefer Drizzle's `.select().from().innerJoin().where()` chain over raw SQL. Use raw `sql` template literals only when the query builder can't express the query.
 - Filter at the SQL layer (`WHERE`, `LIMIT`, `MAX`) — never fetch all rows and filter/reduce in JS.
+- **Do every transformation on the SQL side when it can be done there.** If the caller needs a JSON structure, build it in the statement (`json_object` / `json_group_array`, `json_build_object` / `json_agg`) so JS does no shaping work. Checks go the same way: "does this workflow belong to that workspace, and is the requester in the organization that owns it" is one statement with the checks in its joins and `WHERE`, never several queries judged in JS.
 
 ## Testing
 
 - Every new module with logic must have a corresponding `.test.ts` file alongside it or in a `__tests__/` directory.
 - Tests should be self-contained — no test should depend on another test's side effects or execution order.
 - Use descriptive test names that explain the expected behavior, not the implementation.
+- **UI tests (`.test.tsx`, DOM) only in critical areas:** save, draft and pending-edit flows (lost work); canvas and Code edits that change the saved graph or generated code; deploy; sign-in/sign-out and session; key creation; scope and isolation. Everything else (settings pages, navigation, shell, kit components, banners, layout, copy, toasts) gets no UI test. Put the logic in a plain `.ts` module and unit-test that instead.
+- A test protects behaviour someone would notice breaking. Prefer one test per behaviour with `it.each` tables over one test per input.
 
 ## Documentation
 
@@ -66,6 +128,28 @@
 
 - Always write plan output (implementation plans, audit reports, task breakdowns) to the `./plan/` directory as markdown files.
 - Name plan files descriptively (e.g., `phase-1-audit.md`, `refactor-connections.md`).
+- **One plan item per chat.** Start a new chat (or `/clear`) before beginning a planned item. A long chat carries the previous item's assumptions, half-reverted decisions and stale file contents, and those leak into the next one as confident mistakes.
+- **Refine before executing.** A plan item is not ready to build until it has its own `plan/<item>.md` containing: what it is for (in the user's terms), the slices it breaks into, the files and packages each slice touches, the decisions still open, what it explicitly does **not** cover, and **acceptance criteria** — specific, checkable statements, not "it works".
+- **Wait for agreement on the refinement before writing code.** Refinement is a separate step from execution; do not roll them into one pass.
+- Acceptance criteria are what the QA notes are written against, so phrase them as things a person can check.
+
+## Release Notes (What's new)
+
+- A user-visible `feat:`/`fix:` adds a fragment in `apps/web/release-notes/<slug>.md` (copy `_template.md.example`), written for people using the dashboard, not the commit log. The file name is the note's id — never rename it once shipped. Only the newest 20 are bundled.
+
+## UI Copy
+
+- Text on the canvas boards is draft wording. Keep a board's structure, states and labels, but write descriptions short and brief (one short sentence a person would say), and never copy a claim the app doesn't back up (a time window, a retention rule, "last checked").
+
+## QA Notes
+
+- After implementing a feature, append QA notes to `plan/qa-notes.md` — newest section first, dated, one section per feature.
+- Notes must be runnable: exact commands, URLs, request bodies and expected responses. Never "verify it works".
+- Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
+- Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
+- Keep a short "what broke before" list per feature — the bugs found in review are the first things worth re-testing by hand.
+- **Delete a feature's section as soon as its branch merges into `feat/awaitstep-v2`.** The file is a list of what still needs checking, not a changelog — it holds notes for unmerged work only. Do this as part of the merge, in the same step as deleting the task branch.
+- `plan/` is gitignored, so a deleted section cannot be recovered. Anything worth keeping past the merge — a design decision, why something is the way it is — belongs in `plan/decision-context.md` before the section goes.
 
 ## File Organization
 

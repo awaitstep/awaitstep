@@ -1,196 +1,132 @@
-import { useEffect, useRef } from 'react'
-import { Link } from '@tanstack/react-router'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
-import { api } from '../../lib/api-client'
-import { queries, flatPages } from '../../lib/queries'
-import { durationCompact, formatDateTime } from '../../lib/time'
-import { PageBand } from '../ui/page-band'
-import { RunActions } from './run-actions'
-import { RunErrorBlock } from './run-error-block'
-import { RunStatusBadge } from './run-status-badge'
-
-const TERMINAL_STATUSES = new Set(['complete', 'errored', 'terminated'])
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
+import type { RunSummary } from '../../lib/api-client'
+import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
+import { flatSteps, focusStep, runWhereabouts } from '../../lib/run-step-list'
+import { isTerminalRunStatus } from '../../lib/run-steps'
+import { useRunTelemetry } from '../../hooks/use-run-telemetry'
+import { useApi, useQueries } from '../../contexts/api-client-context'
+import { runConnection } from './run-connection'
+import { RunBand } from './run-band'
+import { RunHead } from './run-head'
+import { RunPathCard } from './run-path-card'
+import { RunStepPanel } from './run-step-panel'
+import { RunStepsCard } from './run-steps-card'
+import { RunResult } from './run-result'
+import { CallView } from './call-view'
+import { isCallRun } from '../../lib/run-call'
 
 interface RunDetailProps {
+  slugs: WorkspaceSlugs
   runId: string
-  /** Workflow id from the URL search param; resolved from the runs list when absent. */
-  workflowIdHint?: string
+  workflowId: string
+  /** A function's runs are calls, and read as one. */
+  kind?: 'workflow' | 'script'
 }
 
-export function RunDetail({ runId, workflowIdHint }: RunDetailProps) {
+/** One run's page (26a–26c), under its workflow; the frame's breadcrumb names the workflow. */
+export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDetailProps) {
+  const api = useApi()
   const queryClient = useQueryClient()
-
-  const { data: allRuns } = useInfiniteQuery({
-    ...queries.runs.all(''),
-    enabled: !workflowIdHint,
-    retry: false,
-    select: (data) => flatPages(data),
-  })
-
-  const workflowId = workflowIdHint || allRuns?.find((r) => r.id === runId)?.workflowId || ''
-
   const prevStatus = useRef<string | null>(null)
 
   const { data: run, isLoading } = useQuery({
     queryKey: ['workflow-run', workflowId, runId],
     queryFn: () => api.getWorkflowRun(workflowId, runId),
-    enabled: !!workflowId,
     refetchInterval: (query) => {
       const data = query.state.data
-      return data && !TERMINAL_STATUSES.has(data.status) ? 5_000 : false
+      return data && !isTerminalRunStatus(data.status) ? 5_000 : false
     },
   })
 
   // Refresh run lists once this run transitions into a terminal state.
   useEffect(() => {
     if (!run) return
-    const wasActive = prevStatus.current && !TERMINAL_STATUSES.has(prevStatus.current)
-    if (wasActive && TERMINAL_STATUSES.has(run.status)) {
-      queryClient.invalidateQueries({ queryKey: ['all-runs'] })
+    const wasActive = prevStatus.current && !isTerminalRunStatus(prevStatus.current)
+    if (wasActive && isTerminalRunStatus(run.status)) {
       queryClient.invalidateQueries({ queryKey: ['workflow-runs', workflowId] })
     }
     prevStatus.current = run.status
   }, [run, queryClient, workflowId])
 
-  const { data: workflow } = useQuery({
-    queryKey: ['workflow', workflowId],
-    queryFn: () => api.getWorkflow(workflowId),
-    enabled: !!workflowId,
-  })
-
-  const { data: connections } = useInfiniteQuery({
-    ...queries.connections.list(''),
-    retry: false,
-    select: (data) => flatPages(data),
-  })
-
-  if (isLoading || !workflowId) {
+  if (isLoading) {
     return (
       <div className="mt-12 flex justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground/60" />
       </div>
     )
   }
-
   if (!run) {
     return <div className="mt-12 text-center text-sm text-muted-foreground">Run not found</div>
   }
-
-  const isTerminal = TERMINAL_STATUSES.has(run.status)
-  const isRunning = run.status === 'running' || run.status === 'queued'
-  const connection = connections?.find((c) => c.id === run.connectionId)
-
-  return (
-    <div>
-      <PageBand className="h-16 shrink-0">
-        <div className="flex h-full items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground/60">
-              <Link to="/runs" className="transition-colors hover:text-muted-foreground">
-                Runs
-              </Link>
-              <span className="text-muted-foreground/40">/</span>
-            </span>
-            {workflow && (
-              <Link
-                to="/workflows/$workflowId"
-                params={{ workflowId }}
-                className="truncate text-base font-semibold tracking-tight hover:text-foreground/80"
-              >
-                {workflow.name}
-              </Link>
-            )}
-            <RunStatusBadge status={run.status} />
-          </div>
-          {!isTerminal && <RunActions workflowId={workflowId} runId={runId} status={run.status} />}
-        </div>
-      </PageBand>
-
-      <div className="max-w-screen-md">
-        <div className="mt-6 grid gap-x-12 gap-y-5 sm:grid-cols-2">
-          <Field label="Instance ID">
-            <span className="font-mono text-sm text-foreground">{run.instanceId}</span>
-          </Field>
-
-          <Field label="Duration">
-            {isRunning ? (
-              <span className="flex items-center gap-1.5 text-sm text-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground/60" />
-                Running...
-              </span>
-            ) : (
-              <span className="font-mono text-sm tabular-nums text-foreground">
-                {durationCompact(run.createdAt, run.updatedAt)}
-              </span>
-            )}
-          </Field>
-
-          <Field label="Started">
-            <span className="font-mono text-sm tabular-nums text-foreground/70">
-              {formatDateTime(run.createdAt)}
-            </span>
-          </Field>
-
-          {isTerminal && (
-            <Field label="Ended">
-              <span className="font-mono text-sm tabular-nums text-foreground/70">
-                {formatDateTime(run.updatedAt)}
-              </span>
-            </Field>
-          )}
-
-          {connection && (
-            <Field label="Connection">
-              <Link to="/connections" className="text-sm text-foreground/70 hover:text-foreground">
-                {connection.name}
-              </Link>
-              <span className="ml-2 font-mono text-xs text-muted-foreground/60">
-                {connection.credentials.accountId}
-              </span>
-            </Field>
-          )}
-
-          <Field label="Version">
-            <span className="font-mono text-sm text-muted-foreground">{run.versionId}</span>
-          </Field>
-        </div>
-
-        <div className="mt-4 text-xs text-muted-foreground/40">
-          <span className="font-mono">{run.id}</span>
-        </div>
-
-        {run.output && (
-          <div className="mt-8">
-            <h3 className="mb-3 flex items-center gap-1.5 text-sm font-medium text-status-success">
-              <CheckCircle2 className="h-4 w-4" />
-              Output
-            </h3>
-            <pre className="overflow-auto rounded-md border border-border bg-card p-4 font-mono text-sm leading-relaxed text-foreground/70">
-              {typeof run.output === 'string' ? run.output : JSON.stringify(run.output, null, 2)}
-            </pre>
-          </div>
-        )}
-
-        {run.error && (
-          <div className="mt-8">
-            <h3 className="mb-3 flex items-center gap-1.5 text-sm font-medium text-status-error">
-              <AlertCircle className="h-4 w-4" />
-              Error
-            </h3>
-            <RunErrorBlock error={run.error} />
-          </div>
-        )}
-      </div>
-    </div>
-  )
+  // A function's run is a call; so is a workflow request its own handler answered without starting one.
+  if (kind === 'script' || isCallRun(run)) {
+    return <CallView slugs={slugs} workflowId={workflowId} run={run} />
+  }
+  // Keyed by run: Run again opens another, which starts with its own selection.
+  return <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} />
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function RunView({
+  slugs,
+  workflowId,
+  run,
+}: {
+  slugs: WorkspaceSlugs
+  workflowId: string
+  run: RunSummary
+}) {
+  const queries = useQueries()
+  const telemetry = useRunTelemetry(workflowId, run)
+  const [picked, setPicked] = useState<string | undefined>(undefined)
+
+  // A project's own accounts, named by the deploy page's answer.
+  const { data: deployConnections } = useQuery({
+    ...queries.connections.forDeploy(workflowId),
+    retry: false,
+  })
+  const connection = runConnection(run.connectionId, deployConnections)
+
+  const items = flatSteps(telemetry.entries)
+  const focus = focusStep(items, run.status)
+  // Until someone picks one, the panel follows where the run is.
+  const selected = items.find((i) => i.id === picked) ?? focus
+  const whereabouts = runWhereabouts(items, run.status)
+
   return (
-    <div>
-      <div className="mb-1 text-2xs uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div>{children}</div>
+    <div className="flex flex-col gap-[18px]">
+      <RunHead slugs={slugs} workflowId={workflowId} run={run} />
+      <RunBand
+        workflowId={workflowId}
+        run={run}
+        connection={connection}
+        whereabouts={whereabouts}
+      />
+      <div className="grid items-stretch gap-[18px] lg:grid-cols-[1.15fr_1fr]">
+        <RunPathCard
+          workflowId={workflowId}
+          ir={telemetry.ir}
+          nodeStatuses={telemetry.nodeStatuses}
+          whereabouts={whereabouts}
+        />
+        <div className="flex min-w-0 flex-col gap-[18px]">
+          <RunStepsCard
+            entries={telemetry.entries}
+            spanMs={telemetry.spanMs}
+            loaded={telemetry.stepsLoaded}
+            notice={telemetry.stepsNotice}
+            runStatus={run.status}
+            selectedId={selected?.id}
+            onSelect={setPicked}
+            focus={focus}
+          />
+          {items.length > 0 && (
+            <RunStepPanel workflowId={workflowId} runId={run.id} item={selected} />
+          )}
+          <RunResult run={run} explained={items.some((i) => i.state === 'failed')} />
+        </div>
+      </div>
     </div>
   )
 }

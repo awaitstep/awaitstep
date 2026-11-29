@@ -1,59 +1,26 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, X, Store, Search } from 'lucide-react'
 import type { NodeType } from '@awaitstep/ir'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { cn } from '../../lib/utils'
-import { useNodeRegistry } from '../../contexts/node-registry-context'
-import { getNodeVisuals } from '../../lib/node-icon-map'
-import { MarketplaceDialog } from '../marketplace/marketplace-dialog'
-import { groupByCategory, filterNodes, getSuperCategoryMeta } from '../../lib/node-categories'
-import { useWorkflowStore } from '../../stores/workflow-store'
-
-// Nodes that require a durable runtime (sleeps, waiting on external events).
-// Functions run in a fetch handler with no step runner, so these are filtered
-// out — kept in sync with `validateScript` in @awaitstep/ir.
-const SCRIPT_INCOMPATIBLE_NODE_TYPES = new Set<string>(['sleep', 'sleep_until', 'wait_for_event'])
-
-const BUILTIN_IDS = new Set([
-  'step',
-  'sleep',
-  'sleep_until',
-  'branch',
-  'parallel',
-  'http_request',
-  'wait_for_event',
-  'try_catch',
-  'loop',
-  'break',
-  'sub_workflow',
-  'race',
-])
+import { isTypingTarget } from '../../lib/typing-target'
+import { PaletteRow } from './node-palette-row'
+import { BUILTIN_IDS, usePaletteGroups } from './use-palette-groups'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 
 interface NodePaletteProps {
   onAddNode: (type: NodeType) => void
+  /** Opens the marketplace over the canvas, keeping the graph mounted. */
+  onBrowseMarketplace: () => void
 }
 
-export function NodePalette({ onAddNode }: NodePaletteProps) {
-  const [open, setOpen] = useState(false)
-  const [marketplaceOpen, setMarketplaceOpen] = useState(false)
+export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps) {
+  const open = useCanvasLayoutStore((s) => s.paletteOpen)
+  const setOpen = useCanvasLayoutStore((s) => s.setPaletteOpen)
   const [searchTerm, setSearchTerm] = useState('')
-  const { registry } = useNodeRegistry()
-  const definitions = registry.getAll()
-  const kind = useWorkflowStore((s) => s.kind)
-
-  const filteredGrouped = useMemo(() => {
-    const compatibleDefs =
-      kind === 'script'
-        ? definitions.filter((d) => !SCRIPT_INCOMPATIBLE_NODE_TYPES.has(d.id))
-        : definitions
-    const items = searchTerm ? filterNodes(compatibleDefs, searchTerm) : compatibleDefs
-    return groupByCategory(items)
-  }, [definitions, searchTerm, kind])
-
-  const onDragStart = (event: React.DragEvent, nodeType: NodeType) => {
-    event.dataTransfer.setData('application/awaitstep-node-type', nodeType)
-    event.dataTransfer.effectAllowed = 'move'
-  }
+  // Installs from the marketplace dialog refresh the registry on close; the
+  // registry's window-focus refresh covers installs made in another tab.
+  const { groups: filteredGrouped, customNodes } = usePaletteGroups(searchTerm)
 
   function handleToggle() {
     if (open) {
@@ -65,10 +32,7 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'a' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const tag = (e.target as HTMLElement)?.tagName
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) {
-          return
-        }
+        if (isTypingTarget(e.target)) return
         e.preventDefault()
         handleToggle()
       }
@@ -86,8 +50,8 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
               onClick={handleToggle}
               aria-label="Add node"
               className={cn(
-                'flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 shadow-lg transition-all hover:bg-muted hover:border-border',
-                open && 'bg-primary border-primary/60 hover:bg-primary/90',
+                'flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 shadow-lg transition-colors hover:bg-muted hover:border-border',
+                open && 'bg-primary border-primary-ink/60 hover:bg-primary/90',
               )}
             >
               {open ? (
@@ -105,7 +69,7 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
                 className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-lg"
               >
                 Add Node
-                <span className="ml-1.5 text-muted-foreground/60">A</span>
+                <span className="ml-1.5 text-muted-foreground">A</span>
                 <Tooltip.Arrow className="fill-card" />
               </Tooltip.Content>
             </Tooltip.Portal>
@@ -114,13 +78,13 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
       </Tooltip.Provider>
 
       {open && (
-        <div className="w-72 rounded-xl border border-border bg-card shadow-lg">
+        <div className="w-xs rounded border border-border bg-card shadow-lg">
           <div className="border-b border-border px-3 py-2">
             <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5">
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search nodes..."
+                placeholder="Search nodes…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
@@ -130,56 +94,26 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
           </div>
 
           <div className="max-h-[28rem] overflow-y-auto px-1.5">
-            {[...filteredGrouped.entries()].map(([superCat, nodes]) => {
-              const meta = getSuperCategoryMeta(superCat)
-              return (
-                <div key={superCat}>
-                  <div className="sticky -top-px z-10 flex items-center justify-between bg-card px-2 pb-1 pt-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/40">
-                      {meta.label}
-                    </span>
-                    <span className="text-xs tabular-nums text-muted-foreground/30">
-                      {nodes.length}
-                    </span>
-                  </div>
-                  {nodes.map((def) => {
-                    const visuals = getNodeVisuals(def.id, def.icon)
-                    return (
-                      <div
-                        key={def.id}
-                        draggable
-                        onDragStart={(e) => onDragStart(e, def.id as NodeType)}
-                        onClick={() => onAddNode(def.id as NodeType)}
-                        className="flex cursor-grab items-center gap-2.5 rounded-lg px-2 py-1.5 transition-all hover:bg-muted/60 active:cursor-grabbing"
-                      >
-                        <div
-                          className={cn(
-                            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
-                            visuals.accent,
-                          )}
-                        >
-                          {visuals.paletteIcon}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-medium text-foreground">{def.name}</span>
-                            {!BUILTIN_IDS.has(def.id) && (
-                              <span className="rounded bg-node-sub/15 px-1 py-px text-[10px] font-medium text-node-sub">
-                                Custom
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs leading-tight text-muted-foreground/60">
-                            {def.description}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+            {filteredGrouped.map((group) => (
+              <div key={group.key}>
+                <div className="sticky -top-px z-10 flex items-center justify-between bg-card px-2 pb-1 pt-2">
+                  <span className="text-xs font-semibold text-muted-foreground">{group.label}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {group.nodes.length}
+                  </span>
                 </div>
-              )
-            })}
-            {filteredGrouped.size === 0 && (
+                {group.nodes.map((def) => (
+                  <PaletteRow
+                    key={def.id}
+                    definition={def}
+                    source={customNodes.get(def.id)}
+                    builtin={BUILTIN_IDS.has(def.id)}
+                    onAdd={onAddNode}
+                  />
+                ))}
+              </div>
+            ))}
+            {filteredGrouped.length === 0 && (
               <div className="py-6 text-center text-xs text-muted-foreground">
                 No nodes match your search
               </div>
@@ -187,23 +121,22 @@ export function NodePalette({ onAddNode }: NodePaletteProps) {
           </div>
 
           {/* Educational hint */}
-          <div className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted-foreground/50">
+          <div className="border-t text-center border-border px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             Drag a node onto the canvas or click to add it.
           </div>
 
           <div className="border-t border-border px-1.5 py-1.5">
             <button
-              onClick={() => setMarketplaceOpen(true)}
+              type="button"
+              onClick={onBrowseMarketplace}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
             >
-              <Store className="h-3.5 w-3.5" />
+              <Store className="h-3.5 w-3.5" aria-hidden="true" />
               Browse Marketplace
             </button>
           </div>
         </div>
       )}
-
-      {marketplaceOpen && <MarketplaceDialog onOpenChange={setMarketplaceOpen} />}
     </div>
   )
 }

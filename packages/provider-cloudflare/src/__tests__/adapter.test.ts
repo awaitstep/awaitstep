@@ -1,10 +1,20 @@
+import { sanitizedWorkflowName } from '../naming.js'
+import { CloudflareApiError } from '../api-error.js'
 import { describe, it, expect, vi } from 'vitest'
-import type { WorkflowIR } from '@awaitstep/ir'
+import type { ScriptIR, WorkflowIR } from '@awaitstep/ir'
 import type { ProviderConfig } from '@awaitstep/codegen'
-import { CloudflareWorkflowsAdapter } from '../adapter.js'
+import { RunGoneError } from '@awaitstep/codegen'
+import { providerEntrySource } from './codegen/bundle-source.js'
+import {
+  CloudflareWorkflowsAdapter,
+  buildQueueConsumers,
+  buildCronTriggers,
+  localDevWarnings,
+} from '../adapter.js'
 import type { WranglerDeployer } from '../deploy/deployer.js'
 
 const mockDeployer: WranglerDeployer = {
+  build: vi.fn(),
   deploy: vi.fn().mockResolvedValue({
     success: true,
     workerName: 'awaitstep-test-workflow',
@@ -13,13 +23,21 @@ const mockDeployer: WranglerDeployer = {
   deleteWorker: vi.fn().mockResolvedValue({ success: true }),
 }
 
+/** The Workflow names run lookups asked Cloudflare for. */
+const lookedUp = vi.hoisted(() => ({ names: [] as string[], fail: null as Error | null }))
+
 vi.mock('../api.js', () => ({
   CloudflareAPI: class {
     async createInstance() {
       return { id: 'instance-abc' }
     }
-    async getInstanceStatus() {
+    async getInstanceStatus(workflowName: string) {
+      lookedUp.names.push(workflowName)
+      if (lookedUp.fail) throw lookedUp.fail
       return { id: 'instance-abc', status: 'complete', output: { result: 42 } }
+    }
+    async pauseInstance() {
+      if (lookedUp.fail) throw lookedUp.fail
     }
   },
 }))
@@ -65,6 +83,36 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(result.ok).toBe(true)
     })
 
+    it('reports a kind conflict between a profile file and step usage', () => {
+      const ir: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: { code: "import { d1 } from '#awaitstep/cloudflare'; d1(env, 'SHARED')" },
+          },
+        ],
+        runtime: {
+          files: [
+            {
+              path: 'providers/cloudflare.ts',
+              source: [
+                "import { defineCloudflare } from '#awaitstep/cloudflare'",
+                "export default defineCloudflare({ bindings: { SHARED: { kind: 'kv' } } })",
+              ].join('\n'),
+            },
+          ],
+        },
+      }
+      const result = adapter.validate(ir)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.errors.map((e) => e.message)).toContain(
+          'Binding "SHARED" is declared as d1 but the provider profile uses kv',
+        )
+      }
+    })
+
     it('rejects invalid IR', () => {
       const result = adapter.validate({
         ...simpleIR,
@@ -76,17 +124,22 @@ describe('CloudflareWorkflowsAdapter', () => {
 
   describe('generate', () => {
     it('generates a TypeScript artifact', () => {
-      const artifact = adapter.generate(simpleIR)
-      expect(artifact.filename).toBe('worker.ts')
-      expect(artifact.source).toContain('WorkflowEntrypoint')
-      expect(artifact.source).toContain('class TestWorkflow')
-      expect(artifact.source).toContain('step.do("Hello"')
+      const bundle = adapter.generate(simpleIR)
+      expect(bundle.entry).toBe('worker.ts')
+      expect(bundle.primary).toBe('awaitstep/workflow.ts')
+      expect(providerEntrySource(bundle)).toContain('WorkflowEntrypoint')
+      expect(providerEntrySource(bundle)).toContain('class TestWorkflow')
+      const workflow = bundle.files.find((f) => f.path === 'awaitstep/workflow.ts')!
+      expect(workflow.source).toContain('flow.step("Hello (step-1)"')
     })
 
     it('uses default trigger code when no triggerCode provided', () => {
-      const artifact = adapter.generate(simpleIR)
-      expect(artifact.source).toContain('const params = await request.json()')
-      expect(artifact.source).toContain('env.WORKFLOW.create({ params })')
+      const bundle = adapter.generate(simpleIR)
+      expect(providerEntrySource(bundle)).toContain('const params = await request.json()')
+      // Started through the module's startWorkflow, so the request's instance id is used.
+      expect(providerEntrySource(bundle)).toContain(
+        'return Response.json(await awaitstepStartWorkflow(env, params));',
+      )
     })
 
     it('uses custom triggerCode from config options', () => {
@@ -97,10 +150,12 @@ describe('CloudflareWorkflowsAdapter', () => {
         credentials: {},
         options: { triggerCode: customTrigger },
       }
-      const artifact = adapter.generate(simpleIR, config)
-      expect(artifact.source).toContain('const { name } = await request.json()')
-      expect(artifact.source).toContain('env.WORKFLOW.create({ name })')
-      expect(artifact.source).not.toContain('env.WORKFLOW.create({ params })')
+      const bundle = adapter.generate(simpleIR, config)
+      expect(providerEntrySource(bundle)).toContain('const { name } = await request.json()')
+      expect(providerEntrySource(bundle)).toContain('env.WORKFLOW.create({ name })')
+      expect(providerEntrySource(bundle)).not.toContain(
+        'env.WORKFLOW.create({ params, retention: AWAITSTEP_RETENTION })',
+      )
     })
   })
 
@@ -110,6 +165,69 @@ describe('CloudflareWorkflowsAdapter', () => {
       const result = await adapter.deploy(artifact, providerConfig)
       expect(result.success).toBe(true)
       expect(result.deploymentId).toBe('awaitstep-test-workflow')
+    })
+
+    it('binds the class the generated entry exports, after a rename too', async () => {
+      // The workflow row was renamed; the saved IR still carries the old name.
+      const artifact = adapter.generate({
+        ...simpleIR,
+        metadata: { ...simpleIR.metadata, name: 'Order follow-up' },
+      })
+      expect(artifact.entryClass).toBe('OrderFollowUp')
+      const entry = artifact.files.find((file) => file.path === 'awaitstep/entry.ts')!
+      expect(entry.source).toContain('export class OrderFollowUp extends WorkflowEntrypoint')
+
+      vi.mocked(mockDeployer.deploy).mockClear()
+      await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { ...providerConfig.options, workflowName: 'Order follow-up v2' },
+      })
+      const [, options] = vi.mocked(mockDeployer.deploy).mock.calls.at(-1)!
+      expect(options.className).toBe('OrderFollowUp')
+    })
+
+    it('hands back the name it deployed under, which lookups name the Workflow from once', async () => {
+      const artifact = adapter.generate(simpleIR)
+      // Names the naming rule changes, and would change again if applied twice.
+      for (const name of ['Lead enrichment', '日本語', `${'x'.repeat(63)} y`]) {
+        const result = await adapter.deploy(artifact, {
+          ...providerConfig,
+          options: { ...providerConfig.options, workflowName: name },
+        })
+        expect(result.deployedName).toBe(name)
+        // The deployers name the Workflow sanitizedWorkflowName(name), once. A run lookup
+        // with the stored name must ask Cloudflare for that same Workflow.
+        lookedUp.names = []
+        await adapter.getRunDetail('i-1', {
+          ...providerConfig,
+          options: { workflowName: result.deployedName },
+        })
+        expect(lookedUp.names).toEqual([sanitizedWorkflowName(name)])
+      }
+    })
+
+    it('says a run is gone when Cloudflare has no such Workflow or instance, and nothing else', async () => {
+      const config = { ...providerConfig, options: { workflowName: 'Lead enrichment' } }
+      lookedUp.fail = new CloudflareApiError('workflows.api.error.workflow.not_found', 404)
+      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({
+        name: 'RunGoneError',
+        what: 'workflow',
+      })
+      lookedUp.fail = new CloudflareApiError('workflows.api.error.instance.not_found', 404)
+      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({ what: 'instance' })
+      // Run control says so too, instead of failing with Cloudflare's text.
+      await expect(
+        adapter.controlRun('pause', { workflowName: 'Lead enrichment', instanceId: 'i-1', config }),
+      ).rejects.toBeInstanceOf(RunGoneError)
+      // An outage, a refused token, or a 404 about something else is worth asking again.
+      for (const fail of [
+        new CloudflareApiError('Internal error', 500),
+        new CloudflareApiError('Could not route to /accounts/x', 404),
+      ]) {
+        lookedUp.fail = fail
+        await expect(adapter.getRunDetail('i-1', config)).rejects.not.toBeInstanceOf(RunGoneError)
+      }
+      lookedUp.fail = null
     })
 
     it('returns error when workflowId is missing', async () => {
@@ -162,6 +280,133 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(deployOpts.routes).toBeUndefined()
     })
 
+    it('returns a structured Compile error when transpile fails (does not throw)', async () => {
+      const brokenIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            // Missing comma between properties — sucrase will reject this.
+            data: { code: 'const obj = { a: 1\n  b: 2 }; return obj;' },
+          },
+        ],
+      }
+      const artifact = adapter.generate(brokenIR)
+      const result = await adapter.deploy(artifact, providerConfig)
+      expect(result.success).toBe(false)
+      // The failing file is named — a bundle has more than one.
+      expect(result.error).toMatch(/^Compile error in \S+\.ts:/)
+    })
+
+    it('applies a connection’s binding map to the generated wrangler config', async () => {
+      const bindingIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: { code: 'return env.KV_CACHE.get("key")' },
+          },
+        ],
+      }
+      const artifact = adapter.generate(bindingIR)
+      const configWithMapping: ProviderConfig = {
+        ...providerConfig,
+        options: {
+          ...providerConfig.options,
+          ir: bindingIR,
+          deploymentConfig: {
+            bindings: { KV_CACHE: { kind: 'kv', resourceId: 'namespace-123' } },
+          },
+        },
+      }
+      await adapter.deploy(artifact, configWithMapping)
+      const call = vi.mocked(mockDeployer.deploy).mock.lastCall!
+      expect(call[1].bindings).toContainEqual(
+        expect.objectContaining({
+          name: 'KV_CACHE',
+          type: 'kv',
+          source: 'code-scan',
+          resourceId: 'namespace-123',
+        }),
+      )
+    })
+
+    it('prefers a connection mapping over the legacy binding-id env var', async () => {
+      const bindingIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: { code: 'return env.KV_CACHE.get("key")' },
+          },
+        ],
+      }
+      const artifact = adapter.generate(bindingIR)
+      const config: ProviderConfig = {
+        ...providerConfig,
+        envVars: { KV_CACHE_BINDING_ID: { value: 'legacy-id', isSecret: false } },
+        options: {
+          ...providerConfig.options,
+          ir: bindingIR,
+          deploymentConfig: {
+            bindings: { KV_CACHE: { kind: 'kv', resourceId: 'mapped-id' } },
+          },
+        },
+      }
+      await adapter.deploy(artifact, config)
+      const call = vi.mocked(mockDeployer.deploy).mock.lastCall!
+      expect(call[1].bindings).toContainEqual(
+        expect.objectContaining({ name: 'KV_CACHE', resourceId: 'mapped-id' }),
+      )
+    })
+
+    it('maps the same logical binding differently per connection', async () => {
+      const bindingIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: { code: 'return env.KV_CACHE.get("key")' },
+          },
+        ],
+      }
+      const artifact = adapter.generate(bindingIR)
+      for (const resourceId of ['prod-id', 'staging-id']) {
+        await adapter.deploy(artifact, {
+          ...providerConfig,
+          options: {
+            ...providerConfig.options,
+            ir: bindingIR,
+            deploymentConfig: { bindings: { KV_CACHE: { kind: 'kv', resourceId } } },
+          },
+        })
+        const call = vi.mocked(mockDeployer.deploy).mock.lastCall!
+        expect(call[1].bindings).toContainEqual(
+          expect.objectContaining({ name: 'KV_CACHE', resourceId }),
+        )
+      }
+    })
+
+    it('refuses a deployment connection with an unmapped binding', async () => {
+      const bindingIR: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          {
+            ...simpleIR.nodes[0]!,
+            data: { code: 'return env.KV_CACHE.get("key")' },
+          },
+        ],
+      }
+      const artifact = adapter.generate(bindingIR)
+      const result = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { ...providerConfig.options, ir: bindingIR },
+      })
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('KV_CACHE')
+      expect(result.error).toContain('not mapped')
+    })
+
     it('excludes _BINDING_ID env vars from wrangler vars', async () => {
       const artifact = adapter.generate(simpleIR)
       const configWithBindingIds: ProviderConfig = {
@@ -194,5 +439,412 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(result.status).toBe('complete')
       expect(result.output).toEqual({ result: 42 })
     })
+  })
+})
+
+describe('buildQueueConsumers', () => {
+  it('returns undefined when triggerCode is missing', () => {
+    expect(buildQueueConsumers(undefined, undefined)).toBeUndefined()
+  })
+
+  it('returns undefined for legacy-mode trigger code (no annotations)', () => {
+    expect(
+      buildQueueConsumers('try { return new Response() } catch(e) {}', undefined),
+    ).toBeUndefined()
+  })
+
+  it('returns undefined when strict mode has no @queue handlers', () => {
+    const triggerCode = `@fetch function handler(req, env, ctx) { return new Response() }`
+    expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
+  })
+
+  it('emits one entry per @queue annotation with no overrides', () => {
+    const triggerCode = `
+@queue function emails(b, e, c) { /* */ }
+@queue function jobs(b, e, c) { /* */ }
+`
+    const result = buildQueueConsumers(triggerCode, undefined)
+    expect(result).toEqual([{ queue: 'emails' }, { queue: 'jobs' }])
+  })
+
+  it('merges per-queue settings from deploymentConfig.queueConsumers', () => {
+    const triggerCode = `@queue function emails(b, e, c) {}`
+    const result = buildQueueConsumers(triggerCode, {
+      queueConsumers: [
+        {
+          queue: 'emails',
+          maxBatchSize: 5,
+          maxRetries: 1,
+          deadLetterQueue: 'emails-dlq',
+        },
+      ],
+    })
+    expect(result).toEqual([
+      {
+        queue: 'emails',
+        maxBatchSize: 5,
+        maxRetries: 1,
+        deadLetterQueue: 'emails-dlq',
+      },
+    ])
+  })
+
+  it('ignores queueConsumers entries that do not match any @queue annotation', () => {
+    const triggerCode = `@queue function emails(b, e, c) {}`
+    const result = buildQueueConsumers(triggerCode, {
+      queueConsumers: [
+        { queue: 'emails', maxBatchSize: 25 },
+        { queue: 'orphan', maxBatchSize: 100 },
+      ],
+    })
+    expect(result).toEqual([{ queue: 'emails', maxBatchSize: 25 }])
+  })
+
+  it('falls back to defaults (no overrides) when deploymentConfig has no entry for a queue', () => {
+    const triggerCode = `
+@queue function emails(b, e, c) {}
+@queue function jobs(b, e, c) {}
+`
+    const result = buildQueueConsumers(triggerCode, {
+      queueConsumers: [{ queue: 'emails', maxBatchSize: 5 }],
+    })
+    expect(result).toEqual([{ queue: 'emails', maxBatchSize: 5 }, { queue: 'jobs' }])
+  })
+
+  it('emits CF-valid queue name (snake_case function → kebab-case queue)', () => {
+    const triggerCode = `
+@queue function marktplaats_processor(b, e, c) { msg.ack() }
+`
+    const result = buildQueueConsumers(triggerCode, undefined)
+    expect(result).toEqual([{ queue: 'marktplaats-processor' }])
+    expect(result![0]!.queue).toMatch(/^[a-z0-9-]+$/)
+  })
+
+  it('deployment override matches by either JS function name or CF queue name', () => {
+    const triggerCode = `
+@queue function marktplaats_processor(b, e, c) { msg.ack() }
+`
+    // Override keyed by JS function name (what user might naturally type)
+    const byJsName = buildQueueConsumers(triggerCode, {
+      queueConsumers: [{ queue: 'marktplaats_processor', maxBatchSize: 1 }],
+    })
+    expect(byJsName).toEqual([{ queue: 'marktplaats-processor', maxBatchSize: 1 }])
+    // Override keyed by CF queue name (what shows up in wrangler.json)
+    const byCFName = buildQueueConsumers(triggerCode, {
+      queueConsumers: [{ queue: 'marktplaats-processor', maxBatchSize: 1 }],
+    })
+    expect(byCFName).toEqual([{ queue: 'marktplaats-processor', maxBatchSize: 1 }])
+  })
+
+  it('returns undefined on annotation parse error (already surfaced by generate)', () => {
+    const triggerCode = `@fetch function notHandler() {}`
+    expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
+  })
+
+  it('applies inline @config block as the per-queue default', () => {
+    const triggerCode = `
+@queue function emails(b, e, c) {
+  @config {
+    max_batch_size: 1,
+    max_retries: 5,
+    dead_letter_queue: "emails-dlq"
+  }
+  msg.ack()
+}
+`
+    const result = buildQueueConsumers(triggerCode, undefined)
+    expect(result).toEqual([
+      {
+        queue: 'emails',
+        maxBatchSize: 1,
+        maxRetries: 5,
+        deadLetterQueue: 'emails-dlq',
+      },
+    ])
+  })
+
+  it('deploymentConfig override wins over inline @config (per-environment tuning)', () => {
+    const triggerCode = `
+@queue function emails(b, e, c) {
+  @config { max_batch_size: 1, max_retries: 5 }
+}
+`
+    const result = buildQueueConsumers(triggerCode, {
+      queueConsumers: [{ queue: 'emails', maxBatchSize: 50 }],
+    })
+    expect(result).toEqual([
+      {
+        queue: 'emails',
+        maxBatchSize: 50, // override wins
+        maxRetries: 5, // from inline @config (not overridden)
+      },
+    ])
+  })
+
+  it('different queues can have different inline @config blocks', () => {
+    const triggerCode = `
+@queue function emails(b, e, c) {
+  @config { max_batch_size: 50 }
+}
+@queue function jobs(b, e, c) {
+  @config { max_batch_size: 1, max_concurrency: 20 }
+}
+`
+    const result = buildQueueConsumers(triggerCode, undefined)
+    expect(result).toEqual([
+      { queue: 'emails', maxBatchSize: 50 },
+      { queue: 'jobs', maxBatchSize: 1, maxConcurrency: 20 },
+    ])
+  })
+})
+
+describe('buildCronTriggers', () => {
+  it('returns undefined when neither annotations nor config provide crons', () => {
+    expect(buildCronTriggers(undefined, undefined)).toBeUndefined()
+    expect(
+      buildCronTriggers('try { return new Response() } catch(e) {}', undefined),
+    ).toBeUndefined()
+  })
+
+  it('extracts crons from a single @scheduled handler', () => {
+    const triggerCode = `
+@scheduled function nightly(controller, env, ctx) {
+  @crons ["0 2 * * *"]
+}
+`
+    expect(buildCronTriggers(triggerCode, undefined)).toEqual(['0 2 * * *'])
+  })
+
+  it('unions crons from multiple @scheduled handlers in declaration order', () => {
+    const triggerCode = `
+@scheduled function morning(controller, env, ctx) {
+  @crons ["0 6 * * *"]
+}
+
+@scheduled function evening(controller, env, ctx) {
+  @crons ["0 18 * * *", "0 20 * * *"]
+}
+`
+    expect(buildCronTriggers(triggerCode, undefined)).toEqual([
+      '0 6 * * *',
+      '0 18 * * *',
+      '0 20 * * *',
+    ])
+  })
+
+  it('merges deploymentConfig.cronTriggers with annotation crons (annotations first, dedup)', () => {
+    const triggerCode = `
+@scheduled function nightly(controller, env, ctx) {
+  @crons ["0 2 * * *"]
+}
+`
+    const result = buildCronTriggers(triggerCode, {
+      cronTriggers: ['0 2 * * *', '*/15 * * * *'],
+    })
+    // "0 2 * * *" appears once even though both sources list it.
+    expect(result).toEqual(['0 2 * * *', '*/15 * * * *'])
+  })
+
+  it('uses deploymentConfig.cronTriggers when no annotation handlers are declared', () => {
+    expect(buildCronTriggers(undefined, { cronTriggers: ['0 0 * * *'] })).toEqual(['0 0 * * *'])
+  })
+})
+
+describe('local test warnings', () => {
+  it('warns for bindings wrangler dev cannot emulate', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      runtime: {
+        resources: [
+          { name: 'AI', kind: 'ai' },
+          { name: 'KV_CACHE', kind: 'kv' },
+          { name: 'SERVICE_API', kind: 'service' },
+        ],
+      },
+    }
+    const warnings = localDevWarnings(ir)
+    expect(warnings).toHaveLength(2)
+    expect(warnings.join(' ')).toContain('Workers AI binding "AI"')
+    expect(warnings.join(' ')).toContain('service binding "SERVICE_API"')
+  })
+})
+
+describe('Cloudflare capability requirements', () => {
+  const adapter = new CloudflareWorkflowsAdapter()
+
+  it('declares the binding kinds a Worker can be given', () => {
+    expect(adapter.supportedBindingKinds).toEqual(
+      expect.arrayContaining(['kv', 'd1', 'r2', 'queue', 'service', 'workflow']),
+    )
+  })
+
+  it('reports a declared binding as a requirement', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      runtime: { resources: [{ name: 'USERS', kind: 'kv' }] },
+    }
+    expect(adapter.requirements(ir)).toContainEqual({
+      kind: 'binding',
+      id: 'kv',
+      name: 'USERS',
+      label: 'KV namespace "USERS"',
+    })
+  })
+
+  it('reports bindings declared in a profile or discovered from usage', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      nodes: [
+        {
+          ...simpleIR.nodes[0]!,
+          data: {
+            code: "import { kv } from '#awaitstep/cloudflare'\nreturn kv(env, 'KV_USERS').get('a')",
+          },
+        },
+      ],
+      runtime: {
+        provider: 'cloudflare',
+        files: [
+          {
+            path: 'providers/cloudflare.ts',
+            source: [
+              "import { defineCloudflare } from '#awaitstep/cloudflare'",
+              'export default defineCloudflare({',
+              "  bindings: { DB_MAIN: { kind: 'd1' } },",
+              '})',
+            ].join('\n'),
+          },
+        ],
+      },
+    }
+    expect(adapter.requirements(ir)).toEqual(
+      expect.arrayContaining([
+        {
+          kind: 'binding',
+          id: 'kv',
+          name: 'KV_USERS',
+          label: 'KV namespace "KV_USERS"',
+          nodeId: 'step-1',
+        },
+        {
+          kind: 'binding',
+          id: 'd1',
+          name: 'DB_MAIN',
+          label: 'D1 database "DB_MAIN"',
+          path: 'providers/cloudflare.ts',
+        },
+      ]),
+    )
+  })
+
+  it('reports profile diagnostics against the file that carries them', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      runtime: {
+        provider: 'cloudflare',
+        files: [
+          {
+            path: 'providers/cloudflare.ts',
+            source: [
+              "import { defineCloudflare } from '#awaitstep/cloudflare'",
+              'export default defineCloudflare({ bindings: { ...base } })',
+            ].join('\n'),
+          },
+        ],
+      },
+    }
+    const result = adapter.validate(ir)
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          path: 'runtime.files.providers/cloudflare.ts',
+          message: expect.stringContaining('Spreads'),
+        }),
+      )
+    }
+  })
+
+  it('reports a sub-workflow binding as a workflow requirement', () => {
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      nodes: [
+        ...simpleIR.nodes,
+        {
+          id: 'sub',
+          type: 'sub_workflow',
+          name: 'Child',
+          position: { x: 0, y: 200 },
+          version: '1.0.0',
+          provider: 'cloudflare',
+          data: { workflowId: 'wf-child', workflowName: 'ChildFlow' },
+        },
+      ],
+      edges: [{ id: 'e1', source: 'step-1', target: 'sub' }],
+    }
+    expect(adapter.requirements(ir)).toContainEqual({
+      kind: 'binding',
+      id: 'workflow',
+      name: 'CHILD_FLOW',
+      label: 'workflow binding "CHILD_FLOW"',
+    })
+  })
+})
+
+describe('Cloudflare template requirements', () => {
+  it('classifies a provider import in a custom-node template', () => {
+    const withTemplate = new CloudflareWorkflowsAdapter({
+      templateResolver: {
+        getTemplate: () =>
+          'import { env } from "cloudflare:workers"\nexport default async function() {}',
+      },
+    })
+    const ir: WorkflowIR = {
+      ...simpleIR,
+      nodes: [{ ...simpleIR.nodes[0]!, type: 'custom-thing' }],
+    }
+    expect(withTemplate.requirements(ir)).toContainEqual(
+      expect.objectContaining({ kind: 'provider', id: 'cloudflare' }),
+    )
+  })
+})
+
+describe('Cloudflare script bundle modules', () => {
+  const adapter = new CloudflareWorkflowsAdapter()
+
+  const scriptIr: ScriptIR = {
+    kind: 'script',
+    metadata: { name: 'scriptflow', version: 1, createdAt: '', updatedAt: '' },
+    nodes: [
+      {
+        id: 'call',
+        type: 'sub_script',
+        name: 'Call function',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { workerName: 'my-func', url: 'https://invoke/', method: 'POST' },
+      },
+    ],
+    edges: [],
+    entryNodeId: 'call',
+    trigger: { type: 'http' },
+  }
+
+  it('declares a sub-script service binding on the script Env', () => {
+    const bundle = adapter.generate(scriptIr)
+    expect(bundle.files.find((f) => f.path === 'awaitstep/function.ts')!.source).toContain(
+      'MY_FUNC: Fetcher;',
+    )
+  })
+
+  it('emits the provider module a project file imports', () => {
+    const bundle = adapter.generate({
+      ...scriptIr,
+      runtime: {
+        files: [{ path: 'lib/kv.ts', source: "export { kv } from '#awaitstep/cloudflare'" }],
+      },
+    })
+    expect(bundle.files.some((file) => file.path === 'awaitstep/cloudflare.ts')).toBe(true)
   })
 })

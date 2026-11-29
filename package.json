@@ -1,18 +1,20 @@
 {
   "name": "awaitstep",
-  "version": "1.4.7",
+  "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
-  "license": "Apache-2.0",
   "type": "module",
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@12.14.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.4"
   },
   "scripts": {
     "build": "dotenv -- turbo run build",
     "dev": "dotenv -- turbo run dev",
     "web:dev": "dotenv -- turbo run dev --filter=@awaitstep/web...",
     "test": "dotenv -- turbo run test",
+    "test:affected": "dotenv -- node scripts/test-affected.mjs",
+    "test:scripts": "node --test scripts/test-affected.test.mjs scripts/check-hyperdrive-caching.test.mjs",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "db:generate": "dotenv -- pnpm --filter @awaitstep/db db:generate",
@@ -24,28 +26,22 @@
     "deploy:cf": "pnpm build && pnpm --filter @awaitstep/api deploy:cf && pnpm --filter @awaitstep/web deploy:cf",
     "deploy:cf:api": "pnpm --filter @awaitstep/api deploy:cf",
     "deploy:cf:web": "pnpm --filter @awaitstep/web deploy:cf",
+    "skills:check": "node --test scripts/skills.test.mjs && node scripts/skills.mjs validate",
+    "skills:sync": "node scripts/skills.mjs sync-docs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
   },
-  "pnpm": {
-    "overrides": {
-      "h3": ">=2.0.1-rc.19",
-      "h3-v2": "npm:h3@>=2.0.1-rc.19",
-      "defu": ">=6.1.5",
-      "dompurify": ">=3.3.3",
-      "lodash-es": ">=4.18.1"
-    }
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "dotenv-cli": "^11.0.0",
-    "eslint": "^10.2.0",
+    "eslint": "^10.13.0",
     "eslint-plugin-unused-imports": "4.4.1",
     "husky": "9.1.7",
-    "prettier": "^3.8.3",
-    "turbo": "^2.8.17",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.58.0"
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.9",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.71.2"
   }
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { StepConfig } from '@awaitstep/ir'
-import { generateStepConfig } from '../../../codegen/generators/config.js'
+import { generateStepConfig } from '@awaitstep/codegen'
 
 describe('generateStepConfig', () => {
   it('returns null for undefined config', () => {
@@ -62,5 +62,22 @@ describe('generateStepConfig', () => {
     expect(result).toContain('timeout: "1 minute"')
     expect(result.startsWith('{ ')).toBe(true)
     expect(result.endsWith(' }')).toBe(true)
+  })
+
+  it('emits a delay or timeout as a JSON literal, so a quote in the setting cannot leave the string', () => {
+    const code = generateStepConfig({
+      retries: { limit: 1, delay: '1 second", x: globalThis.pwn = 1, y: "' },
+      timeout: '5 s" + "',
+    })
+    expect(code).toBe(
+      '{ retries: { limit: 1, delay: "1 second\\", x: globalThis.pwn = 1, y: \\"" }, timeout: "5 s\\" + \\"" }',
+    )
+  })
+
+  it('leaves out a backoff the runtime does not know', () => {
+    const code = generateStepConfig({
+      retries: { limit: 1, delay: 1, backoff: 'quadratic", x: 1' as never },
+    })
+    expect(code).toBe('{ retries: { limit: 1, delay: 1 } }')
   })
 })

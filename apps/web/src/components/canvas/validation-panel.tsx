@@ -1,6 +1,7 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import { useShallow } from 'zustand/react/shallow'
 import type { PublishIssue } from '../../lib/validate-workflow'
 import { cn } from '../../lib/utils'
@@ -31,6 +32,8 @@ export function ValidationPanel() {
   function handleClickIssue(issue: PublishIssue) {
     if (!issue.nodeId) return
     selectNode(issue.nodeId)
+    // The issue is about this step; its settings are where to fix it.
+    useCanvasLayoutStore.getState().setInspectorOpen(true)
     fitView({ nodes: [{ id: issue.nodeId }], duration: 300, padding: 0.5 })
   }
 
@@ -40,7 +43,7 @@ export function ValidationPanel() {
   }
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20 flex max-h-[240px] flex-col border-t border-border bg-card shadow-lg">
+    <div className="flex max-h-[240px] flex-col border-t border-border bg-card shadow-lg">
       {/* Header */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex items-center gap-2">
@@ -77,7 +80,7 @@ export function ValidationPanel() {
         {sortedIssues.length === 0 ? (
           <div className="flex items-center gap-2 px-3 py-3 text-xs text-status-success/80">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            No issues found. Workflow is ready to deploy.
+            No issues found. Ready to deploy.
           </div>
         ) : (
           sortedIssues.map((issue, idx) => {
@@ -102,7 +105,9 @@ export function ValidationPanel() {
                 )}
                 {nodeType && (
                   <span className="shrink-0 rounded bg-muted/60 px-1 py-0.5 text-xs text-muted-foreground/60">
-                    {NODE_TYPE_LABELS[nodeType] ?? nodeType}
+                    {Object.hasOwn(NODE_TYPE_LABELS, nodeType)
+                      ? NODE_TYPE_LABELS[nodeType]
+                      : nodeType}
                   </span>
                 )}
                 <span

@@ -1,5 +1,25 @@
-import type { ArtifactIR, Result, ScriptIR, ValidationError, WorkflowIR } from './types.js'
-import { scriptIRSchema, workflowIRSchema } from './schema.js'
+import type {
+  ArtifactIR,
+  Result,
+  ScriptIR,
+  ValidationError,
+  WorkflowIR,
+  WorkflowNode,
+} from './types.js'
+import { isIdentifierName } from './identifiers.js'
+import { GENERATED_BODY_NAMES } from './generated-names.js'
+import { isBuiltinNodeType } from './types.js'
+import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './schema.js'
+import { validateDependencySpecs } from './dependencies.js'
+import { validateProjectFiles } from './project-files.js'
+import { validateArmsIntoJoins } from './arms.js'
+
+/**
+ * Names a loop item cannot take: the step module's own parameters, the
+ * loop's other bindings, and the names a loop body uses (the item would hide
+ * them there). A `$` name is refused too: step module imports are `$<name>`.
+ */
+const LOOP_ITEM_TAKEN: ReadonlySet<string> = new Set([...GENERATED_BODY_NAMES, 'index', 'Promise'])
 
 export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]> {
   const result = workflowIRSchema.safeParse(input)
@@ -84,6 +104,18 @@ function validateScriptCompatibility(ir: ScriptIR): ValidationError[] {
 
 function validateStructure(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
+
+  // Dependency specs feed `npm install` on the deploy host — reject anything
+  // beyond registry ranges here so bad specs never persist or deploy.
+  if (ir.runtime?.dependencies) {
+    errors.push(...validateDependencySpecs(ir.runtime.dependencies))
+  }
+  // Project files are written verbatim into the deploy directory — the same
+  // gate keeps unsafe paths and oversized sources out of every version.
+  if (ir.runtime?.files) {
+    errors.push(...validateProjectFiles(ir.runtime.files))
+  }
+
   const nodeIds = new Set(ir.nodes.map((n) => n.id))
 
   if (!nodeIds.has(ir.entryNodeId)) {
@@ -128,18 +160,122 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   }
 
   const unreachable = findUnreachableNodes(ir)
+  const names = new Map(ir.nodes.map((n) => [n.id, n.name]))
   for (const nodeId of unreachable) {
     errors.push({
       path: `nodes`,
-      message: `Node "${nodeId}" is not reachable from entry node`,
+      message: `${names.get(nodeId) || nodeId} is not connected to the workflow’s start, so it would never run.`,
       nodeId,
     })
   }
 
+  errors.push(...validateArmsIntoJoins(ir))
+
   // Type-specific validation
   errors.push(...validateTryCatchNodes(ir))
   errors.push(...validateLoopAndBreakNodes(ir))
-  errors.push(...validateSubWorkflowNodes(ir))
+  for (const node of ir.nodes) {
+    errors.push(...validateNodeData(node))
+  }
+
+  return errors
+}
+
+export interface ValidateNodeDataOptions {
+  /**
+   * When true, also checks the data object against the per-type schemas
+   * (builtinNodeDataSchemas). Strict checks are for editor diagnostics and
+   * v2-authoring paths — they must NOT gate saving or deploying, because
+   * stored v1 rows predate any data validation and may hold shapes the
+   * schemas reject (e.g. string counts, branch arms without a condition).
+   */
+  strict?: boolean
+}
+
+/**
+ * Per-node data validation for builtin types. Always applies the semantic
+ * rules that were historically enforced server-side (loop variants,
+ * sub-workflow identity); `strict` adds schema-driven shape checks on top.
+ * Errors are collected, never thrown.
+ */
+export function validateNodeData(
+  node: WorkflowNode,
+  options?: ValidateNodeDataOptions,
+): ValidationError[] {
+  const errors: ValidationError[] = []
+  if (!isBuiltinNodeType(node.type)) return errors
+
+  if (options?.strict) {
+    const schema = builtinNodeDataSchemas[node.type]
+    const parsed = schema.safeParse(node.data)
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        errors.push({
+          path: `nodes.${node.id}.data.${issue.path.join('.')}`,
+          message: issue.message,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  if (node.type === 'loop') {
+    const loopType = node.data.loopType as string | undefined
+    if (!loopType || !['forEach', 'while', 'times'].includes(loopType)) {
+      errors.push({
+        path: `nodes.${node.id}.data.loopType`,
+        message: `Loop node "${node.name}" must have loopType of "forEach", "while", or "times"`,
+        nodeId: node.id,
+      })
+    }
+
+    if (loopType === 'forEach' && !node.data.collection) {
+      errors.push({
+        path: `nodes.${node.id}.data.collection`,
+        message: `forEach loop "${node.name}" requires a collection expression`,
+        nodeId: node.id,
+      })
+    }
+
+    // The item name is a binding in generated code and a key a body step reads
+    // from `inputs`: a plain identifier, not a keyword, not a name the step
+    // module already has.
+    const itemVar = node.data.itemVar
+    if (
+      itemVar !== undefined &&
+      (typeof itemVar !== 'string' ||
+        !isIdentifierName(itemVar) ||
+        itemVar.startsWith('$') ||
+        LOOP_ITEM_TAKEN.has(itemVar))
+    ) {
+      errors.push({
+        path: `nodes.${node.id}.data.itemVar`,
+        message: `Loop "${node.name}" item name must be a plain identifier that is not a keyword, does not start with $, and is not one of ${[...LOOP_ITEM_TAKEN].join(', ')}`,
+        nodeId: node.id,
+      })
+    }
+
+    if (loopType === 'times') {
+      const count = node.data.count as number | undefined
+      if (count === undefined || count < 1) {
+        errors.push({
+          path: `nodes.${node.id}.data.count`,
+          message: `times loop "${node.name}" requires a count >= 1`,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  if (node.type === 'sub_workflow') {
+    if (!node.data.workflowId || typeof node.data.workflowId !== 'string') {
+      errors.push({
+        path: `nodes.${node.id}.data.workflowId`,
+        message: `Sub-workflow node "${node.name}" requires a target workflow (workflowId)`,
+        nodeId: node.id,
+      })
+    }
+  }
 
   return errors
 }
@@ -204,35 +340,7 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
       })
     }
 
-    const loopType = node.data.loopType as string | undefined
-    if (!loopType || !['forEach', 'while', 'times'].includes(loopType)) {
-      errors.push({
-        path: `nodes.${node.id}.data.loopType`,
-        message: `Loop node "${node.name}" must have loopType of "forEach", "while", or "times"`,
-        nodeId: node.id,
-      })
-    }
-
-    if (loopType === 'forEach') {
-      if (!node.data.collection) {
-        errors.push({
-          path: `nodes.${node.id}.data.collection`,
-          message: `forEach loop "${node.name}" requires a collection expression`,
-          nodeId: node.id,
-        })
-      }
-    }
-
-    if (loopType === 'times') {
-      const count = node.data.count as number | undefined
-      if (count === undefined || count < 1) {
-        errors.push({
-          path: `nodes.${node.id}.data.count`,
-          message: `times loop "${node.name}" requires a count >= 1`,
-          nodeId: node.id,
-        })
-      }
-    }
+    // Data rules (loopType variants) live in validateNodeData.
 
     // v1: disallow nested loops
     const bodyNodes = collectContainedNodes(node.id, 'body', ir)
@@ -250,34 +358,6 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
 
   // Break/exit nodes are valid both inside and outside loops.
   // Inside loops: generates `break;`. Outside: generates `return;`.
-
-  return errors
-}
-
-// ── Sub-workflow validation ──
-
-function validateSubWorkflowNodes(ir: ArtifactIR): ValidationError[] {
-  const errors: ValidationError[] = []
-
-  for (const node of ir.nodes) {
-    if (node.type !== 'sub_workflow') continue
-
-    if (!node.data.workflowId || typeof node.data.workflowId !== 'string') {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowId`,
-        message: `Sub-workflow node "${node.name}" requires a script name (workflowId)`,
-        nodeId: node.id,
-      })
-    }
-
-    if (!node.data.workflowName || typeof node.data.workflowName !== 'string') {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowName`,
-        message: `Sub-workflow node "${node.name}" requires a workflowName`,
-        nodeId: node.id,
-      })
-    }
-  }
 
   return errors
 }

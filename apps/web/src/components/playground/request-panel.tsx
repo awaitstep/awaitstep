@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Loader2, Send } from 'lucide-react'
-import { toast } from 'sonner'
+import { actionToast, failureLine } from '../../lib/action-toast'
 import { getOrigin } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { CodeEditor } from '../ui/code-editor'
-import { MethodBadge, ScopeBadge } from './playground-badges'
+import { MethodBadge, PermissionBadge } from './playground-badges'
 import type { EndpointDef } from '../../lib/playground-endpoints'
 import type { ResponseData } from './response-panel'
 
@@ -92,7 +92,9 @@ export function RequestPanel({
         headers: responseHeaders,
       })
     } catch (err) {
-      toast.error(`Network error: ${err instanceof Error ? err.message : 'Request failed'}`)
+      // The response pane answers a request that went through; this one never
+      // reached the server.
+      actionToast.error(failureLine(err, 'Couldn’t send the request'))
     } finally {
       setLoading(false)
       onLoadingChange(false)
@@ -105,7 +107,10 @@ export function RequestPanel({
         <MethodBadge method={endpoint.method} />
         <code className="min-w-0 truncate text-xs text-foreground">{resolvedPath()}</code>
         <div className="ml-auto flex items-center gap-2">
-          <ScopeBadge scope={endpoint.scope} />
+          <PermissionBadge
+            permission={endpoint.permission}
+            belowPermission={endpoint.belowPermission}
+          />
           <Button
             size="sm"
             onClick={sendRequest}

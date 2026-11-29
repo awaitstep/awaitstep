@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react'
-import { toast } from 'sonner'
+import { createContext, useCallback, useContext, useId, useMemo, useState } from 'react'
+import { actionToast } from '../../lib/action-toast'
 import { X, Trash2, Info, Plus } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -8,19 +8,39 @@ import { Separator } from '../ui/separator'
 import { CodeEditor } from '../ui/code-editor'
 import { Select } from '../ui/select'
 import { DynamicFields } from './dynamic-fields'
+import { ExportFields } from './export-fields'
+import { HttpRequestFields } from './http-request-fields'
+import { StepEnlargedEditor, StepFields } from './step-fields'
+import { buildIRFromState } from '../../lib/build-ir'
+import { stepScope } from '../../lib/step-scope'
+import {
+  computeVarNames,
+  nestedStepProblem,
+  stepModuleProblem,
+  stepReturnsValue,
+} from '@awaitstep/codegen'
+import { ExpressionEditor } from './expression-editor'
 import { getNodeVisuals } from '../../lib/node-icon-map'
 import { cn } from '../../lib/utils'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
+import { isCustomNodeType } from '../../lib/node-categories'
+import { TemplateExecution } from './template-execution'
+import {
+  CustomNodeSourceLine,
+  CustomNodeUnavailable,
+  CustomNodesLoadFailed,
+} from './custom-node-source'
 import { customAlphabet } from 'nanoid'
 
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
-import type { WorkflowNode, BranchCondition } from '@awaitstep/ir'
+import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
+import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
+import { isBuiltinNodeType } from '@awaitstep/ir'
+import { retargetEdge } from '../../lib/canvas/node-sides'
 
-const NESTED_STEP_PATTERN = /step\.(do|sleep|sleepUntil|waitForEvent)\s*\(/
-
-export function validateNode(node: WorkflowNode): string[] {
+export function validateNode(node: WorkflowNode, expectedFunctionName?: string): string[] {
   const errors: string[] = []
   if (!node.name.trim()) errors.push('Step name is required')
 
@@ -28,7 +48,11 @@ export function validateNode(node: WorkflowNode): string[] {
     case 'step': {
       const code = String(node.data.code ?? '')
       if (!code.trim()) errors.push('Step code cannot be empty')
-      if (NESTED_STEP_PATTERN.test(code)) errors.push('Nested step calls are not allowed')
+      const nested = nestedStepProblem(node)
+      if (nested) errors.push(nested)
+      const moduleProblem =
+        expectedFunctionName !== undefined ? stepModuleProblem(node, expectedFunctionName) : null
+      if (moduleProblem) errors.push(moduleProblem)
       break
     }
     case 'sleep': {
@@ -53,7 +77,7 @@ export function validateNode(node: WorkflowNode): string[] {
     }
     case 'branch': {
       const branches = (node.data.branches ?? []) as BranchCondition[]
-      if (branches.length < 2) errors.push('At least 2 branches are required')
+      if (branches.length < 1) errors.push('At least 1 branch is required')
       break
     }
     case 'loop': {
@@ -68,50 +92,383 @@ export function validateNode(node: WorkflowNode): string[] {
       break
     }
     case 'sub_workflow':
-      if (!String(node.data.workflowId ?? '').trim()) errors.push('Script name is required')
-      if (!String(node.data.workflowName ?? '').trim()) errors.push('Workflow name is required')
+      if (!String(node.data.workflowId ?? '').trim()) errors.push('Workflow is required')
+      break
+    case 'sub_script':
+      if (!String(node.data.scriptId ?? node.data.workerName ?? '').trim()) {
+        errors.push('Script is required')
+      }
+      if (!String(node.data.url ?? '').trim()) errors.push('URL is required')
       break
   }
   return errors
 }
 
+/** The node the panel shows: its arm and branch pickers connect from it. */
+const PanelNodeContext = createContext<string | null>(null)
+
+/** One connection out of the panel's node, as its pickers change it. */
+export interface PanelEdge {
+  id: string
+  target: string
+  label?: string
+}
+
+/**
+ * How the panel's changes land. On the canvas they go to the workflow
+ * store; Code passes a writer that records each one as a pending edit.
+ */
+export interface NodeWriter {
+  setField: (nodeId: string, fieldId: string, value: unknown) => void
+  rename: (nodeId: string, name: string) => void
+  /** The connections out of the node, changed as a list (order kept, new ones last). */
+  setOutgoing: (nodeId: string, update: (edges: PanelEdge[]) => PanelEdge[]) => void
+}
+
+const storeWriter: NodeWriter = {
+  setField: (nodeId, fieldId, value) =>
+    useWorkflowStore.getState().updateNodeField(nodeId, fieldId, value),
+  rename: (nodeId, name) => useWorkflowStore.getState().renameNode(nodeId, name),
+  setOutgoing: (nodeId, update) => {
+    const store = useWorkflowStore.getState()
+    const outgoing = store.edges.filter((edge) => edge.source === nodeId)
+    const next = update(
+      outgoing.map((edge) => ({
+        id: edge.id,
+        target: edge.target,
+        ...(typeof edge.label === 'string' && { label: edge.label }),
+      })),
+    )
+    const byId = new Map(next.map((edge) => [edge.id, edge]))
+    const kept = store.edges.flatMap((edge) => {
+      if (edge.source !== nodeId) return [edge]
+      const updated = byId.get(edge.id)
+      if (!updated) return []
+      byId.delete(edge.id)
+      return [{ ...retargetEdge(edge, updated.target), label: updated.label }]
+    })
+    const added = [...byId.values()].map((edge) => ({
+      id: edge.id,
+      source: nodeId,
+      target: edge.target,
+      ...(edge.label !== undefined && { label: edge.label }),
+    }))
+    useWorkflowStore.setState({ edges: [...kept, ...added], isDirty: true })
+  },
+}
+
+const NodeWriterContext = createContext<NodeWriter>(storeWriter)
+
+function useNodeWriter(): NodeWriter {
+  return useContext(NodeWriterContext)
+}
+
+/** One connection out of the node set by its label: retargeted, added, or (no target) removed. */
+function withTarget(edges: PanelEdge[], label: string, targetId: string): PanelEdge[] {
+  const existing = edges.find((edge) => edge.label === label)
+  if (targetId === '') return existing ? edges.filter((edge) => edge !== existing) : edges
+  if (existing) {
+    return edges.map((edge) => (edge === existing ? { ...edge, target: targetId } : edge))
+  }
+  return [...edges, { id: nanoid(), target: targetId, label }]
+}
+
+function usePanelNodeId(): string | null {
+  return useContext(PanelNodeContext)
+}
+
 export function NodeConfigPanel() {
-  const { selectedNodeId, nodes } = useWorkflowStore(
-    useShallow((s) => ({ selectedNodeId: s.selectedNodeId, nodes: s.nodes })),
+  const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId)
+  // Keyed by the node, so the enlarged editor and the folded section start
+  // afresh when another node is picked.
+  if (!selectedNodeId) return null
+  return <NodeConfigBody key={selectedNodeId} nodeId={selectedNodeId} />
+}
+
+/**
+ * The same panel as Code opens it from a node's details (in a sheet): its
+ * header (with Close from `onClose`, no Delete — Code's Remove reconnects
+ * the steps), every field, arm and branch, a step's code left to its file.
+ * Its changes go through `writer`, which records them as pending edits.
+ */
+export function NodeSettingsPanel({
+  nodeId,
+  readOnly,
+  writer,
+  onClose,
+}: {
+  nodeId: string
+  readOnly: boolean
+  writer: NodeWriter
+  onClose: () => void
+}) {
+  return (
+    <NodeWriterContext.Provider value={writer}>
+      <NodeConfigBody key={nodeId} nodeId={nodeId} embedded readOnly={readOnly} onClose={onClose} />
+    </NodeWriterContext.Provider>
   )
-  const { updateNodeData, removeNode, selectNode } = useWorkflowStore()
-  const { registry } = useNodeRegistry()
+}
+
+function NodeConfigBody({
+  nodeId: selectedNodeId,
+  embedded = false,
+  readOnly: readOnlyOverride,
+  onClose,
+}: {
+  nodeId: string
+  embedded?: boolean
+  readOnly?: boolean
+  /** Embedded: closes the panel where it is shown (Code's settings sheet). */
+  onClose?: () => void
+}) {
+  const {
+    nodes,
+    edges,
+    kind,
+    readOnly: storeReadOnly,
+  } = useWorkflowStore(
+    useShallow((s) => ({
+      nodes: s.nodes,
+      edges: s.edges,
+      kind: s.kind,
+      readOnly: s.readOnly,
+    })),
+  )
+  const readOnly = readOnlyOverride ?? storeReadOnly
+  const { removeNode, selectNode } = useWorkflowStore()
+  const writer = useNodeWriter()
+  const { registry, customNodes, customNodesStatus } = useNodeRegistry()
+  // 'collapsed' is 'fields' after a visit to the enlarged editor, so focus returns to Enlarge.
+  const [editorView, setEditorView] = useState<'fields' | 'enlarged' | 'collapsed'>('fields')
+  const nameId = useId()
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId)
   const irNode = selectedNode?.data.irNode ?? null
+  // What this node's body can read and the names its value travels under —
+  // from the same graph codegen will read.
+  // The graph as the scope reads it: ids, kinds, names, the flags and
+  // whether a body returns — not positions, which change on every drag frame.
+  const graphSignature = useMemo(
+    () =>
+      JSON.stringify({
+        nodes: nodes.map(({ data: { irNode } }) => [
+          irNode.id,
+          irNode.type,
+          irNode.name,
+          irNode.data.inline === true,
+          irNode.data.export ?? null,
+          irNode.data.exportAs ?? null,
+          stepReturnsValue(String(irNode.data.code ?? '')),
+          irNode.data.loopType ?? null,
+          irNode.data.itemVar ?? null,
+        ]),
+        edges: edges.map((edge) => [edge.source, edge.target, edge.label ?? null]),
+      }),
+    [nodes, edges],
+  )
+  // What this node's body can read and the names its value travels under —
+  // from the same graph codegen will read. Keyed on the signature above:
+  // `nodes` and `edges` inside are the ones it was built from.
+  const scope = useMemo(() => {
+    if (!selectedNodeId) return null
+    const { metadata, workflowEnvVars, runtimeResources, runtimeProvider } =
+      useWorkflowStore.getState()
+    return stepScope(
+      buildIRFromState({
+        metadata,
+        workflowEnvVars,
+        runtimeResources,
+        runtimeProvider,
+        nodes,
+        edges,
+        kind,
+      }),
+      selectedNodeId,
+      kind,
+    )
+  }, [graphSignature, kind, selectedNodeId])
 
   const tryClose = useCallback(() => {
-    if (!irNode) return
-    const errors = validateNode(irNode)
+    if (!selectedNodeId) return
+    // The editors write a pending edit on blur, so what was just typed is
+    // checked — not the node as it was when this panel last rendered.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const irNodes = useWorkflowStore.getState().nodes.map((n) => n.data.irNode)
+    const current = irNodes.find((n) => n.id === selectedNodeId)
+    if (!current) return
+    const errors = validateNode(current, computeVarNames(irNodes).get(selectedNodeId))
     if (errors.length > 0) {
-      toast.error(errors[0])
+      // The form marks no field, so the reason rides as the description (D-AT-4).
+      actionToast.error('Fix this step before leaving it', { description: errors[0] })
       return
     }
     selectNode(null)
-  }, [irNode, selectNode])
+  }, [selectedNodeId, selectNode])
 
-  if (!selectedNode || !irNode) return null
+  if (!selectedNode || !irNode || !scope) return null
 
   const definition = registry.get(irNode.type)
   const visuals = getNodeVisuals(irNode.type, definition?.icon)
+  const customSource = customNodes.get(irNode.type)
+  // A Library node missing from the registry: unavailable once the list is
+  // known (unpublished, or another workspace's), else still loading or failed.
+  const missingCustom = !definition && isCustomNodeType(irNode.type)
+  const unavailableCustom = missingCustom && customNodesStatus === 'ready'
+  const customUnknown = missingCustom && customNodesStatus !== 'ready'
 
+  // Merged at write time by the store: a debounced edit landing after a
+  // reload must not put this render's snapshot of the node back.
   const updateData = (fieldId: string, value: unknown) => {
-    updateNodeData(selectedNode.id, {
-      data: { ...irNode.data, [fieldId]: value },
-    })
+    writer.setField(selectedNode.id, fieldId, value)
   }
 
-  const update = (data: Partial<WorkflowNode>) => {
-    updateNodeData(selectedNode.id, data)
+  function handleEnlarge() {
+    setEditorView('enlarged')
   }
+
+  function handleCollapse() {
+    setEditorView('collapsed')
+  }
+
+  const handleDelete = () => {
+    removeNode(selectedNode.id)
+  }
+
+  const handleNameChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    writer.rename(selectedNode.id, event.target.value.slice(0, 256))
+  }
+
+  if (!embedded && editorView === 'enlarged' && irNode.type === 'step') {
+    return (
+      <StepEnlargedEditor
+        node={irNode}
+        kind={kind}
+        visuals={visuals}
+        readOnly={readOnly}
+        onChange={updateData}
+        onCollapse={handleCollapse}
+        onClose={tryClose}
+      />
+    )
+  }
+
+  const form = (
+    <PanelNodeContext.Provider value={selectedNode.id}>
+      {/* A disabled fieldset disables every control in it, so a read-only version is read-only here too. */}
+      <fieldset disabled={readOnly} className="min-w-0 space-y-4">
+        {customSource && <CustomNodeSourceLine source={customSource} />}
+        {unavailableCustom && <CustomNodeUnavailable />}
+        {customUnknown && customNodesStatus === 'error' && <CustomNodesLoadFailed />}
+        <Field label="Name" htmlFor={nameId}>
+          <Input
+            id={nameId}
+            value={irNode.name}
+            onChange={handleNameChange}
+            debounceMs={300}
+            placeholder="My node"
+            maxLength={256}
+          />
+        </Field>
+
+        <Separator className="!bg-muted/60" />
+
+        {irNode.type === 'branch' ? (
+          <BranchFields node={irNode} onUpdateField={updateData} />
+        ) : irNode.type === 'parallel' ? (
+          <ForkFields hint="Connect several nodes to this output to run them at the same time. Branches aren’t durable on their own. Use separate Workflow instances for durable parallelism." />
+        ) : irNode.type === 'race' ? (
+          <ForkFields hint="Connect several nodes to this output to run them at the same time. The first to finish wins, and the other branches are abandoned." />
+        ) : irNode.type === 'wait_for_event' ? (
+          <>
+            {definition && (
+              <DynamicFields
+                configSchema={definition.configSchema}
+                data={irNode.data}
+                onChange={updateData}
+                nodeId={irNode.id}
+                readOnly={readOnly}
+              />
+            )}
+            <WaitForEventFields node={irNode} onUpdateField={updateData} />
+          </>
+        ) : irNode.type === 'try_catch' ? (
+          <TryCatchFields />
+        ) : irNode.type === 'loop' ? (
+          <LoopFields node={irNode} onUpdateField={updateData} />
+        ) : irNode.type === 'break' ? (
+          <>
+            <Field label="Condition" hint="Leave blank to always break.">
+              <Input
+                value={String(irNode.data.condition ?? '')}
+                onChange={(e) => updateData('condition', e.target.value)}
+                debounceMs={300}
+                placeholder='poll_result.status === "complete"'
+                className="font-mono text-xs"
+              />
+            </Field>
+            <Hint>
+              Inside a loop: exits the loop (break). Outside a loop: stops workflow execution
+              (return). Leave the condition empty for unconditional exit.
+            </Hint>
+          </>
+        ) : irNode.type === 'step' && definition ? (
+          <StepFields
+            node={irNode}
+            kind={kind}
+            scope={scope}
+            schema={definition.configSchema}
+            readOnly={readOnly}
+            onChange={updateData}
+            onEnlarge={handleEnlarge}
+            focusEnlarge={editorView === 'collapsed'}
+            codeInFile={embedded}
+          />
+        ) : definition ? (
+          <>
+            {irNode.type === 'http_request' ? (
+              <HttpRequestFields
+                node={irNode}
+                schema={definition.configSchema}
+                onChange={updateData}
+                readOnly={readOnly}
+              />
+            ) : (
+              <DynamicFields
+                configSchema={definition.configSchema}
+                data={irNode.data}
+                onChange={updateData}
+                nodeId={irNode.id}
+                readOnly={readOnly}
+              />
+            )}
+            {irNode.type === 'sleep' && (
+              <Hint>The run pauses durably and resumes after the delay. No code, no retries.</Hint>
+            )}
+            {!isBuiltinNodeType(irNode.type) && (
+              <TemplateExecution node={irNode} runtime={definition.runtime} onChange={updateData} />
+            )}
+            <ExportFields node={irNode} kind={kind} scope={scope} onChange={updateData} />
+          </>
+        ) : missingCustom ? null : (
+          <div className="flex items-start gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-2 text-xs leading-relaxed text-destructive">
+            <Info className="mt-0.5 h-3 w-3 shrink-0" />
+            <span>
+              Unknown node type: <strong>{irNode.type}</strong>. This node isn’t in the registry. It
+              may have been removed or never installed.
+            </span>
+          </div>
+        )}
+        <ExpressionProblemsList
+          node={irNode}
+          schema={definition?.configSchema}
+          shownUnderFields={fieldsWithOwnMessages(irNode.type, definition?.configSchema)}
+        />
+      </fieldset>
+    </PanelNodeContext.Provider>
+  )
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn('flex h-full flex-col', embedded ? 'w-full' : 'w-[480px]')}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2.5">
           <div
@@ -123,99 +480,85 @@ export function NodeConfigPanel() {
             {visuals.paletteIcon}
           </div>
           <div>
-            <span className="text-sm font-semibold text-foreground">Edit Node</span>
-            <span className="ml-2 rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground/60">
-              {definition?.name ?? irNode.type}
-            </span>
+            <span className="text-sm font-semibold text-foreground">Edit node</span>
+            {!missingCustom && (
+              <span className="ml-2 rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground/60">
+                {definition?.name ?? irNode.type}
+              </span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-destructive hover:text-destructive"
-            onClick={() => removeNode(selectedNode.id)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          {/* In Code, Remove is in the node's details, where it reconnects the steps. */}
+          {!embedded && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-destructive hover:text-destructive"
+              aria-label="Delete node"
+              disabled={readOnly}
+              onClick={handleDelete}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
             className="h-7 w-7 text-muted-foreground hover:text-foreground"
-            onClick={tryClose}
+            aria-label="Close panel"
+            onClick={embedded ? onClose : tryClose}
           >
             <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 scrollbar-none">
-        <div className="space-y-4">
-          <Field label="Node Name" hint="Max 256 characters">
-            <Input
-              value={irNode.name}
-              onChange={(e) => update({ name: e.target.value.slice(0, 256) })}
-              debounceMs={300}
-              placeholder="My node"
-              maxLength={256}
-            />
-          </Field>
-
-          <Separator className="!bg-muted/60" />
-
-          {irNode.type === 'branch' ? (
-            <BranchFields node={irNode} onUpdate={update} />
-          ) : irNode.type === 'parallel' ? (
-            <ForkFields
-              hint="Connect multiple nodes from this output to run them concurrently via Promise.all().
-                Not natively durable — use separate Workflow instances for durable parallelism."
-            />
-          ) : irNode.type === 'race' ? (
-            <ForkFields
-              hint="Connect multiple nodes — they run concurrently via Promise.race(). The first to
-                complete wins; remaining branches are abandoned."
-            />
-          ) : irNode.type === 'try_catch' ? (
-            <TryCatchFields />
-          ) : irNode.type === 'loop' ? (
-            <LoopFields node={irNode} onUpdate={update} />
-          ) : irNode.type === 'break' ? (
-            <>
-              <Field label="Condition" hint="Leave empty for unconditional">
-                <Input
-                  value={String(irNode.data.condition ?? '')}
-                  onChange={(e) => updateData('condition', e.target.value)}
-                  debounceMs={300}
-                  placeholder='poll_result.status === "complete"'
-                  className="font-mono text-xs"
-                />
-              </Field>
-              <Hint>
-                Inside a loop: exits the loop (break). Outside a loop: stops workflow execution
-                (return). Leave the condition empty for unconditional exit.
-              </Hint>
-            </>
-          ) : definition ? (
-            <DynamicFields
-              configSchema={definition.configSchema}
-              data={irNode.data}
-              onChange={updateData}
-            />
-          ) : (
-            <div className="flex items-start gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-2 text-xs leading-relaxed text-destructive">
-              <Info className="mt-0.5 h-3 w-3 shrink-0" />
-              <span>
-                Unknown node type: <strong>{irNode.type}</strong>. This node&apos;s definition was
-                not found in the registry — it may have been removed or not installed.
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
+      <div className="flex-1 overflow-y-auto p-4 scrollbar-none">{form}</div>
 
       <div className="border-t border-border px-4 py-2.5">
-        <span className="text-xs text-muted-foreground/40">ID: {selectedNode.id}</span>
+        <span className="font-mono text-xs text-muted-foreground/40">ID {selectedNode.id}</span>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The fields whose `{{ … }}` problems show under the field itself: those
+ * rendered through `DynamicFields`. Every other field's (a branch condition,
+ * a loop's collection, an HTTP URL, a step's code) is listed once below.
+ */
+function fieldsWithOwnMessages(
+  type: string,
+  schema: Record<string, ConfigField> | undefined,
+): ReadonlySet<string> {
+  if (!schema || ['branch', 'loop', 'break', 'http_request', 'try_catch'].includes(type)) {
+    return new Set()
+  }
+  const fields = new Set(Object.keys(schema))
+  if (type === 'step') fields.delete('code')
+  return fields
+}
+
+function ExpressionProblemsList({
+  node,
+  schema,
+  shownUnderFields,
+}: {
+  node: WorkflowNode
+  schema: Record<string, ConfigField> | undefined
+  shownUnderFields: ReadonlySet<string>
+}) {
+  const errors = useNodeExpressionErrors(node.id, node.data, schema)
+  const listed = Object.entries(errors).filter(([field]) => !shownUnderFields.has(field))
+  if (listed.length === 0) return null
+  return (
+    <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-2.5 py-2 text-xs">
+      {listed.map(([field, message]) => (
+        <p key={field} className="text-destructive">
+          <span className="font-medium">{schema?.[field]?.label ?? field}:</span> {message}
+        </p>
+      ))}
     </div>
   )
 }
@@ -223,16 +566,20 @@ export function NodeConfigPanel() {
 function Field({
   label,
   hint,
+  htmlFor,
   children,
 }: {
   label: string
   hint?: string
+  htmlFor?: string
   children: React.ReactNode
 }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <Label className="text-xs text-muted-foreground">{label}</Label>
+        <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+          {label}
+        </Label>
         {hint && <span className="text-xs text-muted-foreground/40">{hint}</span>}
       </div>
       {children}
@@ -254,9 +601,8 @@ function Hint({ children }: { children: React.ReactNode }) {
 // so position drags don't trigger re-renders in config panel sub-components.
 
 function useEdgeManagement() {
-  const { selectedNodeId, edges, nodes } = useWorkflowStore(
-    useShallow((s) => ({ selectedNodeId: s.selectedNodeId, edges: s.edges, nodes: s.nodes })),
-  )
+  const selectedNodeId = usePanelNodeId()
+  const { edges, nodes } = useWorkflowStore(useShallow((s) => ({ edges: s.edges, nodes: s.nodes })))
 
   const outgoingEdges = useMemo(
     () => edges.filter((e) => e.source === selectedNodeId),
@@ -276,39 +622,13 @@ function useEdgeManagement() {
     [outgoingEdges],
   )
 
+  const writer = useNodeWriter()
   const setTargetForLabel = useCallback(
     (label: string, targetId: string) => {
-      const store = useWorkflowStore.getState()
-      const existingEdge = store.edges.find((e) => e.source === selectedNodeId && e.label === label)
-
-      if (targetId === '') {
-        if (existingEdge) {
-          useWorkflowStore.setState({
-            edges: store.edges.filter((e) => e.id !== existingEdge.id),
-            isDirty: true,
-          })
-        }
-        return
-      }
-
-      if (existingEdge) {
-        useWorkflowStore.setState({
-          edges: store.edges.map((e) =>
-            e.id === existingEdge.id ? { ...e, target: targetId } : e,
-          ),
-          isDirty: true,
-        })
-      } else {
-        useWorkflowStore.setState({
-          edges: [
-            ...store.edges,
-            { id: nanoid(), source: selectedNodeId!, target: targetId, label },
-          ],
-          isDirty: true,
-        })
-      }
+      if (!selectedNodeId) return
+      writer.setOutgoing(selectedNodeId, (out) => withTarget(out, label, targetId))
     },
-    [selectedNodeId],
+    [selectedNodeId, writer],
   )
 
   return { selectedNodeId, outgoingEdges, targetOptions, getTargetForLabel, setTargetForLabel }
@@ -318,17 +638,14 @@ function useEdgeManagement() {
 
 function BranchFields({
   node,
-  onUpdate,
+  onUpdateField,
 }: {
   node: WorkflowNode
-  onUpdate: (d: Partial<WorkflowNode>) => void
+  onUpdateField: (fieldId: string, value: unknown) => void
 }) {
-  const {
-    nodes: allNodes,
-    edges,
-    selectedNodeId,
-  } = useWorkflowStore(
-    useShallow((s) => ({ nodes: s.nodes, edges: s.edges, selectedNodeId: s.selectedNodeId })),
+  const selectedNodeId = usePanelNodeId()
+  const { nodes: allNodes, edges } = useWorkflowStore(
+    useShallow((s) => ({ nodes: s.nodes, edges: s.edges })),
   )
 
   const branches = (node.data.branches ?? []) as BranchCondition[]
@@ -343,40 +660,22 @@ function BranchFields({
     return edge?.target ?? ''
   }
 
+  const writer = useNodeWriter()
+
   const setTargetForBranch = (label: string, targetId: string) => {
-    const store = useWorkflowStore.getState()
-    const existingEdge = outgoingEdges.find((e) => e.label === label)
-
-    if (targetId === '') {
-      if (existingEdge) {
-        useWorkflowStore.setState({ edges: store.edges.filter((e) => e.id !== existingEdge.id) })
-      }
-      return
-    }
-
-    if (existingEdge) {
-      useWorkflowStore.setState({
-        edges: store.edges.map((e) => (e.id === existingEdge.id ? { ...e, target: targetId } : e)),
-      })
-    } else {
-      useWorkflowStore.setState({
-        edges: [...store.edges, { id: nanoid(), source: selectedNodeId!, target: targetId, label }],
-      })
-    }
+    if (!selectedNodeId) return
+    writer.setOutgoing(selectedNodeId, (out) => withTarget(out, label, targetId))
   }
 
   const updateBranch = (index: number, field: 'label' | 'condition', value: string) => {
-    if (field === 'label') {
+    if (field === 'label' && selectedNodeId) {
       const oldLabel = branches[index]!.label
-      const store = useWorkflowStore.getState()
-      useWorkflowStore.setState({
-        edges: store.edges.map((e) =>
-          e.source === selectedNodeId && e.label === oldLabel ? { ...e, label: value } : e,
-        ),
-      })
+      writer.setOutgoing(selectedNodeId, (out) =>
+        out.map((edge) => (edge.label === oldLabel ? { ...edge, label: value } : edge)),
+      )
     }
     const updated = branches.map((b, i) => (i === index ? { ...b, [field]: value } : b))
-    onUpdate({ data: { ...node.data, branches: updated } })
+    onUpdateField('branches', updated)
   }
 
   const addBranch = () => {
@@ -393,18 +692,19 @@ function BranchFields({
     } else {
       updated.push({ label, condition: 'true' })
     }
-    onUpdate({ data: { ...node.data, branches: updated } })
+    onUpdateField('branches', updated)
   }
 
   const removeBranch = (index: number) => {
     if (branches.length <= 1) return
     const label = branches[index]!.label
-    const edge = outgoingEdges.find((e) => e.label === label)
-    if (edge) {
-      const store = useWorkflowStore.getState()
-      useWorkflowStore.setState({ edges: store.edges.filter((e) => e.id !== edge.id) })
+    if (selectedNodeId) {
+      writer.setOutgoing(selectedNodeId, (out) => out.filter((edge) => edge.label !== label))
     }
-    onUpdate({ data: { ...node.data, branches: branches.filter((_, i) => i !== index) } })
+    onUpdateField(
+      'branches',
+      branches.filter((_, i) => i !== index),
+    )
   }
 
   return (
@@ -432,7 +732,27 @@ function BranchFields({
         <span>Add condition</span>
       </Button>
 
-      <Hint>Select which node each branch should go to. Edges are created automatically.</Hint>
+      <div className="overflow-hidden rounded-lg border border-border">
+        <div className="bg-muted/40 px-3 py-1.5">
+          <span className="text-xs font-medium text-muted-foreground">After branch</span>
+        </div>
+        <div className="p-3">
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground/60">Continue to</Label>
+            <Select
+              value={getTargetForLabel('then') || '__none__'}
+              onValueChange={(v) => setTargetForBranch('then', v === '__none__' ? '' : v)}
+              options={[{ value: '__none__', label: 'Not connected' }, ...targetOptions]}
+              className="h-8 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      <Hint>
+        Pick a target for each branch. A single condition is fine (no else needed). Use{' '}
+        <strong>Continue to</strong> for a node that runs after the entire if/else.
+      </Hint>
     </>
   )
 }
@@ -463,6 +783,89 @@ function ForkFields({ hint }: { hint: string }) {
         </div>
       </div>
     </>
+  )
+}
+
+// ── Wait for Event — event/timeout target selectors ──
+
+function WaitForEventFields({
+  node,
+  onUpdateField,
+}: {
+  node: WorkflowNode
+  onUpdateField: (fieldId: string, value: unknown) => void
+}) {
+  const { targetOptions, getTargetForLabel, setTargetForLabel } = useEdgeManagement()
+  const slots = [
+    { field: 'onEventNode', label: 'onEvent', heading: 'When the event arrives' },
+    { field: 'onTimeoutNode', label: 'onTimeout', heading: 'When the wait times out' },
+  ] as const
+
+  return (
+    <>
+      <div className="space-y-2">
+        {slots.map((slot) => (
+          <div key={slot.field} className="overflow-hidden rounded-lg border border-border">
+            <div className="bg-muted/40 px-3 py-1.5">
+              <span className="text-xs font-medium text-muted-foreground">{slot.heading}</span>
+            </div>
+            <div className="p-3">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground/60">Go to</Label>
+                <Select
+                  value={
+                    getTargetForLabel(slot.label) ||
+                    String(node.data[slot.field] ?? '') ||
+                    '__none__'
+                  }
+                  onValueChange={(value) => {
+                    const target = value === '__none__' ? '' : value
+                    setTargetForLabel(slot.label, target)
+                    onUpdateField(slot.field, target)
+                  }}
+                  options={[{ value: '__none__', label: 'Not connected' }, ...targetOptions]}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <ThenSlot heading="After the wait" />
+      <Hint>
+        The event path runs with the event payload. The timeout path runs when Cloudflare throws
+        <code> WorkflowTimeoutError</code>; other errors are rethrown. After the wait runs once
+        either path is done.
+      </Hint>
+    </>
+  )
+}
+
+/** The block's way on: the node that runs once its arms are done. */
+function ThenSlot({ heading }: { heading: string }) {
+  const { targetOptions, getTargetForLabel, setTargetForLabel } = useEdgeManagement()
+
+  function handleChange(value: string) {
+    setTargetForLabel('then', value === '__none__' ? '' : value)
+  }
+
+  return (
+    <div className="mt-2 overflow-hidden rounded-lg border border-border">
+      <div className="bg-muted/40 px-3 py-1.5">
+        <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+      </div>
+      <div className="p-3">
+        <div className="space-y-1">
+          <Label className="text-xs text-muted-foreground/60">Continue to</Label>
+          <Select
+            value={getTargetForLabel('then') || '__none__'}
+            onValueChange={handleChange}
+            options={[{ value: '__none__', label: 'Not connected' }, ...targetOptions]}
+            className="h-8 text-xs"
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -512,27 +915,27 @@ function TryCatchFields() {
 
 function LoopFields({
   node,
-  onUpdate,
+  onUpdateField,
 }: {
   node: WorkflowNode
-  onUpdate: (d: Partial<WorkflowNode>) => void
+  onUpdateField: (fieldId: string, value: unknown) => void
 }) {
   const { targetOptions, getTargetForLabel, setTargetForLabel } = useEdgeManagement()
 
   const loopType = String(node.data.loopType ?? 'forEach')
 
   const updateField = (field: string, value: unknown) => {
-    onUpdate({ data: { ...node.data, [field]: value } })
+    onUpdateField(field, value)
   }
 
   return (
     <>
-      <Field label="Loop Type">
+      <Field label="Loop type">
         <Select
           value={loopType}
           onValueChange={(v) => updateField('loopType', v)}
           options={[
-            { value: 'forEach', label: 'For Each' },
+            { value: 'forEach', label: 'For each' },
             { value: 'while', label: 'While' },
             { value: 'times', label: 'Times' },
           ]}
@@ -542,16 +945,15 @@ function LoopFields({
 
       {loopType === 'forEach' && (
         <>
-          <Field label="Collection" hint="Expression resolving to an array">
-            <Input
+          <Field label="Collection" hint="An expression that returns a list">
+            <ExpressionEditor
               value={String(node.data.collection ?? '')}
-              onChange={(e) => updateField('collection', e.target.value)}
-              debounceMs={300}
+              onChange={(value) => updateField('collection', value)}
+              nodeId={node.id}
               placeholder="{{get_customers.customers}}"
-              className="font-mono text-xs"
             />
           </Field>
-          <Field label="Item Variable">
+          <Field label="Item variable">
             <Input
               value={String(node.data.itemVar ?? 'item')}
               onChange={(e) => updateField('itemVar', e.target.value)}
@@ -564,7 +966,7 @@ function LoopFields({
       )}
 
       {loopType === 'while' && (
-        <Field label="Condition" hint="Loop while truthy (optional)">
+        <Field label="Condition" hint="Leave blank to loop until a Break.">
           <Input
             value={String(node.data.condition ?? '')}
             onChange={(e) => updateField('condition', e.target.value)}
@@ -576,7 +978,7 @@ function LoopFields({
       )}
 
       {loopType === 'times' && (
-        <Field label="Count" hint="Number of iterations">
+        <Field label="Count" hint="How many times to loop">
           <Input
             type="number"
             value={String(node.data.count ?? 5)}

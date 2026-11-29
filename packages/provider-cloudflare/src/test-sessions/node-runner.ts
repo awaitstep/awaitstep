@@ -1,0 +1,373 @@
+import { appendFile, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { spawn, type ChildProcess } from 'node:child_process'
+import type {
+  GeneratedBundle,
+  ProcessLogEntry,
+  StartedTestSessionHandle,
+  TestInstanceSteps,
+  TestSessionHandle,
+  TestSessionLogPage,
+  TestSessionResponse,
+  TestSessionRunner,
+  TestSessionStart,
+  TestSessionTarget,
+} from '@awaitstep/codegen'
+import {
+  buildDevWorkspaceFiles,
+  prepareHostWorkspace,
+  writeDevWorkspace,
+} from '../dev-workspace.js'
+import { isStepLine, parseStepMarker, stepMarker, StepRecords, stepToken } from './step-records.js'
+import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
+import { isPortListening } from '../local-dev.js'
+import { logPageFromEntries } from './log-page.js'
+import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
+
+const SESSIONS_DIR = join(tmpdir(), 'awaitstep-test-sessions')
+const LOG_FILE = 'output.log'
+const READY_TIMEOUT_MS = 60_000
+const READY_POLL_MS = 500
+
+/** Where session ports are taken from, above the single local-dev port. */
+export const TEST_SESSION_PORT_RANGE = { from: 8800, to: 8899 }
+
+/**
+ * Ports handed out but not yet listening. Choosing a free port and spawning
+ * are not one step, so without this two overlapping starts pick the same
+ * port: the second would find the first's worker, decide it is ready, and
+ * send its triggers to another workflow.
+ */
+const claimedPorts = new Set<number>()
+
+/**
+ * Drops every outstanding claim. The claims only describe this process's
+ * in-flight starts, so they are meaningless once it restarts — a shutdown
+ * hook (and a test) wants them cleared rather than leaked.
+ */
+export function releaseClaimedPorts(): void {
+  claimedPorts.clear()
+}
+
+export interface NodeTestSessionRunnerOptions {
+  readyTimeoutMs?: number
+  portRange?: { from: number; to: number }
+}
+
+/**
+ * Runs a test session as a child process on the API host — the self-hosted
+ * counterpart of the container runner.
+ *
+ * Each session owns a directory and a port, unlike local dev's single fixed
+ * pair, because several may run at once. Output is appended to a file one
+ * JSON line at a time: the request that reads the logs is never the one that
+ * started them, and rewriting the whole file on every chunk both corrupts it
+ * under concurrent reads and loses the cursor's meaning.
+ */
+export class NodeTestSessionRunner implements TestSessionRunner {
+  readonly runtime = 'node' as const
+  private readyTimeoutMs: number
+  private portRange: { from: number; to: number }
+  /** Each running session's steps, by session id: they live as long as its process. */
+  private steps = new Map<string, StepRecords>()
+  /** Each running session's token, by session id: terminate carries it. */
+  private tokens = new Map<string, string>()
+
+  constructor(options?: NodeTestSessionRunnerOptions) {
+    this.readyTimeoutMs = options?.readyTimeoutMs ?? READY_TIMEOUT_MS
+    this.portRange = options?.portRange ?? TEST_SESSION_PORT_RANGE
+  }
+
+  containerId(sessionId: string): string {
+    return join(SESSIONS_DIR, sessionId)
+  }
+
+  async start(bundle: GeneratedBundle, target: TestSessionTarget): Promise<TestSessionStart> {
+    const dir = this.containerId(target.sessionId)
+    // Until a handle exists, nothing will ever call stop() for this session:
+    // a refused or failed start removes its own directory, or the user's code
+    // and its installed dependencies stay on the host.
+    const discard = () => rm(dir, { recursive: true, force: true }).catch(() => {})
+    await discard()
+    // Only this runner and the test entry know it: the code cannot print a
+    // step line or end an instance.
+    const token = stepToken()
+    const marker = stepMarker(token)
+    try {
+      await writeDevWorkspace(dir, await buildDevWorkspaceFiles(bundle, target, { token }))
+      await prepareHostWorkspace(dir, target.dependencies)
+    } catch (err) {
+      await discard()
+      throw err
+    }
+
+    const port = await this.claimPort()
+    let child: ChildProcess
+    try {
+      const records = new StepRecords()
+      this.steps.set(target.sessionId, records)
+      this.tokens.set(target.sessionId, token)
+      child = await this.spawnWrangler(dir, port, marker, records)
+    } catch (err) {
+      claimedPorts.delete(port)
+      this.steps.delete(target.sessionId)
+      this.tokens.delete(target.sessionId)
+      await discard()
+      throw err
+    }
+
+    try {
+      await this.waitForReady(child, port, dir)
+    } catch (err) {
+      await this.stop({
+        sessionId: target.sessionId,
+        containerId: dir,
+        processId: String(child.pid ?? ''),
+        port,
+      })
+      throw err
+    }
+
+    claimedPorts.delete(port)
+    return { processId: String(child.pid), port }
+  }
+
+  async trigger(handle: StartedTestSessionHandle, payload: unknown): Promise<TestSessionResponse> {
+    return request(`http://localhost:${handle.port}/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload ?? {}),
+    })
+  }
+
+  async instanceStatus(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestSessionResponse> {
+    return request(
+      `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
+      {
+        method: 'GET',
+      },
+    )
+  }
+
+  /** The worker's own send-event request, which it has when the workflow has a wait. */
+  async sendEvent(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+    type: string,
+    payload: unknown,
+  ): Promise<TestSessionResponse> {
+    return request(`http://localhost:${handle.port}/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send-event', instanceId, type, payload }),
+    })
+  }
+
+  /** What the session's step lines said of one instance; nothing yet for one not heard of. */
+  async instanceSteps(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestInstanceSteps | null> {
+    return this.steps.get(handle.sessionId)?.read(instanceId) ?? { steps: [] }
+  }
+
+  /** Ends one instance through the session's own entry; the session stays up. */
+  async terminate(
+    handle: StartedTestSessionHandle,
+    instanceId: string,
+  ): Promise<TestSessionResponse> {
+    return request(
+      `http://localhost:${handle.port}/?instanceId=${encodeURIComponent(instanceId)}`,
+      {
+        method: 'POST',
+        headers: {
+          [TEST_ACTION_HEADER]: 'terminate',
+          [TEST_TOKEN_HEADER]: this.tokens.get(handle.sessionId) ?? '',
+        },
+      },
+    )
+  }
+
+  async logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage> {
+    const entries = await readLogEntries(handle.containerId)
+    return logPageFromEntries(entries, entries.length, after)
+  }
+
+  /**
+   * Stops the session's process group and removes its workspace.
+   *
+   * Deliberately not by port: ports are reused, so a late stop for one
+   * session would kill whichever session now holds it — and the port-killer's
+   * macOS path (`lsof -ti :port | xargs kill -9`) also matches the API's own
+   * client connections to that port, which can take down the API itself. The
+   * group covers npx and workerd, including a start that never bound a port.
+   */
+  async stop(handle: TestSessionHandle): Promise<void> {
+    const pid = Number(handle.processId)
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(-pid, 'SIGTERM')
+      } catch {
+        // Already gone, or never started.
+      }
+    }
+    if (handle.port) claimedPorts.delete(handle.port)
+    this.steps.delete(handle.sessionId)
+    this.tokens.delete(handle.sessionId)
+    await rm(handle.containerId, { recursive: true, force: true }).catch(() => {})
+  }
+
+  /** The first port that is neither listening nor already handed out. */
+  private async claimPort(): Promise<number> {
+    for (let port = this.portRange.from; port <= this.portRange.to; port++) {
+      if (claimedPorts.has(port)) continue
+      if (await isPortListening(port)) continue
+      claimedPorts.add(port)
+      return port
+    }
+    throw new Error('No free port for a test session')
+  }
+
+  private async spawnWrangler(
+    dir: string,
+    port: number,
+    marker: string,
+    records: StepRecords,
+  ): Promise<ChildProcess> {
+    // Our own wrangler, by absolute path, with a withheld environment: the
+    // workspace's node_modules is user-controlled, and `npx` would prefer
+    // whatever `wrangler` it finds there. See wrangler-exec.ts.
+    //
+    // Detached so the child leads its own process group — node is a wrapper
+    // here too, and signalling it alone leaves workerd running.
+    const wrangler = wranglerCommand()
+    const child = spawn(wrangler.command, [...wrangler.args, 'dev', '--port', String(port)], {
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+      env: wranglerEnv(),
+    })
+
+    // Without this listener a spawn failure (ENOENT, EMFILE) is an unhandled
+    // 'error' event, which takes the whole API process down.
+    const spawned = new Promise<ChildProcess>((resolve, reject) => {
+      child.once('spawn', () => resolve(child))
+      child.once('error', (err) => reject(new Error(`Could not start wrangler: ${err.message}`)))
+    })
+
+    const logPath = join(dir, LOG_FILE)
+    // Step lines go to the session's step records, never to its Output.
+    // This runs in the child's 'data' listener: a throw there would take the API down.
+    const steps = (line: string) => {
+      if (!isStepLine(line, marker)) return false
+      try {
+        const event = parseStepMarker(line, marker)
+        if (event) records.write(event)
+      } catch {
+        // A step line that cannot be recorded is dropped, never shown.
+      }
+      return true
+    }
+    // Decoded as a stream, so a character split across chunks stays whole.
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', lineWriter(logPath, 'stdout', steps))
+    child.stderr?.on('data', lineWriter(logPath, 'stderr', steps))
+
+    return spawned
+  }
+
+  /**
+   * Waits for the port to accept connections, giving up early if the child
+   * exits first — otherwise a wrangler that dies on a config error costs the
+   * full timeout and reports nothing about why.
+   */
+  private async waitForReady(child: ChildProcess, port: number, dir: string): Promise<void> {
+    const deadline = Date.now() + this.readyTimeoutMs
+    let exited: number | null = null
+    child.once('exit', (code) => {
+      exited = code ?? 0
+    })
+
+    while (Date.now() < deadline) {
+      if (await isPortListening(port)) return
+      if (exited !== null) {
+        const tail = (await readLogEntries(dir))
+          .slice(-10)
+          .map((entry) => entry.text)
+          .join('\n')
+        throw new Error(`wrangler dev exited with code ${exited}: ${tail}`.slice(0, 600))
+      }
+      await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS))
+    }
+    throw new Error(
+      `wrangler dev did not become ready within ${Math.round(this.readyTimeoutMs / 1000)}s`,
+    )
+  }
+}
+
+/**
+ * Appends complete lines to the session log. A chunk can end mid-line, so
+ * the remainder is held until the rest of it arrives rather than written as
+ * an entry the reader would see twice, half each time.
+ */
+/** The most of an unfinished line held back; a step line is far shorter. */
+const MAX_PENDING = 64 * 1024
+
+export function lineWriter(
+  logPath: string,
+  stream: ProcessLogEntry['stream'],
+  taken: (line: string) => boolean,
+) {
+  let pending = ''
+  return (data: string | Buffer) => {
+    pending += typeof data === 'string' ? data : data.toString()
+    const lines = pending.split('\n')
+    pending = lines.pop() ?? ''
+    // Output with no newline would otherwise grow in the API's memory: shown as a line of its own.
+    if (pending.length > MAX_PENDING) {
+      lines.push(pending)
+      pending = ''
+    }
+    const written = lines
+      .filter((text) => text.length > 0 && !taken(text))
+      .map((text) => JSON.stringify({ timestamp: Date.now(), stream, text }))
+    if (written.length === 0) return
+    void appendFile(logPath, `${written.join('\n')}\n`, 'utf-8').catch(() => {})
+  }
+}
+
+async function readLogEntries(dir: string): Promise<ProcessLogEntry[]> {
+  try {
+    const content = await readFile(join(dir, LOG_FILE), 'utf-8')
+    return content
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line) as ProcessLogEntry]
+        } catch {
+          // A line still being appended; it will parse on the next read.
+          return []
+        }
+      })
+  } catch {
+    return []
+  }
+}
+
+async function request(url: string, init: RequestInit): Promise<TestSessionResponse> {
+  const response = await fetch(url, init)
+  const text = await response.text()
+  let body: unknown = text || null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    // Not JSON — the text is the body.
+  }
+  return { status: response.status, body }
+}

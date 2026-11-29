@@ -9,48 +9,104 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
-import { Route as AuthedEnvVarsRouteImport } from './routes/_authed/env-vars'
+import { Route as AuthedRouteImport } from './routes/_authed'
+import { Route as QuickTestSandboxDothtmlRouteImport } from './routes/quick-test-sandbox[.]html'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as AuthedOrgRouteImport } from './routes/_authed/$org'
+import { Route as AuthedOrglessRouteImport } from './routes/_authed/_orgless'
+import { Route as AuthedChooseOrgRouteImport } from './routes/_authed/choose-org'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
-import { Route as AuthedConnectionsRouteImport } from './routes/_authed/connections'
-import { Route as AuthedApiPlaygroundRouteImport } from './routes/_authed/api-playground'
-import { Route as AuthedAccountRouteImport } from './routes/_authed/account'
-import { Route as AuthedWorkflowsIndexRouteImport } from './routes/_authed/workflows.index'
-import { Route as AuthedRunsIndexRouteImport } from './routes/_authed/runs.index'
-import { Route as AuthedWorkflowsWorkflowIdRouteImport } from './routes/_authed/workflows/$workflowId'
-import { Route as AuthedRunsRunIdRouteImport } from './routes/_authed/runs.$runId'
-import { Route as AuthedWorkflowsWorkflowIdIndexRouteImport } from './routes/_authed/workflows/$workflowId.index'
-import { Route as AuthedWorkflowsWorkflowIdRunsRouteImport } from './routes/_authed/workflows/$workflowId.runs'
-import { Route as AuthedWorkflowsWorkflowIdDeploymentsRouteImport } from './routes/_authed/workflows/$workflowId.deployments'
-import { Route as AuthedWorkflowsWorkflowIdDeployRouteImport } from './routes/_authed/workflows/$workflowId.deploy'
-import { Route as AuthedWorkflowsWorkflowIdCanvasRouteImport } from './routes/_authed/workflows/$workflowId.canvas'
-import { Route as AuthedWorkflowsWorkflowIdRunsIndexRouteImport } from './routes/_authed/workflows/$workflowId.runs.index'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AuthedOrgIndexRouteImport } from './routes/_authed/$org.index'
+import { Route as AuthedOrgProjectRouteImport } from './routes/_authed/$org.$project'
+import { Route as AuthedOrgApiKeysRouteImport } from './routes/_authed/$org.api-keys'
+import { Route as AuthedOrgAuditRouteImport } from './routes/_authed/$org.audit'
+import { Route as AuthedOrgConnectionsRouteImport } from './routes/_authed/$org.connections'
+import { Route as AuthedOrgInboxRouteImport } from './routes/_authed/$org.inbox'
+import { Route as AuthedOrgIntegrationsRouteImport } from './routes/_authed/$org.integrations'
+import { Route as AuthedOrgProjectsRouteImport } from './routes/_authed/$org.projects'
+import { Route as AuthedOrgResourcesRouteImport } from './routes/_authed/$org.resources'
+import { Route as AuthedOrgWhatsNewRouteImport } from './routes/_authed/$org.whats-new'
+import { Route as AuthedOrglessApiPlaygroundRouteImport } from './routes/_authed/_orgless.api-playground'
+import { Route as AuthedOrgProjectIndexRouteImport } from './routes/_authed/$org.$project.index'
+import { Route as AuthedOrgProjectWorkspaceRouteImport } from './routes/_authed/$org.$project.$workspace'
+import { Route as AuthedOrgProjectApiKeysRouteImport } from './routes/_authed/$org.$project.api-keys'
+import { Route as AuthedOrgProjectConnectionsRouteImport } from './routes/_authed/$org.$project.connections'
+import { Route as AuthedOrgProjectMembersRouteImport } from './routes/_authed/$org.$project.members'
+import { Route as AuthedOrgProjectScriptsNodesRouteImport } from './routes/_authed/$org.$project.scripts-nodes'
+import { Route as AuthedOrgProjectSharedRouteImport } from './routes/_authed/$org.$project.shared'
+import { Route as AuthedOrgProjectVariablesRouteImport } from './routes/_authed/$org.$project.variables'
+import { Route as AuthedOrgProjectWorkspacesRouteImport } from './routes/_authed/$org.$project.workspaces'
+import { Route as AuthedOrgAccountIndexRouteImport } from './routes/_authed/$org.account.index'
+import { Route as AuthedOrgAccountProfileRouteImport } from './routes/_authed/$org.account.profile'
+import { Route as AuthedOrgAccountSessionsRouteImport } from './routes/_authed/$org.account.sessions'
+import { Route as AuthedOrgExtSplatRouteImport } from './routes/_authed/$org.ext.$'
+import { Route as AuthedOrgSettingsIndexRouteImport } from './routes/_authed/$org.settings.index'
+import { Route as AuthedOrgSettingsApiKeysRouteImport } from './routes/_authed/$org.settings.api-keys'
+import { Route as AuthedOrgSettingsConnectionsRouteImport } from './routes/_authed/$org.settings.connections'
+import { Route as AuthedOrgSettingsGeneralRouteImport } from './routes/_authed/$org.settings.general'
+import { Route as AuthedOrgSettingsMembersRouteImport } from './routes/_authed/$org.settings.members'
+import { Route as AuthedOrglessAccountIndexRouteImport } from './routes/_authed/_orgless.account.index'
+import { Route as AuthedOrglessAccountProfileRouteImport } from './routes/_authed/_orgless.account.profile'
+import { Route as AuthedOrglessAccountSessionsRouteImport } from './routes/_authed/_orgless.account.sessions'
+import { Route as AuthedOrgProjectWorkspaceIndexRouteImport } from './routes/_authed/$org.$project.$workspace.index'
+import { Route as AuthedOrgProjectWorkspaceFunctionsRouteImport } from './routes/_authed/$org.$project.$workspace.functions'
+import { Route as AuthedOrgProjectWorkspaceOverviewRouteImport } from './routes/_authed/$org.$project.$workspace.overview'
+import { Route as AuthedOrgProjectWorkspaceRunsRouteImport } from './routes/_authed/$org.$project.$workspace.runs'
+import { Route as AuthedOrgProjectWorkspaceScriptsNodesRouteImport } from './routes/_authed/$org.$project.$workspace.scripts-nodes'
+import { Route as AuthedOrgProjectWorkspaceSettingsRouteImport } from './routes/_authed/$org.$project.$workspace.settings'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsRouteImport } from './routes/_authed/$org.$project.$workspace.workflows'
+import { Route as AuthedOrgProjectScriptsNodesCodeRouteImport } from './routes/_authed/$org.$project.scripts-nodes_.code'
+import { Route as AuthedOrgProjectSettingsIndexRouteImport } from './routes/_authed/$org.$project.settings.index'
+import { Route as AuthedOrgProjectSettingsApiKeysRouteImport } from './routes/_authed/$org.$project.settings.api-keys'
+import { Route as AuthedOrgProjectSettingsGeneralRouteImport } from './routes/_authed/$org.$project.settings.general'
+import { Route as AuthedOrgProjectSettingsMembersRouteImport } from './routes/_authed/$org.$project.settings.members'
+import { Route as AuthedOrgProjectSettingsSharedRouteImport } from './routes/_authed/$org.$project.settings.shared'
+import { Route as AuthedOrgProjectSettingsVariablesRouteImport } from './routes/_authed/$org.$project.settings.variables'
+import { Route as AuthedOrgProjectSettingsWorkspacesRouteImport } from './routes/_authed/$org.$project.settings.workspaces'
+import { Route as AuthedOrgSettingsExtSplatRouteImport } from './routes/_authed/$org.settings.ext.$'
+import { Route as AuthedOrgProjectWorkspaceExtSplatRouteImport } from './routes/_authed/$org.$project.$workspace.ext.$'
+import { Route as AuthedOrgProjectWorkspaceScriptsNodesCodeRouteImport } from './routes/_authed/$org.$project.$workspace.scripts-nodes_.code'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdIndexRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.index'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.deploy'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.deployments'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.overview'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.runs.index'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.runs.$runId'
 
-const SignInRoute = SignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const QuickTestSandboxDothtmlRoute = QuickTestSandboxDothtmlRouteImport.update({
+  id: '/quick-test-sandbox.html',
+  path: '/quick-test-sandbox.html',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedOrgRoute = AuthedOrgRouteImport.update({
+  id: '/$org',
+  path: '/$org',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedEnvVarsRoute = AuthedEnvVarsRouteImport.update({
-  id: '/env-vars',
-  path: '/env-vars',
+const AuthedOrglessRoute = AuthedOrglessRouteImport.update({
+  id: '/_orgless',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedChooseOrgRoute = AuthedChooseOrgRouteImport.update({
+  id: '/choose-org',
+  path: '/choose-org',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
@@ -58,214 +114,747 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedConnectionsRoute = AuthedConnectionsRouteImport.update({
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedOrgIndexRoute = AuthedOrgIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgProjectRoute = AuthedOrgProjectRouteImport.update({
+  id: '/$project',
+  path: '/$project',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgApiKeysRoute = AuthedOrgApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgAuditRoute = AuthedOrgAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgConnectionsRoute = AuthedOrgConnectionsRouteImport.update({
   id: '/connections',
   path: '/connections',
-  getParentRoute: () => AuthedRoute,
+  getParentRoute: () => AuthedOrgRoute,
 } as any)
-const AuthedApiPlaygroundRoute = AuthedApiPlaygroundRouteImport.update({
-  id: '/api-playground',
-  path: '/api-playground',
-  getParentRoute: () => AuthedRoute,
+const AuthedOrgInboxRoute = AuthedOrgInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AuthedOrgRoute,
 } as any)
-const AuthedAccountRoute = AuthedAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AuthedRoute,
+const AuthedOrgIntegrationsRoute = AuthedOrgIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => AuthedOrgRoute,
 } as any)
-const AuthedWorkflowsIndexRoute = AuthedWorkflowsIndexRouteImport.update({
-  id: '/workflows/',
-  path: '/workflows/',
-  getParentRoute: () => AuthedRoute,
+const AuthedOrgProjectsRoute = AuthedOrgProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AuthedOrgRoute,
 } as any)
-const AuthedRunsIndexRoute = AuthedRunsIndexRouteImport.update({
-  id: '/runs/',
-  path: '/runs/',
-  getParentRoute: () => AuthedRoute,
+const AuthedOrgResourcesRoute = AuthedOrgResourcesRouteImport.update({
+  id: '/resources',
+  path: '/resources',
+  getParentRoute: () => AuthedOrgRoute,
 } as any)
-const AuthedWorkflowsWorkflowIdRoute =
-  AuthedWorkflowsWorkflowIdRouteImport.update({
-    id: '/workflows/$workflowId',
-    path: '/workflows/$workflowId',
-    getParentRoute: () => AuthedRoute,
+const AuthedOrgWhatsNewRoute = AuthedOrgWhatsNewRouteImport.update({
+  id: '/whats-new',
+  path: '/whats-new',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrglessApiPlaygroundRoute =
+  AuthedOrglessApiPlaygroundRouteImport.update({
+    id: '/api-playground',
+    path: '/api-playground',
+    getParentRoute: () => AuthedOrglessRoute,
   } as any)
-const AuthedRunsRunIdRoute = AuthedRunsRunIdRouteImport.update({
-  id: '/runs/$runId',
-  path: '/runs/$runId',
-  getParentRoute: () => AuthedRoute,
+const AuthedOrgProjectIndexRoute = AuthedOrgProjectIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedOrgProjectRoute,
 } as any)
-const AuthedWorkflowsWorkflowIdIndexRoute =
-  AuthedWorkflowsWorkflowIdIndexRouteImport.update({
+const AuthedOrgProjectWorkspaceRoute =
+  AuthedOrgProjectWorkspaceRouteImport.update({
+    id: '/$workspace',
+    path: '/$workspace',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectApiKeysRoute = AuthedOrgProjectApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
+  getParentRoute: () => AuthedOrgProjectRoute,
+} as any)
+const AuthedOrgProjectConnectionsRoute =
+  AuthedOrgProjectConnectionsRouteImport.update({
+    id: '/connections',
+    path: '/connections',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectMembersRoute = AuthedOrgProjectMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => AuthedOrgProjectRoute,
+} as any)
+const AuthedOrgProjectScriptsNodesRoute =
+  AuthedOrgProjectScriptsNodesRouteImport.update({
+    id: '/scripts-nodes',
+    path: '/scripts-nodes',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSharedRoute = AuthedOrgProjectSharedRouteImport.update({
+  id: '/shared',
+  path: '/shared',
+  getParentRoute: () => AuthedOrgProjectRoute,
+} as any)
+const AuthedOrgProjectVariablesRoute =
+  AuthedOrgProjectVariablesRouteImport.update({
+    id: '/variables',
+    path: '/variables',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectWorkspacesRoute =
+  AuthedOrgProjectWorkspacesRouteImport.update({
+    id: '/workspaces',
+    path: '/workspaces',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgAccountIndexRoute = AuthedOrgAccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgAccountProfileRoute = AuthedOrgAccountProfileRouteImport.update({
+  id: '/account/profile',
+  path: '/account/profile',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgAccountSessionsRoute =
+  AuthedOrgAccountSessionsRouteImport.update({
+    id: '/account/sessions',
+    path: '/account/sessions',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgExtSplatRoute = AuthedOrgExtSplatRouteImport.update({
+  id: '/ext/$',
+  path: '/ext/$',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgSettingsIndexRoute = AuthedOrgSettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => AuthedOrgRoute,
+} as any)
+const AuthedOrgSettingsApiKeysRoute =
+  AuthedOrgSettingsApiKeysRouteImport.update({
+    id: '/settings/api-keys',
+    path: '/settings/api-keys',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgSettingsConnectionsRoute =
+  AuthedOrgSettingsConnectionsRouteImport.update({
+    id: '/settings/connections',
+    path: '/settings/connections',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgSettingsGeneralRoute =
+  AuthedOrgSettingsGeneralRouteImport.update({
+    id: '/settings/general',
+    path: '/settings/general',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgSettingsMembersRoute =
+  AuthedOrgSettingsMembersRouteImport.update({
+    id: '/settings/members',
+    path: '/settings/members',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrglessAccountIndexRoute =
+  AuthedOrglessAccountIndexRouteImport.update({
+    id: '/account/',
+    path: '/account/',
+    getParentRoute: () => AuthedOrglessRoute,
+  } as any)
+const AuthedOrglessAccountProfileRoute =
+  AuthedOrglessAccountProfileRouteImport.update({
+    id: '/account/profile',
+    path: '/account/profile',
+    getParentRoute: () => AuthedOrglessRoute,
+  } as any)
+const AuthedOrglessAccountSessionsRoute =
+  AuthedOrglessAccountSessionsRouteImport.update({
+    id: '/account/sessions',
+    path: '/account/sessions',
+    getParentRoute: () => AuthedOrglessRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceIndexRoute =
+  AuthedOrgProjectWorkspaceIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRoute,
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
   } as any)
-const AuthedWorkflowsWorkflowIdRunsRoute =
-  AuthedWorkflowsWorkflowIdRunsRouteImport.update({
+const AuthedOrgProjectWorkspaceFunctionsRoute =
+  AuthedOrgProjectWorkspaceFunctionsRouteImport.update({
+    id: '/functions',
+    path: '/functions',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceOverviewRoute =
+  AuthedOrgProjectWorkspaceOverviewRouteImport.update({
+    id: '/overview',
+    path: '/overview',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceRunsRoute =
+  AuthedOrgProjectWorkspaceRunsRouteImport.update({
     id: '/runs',
     path: '/runs',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRoute,
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
   } as any)
-const AuthedWorkflowsWorkflowIdDeploymentsRoute =
-  AuthedWorkflowsWorkflowIdDeploymentsRouteImport.update({
-    id: '/deployments',
-    path: '/deployments',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRoute,
+const AuthedOrgProjectWorkspaceScriptsNodesRoute =
+  AuthedOrgProjectWorkspaceScriptsNodesRouteImport.update({
+    id: '/scripts-nodes',
+    path: '/scripts-nodes',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
   } as any)
-const AuthedWorkflowsWorkflowIdDeployRoute =
-  AuthedWorkflowsWorkflowIdDeployRouteImport.update({
-    id: '/deploy',
-    path: '/deploy',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRoute,
+const AuthedOrgProjectWorkspaceSettingsRoute =
+  AuthedOrgProjectWorkspaceSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
   } as any)
-const AuthedWorkflowsWorkflowIdCanvasRoute =
-  AuthedWorkflowsWorkflowIdCanvasRouteImport.update({
-    id: '/canvas',
-    path: '/canvas',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRoute,
+const AuthedOrgProjectWorkspaceWorkflowsRoute =
+  AuthedOrgProjectWorkspaceWorkflowsRouteImport.update({
+    id: '/workflows',
+    path: '/workflows',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
   } as any)
-const AuthedWorkflowsWorkflowIdRunsIndexRoute =
-  AuthedWorkflowsWorkflowIdRunsIndexRouteImport.update({
+const AuthedOrgProjectScriptsNodesCodeRoute =
+  AuthedOrgProjectScriptsNodesCodeRouteImport.update({
+    id: '/scripts-nodes_/code',
+    path: '/scripts-nodes/code',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsIndexRoute =
+  AuthedOrgProjectSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsApiKeysRoute =
+  AuthedOrgProjectSettingsApiKeysRouteImport.update({
+    id: '/settings/api-keys',
+    path: '/settings/api-keys',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsGeneralRoute =
+  AuthedOrgProjectSettingsGeneralRouteImport.update({
+    id: '/settings/general',
+    path: '/settings/general',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsMembersRoute =
+  AuthedOrgProjectSettingsMembersRouteImport.update({
+    id: '/settings/members',
+    path: '/settings/members',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsSharedRoute =
+  AuthedOrgProjectSettingsSharedRouteImport.update({
+    id: '/settings/shared',
+    path: '/settings/shared',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsVariablesRoute =
+  AuthedOrgProjectSettingsVariablesRouteImport.update({
+    id: '/settings/variables',
+    path: '/settings/variables',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgProjectSettingsWorkspacesRoute =
+  AuthedOrgProjectSettingsWorkspacesRouteImport.update({
+    id: '/settings/workspaces',
+    path: '/settings/workspaces',
+    getParentRoute: () => AuthedOrgProjectRoute,
+  } as any)
+const AuthedOrgSettingsExtSplatRoute =
+  AuthedOrgSettingsExtSplatRouteImport.update({
+    id: '/settings/ext/$',
+    path: '/settings/ext/$',
+    getParentRoute: () => AuthedOrgRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceExtSplatRoute =
+  AuthedOrgProjectWorkspaceExtSplatRouteImport.update({
+    id: '/ext/$',
+    path: '/ext/$',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceScriptsNodesCodeRoute =
+  AuthedOrgProjectWorkspaceScriptsNodesCodeRouteImport.update({
+    id: '/scripts-nodes_/code',
+    path: '/scripts-nodes/code',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdRouteImport.update({
+    id: '/workflows_/$id',
+    path: '/workflows/$id',
+    getParentRoute: () => AuthedOrgProjectWorkspaceRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => AuthedWorkflowsWorkflowIdRunsRoute,
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport.update({
+    id: '/deploy',
+    path: '/deploy',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport.update({
+    id: '/deployments',
+    path: '/deployments',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport.update({
+    id: '/overview',
+    path: '/overview',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport.update({
+    id: '/runs/',
+    path: '/runs/',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport.update({
+    id: '/runs/$runId',
+    path: '/runs/$runId',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/quick-test-sandbox.html': typeof QuickTestSandboxDothtmlRoute
   '/sign-in': typeof SignInRoute
-  '/account': typeof AuthedAccountRoute
-  '/api-playground': typeof AuthedApiPlaygroundRoute
-  '/connections': typeof AuthedConnectionsRoute
+  '/$org': typeof AuthedOrgRouteWithChildren
+  '/choose-org': typeof AuthedChooseOrgRoute
   '/dashboard': typeof AuthedDashboardRoute
-  '/env-vars': typeof AuthedEnvVarsRoute
-  '/settings': typeof AuthedSettingsRoute
-  '/runs/$runId': typeof AuthedRunsRunIdRoute
-  '/workflows/$workflowId': typeof AuthedWorkflowsWorkflowIdRouteWithChildren
-  '/runs/': typeof AuthedRunsIndexRoute
-  '/workflows/': typeof AuthedWorkflowsIndexRoute
-  '/workflows/$workflowId/canvas': typeof AuthedWorkflowsWorkflowIdCanvasRoute
-  '/workflows/$workflowId/deploy': typeof AuthedWorkflowsWorkflowIdDeployRoute
-  '/workflows/$workflowId/deployments': typeof AuthedWorkflowsWorkflowIdDeploymentsRoute
-  '/workflows/$workflowId/runs': typeof AuthedWorkflowsWorkflowIdRunsRouteWithChildren
-  '/workflows/$workflowId/': typeof AuthedWorkflowsWorkflowIdIndexRoute
-  '/workflows/$workflowId/runs/': typeof AuthedWorkflowsWorkflowIdRunsIndexRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/$org/$project': typeof AuthedOrgProjectRouteWithChildren
+  '/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/$org/audit': typeof AuthedOrgAuditRoute
+  '/$org/connections': typeof AuthedOrgConnectionsRoute
+  '/$org/inbox': typeof AuthedOrgInboxRoute
+  '/$org/integrations': typeof AuthedOrgIntegrationsRoute
+  '/$org/projects': typeof AuthedOrgProjectsRoute
+  '/$org/resources': typeof AuthedOrgResourcesRoute
+  '/$org/whats-new': typeof AuthedOrgWhatsNewRoute
+  '/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/$org/': typeof AuthedOrgIndexRoute
+  '/$org/$project/$workspace': typeof AuthedOrgProjectWorkspaceRouteWithChildren
+  '/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
+  '/$org/$project/connections': typeof AuthedOrgProjectConnectionsRoute
+  '/$org/$project/members': typeof AuthedOrgProjectMembersRoute
+  '/$org/$project/scripts-nodes': typeof AuthedOrgProjectScriptsNodesRoute
+  '/$org/$project/shared': typeof AuthedOrgProjectSharedRoute
+  '/$org/$project/variables': typeof AuthedOrgProjectVariablesRoute
+  '/$org/$project/workspaces': typeof AuthedOrgProjectWorkspacesRoute
+  '/$org/account/profile': typeof AuthedOrgAccountProfileRoute
+  '/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
+  '/$org/ext/$': typeof AuthedOrgExtSplatRoute
+  '/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
+  '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
+  '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/account/profile': typeof AuthedOrglessAccountProfileRoute
+  '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
+  '/$org/$project/': typeof AuthedOrgProjectIndexRoute
+  '/$org/account/': typeof AuthedOrgAccountIndexRoute
+  '/$org/settings/': typeof AuthedOrgSettingsIndexRoute
+  '/account/': typeof AuthedOrglessAccountIndexRoute
+  '/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
+  '/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
+  '/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
+  '/$org/$project/$workspace/scripts-nodes': typeof AuthedOrgProjectWorkspaceScriptsNodesRoute
+  '/$org/$project/$workspace/settings': typeof AuthedOrgProjectWorkspaceSettingsRoute
+  '/$org/$project/$workspace/workflows': typeof AuthedOrgProjectWorkspaceWorkflowsRoute
+  '/$org/$project/scripts-nodes/code': typeof AuthedOrgProjectScriptsNodesCodeRoute
+  '/$org/$project/settings/api-keys': typeof AuthedOrgProjectSettingsApiKeysRoute
+  '/$org/$project/settings/general': typeof AuthedOrgProjectSettingsGeneralRoute
+  '/$org/$project/settings/members': typeof AuthedOrgProjectSettingsMembersRoute
+  '/$org/$project/settings/shared': typeof AuthedOrgProjectSettingsSharedRoute
+  '/$org/$project/settings/variables': typeof AuthedOrgProjectSettingsVariablesRoute
+  '/$org/$project/settings/workspaces': typeof AuthedOrgProjectSettingsWorkspacesRoute
+  '/$org/settings/ext/$': typeof AuthedOrgSettingsExtSplatRoute
+  '/$org/$project/$workspace/': typeof AuthedOrgProjectWorkspaceIndexRoute
+  '/$org/$project/settings/': typeof AuthedOrgProjectSettingsIndexRoute
+  '/$org/$project/$workspace/ext/$': typeof AuthedOrgProjectWorkspaceExtSplatRoute
+  '/$org/$project/$workspace/scripts-nodes/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
+  '/$org/$project/$workspace/workflows/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren
+  '/$org/$project/$workspace/workflows/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
+  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
+  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
+  '/$org/$project/$workspace/workflows/$id/': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/$org/$project/$workspace/workflows/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
+  '/$org/$project/$workspace/workflows/$id/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/quick-test-sandbox.html': typeof QuickTestSandboxDothtmlRoute
   '/sign-in': typeof SignInRoute
-  '/account': typeof AuthedAccountRoute
-  '/api-playground': typeof AuthedApiPlaygroundRoute
-  '/connections': typeof AuthedConnectionsRoute
+  '/choose-org': typeof AuthedChooseOrgRoute
   '/dashboard': typeof AuthedDashboardRoute
-  '/env-vars': typeof AuthedEnvVarsRoute
-  '/settings': typeof AuthedSettingsRoute
-  '/runs/$runId': typeof AuthedRunsRunIdRoute
-  '/runs': typeof AuthedRunsIndexRoute
-  '/workflows': typeof AuthedWorkflowsIndexRoute
-  '/workflows/$workflowId/canvas': typeof AuthedWorkflowsWorkflowIdCanvasRoute
-  '/workflows/$workflowId/deploy': typeof AuthedWorkflowsWorkflowIdDeployRoute
-  '/workflows/$workflowId/deployments': typeof AuthedWorkflowsWorkflowIdDeploymentsRoute
-  '/workflows/$workflowId': typeof AuthedWorkflowsWorkflowIdIndexRoute
-  '/workflows/$workflowId/runs': typeof AuthedWorkflowsWorkflowIdRunsIndexRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/$org/audit': typeof AuthedOrgAuditRoute
+  '/$org/connections': typeof AuthedOrgConnectionsRoute
+  '/$org/inbox': typeof AuthedOrgInboxRoute
+  '/$org/integrations': typeof AuthedOrgIntegrationsRoute
+  '/$org/projects': typeof AuthedOrgProjectsRoute
+  '/$org/resources': typeof AuthedOrgResourcesRoute
+  '/$org/whats-new': typeof AuthedOrgWhatsNewRoute
+  '/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/$org': typeof AuthedOrgIndexRoute
+  '/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
+  '/$org/$project/connections': typeof AuthedOrgProjectConnectionsRoute
+  '/$org/$project/members': typeof AuthedOrgProjectMembersRoute
+  '/$org/$project/scripts-nodes': typeof AuthedOrgProjectScriptsNodesRoute
+  '/$org/$project/shared': typeof AuthedOrgProjectSharedRoute
+  '/$org/$project/variables': typeof AuthedOrgProjectVariablesRoute
+  '/$org/$project/workspaces': typeof AuthedOrgProjectWorkspacesRoute
+  '/$org/account/profile': typeof AuthedOrgAccountProfileRoute
+  '/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
+  '/$org/ext/$': typeof AuthedOrgExtSplatRoute
+  '/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
+  '/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
+  '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/account/profile': typeof AuthedOrglessAccountProfileRoute
+  '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
+  '/$org/$project': typeof AuthedOrgProjectIndexRoute
+  '/$org/account': typeof AuthedOrgAccountIndexRoute
+  '/$org/settings': typeof AuthedOrgSettingsIndexRoute
+  '/account': typeof AuthedOrglessAccountIndexRoute
+  '/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
+  '/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
+  '/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
+  '/$org/$project/$workspace/scripts-nodes': typeof AuthedOrgProjectWorkspaceScriptsNodesRoute
+  '/$org/$project/$workspace/settings': typeof AuthedOrgProjectWorkspaceSettingsRoute
+  '/$org/$project/$workspace/workflows': typeof AuthedOrgProjectWorkspaceWorkflowsRoute
+  '/$org/$project/scripts-nodes/code': typeof AuthedOrgProjectScriptsNodesCodeRoute
+  '/$org/$project/settings/api-keys': typeof AuthedOrgProjectSettingsApiKeysRoute
+  '/$org/$project/settings/general': typeof AuthedOrgProjectSettingsGeneralRoute
+  '/$org/$project/settings/members': typeof AuthedOrgProjectSettingsMembersRoute
+  '/$org/$project/settings/shared': typeof AuthedOrgProjectSettingsSharedRoute
+  '/$org/$project/settings/variables': typeof AuthedOrgProjectSettingsVariablesRoute
+  '/$org/$project/settings/workspaces': typeof AuthedOrgProjectSettingsWorkspacesRoute
+  '/$org/settings/ext/$': typeof AuthedOrgSettingsExtSplatRoute
+  '/$org/$project/$workspace': typeof AuthedOrgProjectWorkspaceIndexRoute
+  '/$org/$project/settings': typeof AuthedOrgProjectSettingsIndexRoute
+  '/$org/$project/$workspace/ext/$': typeof AuthedOrgProjectWorkspaceExtSplatRoute
+  '/$org/$project/$workspace/scripts-nodes/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
+  '/$org/$project/$workspace/workflows/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
+  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
+  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
+  '/$org/$project/$workspace/workflows/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/$org/$project/$workspace/workflows/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
+  '/$org/$project/$workspace/workflows/$id/runs': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
+  '/quick-test-sandbox.html': typeof QuickTestSandboxDothtmlRoute
   '/sign-in': typeof SignInRoute
-  '/_authed/account': typeof AuthedAccountRoute
-  '/_authed/api-playground': typeof AuthedApiPlaygroundRoute
-  '/_authed/connections': typeof AuthedConnectionsRoute
+  '/_authed/$org': typeof AuthedOrgRouteWithChildren
+  '/_authed/_orgless': typeof AuthedOrglessRouteWithChildren
+  '/_authed/choose-org': typeof AuthedChooseOrgRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
-  '/_authed/env-vars': typeof AuthedEnvVarsRoute
-  '/_authed/settings': typeof AuthedSettingsRoute
-  '/_authed/runs/$runId': typeof AuthedRunsRunIdRoute
-  '/_authed/workflows/$workflowId': typeof AuthedWorkflowsWorkflowIdRouteWithChildren
-  '/_authed/runs/': typeof AuthedRunsIndexRoute
-  '/_authed/workflows/': typeof AuthedWorkflowsIndexRoute
-  '/_authed/workflows/$workflowId/canvas': typeof AuthedWorkflowsWorkflowIdCanvasRoute
-  '/_authed/workflows/$workflowId/deploy': typeof AuthedWorkflowsWorkflowIdDeployRoute
-  '/_authed/workflows/$workflowId/deployments': typeof AuthedWorkflowsWorkflowIdDeploymentsRoute
-  '/_authed/workflows/$workflowId/runs': typeof AuthedWorkflowsWorkflowIdRunsRouteWithChildren
-  '/_authed/workflows/$workflowId/': typeof AuthedWorkflowsWorkflowIdIndexRoute
-  '/_authed/workflows/$workflowId/runs/': typeof AuthedWorkflowsWorkflowIdRunsIndexRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/_authed/$org/$project': typeof AuthedOrgProjectRouteWithChildren
+  '/_authed/$org/api-keys': typeof AuthedOrgApiKeysRoute
+  '/_authed/$org/audit': typeof AuthedOrgAuditRoute
+  '/_authed/$org/connections': typeof AuthedOrgConnectionsRoute
+  '/_authed/$org/inbox': typeof AuthedOrgInboxRoute
+  '/_authed/$org/integrations': typeof AuthedOrgIntegrationsRoute
+  '/_authed/$org/projects': typeof AuthedOrgProjectsRoute
+  '/_authed/$org/resources': typeof AuthedOrgResourcesRoute
+  '/_authed/$org/whats-new': typeof AuthedOrgWhatsNewRoute
+  '/_authed/_orgless/api-playground': typeof AuthedOrglessApiPlaygroundRoute
+  '/_authed/$org/': typeof AuthedOrgIndexRoute
+  '/_authed/$org/$project/$workspace': typeof AuthedOrgProjectWorkspaceRouteWithChildren
+  '/_authed/$org/$project/api-keys': typeof AuthedOrgProjectApiKeysRoute
+  '/_authed/$org/$project/connections': typeof AuthedOrgProjectConnectionsRoute
+  '/_authed/$org/$project/members': typeof AuthedOrgProjectMembersRoute
+  '/_authed/$org/$project/scripts-nodes': typeof AuthedOrgProjectScriptsNodesRoute
+  '/_authed/$org/$project/shared': typeof AuthedOrgProjectSharedRoute
+  '/_authed/$org/$project/variables': typeof AuthedOrgProjectVariablesRoute
+  '/_authed/$org/$project/workspaces': typeof AuthedOrgProjectWorkspacesRoute
+  '/_authed/$org/account/profile': typeof AuthedOrgAccountProfileRoute
+  '/_authed/$org/account/sessions': typeof AuthedOrgAccountSessionsRoute
+  '/_authed/$org/ext/$': typeof AuthedOrgExtSplatRoute
+  '/_authed/$org/settings/api-keys': typeof AuthedOrgSettingsApiKeysRoute
+  '/_authed/$org/settings/connections': typeof AuthedOrgSettingsConnectionsRoute
+  '/_authed/$org/settings/general': typeof AuthedOrgSettingsGeneralRoute
+  '/_authed/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
+  '/_authed/_orgless/account/profile': typeof AuthedOrglessAccountProfileRoute
+  '/_authed/_orgless/account/sessions': typeof AuthedOrglessAccountSessionsRoute
+  '/_authed/$org/$project/': typeof AuthedOrgProjectIndexRoute
+  '/_authed/$org/account/': typeof AuthedOrgAccountIndexRoute
+  '/_authed/$org/settings/': typeof AuthedOrgSettingsIndexRoute
+  '/_authed/_orgless/account/': typeof AuthedOrglessAccountIndexRoute
+  '/_authed/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
+  '/_authed/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
+  '/_authed/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
+  '/_authed/$org/$project/$workspace/scripts-nodes': typeof AuthedOrgProjectWorkspaceScriptsNodesRoute
+  '/_authed/$org/$project/$workspace/settings': typeof AuthedOrgProjectWorkspaceSettingsRoute
+  '/_authed/$org/$project/$workspace/workflows': typeof AuthedOrgProjectWorkspaceWorkflowsRoute
+  '/_authed/$org/$project/scripts-nodes_/code': typeof AuthedOrgProjectScriptsNodesCodeRoute
+  '/_authed/$org/$project/settings/api-keys': typeof AuthedOrgProjectSettingsApiKeysRoute
+  '/_authed/$org/$project/settings/general': typeof AuthedOrgProjectSettingsGeneralRoute
+  '/_authed/$org/$project/settings/members': typeof AuthedOrgProjectSettingsMembersRoute
+  '/_authed/$org/$project/settings/shared': typeof AuthedOrgProjectSettingsSharedRoute
+  '/_authed/$org/$project/settings/variables': typeof AuthedOrgProjectSettingsVariablesRoute
+  '/_authed/$org/$project/settings/workspaces': typeof AuthedOrgProjectSettingsWorkspacesRoute
+  '/_authed/$org/settings/ext/$': typeof AuthedOrgSettingsExtSplatRoute
+  '/_authed/$org/$project/$workspace/': typeof AuthedOrgProjectWorkspaceIndexRoute
+  '/_authed/$org/$project/settings/': typeof AuthedOrgProjectSettingsIndexRoute
+  '/_authed/$org/$project/$workspace/ext/$': typeof AuthedOrgProjectWorkspaceExtSplatRoute
+  '/_authed/$org/$project/$workspace/scripts-nodes_/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren
+  '/_authed/$org/$project/$workspace/workflows_/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/quick-test-sandbox.html'
     | '/sign-in'
-    | '/account'
-    | '/api-playground'
-    | '/connections'
+    | '/$org'
+    | '/choose-org'
     | '/dashboard'
-    | '/env-vars'
-    | '/settings'
-    | '/runs/$runId'
-    | '/workflows/$workflowId'
-    | '/runs/'
-    | '/workflows/'
-    | '/workflows/$workflowId/canvas'
-    | '/workflows/$workflowId/deploy'
-    | '/workflows/$workflowId/deployments'
-    | '/workflows/$workflowId/runs'
-    | '/workflows/$workflowId/'
-    | '/workflows/$workflowId/runs/'
+    | '/invite/$token'
+    | '/$org/$project'
+    | '/$org/api-keys'
+    | '/$org/audit'
+    | '/$org/connections'
+    | '/$org/inbox'
+    | '/$org/integrations'
+    | '/$org/projects'
+    | '/$org/resources'
+    | '/$org/whats-new'
+    | '/api-playground'
+    | '/$org/'
+    | '/$org/$project/$workspace'
+    | '/$org/$project/api-keys'
+    | '/$org/$project/connections'
+    | '/$org/$project/members'
+    | '/$org/$project/scripts-nodes'
+    | '/$org/$project/shared'
+    | '/$org/$project/variables'
+    | '/$org/$project/workspaces'
+    | '/$org/account/profile'
+    | '/$org/account/sessions'
+    | '/$org/ext/$'
+    | '/$org/settings/api-keys'
+    | '/$org/settings/connections'
+    | '/$org/settings/general'
+    | '/$org/settings/members'
+    | '/account/profile'
+    | '/account/sessions'
+    | '/$org/$project/'
+    | '/$org/account/'
+    | '/$org/settings/'
+    | '/account/'
+    | '/$org/$project/$workspace/functions'
+    | '/$org/$project/$workspace/overview'
+    | '/$org/$project/$workspace/runs'
+    | '/$org/$project/$workspace/scripts-nodes'
+    | '/$org/$project/$workspace/settings'
+    | '/$org/$project/$workspace/workflows'
+    | '/$org/$project/scripts-nodes/code'
+    | '/$org/$project/settings/api-keys'
+    | '/$org/$project/settings/general'
+    | '/$org/$project/settings/members'
+    | '/$org/$project/settings/shared'
+    | '/$org/$project/settings/variables'
+    | '/$org/$project/settings/workspaces'
+    | '/$org/settings/ext/$'
+    | '/$org/$project/$workspace/'
+    | '/$org/$project/settings/'
+    | '/$org/$project/$workspace/ext/$'
+    | '/$org/$project/$workspace/scripts-nodes/code'
+    | '/$org/$project/$workspace/workflows/$id'
+    | '/$org/$project/$workspace/workflows/$id/deploy'
+    | '/$org/$project/$workspace/workflows/$id/deployments'
+    | '/$org/$project/$workspace/workflows/$id/overview'
+    | '/$org/$project/$workspace/workflows/$id/'
+    | '/$org/$project/$workspace/workflows/$id/runs/$runId'
+    | '/$org/$project/$workspace/workflows/$id/runs/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/quick-test-sandbox.html'
     | '/sign-in'
-    | '/account'
-    | '/api-playground'
-    | '/connections'
+    | '/choose-org'
     | '/dashboard'
-    | '/env-vars'
-    | '/settings'
-    | '/runs/$runId'
-    | '/runs'
-    | '/workflows'
-    | '/workflows/$workflowId/canvas'
-    | '/workflows/$workflowId/deploy'
-    | '/workflows/$workflowId/deployments'
-    | '/workflows/$workflowId'
-    | '/workflows/$workflowId/runs'
+    | '/invite/$token'
+    | '/$org/api-keys'
+    | '/$org/audit'
+    | '/$org/connections'
+    | '/$org/inbox'
+    | '/$org/integrations'
+    | '/$org/projects'
+    | '/$org/resources'
+    | '/$org/whats-new'
+    | '/api-playground'
+    | '/$org'
+    | '/$org/$project/api-keys'
+    | '/$org/$project/connections'
+    | '/$org/$project/members'
+    | '/$org/$project/scripts-nodes'
+    | '/$org/$project/shared'
+    | '/$org/$project/variables'
+    | '/$org/$project/workspaces'
+    | '/$org/account/profile'
+    | '/$org/account/sessions'
+    | '/$org/ext/$'
+    | '/$org/settings/api-keys'
+    | '/$org/settings/connections'
+    | '/$org/settings/general'
+    | '/$org/settings/members'
+    | '/account/profile'
+    | '/account/sessions'
+    | '/$org/$project'
+    | '/$org/account'
+    | '/$org/settings'
+    | '/account'
+    | '/$org/$project/$workspace/functions'
+    | '/$org/$project/$workspace/overview'
+    | '/$org/$project/$workspace/runs'
+    | '/$org/$project/$workspace/scripts-nodes'
+    | '/$org/$project/$workspace/settings'
+    | '/$org/$project/$workspace/workflows'
+    | '/$org/$project/scripts-nodes/code'
+    | '/$org/$project/settings/api-keys'
+    | '/$org/$project/settings/general'
+    | '/$org/$project/settings/members'
+    | '/$org/$project/settings/shared'
+    | '/$org/$project/settings/variables'
+    | '/$org/$project/settings/workspaces'
+    | '/$org/settings/ext/$'
+    | '/$org/$project/$workspace'
+    | '/$org/$project/settings'
+    | '/$org/$project/$workspace/ext/$'
+    | '/$org/$project/$workspace/scripts-nodes/code'
+    | '/$org/$project/$workspace/workflows/$id/deploy'
+    | '/$org/$project/$workspace/workflows/$id/deployments'
+    | '/$org/$project/$workspace/workflows/$id/overview'
+    | '/$org/$project/$workspace/workflows/$id'
+    | '/$org/$project/$workspace/workflows/$id/runs/$runId'
+    | '/$org/$project/$workspace/workflows/$id/runs'
   id:
     | '__root__'
     | '/'
     | '/_authed'
+    | '/quick-test-sandbox.html'
     | '/sign-in'
-    | '/_authed/account'
-    | '/_authed/api-playground'
-    | '/_authed/connections'
+    | '/_authed/$org'
+    | '/_authed/_orgless'
+    | '/_authed/choose-org'
     | '/_authed/dashboard'
-    | '/_authed/env-vars'
-    | '/_authed/settings'
-    | '/_authed/runs/$runId'
-    | '/_authed/workflows/$workflowId'
-    | '/_authed/runs/'
-    | '/_authed/workflows/'
-    | '/_authed/workflows/$workflowId/canvas'
-    | '/_authed/workflows/$workflowId/deploy'
-    | '/_authed/workflows/$workflowId/deployments'
-    | '/_authed/workflows/$workflowId/runs'
-    | '/_authed/workflows/$workflowId/'
-    | '/_authed/workflows/$workflowId/runs/'
+    | '/invite/$token'
+    | '/_authed/$org/$project'
+    | '/_authed/$org/api-keys'
+    | '/_authed/$org/audit'
+    | '/_authed/$org/connections'
+    | '/_authed/$org/inbox'
+    | '/_authed/$org/integrations'
+    | '/_authed/$org/projects'
+    | '/_authed/$org/resources'
+    | '/_authed/$org/whats-new'
+    | '/_authed/_orgless/api-playground'
+    | '/_authed/$org/'
+    | '/_authed/$org/$project/$workspace'
+    | '/_authed/$org/$project/api-keys'
+    | '/_authed/$org/$project/connections'
+    | '/_authed/$org/$project/members'
+    | '/_authed/$org/$project/scripts-nodes'
+    | '/_authed/$org/$project/shared'
+    | '/_authed/$org/$project/variables'
+    | '/_authed/$org/$project/workspaces'
+    | '/_authed/$org/account/profile'
+    | '/_authed/$org/account/sessions'
+    | '/_authed/$org/ext/$'
+    | '/_authed/$org/settings/api-keys'
+    | '/_authed/$org/settings/connections'
+    | '/_authed/$org/settings/general'
+    | '/_authed/$org/settings/members'
+    | '/_authed/_orgless/account/profile'
+    | '/_authed/_orgless/account/sessions'
+    | '/_authed/$org/$project/'
+    | '/_authed/$org/account/'
+    | '/_authed/$org/settings/'
+    | '/_authed/_orgless/account/'
+    | '/_authed/$org/$project/$workspace/functions'
+    | '/_authed/$org/$project/$workspace/overview'
+    | '/_authed/$org/$project/$workspace/runs'
+    | '/_authed/$org/$project/$workspace/scripts-nodes'
+    | '/_authed/$org/$project/$workspace/settings'
+    | '/_authed/$org/$project/$workspace/workflows'
+    | '/_authed/$org/$project/scripts-nodes_/code'
+    | '/_authed/$org/$project/settings/api-keys'
+    | '/_authed/$org/$project/settings/general'
+    | '/_authed/$org/$project/settings/members'
+    | '/_authed/$org/$project/settings/shared'
+    | '/_authed/$org/$project/settings/variables'
+    | '/_authed/$org/$project/settings/workspaces'
+    | '/_authed/$org/settings/ext/$'
+    | '/_authed/$org/$project/$workspace/'
+    | '/_authed/$org/$project/settings/'
+    | '/_authed/$org/$project/$workspace/ext/$'
+    | '/_authed/$org/$project/$workspace/scripts-nodes_/code'
+    | '/_authed/$org/$project/$workspace/workflows_/$id'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/deploy'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/deployments'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/overview'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/runs/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthedRoute: typeof AuthedRouteWithChildren
+  QuickTestSandboxDothtmlRoute: typeof QuickTestSandboxDothtmlRoute
   SignInRoute: typeof SignInRoute
+  InviteTokenRoute: typeof InviteTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/sign-in': {
-      id: '/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof SignInRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed': {
@@ -275,25 +864,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/quick-test-sandbox.html': {
+      id: '/quick-test-sandbox.html'
+      path: '/quick-test-sandbox.html'
+      fullPath: '/quick-test-sandbox.html'
+      preLoaderRoute: typeof QuickTestSandboxDothtmlRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed/settings': {
-      id: '/_authed/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AuthedSettingsRouteImport
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/$org': {
+      id: '/_authed/$org'
+      path: '/$org'
+      fullPath: '/$org'
+      preLoaderRoute: typeof AuthedOrgRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/env-vars': {
-      id: '/_authed/env-vars'
-      path: '/env-vars'
-      fullPath: '/env-vars'
-      preLoaderRoute: typeof AuthedEnvVarsRouteImport
+    '/_authed/_orgless': {
+      id: '/_authed/_orgless'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedOrglessRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/choose-org': {
+      id: '/_authed/choose-org'
+      path: '/choose-org'
+      fullPath: '/choose-org'
+      preLoaderRoute: typeof AuthedChooseOrgRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/dashboard': {
@@ -303,163 +906,610 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/connections': {
-      id: '/_authed/connections'
-      path: '/connections'
-      fullPath: '/connections'
-      preLoaderRoute: typeof AuthedConnectionsRouteImport
-      parentRoute: typeof AuthedRoute
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authed/api-playground': {
-      id: '/_authed/api-playground'
+    '/_authed/$org/': {
+      id: '/_authed/$org/'
+      path: '/'
+      fullPath: '/$org/'
+      preLoaderRoute: typeof AuthedOrgIndexRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/$project': {
+      id: '/_authed/$org/$project'
+      path: '/$project'
+      fullPath: '/$org/$project'
+      preLoaderRoute: typeof AuthedOrgProjectRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/api-keys': {
+      id: '/_authed/$org/api-keys'
+      path: '/api-keys'
+      fullPath: '/$org/api-keys'
+      preLoaderRoute: typeof AuthedOrgApiKeysRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/audit': {
+      id: '/_authed/$org/audit'
+      path: '/audit'
+      fullPath: '/$org/audit'
+      preLoaderRoute: typeof AuthedOrgAuditRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/connections': {
+      id: '/_authed/$org/connections'
+      path: '/connections'
+      fullPath: '/$org/connections'
+      preLoaderRoute: typeof AuthedOrgConnectionsRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/inbox': {
+      id: '/_authed/$org/inbox'
+      path: '/inbox'
+      fullPath: '/$org/inbox'
+      preLoaderRoute: typeof AuthedOrgInboxRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/integrations': {
+      id: '/_authed/$org/integrations'
+      path: '/integrations'
+      fullPath: '/$org/integrations'
+      preLoaderRoute: typeof AuthedOrgIntegrationsRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/projects': {
+      id: '/_authed/$org/projects'
+      path: '/projects'
+      fullPath: '/$org/projects'
+      preLoaderRoute: typeof AuthedOrgProjectsRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/resources': {
+      id: '/_authed/$org/resources'
+      path: '/resources'
+      fullPath: '/$org/resources'
+      preLoaderRoute: typeof AuthedOrgResourcesRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/whats-new': {
+      id: '/_authed/$org/whats-new'
+      path: '/whats-new'
+      fullPath: '/$org/whats-new'
+      preLoaderRoute: typeof AuthedOrgWhatsNewRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/_orgless/api-playground': {
+      id: '/_authed/_orgless/api-playground'
       path: '/api-playground'
       fullPath: '/api-playground'
-      preLoaderRoute: typeof AuthedApiPlaygroundRouteImport
-      parentRoute: typeof AuthedRoute
+      preLoaderRoute: typeof AuthedOrglessApiPlaygroundRouteImport
+      parentRoute: typeof AuthedOrglessRoute
     }
-    '/_authed/account': {
-      id: '/_authed/account'
+    '/_authed/$org/$project/': {
+      id: '/_authed/$org/$project/'
+      path: '/'
+      fullPath: '/$org/$project/'
+      preLoaderRoute: typeof AuthedOrgProjectIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/$workspace': {
+      id: '/_authed/$org/$project/$workspace'
+      path: '/$workspace'
+      fullPath: '/$org/$project/$workspace'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/api-keys': {
+      id: '/_authed/$org/$project/api-keys'
+      path: '/api-keys'
+      fullPath: '/$org/$project/api-keys'
+      preLoaderRoute: typeof AuthedOrgProjectApiKeysRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/connections': {
+      id: '/_authed/$org/$project/connections'
+      path: '/connections'
+      fullPath: '/$org/$project/connections'
+      preLoaderRoute: typeof AuthedOrgProjectConnectionsRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/members': {
+      id: '/_authed/$org/$project/members'
+      path: '/members'
+      fullPath: '/$org/$project/members'
+      preLoaderRoute: typeof AuthedOrgProjectMembersRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/scripts-nodes': {
+      id: '/_authed/$org/$project/scripts-nodes'
+      path: '/scripts-nodes'
+      fullPath: '/$org/$project/scripts-nodes'
+      preLoaderRoute: typeof AuthedOrgProjectScriptsNodesRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/shared': {
+      id: '/_authed/$org/$project/shared'
+      path: '/shared'
+      fullPath: '/$org/$project/shared'
+      preLoaderRoute: typeof AuthedOrgProjectSharedRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/variables': {
+      id: '/_authed/$org/$project/variables'
+      path: '/variables'
+      fullPath: '/$org/$project/variables'
+      preLoaderRoute: typeof AuthedOrgProjectVariablesRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/workspaces': {
+      id: '/_authed/$org/$project/workspaces'
+      path: '/workspaces'
+      fullPath: '/$org/$project/workspaces'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspacesRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/account/': {
+      id: '/_authed/$org/account/'
       path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AuthedAccountRouteImport
-      parentRoute: typeof AuthedRoute
+      fullPath: '/$org/account/'
+      preLoaderRoute: typeof AuthedOrgAccountIndexRouteImport
+      parentRoute: typeof AuthedOrgRoute
     }
-    '/_authed/workflows/': {
-      id: '/_authed/workflows/'
+    '/_authed/$org/account/profile': {
+      id: '/_authed/$org/account/profile'
+      path: '/account/profile'
+      fullPath: '/$org/account/profile'
+      preLoaderRoute: typeof AuthedOrgAccountProfileRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/account/sessions': {
+      id: '/_authed/$org/account/sessions'
+      path: '/account/sessions'
+      fullPath: '/$org/account/sessions'
+      preLoaderRoute: typeof AuthedOrgAccountSessionsRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/ext/$': {
+      id: '/_authed/$org/ext/$'
+      path: '/ext/$'
+      fullPath: '/$org/ext/$'
+      preLoaderRoute: typeof AuthedOrgExtSplatRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/': {
+      id: '/_authed/$org/settings/'
+      path: '/settings'
+      fullPath: '/$org/settings/'
+      preLoaderRoute: typeof AuthedOrgSettingsIndexRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/api-keys': {
+      id: '/_authed/$org/settings/api-keys'
+      path: '/settings/api-keys'
+      fullPath: '/$org/settings/api-keys'
+      preLoaderRoute: typeof AuthedOrgSettingsApiKeysRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/connections': {
+      id: '/_authed/$org/settings/connections'
+      path: '/settings/connections'
+      fullPath: '/$org/settings/connections'
+      preLoaderRoute: typeof AuthedOrgSettingsConnectionsRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/general': {
+      id: '/_authed/$org/settings/general'
+      path: '/settings/general'
+      fullPath: '/$org/settings/general'
+      preLoaderRoute: typeof AuthedOrgSettingsGeneralRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/settings/members': {
+      id: '/_authed/$org/settings/members'
+      path: '/settings/members'
+      fullPath: '/$org/settings/members'
+      preLoaderRoute: typeof AuthedOrgSettingsMembersRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/_orgless/account/': {
+      id: '/_authed/_orgless/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AuthedOrglessAccountIndexRouteImport
+      parentRoute: typeof AuthedOrglessRoute
+    }
+    '/_authed/_orgless/account/profile': {
+      id: '/_authed/_orgless/account/profile'
+      path: '/account/profile'
+      fullPath: '/account/profile'
+      preLoaderRoute: typeof AuthedOrglessAccountProfileRouteImport
+      parentRoute: typeof AuthedOrglessRoute
+    }
+    '/_authed/_orgless/account/sessions': {
+      id: '/_authed/_orgless/account/sessions'
+      path: '/account/sessions'
+      fullPath: '/account/sessions'
+      preLoaderRoute: typeof AuthedOrglessAccountSessionsRouteImport
+      parentRoute: typeof AuthedOrglessRoute
+    }
+    '/_authed/$org/$project/$workspace/': {
+      id: '/_authed/$org/$project/$workspace/'
+      path: '/'
+      fullPath: '/$org/$project/$workspace/'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/functions': {
+      id: '/_authed/$org/$project/$workspace/functions'
+      path: '/functions'
+      fullPath: '/$org/$project/$workspace/functions'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceFunctionsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/overview': {
+      id: '/_authed/$org/$project/$workspace/overview'
+      path: '/overview'
+      fullPath: '/$org/$project/$workspace/overview'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceOverviewRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/runs': {
+      id: '/_authed/$org/$project/$workspace/runs'
+      path: '/runs'
+      fullPath: '/$org/$project/$workspace/runs'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceRunsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/scripts-nodes': {
+      id: '/_authed/$org/$project/$workspace/scripts-nodes'
+      path: '/scripts-nodes'
+      fullPath: '/$org/$project/$workspace/scripts-nodes'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceScriptsNodesRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/settings': {
+      id: '/_authed/$org/$project/$workspace/settings'
+      path: '/settings'
+      fullPath: '/$org/$project/$workspace/settings'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceSettingsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/workflows': {
+      id: '/_authed/$org/$project/$workspace/workflows'
       path: '/workflows'
-      fullPath: '/workflows/'
-      preLoaderRoute: typeof AuthedWorkflowsIndexRouteImport
-      parentRoute: typeof AuthedRoute
+      fullPath: '/$org/$project/$workspace/workflows'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
     }
-    '/_authed/runs/': {
-      id: '/_authed/runs/'
-      path: '/runs'
-      fullPath: '/runs/'
-      preLoaderRoute: typeof AuthedRunsIndexRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_authed/$org/$project/scripts-nodes_/code': {
+      id: '/_authed/$org/$project/scripts-nodes_/code'
+      path: '/scripts-nodes/code'
+      fullPath: '/$org/$project/scripts-nodes/code'
+      preLoaderRoute: typeof AuthedOrgProjectScriptsNodesCodeRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
     }
-    '/_authed/workflows/$workflowId': {
-      id: '/_authed/workflows/$workflowId'
-      path: '/workflows/$workflowId'
-      fullPath: '/workflows/$workflowId'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_authed/$org/$project/settings/': {
+      id: '/_authed/$org/$project/settings/'
+      path: '/settings'
+      fullPath: '/$org/$project/settings/'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
     }
-    '/_authed/runs/$runId': {
-      id: '/_authed/runs/$runId'
-      path: '/runs/$runId'
-      fullPath: '/runs/$runId'
-      preLoaderRoute: typeof AuthedRunsRunIdRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_authed/$org/$project/settings/api-keys': {
+      id: '/_authed/$org/$project/settings/api-keys'
+      path: '/settings/api-keys'
+      fullPath: '/$org/$project/settings/api-keys'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsApiKeysRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
     }
-    '/_authed/workflows/$workflowId/': {
-      id: '/_authed/workflows/$workflowId/'
+    '/_authed/$org/$project/settings/general': {
+      id: '/_authed/$org/$project/settings/general'
+      path: '/settings/general'
+      fullPath: '/$org/$project/settings/general'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsGeneralRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/settings/members': {
+      id: '/_authed/$org/$project/settings/members'
+      path: '/settings/members'
+      fullPath: '/$org/$project/settings/members'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsMembersRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/settings/shared': {
+      id: '/_authed/$org/$project/settings/shared'
+      path: '/settings/shared'
+      fullPath: '/$org/$project/settings/shared'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsSharedRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/settings/variables': {
+      id: '/_authed/$org/$project/settings/variables'
+      path: '/settings/variables'
+      fullPath: '/$org/$project/settings/variables'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsVariablesRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/$project/settings/workspaces': {
+      id: '/_authed/$org/$project/settings/workspaces'
+      path: '/settings/workspaces'
+      fullPath: '/$org/$project/settings/workspaces'
+      preLoaderRoute: typeof AuthedOrgProjectSettingsWorkspacesRouteImport
+      parentRoute: typeof AuthedOrgProjectRoute
+    }
+    '/_authed/$org/settings/ext/$': {
+      id: '/_authed/$org/settings/ext/$'
+      path: '/settings/ext/$'
+      fullPath: '/$org/settings/ext/$'
+      preLoaderRoute: typeof AuthedOrgSettingsExtSplatRouteImport
+      parentRoute: typeof AuthedOrgRoute
+    }
+    '/_authed/$org/$project/$workspace/ext/$': {
+      id: '/_authed/$org/$project/$workspace/ext/$'
+      path: '/ext/$'
+      fullPath: '/$org/$project/$workspace/ext/$'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceExtSplatRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/scripts-nodes_/code': {
+      id: '/_authed/$org/$project/$workspace/scripts-nodes_/code'
+      path: '/scripts-nodes/code'
+      fullPath: '/$org/$project/$workspace/scripts-nodes/code'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/workflows_/$id': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id'
+      path: '/workflows/$id'
+      fullPath: '/$org/$project/$workspace/workflows/$id'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceRoute
+    }
+    '/_authed/$org/$project/$workspace/workflows_/$id/': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/'
       path: '/'
-      fullPath: '/workflows/$workflowId/'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdIndexRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRoute
+      fullPath: '/$org/$project/$workspace/workflows/$id/'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
-    '/_authed/workflows/$workflowId/runs': {
-      id: '/_authed/workflows/$workflowId/runs'
-      path: '/runs'
-      fullPath: '/workflows/$workflowId/runs'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdRunsRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRoute
-    }
-    '/_authed/workflows/$workflowId/deployments': {
-      id: '/_authed/workflows/$workflowId/deployments'
-      path: '/deployments'
-      fullPath: '/workflows/$workflowId/deployments'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdDeploymentsRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRoute
-    }
-    '/_authed/workflows/$workflowId/deploy': {
-      id: '/_authed/workflows/$workflowId/deploy'
+    '/_authed/$org/$project/$workspace/workflows_/$id/deploy': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/deploy'
       path: '/deploy'
-      fullPath: '/workflows/$workflowId/deploy'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdDeployRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRoute
+      fullPath: '/$org/$project/$workspace/workflows/$id/deploy'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
-    '/_authed/workflows/$workflowId/canvas': {
-      id: '/_authed/workflows/$workflowId/canvas'
-      path: '/canvas'
-      fullPath: '/workflows/$workflowId/canvas'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdCanvasRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRoute
+    '/_authed/$org/$project/$workspace/workflows_/$id/deployments': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/deployments'
+      path: '/deployments'
+      fullPath: '/$org/$project/$workspace/workflows/$id/deployments'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
-    '/_authed/workflows/$workflowId/runs/': {
-      id: '/_authed/workflows/$workflowId/runs/'
-      path: '/'
-      fullPath: '/workflows/$workflowId/runs/'
-      preLoaderRoute: typeof AuthedWorkflowsWorkflowIdRunsIndexRouteImport
-      parentRoute: typeof AuthedWorkflowsWorkflowIdRunsRoute
+    '/_authed/$org/$project/$workspace/workflows_/$id/overview': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/overview'
+      path: '/overview'
+      fullPath: '/$org/$project/$workspace/workflows/$id/overview'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
+    }
+    '/_authed/$org/$project/$workspace/workflows_/$id/runs/': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/runs/'
+      path: '/runs'
+      fullPath: '/$org/$project/$workspace/workflows/$id/runs/'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
+    }
+    '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId'
+      path: '/runs/$runId'
+      fullPath: '/$org/$project/$workspace/workflows/$id/runs/$runId'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
   }
 }
 
-interface AuthedWorkflowsWorkflowIdRunsRouteChildren {
-  AuthedWorkflowsWorkflowIdRunsIndexRoute: typeof AuthedWorkflowsWorkflowIdRunsIndexRoute
+interface AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren {
+  AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
 }
 
-const AuthedWorkflowsWorkflowIdRunsRouteChildren: AuthedWorkflowsWorkflowIdRunsRouteChildren =
+const AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren: AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren =
   {
-    AuthedWorkflowsWorkflowIdRunsIndexRoute:
-      AuthedWorkflowsWorkflowIdRunsIndexRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute,
   }
 
-const AuthedWorkflowsWorkflowIdRunsRouteWithChildren =
-  AuthedWorkflowsWorkflowIdRunsRoute._addFileChildren(
-    AuthedWorkflowsWorkflowIdRunsRouteChildren,
+const AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren =
+  AuthedOrgProjectWorkspaceWorkflowsIdRoute._addFileChildren(
+    AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren,
   )
 
-interface AuthedWorkflowsWorkflowIdRouteChildren {
-  AuthedWorkflowsWorkflowIdCanvasRoute: typeof AuthedWorkflowsWorkflowIdCanvasRoute
-  AuthedWorkflowsWorkflowIdDeployRoute: typeof AuthedWorkflowsWorkflowIdDeployRoute
-  AuthedWorkflowsWorkflowIdDeploymentsRoute: typeof AuthedWorkflowsWorkflowIdDeploymentsRoute
-  AuthedWorkflowsWorkflowIdRunsRoute: typeof AuthedWorkflowsWorkflowIdRunsRouteWithChildren
-  AuthedWorkflowsWorkflowIdIndexRoute: typeof AuthedWorkflowsWorkflowIdIndexRoute
+interface AuthedOrgProjectWorkspaceRouteChildren {
+  AuthedOrgProjectWorkspaceFunctionsRoute: typeof AuthedOrgProjectWorkspaceFunctionsRoute
+  AuthedOrgProjectWorkspaceOverviewRoute: typeof AuthedOrgProjectWorkspaceOverviewRoute
+  AuthedOrgProjectWorkspaceRunsRoute: typeof AuthedOrgProjectWorkspaceRunsRoute
+  AuthedOrgProjectWorkspaceScriptsNodesRoute: typeof AuthedOrgProjectWorkspaceScriptsNodesRoute
+  AuthedOrgProjectWorkspaceSettingsRoute: typeof AuthedOrgProjectWorkspaceSettingsRoute
+  AuthedOrgProjectWorkspaceWorkflowsRoute: typeof AuthedOrgProjectWorkspaceWorkflowsRoute
+  AuthedOrgProjectWorkspaceIndexRoute: typeof AuthedOrgProjectWorkspaceIndexRoute
+  AuthedOrgProjectWorkspaceExtSplatRoute: typeof AuthedOrgProjectWorkspaceExtSplatRoute
+  AuthedOrgProjectWorkspaceScriptsNodesCodeRoute: typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren
 }
 
-const AuthedWorkflowsWorkflowIdRouteChildren: AuthedWorkflowsWorkflowIdRouteChildren =
+const AuthedOrgProjectWorkspaceRouteChildren: AuthedOrgProjectWorkspaceRouteChildren =
   {
-    AuthedWorkflowsWorkflowIdCanvasRoute: AuthedWorkflowsWorkflowIdCanvasRoute,
-    AuthedWorkflowsWorkflowIdDeployRoute: AuthedWorkflowsWorkflowIdDeployRoute,
-    AuthedWorkflowsWorkflowIdDeploymentsRoute:
-      AuthedWorkflowsWorkflowIdDeploymentsRoute,
-    AuthedWorkflowsWorkflowIdRunsRoute:
-      AuthedWorkflowsWorkflowIdRunsRouteWithChildren,
-    AuthedWorkflowsWorkflowIdIndexRoute: AuthedWorkflowsWorkflowIdIndexRoute,
+    AuthedOrgProjectWorkspaceFunctionsRoute:
+      AuthedOrgProjectWorkspaceFunctionsRoute,
+    AuthedOrgProjectWorkspaceOverviewRoute:
+      AuthedOrgProjectWorkspaceOverviewRoute,
+    AuthedOrgProjectWorkspaceRunsRoute: AuthedOrgProjectWorkspaceRunsRoute,
+    AuthedOrgProjectWorkspaceScriptsNodesRoute:
+      AuthedOrgProjectWorkspaceScriptsNodesRoute,
+    AuthedOrgProjectWorkspaceSettingsRoute:
+      AuthedOrgProjectWorkspaceSettingsRoute,
+    AuthedOrgProjectWorkspaceWorkflowsRoute:
+      AuthedOrgProjectWorkspaceWorkflowsRoute,
+    AuthedOrgProjectWorkspaceIndexRoute: AuthedOrgProjectWorkspaceIndexRoute,
+    AuthedOrgProjectWorkspaceExtSplatRoute:
+      AuthedOrgProjectWorkspaceExtSplatRoute,
+    AuthedOrgProjectWorkspaceScriptsNodesCodeRoute:
+      AuthedOrgProjectWorkspaceScriptsNodesCodeRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren,
   }
 
-const AuthedWorkflowsWorkflowIdRouteWithChildren =
-  AuthedWorkflowsWorkflowIdRoute._addFileChildren(
-    AuthedWorkflowsWorkflowIdRouteChildren,
+const AuthedOrgProjectWorkspaceRouteWithChildren =
+  AuthedOrgProjectWorkspaceRoute._addFileChildren(
+    AuthedOrgProjectWorkspaceRouteChildren,
   )
+
+interface AuthedOrgProjectRouteChildren {
+  AuthedOrgProjectWorkspaceRoute: typeof AuthedOrgProjectWorkspaceRouteWithChildren
+  AuthedOrgProjectApiKeysRoute: typeof AuthedOrgProjectApiKeysRoute
+  AuthedOrgProjectConnectionsRoute: typeof AuthedOrgProjectConnectionsRoute
+  AuthedOrgProjectMembersRoute: typeof AuthedOrgProjectMembersRoute
+  AuthedOrgProjectScriptsNodesRoute: typeof AuthedOrgProjectScriptsNodesRoute
+  AuthedOrgProjectSharedRoute: typeof AuthedOrgProjectSharedRoute
+  AuthedOrgProjectVariablesRoute: typeof AuthedOrgProjectVariablesRoute
+  AuthedOrgProjectWorkspacesRoute: typeof AuthedOrgProjectWorkspacesRoute
+  AuthedOrgProjectIndexRoute: typeof AuthedOrgProjectIndexRoute
+  AuthedOrgProjectScriptsNodesCodeRoute: typeof AuthedOrgProjectScriptsNodesCodeRoute
+  AuthedOrgProjectSettingsApiKeysRoute: typeof AuthedOrgProjectSettingsApiKeysRoute
+  AuthedOrgProjectSettingsGeneralRoute: typeof AuthedOrgProjectSettingsGeneralRoute
+  AuthedOrgProjectSettingsMembersRoute: typeof AuthedOrgProjectSettingsMembersRoute
+  AuthedOrgProjectSettingsSharedRoute: typeof AuthedOrgProjectSettingsSharedRoute
+  AuthedOrgProjectSettingsVariablesRoute: typeof AuthedOrgProjectSettingsVariablesRoute
+  AuthedOrgProjectSettingsWorkspacesRoute: typeof AuthedOrgProjectSettingsWorkspacesRoute
+  AuthedOrgProjectSettingsIndexRoute: typeof AuthedOrgProjectSettingsIndexRoute
+}
+
+const AuthedOrgProjectRouteChildren: AuthedOrgProjectRouteChildren = {
+  AuthedOrgProjectWorkspaceRoute: AuthedOrgProjectWorkspaceRouteWithChildren,
+  AuthedOrgProjectApiKeysRoute: AuthedOrgProjectApiKeysRoute,
+  AuthedOrgProjectConnectionsRoute: AuthedOrgProjectConnectionsRoute,
+  AuthedOrgProjectMembersRoute: AuthedOrgProjectMembersRoute,
+  AuthedOrgProjectScriptsNodesRoute: AuthedOrgProjectScriptsNodesRoute,
+  AuthedOrgProjectSharedRoute: AuthedOrgProjectSharedRoute,
+  AuthedOrgProjectVariablesRoute: AuthedOrgProjectVariablesRoute,
+  AuthedOrgProjectWorkspacesRoute: AuthedOrgProjectWorkspacesRoute,
+  AuthedOrgProjectIndexRoute: AuthedOrgProjectIndexRoute,
+  AuthedOrgProjectScriptsNodesCodeRoute: AuthedOrgProjectScriptsNodesCodeRoute,
+  AuthedOrgProjectSettingsApiKeysRoute: AuthedOrgProjectSettingsApiKeysRoute,
+  AuthedOrgProjectSettingsGeneralRoute: AuthedOrgProjectSettingsGeneralRoute,
+  AuthedOrgProjectSettingsMembersRoute: AuthedOrgProjectSettingsMembersRoute,
+  AuthedOrgProjectSettingsSharedRoute: AuthedOrgProjectSettingsSharedRoute,
+  AuthedOrgProjectSettingsVariablesRoute:
+    AuthedOrgProjectSettingsVariablesRoute,
+  AuthedOrgProjectSettingsWorkspacesRoute:
+    AuthedOrgProjectSettingsWorkspacesRoute,
+  AuthedOrgProjectSettingsIndexRoute: AuthedOrgProjectSettingsIndexRoute,
+}
+
+const AuthedOrgProjectRouteWithChildren =
+  AuthedOrgProjectRoute._addFileChildren(AuthedOrgProjectRouteChildren)
+
+interface AuthedOrgRouteChildren {
+  AuthedOrgProjectRoute: typeof AuthedOrgProjectRouteWithChildren
+  AuthedOrgApiKeysRoute: typeof AuthedOrgApiKeysRoute
+  AuthedOrgAuditRoute: typeof AuthedOrgAuditRoute
+  AuthedOrgConnectionsRoute: typeof AuthedOrgConnectionsRoute
+  AuthedOrgInboxRoute: typeof AuthedOrgInboxRoute
+  AuthedOrgIntegrationsRoute: typeof AuthedOrgIntegrationsRoute
+  AuthedOrgProjectsRoute: typeof AuthedOrgProjectsRoute
+  AuthedOrgResourcesRoute: typeof AuthedOrgResourcesRoute
+  AuthedOrgWhatsNewRoute: typeof AuthedOrgWhatsNewRoute
+  AuthedOrgIndexRoute: typeof AuthedOrgIndexRoute
+  AuthedOrgAccountProfileRoute: typeof AuthedOrgAccountProfileRoute
+  AuthedOrgAccountSessionsRoute: typeof AuthedOrgAccountSessionsRoute
+  AuthedOrgExtSplatRoute: typeof AuthedOrgExtSplatRoute
+  AuthedOrgSettingsApiKeysRoute: typeof AuthedOrgSettingsApiKeysRoute
+  AuthedOrgSettingsConnectionsRoute: typeof AuthedOrgSettingsConnectionsRoute
+  AuthedOrgSettingsGeneralRoute: typeof AuthedOrgSettingsGeneralRoute
+  AuthedOrgSettingsMembersRoute: typeof AuthedOrgSettingsMembersRoute
+  AuthedOrgAccountIndexRoute: typeof AuthedOrgAccountIndexRoute
+  AuthedOrgSettingsIndexRoute: typeof AuthedOrgSettingsIndexRoute
+  AuthedOrgSettingsExtSplatRoute: typeof AuthedOrgSettingsExtSplatRoute
+}
+
+const AuthedOrgRouteChildren: AuthedOrgRouteChildren = {
+  AuthedOrgProjectRoute: AuthedOrgProjectRouteWithChildren,
+  AuthedOrgApiKeysRoute: AuthedOrgApiKeysRoute,
+  AuthedOrgAuditRoute: AuthedOrgAuditRoute,
+  AuthedOrgConnectionsRoute: AuthedOrgConnectionsRoute,
+  AuthedOrgInboxRoute: AuthedOrgInboxRoute,
+  AuthedOrgIntegrationsRoute: AuthedOrgIntegrationsRoute,
+  AuthedOrgProjectsRoute: AuthedOrgProjectsRoute,
+  AuthedOrgResourcesRoute: AuthedOrgResourcesRoute,
+  AuthedOrgWhatsNewRoute: AuthedOrgWhatsNewRoute,
+  AuthedOrgIndexRoute: AuthedOrgIndexRoute,
+  AuthedOrgAccountProfileRoute: AuthedOrgAccountProfileRoute,
+  AuthedOrgAccountSessionsRoute: AuthedOrgAccountSessionsRoute,
+  AuthedOrgExtSplatRoute: AuthedOrgExtSplatRoute,
+  AuthedOrgSettingsApiKeysRoute: AuthedOrgSettingsApiKeysRoute,
+  AuthedOrgSettingsConnectionsRoute: AuthedOrgSettingsConnectionsRoute,
+  AuthedOrgSettingsGeneralRoute: AuthedOrgSettingsGeneralRoute,
+  AuthedOrgSettingsMembersRoute: AuthedOrgSettingsMembersRoute,
+  AuthedOrgAccountIndexRoute: AuthedOrgAccountIndexRoute,
+  AuthedOrgSettingsIndexRoute: AuthedOrgSettingsIndexRoute,
+  AuthedOrgSettingsExtSplatRoute: AuthedOrgSettingsExtSplatRoute,
+}
+
+const AuthedOrgRouteWithChildren = AuthedOrgRoute._addFileChildren(
+  AuthedOrgRouteChildren,
+)
+
+interface AuthedOrglessRouteChildren {
+  AuthedOrglessApiPlaygroundRoute: typeof AuthedOrglessApiPlaygroundRoute
+  AuthedOrglessAccountProfileRoute: typeof AuthedOrglessAccountProfileRoute
+  AuthedOrglessAccountSessionsRoute: typeof AuthedOrglessAccountSessionsRoute
+  AuthedOrglessAccountIndexRoute: typeof AuthedOrglessAccountIndexRoute
+}
+
+const AuthedOrglessRouteChildren: AuthedOrglessRouteChildren = {
+  AuthedOrglessApiPlaygroundRoute: AuthedOrglessApiPlaygroundRoute,
+  AuthedOrglessAccountProfileRoute: AuthedOrglessAccountProfileRoute,
+  AuthedOrglessAccountSessionsRoute: AuthedOrglessAccountSessionsRoute,
+  AuthedOrglessAccountIndexRoute: AuthedOrglessAccountIndexRoute,
+}
+
+const AuthedOrglessRouteWithChildren = AuthedOrglessRoute._addFileChildren(
+  AuthedOrglessRouteChildren,
+)
 
 interface AuthedRouteChildren {
-  AuthedAccountRoute: typeof AuthedAccountRoute
-  AuthedApiPlaygroundRoute: typeof AuthedApiPlaygroundRoute
-  AuthedConnectionsRoute: typeof AuthedConnectionsRoute
+  AuthedOrgRoute: typeof AuthedOrgRouteWithChildren
+  AuthedOrglessRoute: typeof AuthedOrglessRouteWithChildren
+  AuthedChooseOrgRoute: typeof AuthedChooseOrgRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
-  AuthedEnvVarsRoute: typeof AuthedEnvVarsRoute
-  AuthedSettingsRoute: typeof AuthedSettingsRoute
-  AuthedRunsRunIdRoute: typeof AuthedRunsRunIdRoute
-  AuthedWorkflowsWorkflowIdRoute: typeof AuthedWorkflowsWorkflowIdRouteWithChildren
-  AuthedRunsIndexRoute: typeof AuthedRunsIndexRoute
-  AuthedWorkflowsIndexRoute: typeof AuthedWorkflowsIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
-  AuthedAccountRoute: AuthedAccountRoute,
-  AuthedApiPlaygroundRoute: AuthedApiPlaygroundRoute,
-  AuthedConnectionsRoute: AuthedConnectionsRoute,
+  AuthedOrgRoute: AuthedOrgRouteWithChildren,
+  AuthedOrglessRoute: AuthedOrglessRouteWithChildren,
+  AuthedChooseOrgRoute: AuthedChooseOrgRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
-  AuthedEnvVarsRoute: AuthedEnvVarsRoute,
-  AuthedSettingsRoute: AuthedSettingsRoute,
-  AuthedRunsRunIdRoute: AuthedRunsRunIdRoute,
-  AuthedWorkflowsWorkflowIdRoute: AuthedWorkflowsWorkflowIdRouteWithChildren,
-  AuthedRunsIndexRoute: AuthedRunsIndexRoute,
-  AuthedWorkflowsIndexRoute: AuthedWorkflowsIndexRoute,
 }
 
 const AuthedRouteWithChildren =
@@ -468,7 +1518,9 @@ const AuthedRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
+  QuickTestSandboxDothtmlRoute: QuickTestSandboxDothtmlRoute,
   SignInRoute: SignInRoute,
+  InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

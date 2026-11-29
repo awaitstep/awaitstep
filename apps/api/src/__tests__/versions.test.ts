@@ -1,5 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { createTestApp, resetStore, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { contentHash } from '@awaitstep/codegen'
+import {
+  createTestApp,
+  recordedAuditEvents,
+  resetStore,
+  TEST_USER_ID,
+  TEST_ORG_ID,
+  TEST_PROJECT_ID,
+  mockDb,
+} from './helpers.js'
+import { graphHash } from '../lib/graph-hash.js'
+import { useExtensionProviders } from '../lib/provider-registry.js'
 
 const validIR = {
   metadata: {
@@ -38,6 +49,15 @@ const modifiedIR = {
   ],
 }
 
+/** `modifiedIR`'s step as a save stores it: the body wrapped into its module. */
+const MODIFIED_MODULE =
+  'export default async function Modified({ env, event, inputs, ctx }) {\n  return 2;\n}\n'
+
+/** A fresh first save seeds the HTTP entry; these tests are about the other files. */
+function withoutSeededEntry<T extends { path: string }>(files: readonly T[] | undefined): T[] {
+  return (files ?? []).filter((f) => f.path !== 'handlers/fetch.ts')
+}
+
 function url(path: string) {
   return `${path}${path.includes('?') ? '&' : '?'}projectId=${TEST_PROJECT_ID}`
 }
@@ -68,6 +88,351 @@ describe('version routes', () => {
       expect(body.version).toBe(1)
       expect(body.workflowId).toBe('wf-1')
       expect(body.ir).toBeDefined()
+    })
+
+    describe('a call out of reach', () => {
+      const calling = (target: string) => ({
+        ...validIR,
+        nodes: [
+          {
+            ...validIR.nodes[0],
+            id: 'call',
+            type: 'sub_workflow',
+            name: 'Call it',
+            data: { workflowId: target, workflowName: 'OtherWorkflow', waitForCompletion: false },
+          },
+        ],
+        entryNodeId: 'call',
+      })
+      const save = (target: string) =>
+        app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir: calling(target) }),
+        })
+
+      beforeEach(async () => {
+        for (const id of ['wf-near', 'wf-far']) {
+          await mockDb.createWorkflow({
+            id,
+            projectId: TEST_PROJECT_ID,
+            createdBy: TEST_USER_ID,
+            name: id,
+          })
+        }
+        const far = (await mockDb.getWorkflowById('wf-far'))!
+        // Another workspace of the same project.
+        await mockDb.updateWorkflow('wf-far', { ...far, workspaceId: 'ws-other' } as never)
+      })
+
+      it('saves and warns, naming the node, until the target is shared', async () => {
+        const warned = await save('wf-far')
+        expect(warned.status).toBe(201)
+        expect((await warned.json()).warnings).toEqual([
+          {
+            nodeId: 'call',
+            nodeName: 'Call it',
+            message:
+              'This calls "wf-far", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.',
+          },
+        ])
+        // Saved again unchanged: still said.
+        expect((await (await save('wf-far')).json()).warnings).toHaveLength(1)
+
+        const far = (await mockDb.getWorkflowById('wf-far'))!
+        await mockDb.updateWorkflow('wf-far', { ...far, sharedAt: '2026-01-01' } as never)
+        expect(await (await save('wf-far')).json()).not.toHaveProperty('warnings')
+      })
+
+      it('lets a name it does not know through, and warns of it where calls are strict', async () => {
+        expect(await (await save('some-other-worker')).json()).not.toHaveProperty('warnings')
+        useExtensionProviders([{ id: 'strict', strictCallTargets: true }])
+        try {
+          const warned = await save('some-other-worker')
+          expect(warned.status).toBe(200)
+          expect((await warned.json()).warnings).toMatchObject([{ nodeId: 'call' }])
+          expect(await (await save('wf-near')).json()).not.toHaveProperty('warnings')
+          // A project with an account it alone uses may call what it deployed there.
+          await mockDb.createConnection({
+            id: 'conn-own',
+            organizationId: TEST_ORG_ID,
+            createdBy: TEST_USER_ID,
+            provider: 'cloudflare',
+            credentials: '{}',
+            name: 'Own',
+            allProjects: false,
+          })
+          expect(await (await save('some-other-worker')).json()).not.toHaveProperty('warnings')
+        } finally {
+          useExtensionProviders([])
+        }
+      })
+
+      it('warns of it when a revert brings the call back', async () => {
+        const first = await (await save('wf-far')).json()
+        // Deployed, so the next save is a new version rather than an overwrite.
+        await mockDb.createDeployment({
+          id: 'd-1',
+          workflowId: 'wf-1',
+          versionId: first.id,
+          connectionId: 'conn-1',
+          serviceName: 'svc',
+          status: 'success',
+        } as never)
+        await save('wf-near')
+        const reverted = await app.request(url(`/api/workflows/wf-1/versions/${first.id}/revert`), {
+          method: 'POST',
+        })
+        expect(reverted.status).toBe(201)
+        expect((await reverted.json()).warnings).toMatchObject([{ nodeId: 'call' }])
+      })
+
+      it('says nothing of a call into its own workspace', async () => {
+        const saved = await save('wf-near')
+        expect(saved.status).toBe(201)
+        expect(await saved.json()).not.toHaveProperty('warnings')
+      })
+    })
+
+    it('seeds handlers/fetch.ts on the first save, written against the AwaitStep handler contract', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: validIR }),
+      })
+      expect(res.status).toBe(201)
+      const project = await app.request(url('/api/workflows/wf-1/project'))
+      expect(project.status).toBe(200)
+      const body = (await project.json()) as { files: { path: string }[] }
+      expect(body.files.map((f) => f.path)).toEqual(['handlers/fetch.ts'])
+      const file = await app.request(url('/api/workflows/wf-1/files/handlers/fetch.ts'))
+      const source = ((await file.json()) as { source: string }).source
+      expect(source).toContain(
+        'import { startWorkflow, workflowStatus } from "#awaitstep/workflow";',
+      )
+      expect(source).toContain('import type { FetchContext } from "#awaitstep/runtime";')
+      expect(source).toContain('({ request, env }: FetchContext<Env>)')
+      expect(source).not.toContain('#app/worker')
+      expect(source).not.toContain('ExecutionContext')
+    })
+
+    it('does not seed the entry when the document brings a handler file or legacy trigger code', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            runtime: {
+              files: [
+                { path: 'handlers/fetch.ts', source: 'export default async () => new Response()' },
+              ],
+            },
+          },
+        }),
+      })
+      expect(res.status).toBe(201)
+      const project = await app.request(url('/api/workflows/wf-1/project'))
+      const body = (await project.json()) as { files: { path: string }[] }
+      expect(body.files.map((f) => f.path)).toEqual(['handlers/fetch.ts'])
+      const file = await app.request(url('/api/workflows/wf-1/files/handlers/fetch.ts'))
+      expect(((await file.json()) as { source: string }).source).toBe(
+        'export default async () => new Response()',
+      )
+    })
+
+    it('does not seed the entry when the first save lost its race to another first save', async () => {
+      // Security review round 1 (L6): the seed was decided against an empty
+      // read; another first save (here one with a legacy handlers.ts) landing
+      // between the read and the write must not get an entry beside it.
+      const spy = vi.spyOn(mockDb, 'createVersion').mockImplementationOnce(async () => {
+        spy.mockRestore()
+        const other = await mockDb.createVersion({
+          id: 'v-other',
+          workflowId: 'wf-1',
+          ir: JSON.stringify({
+            ...validIR,
+            runtime: { triggerCode: '@fetch function handler() {}' },
+          }),
+          version: 1,
+        })
+        await mockDb.updateWorkflow('wf-1', { currentVersionId: other.id })
+        await mockDb.upsertWorkflowFile({
+          id: 'f-legacy',
+          workflowId: 'wf-1',
+          path: 'handlers.ts',
+          source: '@fetch function handler() {}',
+          hash: 'h-legacy',
+          size: 28,
+        })
+        throw Object.assign(new Error('UNIQUE constraint failed: workflow_versions'), {
+          code: 'SQLITE_CONSTRAINT_UNIQUE',
+        })
+      })
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: validIR }),
+      })
+      expect([200, 201]).toContain(res.status)
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual(['handlers.ts'])
+    })
+
+    it('does not seed the entry, and still saves, when the workflow keeps legacy trigger code in its setting', async () => {
+      await mockDb.updateWorkflow('wf-1', { triggerCode: 'return new Response("legacy")' })
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: validIR }),
+      })
+      expect(res.status).toBe(201)
+      const project = await app.request(url('/api/workflows/wf-1/project'))
+      const body = (await project.json()) as { files: { path: string }[] }
+      expect(body.files.map((f) => f.path)).toEqual([])
+    })
+
+    it('treats re-posting a body-shaped document stored before steps were modules as unchanged', async () => {
+      // Review round 1 (L9): the save normalised the posted document and then
+      // compared it with the stored body form, so an idempotent retry of an
+      // old document created a version that differed only by normalisation.
+      const bodyShaped = {
+        ...validIR,
+        nodes: validIR.nodes.map((n) =>
+          n.type === 'step' ? { ...n, data: { ...n.data, code: 'return { id: 1 };' } } : n,
+        ),
+      }
+      const stored = await mockDb.createVersion({
+        id: 'v-body',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(bodyShaped),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: stored.id })
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: bodyShaped }),
+      })
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as { id: string }).id).toBe('v-body')
+    })
+
+    it('stores a body-shaped step as the module the worker imports', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: validIR }),
+      })
+      expect(res.status).toBe(201)
+      const body = (await res.json()) as { ir: unknown }
+      const ir = (typeof body.ir === 'string' ? JSON.parse(body.ir) : body.ir) as {
+        nodes: { data: { code: string } }[]
+      }
+      expect(ir.nodes[0]!.data.code).toBe(
+        'export default async function Hello({ env, event, inputs, ctx }) {\n  return 1;\n}\n',
+      )
+    })
+
+    it('refuses a step whose default function is not named after the step', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            nodes: [
+              {
+                ...validIR.nodes[0],
+                data: {
+                  code: 'export default async function other({ env, event, inputs, ctx }) { return 1; }',
+                },
+              },
+            ],
+          },
+        }),
+      })
+      expect(res.status).toBe(400)
+      const body = (await res.json()) as { error: string; details: unknown[] }
+      expect(body.error).toBe('Invalid IR')
+      expect(body.details).toEqual([
+        {
+          path: 'nodes.step-1.data.code',
+          nodeId: 'step-1',
+          message:
+            'The function must be named `Hello`, the step’s name as code reads it (it is `other`).',
+        },
+      ])
+    })
+
+    it('refuses an arm that leads straight into a node another path also reaches', async () => {
+      const at = (id: string, name: string, type = 'step') => ({
+        ...validIR.nodes[0],
+        id,
+        name,
+        type,
+        data: type === 'step' ? { code: 'return 1;' } : {},
+      })
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            // A parallel's arms don't run their meeting point inside each arm.
+            nodes: [at('br', 'Paid', 'parallel'), at('late', 'Late'), at('ship', 'Ship')],
+            edges: [
+              { id: 'a', source: 'br', target: 'ship' },
+              { id: 'b', source: 'br', target: 'late' },
+              { id: 'ls', source: 'late', target: 'ship' },
+            ],
+            entryNodeId: 'br',
+          },
+        }),
+      })
+      expect(res.status).toBe(400)
+      const body = (await res.json()) as { details: { path: string; message: string }[] }
+      expect(body.details).toContainEqual({
+        path: 'edges.a',
+        nodeId: 'br',
+        message:
+          'Paid’s arm leads straight into Ship, which another path also reaches. Add a step to that arm first.',
+      })
+    })
+
+    it('refuses a first save that seeds a generated project path', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            runtime: { files: [{ path: 'awaitstep/util.ts', source: 'export const x = 1' }] },
+          },
+        }),
+      })
+      expect(res.status).toBe(422)
+      const body = (await res.json()) as { details: { path: string; message: string }[] }
+      expect(body.details).toContainEqual(expect.objectContaining({ path: 'awaitstep/util.ts' }))
+    })
+
+    it('refuses a first save that seeds a file under steps/, the step-source folder', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            runtime: { files: [{ path: 'steps/k3j9x_a1b2c3.ts', source: 'return 1' }] },
+          },
+        }),
+      })
+      expect(res.status).toBe(422)
+      const body = (await res.json()) as { details: { path: string; message: string }[] }
+      expect(body.details).toEqual([
+        {
+          path: 'steps/k3j9x_a1b2c3.ts',
+          message: 'is step code; edit the step under steps/ or on the canvas',
+        },
+      ])
     })
 
     it('returns existing version when IR has not changed', async () => {
@@ -104,6 +469,58 @@ describe('version routes', () => {
       expect(body.version).toBe(1)
     })
 
+    describe('after a deploy (on any account)', () => {
+      const save = (ir: unknown) =>
+        app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir }),
+        })
+      const deploy = (id: string, versionId: string, connectionId: string, status = 'success') =>
+        mockDb.createDeployment({
+          id,
+          workflowId: 'wf-1',
+          versionId,
+          versionNumber: 1,
+          connectionId,
+          serviceName: 'svc',
+          status,
+        })
+
+      it('starts a new version when the latest went out on one account and another rolled back', async () => {
+        const first = (await (await save(validIR)).json()) as { id: string }
+        await deploy('dep-a', first.id, 'conn-a')
+        // conn-b's newest deploy is older work: the save must not key off it.
+        await deploy('dep-b', 'v-older', 'conn-b')
+        const res = await save(modifiedIR)
+        expect(res.status).toBe(201)
+        expect(((await res.json()) as { version: number }).version).toBe(2)
+        expect((await mockDb.getWorkflowVersionById(first.id))?.ir).toContain('Hello')
+      })
+
+      it('starts a new version when the latest was taken down everywhere', async () => {
+        const first = (await (await save(validIR)).json()) as { id: string }
+        await deploy('dep-a', first.id, 'conn-a')
+        await mockDb.takeDownDeploymentsOnConnection(
+          'wf-1',
+          'conn-a',
+          new Date(Date.now() + 1000).toISOString(),
+          TEST_USER_ID,
+        )
+        const res = await save(modifiedIR)
+        expect(res.status).toBe(201)
+        expect(((await res.json()) as { version: number }).version).toBe(2)
+      })
+
+      it('saves over a latest version whose only deploy failed', async () => {
+        const first = (await (await save(validIR)).json()) as { id: string }
+        await deploy('dep-a', first.id, 'conn-a', 'failed')
+        const res = await save(modifiedIR)
+        expect(res.status).toBe(200)
+        expect(((await res.json()) as { id: string }).id).toBe(first.id)
+      })
+    })
+
     it('updates workflow currentVersionId', async () => {
       await app.request(url('/api/workflows/wf-1/versions'), {
         method: 'POST',
@@ -129,6 +546,31 @@ describe('version routes', () => {
         body: JSON.stringify({ ir: validIR }),
       })
       expect(res.status).toBe(404)
+    })
+  })
+
+  describe('who saved a version', () => {
+    it('stamps the saver on a new version, and the new saver on one saved over', async () => {
+      const first = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: validIR }),
+      })
+      const created = await first.json()
+      expect(created.createdBy).toBe(TEST_USER_ID)
+      // Undeployed, so the next save overwrites it in place: still stamped, and dated now.
+      await mockDb.updateVersion(created.id, {
+        createdBy: 'someone-else',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      })
+      const second = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir: modifiedIR }),
+      })
+      const saved = await second.json()
+      expect(saved.createdBy).toBe(TEST_USER_ID)
+      expect(saved.createdAt > '2026-01-01T00:00:00.000Z').toBe(true)
     })
   })
 
@@ -165,6 +607,714 @@ describe('version routes', () => {
 
       const res = await app.request(url('/api/workflows/wf-1/versions/v-1'))
       expect(res.status).toBe(404)
+    })
+  })
+
+  describe('DELETE /api/workflows/:id/versions/:versionId keeps the newest three', () => {
+    beforeEach(async () => {
+      for (const n of [1, 2, 3, 4, 5]) {
+        await mockDb.createVersion({ id: `v-${n}`, workflowId: 'wf-1', ir: '{}' })
+      }
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: 'v-5' })
+    })
+
+    const remove = (id: string) =>
+      app.request(url(`/api/workflows/wf-1/versions/${id}`), { method: 'DELETE' })
+
+    it('refuses the three newest, with why', async () => {
+      for (const id of ['v-3', 'v-4']) {
+        const res = await remove(id)
+        expect(res.status).toBe(400)
+        expect((await res.json()).error).toBe(
+          'Keep the 3 newest versions: they are what a bad deploy rolls back to',
+        )
+      }
+      expect((await (await remove('v-5')).json()).error).toBe('Cannot delete the active version')
+      expect(await mockDb.getWorkflowVersionById('v-3')).not.toBeNull()
+    })
+
+    it('refuses an older one still live on an account, and deletes it once that account moved on', async () => {
+      await mockDb.createDeployment({
+        id: 'dep-old',
+        workflowId: 'wf-1',
+        versionId: 'v-2',
+        versionNumber: 2,
+        connectionId: 'conn-1',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      await mockDb.createDeployment({
+        id: 'dep-new',
+        workflowId: 'wf-1',
+        versionId: 'v-5',
+        versionNumber: 5,
+        connectionId: 'conn-2',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      // v-2 is older than the newest deploy, but still what conn-1 runs.
+      const refused = await remove('v-2')
+      expect(refused.status).toBe(400)
+      expect((await refused.json()).error).toBe('Cannot delete a deployed version')
+      await mockDb.createDeployment({
+        id: 'dep-replace',
+        workflowId: 'wf-1',
+        versionId: 'v-5',
+        versionNumber: 5,
+        connectionId: 'conn-1',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      expect((await remove('v-2')).status).toBe(200)
+      expect(await mockDb.getWorkflowVersionById('v-2')).toBeNull()
+    })
+
+    it('deletes one only in history after a takedown', async () => {
+      await mockDb.createDeployment({
+        id: 'dep-old',
+        workflowId: 'wf-1',
+        versionId: 'v-2',
+        versionNumber: 2,
+        connectionId: 'conn-1',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      await mockDb.takeDownDeploymentsOnConnection(
+        'wf-1',
+        'conn-1',
+        new Date(Date.now() + 1000).toISOString(),
+        TEST_USER_ID,
+      )
+      expect((await remove('v-2')).status).toBe(200)
+    })
+
+    it('still refuses the version the newest deploy carries', async () => {
+      await mockDb.createDeployment({
+        id: 'dep-1',
+        workflowId: 'wf-1',
+        versionId: 'v-1',
+        versionNumber: 1,
+        connectionId: 'conn-1',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      expect((await (await remove('v-1')).json()).error).toBe('Cannot delete a deployed version')
+    })
+  })
+
+  describe('the audit log (B7)', () => {
+    it('records a revert and a version deletion with the version number', async () => {
+      const v1 = await mockDb.createVersion({
+        id: 'v-1',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(validIR),
+      })
+      const v2 = await mockDb.createVersion({
+        id: 'v-2',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(modifiedIR),
+      })
+      // Two more, so v2 is past the newest three once the revert adds one.
+      await mockDb.createVersion({ id: 'v-3', workflowId: 'wf-1', ir: JSON.stringify(validIR) })
+      const v4 = await mockDb.createVersion({
+        id: 'v-4',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(validIR),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: v4.id })
+
+      const reverted = await app.request(url(`/api/workflows/wf-1/versions/${v1.id}/revert`), {
+        method: 'POST',
+      })
+      expect(reverted.status).toBe(201)
+      // The new version a revert makes is the reverter's.
+      expect((await reverted.json()).createdBy).toBe(TEST_USER_ID)
+      const deleted = await app.request(url(`/api/workflows/wf-1/versions/${v2.id}`), {
+        method: 'DELETE',
+      })
+      expect(deleted.status).toBe(200)
+
+      expect(
+        recordedAuditEvents().map((e) => [e.event, e.kind, e.target, e.detail, e.level]),
+      ).toEqual([
+        ['version.revert', 'deploy', 'Test', `To v${v1.version} · Dashboard`, 'workspace'],
+        ['version.delete', 'danger', `Test v${v2.version}`, 'Dashboard', 'workspace'],
+      ])
+    })
+
+    it('records nothing for a refused deletion', async () => {
+      const v1 = await mockDb.createVersion({
+        id: 'v-1',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(validIR),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: v1.id })
+      const res = await app.request(url(`/api/workflows/wf-1/versions/${v1.id}`), {
+        method: 'DELETE',
+      })
+      expect(res.status).toBe(400)
+      expect(recordedAuditEvents()).toEqual([])
+    })
+  })
+
+  describe('the save precondition (baseGraphHash)', () => {
+    const post = (body: unknown) =>
+      app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const stored = async (id: string) => (await mockDb.getWorkflowVersionById(id))!.ir
+
+    it('answers every save with the graph hash of what is stored, which /full and /project repeat', async () => {
+      const res = await post({ ir: validIR })
+      const created = await res.json()
+      expect(created.graphHash).toBe(graphHash(await stored(created.id)))
+      const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
+      expect(full.version.id).toBe(created.id)
+      expect(full.graphHash).toBe(created.graphHash)
+      const listing = await (await app.request(url('/api/workflows/wf-1/project'))).json()
+      expect(listing.version).toEqual({ id: created.id, graphHash: created.graphHash })
+    })
+
+    it('reports no hash while the workflow has no version, and refuses a save that names one', async () => {
+      const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
+      expect(full).toMatchObject({ version: null, graphHash: null })
+      const listing = await (await app.request(url('/api/workflows/wf-1/project'))).json()
+      expect(listing.version).toBeNull()
+
+      const res = await post({ ir: validIR, baseGraphHash: 'deadbeefdeadbeef' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({
+        error: 'This workflow changed since it was loaded',
+        currentVersionId: null,
+        currentGraphHash: null,
+      })
+      expect((await mockDb.listVersionsByWorkflow('wf-1')).data).toEqual([])
+    })
+
+    it('saves over the draft when the base is the latest graph, and moves the hash', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
+      expect(res.status).toBe(200)
+      const saved = await res.json()
+      expect(saved.id).toBe(created.id)
+      expect(saved.graphHash).not.toBe(created.graphHash)
+      expect(saved.graphHash).toBe(graphHash(await stored(created.id)))
+    })
+
+    it('refuses a stale base with the current version and hash, leaving the row byte-identical', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const before = await stored(created.id)
+      const res = await post({ ir: modifiedIR, baseGraphHash: 'deadbeefdeadbeef' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({
+        error: 'This workflow changed since it was loaded',
+        currentVersionId: created.id,
+        currentGraphHash: created.graphHash,
+      })
+      expect(await stored(created.id)).toBe(before)
+      expect((await mockDb.listVersionsByWorkflow('wf-1')).data).toHaveLength(1)
+    })
+
+    it('lets an unchanged IR through on a stale base: a retried save must not 409 on its own result', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const res = await post({ ir: validIR, baseGraphHash: 'deadbeefdeadbeef' })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: created.id, graphHash: created.graphHash })
+    })
+
+    /**
+     * A version saved before project files existed: its document still
+     * carries the dependencies setting, so a save echoing it is not stale
+     * and would seed package.json. What the tests below hold back is that
+     * seed.
+     */
+    async function legacyFirstVersion() {
+      const version = await mockDb.createVersion({
+        id: 'v-legacy',
+        workflowId: 'wf-1',
+        ir: JSON.stringify({ ...validIR, runtime: { dependencies: { zod: '^4.0.0' } } }),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+      const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
+      return { id: version.id as string, graphHash: full.graphHash as string }
+    }
+
+    it('writes nothing on a 409, not even the files the IR would seed', async () => {
+      const legacy = await legacyFirstVersion()
+      const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
+      const stale = await post({ ir: withDeps, baseGraphHash: 'deadbeefdeadbeef' })
+      expect(stale.status).toBe(409)
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+
+      const current = await post({ ir: withDeps, baseGraphHash: legacy.graphHash })
+      expect(current.status).toBe(200)
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual(['package.json'])
+      expect(JSON.parse(await stored(legacy.id)).runtime?.dependencies).toBeUndefined()
+    })
+
+    it('writes no seeds either when the write loses a race and the retry answers 409', async () => {
+      const legacy = await legacyFirstVersion()
+      const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
+      const spy = vi
+        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
+        .mockImplementationOnce(async (latest) => {
+          await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+          return null
+        })
+      try {
+        const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
+        const res = await post({ ir: withDeps, baseGraphHash: legacy.graphHash })
+        expect(res.status).toBe(409)
+        expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('never seeds over a file another writer created between the read and the write', async () => {
+      const legacy = await legacyFirstVersion()
+      const real = mockDb.updateLatestVersionIfIrMatches
+      const spy = vi
+        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
+        .mockImplementationOnce(async (latest, expectedIr, patch) => {
+          await mockDb.upsertWorkflowFile({
+            id: 'theirs',
+            workflowId: 'wf-1',
+            path: 'package.json',
+            source: '{"dependencies":{"theirs":"1.0.0"}}',
+            hash: 'h-theirs',
+            size: 36,
+          })
+          return real.call(mockDb, latest, expectedIr, patch)
+        })
+      try {
+        const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
+        const res = await post({ ir: withDeps, baseGraphHash: legacy.graphHash })
+        expect(res.status).toBe(200)
+        const file = await mockDb.getWorkflowFile('wf-1', 'package.json')
+        expect(file?.source).toBe('{"dependencies":{"theirs":"1.0.0"}}')
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('never re-seeds a file from a stale document once a stored version has dropped the setting', async () => {
+      // v1 arrives with inline dependencies: package.json is seeded and the
+      // stored document drops the setting, since the file owns it now.
+      const withDeps = { ...validIR, runtime: { dependencies: { zod: '^4.0.0' } } }
+      const created = await (await post({ ir: withDeps })).json()
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual(['package.json'])
+      expect(JSON.parse(await stored(created.id)).runtime?.dependencies).toBeUndefined()
+
+      // Code deletes the file (a files-only commit: neither the version id
+      // nor the graph hash moves, so a tab still holding v1's document sees
+      // nothing to refetch).
+      const removed = await app.request(url('/api/workflows/wf-1/files/package.json'), {
+        method: 'DELETE',
+      })
+      expect(removed.status).toBe(204)
+      await app.request(url('/api/workflows/wf-1/versions/commit'), { method: 'POST' })
+      const base = (await (await app.request(url('/api/workflows/wf-1/full'))).json()).graphHash
+
+      // That tab saves a step: the document it posts still carries the
+      // dependencies v1 had. The file used to come back from it.
+      const stale = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
+      const res = await post({ ir: stale, baseGraphHash: base })
+      expect(res.status).toBe(200)
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+      const saved = JSON.parse(await stored(created.id))
+      expect(saved.runtime?.dependencies).toBeUndefined()
+      expect(saved.nodes[0].name).toBe('Modified')
+    })
+
+    it('treats a stale legacy block alone as no change: no new version, nothing seeded', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const res = await post({
+        ir: { ...validIR, runtime: { triggerCode: '@fetch function ghost() {}' } },
+        baseGraphHash: created.graphHash,
+      })
+      expect(res.status).toBe(200)
+      expect((await res.json()).id).toBe(created.id)
+      // Only the entry a fresh first save seeds; the stale legacy block seeds nothing.
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual([
+        'handlers/fetch.ts',
+      ])
+      expect(await stored(created.id)).not.toContain('ghost')
+    })
+
+    it('still seeds handlers.ts for a legacy version that carries trigger code, and only that', async () => {
+      // A workflow saved before project files existed: the stored document
+      // still carries the setting, so a client echoing it is not stale.
+      const legacy = {
+        ...validIR,
+        runtime: { triggerCode: '@fetch function handler() {}', dependencies: { zod: '^4.0.0' } },
+      }
+      const version = await mockDb.createVersion({
+        id: 'v-legacy',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(legacy),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+      const base = (await (await app.request(url('/api/workflows/wf-1/full'))).json()).graphHash
+
+      const res = await post({
+        ir: { ...modifiedIR, runtime: legacy.runtime },
+        baseGraphHash: base,
+      })
+      expect(res.status).toBe(200)
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual([
+        'handlers.ts',
+        'package.json',
+      ])
+      const saved = JSON.parse(await stored('v-legacy')).runtime
+      expect(saved.triggerCode).toBeUndefined()
+      expect(saved.dependencies).toBeUndefined()
+    })
+
+    it('trusts nothing from a stored row it cannot read: the client’s legacy block seeds no file', async () => {
+      const version = await mockDb.createVersion({ id: 'v-raw', workflowId: 'wf-1', ir: '{' })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+      const res = await post({ ir: { ...validIR, runtime: { dependencies: { zod: '^4.0.0' } } } })
+      expect(res.status).toBe(200)
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+      expect(JSON.parse(await stored('v-raw')).runtime).toBeUndefined()
+    })
+
+    it('never re-seeds the project from a stale file snapshot once Code deleted the files', async () => {
+      // An import: the first version carries the files and seeds the table.
+      const imported = {
+        ...validIR,
+        runtime: { files: [{ path: 'lib/a.ts', source: 'export const a = 1' }] },
+      }
+      const created = await (await post({ ir: imported })).json()
+      expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual(['lib/a.ts'])
+
+      // Code deletes every file and commits: the table is empty, the latest
+      // version's snapshot is gone, and neither the id nor the graph moved.
+      const removed = await app.request(url('/api/workflows/wf-1/files/lib/a.ts'), {
+        method: 'DELETE',
+      })
+      expect(removed.status).toBe(204)
+      await app.request(url('/api/workflows/wf-1/versions/commit'), { method: 'POST' })
+      expect(JSON.parse(await stored(created.id)).runtime?.files).toBeUndefined()
+
+      // A client still holding the imported document saves a change: the
+      // snapshot it carries used to be taken for an import again.
+      const res = await post({
+        ir: { ...modifiedIR, runtime: imported.runtime },
+        baseGraphHash: created.graphHash,
+      })
+      expect(res.status).toBe(200)
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+      expect(JSON.parse(await stored(created.id)).runtime?.files).toBeUndefined()
+    })
+
+    it('holds an import to the handler rules a PUT would apply: a look-alike handler name is refused', async () => {
+      // The schema already refuses handlers.ts beside modules, duplicate
+      // roles and a bad manifest (400); a module that would silently never
+      // run is a write-time rule, which the seed path now shares with PUT.
+      const res = await post({
+        ir: {
+          ...validIR,
+          runtime: {
+            files: [
+              { path: 'lib/a.ts', source: 'export const a = 1' },
+              { path: 'handlers/Fetch.ts', source: 'export default async () => new Response()' },
+            ],
+          },
+        },
+      })
+      expect(res.status).toBe(422)
+      expect(await res.json()).toEqual({
+        error: 'Invalid project file path',
+        details: [
+          {
+            path: 'handlers/Fetch.ts',
+            message: expect.stringContaining('did you mean handlers/fetch.ts'),
+          },
+        ],
+      })
+      expect((await mockDb.listVersionsByWorkflow('wf-1')).data).toEqual([])
+      expect(await mockDb.listWorkflowFiles('wf-1')).toEqual([])
+    })
+
+    it('drops a handlers.ts seed when handler modules landed between the read and the write', async () => {
+      const legacy = {
+        ...validIR,
+        runtime: { triggerCode: '@fetch function handler() {}' },
+      }
+      const version = await mockDb.createVersion({
+        id: 'v-legacy',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(legacy),
+      })
+      await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+      const base = (await (await app.request(url('/api/workflows/wf-1/full'))).json()).graphHash
+      const spy = vi
+        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
+        .mockImplementationOnce(async () => {
+          // A conversion to handler modules lands between this save's read
+          // and its write; the save loses its race and re-reads.
+          await mockDb.upsertWorkflowFile({
+            id: 'f-mod',
+            workflowId: 'wf-1',
+            path: 'handlers/fetch.ts',
+            source: 'export default async () => new Response()',
+            hash: 'h-mod',
+            size: 40,
+          })
+          return null
+        })
+      try {
+        const res = await post({
+          ir: { ...modifiedIR, runtime: legacy.runtime },
+          baseGraphHash: base,
+        })
+        expect(res.status).toBe(200)
+        expect((await mockDb.listWorkflowFiles('wf-1')).map((f) => f.path)).toEqual([
+          'handlers/fetch.ts',
+        ])
+        expect(JSON.parse(await stored('v-legacy')).runtime?.triggerCode).toBeUndefined()
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('does not care about metadata or project files in the base: only the graph counts', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      await app.request(url('/api/workflows/wf-1/files/lib/x.ts'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+        body: JSON.stringify({ source: 'export const x = 1' }),
+      })
+      const res = await post({
+        ir: { ...modifiedIR, metadata: { ...validIR.metadata, name: 'Renamed', version: 9 } },
+        baseGraphHash: created.graphHash,
+      })
+      expect(res.status).toBe(200)
+      const doc = JSON.parse(await stored(created.id))
+      expect(doc.nodes[0].data.code).toBe(MODIFIED_MODULE)
+      expect(withoutSeededEntry(doc.runtime.files)).toEqual([
+        { path: 'lib/x.ts', source: 'export const x = 1' },
+      ])
+    })
+
+    it('creates the next version when the latest is deployed and the base matches', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      await mockDb.createDeployment({
+        id: 'd-1',
+        workflowId: 'wf-1',
+        versionId: created.id,
+        versionNumber: created.version,
+        connectionId: 'c-1',
+        serviceName: 's',
+        status: 'success',
+      })
+      const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
+      expect(res.status).toBe(201)
+      const next = await res.json()
+      expect(next.version).toBe(created.version + 1)
+      expect(next.id).not.toBe(created.id)
+      expect((await mockDb.getWorkflowById('wf-1'))!.currentVersionId).toBe(next.id)
+      expect(await stored(created.id)).toContain('return 1;')
+    })
+
+    it('builds on the highest version number, not the most recently saved row', async () => {
+      const v1 = await mockDb.createVersion({
+        id: 'v-1',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(validIR),
+      })
+      const v2 = await mockDb.createVersion({
+        id: 'v-2',
+        workflowId: 'wf-1',
+        ir: JSON.stringify(modifiedIR),
+      })
+      await mockDb.updateVersion(v2.id, { createdAt: '2020-01-01T00:00:00.000Z' })
+      expect((await mockDb.listVersionsByWorkflow('wf-1')).data[0]!.id).toBe(v1.id)
+
+      const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
+      expect(full.version.id).toBe(v2.id)
+      expect(full.versions[0].id).toBe(v1.id)
+      const listing = await (await app.request(url('/api/workflows/wf-1/project'))).json()
+      expect(listing.version.id).toBe(v2.id)
+
+      // v2 holds modifiedIR: saving validIR with v1's hash as base is a stale base.
+      const stale = await post({ ir: validIR, baseGraphHash: graphHash(JSON.stringify(validIR)) })
+      expect(stale.status).toBe(409)
+      const saved = await post({ ir: validIR, baseGraphHash: full.graphHash })
+      expect(saved.status).toBe(200)
+      expect((await saved.json()).id).toBe(v2.id)
+    })
+
+    it('re-reads and re-folds once after a lost race, so a files-only commit that landed is kept', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const spy = vi
+        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
+        .mockImplementationOnce(async (latest, expectedIr) => {
+          // Another request commits a new file into the version between this
+          // save's read and its write: the text moves, the graph does not.
+          await mockDb.upsertWorkflowFile({
+            id: 'f-1',
+            workflowId: 'wf-1',
+            path: 'lib/late.ts',
+            source: 'export const late = 1',
+            hash: contentHash('export const late = 1'),
+            size: 21,
+          })
+          await mockDb.updateVersion(latest.id, {
+            ir: JSON.stringify({
+              ...JSON.parse(expectedIr),
+              runtime: { files: [{ path: 'lib/late.ts', source: 'export const late = 1' }] },
+            }),
+          })
+          return null
+        })
+      try {
+        const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
+        expect(res.status).toBe(200)
+        expect(spy).toHaveBeenCalledTimes(2)
+        const doc = JSON.parse(await stored(created.id))
+        expect(doc.nodes[0].data.code).toBe(MODIFIED_MODULE)
+        expect(withoutSeededEntry(doc.runtime.files)).toEqual([
+          { path: 'lib/late.ts', source: 'export const late = 1' },
+        ])
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('answers 409 with what is stored when the graph moved under a lost race', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
+      const spy = vi
+        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
+        .mockImplementationOnce(async (latest) => {
+          await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+          return null
+        })
+      try {
+        const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({
+          error: 'This workflow changed since it was loaded',
+          currentVersionId: created.id,
+          currentGraphHash: graphHash(JSON.stringify(moved)),
+        })
+        expect(spy).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(await stored(created.id)).nodes[0].name).toBe('Moved')
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('a save without a base keeps today’s behaviour: last writer wins', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const res = await post({ ir: modifiedIR })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: created.id })
+    })
+  })
+
+  describe('POST /api/workflows/:workflowId/versions/commit', () => {
+    const commit = () => app.request(url('/api/workflows/wf-1/versions/commit'), { method: 'POST' })
+    const putFile = (path: string, source: string) =>
+      app.request(url(`/api/workflows/wf-1/files/${path}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+        body: JSON.stringify({ source }),
+      })
+    const save = (ir: unknown, baseGraphHash?: string) =>
+      app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ir, baseGraphHash }),
+      })
+    const deploy = (versionId: string, versionNumber = 1) =>
+      mockDb.createDeployment({
+        id: 'd-1',
+        workflowId: 'wf-1',
+        versionId,
+        versionNumber,
+        connectionId: 'c-1',
+        serviceName: 's',
+        status: 'success',
+      })
+
+    it('has nothing to commit into before the first save', async () => {
+      await putFile('lib/x.ts', 'export const x = 1')
+      const res = await commit()
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'No version to commit into' })
+    })
+
+    it('folds the live files into the undeployed version in place, keeping the graph hash', async () => {
+      const created = await (await save(validIR)).json()
+      await putFile('lib/x.ts', 'export const x = 1')
+      const res = await commit()
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.id).toBe(created.id)
+      expect(body.graphHash).toBe(created.graphHash)
+      expect(body.createdBy).toBe(TEST_USER_ID)
+      const doc = JSON.parse(await (await mockDb.getWorkflowVersionById(created.id))!.ir)
+      expect(withoutSeededEntry(doc.runtime.files)).toEqual([
+        { path: 'lib/x.ts', source: 'export const x = 1' },
+      ])
+      expect(doc.nodes).toEqual(JSON.parse(created.ir).nodes)
+    })
+
+    it('is a no-op when the version already holds the live files', async () => {
+      const created = await (await save(validIR)).json()
+      await putFile('lib/x.ts', 'export const x = 1')
+      const first = await (await commit()).json()
+      const before = (await mockDb.getWorkflowVersionById(created.id))!
+      const res = await commit()
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: created.id, graphHash: first.graphHash })
+      expect(await mockDb.getWorkflowVersionById(created.id)).toEqual(before)
+    })
+
+    it('creates the next version when the current one is deployed', async () => {
+      const created = await (await save(validIR)).json()
+      await deploy(created.id)
+      await putFile('lib/x.ts', 'export const x = 1')
+      const res = await commit()
+      expect(res.status).toBe(201)
+      const next = await res.json()
+      expect(next.version).toBe(created.version + 1)
+      expect(next.graphHash).toBe(created.graphHash)
+      expect((await mockDb.getWorkflowById('wf-1'))!.currentVersionId).toBe(next.id)
+      const deployed = JSON.parse((await mockDb.getWorkflowVersionById(created.id))!.ir)
+      expect(withoutSeededEntry(deployed.runtime?.files)).toEqual([])
+    })
+
+    it('a canvas save after a commit succeeds on the base it loaded: files do not move the graph', async () => {
+      const created = await (await save(validIR)).json()
+      await putFile('lib/x.ts', 'export const x = 1')
+      await commit()
+      const res = await save(modifiedIR, created.graphHash)
+      expect(res.status).toBe(200)
+      const doc = JSON.parse((await mockDb.getWorkflowVersionById(created.id))!.ir)
+      expect(doc.nodes[0].data.code).toBe(MODIFIED_MODULE)
+      expect(withoutSeededEntry(doc.runtime.files)).toEqual([
+        { path: 'lib/x.ts', source: 'export const x = 1' },
+      ])
+    })
+
+    it('a revert answers with the new version’s graph hash', async () => {
+      const v1 = await (await save(validIR)).json()
+      await deploy(v1.id)
+      await save(modifiedIR)
+      const res = await app.request(url(`/api/workflows/wf-1/versions/${v1.id}/revert`), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(201)
+      const reverted = await res.json()
+      expect(reverted.version).toBe(3)
+      expect(reverted.graphHash).toBe(v1.graphHash)
     })
   })
 })

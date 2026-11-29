@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { WorkflowIR, WorkflowNode, BranchCondition } from '@awaitstep/ir'
-import { generateBranch, collectBranchInlineTargets } from '../../../codegen/generators/branch.js'
-import { generateNodeCode } from '../../../codegen/generate.js'
+import { generateBranch, collectBranchInlineTargets } from '@awaitstep/codegen'
+import { recurseWithTestCtx as generateNodeCode, testCtx as ctx } from '../test-context.js'
 
 const V = '1.0.0'
 const P = 'cloudflare'
@@ -72,11 +72,11 @@ describe('generateBranch', () => {
       ],
     )
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
     expect(code).toContain('if (state.active === true) {')
     expect(code).toContain('} else {')
-    expect(code).toContain('Active path')
-    expect(code).toContain('Fallback')
+    expect(code).toContain('flow.step("Active path (a)"')
+    expect(code).toContain('flow.step("Fallback (b)"')
   })
 
   it('generates if/else if/else chain', () => {
@@ -126,7 +126,7 @@ describe('generateBranch', () => {
       ],
     )
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
     expect(code).toContain('if (state.score > 90) {')
     expect(code).toContain('} else if (state.score > 50) {')
     expect(code).toContain('} else {')
@@ -151,7 +151,7 @@ describe('generateBranch', () => {
       ],
     )
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
     expect(code).toContain('if (state.enabled) {')
     expect(code).toContain('}')
     expect(code).not.toContain('else')
@@ -160,7 +160,7 @@ describe('generateBranch', () => {
   it('handles branch with no matching target', () => {
     const ir = makeIR([{ label: 'yes', condition: 'true' }], [])
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
     expect(code).toContain('if (true) {')
     expect(code).toContain('}')
   })
@@ -206,12 +206,12 @@ describe('generateBranch', () => {
       entryNodeId: 'branch-1',
     }
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
-    expect(code).toContain('step.sleep("Wait"')
-    expect(code).toContain('step.do("Log"')
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
+    expect(code).toContain('flow.sleep("Wait (wait)"')
+    expect(code).toContain('flow.step("Log (log)"')
   })
 
-  it('stops chain at nodes with in-degree > 1', () => {
+  it('runs a merge every arm leads into at the end of each arm', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'test', version: 1, createdAt: '', updatedAt: '' },
       nodes: [
@@ -266,10 +266,10 @@ describe('generateBranch', () => {
       entryNodeId: 'branch-1',
     }
     const node = ir.nodes[0]!
-    const code = generateBranch(node, ir, generateNodeCode)
-    expect(code).not.toContain('Join')
-    expect(code).toContain('step.do("A"')
-    expect(code).toContain('step.do("B"')
+    const code = generateBranch(node, ir, ctx, generateNodeCode)
+    const [ifArm, elseArm] = code.split('} else {')
+    expect(ifArm).toMatch(/flow\.step\("A \(step-a\)"[\s\S]*flow\.step\("Join \(join\)"/)
+    expect(elseArm).toMatch(/flow\.step\("B \(step-b\)"[\s\S]*flow\.step\("Join \(join\)"/)
   })
 })
 
@@ -318,7 +318,53 @@ describe('collectBranchInlineTargets', () => {
     expect(inlineTargets.has('branch-1')).toBe(false)
   })
 
-  it('does not include join nodes with in-degree > 1', () => {
+  it('does not collect a "then" continuation target as inline', () => {
+    // The continuation node connected via the `then` edge should NOT be
+    // inlined inside the if/else — it runs AFTER the branch block via the
+    // topological walk.
+    const ir: WorkflowIR = {
+      metadata: { name: 'test', version: 1, createdAt: '', updatedAt: '' },
+      nodes: [
+        {
+          id: 'branch-1',
+          type: 'branch',
+          name: 'Check',
+          position: { x: 0, y: 0 },
+          version: V,
+          provider: P,
+          data: { branches: [{ label: 'yes', condition: 'true' }] },
+        },
+        {
+          id: 'inside',
+          type: 'step',
+          name: 'Inside',
+          position: { x: 0, y: 0 },
+          version: V,
+          provider: P,
+          data: { code: 'return 1;' },
+        },
+        {
+          id: 'after',
+          type: 'step',
+          name: 'After branch',
+          position: { x: 0, y: 0 },
+          version: V,
+          provider: P,
+          data: { code: 'return 2;' },
+        },
+      ],
+      edges: [
+        { id: 'e0', source: 'branch-1', target: 'inside', label: 'yes' },
+        { id: 'e1', source: 'branch-1', target: 'after', label: 'then' },
+      ],
+      entryNodeId: 'branch-1',
+    }
+    const inlineTargets = collectBranchInlineTargets(ir)
+    expect(inlineTargets.has('inside')).toBe(true)
+    expect(inlineTargets.has('after')).toBe(false)
+  })
+
+  it('inlines a join into every arm, so each path keeps its scope', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'test', version: 1, createdAt: '', updatedAt: '' },
       nodes: [
@@ -375,6 +421,6 @@ describe('collectBranchInlineTargets', () => {
     const inlineTargets = collectBranchInlineTargets(ir)
     expect(inlineTargets.has('a')).toBe(true)
     expect(inlineTargets.has('b')).toBe(true)
-    expect(inlineTargets.has('join')).toBe(false)
+    expect(inlineTargets.has('join')).toBe(true)
   })
 })

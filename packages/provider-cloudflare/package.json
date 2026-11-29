@@ -1,6 +1,7 @@
 {
   "name": "@awaitstep/provider-cloudflare",
-  "version": "1.4.7",
+  "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,26 +12,33 @@
     "./codegen": {
       "types": "./dist/codegen/generate.d.ts",
       "import": "./dist/codegen/generate.js"
+    },
+    "./oauth-permissions": {
+      "types": "./dist/oauth-permissions.d.ts",
+      "import": "./dist/oauth-permissions.js"
     }
   },
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "node scripts/emit-runtime-source.mjs && tsup",
+    "dev": "node scripts/emit-runtime-source.mjs && tsup --watch",
     "test": "vitest run --passWithNoTests",
-    "type-check": "tsc --noEmit",
+    "type-check": "node scripts/emit-runtime-source.mjs && tsc --noEmit",
     "lint": "eslint src/"
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "@types/node": "^25.5.2",
-    "tsup": "8.5.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.4",
-    "wrangler": "4.77.0"
+    "@types/node": "^26.6.5",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "miniflare": "4.20260730.0",
+    "tsup": "9.0.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.0.5"
   },
   "dependencies": {
     "@awaitstep/codegen": "workspace:*",
     "@awaitstep/ir": "workspace:*",
-    "zod": "^4.3.6"
+    "@awaitstep/sdk": "workspace:*",
+    "wrangler": "4.166.0",
+    "zod": "^4.6.7"
   }
 }

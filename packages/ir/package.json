@@ -1,6 +1,7 @@
 {
   "name": "@awaitstep/ir",
-  "version": "1.4.7",
+  "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "exports": {
@@ -18,11 +19,13 @@
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "tsup": "8.5.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.4"
+    "tsup": "9.0.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.0.5"
   },
   "dependencies": {
-    "zod": "^4.3.6"
+    "@awaitstep/sdk": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import type { Edge } from '@xyflow/react'
-import type { WorkflowMetadata, WorkflowNode } from '@awaitstep/ir'
+import {
+  NodeRegistry,
+  type NodeDefinition,
+  type WorkflowMetadata,
+  type WorkflowNode,
+} from '@awaitstep/ir'
 import { validateWorkflowForPublish } from '../validate-workflow'
 import type { FlowNode } from '../../stores/workflow-store'
 
@@ -18,7 +23,7 @@ function makeFlowNode(irNode: WorkflowNode): FlowNode {
   return {
     id: irNode.id,
     type: irNode.type,
-    position: irNode.position,
+    position: irNode.position ?? { x: 0, y: 0 },
     data: { irNode },
   }
 }
@@ -74,7 +79,10 @@ describe('validateWorkflowForPublish', () => {
     it('errors when no nodes', () => {
       const result = validateWorkflowForPublish(makeMetadata(), [], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'No nodes in workflow' }),
+        expect.objectContaining({
+          severity: 'error',
+          message: 'The workflow is empty. Add a node to start.',
+        }),
       )
       expect(result.canPublish).toBe(false)
     })
@@ -84,7 +92,10 @@ describe('validateWorkflowForPublish', () => {
       const edges = [makeEdge('a', 'b'), makeEdge('b', 'a')]
       const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Graph contains a cycle' }),
+        expect.objectContaining({
+          severity: 'error',
+          message: 'The workflow loops back on itself. Remove a connection to break the loop.',
+        }),
       )
     })
 
@@ -93,7 +104,11 @@ describe('validateWorkflowForPublish', () => {
       const edges = [makeEdge('a', 'b')]
       const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', nodeId: 'c' }),
+        expect.objectContaining({
+          severity: 'error',
+          nodeId: 'c',
+          message: 'Not connected to the rest of the workflow. Connect it or remove it.',
+        }),
       )
       expect(result.canPublish).toBe(false)
     })
@@ -131,7 +146,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: 'Nested step call detected in code body',
+          message: expect.stringContaining('cannot be called from a step’s code'),
         }),
       )
     })
@@ -228,7 +243,7 @@ describe('validateWorkflowForPublish', () => {
       })
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Timestamp is not a valid date' }),
+        expect.objectContaining({ severity: 'error', message: 'Timestamp isn’t a valid date' }),
       )
     })
 
@@ -252,7 +267,64 @@ describe('validateWorkflowForPublish', () => {
   // ── branch ──
 
   describe('branch', () => {
-    it('errors with fewer than 2 branches', () => {
+    it('errors on an arm that leads straight into a step another path also reaches', () => {
+      // A parallel's arms don't run their meeting point inside each arm.
+      const branch = makeFlowNode({
+        id: 'b1',
+        type: 'parallel',
+        name: 'Paid',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: {},
+      })
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [branch, makeStepNode('late', { name: 'Late' }), makeStepNode('ship', { name: 'Ship' })],
+        [
+          { id: 'a', source: 'b1', target: 'ship' },
+          { id: 'b', source: 'b1', target: 'late' },
+          { id: 'c', source: 'late', target: 'ship' },
+        ],
+      )
+      expect(result.canPublish).toBe(false)
+      expect(result.issues).toContainEqual({
+        severity: 'error',
+        nodeId: 'b1',
+        nodeName: 'Paid',
+        message:
+          'Paid’s arm leads straight into Ship, which another path also reaches. Add a step to that arm first.',
+      })
+    })
+
+    it('accepts a branch arm leading straight into where the other arm ends', () => {
+      const branch = makeFlowNode({
+        id: 'b1',
+        type: 'branch',
+        name: 'Paid',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: {
+          branches: [
+            { label: 'yes', condition: 'true' },
+            { label: 'no', condition: '' },
+          ],
+        },
+      })
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [branch, makeStepNode('late', { name: 'Late' }), makeStepNode('ship', { name: 'Ship' })],
+        [
+          { id: 'a', source: 'b1', target: 'ship', label: 'yes' },
+          { id: 'b', source: 'b1', target: 'late', label: 'no' },
+          { id: 'c', source: 'late', target: 'ship' },
+        ],
+      )
+      expect(result.issues.filter((i) => /leads straight into/.test(i.message))).toEqual([])
+    })
+
+    it('accepts a single-condition branch (if without else)', () => {
       const node = makeFlowNode({
         id: 'b1',
         type: 'branch',
@@ -262,9 +334,38 @@ describe('validateWorkflowForPublish', () => {
         provider: 'cloudflare',
         data: { branches: [{ label: 'yes', condition: 'true' }] },
       })
+      const target = makeFlowNode({
+        id: 'inside',
+        type: 'step',
+        name: 'Inside',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { code: 'return 1;' },
+      })
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [node, target],
+        [{ id: 'e0', source: 'b1', target: 'inside', label: 'yes' }],
+      )
+      expect(result.issues).not.toContainEqual(
+        expect.objectContaining({ severity: 'error', message: expect.stringMatching(/branches/i) }),
+      )
+    })
+
+    it('errors with zero branches', () => {
+      const node = makeFlowNode({
+        id: 'b1',
+        type: 'branch',
+        name: 'Check',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { branches: [] },
+      })
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Fewer than 2 branches' }),
+        expect.objectContaining({ severity: 'error', message: 'Branch has no conditions' }),
       )
     })
 
@@ -285,7 +386,10 @@ describe('validateWorkflowForPublish', () => {
       })
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Duplicate branch label: "yes"' }),
+        expect.objectContaining({
+          severity: 'error',
+          message: 'Two branches are labeled "yes". Give each a unique label.',
+        }),
       )
     })
 
@@ -308,7 +412,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: 'Branch "yes" has no connected target',
+          message: 'Branch "yes" has no connection. Connect it or remove the branch.',
         }),
       )
     })
@@ -332,7 +436,10 @@ describe('validateWorkflowForPublish', () => {
       const targets = [makeStepNode('t1'), makeStepNode('t2')]
       const result = validateWorkflowForPublish(makeMetadata(), [node, ...targets], edges)
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'warning', message: 'No default/else branch' }),
+        expect.objectContaining({
+          severity: 'warning',
+          message: 'Add a last branch with no condition to cover every other case.',
+        }),
       )
     })
 
@@ -374,7 +481,10 @@ describe('validateWorkflowForPublish', () => {
       })
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: '0 outgoing edges' }),
+        expect.objectContaining({
+          severity: 'error',
+          message: 'Nothing is connected to this node. Connect the nodes to run at the same time.',
+        }),
       )
     })
 
@@ -394,7 +504,10 @@ describe('validateWorkflowForPublish', () => {
         [makeEdge('p1', 't1')],
       )
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'warning', message: 'Only 1 outgoing edge' }),
+        expect.objectContaining({
+          severity: 'warning',
+          message: 'Only one node is connected. Connect at least two to run them at the same time.',
+        }),
       )
     })
 
@@ -458,33 +571,42 @@ describe('validateWorkflowForPublish', () => {
   // ── wait-for-event ──
 
   describe('wait_for_event', () => {
-    it('errors when eventType is empty', () => {
-      const node = makeFlowNode({
+    function waitNode(data: Record<string, unknown>) {
+      return makeFlowNode({
         id: 'w1',
         type: 'wait_for_event',
         name: 'Wait',
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { eventType: '' },
+        data: { eventType: 'approval', timeout: '30 seconds', ...data },
       })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
+    }
+
+    function guarded(data: Record<string, unknown> = {}) {
+      const wait = waitNode(data)
+      const onEvent = makeStepNode('on-event', { name: 'On event' })
+      const onTimeout = makeStepNode('on-timeout', { name: 'On timeout' })
+      return {
+        wait,
+        nodes: [wait, onEvent, onTimeout],
+        edges: [makeEdge('w1', 'on-event', 'onEvent'), makeEdge('w1', 'on-timeout', 'onTimeout')],
+      }
+    }
+
+    it('errors when eventType is empty', () => {
+      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ eventType: '' })], [])
       expect(result.issues).toContainEqual(
         expect.objectContaining({ severity: 'error', message: 'Event type is empty' }),
       )
     })
 
     it('errors when eventType has invalid characters', () => {
-      const node = makeFlowNode({
-        id: 'w1',
-        type: 'wait_for_event',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { eventType: 'my.event' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [waitNode({ eventType: 'my.event' })],
+        [],
+      )
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
@@ -493,20 +615,98 @@ describe('validateWorkflowForPublish', () => {
       )
     })
 
-    it('passes for valid eventType', () => {
-      const node = makeFlowNode({
-        id: 'w1',
-        type: 'wait_for_event',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { eventType: 'my-event_123' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues.filter((i) => i.nodeId === 'w1' && i.severity === 'error')).toHaveLength(
-        0,
+    it('requires an on-event target', () => {
+      const { nodes, edges } = guarded()
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        nodes.map((node) => (node.id === 'w1' ? waitNode({}) : node)),
+        edges,
       )
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          nodeId: 'w1',
+          severity: 'error',
+          message: 'Choose the node to run when the event arrives',
+        }),
+      )
+    })
+
+    it('requires an on-timeout target', () => {
+      const { nodes, edges } = guarded()
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        nodes.map((node) => (node.id === 'w1' ? waitNode({ onEventNode: 'on-event' }) : node)),
+        edges,
+      )
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          nodeId: 'w1',
+          severity: 'error',
+          message: 'Choose the node to run when the wait times out',
+        }),
+      )
+    })
+
+    it('errors when the two targets are the same', () => {
+      const { nodes, edges } = guarded({ onEventNode: 'on-event', onTimeoutNode: 'on-event' })
+      const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          nodeId: 'w1',
+          severity: 'error',
+          message: 'The on-event and on-timeout nodes must be different',
+        }),
+      )
+    })
+
+    it('errors when the timeout is omitted', () => {
+      const result = validateWorkflowForPublish(makeMetadata(), [waitNode({ timeout: '' })], [])
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          nodeId: 'w1',
+          severity: 'error',
+          message: 'Timeout is required',
+        }),
+      )
+    })
+
+    it('passes with a timeout and two distinct targets', () => {
+      const { nodes, edges } = guarded({
+        onEventNode: 'on-event',
+        onTimeoutNode: 'on-timeout',
+      })
+      const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
+      expect(result.issues.filter((i) => i.nodeId === 'w1' && i.severity === 'error')).toEqual([])
+    })
+
+    it('passes with a step after the wait', () => {
+      const { nodes, edges } = guarded({ onEventNode: 'on-event', onTimeoutNode: 'on-timeout' })
+      const after = makeStepNode('after', { name: 'After' })
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [...nodes, after],
+        [...edges, makeEdge('w1', 'after', 'then')],
+      )
+      expect(result.issues.filter((i) => i.nodeId === 'w1' && i.severity === 'error')).toEqual([])
+    })
+
+    it('errors on a second connection with the same label, or one with no label', () => {
+      const { nodes, edges } = guarded({ onEventNode: 'on-event', onTimeoutNode: 'on-timeout' })
+      const extra = makeStepNode('extra', { name: 'Extra' })
+      for (const label of ['onEvent', undefined]) {
+        const result = validateWorkflowForPublish(
+          makeMetadata(),
+          [...nodes, extra],
+          [...edges, makeEdge('w1', 'extra', label)],
+        )
+        expect(result.issues).toContainEqual(
+          expect.objectContaining({
+            nodeId: 'w1',
+            message:
+              'Wait for Event connects to an on-event path, an on-timeout path and what runs after them',
+          }),
+        )
+      }
     })
   })
 
@@ -561,7 +761,7 @@ describe('validateWorkflowForPublish', () => {
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
-          message: 'Duplicate environment variable name: "API_KEY"',
+          message: '"API_KEY" is used for more than one environment variable. Rename one.',
         }),
       )
     })
@@ -573,6 +773,70 @@ describe('validateWorkflowForPublish', () => {
   })
 
   // ── canPublish ──
+
+  describe('a custom or marketplace node’s required fields', () => {
+    const anthropic = {
+      id: 'anthropic',
+      name: 'Anthropic',
+      version: '1.0.0',
+      description: 'AI',
+      category: 'AI',
+      author: 'awaitstep',
+      license: 'MIT',
+      providers: ['cloudflare'],
+      configSchema: {
+        action: { type: 'select', label: 'Action', required: true, options: ['chat'] },
+        message: { type: 'textarea', label: 'User Message', required: true },
+        apiKey: { type: 'secret', label: 'API key', required: true, envVarName: 'ANTHROPIC_KEY' },
+      },
+      outputSchema: {},
+    } as unknown as NodeDefinition
+    const registry = new NodeRegistry()
+    registry.register(anthropic)
+
+    function node(data: Record<string, unknown>) {
+      return makeFlowNode({
+        id: 'ai',
+        type: 'anthropic',
+        name: 'Ask Claude',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data,
+      })
+    }
+
+    it('warns for each empty one, without stopping a save', () => {
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [node({ message: ' ' })],
+        [],
+        registry,
+      )
+      expect(
+        result.issues.filter((i) => i.nodeId === 'ai').map((i) => [i.severity, i.message]),
+      ).toEqual([
+        ['warning', 'Action is required'],
+        ['warning', 'User Message is required'],
+      ])
+      expect(result.canPublish).toBe(true)
+    })
+
+    it('says nothing once they are filled, or for a secret read from the environment', () => {
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [node({ action: 'chat', message: 'hi' })],
+        [],
+        registry,
+      )
+      expect(result.issues.filter((i) => i.nodeId === 'ai')).toEqual([])
+    })
+
+    it('says nothing without the node definitions', () => {
+      const result = validateWorkflowForPublish(makeMetadata(), [node({})], [])
+      expect(result.issues.filter((i) => i.nodeId === 'ai')).toEqual([])
+    })
+  })
 
   describe('canPublish', () => {
     it('is true for a clean workflow', () => {
@@ -640,7 +904,7 @@ describe('validateWorkflowForPublish', () => {
         expect.objectContaining({
           severity: 'error',
           nodeId: 'z1',
-          message: expect.stringContaining('requires a durable runtime'),
+          message: expect.stringContaining('needs a durable runtime'),
         }),
       )
     })
@@ -717,6 +981,143 @@ describe('validateWorkflowForPublish', () => {
         'script',
       )
       expect(result.canPublish).toBe(true)
+    })
+  })
+
+  describe('sub_script nodes', () => {
+    const callNode = (workerName: string) =>
+      makeFlowNode({
+        id: 'call',
+        type: 'sub_script',
+        name: 'Call',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { workerName, method: 'POST', url: 'https://invoke/' },
+      })
+
+    it('warns about an unselected worker without blocking the save', () => {
+      const result = validateWorkflowForPublish(makeMetadata(), [callNode('')], [])
+      const issue = result.issues.find((i) => i.nodeId === 'call')
+      expect(issue).toMatchObject({ severity: 'warning' })
+      expect(issue!.message).toContain('Select a script to deploy')
+      // Saving an unfinished node has to keep working; deploy is what refuses.
+      expect(result.canPublish).toBe(true)
+    })
+
+    it('is satisfied once a worker is chosen', () => {
+      const result = validateWorkflowForPublish(makeMetadata(), [callNode('awaitstep-4fgh')], [])
+      expect(result.issues.filter((i) => i.nodeId === 'call')).toEqual([])
+    })
+  })
+})
+
+describe('expression references by node name', () => {
+  function graph(value: string) {
+    const step = makeStepNode('0of2ji3lqt72', {
+      name: 'sample step',
+      code: 'export default async function sample_step() { return { result: "ok" } }',
+    })
+    const hello = makeFlowNode({
+      id: 'h',
+      type: 'custom:abc',
+      name: 'say hello',
+      position: { x: 0, y: 100 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { name: value },
+    })
+    return validateWorkflowForPublish(
+      makeMetadata(),
+      [step, hello],
+      [makeEdge('0of2ji3lqt72', 'h')],
+    )
+  }
+
+  const expressionErrors = (value: string) =>
+    graph(value).issues.filter((i) =>
+      /in this workflow|runs after this node|this node itself|isn’t a valid expression|never closed/.test(
+        i.message,
+      ),
+    )
+
+  it('accepts the name a step’s code reads, as well as the node id', () => {
+    expect(expressionErrors('{{sample_step.result}}')).toEqual([])
+    expect(expressionErrors('{{0of2ji3lqt72.result}}')).toEqual([])
+  })
+
+  it('still refuses a name no node has', () => {
+    expect(expressionErrors('{{nope.result}}')[0]?.message).toBe(
+      'There’s no step called “nope” in this workflow.',
+    )
+  })
+
+  it('reads a built-in node’s code fields as code even without the registry (canvas Save)', () => {
+    const request = makeFlowNode({
+      id: 'req',
+      type: 'http_request',
+      name: 'Send',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: {
+        method: 'POST',
+        url: 'https://example.com',
+        body: 'JSON.stringify({ html: "<p>Hi {{name}}</p>".replace("{{", "") })',
+      },
+    })
+    const result = validateWorkflowForPublish(makeMetadata(), [request], [], undefined)
+    expect(result.issues.filter((i) => /valid expression|never closed/.test(i.message))).toEqual([])
+  })
+
+  it('refuses an empty or unclosed expression', () => {
+    expect(expressionErrors('{{}}')[0]?.message).toBe(
+      '“{{}}” isn’t a valid expression. Use {{step.field}}, {{event.payload.field}} or {{env.NAME}}.',
+    )
+    expect(expressionErrors('Hi {{sample_step.result')[0]?.message).toBe(
+      '“{{sample_step.result” is never closed with }}.',
+    )
+  })
+
+  describe('names the generated code also binds', () => {
+    function loop(itemVar: string): FlowNode {
+      return makeFlowNode({
+        id: 'each',
+        type: 'loop',
+        name: 'each',
+        position: { x: 0, y: 0 },
+        version: '1.0.0',
+        provider: 'cloudflare',
+        data: { loopType: 'forEach', collection: '[1]', itemVar },
+      })
+    }
+
+    it('errors on the loop when its item is named like a step inside it, until one is renamed', () => {
+      const body = makeStepNode('w', { name: 'work' })
+      const issues = (itemVar: string) =>
+        validateWorkflowForPublish(
+          makeMetadata(),
+          [loop(itemVar), body],
+          [makeEdge('each', 'w', 'body')],
+        ).issues
+      expect(issues('work')).toContainEqual({
+        severity: 'error',
+        nodeId: 'each',
+        nodeName: 'each',
+        message: 'Loop "each" item name `work` is also step "work" inside this loop. Rename one.',
+      })
+      expect(issues('job').filter((i) => i.nodeId === 'each')).toEqual([])
+    })
+
+    it('errors on an inline step that declares a generated name', () => {
+      const inline = makeStepNode('s1', { name: 'Prepare', code: 'const step = 1' })
+      inline.data.irNode.data.inline = true
+      expect(validateWorkflowForPublish(makeMetadata(), [inline], []).issues).toContainEqual({
+        severity: 'error',
+        nodeId: 's1',
+        nodeName: 'Prepare',
+        message: 'Inline step "Prepare" declares `step`, which generated code uses. Rename it.',
+      })
     })
   })
 })

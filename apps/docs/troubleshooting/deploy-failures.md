@@ -10,7 +10,7 @@ title: Deploy Failures
 
 **Fix:**
 
-1. Go to **Settings → Environment Variables** (global) or the workflow's **Settings → Environment Variables** (workflow-level).
+1. Set the variable where the workflow can reach it — **Workspace settings → Variables**, **Project → Variables** or **Resources → Variables** for the organization (the closest level wins) — or in the workflow's own **Settings → Environment Variables** on the canvas.
 2. Add the missing variable with the correct name and value.
 3. Retry the deploy.
 
@@ -66,6 +66,36 @@ See [Wrangler Errors](./wrangler-errors.md) for more wrangler-specific issues.
 
 ---
 
+## `Import "…" in … reaches outside the project` / `The bundle reaches outside the project`
+
+**Cause:** A step body, project file or dependency imports a path above the
+project root (`'../../config.json'` from a top-level file), an absolute path,
+or a bare package that only exists outside the project. The bundler would
+pick that file up from the machine doing the build, so the deploy, test
+session or local run is refused. The first message comes from the check on
+your source and names the file and specifier; the second comes from the
+bundler-level check self-hosted runs make on the real build directory, which
+also catches symlinks and packages found in a parent `node_modules`.
+
+**Fix:** Move the file into the project and import it with `#app/` (or a
+relative path that stays inside), or add the package as a dependency. The
+source check reads raw text, so an escaping specifier in a comment or string
+is reported too — remove it. A path built in pieces inside `import()` or
+`require()` (`'../' + name`) is refused if any piece climbs with `..`, even
+when the result would land inside the project: write the path whole, or
+start it with `./`.
+
+## `Could not check that the bundle stays inside the project: …`
+
+**Cause:** The build itself failed before it could be checked — most often an
+import of a file that does not exist. The text after the colon is the
+bundler's own error.
+
+**Fix:** Correct the import it names. A build that cannot be checked is never
+deployed.
+
+---
+
 ## `Binding resolution failed: WORKFLOW_NAME not found`
 
 **Cause:** A Sub-Workflow node references a workflow by name, but no deployed Cloudflare Worker with that binding name was found in the account.
@@ -86,7 +116,7 @@ See [Wrangler Errors](./wrangler-errors.md) for more wrangler-specific issues.
 
 1. Check the Cloudflare dashboard → Workers & Pages to confirm the Worker was created.
 2. Check Worker logs in the Cloudflare dashboard for runtime errors.
-3. If the Worker exists but returns errors, the trigger code may have a syntax error. Edit the trigger code in **Settings → Trigger Code** and redeploy.
+3. If the Worker exists but returns errors, a handler may have a syntax error. Open **Code** from the canvas toolbar, fix the module under `handlers/` (the Problems panel lists syntax errors), and redeploy.
 
 ---
 

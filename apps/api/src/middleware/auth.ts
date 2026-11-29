@@ -1,25 +1,35 @@
 import { createMiddleware } from 'hono/factory'
-import { z } from 'zod'
+import type { Context } from 'hono'
+import { parseKeyPermissions } from '@awaitstep/ir'
+import type { WorkflowCustomNodeReach } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import type { Auth } from '../auth/config.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
+import { headersForAuth } from '../lib/client-ip.js'
 import { createLogger } from '../lib/logger.js'
+import { parseOrgRole } from '../lib/org-role.js'
 
 const log = createLogger('auth')
 
-export type ApiKeyScope = 'read' | 'write' | 'deploy'
+/** Who an entry lets in: people with a session, API keys, or both. */
+export type AcceptedAuth = 'both' | 'sessions' | 'keys'
 
-const scopesSchema = z.array(z.enum(['read', 'write', 'deploy']))
+export const KEYS_NOT_ACCEPTED = 'API keys are not accepted here'
+export const KEY_REQUIRED = 'Use an API key'
 
-export function createAuthMiddleware(auth: Auth) {
+export function createAuthMiddleware(auth: Auth, accepts: AcceptedAuth = 'both') {
   return createMiddleware<AppEnv>(async (c, next) => {
     // Try bearer token (API key) auth first
     const authHeader = c.req.header('Authorization')
     if (authHeader?.startsWith('Bearer ')) {
+      // Before the key is looked up: this entry says nothing about any key.
+      if (accepts === 'sessions') return c.json({ error: KEYS_NOT_ACCEPTED }, 401)
       const token = authHeader.slice(7)
       const db = c.get('db')
       const keyHash = await hashApiKey(token)
-      const apiKey = await db.getApiKeyByHash(keyHash)
+      // One read resolves the key and its organization: a project key's
+      // organization comes off its project, an org key carries its own.
+      const apiKey = await db.getApiKeyAuthByHash(keyHash)
 
       if (!apiKey) {
         return c.json({ error: 'Invalid API key' }, 401)
@@ -29,30 +39,69 @@ export function createAuthMiddleware(auth: Auth) {
         return c.json({ error: 'API key expired' }, 401)
       }
 
-      let rawScopes: unknown
-      try {
-        rawScopes = JSON.parse(apiKey.scopes)
-      } catch {
-        return c.json({ error: 'Invalid API key scopes' }, 401)
+      // The grid the key was minted with (B3); a row that is not one grants nothing.
+      const permissions = parseKeyPermissions(apiKey.permissions)
+      if (!permissions) {
+        return c.json({ error: 'Invalid API key permissions' }, 401)
       }
-      const parsed = scopesSchema.safeParse(rawScopes)
-      if (!parsed.success) {
-        return c.json({ error: 'Invalid API key scopes' }, 401)
-      }
-      const scopes = parsed.data
 
-      // API keys are project-scoped — derive organizationId from the project
-      const project = await db.getProjectById(apiKey.projectId)
-      if (!project) {
-        return c.json({ error: 'API key project not found' }, 401)
+      if (!apiKey.organizationId) {
+        // A malformed row: every key carries its organization.
+        return c.json({ error: 'API key organization not found' }, 401)
       }
+
+      // A key is the creator's standing in the organization, lent out: when
+      // the creator leaves, every key they minted stops working.
+      if (!apiKey.createdByIsMember) {
+        return c.json({ error: 'API key creator is no longer a member of the organization' }, 401)
+      }
+
+      // A key minted by another key lives no longer than it: revoking a
+      // leaked organization key takes everything it minted with it.
+      if (!apiKey.parentKeyLive) {
+        return c.json(
+          { error: 'The API key that created this key has been revoked or expired' },
+          401,
+        )
+      }
+
+      // The key acts with its creator's standing. The scope set `getAuthByHash`
+      // returns is already cut to the places the creator can STILL open; a
+      // scoped key whose creator can open none of them reaches nothing — not
+      // even the org-level reads it held through its cells — so it is refused
+      // whole here. The addressed place is matched against the set, and
+      // re-resolved with the creator's roles, per request by the scope
+      // middleware (requireProject / requireWorkspace).
+      if (apiKey.level === 'project' && apiKey.projectScopes.length === 0) {
+        return c.json({ error: 'The API key’s creator can no longer access this project' }, 401)
+      }
+      if (apiKey.level === 'workspace' && apiKey.workspaceScopes.length === 0) {
+        return c.json({ error: 'The API key’s creator can no longer access this workspace' }, 401)
+      }
+
+      const creatorOrgRole = parseOrgRole(apiKey.createdByRole)
 
       c.set('userId', apiKey.createdBy)
-      c.set('organizationId', project.organizationId)
-      c.set('projectId', apiKey.projectId)
+      c.set('organizationId', apiKey.organizationId)
+      // What the key may manage is what its creator may: the role is read in
+      // the same statement as the membership above; the scope middleware
+      // resolves the project and workspace roles from the same creator.
+      c.set('orgRole', creatorOrgRole)
+      c.set('projectRole', null)
+      c.set('workspaceRole', null)
       c.set('user', null)
       c.set('session', null)
-      c.set('apiKeyScopes', scopes)
+      c.set('apiKey', {
+        id: apiKey.id,
+        name: apiKey.name,
+        display: `${apiKey.keyPrefix}…${apiKey.keySuffix ?? ''}`,
+        level: apiKey.level,
+        permissions,
+        projectScopes: apiKey.projectScopes,
+        workspaceScopes: apiKey.workspaceScopes,
+        keyProjectId: apiKey.keyProjectId,
+        expiresAt: apiKey.expiresAt,
+      })
 
       db.updateApiKeyLastUsed(apiKey.id, new Date().toISOString()).catch((err) => {
         log.error('Failed to update API key lastUsedAt', {
@@ -64,9 +113,11 @@ export function createAuthMiddleware(auth: Auth) {
       return next()
     }
 
+    if (accepts === 'keys') return c.json({ error: KEY_REQUIRED }, 401)
+
     // Fall back to session cookie auth
     const session = await auth.api.getSession({
-      headers: c.req.raw.headers,
+      headers: headersForAuth(c.req.raw.headers, c.get('clientIp')),
     })
 
     if (!session) {
@@ -76,26 +127,67 @@ export function createAuthMiddleware(auth: Auth) {
     c.set('user', session.user)
     c.set('session', session.session)
     c.set('userId', session.user.id)
-    c.set('apiKeyScopes', null)
+    // The scope middleware sets the roles once it has resolved which place.
+    c.set('orgRole', null)
+    c.set('projectRole', null)
+    c.set('workspaceRole', null)
+    c.set('apiKey', null)
 
     await next()
   })
 }
 
-export function requireScope(scope: ApiKeyScope) {
-  return createMiddleware<AppEnv>(async (c, next) => {
-    const scopes = c.get('apiKeyScopes')
-    // Session-based auth (no scopes) — full access
-    if (scopes === null) return next()
-    if (!scopes.includes(scope)) {
-      return c.json({ error: `API key missing required scope: ${scope}` }, 403)
-    }
-    return next()
-  })
+/** Whether the caller is a person (a session), not a key. */
+export function isSession(c: Context<AppEnv>): boolean {
+  return c.get('apiKey') === null
+}
+
+/** The calling key's level — `null` for a session. */
+export function apiKeyLevel(c: Context<AppEnv>): 'organization' | 'project' | 'workspace' | null {
+  return c.get('apiKey')?.level ?? null
+}
+
+/**
+ * Whose Library items the caller reaches from a workflow: a workspace key
+ * only its workspace's own (L1's rule for every Library route); a member or
+ * a project key the workflow's workspace and the project.
+ */
+export function libraryReachOf(c: Context<AppEnv>): WorkflowCustomNodeReach {
+  return apiKeyLevel(c) === 'workspace' ? 'workspace-only' : 'workspace-and-project'
+}
+
+/** The live project ids a project-level key reaches; empty for a session or the other levels. */
+export function apiKeyProjectScopes(c: Context<AppEnv>): string[] {
+  const key = c.get('apiKey')
+  return key?.level === 'project' ? key.projectScopes : []
+}
+
+/** The live workspace ids a workspace-level key reaches; empty for a session or the other levels. */
+export function apiKeyWorkspaceScopes(c: Context<AppEnv>): string[] {
+  const key = c.get('apiKey')
+  return key?.level === 'workspace' ? key.workspaceScopes : []
+}
+
+/** The sole project of a single-project key, for the "name none, default to it" convenience; null otherwise. */
+export function apiKeySoleProject(c: Context<AppEnv>): string | null {
+  const scopes = apiKeyProjectScopes(c)
+  return scopes.length === 1 ? scopes[0]! : null
+}
+
+/** The sole workspace of a single-workspace key; null otherwise. */
+export function apiKeySoleWorkspace(c: Context<AppEnv>): string | null {
+  const scopes = apiKeyWorkspaceScopes(c)
+  return scopes.length === 1 ? scopes[0]! : null
+}
+
+/** A workspace-level key's owning project; null for a session or the other levels. */
+export function apiKeyProjectHome(c: Context<AppEnv>): string | null {
+  const key = c.get('apiKey')
+  return key?.level === 'workspace' ? key.keyProjectId : null
 }
 
 export const requireSessionAuth = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.get('apiKeyScopes') !== null) {
+  if (!isSession(c)) {
     return c.json({ error: 'This endpoint requires session authentication' }, 403)
   }
   return next()

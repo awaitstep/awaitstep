@@ -4,6 +4,9 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 export default withMermaid(
   defineConfig({
     title: 'AwaitStep',
+    // The skill pack is copied into public/skills as static Markdown for agents
+    // to fetch; VitePress must not turn those files into pages.
+    srcExclude: ['public/**'],
     description: 'Self-hosted visual workflow builder for Cloudflare Workflows',
     cleanUrls: true,
     head: [
@@ -31,6 +34,22 @@ export default withMermaid(
         },
       ],
     ],
+    // Mermaid 12 switched its defaults to ELK layout, the `redux-color` theme,
+    // the `neo` look and narrower label wrapping with a minimum node width;
+    // keep the 11.x rendering the diagrams were written for. The plugin still
+    // swaps in `dark` in dark mode.
+    mermaid: {
+      layout: 'dagre',
+      theme: 'default',
+      look: 'classic',
+      flowchart: { wrappingWidth: 200, minNodeWidth: 0 },
+      state: { minNodeWidth: 0 },
+    },
+    // Mermaid 12 bundles ELK as a lazy chunk (~460 KB gzip) and VitePress
+    // preloads every lazy chunk on every page. With dagre it is never run, so
+    // don't preload it; a diagram that asks for ELK still loads it on demand.
+    transformHtml: (html) =>
+      html.replace(/<link rel="modulepreload" href="[^"]*\/elk-[^"]*">/g, ''),
     themeConfig: {
       logo: { src: '/logo.svg', alt: 'AwaitStep' },
       siteTitle: false,
@@ -147,11 +166,16 @@ export default withMermaid(
           text: 'API Reference',
           items: [
             { text: 'REST API', link: '/api/rest' },
+            { text: 'Project Files', link: '/api/project-files' },
             { text: 'Functions', link: '/api/rest#functions' },
             { text: 'Triggers', link: '/api/triggers' },
             { text: 'Webhooks', link: '/api/webhooks' },
             { text: 'IR Schema', link: '/api/ir-schema' },
           ],
+        },
+        {
+          text: 'For AI agents',
+          items: [{ text: 'Agent skills', link: '/agents/' }],
         },
         { text: 'Configuration Reference', link: '/configuration' },
         {

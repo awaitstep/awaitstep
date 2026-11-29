@@ -1,4 +1,7 @@
-import type { WorkflowIR } from '@awaitstep/ir'
+import { isProjectCodePath } from '@awaitstep/ir'
+import type { ArtifactIR, ValidationError, WorkflowIR } from '@awaitstep/ir'
+import { workerNameToBinding } from './generators/sub-script.js'
+import { extractCloudflareSource } from './provider-profile.js'
 
 export type BindingType =
   | 'kv'
@@ -17,9 +20,64 @@ export type BindingType =
 export interface BindingRequirement {
   name: string
   type: BindingType
-  source: 'env-binding' | 'code-scan'
+  source: 'declaration' | 'env-binding' | 'code-scan' | 'profile' | 'usage'
   nodeId?: string
   resourceId?: string
+}
+
+/**
+ * Derives a JS identifier from a `QUEUE_*` binding name. Used by the
+ * "+ Consume" snippet in the bindings panel — produces a name suitable
+ * for a JS function declaration (`@queue function <name>(...)`).
+ *
+ * - `QUEUE_EMAILS` → `emails`
+ * - `QUEUE_FOO_BAR` → `foo_bar` (keeps underscores — valid JS identifier)
+ * - bare `QUEUE` → `queue`
+ *
+ * Note: this is NOT the final CF queue name. CF requires lowercase
+ * alphanumeric + hyphens only, with no underscores. Pipe the result
+ * through `toCFQueueName` for the wrangler.json `queue` field.
+ */
+export function deriveQueueName(bindingName: string): string {
+  const stripped = bindingName.replace(/^QUEUE_?/i, '')
+  return (stripped || bindingName).toLowerCase()
+}
+
+/**
+ * Normalizes any input string into a Cloudflare-valid queue name.
+ * CF rule (from wrangler validation): "Queue names can only contain
+ * hyphens & alphanumeric lowercase letters."
+ *
+ * Conversion:
+ * - Splits camelCase/PascalCase boundaries with hyphens
+ * - Replaces underscores with hyphens
+ * - Replaces any other non-`[a-z0-9-]` char with hyphens
+ * - Collapses runs of hyphens
+ * - Trims leading/trailing hyphens
+ * - Lowercases the result
+ *
+ * Examples:
+ * - `marktplaats_processor` → `marktplaats-processor`
+ * - `marktplaatsProcessor` → `marktplaats-processor`
+ * - `MARKTPLAATS_PROCESSOR` → `marktplaats-processor`
+ * - `simple` → `simple`
+ *
+ * Used in three places that MUST agree on the same name, otherwise
+ * producer and consumer wire to different CF queues:
+ * - Producer derivation in `generateWranglerConfig` (`queues.producers[].queue`)
+ * - Consumer entry in `generateWranglerConfig` (`queues.consumers[].queue`)
+ * - Switch case label in the generated `async queue(batch, env, ctx)` handler
+ */
+export function toCFQueueName(input: string): string {
+  if (!input) return ''
+  return input
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+    .toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 const BINDING_PATTERNS: Array<{ pattern: RegExp; type: BindingType }> = [
@@ -35,19 +93,85 @@ const BINDING_PATTERNS: Array<{ pattern: RegExp; type: BindingType }> = [
   { pattern: /env\.(SERVICE\w*)/g, type: 'service' },
 ]
 
+function detectProfileBindings(ir: WorkflowIR): BindingRequirement[] {
+  const sources: Array<{ source: string; nodeId?: string }> = []
+  for (const node of ir.nodes) {
+    if (typeof node.data.code === 'string') {
+      sources.push({ source: node.data.code, nodeId: node.id })
+    }
+  }
+  if (ir.runtime?.triggerCode) sources.push({ source: ir.runtime.triggerCode })
+  for (const file of ir.runtime?.files ?? []) {
+    if (isProjectCodePath(file.path)) sources.push({ source: file.source })
+  }
+
+  const out = new Map<string, BindingRequirement>()
+  for (const source of sources) {
+    const extracted = extractCloudflareSource(source.source)
+    for (const binding of extracted.profile?.bindings ?? []) {
+      if (binding.kind === 'workflow') continue
+      out.set(binding.name, {
+        name: binding.name,
+        type: binding.kind,
+        source: 'profile',
+        ...(binding.resourceName && { resourceId: binding.resourceName }),
+      })
+    }
+    for (const binding of extracted.usage) {
+      if (binding.kind === 'workflow' || out.get(binding.name)?.source === 'profile') continue
+      out.set(binding.name, {
+        name: binding.name,
+        type: binding.kind,
+        source: 'usage',
+      })
+    }
+  }
+  return [...out.values()]
+}
+
 export function detectBindings(
   ir: WorkflowIR,
   envBindings?: Array<{ name: string; type: string }>,
 ): BindingRequirement[] {
+  const profileBindings = detectProfileBindings(ir)
+  // Declared resources (ir.runtime.resources) are authoritative: the workflow
+  // says exactly what it uses and carries resource ids in the declaration —
+  // no regex inference, no <NAME>_BINDING_ID env smuggling. The scan below
+  // remains the legacy fallback for IRs that predate declarations.
+  const declared = ir.runtime?.resources
+  if (declared && declared.length > 0) {
+    const seen = new Set<string>()
+    const out: BindingRequirement[] = []
+    for (const d of declared) {
+      if (seen.has(d.name)) continue
+      seen.add(d.name)
+      out.push({
+        name: d.name,
+        type: d.kind as BindingType,
+        source: 'declaration',
+        ...(d.resourceId !== undefined
+          ? { resourceId: d.resourceId }
+          : d.resourceName !== undefined && { resourceId: d.resourceName }),
+      })
+    }
+    for (const binding of profileBindings) {
+      if (seen.has(binding.name)) continue
+      seen.add(binding.name)
+      out.push(binding)
+    }
+    return out
+  }
+
   const seen = new Set<string>()
   const bindings: BindingRequirement[] = []
 
   function add(req: BindingRequirement) {
-    const key = `${req.type}:${req.name}`
-    if (seen.has(key)) return
-    seen.add(key)
+    if (seen.has(req.name)) return
+    seen.add(req.name)
     bindings.push(req)
   }
+
+  for (const binding of profileBindings) add(binding)
 
   if (envBindings) {
     for (const b of envBindings) {
@@ -91,4 +215,140 @@ export function detectBindingsFromSource(source: string): BindingRequirement[] {
   }
 
   return bindings
+}
+
+const BINDING_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+const KNOWN_BINDING_TYPES = new Set<string>([
+  'kv',
+  'd1',
+  'r2',
+  'queue',
+  'secret',
+  'variable',
+  'service',
+  'ai',
+  'vectorize',
+  'analytics_engine',
+  'hyperdrive',
+  'browser',
+])
+
+/**
+ * Validates runtime binding declarations against Cloudflare's rules: names
+ * must be valid identifiers (they become fields on the Worker Env) and types
+ * must be kinds this provider can provision. Declarations are new surface, so
+ * strict validation here cannot reject any stored legacy workflow.
+ */
+/** Cloudflare's workflow binding name for a class/export name. */
+function workflowBindingName(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toUpperCase()
+}
+
+/**
+ * Cloudflare derives a Workflow binding from the child's export name. A node
+ * with only an AwaitStep id cannot be wired, even though the neutral IR only
+ * requires the id.
+ */
+export function validateSubWorkflowBindings(ir: ArtifactIR): ValidationError[] {
+  const errors: ValidationError[] = []
+  const claimed = new Map<string, { nodeName: string; workflowName: string }>()
+
+  for (const node of ir.nodes) {
+    if (node.type !== 'sub_workflow') continue
+    const params = node.data.params as Record<string, unknown> | undefined
+    const cf =
+      params?.cf && typeof params.cf === 'object'
+        ? (params.cf as Record<string, unknown>)
+        : undefined
+    const explicit = typeof cf?.binding === 'string' ? cf.binding.trim() : ''
+    const workflowName = String(node.data.workflowName ?? '').trim()
+    const binding = explicit || (workflowName ? workflowBindingName(workflowName) : '')
+
+    if (!binding) {
+      errors.push({
+        path: `nodes.${node.id}.data.workflowName`,
+        message: `Call Workflow node "${node.name}" has no workflow selected — choose the deployed workflow (or set params.cf.binding)`,
+        nodeId: node.id,
+      })
+      continue
+    }
+
+    const prior = claimed.get(binding)
+    if (prior && prior.workflowName !== workflowName) {
+      errors.push({
+        path: `nodes.${node.id}.data.workflowName`,
+        message: `Call Workflow nodes "${prior.nodeName}" and "${node.name}" both map to the Env binding "${binding}" — rename one of the workflows`,
+        nodeId: node.id,
+      })
+      continue
+    }
+    claimed.set(binding, { nodeName: node.name, workflowName })
+  }
+
+  return errors
+}
+
+export function validateSubScriptBindings(ir: ArtifactIR): ValidationError[] {
+  const errors: ValidationError[] = []
+  const claimed = new Map<string, { nodeName: string; workerName: string }>()
+
+  for (const node of ir.nodes) {
+    if (node.type !== 'sub_script') continue
+    const params = node.data.params as Record<string, unknown> | undefined
+    const cf =
+      params?.cf && typeof params.cf === 'object'
+        ? (params.cf as Record<string, unknown>)
+        : undefined
+    const explicit = typeof cf?.binding === 'string' ? cf.binding.trim() : ''
+    const workerName = String(node.data.scriptId ?? node.data.workerName ?? '')
+    const binding = explicit || workerNameToBinding(workerName)
+
+    if (!binding) {
+      errors.push({
+        path: `nodes.${node.id}.data.scriptId`,
+        message: workerName.trim()
+          ? `Call Script node "${node.name}" cannot use script "${workerName}": the name has no letters or digits to build an Env binding from`
+          : `Call Script node "${node.name}" has no script selected`,
+        nodeId: node.id,
+      })
+      continue
+    }
+
+    const prior = claimed.get(binding)
+    if (prior && prior.workerName !== workerName) {
+      // Both nodes would read `env.<binding>`, but only one service binding is
+      // emitted — one of them would silently call the other's function.
+      errors.push({
+        path: `nodes.${node.id}.data.scriptId`,
+        message: `Call Script nodes "${prior.nodeName}" and "${node.name}" both map to the Env binding "${binding}" ("${prior.workerName}" and "${workerName}") — rename one of the scripts`,
+        nodeId: node.id,
+      })
+      continue
+    }
+    claimed.set(binding, { nodeName: node.name, workerName })
+  }
+
+  return errors
+}
+
+export function validateBindingDeclarations(ir: WorkflowIR): ValidationError[] {
+  const errors: ValidationError[] = []
+  for (const declaration of ir.runtime?.resources ?? []) {
+    if (!BINDING_NAME_PATTERN.test(declaration.name)) {
+      errors.push({
+        path: 'runtime.resources',
+        message: `Resource name "${declaration.name}" must be a valid identifier (letters, digits, underscores; not starting with a digit)`,
+      })
+    }
+    if (!KNOWN_BINDING_TYPES.has(declaration.kind)) {
+      errors.push({
+        path: 'runtime.resources',
+        message: `Resource "${declaration.name}" has unknown kind "${declaration.kind}" — supported: ${[...KNOWN_BINDING_TYPES].join(', ')}`,
+      })
+    }
+  }
+  return errors
 }

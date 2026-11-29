@@ -1,32 +1,92 @@
-import { validateArtifact } from '@awaitstep/ir'
-import type { ArtifactIR, ScriptIR, WorkflowIR, ValidationError, Result } from '@awaitstep/ir'
-import { transpileToJS } from '@awaitstep/codegen/transpile'
-import { generateScript, generateWorkflow } from './codegen/generate.js'
+import {
+  hasHandlerModules,
+  isProjectCodePath,
+  projectHandlerModules,
+  validateArtifact,
+} from '@awaitstep/ir'
+import type {
+  ArtifactIR,
+  ProjectHandlerModules,
+  ScriptIR,
+  WorkflowIR,
+  ValidationError,
+  Result,
+} from '@awaitstep/ir'
+import {
+  handlerModulesFromTriggerCode,
+  scheduleProblem,
+  withConversionSettings,
+  type HandlerConversion,
+} from './codegen/handler-modules.js'
+import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
+import type {
+  FunctionCallRequest,
+  FunctionCallResult,
+  HandlerConversionResult,
+} from '@awaitstep/codegen'
+import { InstanceExistsError } from '@awaitstep/codegen'
+import { callFunction, isCallableUrl } from './call-function.js'
+import { deployedWorkerUrl } from './deploy/worker-url.js'
+import { compileBundle } from './compile-bundle.js'
+import { generateScriptBundle, generateWorkflowBundle } from './codegen/generate.js'
+import {
+  describeProvider,
+  importSpecifiers,
+  providerFromSpecifier,
+  RunGoneError,
+  withoutComments,
+} from '@awaitstep/codegen'
 import type {
   WorkflowProvider,
   LocalDevProvider,
   CredentialsCheckResult,
-  GeneratedArtifact,
+  CredentialsInspection,
+  InspectOptions,
+  GeneratedBundle,
   DeployResult,
+  DeployRunOptions,
   ProviderConfig,
   WorkflowRunStatus,
-  WorkflowStatus,
+  WorkflowRunDetail,
   LocalDevSession,
   LocalDevOptions,
+  ProcessLogEntry,
   TemplateResolver,
+  RuntimeRequirement,
 } from '@awaitstep/codegen'
 import { splitEnvVars } from './env.js'
 import type { WranglerDeployer } from './deploy/deployer.js'
-import { startLocalDev } from './local-dev.js'
-import { sanitizedWorkflowName } from './naming.js'
+import {
+  LOCAL_DEV_PORT,
+  isPortListening,
+  readLogs,
+  startLocalDev,
+  stopLocalDev,
+} from './local-dev.js'
+import { workerName, sanitizedWorkflowName } from './naming.js'
+import { mapCFStatus } from './status-map.js'
+import { toRunDetail } from './run-detail.js'
 import { CloudflareAPI } from './api.js'
-import { WRANGLER_BASE_CONFIG } from './wrangler-config.js'
-import { detectBindings, type BindingRequirement } from './codegen/bindings.js'
+import { CloudflareApiError, goneFrom } from './api-error.js'
+import { checkCloudflareToken } from './token-check.js'
+import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
+import {
+  detectBindings,
+  validateBindingDeclarations,
+  validateSubScriptBindings,
+  validateSubWorkflowBindings,
+  type BindingRequirement,
+} from './codegen/bindings.js'
 import { getSubWorkflowBindings } from './codegen/generators/sub-workflow.js'
+import { getSubScriptBindings } from './codegen/generators/sub-script.js'
+import { parseAnnotations } from './codegen/parse-annotations.js'
+import { cloudflareWranglerOverrides, extractCloudflareSource } from './codegen/provider-profile.js'
+import { resolveRetention } from './codegen/retention.js'
 import {
   cloudflareDefaultDeploymentConfig,
   cloudflareDeploymentConfigSchema,
   cloudflareDeploymentConfigUiSchema,
+  WORKFLOW_DEFAULT_ACCESS,
   type CloudflareDeploymentConfig,
 } from './config-schema.js'
 
@@ -52,10 +112,13 @@ export type DeployStage =
   | 'BINDINGS_READY'
   | 'CREATING_WORKER'
   | 'DEPLOYING'
+  // The build is being handed to Cloudflare; from here the deploy can't be cancelled.
+  | 'UPLOADING'
   | 'WORKER_DEPLOYED'
   | 'UPDATING_WORKFLOW'
   | 'COMPLETED'
   | 'FAILED'
+  | 'CANCELLED'
 
 export interface DeployProgress {
   stage: DeployStage
@@ -65,8 +128,174 @@ export interface DeployProgress {
 
 export type OnDeployProgress = (progress: DeployProgress) => void
 
+/** The resource kinds a Cloudflare Worker can be given. */
+const CLOUDFLARE_BINDING_KINDS = [
+  'kv',
+  'd1',
+  'r2',
+  'queue',
+  'service',
+  'workflow',
+  'ai',
+  'vectorize',
+  'analytics_engine',
+  'hyperdrive',
+  'browser',
+] as const
+
+const BINDING_KIND_LABELS: Record<string, string> = {
+  kv: 'KV namespace',
+  d1: 'D1 database',
+  r2: 'R2 bucket',
+  queue: 'queue',
+  service: 'service binding',
+  workflow: 'workflow binding',
+  ai: 'Workers AI binding',
+  vectorize: 'Vectorize index',
+  analytics_engine: 'Analytics Engine dataset',
+  hyperdrive: 'Hyperdrive config',
+  browser: 'Browser Rendering binding',
+}
+
+interface ProfileSource {
+  source: string
+  nodeId?: string
+  path?: string
+}
+
+/** The IR sources a provider profile or accessor use can live in. */
+function cloudflareProfileSources(ir: ArtifactIR): ProfileSource[] {
+  const sources: ProfileSource[] = []
+  for (const node of ir.nodes) {
+    if (typeof node.data.code === 'string') {
+      sources.push({ source: node.data.code, nodeId: node.id })
+    }
+  }
+  if (ir.runtime?.triggerCode) sources.push({ source: ir.runtime.triggerCode })
+  for (const file of ir.runtime?.files ?? []) {
+    if (isProjectCodePath(file.path)) sources.push({ source: file.source, path: file.path })
+  }
+  return sources
+}
+
+/** Bindings declared in a profile or discovered through `kv(env, 'NAME')`. */
+function cloudflareProfileRequirements(ir: ArtifactIR): RuntimeRequirement[] {
+  const requirements: RuntimeRequirement[] = []
+  const seen = new Set<string>()
+  for (const source of cloudflareProfileSources(ir)) {
+    const extracted = extractCloudflareSource(source.source)
+    const bindings = [...(extracted.profile?.bindings ?? []), ...extracted.usage]
+    for (const binding of bindings) {
+      const key = `${binding.kind}:${binding.name}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      requirements.push({
+        kind: 'binding',
+        id: binding.kind,
+        name: binding.name,
+        label: `${BINDING_KIND_LABELS[binding.kind] ?? binding.kind} "${binding.name}"`,
+        ...(source.nodeId && { nodeId: source.nodeId }),
+        ...(source.path && { path: source.path }),
+      })
+    }
+  }
+  return requirements
+}
+
+/** Profile/accessor parse errors, attributed to the source that carried them. */
+function cloudflareProfileErrors(ir: ArtifactIR): ValidationError[] {
+  const errors: ValidationError[] = []
+  for (const source of cloudflareProfileSources(ir)) {
+    const extracted = extractCloudflareSource(source.source)
+    for (const diagnostic of extracted.diagnostics) {
+      errors.push({
+        path: source.path
+          ? `runtime.files.${source.path}`
+          : source.nodeId
+            ? `nodes.${source.nodeId}.data.code`
+            : 'runtime.triggerCode',
+        message: diagnostic.message,
+        ...(source.nodeId && { nodeId: source.nodeId }),
+      })
+    }
+  }
+  return errors
+}
+
+const LOCAL_UNSUPPORTED: ReadonlySet<string> = new Set([
+  'ai',
+  'vectorize',
+  'analytics_engine',
+  'hyperdrive',
+  'browser',
+  'service',
+  'workflow',
+])
+
+/** Bindings wrangler dev cannot provide; the session still starts, with warnings. */
+export function localDevWarnings(ir: ArtifactIR | undefined): string[] {
+  if (!ir) return []
+  const warnings: string[] = []
+  const seen = new Set<string>()
+  const add = (name: string, type: string) => {
+    if (seen.has(name) || !LOCAL_UNSUPPORTED.has(type)) return
+    seen.add(name)
+    warnings.push(
+      `${BINDING_KIND_LABELS[type] ?? type} "${name}" is not emulated by local test — calls to it may fail.`,
+    )
+  }
+  for (const binding of detectBindings(ir as unknown as WorkflowIR)) add(binding.name, binding.type)
+  for (const binding of getSubWorkflowBindings(ir.nodes)) add(binding.binding, 'workflow')
+  for (const binding of getSubScriptBindings(ir.nodes)) add(binding.binding, 'service')
+  return warnings
+}
+
+function cloudflareBindingConflicts(ir: ArtifactIR): ValidationError[] {
+  const declared = new Map(
+    (ir.runtime?.resources ?? []).map((resource) => [resource.name, resource.kind]),
+  )
+  const errors: ValidationError[] = []
+  const seen = new Map<string, string>(declared)
+  for (const source of cloudflareProfileSources(ir)) {
+    const extracted = extractCloudflareSource(source.source)
+    for (const binding of [...(extracted.profile?.bindings ?? []), ...extracted.usage]) {
+      const kind = seen.get(binding.name)
+      if (kind && kind !== binding.kind) {
+        errors.push({
+          path: `runtime.resources.${binding.name}`,
+          message: `Binding "${binding.name}" is declared as ${kind} but the provider profile uses ${binding.kind}`,
+        })
+      } else {
+        seen.set(binding.name, binding.kind)
+      }
+    }
+  }
+  return errors
+}
+
+/** Cloudflare's code for an instance id already in use (`workflows.api.error.instance.already_exists`). */
+const INSTANCE_EXISTS = 10405
+
+/** A refusal that says the Workflow or instance is gone, as `RunGoneError`; anything else as is. */
+function goneOr(err: unknown): unknown {
+  const what = goneFrom(err)
+  return what ? new RunGoneError(what) : err
+}
+
 export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevProvider {
   readonly name = 'cloudflare'
+  readonly capabilities = {
+    id: 'cloudflare',
+    label: 'Cloudflare',
+    handlerKinds: ['fetch', 'scheduled', 'queue'] as const,
+    queueNamePattern: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+    importSchemes: ['cloudflare', 'workerd'] as const,
+    bindingKinds: CLOUDFLARE_BINDING_KINDS,
+    bindingKindLabels: BINDING_KIND_LABELS,
+    scheduleConfigKey: 'cronTriggers',
+  }
+  readonly supportedBindingKinds = CLOUDFLARE_BINDING_KINDS
+  readonly importSchemes = ['cloudflare', 'workerd'] as const
   readonly deploymentConfigSchema = cloudflareDeploymentConfigSchema
   readonly deploymentConfigUiSchema = cloudflareDeploymentConfigUiSchema
   private templateResolver?: TemplateResolver
@@ -77,8 +306,65 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     this.deployer = options?.deployer
   }
 
-  getDefaultDeploymentConfig(): CloudflareDeploymentConfig {
-    return { ...cloudflareDefaultDeploymentConfig }
+  getDefaultDeploymentConfig(kind: 'workflow' | 'script' = 'workflow'): CloudflareDeploymentConfig {
+    return kind === 'script'
+      ? { ...cloudflareDefaultDeploymentConfig }
+      : { ...cloudflareDefaultDeploymentConfig, ...WORKFLOW_DEFAULT_ACCESS }
+  }
+
+  /**
+   * Bindings the workflow needs beyond the shared analyzer: declared and
+   * inferred resource bindings, plus the workflow/service bindings a
+   * sub-workflow or sub-script node creates.
+   */
+  requirements(ir: ArtifactIR): RuntimeRequirement[] {
+    const requirements: RuntimeRequirement[] = []
+    for (const binding of detectBindings(ir as unknown as WorkflowIR)) {
+      requirements.push({
+        kind: 'binding',
+        id: binding.type,
+        name: binding.name,
+        label: `${BINDING_KIND_LABELS[binding.type] ?? binding.type} "${binding.name}"`,
+      })
+    }
+    requirements.push(...cloudflareProfileRequirements(ir))
+    for (const binding of getSubWorkflowBindings(ir.nodes)) {
+      requirements.push({
+        kind: 'binding',
+        id: 'workflow',
+        name: binding.binding,
+        label: `workflow binding "${binding.binding}"`,
+      })
+    }
+    for (const binding of getSubScriptBindings(ir.nodes)) {
+      requirements.push({
+        kind: 'binding',
+        id: 'service',
+        name: binding.binding,
+        label: `service binding "${binding.binding}"`,
+      })
+    }
+    // Custom-node templates are registry code, not IR: the shared analyzer
+    // cannot see their imports. A template importing `cloudflare:*` or a
+    // provider primitive is just as Cloudflare-only as node code.
+    const seenProviders = new Set<string>()
+    for (const node of ir.nodes) {
+      const template = this.templateResolver?.getTemplate(node.type, node.provider)
+      if (!template) continue
+      for (const specifier of importSpecifiers(withoutComments(template))) {
+        const provider = providerFromSpecifier(specifier)
+        if (!provider || seenProviders.has(provider)) continue
+        seenProviders.add(provider)
+        requirements.push({
+          kind: 'provider',
+          id: provider,
+          import: specifier,
+          label: `${describeProvider(provider)}-only primitives (${specifier})`,
+          nodeId: node.id,
+        })
+      }
+    }
+    return requirements
   }
 
   buildDeploymentConfigPreview(config: unknown) {
@@ -86,7 +372,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const parsed = cloudflareDeploymentConfigSchema.safeParse(config)
     const c = (parsed.success ? parsed.data : config) as CloudflareDeploymentConfig
     const preview: Record<string, unknown> = {
-      compatibility_date: c.compatibilityDate ?? WRANGLER_BASE_CONFIG.compatibility_date,
+      compatibility_date: c.compatibilityDate ?? defaultCompatibilityDate(),
       compatibility_flags: c.compatibilityFlags ?? WRANGLER_BASE_CONFIG.compatibility_flags,
     }
 
@@ -102,18 +388,20 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
     if (routes.length > 0) preview.routes = routes
 
-    if (c.cronTriggers && c.cronTriggers.length > 0) {
-      preview.triggers = { crons: c.cronTriggers }
-    }
+    const crons = scheduleCrons(configSchedules(c.cronTriggers))
+    if (crons.length > 0) preview.triggers = { crons }
     if (c.placement && c.placement.mode !== 'off') {
       preview.placement = { mode: c.placement.mode }
     }
     if (c.limits?.cpuMs) {
       preview.limits = { cpu_ms: c.limits.cpuMs }
     }
-    if (c.observability) {
-      preview.observability = c.observability
-    }
+    // Always show the full observability config in the preview — merge
+    // WRANGLER_BASE_CONFIG as the base so the Review step reflects what
+    // actually gets deployed, with any Configure-step overrides on top.
+    preview.observability = c.observability
+      ? { ...WRANGLER_BASE_CONFIG.observability, ...c.observability }
+      : { ...WRANGLER_BASE_CONFIG.observability }
     if (c.logpush) {
       preview.logpush = true
     }
@@ -122,13 +410,53 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
   }
 
   validate(ir: ArtifactIR): Result<void, ValidationError[]> {
+    // Every source contributes: returning at the first one hid the provider's
+    // own findings whenever the IR also had a structural problem, so a user
+    // fixing one error immediately met the next.
     const result = validateArtifact(ir)
-    if (!result.ok) return result
-    return { ok: true, value: undefined }
+    const errors: ValidationError[] = result.ok ? [] : [...result.errors]
+    errors.push(...validateBindingDeclarations(ir as unknown as WorkflowIR))
+    errors.push(...validateSubScriptBindings(ir))
+    errors.push(...validateSubWorkflowBindings(ir))
+    errors.push(...cloudflareProfileErrors(ir))
+    errors.push(...cloudflareBindingConflicts(ir))
+    return errors.length > 0 ? { ok: false, errors } : { ok: true, value: undefined }
+  }
+
+  isInternalEnvVar(name: string): boolean {
+    return name.endsWith('_BINDING_ID')
+  }
+
+  deploymentName(workflowId: string): string {
+    return workerName(workflowId)
+  }
+
+  validateCredentials(credentials: Record<string, string>) {
+    if (/^[a-f0-9]{32}$/i.test(credentials.accountId ?? '')) return null
+    return {
+      field: 'accountId',
+      error: 'An account ID is 32 letters and digits (0–9, a–f)',
+    }
   }
 
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {
     const { accountId, apiToken } = extractCredentials(config)
+    // An OAuth access token is not an API token; `/user/tokens/verify` refuses
+    // it. Its health is the account it can still reach.
+    if (config.credentials['authKind'] === 'oauth') {
+      const inspection = await checkCloudflareToken(apiToken, accountId, {
+        authKind: 'oauth',
+        expiresAt: config.credentials['expiresAt'] ?? null,
+      })
+      if (inspection.status === 'active') return { valid: true }
+      return {
+        valid: false,
+        error:
+          inspection.status === 'invalid'
+            ? 'The OAuth connection is no longer authorized'
+            : 'Failed to reach Cloudflare to check the OAuth connection',
+      }
+    }
     const api = new CloudflareAPI({ accountId, apiToken })
     try {
       const verified = await api.verifyToken()
@@ -139,48 +467,84 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
   }
 
-  generate(ir: ArtifactIR, config?: ProviderConfig): GeneratedArtifact {
+  inspectCredentials(
+    credentials: Record<string, string>,
+    options?: InspectOptions,
+  ): Promise<CredentialsInspection> {
+    return checkCloudflareToken(credentials.apiToken ?? '', credentials.accountId, {
+      ...options,
+      authKind: credentials.authKind === 'oauth' ? 'oauth' : 'api-token',
+      // An OAuth connection has no expiring credential on its row: it renews.
+      expiresAt: credentials.authKind === 'oauth' ? null : (credentials.expiresAt ?? null),
+      expired:
+        credentials.authKind === 'oauth' &&
+        Boolean(credentials.expiresAt) &&
+        Date.parse(credentials.expiresAt!) <= Date.now(),
+    })
+  }
+
+  convertHandlers(source: string, target: 'workflow' | 'script'): HandlerConversionResult {
+    const { files, crons, queueConfigs, queueNames } = handlerModulesFromTriggerCode(source, target)
+    return { files, declarations: { crons, queueConfigs, queueNames } }
+  }
+
+  applyHandlerDeclarations(
+    config: Record<string, unknown>,
+    declarations: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const {
+      crons = [],
+      queueConfigs = [],
+      queueNames = [],
+    } = declarations as Partial<Pick<HandlerConversion, 'crons' | 'queueConfigs' | 'queueNames'>>
+    return withConversionSettings(config as Partial<CloudflareDeploymentConfig>, {
+      crons,
+      queueConfigs,
+      queueNames,
+    }) as Record<string, unknown>
+  }
+
+  generate(ir: ArtifactIR, config?: ProviderConfig): GeneratedBundle {
     const envVarNames = config?.envVars ? Object.keys(config.envVars) : undefined
-    const dc = config?.options?.['deploymentConfig'] as CloudflareDeploymentConfig | undefined
-    const triggerCode = dc?.triggerCode ?? (config?.options?.['triggerCode'] as string | undefined)
+    const triggerCode = config?.options?.['triggerCode'] as string | undefined
+    const deploymentConfig = config?.options?.['deploymentConfig'] as
+      CloudflareDeploymentConfig | undefined
+    const retention = deploymentConfig?.retention
+    const schedules = configSchedules(deploymentConfig?.cronTriggers)
     if (ir.kind === 'script') {
-      const source = generateScript(ir as ScriptIR, {
+      // A function deploys as a bundle too: the fetch entry, one module per
+      // step (run by the in-request host), the runtime, the project files.
+      return generateScriptBundle(ir as ScriptIR, {
         templateResolver: this.templateResolver,
         envVarNames,
         triggerCode,
+        retention,
+        schedules,
       })
-      return { filename: 'worker.ts', source }
     }
-    const source = generateWorkflow(ir as WorkflowIR, {
+    // Workflows deploy as multi-file bundles: step code lives in per-node
+    // modules with explicit params — no regex rewriting of user code.
+    return generateWorkflowBundle(ir as WorkflowIR, {
       templateResolver: this.templateResolver,
       envVarNames,
       triggerCode,
+      retention,
+      schedules,
     })
-    return {
-      filename: 'worker.ts',
-      source,
-    }
   }
 
-  async deploy(artifact: GeneratedArtifact, config: ProviderConfig): Promise<DeployResult> {
-    return this._doDeploy(artifact, config)
-  }
-
-  async deployWithProgress(
-    artifact: GeneratedArtifact,
+  async deploy(
+    bundle: GeneratedBundle,
     config: ProviderConfig,
-    onProgress?: OnDeployProgress,
+    run?: DeployRunOptions,
   ): Promise<DeployResult> {
-    return this._doDeploy(artifact, config, onProgress)
-  }
-
-  private async _doDeploy(
-    artifact: GeneratedArtifact,
-    config: ProviderConfig,
-    onProgress?: OnDeployProgress,
-  ): Promise<DeployResult> {
+    const onProgress: OnDeployProgress | undefined = run?.onProgress
     const report = (stage: DeployStage, message: string, progress: number) => {
       onProgress?.({ stage, message, progress })
+    }
+    const cancelled = (): DeployResult => {
+      report('CANCELLED', 'Deploy cancelled', 0)
+      return { success: false, deploymentId: '', cancelled: true }
     }
 
     report('INITIALIZING', 'Preparing deployment', 5)
@@ -198,22 +562,25 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
 
     report('GENERATING_CODE', 'Compiling TypeScript to JavaScript', 15)
-    const compiled = await transpileToJS(artifact.source)
-    const compiledArtifact: GeneratedArtifact = {
-      filename: 'worker.js',
-      source: artifact.source,
-      compiled,
+    let compiledBundle: GeneratedBundle
+    try {
+      compiledBundle = await compileBundle(bundle)
+    } catch (err) {
+      // transpileFile already names the file in its message.
+      const message = err instanceof Error ? err.message : `Compile error: ${String(err)}`
+      report('FAILED', message, 0)
+      return {
+        success: false,
+        deploymentId: '',
+        error: message,
+      }
     }
 
-    // Extract the actual class name from the generated source so the wrangler
-    // config matches exactly, even if ir.metadata.name differs from workflow.name.
-    // Scripts have no `WorkflowEntrypoint` class — generatedClassName stays
-    // undefined and the wrangler-config code path skips the primary workflow
-    // entry when kind === 'script'.
-    const classNameMatch = artifact.source.match(
-      /export\s+class\s+(\w+)\s+extends\s+WorkflowEntrypoint/,
-    )
-    const generatedClassName = classNameMatch?.[1]
+    // The class the generated entry exports, as the bundle states it: the
+    // wrangler config binds exactly that, whatever the workflow is called now.
+    // Scripts have no `WorkflowEntrypoint` class, so it stays undefined and the
+    // wrangler-config code path skips the primary workflow entry.
+    const generatedClassName = bundle.entryClass
 
     report('CODE_READY', 'Code compiled successfully', 25)
 
@@ -225,6 +592,9 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     let resolvedBindings: BindingRequirement[] | undefined
     if (ir) {
       const detected = detectBindings(ir as unknown as WorkflowIR)
+      const mappings =
+        (config.options?.['deploymentConfig'] as CloudflareDeploymentConfig | undefined)
+          ?.bindings ?? {}
       if (detected.length > 0) {
         const needsId = detected.filter(
           (b) => b.type === 'kv' || b.type === 'd1' || b.type === 'hyperdrive',
@@ -235,23 +605,53 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
           d1: 'D1 database',
           hyperdrive: 'Hyperdrive config',
         }
+        for (const b of detected) {
+          const mapping = mappings[b.name]
+          if (!mapping) continue
+          if (mapping.kind && mapping.kind !== b.type) {
+            missing.push(
+              `Binding '${b.name}' is mapped as ${mapping.kind}, but the workflow declares ${b.type}`,
+            )
+            continue
+          }
+          const mapped = mapping.resourceId ?? mapping.resourceName
+          if (mapped) b.resourceId = mapped
+        }
         for (const b of needsId) {
+          if (b.resourceId) continue
+          if (b.source === 'declaration') {
+            // A declared binding with no id still needs a connection mapping.
+            // The <NAME>_BINDING_ID convention remains the legacy fallback.
+            const envKey = `${b.name}_BINDING_ID`
+            const id = config.envVars?.[envKey]?.value
+            if (id) {
+              b.resourceId = id
+              continue
+            }
+            missing.push(
+              `Binding '${b.name}' is not mapped for this deployment connection — map the ${typeLabels[b.type] ?? b.type} in Bindings`,
+            )
+            continue
+          }
           const envKey = `${b.name}_BINDING_ID`
           const id = config.envVars?.[envKey]?.value
           if (id) {
             b.resourceId = id
           } else {
             missing.push(
-              `Binding '${b.name}' requires env var '${envKey}' with the ${typeLabels[b.type] ?? b.type} ID`,
+              `Binding '${b.name}' is not mapped for this deployment connection — map the ${typeLabels[b.type] ?? b.type} in Bindings or set '${envKey}'`,
             )
           }
         }
 
-        // Optionally resolve vectorize index names from env vars
-        for (const b of detected.filter((b) => b.type === 'vectorize')) {
+        // Optionally resolve vectorize index names from env vars (legacy path;
+        // a connection mapping or declaration already carries resourceId).
+        for (const b of detected.filter(
+          (b) => b.type === 'vectorize' && b.source !== 'declaration',
+        )) {
           const envKey = `${b.name}_BINDING_ID`
           const id = config.envVars?.[envKey]?.value
-          if (id) b.resourceId = id
+          if (id && !b.resourceId) b.resourceId = id
         }
         if (missing.length > 0) {
           const errorMsg = missing.join('; ')
@@ -264,6 +664,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
     // Collect sub-workflow bindings from IR
     const subWorkflowBindings = ir ? getSubWorkflowBindings(ir.nodes) : []
+    const subScriptBindings = ir ? getSubScriptBindings(ir.nodes) : []
 
     report('BINDINGS_READY', 'Resource bindings configured', 45)
 
@@ -277,11 +678,9 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
     // Read typed deployment config (new path) with legacy fallback
     const deploymentConfig = config.options?.['deploymentConfig'] as
-      | CloudflareDeploymentConfig
-      | undefined
+      CloudflareDeploymentConfig | undefined
     const legacyDeployConfig = config.options?.['deployConfig'] as
-      | { route?: { pattern: string; zoneName: string } }
-      | undefined
+      { route?: { pattern: string; zoneName: string } } | undefined
 
     // Build wrangler routes from deployment config or legacy format
     const configRoutes = deploymentConfig?.routes
@@ -310,19 +709,55 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const workersDev =
       deploymentConfig?.workersDev ?? (config.options?.['workersDev'] as boolean | undefined)
 
+    // Queue consumers and cron triggers: from the project's handler modules
+    // when it has any (a `handlers/queue/<name>.ts` file is the consumer, the
+    // schedules are declared on the workflow / deployment config), otherwise
+    // from the `@queue` / `@scheduled` annotations in the trigger code.
+    // Per-queue settings come from `deploymentConfig.queueConsumers` if
+    // present; otherwise CF defaults apply.
+    const triggerCodeForAnnotations = config.options?.['triggerCode'] as string | undefined
+    const modules = projectHandlerModules(bundle.files)
+    const queueConsumers = buildQueueConsumers(triggerCodeForAnnotations, deploymentConfig, modules)
+    const cronTriggers = buildCronTriggers(triggerCodeForAnnotations, deploymentConfig, modules)
+    const scheduleRefusal =
+      schedulesProblem(deploymentConfig?.cronTriggers) ??
+      scheduleProblem({
+        hasScheduledModule: modules.scheduled !== undefined,
+        crons: cronTriggers ?? [],
+      })
+    if (scheduleRefusal) {
+      report('FAILED', scheduleRefusal, 0)
+      return { success: false, deploymentId: '', error: scheduleRefusal }
+    }
+
     if (!this.deployer) {
       report('FAILED', 'No deployer configured — deploy is not available on this runtime', 0)
       return { success: false, deploymentId: '', error: 'No deployer configured' }
     }
 
+    if (run?.signal?.aborted) return cancelled()
+
+    // Until the deployer reaches the upload its messages are preparation
+    // (installing, checking the build); from `UPLOADING` on, the deploy has
+    // gone to Cloudflare and can't be cancelled.
+    let uploading = false
     const deployerProgress = onProgress
       ? (_stage: string, message: string) => {
-          report('DEPLOYING', message, 65)
+          if (uploading) report('UPLOADING', message, 70)
+          else report('DEPLOYING', message, 65)
         }
       : undefined
+    const beforeUpload = async (): Promise<boolean> => {
+      const go = run?.beforeUpload ? await run.beforeUpload() : true
+      if (go) {
+        uploading = true
+        report('UPLOADING', 'Uploading to Cloudflare', 70)
+      }
+      return go
+    }
 
     const result = await this.deployer.deploy(
-      compiledArtifact,
+      compiledBundle,
       {
         kind,
         workflowId: opts.workflowId,
@@ -336,21 +771,26 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
         dependencies: opts.dependencies,
         bindings: resolvedBindings,
         subWorkflowBindings: subWorkflowBindings.length > 0 ? subWorkflowBindings : undefined,
+        subScriptBindings: subScriptBindings.length > 0 ? subScriptBindings : undefined,
         previewUrls,
         workersDev,
         routes,
         customDomains: deploymentConfig?.customDomains,
         compatibilityDate: deploymentConfig?.compatibilityDate,
         compatibilityFlags: deploymentConfig?.compatibilityFlags,
-        cronTriggers: deploymentConfig?.cronTriggers,
+        cronTriggers,
         placement: deploymentConfig?.placement,
         limits: deploymentConfig?.limits,
         observability: deploymentConfig?.observability,
         logpush: deploymentConfig?.logpush,
+        overrides: ir ? cloudflareWranglerOverrides(ir) : undefined,
+        queueConsumers,
       },
       deployerProgress,
+      { signal: run?.signal, beforeUpload },
     )
 
+    if (result.cancelled) return cancelled()
     if (!result.success) {
       report('FAILED', result.error ?? 'Deploy failed', 0)
       return { success: false, deploymentId: '', error: result.error ?? 'Deploy failed' }
@@ -362,27 +802,97 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return {
       success: true,
       deploymentId: result.workerName,
+      // The workflow's name as this deploy gave it: the deployers name the Workflow
+      // `sanitizedWorkflowName(name)`, and every lookup applies that same rule once, so
+      // the raw name is stored (sanitizing twice isn't stable). A function has no Workflow.
+      ...(kind === 'workflow' && { deployedName: opts.workflowName }),
       url: result.workerUrl,
-      dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}`,
+      dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
     }
+  }
+
+  callFunction(request: FunctionCallRequest, fetcher?: typeof fetch): Promise<FunctionCallResult> {
+    return callFunction(request, fetcher)
+  }
+
+  canCallUrl(url: string): boolean {
+    return isCallableUrl(url)
+  }
+
+  runUrl(recordedUrl: string | null, deploySettings: unknown): string | null {
+    if (!recordedUrl || !isCallableUrl(recordedUrl)) return null
+    // Wrangler printed it: the worker's own address, whatever its routes.
+    if (new URL(recordedUrl).hostname.endsWith('.workers.dev')) return recordedUrl
+    // A route or domain URL only when the deploy's own settings give it under
+    // today's rules. A deploy from before them recorded `https://host/v1` for
+    // `host/v1/*` (the trailing slash is put back), and `https://*.acme.com`
+    // for a wildcard route, which no request can reach.
+    const parsed = cloudflareDeploymentConfigSchema.safeParse(deploySettings)
+    if (!parsed.success) return null
+    const expected = deployedWorkerUrl({
+      stdout: '',
+      routes: parsed.data.routes,
+      customDomains: parsed.data.customDomains,
+    })
+    return expected === recordedUrl || expected === `${recordedUrl}/` ? expected : null
   }
 
   async trigger(
     _: string,
     params: unknown,
     config: ProviderConfig,
+    options: { instanceId?: string } = {},
   ): Promise<{ instanceId: string }> {
     if (config.options?.['kind'] === 'script') {
       throw new Error(
-        'Scripts have no instance lifecycle — invoke the deployed worker URL directly via HTTP',
+        'Scripts have no instance lifecycle — call the function instead of triggering it',
       )
     }
     const { accountId, apiToken } = extractCredentials(config)
     const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
+    const retention = resolveRetention(
+      (config.options?.['deploymentConfig'] as CloudflareDeploymentConfig | undefined)?.retention,
+    )
 
     const api = new CloudflareAPI({ accountId, apiToken })
-    const instance = await api.createInstance(workflowName, params)
-    return { instanceId: instance.id }
+    try {
+      const instance = await api.createInstance(workflowName, params, options.instanceId, retention)
+      return { instanceId: instance.id }
+    } catch (err) {
+      if (options.instanceId && err instanceof CloudflareApiError && err.code === INSTANCE_EXISTS) {
+        throw new InstanceExistsError(options.instanceId)
+      }
+      throw err
+    }
+  }
+
+  async sendEvent(input: {
+    instanceId: string
+    type: string
+    payload: unknown
+    config: ProviderConfig
+  }): Promise<void> {
+    const { accountId, apiToken } = extractCredentials(input.config)
+    const workflowName = sanitizedWorkflowName(input.config.options?.['workflowName'] as string)
+    const api = new CloudflareAPI({ accountId, apiToken })
+    try {
+      await api.sendEvent(workflowName, input.instanceId, input.type, input.payload)
+    } catch (err) {
+      throw goneOr(err)
+    }
+  }
+
+  async hasInstance(instanceId: string, config: ProviderConfig): Promise<boolean> {
+    const { accountId, apiToken } = extractCredentials(config)
+    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
+    const api = new CloudflareAPI({ accountId, apiToken })
+    try {
+      await api.getInstanceStatus(workflowName, instanceId)
+      return true
+    } catch (err) {
+      if (goneFrom(err) === 'instance') return false
+      throw err
+    }
   }
 
   async getStatus(instanceId: string, config: ProviderConfig): Promise<WorkflowRunStatus> {
@@ -403,24 +913,100 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
   }
 
+  async getRunDetail(instanceId: string, config: ProviderConfig): Promise<WorkflowRunDetail> {
+    if (config.options?.['kind'] === 'script') {
+      throw new Error('Scripts have no instance lifecycle — getRunDetail is not supported')
+    }
+    const { accountId, apiToken } = extractCredentials(config)
+    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
+    const api = new CloudflareAPI({ accountId, apiToken })
+    try {
+      return toRunDetail(await api.getInstanceStatus(workflowName, instanceId))
+    } catch (err) {
+      throw goneOr(err)
+    }
+  }
+
+  async controlRun(
+    action: 'pause' | 'resume' | 'terminate',
+    input: { workflowName: string; instanceId: string; config: ProviderConfig },
+  ): Promise<void> {
+    const api = new CloudflareAPI(
+      input.config.credentials as { accountId: string; apiToken: string },
+    )
+    const name = sanitizedWorkflowName(input.workflowName)
+    try {
+      if (action === 'pause') return await api.pauseInstance(name, input.instanceId)
+      if (action === 'resume') return await api.resumeInstance(name, input.instanceId)
+      return await api.terminateInstance(name, input.instanceId)
+    } catch (err) {
+      throw goneOr(err)
+    }
+  }
+
   async destroy(
     deploymentId: string,
     config: ProviderConfig,
   ): Promise<{ success: boolean; error?: string }> {
-    if (!this.deployer) return { success: false, error: 'No deployer configured' }
     const { accountId, apiToken } = extractCredentials(config)
-    return this.deployer.deleteWorker(deploymentId, { accountId, apiToken })
+    try {
+      const api = new CloudflareAPI({ accountId, apiToken })
+      await api.deleteWorker(deploymentId)
+      return { success: true }
+    } catch (err) {
+      const message = (err as Error).message
+      // Worker already gone — treat as successful takedown
+      if (message.includes('does not exist')) {
+        return { success: true }
+      }
+      return { success: false, error: message }
+    }
   }
 
-  async startLocalDev(
-    artifact: GeneratedArtifact,
-    options: LocalDevOptions,
-  ): Promise<LocalDevSession> {
-    const compiled = await transpileToJS(artifact.source)
-    return startLocalDev({ filename: 'worker.js', source: artifact.source, compiled }, options)
+  async stopLocalDev(): Promise<void> {
+    await stopLocalDev()
+  }
+
+  async triggerLocalDev(body: unknown): Promise<{ status: number; data: unknown }> {
+    if (!(await isPortListening(LOCAL_DEV_PORT))) {
+      return { status: 400, data: { error: 'No active session — start local dev first' } }
+    }
+    const response = await fetch(`http://localhost:${LOCAL_DEV_PORT}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await response.json().catch(() => null)
+    return { status: response.status, data: data ?? { status: response.status } }
+  }
+
+  async localDevInstance(instanceId: string): Promise<{ status: number; data: unknown }> {
+    if (!(await isPortListening(LOCAL_DEV_PORT))) {
+      return { status: 400, data: { error: 'No active session' } }
+    }
+    const response = await fetch(
+      `http://localhost:${LOCAL_DEV_PORT}?instanceId=${encodeURIComponent(instanceId)}`,
+    )
+    const data = await response.json().catch(() => null)
+    return { status: response.status, data: data ?? { status: response.status } }
+  }
+
+  async readLocalDevLogs(since?: number): Promise<ProcessLogEntry[]> {
+    return readLogs(since)
+  }
+
+  async startLocalDev(bundle: GeneratedBundle, options: LocalDevOptions): Promise<LocalDevSession> {
+    const compiledBundle = await compileBundle(bundle)
+    const session = await startLocalDev(compiledBundle, options)
+    const warnings = localDevWarnings(options.ir)
+    return warnings.length > 0 ? { ...session, warnings } : session
   }
 }
 
+/**
+ * Transpiles every code file (entry + modules) and rewrites their paths to
+ * .js so wrangler uploads plain JavaScript; config/meta files pass through.
+ */
 function extractCredentials(config: ProviderConfig): {
   accountId: string
   apiToken: string
@@ -433,16 +1019,139 @@ function extractCredentials(config: ProviderConfig): {
   return { accountId, apiToken }
 }
 
-export function mapCFStatus(cfStatus: string): WorkflowStatus {
-  const statusMap: Record<string, WorkflowStatus> = {
-    queued: 'queued',
-    running: 'running',
-    paused: 'paused',
-    errored: 'errored',
-    terminated: 'terminated',
-    complete: 'complete',
-    waiting: 'waiting',
-    waitingForPause: 'running',
+/**
+ * Returns the queue-consumer wiring for wrangler.json based on `@queue function NAME(...)`
+ * annotations in the trigger code, merged with per-queue settings.
+ *
+ * Settings merge in priority order (highest wins):
+ *   1. `deploymentConfig.queueConsumers` — per-environment override from the
+ *      deployment config (lets dev/staging/prod tune independently).
+ *   2. The handler's inline `@config { ... }` block — the source-co-located
+ *      default for the queue.
+ *   3. CF defaults (no field) — `max_batch_size: 10`, `max_batch_timeout: 5s`,
+ *      `max_retries: 3`.
+ *
+ * Returns `undefined` when there are no `@queue` declarations (no consumer
+ * block emitted in wrangler.json).
+ *
+ * Annotation parse errors are silently swallowed here — they're already
+ * surfaced as a structured DeployResult by the codegen path that runs first
+ * (see `generate()` above).
+ */
+export function buildQueueConsumers(
+  triggerCode: string | undefined,
+  deploymentConfig: CloudflareDeploymentConfig | undefined,
+  modules: ProjectHandlerModules = { queues: [] },
+):
+  | Array<{
+      queue: string
+      maxBatchSize?: number
+      maxBatchTimeout?: number
+      maxRetries?: number
+      deadLetterQueue?: string
+      maxConcurrency?: number
+    }>
+  | undefined {
+  let handlers: Array<{
+    /** JS function identifier — used to match deployment config overrides. */
+    name: string
+    /** CF-valid queue name — used in the wrangler `queue` field. */
+    queueName: string
+    config?: Record<string, string | number | boolean>
+  }>
+  if (hasHandlerModules(modules)) {
+    // The file is the declaration: handlers/queue/<name>.ts consumes <name>.
+    if (modules.queues.length === 0) return undefined
+    handlers = modules.queues.map(({ queue }) => ({ name: queue, queueName: queue }))
+  } else {
+    if (!triggerCode) return undefined
+    try {
+      const parsed = parseAnnotations(triggerCode)
+      if (parsed.mode !== 'strict' || parsed.queueHandlers.length === 0) return undefined
+      handlers = parsed.queueHandlers.map((q) => ({
+        name: q.name,
+        queueName: q.queueName ?? q.name,
+        config: q.config,
+      }))
+    } catch {
+      return undefined
+    }
   }
-  return statusMap[cfStatus] ?? 'unknown'
+
+  // Deployment-config overrides may be keyed by either the JS function name
+  // or the CF queue name — try both so users can write either form in the
+  // queueConsumers field of the deployment config.
+  const overridesByJsName = new Map(
+    (deploymentConfig?.queueConsumers ?? []).map((c) => [c.queue, c] as const),
+  )
+  return handlers.map(({ name, queueName, config }) => {
+    const override = overridesByJsName.get(name) ?? overridesByJsName.get(queueName)
+    const merged: Record<string, unknown> = { queue: queueName }
+    // Layer (2): inline @config block.
+    if (config) {
+      for (const [k, v] of Object.entries(config)) merged[k] = v
+    }
+    // Layer (1): deploymentConfig override (highest priority).
+    if (override) {
+      if (override.maxBatchSize !== undefined) merged.maxBatchSize = override.maxBatchSize
+      if (override.maxBatchTimeout !== undefined) merged.maxBatchTimeout = override.maxBatchTimeout
+      if (override.maxRetries !== undefined) merged.maxRetries = override.maxRetries
+      if (override.deadLetterQueue !== undefined) merged.deadLetterQueue = override.deadLetterQueue
+      if (override.maxConcurrency !== undefined) merged.maxConcurrency = override.maxConcurrency
+    }
+    return merged as {
+      queue: string
+      maxBatchSize?: number
+      maxBatchTimeout?: number
+      maxRetries?: number
+      deadLetterQueue?: string
+      maxConcurrency?: number
+    }
+  })
+}
+
+/**
+ * Returns the Cron Triggers to deploy: those of legacy `@scheduled` annotations
+ * and those that drive the schedules in `deploymentConfig.cronTriggers`, deduped while preserving the
+ * order in which they first appear. Returns undefined when neither source
+ * contributes any cron, so the wrangler config omits `triggers` entirely.
+ *
+ * Annotation parse errors are silently swallowed here — they're already
+ * surfaced by the codegen path that runs first.
+ */
+export function buildCronTriggers(
+  triggerCode: string | undefined,
+  deploymentConfig: CloudflareDeploymentConfig | undefined,
+  modules: ProjectHandlerModules = { queues: [] },
+): string[] | undefined {
+  const seen = new Set<string>()
+  const out: string[] = []
+  // With handler modules the schedules are declared in the deployment
+  // config, never read from code.
+  if (triggerCode && !hasHandlerModules(modules)) {
+    try {
+      const parsed = parseAnnotations(triggerCode)
+      if (parsed.mode === 'strict') {
+        for (const sh of parsed.scheduledHandlers) {
+          for (const cron of sh.crons ?? []) {
+            if (!seen.has(cron)) {
+              seen.add(cron)
+              out.push(cron)
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore — codegen path raises this as a structured DeployResult.
+    }
+  }
+  // A schedule in UTC is its own trigger; those in another timezone share
+  // the every-minute one the generated entry checks them on.
+  for (const cron of scheduleCrons(configSchedules(deploymentConfig?.cronTriggers))) {
+    if (!seen.has(cron)) {
+      seen.add(cron)
+      out.push(cron)
+    }
+  }
+  return out.length > 0 ? out : undefined
 }

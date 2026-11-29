@@ -54,6 +54,12 @@ describe('deepMerge', () => {
     expect(base).toEqual(original)
   })
 
+  it('rejects prototype-polluting keys', () => {
+    expect(() => deepMerge({}, JSON.parse('{"__proto__":{"polluted":true}}'))).toThrow(
+      'Unsafe override key',
+    )
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
   it('handles empty overrides', () => {
     const base = { id: 'test', name: 'Test' }
     const result = deepMerge(base, {})

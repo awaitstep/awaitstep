@@ -1,24 +1,87 @@
-import type { WorkflowNode } from '@awaitstep/ir'
-import type {
-  WorkflowSummary,
-  WorkflowVersion,
-  WorkflowFull,
-  VersionSummary,
-  DeploymentSummary,
-} from './api-client'
+import { normalizeStepModules } from '@awaitstep/codegen'
+import { loadArtifact } from '@awaitstep/ir'
+import type { ArtifactIR, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
+import { secretDisplayName } from './env-var-parser'
+import type { WorkflowSummary, WorkflowVersion, WorkflowFull, VersionSummary } from './api-client'
 import { toFlowType } from '../stores/workflow-store'
+import { pinnedHandles } from './canvas/node-sides'
+
+/**
+ * The URL's node to select on this hydration, or undefined when that node was
+ * already applied by an earlier one. The graph is hydrated again after every
+ * save; re-selecting then would undo the person deselecting it.
+ */
+export function nodeToSelectOnce(param: string | undefined, applied: string | undefined) {
+  return param !== applied ? param : undefined
+}
+
+/**
+ * Store edges from a document's edges: only the fields an edge has, with its
+ * chosen sides as handle ids. A legacy save is not schema-checked, so
+ * anything else on it (or an entry that is not an edge) is left behind.
+ */
+function storeEdges(irEdges: readonly unknown[]) {
+  return irEdges.flatMap((raw) => {
+    if (raw === null || typeof raw !== 'object') return []
+    const e = raw as Record<string, unknown>
+    if (typeof e.id !== 'string' || typeof e.source !== 'string' || typeof e.target !== 'string') {
+      return []
+    }
+    return [
+      {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        ...(typeof e.label === 'string' && { label: e.label }),
+        ...pinnedHandles(e),
+      },
+    ]
+  })
+}
 
 export function buildWorkflowStoreState(
   serverWorkflow: WorkflowSummary,
   versionData: WorkflowVersion | null | undefined,
   currentVersion: number,
   isReadOnly: boolean,
+  options: {
+    /**
+     * The project is on handler modules: whatever trigger code an older
+     * version's IR still carries is history, not something to mirror.
+     */
+    handlerModules?: boolean
+    /**
+     * A node to open selected (the editor URL's `?node=`). An id the version
+     * does not have is ignored, so a link to a deleted step opens the canvas
+     * with nothing selected rather than failing.
+     */
+    selectNodeId?: string
+    /**
+     * The node selected right now. A rebuilt graph (after a save, a refetch)
+     * has fresh flow nodes with no ring on them, so the selection is applied
+     * to them again; one the new graph no longer has is dropped.
+     */
+    keepSelectedNodeId?: string | null
+    /**
+     * `WorkflowFull.graphHash` of the version being loaded: the base the
+     * canvas's next save names, so a save that landed in Code meanwhile is
+     * refused rather than overwritten. Null without a version. Taken only
+     * when the version's graph is actually loaded: a base must name the
+     * graph the canvas shows, never one whose IR could not be read.
+     */
+    graphHash?: string | null
+  } = {},
 ) {
   const state: Record<string, unknown> = {
     kind: serverWorkflow.kind ?? 'workflow',
+    graphHash: null,
     workflowEnvVars: [],
     dependencies: {},
     triggerCode: '',
+    // Must reset on every hydrate — a leftover value from the previously
+    // opened workflow would leak into this workflow's exported runtime.
+    runtimeResources: [],
+    runtimeProvider: null,
     deployConfig: {},
     validationResult: null,
     simulationResult: null,
@@ -26,8 +89,10 @@ export function buildWorkflowStoreState(
     readOnly: isReadOnly,
     metadata: {
       name: serverWorkflow.name,
-      description: serverWorkflow.description,
-      version: currentVersion,
+      // The API answers null for none, but refuses null when it's sent back on save.
+      description: serverWorkflow.description ?? undefined,
+      // The IR counts from 1; 0 means nothing is saved yet, so its first save is version 1.
+      version: Math.max(currentVersion, 1),
       createdAt: serverWorkflow.createdAt,
       updatedAt: serverWorkflow.updatedAt,
     },
@@ -39,7 +104,7 @@ export function buildWorkflowStoreState(
       if (Array.isArray(parsed)) {
         state.workflowEnvVars = parsed.map(
           (v: { name: string; value: string; isSecret?: boolean }) => ({
-            name: v.isSecret ? `SECRET_${v.name}` : v.name,
+            name: secretDisplayName(v.name, v.isSecret ?? false),
             value: v.value,
           }),
         )
@@ -76,26 +141,118 @@ export function buildWorkflowStoreState(
   }
 
   if (versionData?.ir) {
+    // Parse once; loadArtifact (lazy v1→v2 migration + schema check) runs on
+    // the parsed object. Rows saved before the versions route validated IR can
+    // be schema-invalid yet still canvas-editable, so on schema failure fall
+    // back to the legacy lenient shape check — the canvas must never present
+    // stored work as an empty graph.
+    let raw: unknown
     try {
-      const ir = JSON.parse(versionData.ir) as {
-        nodes?: WorkflowNode[]
-        edges?: { id: string; source: string; target: string; label?: string }[]
-      }
-      if (ir.nodes && ir.edges) {
-        state.nodes = ir.nodes.map((irNode: WorkflowNode) => ({
-          id: irNode.id,
-          type: toFlowType(irNode.type),
-          position: irNode.position,
-          data: { irNode },
-        }))
-        state.edges = ir.edges
-      }
+      raw = JSON.parse(versionData.ir)
     } catch {
       /* ignore malformed IR */
+    }
+    let irNodes: WorkflowNode[] | undefined
+    let irEdges: unknown[] | undefined
+    let migrated: ArtifactIR | undefined
+    if (raw !== null && typeof raw === 'object') {
+      const loaded = loadArtifact(raw)
+      if (loaded.ok) {
+        // A version saved before steps were modules opens as modules, so the
+        // editor shows the function and the next save stores it.
+        migrated = loaded.value
+        irNodes = normalizeStepModules(loaded.value).nodes
+        irEdges = loaded.value.edges
+      } else {
+        const legacy = raw as {
+          nodes?: WorkflowNode[]
+          edges?: { id: string; source: string; target: string; label?: string }[]
+        }
+        if (Array.isArray(legacy.nodes) && Array.isArray(legacy.edges)) {
+          irNodes = legacy.nodes
+          irEdges = legacy.edges
+        }
+      }
+    }
+    if (irNodes && irEdges) {
+      // A Call Script node saved before the generic field existed carries
+      // `workerName`; surface it as `scriptId` so the config panel shows it.
+      const hydratedNodes = irNodes.map((irNode: WorkflowNode) =>
+        irNode.type === 'sub_script' && !irNode.data.scriptId && irNode.data.workerName
+          ? { ...irNode, data: { ...irNode.data, scriptId: irNode.data.workerName } }
+          : irNode,
+      )
+      state.graphHash = options.graphHash ?? null
+      state.nodes = hydratedNodes.map((irNode: WorkflowNode, i: number) => ({
+        id: irNode.id,
+        type: toFlowType(irNode.type),
+        position: irNode.position ?? fallbackPosition(i),
+        data: { irNode },
+      }))
+      // An edge's chosen sides travel in the store as its handle ids.
+      state.edges = storeEdges(irEdges) as typeof state.edges
+      const wanted = [options.selectNodeId, options.keepSelectedNodeId].find(
+        (id) => id && hydratedNodes.some((n) => n.id === id),
+      )
+      if (wanted) {
+        state.selectedNodeId = wanted
+        if (wanted === options.selectNodeId) state.selectedEdgeId = null
+        // The flow node's own flag draws the ring; the id alone only opens the panel.
+        state.nodes = (state.nodes as { id: string }[]).map((n) =>
+          n.id === wanted ? { ...n, selected: true } : n,
+        )
+      } else if (options.keepSelectedNodeId) {
+        state.selectedNodeId = null
+      }
+    }
+    // Runtime block: columns win while dual-write is active (they are updated
+    // on every save); runtime fills in for pure-IR imports with empty columns.
+    if (
+      migrated?.runtime !== undefined ||
+      (raw !== null && typeof raw === 'object' && 'runtime' in (raw as object))
+    ) {
+      const runtime = migrated?.runtime ?? (raw as { runtime?: WorkflowRuntime }).runtime
+      if (runtime) {
+        if (!state.triggerCode && runtime.triggerCode && !options.handlerModules) {
+          state.triggerCode = runtime.triggerCode
+        }
+        if (
+          Object.keys(state.dependencies as Record<string, string>).length === 0 &&
+          runtime.dependencies
+        ) {
+          state.dependencies = runtime.dependencies
+        }
+        // Declarations must survive the round-trip: without this, a pure-IR
+        // import's env names would be absent from the store and the next
+        // autosave would rebuild runtime.env from empty state, dropping them.
+        // Values are intentionally blank — declarations never carry values.
+        if ((state.workflowEnvVars as unknown[]).length === 0 && runtime.env) {
+          state.workflowEnvVars = runtime.env.map((declaration) => ({
+            name: secretDisplayName(declaration.name, declaration.secret ?? false),
+            value: '',
+          }))
+        }
+        if (runtime.resources) state.runtimeResources = runtime.resources
+        if (runtime.provider) state.runtimeProvider = runtime.provider
+        else if (runtime.resources?.some((resource) => resource.provider)) {
+          state.runtimeProvider = runtime.resources.find((resource) => resource.provider)?.provider
+        }
+      }
     }
   }
 
   return state
+}
+
+/**
+ * Grid cascade for nodes without a stored position (code-derived workflows).
+ * Deterministic so re-hydration is stable until a real auto-layout pass runs.
+ * Shared by every irNode→FlowNode mapping site so previews and the editor
+ * agree on where position-less nodes land.
+ */
+export function fallbackPosition(index: number): { x: number; y: number } {
+  // Columns clear a node's 220px width with a gap.
+  return { x: 80 + (index % 4) * 340, y: 80 + Math.floor(index / 4) * 160 }
 }
 
 export function deriveReadOnlyState(
@@ -110,25 +267,29 @@ export function deriveReadOnlyState(
   return { isReadOnly, readOnlyVersion }
 }
 
+/**
+ * What is deployed, per account: `deployedVersion` is the newest live one, and
+ * there are undeployed changes while the latest version is live on no account.
+ */
 export function deriveDeploymentState(fullData: WorkflowFull | undefined) {
   const serverWorkflow = fullData?.workflow
-  const activeDeployment: DeploymentSummary | null = fullData?.activeDeployment ?? null
+  const live = fullData?.liveDeployments ?? []
   const versions = fullData?.versions
-  const hasActiveDeployment = !!activeDeployment
+  const hasActiveDeployment = live.length > 0
   const currentVersion = versions?.[0]?.version ?? 0
-  const deployedVersionId = activeDeployment?.versionId
-  const deployedVersion = versions?.find((v) => v.id === deployedVersionId)
+  const newest = live[0]
+  const deployedVersion =
+    newest && newest.version !== null
+      ? { id: newest.versionId, version: newest.version }
+      : undefined
 
   return {
     serverWorkflow,
-    activeDeployment,
     versions,
     hasActiveDeployment,
     currentVersion,
     deployedVersion,
     hasUndeployedChanges:
-      hasActiveDeployment &&
-      deployedVersionId &&
-      deployedVersionId !== serverWorkflow?.currentVersionId,
+      hasActiveDeployment && !live.some((l) => l.versionId === serverWorkflow?.currentVersionId),
   }
 }

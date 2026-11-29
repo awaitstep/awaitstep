@@ -1,133 +1,757 @@
-import type { WorkflowProvider, GeneratedArtifact, ProviderConfig } from '@awaitstep/codegen'
-import type { ArtifactIR } from '@awaitstep/ir'
-import type { DatabaseAdapter, Workflow } from '@awaitstep/db'
+import type {
+  WorkflowProvider,
+  DiagnosticSource,
+  GeneratedBundle,
+  ProviderConfig,
+  RuntimeRequirement,
+  SourceDiagnostic,
+} from '@awaitstep/codegen'
+import { NO_VERSION_MESSAGE } from './blank-source.js'
+import { unreachableCalls } from './call-reach.js'
+import {
+  GenerateInputError,
+  nestedStepProblem,
+  generatedNameProblems,
+  bundleCodeFiles,
+  bundleDeployFiles,
+  bundlePackageManifest,
+  checkRequirements,
+  collectRuntimeRequirements,
+  formatUnsupportedRequirements,
+  expressionDiagnostics,
+  generateUniversalFunctionBundle,
+  generateUniversalWorkflowBundle,
+  mergeRequirements,
+} from '@awaitstep/codegen'
+import { collectCompileErrors } from '@awaitstep/codegen/transpile'
+import type { ArtifactIR, NodeDefinition, ProjectFile } from '@awaitstep/ir'
+import {
+  CUSTOM_NODE_TYPE_PREFIX,
+  isBuiltinNodeType,
+  loadArtifact,
+  missingRequiredFields,
+  parsePackageManifest,
+} from '@awaitstep/ir'
+import type {
+  DatabaseAdapter,
+  DeploymentLibraryVersion,
+  Workflow,
+  WorkflowVersion,
+} from '@awaitstep/db'
 import type { AppNodeRegistry } from './node-registry.js'
 import { createMergedNodeRegistry } from './node-registry.js'
-import { resolveProvider, validateNodesForProvider } from './provider-resolver.js'
-import { parseDependencies, collectNodeDependencies, mergeDependencies } from './dependencies.js'
-import { resolveAndValidateEnvVars } from './env-resolve.js'
+import { providerRunsAs, resolveProvider, validateNodesForProvider } from './provider-resolver.js'
+import { collectNodeDependencies } from './dependencies.js'
+import { dependenciesWithLibrary, validateWithLibrary } from './library-prepare.js'
+import { foldLibrary, type BundledLibraryModule } from './library-fold.js'
+import { placeOf, resolveAndValidateEnvVars } from './env-resolve.js'
+import {
+  TOO_COMPLEX,
+  escapeMessage,
+  escapingImports,
+  unresolvedAppImports,
+} from './import-check.js'
+import { graphHash } from './graph-hash.js'
+import { foldProjectFiles, foldProjectHandlers, foldWorkflowRuntime } from './runtime-fold.js'
 
 export interface WorkflowContext {
   adapter: WorkflowProvider
-  artifact: GeneratedArtifact
+  bundle: GeneratedBundle
   ir: ArtifactIR
   versionId: string
+  /** The stored graph's hash: what a save changes even when the version id stays. */
+  graphHash: string
+  /** The version's number, for the audit log's "Lead enrichment v12". */
+  versionNumber: number
   nodeRegistry: AppNodeRegistry
   envVars?: Record<string, { value: string; isSecret: boolean }>
   dependencies?: Record<string, string>
+  /**
+   * Everything wrong with the workflow that this prepare chose not to fail
+   * on. Always empty in `'deploy'`, which returns an error instead, and the
+   * full picture in `'read'`, which has to open the workspace before the user
+   * can fix what is wrong with it.
+   */
+  diagnostics: PrepareDiagnostic[]
+  /**
+   * What the workflow needs beyond pure orchestration: provider-scoped
+   * primitive imports and the resource bindings it declares or implies.
+   * Returned as data so a client can show the constraint before a deploy.
+   */
+  requirements: RuntimeRequirement[]
+  /**
+   * Which checks actually ran, in the order they ran. An empty
+   * `diagnostics` only means "nothing found" for the checks listed here, so
+   * a caller reporting one has to report the other — silence about a check
+   * that never happened is how a passing check becomes a failing deploy.
+   */
+  checked: DiagnosticSource[]
+  /**
+   * The project-file rows (path and hash) this prepare loaded, so a caller
+   * that needs to record what a build was made from does not query again.
+   * Empty for an older version (it folds its snapshot) and when the caller
+   * supplied `projectFiles` to overlay.
+   */
+  projectFileRows: readonly { path: string; hash: string }[]
+  /** The library versions the bundle carries, which a deployment records. */
+  library: DeploymentLibraryVersion[]
+  /** Bundle paths that are library code folded in, never the workflow's own files. */
+  libraryPaths: readonly string[]
+  /** The library modules folded in, which the source view labels. */
+  libraryModules: BundledLibraryModule[]
 }
+
+/**
+ * One finding about a workflow. The shape lives in `@awaitstep/codegen` so
+ * the API, the web client and the IDE's problem list cannot drift apart —
+ * the data crosses between them as JSON, where nothing would catch it.
+ */
+export type PrepareDiagnostic = SourceDiagnostic
+
+/**
+ * How strict a prepare is.
+ * - `'deploy'` — everything must hold: env values resolve, the IR validates,
+ *   the bundle compiles. Anything less cannot ship.
+ * - `'read'`  — nothing is fatal that still leaves a bundle to show; the
+ *   problems come back as diagnostics.
+ */
+export type PrepareMode = 'deploy' | 'read'
 
 export interface WorkflowPrepareError {
   error: string
   status: number
   details?: unknown
+  /** Issues collected before the failure, when there were any. */
+  diagnostics?: PrepareDiagnostic[]
+  /**
+   * What the workflow needs beyond orchestration, when it was computed before
+   * the failure. A read that cannot generate still reports this, so a client
+   * can tell the workflow is provider-specific.
+   */
+  requirements?: RuntimeRequirement[]
+  /** Which checks ran before the failure. */
+  checked?: DiagnosticSource[]
+  /**
+   * True when this is a fact about the workflow rather than a reason the
+   * prepare could not run — an IR that fails its schema, a graph no bundle
+   * can be generated from. A strict caller refuses either way; a caller
+   * whose job is to *report* answers with the findings instead of an error,
+   * because "your graph has a cycle" is the answer, not a malfunction.
+   */
+  finding?: boolean
 }
 
-interface WorkflowPrepareInput {
+export interface WorkflowPrepareInput {
   db: DatabaseAdapter
   workflow: Workflow
   organizationId: string
   projectId: string
   nodeRegistry?: AppNodeRegistry
+  /**
+   * A custom or marketplace node's required field left empty: `'refuse'`
+   * (the default, for a deploy) fails a strict prepare; `'allow'` lets a
+   * test or local run go on, as the editors only warn.
+   */
+  emptyRequiredFields?: 'refuse' | 'allow'
   versionId?: string
+  /** Pre-fetched version row — skips the lookup (must match versionId). */
+  version?: WorkflowVersion
   provider?: string
+  /** The deploy's connection, beside its `provider`: whether a call may name an unknown Worker. */
+  connectionId?: string
+  /**
+   * Project files to fold instead of the stored rows — how a candidate
+   * overlay reaches a version without being written first. Only the current
+   * version folds the table at all (older ones use their snapshot), so this
+   * is ignored for any other version; the caller decides whether an overlay
+   * is allowed at all.
+   */
+  projectFiles?: readonly ProjectFile[]
+  /**
+   * The resolved deployment config, when the caller has one. Generation reads
+   * what it bakes into the code — for Cloudflare, the retention constant
+   * `WORKFLOW.create()` passes — so a deploy has to hand it over, or the
+   * bundle this returns is not the bundle that would ship. A read has no
+   * config to resolve and generates the provider's defaults.
+   */
+  deploymentConfig?: unknown
+  /**
+   * How strict to be. Defaults to `'deploy'`, where every env var the
+   * workflow references must resolve to a value. A read-only view of the
+   * source (the code workspace) needs the names only, which come from the
+   * IR; missing values are not an error there.
+   */
+  mode?: PrepareMode
+  /**
+   * Generate the provider-neutral presentation bundle (IDE, source view)
+   * instead of the deploy bundle. Provider entries and platform adapters are
+   * deploy artifacts and never reach this view.
+   */
+  presentation?: boolean
 }
 
 export async function prepareWorkflow(
   input: WorkflowPrepareInput,
 ): Promise<WorkflowContext | WorkflowPrepareError> {
-  const { db, workflow, organizationId, projectId } = input
+  const { db, workflow, organizationId } = input
+  const mode: PrepareMode = input.mode ?? 'deploy'
+  const lenient = mode === 'read'
+  const diagnostics: PrepareDiagnostic[] = []
+  const checked: DiagnosticSource[] = []
 
-  const versionId = input.versionId ?? workflow.currentVersionId
-  if (!versionId) return { error: 'No version to use', status: 400 }
+  const versionId = input.version?.id ?? input.versionId ?? workflow.currentVersionId
+  if (!versionId) return { error: NO_VERSION_MESSAGE, status: 400 }
 
-  const version = await db.getWorkflowVersionById(versionId)
+  // Only the current version reads the live project-file table; older
+  // versions deploy their snapshot, so their rows are never fetched.
+  const isCurrentVersion = versionId === workflow.currentVersionId
+  const [version, loadedFiles] = await Promise.all([
+    input.version ?? db.getWorkflowVersionById(versionId),
+    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
+  ])
+  const projectFiles = input.projectFiles ?? loadedFiles
   if (!version || version.workflowId !== workflow.id) {
     return { error: 'Version not found', status: 404 }
   }
 
-  const parsedIr = JSON.parse(version.ir) as ArtifactIR
+  // Schema-invalid stored rows keep the pre-existing 400 semantics (they were
+  // previously caught by adapter.validate) so monitoring doesn't see a 5xx.
+  checked.push('ir')
+  const loaded = loadArtifact(version.ir)
+  if (!loaded.ok) {
+    return {
+      error: 'IR validation failed',
+      status: 400,
+      details: loaded.errors,
+      checked,
+      finding: true,
+      diagnostics: loaded.errors.map((error) => ({
+        source: 'ir' as const,
+        message: error.message,
+        ...(error.nodeId && { nodeId: error.nodeId }),
+      })),
+    }
+  }
+  const parsedIr = loaded.value
   // Stamp kind from the workflow row when the stored IR predates the
   // discriminator. Existing workflows have no `kind` in their stored IR.
-  // Scripts also require a `trigger` field — default to HTTP if the stored
-  // IR was persisted before that schema requirement.
+  // Stamp kind from the workflow row when the stored IR predates the
+  // discriminator. A script's kind is its HTTP entry; no trigger block.
   let ir: ArtifactIR = parsedIr
   if (ir.kind === undefined && workflow.kind === 'script') {
     ir = { ...ir, kind: 'script' } as ArtifactIR
   }
-  if (ir.kind === 'script' && !ir.trigger) {
-    ir = { ...ir, trigger: { type: 'http' } } as ArtifactIR
-  }
+  // Fold the legacy workflow columns into ir.runtime — from here on the IR is
+  // the single self-contained description (trigger code, deps, env, bindings).
+  ir = foldWorkflowRuntime(ir, workflow)
+  // The current version reads the live project-file table; older versions
+  // fold the snapshot they were saved with.
+  ir = foldProjectHandlers(foldProjectFiles(ir, projectFiles, { useSnapshot: !isCurrentVersion }))
 
-  // Merge installed nodes for custom node template resolution
+  // Installed marketplace nodes and the Library are read together: neither
+  // depends on the other. The Library folds the latest published version of
+  // every module and custom node the workflow reaches; the workflow's own
+  // files stay what is validated against the project-file rules.
+  const ownIr = ir
   const nodeTypesInIR = new Set(ir.nodes.map((n) => n.type))
-  const missingFromBuiltin = [...nodeTypesInIR].filter((t) => !input.nodeRegistry?.registry.get(t))
-  const installedNodes =
+  const missingFromBuiltin = [...nodeTypesInIR].filter(
+    (t) => !t.startsWith(CUSTOM_NODE_TYPE_PREFIX) && !input.nodeRegistry?.registry.get(t),
+  )
+  const [installedNodes, libraryFold] = await Promise.all([
     missingFromBuiltin.length > 0
-      ? (await db.listInstalledNodes(organizationId, { limit: 100 })).data.filter((n) =>
-          missingFromBuiltin.includes(n.nodeId),
-        )
-      : []
-  const nodeRegistry = createMergedNodeRegistry(input.nodeRegistry, installedNodes)
+      ? db
+          .listInstalledNodes(organizationId, { limit: 100 })
+          .then((page) => page.data.filter((n) => missingFromBuiltin.includes(n.nodeId)))
+      : [],
+    foldLibrary(db, { projectId: workflow.projectId, workspaceId: workflow.workspaceId }, ir),
+  ])
+  checked.push('library')
+  if (libraryFold.diagnostics.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = libraryFold.diagnostics
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: libraryFold.diagnostics }),
+        diagnostics: libraryFold.diagnostics,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...libraryFold.diagnostics)
+  }
+  ir = libraryFold.ir
+  const nodeRegistry = createMergedNodeRegistry(
+    input.nodeRegistry,
+    installedNodes,
+    libraryFold.customNodes,
+  )
 
-  const adapter = resolveProvider(input.provider, {
-    templateResolver: nodeRegistry.templateResolver,
-  })
-
-  // Validate IR
-  const validation = adapter.validate(ir)
-  if (!validation.ok) {
-    return { error: 'IR validation failed', status: 400, details: validation.errors }
+  // A workflow name that the generated code also binds — a loop item hiding a
+  // step inside it, inline code declaring `step` — breaks the generated file
+  // with an error that doesn't say why; refuse it here with one that does.
+  // So is a step whose code calls `step`: one saved while a step was still
+  // handed it would fail at run time, on `undefined`.
+  const nameClashes: PrepareDiagnostic[] = [
+    ...generatedNameProblems(ir),
+    ...ir.nodes.flatMap((node) => {
+      const message = nestedStepProblem(node)
+      return message ? [{ nodeId: node.id, message }] : []
+    }),
+  ].map((problem) => ({
+    source: 'ir',
+    message: problem.message,
+    ...(problem.nodeId && { nodeId: problem.nodeId }),
+  }))
+  if (nameClashes.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = nameClashes
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: nameClashes }),
+        diagnostics: nameClashes,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...nameClashes)
   }
 
-  const nodeCheck = validateNodesForProvider(ir, input.provider)
-  if (!nodeCheck.valid) {
+  // What it calls must be within its reach: a save only warned of it.
+  const unreachable: PrepareDiagnostic[] = (
+    await unreachableCalls(
+      db,
+      workflow.id,
+      organizationId,
+      ir,
+      input.provider ? { provider: input.provider, connectionId: input.connectionId } : undefined,
+    )
+  ).map(({ nodeId, message }) => ({ source: 'ir', message, nodeId }))
+  if (unreachable.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = unreachable
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: unreachable }),
+        diagnostics: unreachable,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...unreachable)
+  }
+
+  // A custom or marketplace node's required fields: the editors warn while
+  // they're filled in; nothing ships with one empty.
+  const unfilled = requiredFieldProblems(ir, (type) => nodeRegistry.registry.get(type))
+  if (unfilled.length > 0) {
+    if (!lenient && input.emptyRequiredFields !== 'allow') {
+      const [first, ...rest] = unfilled
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: unfilled }),
+        diagnostics: unfilled,
+        checked,
+        finding: true,
+      }
+    }
+    if (lenient) diagnostics.push(...unfilled)
+  }
+
+  // The artifact can name its runtime itself, which is what lets a canvas or
+  // local test work with no deployment connection. A caller that names a
+  // provider (a deploy's connection) must agree with it, or be a provider
+  // that runs what was written for the one the artifact names.
+  const stated = ir.runtime?.provider
+  const agrees =
+    !stated ||
+    !input.provider ||
+    stated === input.provider ||
+    providerRunsAs(input.provider, stated)
+  if (!agrees) {
     return {
-      error: `Nodes not supported by this provider: ${nodeCheck.unsupportedNodes.join(', ')}`,
+      error: `This workflow targets ${stated}, but this connection uses ${input.provider}`,
       status: 400,
+      finding: true,
+      checked,
+    }
+  }
+  const targetProvider = input.provider ?? stated
+
+  let adapter
+  try {
+    adapter = resolveProvider(targetProvider, {
+      templateResolver: nodeRegistry.templateResolver,
+    })
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Unsupported provider',
+      status: 400,
+      finding: true,
+      checked,
     }
   }
 
-  // Resolve env vars
+  // What the workflow needs beyond pure orchestration. Computed before any
+  // validation so a read that fails early can still tell a client whether the
+  // workflow is provider-specific.
+  const presentation = input.presentation === true
+  const requirements = mergeRequirements(
+    collectRuntimeRequirements(ir),
+    presentation ? [] : (adapter.requirements?.(ir) ?? []),
+  )
+
+  // Validate IR
+  const validation = validateWithLibrary(adapter, ownIr, ir)
+  if (!validation.ok) {
+    if (!lenient) {
+      return {
+        error: 'IR validation failed',
+        status: 400,
+        details: validation.errors,
+        requirements,
+      }
+    }
+    for (const error of validation.errors) {
+      diagnostics.push({
+        source: 'ir',
+        message: error.message,
+        ...(error.nodeId && { nodeId: error.nodeId }),
+      })
+    }
+  }
+
+  // A `{{ … }}` that isn't a valid expression ships as literal text, and one
+  // naming a missing or later step fails at run time: the editors refuse
+  // both, and nothing deploys with one.
+  const badExpressions: PrepareDiagnostic[] = expressionDiagnostics(ir, (type) =>
+    nodeRegistry.registry.get(type),
+  )
+  // Judged only on a graph that validates: on a cycle every ref reads as
+  // "runs after", which would hide the real error.
+  if (validation.ok && badExpressions.length > 0) {
+    if (!lenient) {
+      const [first, ...rest] = badExpressions
+      return {
+        error: first!.message,
+        status: 400,
+        ...(rest.length > 0 && { details: badExpressions }),
+        diagnostics: badExpressions,
+        checked,
+        finding: true,
+      }
+    }
+    diagnostics.push(...badExpressions)
+  }
+
+  checked.push('provider')
+  if (!presentation) {
+    const nodeCheck = validateNodesForProvider(
+      ir,
+      adapter.name,
+      (type) => nodeRegistry.registry.get(type)?.providers,
+      adapter.nodeProviders,
+    )
+    if (!nodeCheck.valid) {
+      const names = nodeCheck.unsupportedNodes.map((node) => node.name)
+      // Unsupported nodes still generate something worth looking at, so a read
+      // reports them rather than refusing to open the workspace — one
+      // diagnostic per node, each carrying the id, because a client marks the
+      // node and names are not unique.
+      if (!lenient) {
+        return {
+          error: `Nodes not supported by this provider: ${names.join(', ')}`,
+          status: 400,
+          requirements,
+        }
+      }
+      for (const node of nodeCheck.unsupportedNodes) {
+        diagnostics.push({
+          source: 'provider',
+          message: `Node "${node.name}" is not supported by this provider`,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  // Capability check: a workflow that imports a provider's primitives, or
+  // needs a binding kind the target cannot supply, cannot run there. This
+  // runs before generation so a deploy is refused with the reason rather
+  // than building an artifact that was never going to work.
+  const unsupported = checkRequirements(requirements, adapter)
+  if (unsupported.length > 0) {
+    if (!lenient) {
+      return {
+        error: formatUnsupportedRequirements(adapter.name, unsupported),
+        status: 400,
+        details: { requirements, unsupported },
+      }
+    }
+    for (const { requirement, reason } of unsupported) {
+      diagnostics.push({
+        source: 'provider',
+        message: `${requirement.label} cannot run on ${adapter.name}: ${reason}`,
+        ...(requirement.nodeId && { nodeId: requirement.nodeId }),
+      })
+    }
+  }
+
+  // Resolve env vars against the workflow's place: its workspace, then its
+  // project, then the organization (B4).
+  checked.push('env')
   const envResult = await resolveAndValidateEnvVars(
     db,
-    organizationId,
-    projectId,
-    workflow.id,
+    placeOf(organizationId, workflow),
+    workflow,
     ir,
     nodeRegistry,
   )
   if (envResult.error) {
-    return { error: envResult.error, status: 400 }
+    if (!lenient) return { error: envResult.error, status: 400 }
+    // A read used to drop this silently, so a check could call a workflow
+    // healthy and the deploy then refuse it on a missing secret — the
+    // likeliest "it passed, then it failed" surprise. The message names
+    // variables, never values.
+    diagnostics.push({ source: 'env', message: envResult.error })
   }
 
-  // Collect dependencies
-  const workflowDeps = parseDependencies(workflow.dependencies)
-  const nodeDeps = collectNodeDependencies(ir, nodeRegistry)
-  const dependencies = mergeDependencies(workflowDeps, nodeDeps)
-
-  // Generate artifact
+  // Source resolution: the bundle is always generated from the IR. Config
+  // artifacts (wrangler.json, bindings) derive from IR declarations at
+  // deploy time regardless of mode.
+  //
+  // Everything generation reads goes in here, so this bundle is the one that
+  // ships: a deploy used to generate a second time with its deployment config
+  // attached, which meant the code the compile gate below checked was not the
+  // code that was uploaded. Credentials are not among generation's inputs —
+  // only the deploy itself needs them.
+  let bundle: GeneratedBundle
+  const triggerCode = ir.runtime?.triggerCode
   const generateConfig: ProviderConfig = {
-    provider: 'cloudflare',
+    provider: adapter.name,
     credentials: {},
     ...(envResult.envVars && { envVars: envResult.envVars }),
-    ...(workflow.triggerCode && { options: { triggerCode: workflow.triggerCode } }),
+    options: {
+      ...(triggerCode && { triggerCode }),
+      ...(input.deploymentConfig !== undefined && { deploymentConfig: input.deploymentConfig }),
+    },
   }
-  const artifact = adapter.generate(ir, generateConfig)
+  // Bundle invariants (path collisions, reserved names) are a 422 the
+  // caller can act on, not a 500 that repeats on every deploy.
+  try {
+    bundle = input.presentation
+      ? ir.kind === 'script'
+        ? generateUniversalFunctionBundle(ir, {
+            templateResolver: nodeRegistry.templateResolver,
+            envVarNames: Object.keys(envResult.envVars ?? {}),
+          })
+        : generateUniversalWorkflowBundle(ir, {
+            templateResolver: nodeRegistry.templateResolver,
+            envVarNames: Object.keys(envResult.envVars ?? {}),
+          })
+      : adapter.generate(ir, generateConfig)
+  } catch (err) {
+    // Only a failure the generator blames on its input is a fact about the
+    // workflow. Anything else is a bug in the generator, and has to look
+    // like one: reported as a 500 and logged, never as "something is wrong
+    // with your workflow" — an agent would go looking in its own files,
+    // and nobody would ever see the exception.
+    if (!(err instanceof GenerateInputError)) throw err
+    // Nothing to show without a bundle, but whatever the IR was already
+    // flagged for travels with the failure — generation usually fails
+    // *because* of it, and "graph contains a cycle" alone reads as if the
+    // code were the problem. The failure itself joins the list so a
+    // caller reporting diagnostics alone never reports an empty list for
+    // a workflow that could not be generated at all.
+    diagnostics.push({
+      source: err.source,
+      message: err.message,
+      ...(err.path && { path: err.path }),
+    })
+    return {
+      error: `Bundle validation failed: ${err.message}`,
+      status: 422,
+      diagnostics,
+      requirements,
+      checked,
+      finding: true,
+    }
+  }
+
+  // The modules folded in travel with the bundle, so every deployer maps
+  // exactly those as `#modules/<slug>`, never a workflow file under modules/.
+  if (libraryFold.moduleSlugs.length > 0) {
+    bundle = { ...bundle, libraryModules: libraryFold.moduleSlugs }
+  }
+
+  // Dependencies: the bundle's own package.json is the source of truth —
+  // the project's own manifest when it has one; the legacy dependencies
+  // setting (folded into the runtime block) only applies when it does not.
+  const manifestSource = bundlePackageManifest(bundle)
+  const manifest = manifestSource ? parsePackageManifest(manifestSource) : null
+  const workflowDeps = manifest ? (manifest.dependencies ?? {}) : (ir.runtime?.dependencies ?? {})
+  const nodeDeps = collectNodeDependencies(ir, nodeRegistry)
+  const { dependencies, findings: dependencyFindings } = dependenciesWithLibrary(
+    workflowDeps,
+    nodeDeps,
+    libraryFold.dependencySources,
+  )
+  if (dependencyFindings.length > 0) {
+    if (!lenient) {
+      return {
+        error: dependencyFindings[0]!,
+        status: 400,
+        ...(dependencyFindings.length > 1 && { details: dependencyFindings }),
+        checked,
+        finding: true,
+      }
+    }
+    for (const message of dependencyFindings) diagnostics.push({ source: 'library', message })
+  }
+
+  // Catch syntax errors in user-authored code (step bodies, handlers, project
+  // modules) before deploy/preview consumers act on the bundle. Without this
+  // the sucrase exception bubbles up and surfaces as a generic 500. Each
+  // error names its file: in a multi-file project "Unexpected token (16:21)"
+  // on its own does not say where to look.
+  const codeFiles = bundleCodeFiles(bundle)
+  checked.push('compile')
+  const compileErrors = await collectCompileErrors(codeFiles)
+  if (compileErrors.length > 0) {
+    if (!lenient) {
+      const first = compileErrors[0]!
+      return {
+        error: `Compile error in ${first.path}: ${first.message}`,
+        status: 422,
+        ...(compileErrors.length > 1 && { details: compileErrors }),
+      }
+    }
+    // A step's module is edited as `steps/<id>.ts` in Code and on the canvas,
+    // so a compile error in one names its node: the editor opens the body
+    // where the fix goes. The position in the message stays the module's.
+    const nodeOfModule = stepNodesByModule(bundle)
+    for (const error of compileErrors) {
+      const nodeId = nodeOfModule.get(error.path)
+      diagnostics.push({
+        source: 'compile',
+        message: error.message,
+        path: error.path,
+        ...(nodeId !== undefined && { nodeId }),
+      })
+    }
+  }
+
+  // A gate in every mode: an import that climbs out of the bundle would have
+  // the bundler pack a file from the build host into the Worker. Refused
+  // before any bundling path acts on it; reported, not refused, in a read.
+  const escapes = escapingImports(codeFiles)
+  if (escapes.length > 0 && !lenient) {
+    const first = escapes[0]!
+    return {
+      error:
+        first.specifier === TOO_COMPLEX
+          ? `${first.path}: ${TOO_COMPLEX}`
+          : `Import "${first.specifier}" in ${first.path} reaches outside the project`,
+      status: 422,
+      ...(escapes.length > 1 && {
+        details: escapes.map((e) => ({ path: e.path, message: `"${e.specifier}"` })),
+      }),
+    }
+  }
+
+  // Only a read looks for these. Compiling says nothing about whether an
+  // import resolves — each file transpiles alone — so a misspelled `#app/`
+  // path reaches the deploy untouched. A deploy still finds out the hard
+  // way, from the bundler; this is so a check does not have to.
+  if (lenient) {
+    checked.push('import')
+    for (const escape of escapes) {
+      diagnostics.push({
+        source: 'import',
+        message:
+          escape.specifier === TOO_COMPLEX
+            ? TOO_COMPLEX
+            : `${escapeMessage(escape, 'the project')} — imports must stay inside it`,
+        path: escape.path,
+      })
+    }
+    // Every deploy file is a resolution target — `#app/data/x.json` is an
+    // asset — while only code files are worth scanning for imports.
+    // The project's own `imports` map travels into the worker manifest, so
+    // a specifier it claims resolves at deploy whatever the file tree holds.
+    for (const unresolved of unresolvedAppImports(
+      bundleDeployFiles(bundle),
+      codeFiles,
+      manifest?.imports,
+    )) {
+      diagnostics.push({
+        source: 'import',
+        message: `Cannot resolve "${unresolved.specifier}" — no project file matches it`,
+        path: unresolved.path,
+      })
+    }
+  }
 
   return {
     adapter,
-    artifact,
+    bundle,
     ir,
     versionId,
+    graphHash: graphHash(version.ir),
+    versionNumber: version.version,
     nodeRegistry,
     envVars: envResult.envVars,
     dependencies,
+    diagnostics,
+    requirements,
+    checked,
+    projectFileRows: loadedFiles.map(({ path, hash }) => ({ path, hash })),
+    library: libraryFold.library,
+    libraryPaths: libraryFold.paths,
+    libraryModules: libraryFold.modules,
   }
+}
+
+/**
+ * Generated module path → the node whose code it carries. Every node with a
+ * module has one of its own (a coalesced member included: it runs under its
+ * leader's step label but from its own file), and var names are unique, so
+ * a path names exactly one node.
+ */
+function stepNodesByModule(bundle: GeneratedBundle): Map<string, string> {
+  const byModule = new Map<string, string>()
+  for (const step of bundle.manifest?.steps ?? []) {
+    if (step.filePath !== undefined) byModule.set(step.filePath, step.nodeId)
+  }
+  return byModule
 }
 
 export function isPrepareError(
   result: WorkflowContext | WorkflowPrepareError,
 ): result is WorkflowPrepareError {
   return 'error' in result
+}
+
+// "<Node>: <Field> is required" for each custom or marketplace node field left empty.
+function requiredFieldProblems(
+  ir: ArtifactIR,
+  definitionOf: (type: string) => NodeDefinition | undefined,
+): PrepareDiagnostic[] {
+  const problems: PrepareDiagnostic[] = []
+  for (const node of ir.nodes) {
+    if (isBuiltinNodeType(node.type)) continue
+    const schema = definitionOf(node.type)?.configSchema
+    for (const fieldId of missingRequiredFields(schema, node.data)) {
+      problems.push({
+        source: 'ir',
+        nodeId: node.id,
+        message: `${node.name}: ${schema?.[fieldId]?.label ?? fieldId} is required`,
+        severity: 'warning',
+      })
+    }
+  }
+  return problems
 }

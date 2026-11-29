@@ -1,6 +1,7 @@
 {
   "name": "@awaitstep/email",
-  "version": "1.4.7",
+  "version": "1.4.14",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "exports": {
@@ -19,16 +20,15 @@
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "@react-email/preview-server": "^5.2.10",
-    "@types/react": "^19.1.8",
-    "react-email": "^6.0.0",
-    "tsup": "8.5.1",
-    "tsx": "^4.21.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.4"
-  },
-  "dependencies": {
-    "@react-email/components": "^1.0.10",
-    "react": "^19.2.5"
+    "@react-email/render": "^2.1.1",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-email": "^6.11.3",
+    "tsup": "9.0.0",
+    "tsx": "^4.23.15",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.0.5"
   }
 }
