@@ -6,6 +6,7 @@ import { RUN_FAILED_HTML } from './templates/__generated__/run-failed.js'
 import { KEY_EXPIRING_HTML } from './templates/__generated__/key-expiring.js'
 import { NEW_SIGN_IN_HTML } from './templates/__generated__/new-sign-in.js'
 import { WELCOME_HTML } from './templates/__generated__/welcome.js'
+import { OWNER_INVITE_HTML } from './templates/__generated__/owner-invite.js'
 import {
   UNSAFE_TEXT,
   detailRows,
@@ -439,4 +440,32 @@ export async function renderWelcomeEmail(props: {
     __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, name ? `Welcome to ${appName}, ${name}` : `Welcome to ${appName}`)
+}
+
+/** An instance owner invited this address to own the install too: signing in with it makes them one. */
+export async function renderOwnerInviteEmail(props: {
+  /** The sign-in page. */
+  url: string
+  inviterName: string
+  /** The invited address; the person must sign in with it. */
+  to: string
+  expiresAt: string
+  appName?: string
+  appUrl?: string
+}): Promise<RenderedEmail> {
+  const appName = props.appName ?? 'AwaitStep'
+  const day = formatDay(props.expiresAt)
+  const expires = day ? `Expires ${day}.` : 'Expires in 7 days.'
+  const leadLine = `Sign in as ${props.to} to become an instance owner.`
+  const html = fill(OWNER_INVITE_HTML, {
+    __SIGN_IN_URL__: props.url,
+    __HEADLINE__: `${props.inviterName} invited you to own ${appName}`,
+    __LEAD_LINE__: leadLine,
+    __NOTE_LINE__: `${expires} Not expecting this? Ignore this email.`,
+    __PREVIEW_LINE__: `${leadLine} ${expires}`,
+    __FOOTER_NOTE__: '',
+    __APP_NAME__: appName,
+    __APP_URL__: props.appUrl ?? '',
+  })
+  return rendered(html, `${props.inviterName} invited you to own ${appName}`)
 }
