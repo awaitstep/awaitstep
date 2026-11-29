@@ -9,31 +9,42 @@ Get AwaitStep running and deploy your first workflow in under 5 minutes.
 ## 1. Run the install script
 
 ```bash
+mkdir awaitstep && cd awaitstep
 curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/install.sh -o install.sh && bash install.sh
 ```
 
-The script creates a directory, writes a `docker-compose.yml` and `.env`, generates secrets, and starts the container. When it finishes, AwaitStep is available at `http://localhost:8080`.
+The script creates no folder: it writes `.env`, `Caddyfile` and `docker-compose.yml` into the folder you run it from, so make one first, as above. It asks for:
+
+- the public URL, such as `http://localhost:8080` or `https://workflows.example.com`;
+- whether Caddy should manage SSL (for a domain only), or the port (for `localhost` or an IP address);
+- a Postgres URL, or nothing for SQLite;
+- a Resend API key, and GitHub and Google OAuth credentials, all optional.
+
+It generates the secrets and starts the containers. When it finishes, AwaitStep is available at the URL you entered.
+
+:::warning
+Run the script in a new, empty folder. It stops if `.env`, `docker-compose.yml` or `Caddyfile` is already there, because new secrets would leave stored credentials unreadable.
+:::
 
 ## 2. Sign in
 
-Open `http://localhost:8080` in your browser.
+Open the URL you entered, `http://localhost:8080` for example, in your browser.
 
 AwaitStep supports the following authentication methods:
 
-- **Magic link** — enter your email and click the link sent to your inbox (requires `RESEND_API_KEY`)
-- **GitHub OAuth** — requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
-- **Google OAuth** — requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+- **Email link** - enter your email and click the link sent to your inbox (requires `RESEND_API_KEY`)
+- **GitHub OAuth** - requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
+- **Google OAuth** - requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 
 :::info
-There is no email/password authentication. At least one auth method must be configured before you can sign in.
+There is no email/password authentication. At least one auth method must be configured before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in).
 :::
 
 ## 3. Connect your Cloudflare account
 
-1. Go to **Connections** in the sidebar.
-2. Click **Add Connection** and paste your Cloudflare API token. See [Cloudflare Connection](../installation/cloudflare-connection) for how to create one with the correct permissions.
-3. Select the account you want to deploy workflows to.
-4. Click **Save**.
+1. Open **Connections** in the organization sidebar and click **Add account**.
+2. Choose **Cloudflare.com**, then enter a name, your Account ID and an API token. See [Cloudflare Connection](../installation/cloudflare-connection) for how to create the token with the correct permissions.
+3. Choose which projects may deploy with it, then click **Check token and connect**.
 
 ## 4. Create a Hello World workflow
 

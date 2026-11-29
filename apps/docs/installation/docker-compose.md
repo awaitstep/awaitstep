@@ -6,17 +6,36 @@ title: Docker Compose
 
 ## Install script (recommended)
 
-The fastest way to get started is the install script. It creates the required files, generates secrets, and starts the container:
+The fastest way to get started is the install script. It writes the files, generates the secrets and starts the containers:
 
 ```bash
+mkdir awaitstep && cd awaitstep
 curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/install.sh -o install.sh && bash install.sh
 ```
 
-After it finishes, open `http://localhost:8080`.
+The script creates no folder. It writes `.env`, `Caddyfile` and `docker-compose.yml` into the folder you run it from, so make one first, as above.
+
+It asks for:
+
+- the public URL people will type, such as `http://localhost:8080` or `https://workflows.example.com`;
+- whether Caddy should manage an SSL certificate (only for a domain);
+- the port (only for `localhost` or an IP address);
+- a Postgres URL, or nothing for SQLite;
+- a Resend API key, and GitHub and Google OAuth credentials, all optional.
+
+When it finishes, AwaitStep is at the URL you entered.
+
+:::warning
+Run the script in a new, empty folder. It stops if `.env`, `docker-compose.yml` or `Caddyfile` is already there: new secrets, including a new `TOKEN_ENCRYPTION_KEY`, would leave stored credentials unreadable. To start over on purpose, move those files away first.
+:::
 
 ## Manual setup
 
-If you prefer to set things up yourself, follow the steps below.
+If you prefer to set things up yourself, follow the steps below. You need Docker Compose 2.23.1 or newer, for the `configs: content:` block below.
+
+:::info
+The compose file uses the `2.0.0-beta.0` tag, because `latest` still points at v1. Switch to `latest` once 2.0.0 is out.
+:::
 
 ### 1. Create a directory
 
@@ -29,7 +48,7 @@ mkdir awaitstep && cd awaitstep
 ```yaml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:latest
+    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
     restart: unless-stopped
     expose:
       - '8080'
@@ -38,6 +57,12 @@ services:
       - .env
     volumes:
       - awaitstep-data:/app/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8080/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # Optional: keep photos and logos in a MinIO bucket instead of the
   # database. Uncomment, then in the MinIO console (port 9001) create the
@@ -90,10 +115,12 @@ volumes:
   # minio-data:
 ```
 
-Caddy routes `/api/*` to the API server and everything else to the web UI.
+AwaitStep serves the API on port `8080` and the web UI on port `3000`. Caddy sends `/api/*` to the API and everything else to the web UI, so people only use one address. To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address.
+
+The healthcheck runs `curl` inside the AwaitStep container, so `docker compose ps` shows when it is ready.
 
 :::tip
-If you need the **Local Test** feature, add a `/local-dev/*` route to the Caddyfile that proxies to port `8787`. See [Reverse Proxy](./reverse-proxy) for details.
+To test a workflow from the canvas, click **Start test run**. It starts a test session and needs no extra setting. See [Environment Variables](./environment-variables#test-sessions) for its limits.
 :::
 
 ### 3. Write .env
@@ -104,7 +131,13 @@ TOKEN_ENCRYPTION_KEY=your-first-generated-key
 BETTER_AUTH_SECRET=your-second-generated-key
 # Shared with Caddy: proves it may name the client (see Reverse Proxy)
 TRUSTED_PROXY_SECRET=your-third-generated-key
+# The address people type in the browser
 BETTER_AUTH_URL=http://localhost:8080
+
+# Sign-in. With no Resend key and no OAuth app, these two put the sign-in
+# link in the container log instead of an email (see "Sign in" below).
+# MAGIC_LINK_ENABLED=true
+# LOG_EMAIL_LINKS=1
 
 # Database (SQLite default)
 # PostgreSQL (uncomment and fill in to use)
@@ -119,13 +152,15 @@ BETTER_AUTH_URL=http://localhost:8080
 # S3_ACCESS_KEY_ID=the-bucket-key-from-the-console
 # S3_SECRET_ACCESS_KEY=its-secret
 
-# Auth — configure at least one
+# Auth: set Resend or an OAuth app (or the two lines above)
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
-RESEND_API_KEY=
+# RESEND_API_KEY=
 ```
+
+See [Environment Variables](./environment-variables) for every setting.
 
 ### 4. Generate secrets
 
@@ -143,17 +178,58 @@ Paste each value into `.env`.
 docker compose up -d
 ```
 
+Check that AwaitStep is healthy. The `STATUS` column shows `healthy` within a minute:
+
+```bash
+docker compose ps
+```
+
 Check logs:
 
 ```bash
 docker compose logs -f awaitstep
 ```
 
-Open `http://localhost` once the container is healthy.
+Open `http://localhost:8080` once the container is healthy.
+
+## Sign in
+
+AwaitStep has no passwords. Sign in with an email link, GitHub or Google, and set up at least one of them in `.env`.
+
+Anyone who can reach the instance can sign up and create an organization. If it is not meant for everyone, keep it on a private network, or put it behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/), a firewall or a VPN.
+
+With no email service and no OAuth app, you can still sign in on a new install. Set `MAGIC_LINK_ENABLED=true` and `LOG_EMAIL_LINKS=1` in `.env`, then run `docker compose up -d` to apply them. Then:
+
+1. Open `http://localhost:8080`, enter your email and click **Email me a sign-in link**.
+2. Print the link from the log:
+
+   ```bash
+   docker compose logs awaitstep | grep "Magic link"
+   ```
+
+3. Open the link in your browser. It works once and expires in 5 minutes.
+
+Anyone who can read the container log can sign in with these links, so use this for a private test instance and set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
+
+## Check the client address
+
+Caddy tells AwaitStep each visitor's address, and AwaitStep keeps it in the audit log and uses it for rate limits. To check it works, sign in from another network, such as a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your public address, not an address starting `172.` and not a Cloudflare address. The audit log hides the last part: an IPv4 address shows as `203.0.113.x`, an IPv6 one as its first three groups and `::x`, such as `2001:db8:85a3::x`.
+
+On Docker Desktop (macOS and Windows), published ports go through Docker's own proxy. Caddy then sees the Docker network gateway (`172.x.0.1`) instead of the visitor's address, and so do the audit log and the rate limits. That is Docker Desktop, not an AwaitStep setting. On a Linux server, IPv4 visitors normally keep their real address. For IPv6, see [Reverse Proxy](./reverse-proxy#ipv6).
 
 ## Data persistence
 
-All application data — the SQLite database and any local files — is stored in the `awaitstep_data` Docker volume mounted at `/app/data`. As long as this volume exists, your data survives container restarts and image upgrades.
+All application data, the SQLite database and any local files, is stored in a Docker volume mounted at `/app/data`. Compose names it after the folder you run it from, with `_awaitstep-data` added, so in a folder called `awaitstep` it is `awaitstep_awaitstep-data`. Find yours with:
+
+```bash
+docker volume ls | grep awaitstep-data
+```
+
+As long as the volume exists, your data survives container restarts and image upgrades.
+
+:::warning
+`docker compose down -v` deletes the volume, and the SQLite database with it. Use `docker compose down` without `-v` to stop and remove the containers and keep your data. See [Database](./database#backups) to back up.
+:::
 
 :::warning
 Never mount a host directory that the Docker user cannot write to. If AwaitStep cannot write to `/app/data`, it will fail to start.

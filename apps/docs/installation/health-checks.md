@@ -12,41 +12,46 @@ AwaitStep exposes a health check endpoint:
 GET /api/health
 ```
 
-Returns `200 OK` with a JSON body when the application is running and the database is reachable:
+Returns `200 OK` with a JSON body when the server is up:
 
 ```json
-{ "status": "ok" }
+{ "status": "ok", "runtime": "node" }
 ```
 
-Returns a non-2xx status if the application is starting up or unhealthy.
+It needs no sign-in, and it does not query the database. It tells you the server is answering, not that every dependency is well.
 
 ## Docker healthcheck
 
-Add a healthcheck to your `docker-compose.yml` so Docker knows when the container is ready and can automatically restart it if it becomes unhealthy:
+The image has `curl`, so the healthcheck uses it. The [Docker Compose](./docker-compose) page's compose file has it already. Run `docker compose ps` and look for `healthy` in the `STATUS` column.
+
+If you write your own compose file, add this to the AwaitStep service, so Docker knows when the container is ready and can report when it is not:
 
 ```yaml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:latest
+    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
     restart: unless-stopped
-    ports:
-      - '8080:8080'
+    expose:
+      - '8080'
+      - '3000'
     env_file:
       - .env
     volumes:
-      - awaitstep_data:/app/data
+      - awaitstep-data:/app/data
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/health']
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8080/api/health']
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
 
+  # caddy: as on the Docker Compose page
+
 volumes:
-  awaitstep_data:
+  awaitstep-data:
 ```
 
-`start_period` gives the container 10 seconds to initialize before failed health checks count toward `retries`.
+`start_period` gives the container 10 seconds to initialize before failed health checks count toward `retries`. A container marked `unhealthy` is not restarted by `restart: unless-stopped`; Docker only reports it.
 
 ## Monitoring integrations
 
