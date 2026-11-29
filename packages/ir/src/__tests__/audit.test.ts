@@ -123,6 +123,10 @@ describe('renderAuditEvent', () => {
     'session.revoke',
     'account.export',
     'account.delete',
+    'account.authenticator_on',
+    'account.authenticator_off',
+    'account.passkey_add',
+    'account.passkey_remove',
   ]
 
   it.each(Object.keys(AUDIT_EVENTS) as AuditEventCode[])(

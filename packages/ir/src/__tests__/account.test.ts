@@ -3,6 +3,7 @@ import {
   canDisconnect,
   deleteBlockedReason,
   describeUserAgent,
+  needsConfirm,
   type SignInMethod,
 } from '../account.js'
 
@@ -86,5 +87,47 @@ describe('canDisconnect', () => {
 
   it('has nothing to disconnect for a provider not connected', () => {
     expect(canDisconnect([method('github', false)], 'github', ALL)).toBe(false)
+  })
+})
+
+describe('needsConfirm', () => {
+  const now = new Date('2026-11-29T12:00:00.000Z')
+  const withApp = { authenticator: true, passkey: false }
+
+  it.each([
+    [
+      'nobody without a second step',
+      { authenticator: false, passkey: false, confirmedAt: null },
+      false,
+    ],
+    ['a session that never confirmed', { ...withApp, confirmedAt: null }, true],
+    [
+      'one that confirmed 9 minutes ago',
+      { ...withApp, confirmedAt: '2026-11-29T11:51:00.000Z' },
+      false,
+    ],
+    [
+      'one that confirmed 11 minutes ago',
+      { ...withApp, confirmedAt: '2026-11-29T11:49:00.000Z' },
+      true,
+    ],
+    [
+      'a passkey holder who never confirmed',
+      { authenticator: false, passkey: true, confirmedAt: null },
+      true,
+    ],
+    ['a stamp from the future', { ...withApp, confirmedAt: '2026-11-29T13:00:00.000Z' }, true],
+    ['a stamp that is not a date', { ...withApp, confirmedAt: 'soon' }, true],
+  ])('%s', (_who, state, asked) => {
+    expect(needsConfirm(state, now)).toBe(asked)
+  })
+
+  it('asks again sooner where the caller gives a shorter window', () => {
+    const state = { ...withApp, confirmedAt: '2026-11-29T11:58:00.000Z' }
+    expect(needsConfirm(state, now)).toBe(false)
+    expect(needsConfirm(state, now, 60_000)).toBe(true)
+    expect(needsConfirm({ ...withApp, confirmedAt: '2026-11-29T11:59:30.000Z' }, now, 60_000)).toBe(
+      false,
+    )
   })
 })
