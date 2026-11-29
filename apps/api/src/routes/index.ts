@@ -81,6 +81,12 @@ import { projectPeople, workspaceInvitations } from './place-people.js'
 import { accessRequests, workspaceAccessRequests } from './access-requests.js'
 import { runsQuerySchema, workspaceRunFilter } from './runs-query.js'
 import { account } from './account.js'
+import { createAccountConfirm } from './account-confirm.js'
+import {
+  requireConfirmed,
+  requireConfirmedEachTime,
+  requireConfirmedOrNewSignIn,
+} from '../middleware/confirm.js'
 import { orgLogo } from './org-logo.js'
 import { runPageRecord, workspaceRunPageRecord } from '../lib/run-records.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
@@ -538,6 +544,50 @@ export function createRouter(
     router.get(path, key('runs', 'read'))
   }
 
+  // Sensitive changes ask a person with an authenticator app or a passkey to
+  // confirm first (`requireConfirmed`). After the scope and role checks
+  // mounted above, so mostly only someone allowed to make the change is
+  // asked (a route that checks the role in its handler, like `POST
+  // /api-keys`, asks first); before the limits, so being asked spends none
+  // of their budget.
+  // Signing other sessions out asks too, except from a session that has just
+  // signed in: the owner's way to throw one out while someone else holding it
+  // has the codes locked.
+  router.delete('/account/sessions', requireConfirmedOrNewSignIn)
+  router.delete('/account/sessions/:id', requireConfirmedOrNewSignIn)
+  router.post('/account/export', requireConfirmedEachTime)
+  router.post('/api-keys', requireConfirmed)
+  router.delete('/api-keys/:id', requireConfirmed)
+  router.delete('/api-keys/:id/scope', requireConfirmed)
+  router.put('/members/:userId/access', requireConfirmed)
+  router.delete('/members/:userId', requireConfirmed)
+  router.patch('/workspaces/:id/members/:userId', requireConfirmed)
+  router.delete('/workspaces/:id/members/:userId', requireConfirmed)
+  // Letting someone in: invitations and members added directly.
+  for (const path of [
+    '/invitations',
+    '/projects/:id/invitations',
+    '/projects/:id/members',
+    '/workspaces/:id/invitations',
+    '/workspaces/:id/members',
+  ]) {
+    router.post(path, requireConfirmed)
+  }
+  // Credentials the workflows run with: provider connections and variables.
+  router.post('/connections', requireConfirmed)
+  router.patch('/connections/:id', requireConfirmed)
+  router.delete('/connections/:id', requireConfirmed)
+  router.post('/projects/:id/connections', requireConfirmed)
+  router.post('/projects/:id/connections/new', requireConfirmed)
+  router.patch('/projects/:id/connections/:connectionId', requireConfirmed)
+  router.delete('/projects/:id/connections/:connectionId', requireConfirmed)
+  router.post('/env-vars', requireConfirmed)
+  router.patch('/env-vars/:id', requireConfirmed)
+  router.delete('/env-vars/:id', requireConfirmed)
+  // Deleting a project or a workspace, with everything in it.
+  router.delete('/projects/:id', requireConfirmed)
+  router.delete('/workspaces/:id', requireConfirmed)
+
   // Stricter rate limits for sensitive endpoints (per user). Registered after
   // every scope and level check: a request those refuse must not spend its
   // owner's budget — a leaked read key hammering deploy would otherwise lock
@@ -558,6 +608,7 @@ export function createRouter(
     skipFailedRequests: true,
   })
   const marketplaceLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
+  const confirmLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
   const exportLimit = createRateLimiter({ windowMs: 60 * 60_000, max: 10, keyGenerator: userKey })
   // Every upload stores bytes; clearing one deletes them.
   const imageLimit = createRateLimiter({ windowMs: 60_000, max: 10, keyGenerator: userKey })
@@ -575,6 +626,9 @@ export function createRouter(
   router.post('/projects/:id/invitations', withEmailBudget)
   router.post('/workspaces/:id/invitations', withEmailBudget)
 
+  // Each try is one guess at a code; wrong ones also lock in the database.
+  router.post('/account/confirm', confirmLimit)
+  router.post('/account/onboarding/complete', writeLimit)
   router.post('/account/orgs/:orgId/leave', writeLimit)
   router.delete('/account/sessions', writeLimit)
   router.delete('/account/sessions/:id', writeLimit)
@@ -597,6 +651,8 @@ export function createRouter(
   router.post('/projects/:id/invitations', inviteLimit)
   router.post('/workspaces/:id/invitations', inviteLimit)
   router.post('/projects/:id/members', writeLimit)
+  // Accepting tells the inviter too; the first-run screens accept several in a row.
+  router.post('/invitations/:id/accept', writeLimit)
   router.post('/invitations/:id/resend', inviteLimit)
   router.post('/invitations/:id/ask-again', inviteLimit)
   // Each decline (again after an Undo) puts a fresh row in the inviter's Inbox.
@@ -749,6 +805,7 @@ export function createRouter(
   router.route('/audit-events', audit)
   router.route('/notifications', notifications)
   router.route('/releases', releases)
+  router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)
   router.route('/orgs', orgLogo)
   mountExtensions(router, options?.extensions ?? [])

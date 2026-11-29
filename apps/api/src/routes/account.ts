@@ -75,8 +75,16 @@ account.get('/', async (c) => {
     ),
     signInMethods: signInMethods(providers, row.providers),
     providers,
+    secondStep: row.secondStep,
   }
   return c.json(body)
+})
+
+/** The first-run screens (/welcome) are done: stamped once, the same answer on a repeat. */
+account.post('/onboarding/complete', async (c) => {
+  const onboardedAt = await c.get('db').completeOnboarding(c.get('userId'))
+  if (!onboardedAt) return c.json({ error: 'Not found' }, 404)
+  return c.json({ onboardedAt })
 })
 
 /** Leave an organization, with every row of theirs in it, as one unit. The only owner can't. */

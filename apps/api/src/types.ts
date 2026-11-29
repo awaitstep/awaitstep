@@ -136,7 +136,7 @@ export interface AppEnv {
     projectRole: ProjectRole | null
     workspaceRole: WorkspaceRole | null
     user: { id: string; email: string; name?: string; emailVerified?: boolean } | null
-    session: { id: string; userId: string; expiresAt: Date } | null
+    session: { id: string; userId: string; expiresAt: Date; createdAt?: Date | string } | null
     workflow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined

@@ -567,3 +567,44 @@ describe('your account (B10)', () => {
     })
   })
 })
+
+describe('the first-run marker (/welcome)', () => {
+  const session = async (auth: ReturnType<typeof authOn>, cookie: string) => {
+    const res = await auth.handler(
+      new Request(`${BASE}/api/auth/get-session`, { headers: { cookie } }),
+    )
+    return (await res.json()) as { user: { id: string; onboardedAt?: string | null } }
+  }
+
+  it('is empty on a new account’s session, and there once the screens are done', async () => {
+    const h = createSqliteApp()
+    const { auth, cookie } = await signIn(h, 'new@example.test')
+    const before = await session(auth, cookie)
+    expect(before.user.onboardedAt ?? null).toBeNull()
+
+    const stamp = await h.adapter.completeOnboarding(before.user.id)
+
+    expect((await session(auth, cookie)).user.onboardedAt).toBe(stamp)
+  })
+
+  it('can’t be set through update-user', async () => {
+    const h = createSqliteApp()
+    const { auth, cookie } = await signIn(h, 'new@example.test')
+    const res = await auth.handler(
+      post('/update-user', { name: 'New Person', onboardedAt: '2026-01-01T00:00:00.000Z' }, cookie),
+    )
+    expect(res.status).toBe(400)
+    expect((await session(auth, cookie)).user.onboardedAt ?? null).toBeNull()
+  })
+
+  it('survives a later name change', async () => {
+    const h = createSqliteApp()
+    const { auth, cookie } = await signIn(h, 'new@example.test')
+    const stamp = await h.adapter.completeOnboarding((await session(auth, cookie)).user.id)
+
+    const res = await auth.handler(post('/update-user', { name: 'New Person' }, cookie))
+
+    expect(res.status).toBe(200)
+    expect((await session(auth, cookie)).user.onboardedAt).toBe(stamp)
+  })
+})

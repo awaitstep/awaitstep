@@ -3733,7 +3733,7 @@ address is never stored. `scope` names the place as it is now
 | `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave` |
 | `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                |
 | `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                  |
-| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                                                                                                                           |
+| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                 |
 
 Not recorded: creating or editing projects, workspaces and workflows, file
 and graph edits, runs, test sessions, reads, and refused requests.
@@ -3864,7 +3864,11 @@ no key reads or changes them (`403`).
     { "provider": "google", "connected": false, "connectedAt": null, "accountId": null },
     { "provider": "email", "connected": true, "connectedAt": null, "accountId": null }
   ],
-  "providers": { "github": true, "google": true, "emailLink": true }
+  "providers": { "github": true, "google": true, "emailLink": true },
+  "secondStep": {
+    "authenticator": true,
+    "passkeys": [{ "id": "…", "name": "Chrome on macOS", "createdAt": "2026-11-29T10:00:00.000Z" }]
+  }
 }
 ```
 
@@ -3873,6 +3877,106 @@ where nobody else owns the organization; `deleteBlockedReason` names every
 such organization. `signInMethods` lists the providers the instance turns on
 (and any still linked after it turned one off), then the email link when the
 instance sends magic links. `providers` is what the instance turns on.
+`secondStep` is what the person can confirm sensitive changes with: whether
+an authenticator app is on, and their passkeys (never a key or a credential).
+
+#### `POST /account/onboarding/complete`
+
+Marks the dashboard's first-run screens (`/welcome`: name, security,
+invitations) done for the person, as they leave the security step, and
+answers `{ "onboardedAt": "2026-11-29T10:00:00.000Z" }`. It is stamped once:
+a repeat answers the first time's stamp. No body. The session's user carries
+the same `onboardedAt` (`null` on a new account, which the dashboard sends
+to `/welcome` first); accounts created before this existed were stamped
+with their creation time. better-auth's `/update-user` cannot set it.
+
+#### `POST /account/confirm`
+
+"Confirm it's you". A person with an authenticator app or a passkey must
+confirm before a sensitive change; the confirmation belongs to the session
+and lasts 10 minutes. Body `{ "code": "492713" }`: a 6-digit code from the
+app, or one of the recovery codes (each works once; the dash is optional). Answers `{ "ok": true }`.
+The first right code from a newly set-up app also turns it on (recorded as
+`account.authenticator_on`). Every right code replaces the session: the
+answer sets a new session cookie and the old session is signed out, so use
+the new cookie from then on.
+
+A wrong code is `400` (`"That code isn’t right"`). Five wrong codes lock
+confirming with a code for 15 minutes: `429`. A guess is counted before it is
+checked, so guesses sent together don't get past the lock. Sessions only; 10
+a minute.
+
+A passkey confirms by signing in with it again (better-auth's
+`/passkey/verify-authentication`), which replaces the session with a
+confirmed one. A sign-in with a passkey counts as a confirmation; a sign-in by email link,
+GitHub or Google does not. Setting a way to confirm up is not confirming
+with it: the code that turns the authenticator on, and adding a passkey,
+replace the session but leave it as confirmed as it was, so turning the
+authenticator off again or making new recovery codes straight after is
+still asked about. The
+authenticator app is never asked for at sign-in.
+
+**Routes that ask first.** From a session that has not confirmed in the last
+10 minutes, and only for a person who has an authenticator app or a passkey,
+these answer `403`:
+
+```json
+{
+  "error": "Confirm it’s you first",
+  "code": "CONFIRM_REQUIRED",
+  "ways": { "authenticator": true, "passkey": false }
+}
+```
+
+(better-auth's own routes answer the same with `message` in place of
+`error`.) Confirm, then send the same request again. API keys are never
+asked. The routes: `POST /account/export`, `POST /api-keys`, `DELETE /api-keys/:id`,
+`DELETE /api-keys/:id/scope`, `PUT /members/:userId/access`,
+`DELETE /members/:userId`, `PATCH` and `DELETE /workspaces/:id/members/:userId`;
+letting someone in (`POST /invitations`, `POST /projects/:id/invitations`,
+`POST /projects/:id/members`, `POST /workspaces/:id/invitations`,
+`POST /workspaces/:id/members`); connections (`POST /connections`, `PATCH` and
+`DELETE /connections/:id`, `POST /projects/:id/connections`,
+`POST /projects/:id/connections/new`, `PATCH` and
+`DELETE /projects/:id/connections/:connectionId`); variables (`POST /env-vars`,
+`PATCH` and `DELETE /env-vars/:id`); `DELETE /projects/:id` and
+`DELETE /workspaces/:id`; signing other sessions out (below);
+and better-auth's `/delete-user`, `/organization/delete`, `/unlink-account`,
+`/two-factor/enable`, `/two-factor/disable`, `/passkey/generate-register-options`
+(which covers the registration that answers it) and
+`/passkey/delete-passkey`.
+
+**Asked each time.** `POST /account/export` and better-auth's `/delete-user`,
+`/organization/delete`, `/two-factor/disable` and `/passkey/delete-passkey`
+don't rely on the 10 minutes: they ask unless the
+session confirmed within the last minute, which is long enough to send the
+request again after confirming.
+
+Signing sessions out (`DELETE /account/sessions`, `DELETE
+/account/sessions/:id`) asks too, with one exception: a session that signed
+in within the last 10 minutes is not asked. Codes can be locked by wrong
+guesses from any of the person's sessions, so signing in again is the way to
+remove a session that is not theirs.
+
+Turning the authenticator off is not itself a confirmation: the session it
+swaps in is as confirmed as the one before. `/two-factor/disable` with no
+authenticator on is `400`, and `/passkey/verify-registration` refuses a
+`createSession` in its body (`400`).
+
+**The first way to confirm.** Someone with no authenticator app and no
+passkey can't be asked to confirm, so adding the first one
+(`/two-factor/enable`, `/passkey/generate-register-options`) needs a session
+that signed in within the last 10 minutes. An older one answers `403`
+`{ "message": "Sign in again to set this up", "code": "SIGN_IN_AGAIN" }`.
+
+better-auth's `/two-factor/verify-totp`, `/two-factor/verify-backup-code`,
+`/two-factor/get-totp-uri`, `/two-factor/generate-backup-codes`,
+`/two-factor/send-otp`, `/two-factor/verify-otp`
+and `/passkey/list-user-passkeys` are closed: codes are checked only here,
+and passkeys are listed by `GET /account`. Recovery codes are given once, in
+the answer to `/two-factor/enable`; new ones mean turning the authenticator
+off and on again. A passkey's name is 1 to 60
+characters.
 
 #### `POST /account/orgs/:orgId/leave`
 

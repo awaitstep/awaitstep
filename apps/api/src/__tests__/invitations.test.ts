@@ -381,3 +381,14 @@ describe('/api/invitations', () => {
     })
   })
 })
+
+describe('accepting in a row (the first-run screens)', () => {
+  it('lets a person accept 30 a minute, then asks them to wait', async () => {
+    const h = createSqliteApp()
+    await seedAcme(h)
+    const accept = () =>
+      h.app.request('/api/invitations/inv-none/accept', h.as('u-ama', { method: 'POST' }))
+    for (let i = 0; i < 30; i++) expect((await accept()).status).not.toBe(429)
+    expect((await accept()).status).toBe(429)
+  })
+})

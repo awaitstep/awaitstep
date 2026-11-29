@@ -1,11 +1,45 @@
 import { betterAuth } from 'better-auth'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
-import { magicLink, organization } from 'better-auth/plugins'
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
+import { setSessionCookie } from 'better-auth/cookies'
+import { magicLink, organization, twoFactor } from 'better-auth/plugins'
+import { passkey } from '@better-auth/passkey'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
 import { orgSlugProblem } from '../lib/slugs.js'
-import { ONLY_WAY_IN, stripUnsafeText, type AccountProviders } from '@awaitstep/ir'
+import {
+  CONFIRM_EACH_TIME_MS,
+  CONFIRM_REQUIRED,
+  type ConfirmWays,
+  ONLY_WAY_IN,
+  stripUnsafeText,
+  type AccountProviders,
+} from '@awaitstep/ir'
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
+import {
+  CONFIRM_EACH_TIME_PATHS,
+  CONFIRM_FIRST,
+  CONFIRM_FIRST_PATHS,
+  FIRST_WAY_PATHS,
+  NOT_ON,
+  NO_NEW_SESSION,
+  PASSKEY_NAME_PATHS,
+  PASSKEY_NAME_RULE,
+  PASSKEY_SIGN_IN,
+  PROVING_PATHS,
+  SECOND_STEP_EVENTS,
+  SERVER_ONLY_PATHS,
+  SESSION_SWAP_PATHS,
+  SIGN_IN_AGAIN,
+  SIGN_IN_AGAIN_MESSAGE,
+  SWAP_AFTER_PATHS,
+  TURN_OFF_PATH,
+  USE_CONFIRM,
+  isPasskeyName,
+  passkeyAnswer,
+  sessionAnswer,
+} from './second-step-paths.js'
+
+export { CONFIRM_FIRST, PASSKEY_NAME_MAX } from './second-step-paths.js'
 
 export interface AuthOptions {
   baseURL: string
@@ -19,6 +53,21 @@ export interface AuthOptions {
   secret: string
   database: unknown
   trustedOrigins?: string[]
+  /**
+   * Where the dashboard is opened, when that is not `baseURL`: passkeys are
+   * bound to this host and accepted from this origin only.
+   */
+  webUrl?: string
+  /**
+   * Whether this session must confirm with its authenticator app or passkey
+   * before a sensitive change. Read by the hook on better-auth's own
+   * sensitive paths; without it nobody is asked. `windowMs` is how long ago
+   * a confirmation still counts, when shorter than usual.
+   */
+  secondStepCheck?: (
+    session: { id: string; userId: string; createdAt: Date | string },
+    windowMs?: number,
+  ) => Promise<{ ways: ConfirmWays | null; signInAgain: boolean }>
   github?: { clientId: string; clientSecret: string }
   google?: { clientId: string; clientSecret: string }
   sendMagicLink?: (data: { email: string; url: string; token: string }) => Promise<void>
@@ -65,7 +114,14 @@ export interface AuthOptions {
 }
 
 export interface AccountEvent {
-  event: 'account.method_connect' | 'account.method_disconnect' | 'account.delete'
+  event:
+    | 'account.method_connect'
+    | 'account.method_disconnect'
+    | 'account.delete'
+    | 'account.authenticator_on'
+    | 'account.authenticator_off'
+    | 'account.passkey_add'
+    | 'account.passkey_remove'
   userId: string
   provider?: string
   /** The resolved client address, when the event came with a request. */
@@ -151,6 +207,17 @@ const CLOSED_ACCOUNT_PATHS = new Set([
   '/refresh-token',
   '/account-info',
   '/delete-user/callback',
+  // Answers every passkey with its public key: `GET /api/account` lists them without.
+  '/passkey/list-user-passkeys',
+  // Hands the authenticator's secret to whoever holds the session.
+  '/two-factor/get-totp-uri',
+  // Recovery codes are shown once, as the authenticator is set up. Someone
+  // who has lost the app confirms with one of them; new ones would need the
+  // app they no longer have.
+  '/two-factor/generate-backup-codes',
+  // Codes by email or SMS: not offered.
+  '/two-factor/send-otp',
+  '/two-factor/verify-otp',
 ])
 
 // better-auth's own lines (a failed query quotes its params: a sign-in
@@ -165,6 +232,14 @@ export const betterAuthLogger = {
 }
 
 export function createAuth(options: AuthOptions) {
+  const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
+  const webUrl = options.webUrl ?? options.baseURL
+  // A passkey prompt answered while signed in: the session it replaces, to
+  // sign out once the new one exists. Keyed by the request's own context.
+  const replacedSessions = new WeakMap<object, { token: string; userId: string }>()
+  // Requests that set a way to confirm up (the code that turns the
+  // authenticator on, a passkey being added) rather than use one.
+  const settingUp = new WeakSet<object>()
   return betterAuth({
     basePath: '/api/auth',
     logger: betterAuthLogger,
@@ -178,7 +253,7 @@ export function createAuth(options: AuthOptions) {
       : options.baseURL,
     secret: options.secret,
     database: options.database as Parameters<typeof betterAuth>[0]['database'],
-    trustedOrigins: options.trustedOrigins ?? [options.baseURL],
+    trustedOrigins,
     plugins: [
       ...(options.sendMagicLink
         ? [
@@ -187,6 +262,23 @@ export function createAuth(options: AuthOptions) {
             }),
           ]
         : []),
+      // An authenticator app confirms sensitive changes; it is never asked at
+      // sign-in (the plugin only challenges password sign-ins, which are off).
+      // Nobody here has a password, so none is asked to turn it on or off.
+      twoFactor({
+        issuer: 'AwaitStep',
+        allowPasswordless: true,
+        backupCodeOptions: { amount: 8, storeBackupCodes: 'encrypted' },
+      }),
+      // A passkey signs in on its own, with the device's own check.
+      passkey({
+        rpID: new URL(webUrl).hostname,
+        rpName: 'AwaitStep',
+        // Only where the dashboard is opened: a trusted origin for requests is
+        // not thereby one whose page may answer for a passkey.
+        origin: new URL(webUrl).origin,
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      }),
       organization({
         allowUserToCreateOrganization: true,
         // An organization's slug is the first segment of every dashboard URL
@@ -236,16 +328,127 @@ export function createAuth(options: AuthOptions) {
         if (CLOSED_ACCOUNT_PATHS.has(ctx.path)) {
           throw new APIError('FORBIDDEN', { message: USE_THE_ACCOUNT_API })
         }
+        if (PASSKEY_NAME_PATHS.has(ctx.path)) {
+          const name =
+            (ctx.body as { name?: unknown } | undefined)?.name ??
+            (ctx.query as { name?: unknown } | undefined)?.name
+          if (name !== undefined && !isPasskeyName(name)) {
+            throw new APIError('BAD_REQUEST', { message: PASSKEY_NAME_RULE })
+          }
+        }
+        // A call from this server carries no request; one over HTTP does.
+        if (SERVER_ONLY_PATHS.has(ctx.path) && ctx.request) {
+          throw new APIError('FORBIDDEN', { message: USE_CONFIRM })
+        }
+        // The plugin would make a second session beside this one, unswapped.
+        if (
+          ctx.path === '/passkey/verify-registration' &&
+          (ctx.body as { createSession?: unknown } | undefined)?.createSession !== undefined
+        ) {
+          throw new APIError('BAD_REQUEST', { message: NO_NEW_SESSION })
+        }
+        // Setting a way to confirm up is not confirming with it: what follows
+        // (turning it off again, new recovery codes) is still asked about.
+        if (ctx.path === '/passkey/verify-registration') settingUp.add(ctx.context)
+        if (ctx.path === '/two-factor/verify-totp') {
+          const current = await getSessionFromCtx(ctx)
+          const on = (current?.user as { twoFactorEnabled?: boolean | null } | undefined)
+            ?.twoFactorEnabled
+          if (current && !on) settingUp.add(ctx.context)
+        }
+        // With no authenticator there is nothing to turn off, and the call
+        // would still swap the session.
+        if (ctx.path === TURN_OFF_PATH) {
+          const current = await getSessionFromCtx(ctx)
+          const on = (current?.user as { twoFactorEnabled?: boolean | null } | undefined)
+            ?.twoFactorEnabled
+          if (current && !on) throw new APIError('BAD_REQUEST', { message: NOT_ON })
+        }
+        if (ctx.path === PASSKEY_SIGN_IN) {
+          const current = await getSessionFromCtx(ctx)
+          if (current) {
+            replacedSessions.set(ctx.context, {
+              token: current.session.token,
+              userId: current.user.id,
+            })
+          }
+        }
+        if (CONFIRM_FIRST_PATHS.has(ctx.path) && options.secondStepCheck) {
+          const current = await getSessionFromCtx(ctx)
+          const check =
+            current &&
+            (await options.secondStepCheck(
+              {
+                id: current.session.id,
+                userId: current.user.id,
+                createdAt: current.session.createdAt,
+              },
+              CONFIRM_EACH_TIME_PATHS.has(ctx.path) ? CONFIRM_EACH_TIME_MS : undefined,
+            ))
+          if (check && check.ways) {
+            throw new APIError('FORBIDDEN', {
+              message: CONFIRM_FIRST,
+              code: CONFIRM_REQUIRED,
+              ways: check.ways,
+            })
+          }
+          if (check && check.signInAgain && FIRST_WAY_PATHS.has(ctx.path)) {
+            throw new APIError('FORBIDDEN', { message: SIGN_IN_AGAIN_MESSAGE, code: SIGN_IN_AGAIN })
+          }
+        }
       }),
       // The session object carries its bearer token, and the cookie is
       // httpOnly for a reason: the answer the browser reads leaves it out.
       // The raw client address is the account page's to show, masked.
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.context.returned instanceof APIError) return
+        if (ctx.path === PASSKEY_SIGN_IN) {
+          // Confirming with a passkey makes a new session: the old one goes.
+          const replaced = replacedSessions.get(ctx.context)
+          if (replaced && ctx.context.newSession) {
+            await ctx.context.internalAdapter.deleteSession(replaced.token)
+          }
+          // The plugin answers the whole session row; the page needs none of it.
+          const answer = ctx.context.returned as { session?: Record<string, unknown> } | null
+          if (!answer || typeof answer !== 'object' || !answer.session) return
+          return ctx.json({ ...answer, session: sessionAnswer(answer.session) })
+        }
+        // A right code, or a passkey just added: the session is swapped for a
+        // new, confirmed one (stamped as it is made), and the old one is gone.
+        if (SWAP_AFTER_PATHS.has(ctx.path) && !ctx.context.newSession) {
+          const current = ctx.context.session ?? (await getSessionFromCtx(ctx))
+          if (current) {
+            const { token } = current.session
+            const session = await ctx.context.internalAdapter.createSession(
+              current.user.id,
+              false,
+              current.session,
+            )
+            await setSessionCookie(ctx, { session, user: current.user })
+            await ctx.context.internalAdapter.deleteSession(token)
+          }
+        }
+        const event = SECOND_STEP_EVENTS[ctx.path]
+        if (event) {
+          const current = ctx.context.session
+          if (current) {
+            await options.onAccountEvent?.({
+              event,
+              userId: current.user.id,
+              ip: requestIp(ctx.request),
+            })
+          }
+        }
+        if (ctx.path === '/passkey/verify-registration' || ctx.path === '/passkey/update-passkey') {
+          const returned = ctx.context.returned as Record<string, unknown> | null
+          if (!returned || typeof returned !== 'object') return
+          const row = (returned['passkey'] ?? returned) as Record<string, unknown>
+          return ctx.json(passkeyAnswer(row))
+        }
         if (ctx.path !== '/get-session') return
         const returned = ctx.context.returned as { session?: Record<string, unknown> } | null
         if (!returned || typeof returned !== 'object' || !returned.session) return
-        const { token: _token, ipAddress: _ipAddress, ...session } = returned.session
-        return ctx.json({ ...returned, session })
+        return ctx.json({ ...returned, session: sessionAnswer(returned.session) })
       }),
     },
     // The email address is the account (B10): it never changes, and Google or
@@ -261,7 +464,19 @@ export function createAuth(options: AuthOptions) {
         allowUnlinkingAll: Boolean(options.sendMagicLink),
       },
     },
+    session: {
+      // When this session last proved a second step. Written by the hooks
+      // below and `POST /api/account/confirm`; never sent to the browser.
+      additionalFields: {
+        confirmedAt: { type: 'string', required: false, input: false, returned: false },
+      },
+    },
     user: {
+      // Null until the first-run screens (/welcome) are done; only
+      // `POST /api/account/onboarding/complete` sets it.
+      additionalFields: {
+        onboardedAt: { type: 'string', required: false, input: false },
+      },
       changeEmail: { enabled: false },
       deleteUser: {
         enabled: true,
@@ -368,7 +583,33 @@ export function createAuth(options: AuthOptions) {
       },
       session: {
         create: {
-          after: async (session) => {
+          // Signing in with a passkey, or the code that turns the authenticator
+          // on, is itself a second step just proved.
+          before: async (session, context) => {
+            if (!context?.path) return
+            // Turning the authenticator off, and setting a way to confirm up,
+            // swap the session and prove nothing: the new one confirmed when
+            // the old one did, no later.
+            if (context.path === TURN_OFF_PATH || settingUp.has(context.context)) {
+              const old = context.context.session?.session.id
+              const row = old
+                ? await context.context.adapter.findOne<{ confirmedAt?: string | null }>({
+                    model: 'session',
+                    where: [{ field: 'id', value: old }],
+                  })
+                : null
+              return { data: { ...session, confirmedAt: row?.confirmedAt ?? null } }
+            }
+            if (!PROVING_PATHS.has(context.path)) return
+            return { data: { ...session, confirmedAt: new Date().toISOString() } }
+          },
+          after: async (session, context) => {
+            // Not a sign-in: the same person's session, swapped.
+            if (context?.path && SESSION_SWAP_PATHS.has(context.path)) return
+            // Nor is confirming with a passkey; someone else's passkey answering is a sign-in.
+            const replaced =
+              context?.path === PASSKEY_SIGN_IN ? replacedSessions.get(context.context) : undefined
+            if (replaced?.userId === session.userId) return
             await options.onSessionCreated?.(session)
           },
         },
@@ -393,6 +634,7 @@ export function createAuth(options: AuthOptions) {
       customRules: {
         '/sign-in/magic-link': { window: 60, max: 5 },
         '/organization/create': { window: 60, max: 10 },
+        '/passkey/verify-authentication': { window: 60, max: 10 },
       },
     },
     socialProviders: {

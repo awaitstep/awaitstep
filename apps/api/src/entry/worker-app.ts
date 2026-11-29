@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { secondStepCheck } from '../lib/confirm-state.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import {
@@ -115,9 +116,14 @@ function cronWebOrigin(env: Env): string | undefined {
   return env.WEB_URL ?? parseAppOrigins(env.CORS_ORIGIN)[0] ?? env.BETTER_AUTH_URL
 }
 
+/** Where the dashboard is opened: links in mail point there, and passkeys are bound to it. */
+function dashboardUrl(env: Env, baseURL: string): string {
+  return env.WEB_URL || parseAppOrigins(env.CORS_ORIGIN)[0] || baseURL
+}
+
 /** The app's mail for this deployment: Resend when a key is set, else logged. */
 function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof createLogger>) {
-  const webUrl = env.WEB_URL || parseAppOrigins(env.CORS_ORIGIN)[0] || baseURL
+  const webUrl = dashboardUrl(env, baseURL)
   let emailService: EmailService | null = null
   let sendMagicLink:
     ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
@@ -192,6 +198,8 @@ export async function buildWorkerDeps(
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, data),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, event),
+    secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
+    webUrl: dashboardUrl(env, baseURL),
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
     database: database.authDatabase,
     trustedOrigins: [...new Set([baseURL, ...parseAppOrigins(env.CORS_ORIGIN)])],

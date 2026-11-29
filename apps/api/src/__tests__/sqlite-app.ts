@@ -61,6 +61,8 @@ export function createSqliteApp(
             id: `session-${person.id}`,
             userId: person.id,
             expiresAt: new Date(Date.now() + 86400000),
+            // `x-test-signed-in: now` makes it a session that has just signed in.
+            ...(headers.get('x-test-signed-in') === 'now' && { createdAt: new Date() }),
           },
         }
       },

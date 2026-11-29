@@ -1,4 +1,5 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
+import { secondStepCheck } from '../lib/confirm-state.js'
 import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -105,6 +106,8 @@ async function start() {
     onOrganizationUpdated: (data) => recordOrganizationUpdate(db, data),
     deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
     onAccountEvent: (event) => recordAccountEvent(db, event),
+    secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
+    webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
     rateLimit: !isDev,
     database: sqlite,
