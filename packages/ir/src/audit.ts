@@ -125,6 +125,8 @@ const fixed = (text: string) => () => text
 
 const theirAccount = () => 'their account'
 
+const thisInstance = () => 'this instance'
+
 const PROVIDER_LABEL: Record<string, string> = { github: 'GitHub', google: 'Google' }
 
 function providerLabel(provider: string | undefined): string {
@@ -381,6 +383,27 @@ export const AUDIT_EVENTS = {
     target: theirAccount,
   },
   'account.delete': { kind: 'danger', action: fixed('deleted'), target: theirAccount },
+  // The install's own rules, in the log of every organization on it, whether
+  // or not recording is on: an owner's change reaches every tenant.
+  'instance.update': {
+    kind: 'danger',
+    action: fixed('changed the instance settings of'),
+    target: thisInstance,
+    detail: (f) => f.change,
+  },
+  'instance.owner_add': { kind: 'access', action: fixed('gave instance owner rights to') },
+  'instance.owner_remove': { kind: 'access', action: fixed('took instance owner rights from') },
+  'instance.owner_invite': { kind: 'access', action: fixed('sent an instance owner invite to') },
+  'instance.owner_invite_withdraw': {
+    kind: 'access',
+    action: fixed('withdrew the instance owner invite for'),
+  },
+  'instance.owner_join': {
+    kind: 'access',
+    action: fixed('became an instance owner of'),
+    target: thisInstance,
+    detail: (f) => f.reason,
+  },
   'connection.verify.failed': {
     kind: 'auth',
     action: fixed('failed a token check for'),

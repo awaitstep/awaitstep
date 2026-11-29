@@ -24,6 +24,7 @@ export const RESERVED_SLUGS = {
     'choose-org',
     'connections',
     'dashboard',
+    'instance',
     'invite',
     'runs',
     'settings',
