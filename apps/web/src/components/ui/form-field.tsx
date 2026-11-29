@@ -38,6 +38,8 @@ interface FormFieldProps {
   success?: ReactNode
   /** Adds a muted "Optional" after the label. */
   optional?: boolean
+  /** The label's size; `sm` by default. */
+  size?: FieldTitleSize
   required?: boolean
   /** The control's id; generated when left out. */
   id?: string
@@ -58,6 +60,7 @@ export function FormField({
   optional,
   required,
   id,
+  size = 'sm',
   children,
 }: FormFieldProps) {
   const generatedId = useId()
@@ -68,7 +71,7 @@ export function FormField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={controlId} className="text-xs text-foreground/80">
+      <Label htmlFor={controlId} className={TITLE_SIZE_CLASS[size]}>
         {label}
         {optional && <span className="ml-1.5 font-normal text-muted-foreground">Optional</span>}
       </Label>
@@ -93,16 +96,26 @@ export function FormField({
   )
 }
 
+/** `md` titles a field that heads a part of a form (a settings page's rule). */
+export type FieldTitleSize = 'sm' | 'md'
+
+const TITLE_SIZE_CLASS: Record<FieldTitleSize, string> = {
+  sm: 'text-xs font-medium text-foreground/80',
+  md: 'text-sm font-semibold text-foreground',
+}
+
 interface FieldGroupProps {
   legend: ReactNode
   hint?: ReactNode
   /** Takes the hint's place in red and marks the group invalid. */
   error?: ReactNode
+  /** The legend's size; `sm` by default. */
+  size?: FieldTitleSize
   children: ReactNode
 }
 
 /** A titled group of related controls: swatches, radio cards, checkboxes. */
-export function FieldGroup({ legend, hint, error, children }: FieldGroupProps) {
+export function FieldGroup({ legend, hint, error, size = 'sm', children }: FieldGroupProps) {
   const messageId = useId()
   const message = fieldMessage(hint, error, undefined)
   return (
@@ -111,7 +124,7 @@ export function FieldGroup({ legend, hint, error, children }: FieldGroupProps) {
       aria-invalid={hasContent(error) || undefined}
       className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0"
     >
-      <legend className="mb-2.5 p-0 text-xs font-medium text-foreground/80">{legend}</legend>
+      <legend className={`mb-2.5 p-0 ${TITLE_SIZE_CLASS[size]}`}>{legend}</legend>
       {message && (
         <p id={messageId} className={`-mt-2.5 text-xs ${MESSAGE_TONE_CLASS[message.tone]}`}>
           {message.text}

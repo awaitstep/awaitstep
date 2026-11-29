@@ -1,4 +1,4 @@
-import { useIsMutating } from '@tanstack/react-query'
+import { useIsMutating, useMutationState } from '@tanstack/react-query'
 import { useMyInvites } from '../../data/dashboard/invites'
 import { LEAVE_SECURITY_KEY } from '../../data/dashboard/second-step'
 import { useAuthStore } from '../../stores/auth-store'
@@ -6,22 +6,31 @@ import { Bone, LoadingRegion } from '../ui/skeletons'
 import { GoTo } from './go-to'
 import { InvitationsStep } from './invitations-step'
 import { OnboardingFrame } from './onboarding-frame'
-import { afterWelcome, welcomeScreen, type OnboardingStepId } from './onboarding-steps'
+import { useState } from 'react'
+import {
+  afterAccountSteps,
+  afterWelcome,
+  welcomeScreen,
+  type WelcomeNeeds,
+  type WelcomeStepId,
+} from './onboarding-steps'
+import { InstanceSetupStep } from './instance-setup-step'
 import { SecurityStep } from './security-step'
 import { YouStep } from './you-step'
 
 interface InvitationsScreenProps {
   email: string
   next: string | undefined
+  needs: WelcomeNeeds
 }
 
 /** The invitations step with its list, read only once the person is on it. */
-function InvitationsScreen({ email, next }: InvitationsScreenProps) {
+function InvitationsScreen({ email, next, needs }: InvitationsScreenProps) {
   const invites = useMyInvites()
 
   // Nothing to show at all: /dashboard lists waiting invites too. A failed
   // refetch keeps the list (and the answers given) on the page.
-  if (invites.isError && !invites.data) return <GoTo href={afterWelcome(next)} />
+  if (invites.isError && !invites.data) return <GoTo href={afterAccountSteps(next, needs)} />
   if (!invites.data) {
     return (
       <OnboardingFrame current="invitations" width="md">
@@ -34,34 +43,60 @@ function InvitationsScreen({ email, next }: InvitationsScreenProps) {
   }
   return (
     <OnboardingFrame current="invitations" width="md">
-      <InvitationsStep invites={invites.data} email={email} next={next} />
+      <InvitationsStep invites={invites.data} email={email} next={next} needs={needs} />
     </OnboardingFrame>
   )
 }
 
 interface WelcomePageProps {
-  step: OnboardingStepId
+  step: WelcomeStepId
   next: string | undefined
+  /** What the install still asks of this person (a second step, its first-run setup). */
+  needs: WelcomeNeeds
 }
 
 /**
  * /welcome: what a new account sees once, before the dashboard. The name,
  * then Security (optional; leaving it marks the account through), then any
  * invitations, and on to where the person was heading. An account already
- * through has nothing here but the invitations step.
+ * through has nothing here but the invitations step, a second step the
+ * install requires, and the install's own first-run setup if they own it.
  */
-export function WelcomePage({ step, next }: WelcomePageProps) {
+export function WelcomePage({ step, next, needs }: WelcomePageProps) {
   const user = useAuthStore((s) => s.user)
+  // Asked for a second step on arriving: Security stays through its screens
+  // (the recovery codes) even once the account has one.
+  const [askedSecondStep] = useState(needs.secondStep === true)
+  const secondStep = needs.secondStep === true || (askedSecondStep && step === 'security')
+  // After the account's own steps, the owner's instance setup; then onward.
+  // A step that leaves by itself is caught by the signed-in layout's gate.
+  const onward = afterAccountSteps(next, needs)
   const leavingSecurity = useIsMutating({ mutationKey: LEAVE_SECURITY_KEY }) > 0
+  const lastLeave = useMutationState({
+    filters: { mutationKey: LEAVE_SECURITY_KEY },
+    select: (mutation) => mutation.state.status,
+  }).at(-1)
+  const screen = user ? welcomeScreen(user, step, { ...needs, secondStep }) : null
+  // Leaving Security: it stays up, its button loading, until the next screen
+  // can show. The leave ends before the page has the account's new state, and
+  // in between the old one would show the name screen again.
+  const [leaving, setLeaving] = useState(false)
+  const arrived = screen !== 'you' && screen !== 'security'
+  if (leavingSecurity && !leaving) setLeaving(true)
+  if (leaving && !leavingSecurity && (arrived || lastLeave === 'error')) setLeaving(false)
 
   if (!user) return null
-  // Leaving Security: it stays up, its button loading, until the next page is
-  // ready, whatever the URL and the account say in between.
-  if (leavingSecurity) return <SecurityStep next={next} />
-  const screen = welcomeScreen(user, step)
-  if (screen === 'leave') return <GoTo href={afterWelcome(next)} />
-  if (screen === 'invitations') return <InvitationsScreen email={user.email} next={next} />
-  if (screen === 'security') return <SecurityStep next={next} />
+  if (leavingSecurity || leaving) {
+    return <SecurityStep next={next} required={secondStep} needs={needs} leaving />
+  }
+  if (screen === 'instance') return <InstanceSetupStep next={next} />
+  if (screen === 'leave') return <GoTo href={step === 'instance' ? afterWelcome(next) : onward} />
+  if (screen === 'invitations') {
+    return <InvitationsScreen email={user.email} next={next} needs={needs} />
+  }
+  if (screen === 'security') {
+    return <SecurityStep next={next} required={secondStep} needs={needs} />
+  }
   return (
     <OnboardingFrame current="you" width="sm">
       <YouStep user={user} next={next} />

@@ -279,7 +279,8 @@ function railActiveKey(page: DashboardPage): string {
       if (page.scope === 'org') return page.page?.key ?? ''
       return page.scope === 'org-settings' ? 'settings' : 'projects'
     case 'account':
-      // Your account isn't one of the rail's places.
+    case 'instance':
+      // Your account and the instance's settings aren't among the rail's places.
       return ''
     case 'playground':
       return 'playground'
@@ -361,6 +362,7 @@ export function panelModel(
     case 'org':
     case 'org-settings':
     case 'account':
+    case 'instance':
     case 'playground':
     case 'editor':
       // Every org-level page is its own rail item: none opens a second panel.
@@ -425,8 +427,8 @@ export function breadcrumbs(page: DashboardPage, slugs: ScopeSlugs, names: Scope
   if (page.kind === 'account') {
     return [{ label: 'Your account', href: accountPath() }, { label: pageLabel(page) }]
   }
-  // The playground is org-less: a single crumb, no organization before it.
-  if (page.kind === 'playground') {
+  // The playground and the instance's settings are org-less: a single crumb, no organization before it.
+  if (page.kind === 'playground' || page.kind === 'instance') {
     return [{ label: pageLabel(page) }]
   }
   const crumbs: Crumb[] = [{ label: names.org, href: orgPath(slugs.org) }]

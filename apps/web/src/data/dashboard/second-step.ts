@@ -6,7 +6,7 @@ import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
-import { afterWelcome } from '../../components/onboarding/onboarding-steps'
+import { afterAccountSteps, type WelcomeNeeds } from '../../components/onboarding/onboarding-steps'
 import { routerTarget } from '../../components/navigation/router-shell-link'
 import { authError } from './errors'
 import { myInvitesQuery } from './invites'
@@ -133,10 +133,11 @@ export const LEAVE_SECURITY_KEY = ['leave-security'] as const
 
 /**
  * Leaving the Security step marks the account through the first-run screens,
- * then goes to the invitations waiting, or straight on when there are none.
+ * then goes to the invitations waiting, or straight on when there are none:
+ * the owner's instance setup if it is still to do, else where they were heading.
  * The step stays on screen, its button loading, until that page is ready.
  */
-export function useLeaveSecurityStep(next: string | undefined) {
+export function useLeaveSecurityStep(next: string | undefined, needs: WelcomeNeeds) {
   const router = useRouter()
   const client = useQueryClient()
   return useMutation({
@@ -146,7 +147,7 @@ export function useLeaveSecurityStep(next: string | undefined) {
       await dashboardApi.completeOnboarding()
       // Read now, so nobody is shown an empty invitations step on the way out.
       const invites = await client.fetchQuery(myInvitesQuery()).catch(() => [])
-      const onward = routerTarget(afterWelcome(next))
+      const onward = routerTarget(afterAccountSteps(next, needs))
       if (invites.length > 0) {
         await router.navigate({
           to: '/welcome',

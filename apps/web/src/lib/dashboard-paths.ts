@@ -54,6 +54,10 @@ export type WorkspacePage = (typeof WORKSPACE_PAGES)[number]
 export const ACCOUNT_PAGES = ['profile', 'sessions'] as const
 export type AccountPage = (typeof ACCOUNT_PAGES)[number]
 
+/** Instance settings' tabs (self-hosted installs, instance owners only). */
+export const INSTANCE_PAGES = ['general', 'features', 'owners'] as const
+export type InstancePage = (typeof INSTANCE_PAGES)[number]
+
 export type ProjectSlugs = Required<Pick<ScopeSlugs, 'org' | 'project'>>
 export type WorkspaceSlugs = Required<ScopeSlugs>
 
@@ -203,6 +207,11 @@ export function workspaceSettingsPath(
  */
 export function accountPath(page: AccountPage = 'profile'): string {
   return `/account/${page}`
+}
+
+/** Instance settings: General at `/instance`, Owners under it. */
+export function instancePath(page: InstancePage = 'general'): string {
+  return page === 'general' ? '/instance' : `/instance/${page}`
 }
 
 /**

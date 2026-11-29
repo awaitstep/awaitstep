@@ -4,6 +4,7 @@ import {
   parseStep,
   validateWelcomeSearch,
   welcomeGate,
+  afterAccountSteps,
   welcomeScreen,
 } from '../onboarding-steps'
 
@@ -86,5 +87,58 @@ describe('the screen /welcome shows', () => {
     ['an account that is through has no name step', DONE, 'you', 'leave'],
   ] as const)('%s', (_, user, step, screen) => {
     expect(welcomeScreen(user, step)).toBe(screen)
+  })
+})
+
+describe('what the install asks for (self-hosted Instance settings)', () => {
+  const done = { onboardedAt: '2026-11-01T00:00:00.000Z', name: 'Ama' }
+  const at = (href: string) => ({ pathname: href.split('?')[0]!, href })
+
+  it.each([
+    [
+      'a second step is required',
+      { secondStep: true },
+      '/acme',
+      { step: 'security', next: '/acme' },
+    ],
+    [
+      'the owner has not set the install up',
+      { instanceSetup: true },
+      '/dashboard',
+      { step: 'instance' },
+    ],
+    [
+      'both: the second step comes first',
+      { secondStep: true, instanceSetup: true },
+      '/dashboard',
+      { step: 'security' },
+    ],
+    ['nothing', {}, '/acme', null],
+  ])('sends a finished account to /welcome when %s', (_name, needs, href, expected) => {
+    expect(welcomeGate(done, at(href), needs)).toEqual(expected)
+  })
+
+  it('still starts a new account at its own first screen', () => {
+    expect(welcomeGate({ onboardedAt: null }, at('/dashboard'), { instanceSetup: true })).toEqual(
+      {},
+    )
+  })
+
+  it.each([
+    ['instance', { instanceSetup: true }, 'instance'],
+    ['instance', {}, 'leave'],
+    ['you', { instanceSetup: true }, 'leave'],
+    ['invitations', { secondStep: true }, 'security'],
+    ['instance', { secondStep: true, instanceSetup: true }, 'security'],
+  ] as const)('shows %s with %j as %s', (step, needs, screen) => {
+    expect(welcomeScreen(done, step, needs)).toBe(screen)
+  })
+
+  it('goes on to the instance setup only while it is still to do', () => {
+    expect(afterAccountSteps('/acme', { instanceSetup: true })).toBe(
+      '/welcome?step=instance&next=%2Facme',
+    )
+    expect(afterAccountSteps(undefined, { instanceSetup: true })).toBe('/welcome?step=instance')
+    expect(afterAccountSteps('/acme', {})).toBe('/acme')
   })
 })

@@ -70,7 +70,9 @@ describe('SignInPage', () => {
       fetchOptions: expect.any(Object),
     })
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeVisible()
-    expect(screen.getByText('We sent a sign-in link to daniel@acme.test.')).toBeVisible()
+    expect(
+      screen.getByText('If daniel@acme.test can sign in here, a link is on its way.'),
+    ).toBeVisible()
     expect(screen.getByText(/works once and expires in 5 minutes/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
     expect(screen.getByRole('heading', { name: 'Sign in to AwaitStep' })).toBeVisible()
@@ -88,7 +90,7 @@ describe('SignInPage', () => {
     )
     expect(
       await screen.findByText(
-        /We sent a sign-in link to daniel@acme.test. Open it to accept your invitation./,
+        /If daniel@acme.test can sign in here, a link is on its way. Open it to accept your invitation./,
       ),
     ).toBeVisible()
   })
@@ -149,7 +151,7 @@ describe('SignInPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
     await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
     await screen.findByRole('heading', { name: 'Check your email' })
-    expect(toast.success).toHaveBeenCalledWith('Sign-in link sent', expect.any(Object))
+    expect(toast.success).toHaveBeenCalledWith('Check your email', expect.any(Object))
   })
 
   it('says a provider that sent you back before approving did not finish', () => {

@@ -24,7 +24,10 @@ export const authClient = createAuthClient({
     passkeyClient(),
     // The API's own field on the person: when the first-run screens were done.
     inferAdditionalFields({
-      user: { onboardedAt: { type: 'string', required: false, input: false } },
+      user: {
+        onboardedAt: { type: 'string', required: false, input: false },
+        instanceOwner: { type: 'boolean', required: false, input: false },
+      },
     }),
   ],
 })

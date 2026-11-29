@@ -16,6 +16,7 @@ import { Separator } from '../ui/separator'
 import { ShellLink } from '../ui/shell-link'
 import { Tile } from '../ui/tile'
 import { GoTo } from './go-to'
+import { useMayCreateOrg } from '../../lib/instance-rules'
 import {
   allJoined,
   invitationsLead,
@@ -26,6 +27,7 @@ import {
   settleAccepts,
   type AnsweredInvite,
 } from './invitation-answers'
+import { afterAccountSteps, type WelcomeNeeds } from './onboarding-steps'
 
 interface InvitationRowProps {
   invite: PendingInvite
@@ -123,6 +125,8 @@ interface InvitationsStepProps {
   email: string
   /** Where the person was heading before the screens took over. */
   next: string | undefined
+  /** What comes after the account's steps (the owner's instance setup). */
+  needs?: WelcomeNeeds
 }
 
 /**
@@ -130,11 +134,14 @@ interface InvitationsStepProps {
  * this address, or start an organization instead. An answered invite stays
  * on the page; the list itself no longer has it, so the page keeps it here.
  */
-export function InvitationsStep({ invites, email, next }: InvitationsStepProps) {
+export function InvitationsStep({ invites, email, next, needs = {} }: InvitationsStepProps) {
   const accept = useAcceptInvites()
   const goTo = useGoTo()
+  const canCreate = useMayCreateOrg()
   const [answered, setAnswered] = useState<AnsweredInvite[]>([])
   const rows = withKeptInvites(invites, answered)
+  // The owner's instance setup comes first, then the place joined or headed for.
+  const leaveTo = (list: AnsweredInvite[]) => afterAccountSteps(leavePath(list, next), needs)
   const answerFor = (token: string) => answered.find((a) => a.invite.token === token)
   const open = rows.filter((row) => answerFor(row.token) === undefined)
   // One Accept at a time: a second `mutate` would drop the first one's answer.
@@ -155,7 +162,7 @@ export function InvitationsStep({ invites, email, next }: InvitationsStepProps) 
         onSuccess: (outcomes) => {
           setAnswered((current) => settleAccepts(current, outcomes))
           const after = settleAccepts(marked, outcomes)
-          if (allJoined(rows, after)) goTo(leavePath(after, next), { replace: true })
+          if (allJoined(rows, after)) goTo(leaveTo(after), { replace: true })
         },
         // The answers never arrived: each row is open again, saying so.
         onError: () =>
@@ -182,11 +189,11 @@ export function InvitationsStep({ invites, email, next }: InvitationsStepProps) 
   }
 
   function handleContinue() {
-    goTo(leavePath(answered, next), { replace: true })
+    goTo(leaveTo(answered), { replace: true })
   }
 
   // Nothing is waiting and nothing was answered here: the step has nothing to show.
-  if (rows.length === 0) return <GoTo href={leavePath(answered, next)} />
+  if (rows.length === 0) return <GoTo href={leaveTo(answered)} />
 
   const hasAnswered = answered.some((a) => a.answer !== 'refused')
 
@@ -230,19 +237,23 @@ export function InvitationsStep({ invites, email, next }: InvitationsStepProps) 
         {hasAnswered ? 'Continue' : 'Skip for now'}
         <ArrowRight aria-hidden="true" />
       </Button>
-      <Separator />
-      {/* A one-off row: a question beside its one action, outside any list. */}
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex min-w-40 flex-1 flex-col gap-0.5">
-          <span className="text-sm font-medium text-foreground">Here for something else?</span>
-          <span className="text-xs text-muted-foreground">
-            Start your own organization instead.
-          </span>
-        </span>
-        <Button asChild variant="outline" size="sm">
-          <ShellLink href="/dashboard?new=org">Create one</ShellLink>
-        </Button>
-      </div>
+      {canCreate && (
+        <>
+          <Separator />
+          {/* A one-off row: a question beside its one action, outside any list. */}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex min-w-40 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground">Here for something else?</span>
+              <span className="text-xs text-muted-foreground">
+                Start your own organization instead.
+              </span>
+            </span>
+            <Button asChild variant="outline" size="sm">
+              <ShellLink href="/dashboard?new=org">Create one</ShellLink>
+            </Button>
+          </div>
+        </>
+      )}
     </AuthCard>
   )
 }

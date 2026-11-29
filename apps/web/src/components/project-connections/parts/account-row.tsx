@@ -20,7 +20,8 @@ interface AccountRowProps {
     onMakeDefault: () => void
     /** Only an account the project owns: a shared one is renamed on the org's page. */
     onRename: () => void
-    onReplaceToken: () => void
+    /** Absent while the instance switches pasted tokens off. */
+    onReplaceToken?: () => void
     onReconnect?: () => void
     onRemove: () => void
   }
@@ -84,7 +85,7 @@ export function AccountRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {owned && <DropdownMenuItem onSelect={actions.onRename}>Rename…</DropdownMenuItem>}
-              {owned && connection.authKind !== 'oauth' && (
+              {owned && connection.authKind !== 'oauth' && actions.onReplaceToken && (
                 <DropdownMenuItem onSelect={actions.onReplaceToken}>
                   Replace token…
                 </DropdownMenuItem>

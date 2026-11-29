@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { useMayCreateOrg } from '../../lib/instance-rules'
 import { Plus, Settings } from 'lucide-react'
 import { useOrgs, useSwitchOrg } from '../../data/dashboard/session'
 import { dashboardPath, orgPath, orgSettingsPath, withNewDialog } from '../../lib/dashboard-paths'
@@ -20,9 +21,12 @@ export function OrgSwitcher({ trigger, current, side = 'right' }: OrgSwitcherPro
   const orgs = useOrgs({ enabled: open })
   const switchOrg = useSwitchOrg()
   const goTo = useGoTo()
+  const canCreate = useMayCreateOrg()
 
   const actions: ScopeAction[] = [
-    { id: 'new', label: 'New organization', icon: Plus, tone: 'primary' },
+    ...(canCreate
+      ? [{ id: 'new', label: 'New organization', icon: Plus, tone: 'primary' } as const]
+      : []),
     { id: 'settings', label: `${current.name} settings`, icon: Settings },
   ]
 
