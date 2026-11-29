@@ -6,42 +6,42 @@ title: Wrangler Errors
 
 AwaitStep uses `wrangler` internally to bundle and deploy Cloudflare Workers. Wrangler errors are surfaced in the deploy log.
 
-## `wrangler: command not found`
+The Docker image does not include wrangler. Each deploy runs `npx --yes wrangler@<version>`, with the version AwaitStep pins, so the container downloads it from the npm registry the first time and keeps it in its npm cache after that.
 
-**Cause:** The `wrangler` CLI is not installed in the container.
+## The deploy fails fetching wrangler
 
-**Fix:** Pull the latest container image:
+**Error message:** the deploy log ends with `npm error` lines, for example `request to https://registry.npmjs.org/wrangler failed`.
 
-```bash
-docker compose pull
-docker compose up -d
+**Cause:** The container cannot reach the npm registry, so `npx` cannot fetch wrangler. This is the first thing to check when every deploy fails. Running the same command in a container with no network gives:
+
+```
+npm error code EAI_AGAIN
+npm error request to https://registry.npmjs.org/wrangler failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org
 ```
 
-If running AwaitStep from source, install wrangler:
+**Fix:**
 
-```bash
-pnpm add -g wrangler
-# or
-npm install -g wrangler
-```
+1. Check that the container reaches the registry:
+
+   ```bash
+   docker compose exec awaitstep curl -sI https://registry.npmjs.org/wrangler
+   ```
+
+   It should print `HTTP/2 200`.
+
+2. Fix the host's DNS, firewall or proxy. Behind a proxy or a private registry, set `HTTPS_PROXY`, `npm_config_registry` or `NODE_EXTRA_CA_CERTS` in `.env`. The deploy passes these on to `npx`.
+3. Deploy again.
 
 ---
 
 ## `Authentication error: You must be logged in`
 
-**Cause:** Wrangler is trying to use its own authentication instead of the API token supplied by AwaitStep. This can happen if there is a stale `~/.wrangler/config` file inside the container.
+**Cause:** Wrangler is trying to use its own login instead of the API token AwaitStep gives it. AwaitStep runs wrangler with a cleaned environment and its own home folder, so no login saved in the container is read, and nothing in the container needs deleting.
 
 **Fix:**
 
-1. Stop the container.
-2. Remove the wrangler config volume or exec into the container and delete `~/.wrangler/config`.
-3. Restart the container.
-
-If running from source:
-
-```bash
-rm -rf ~/.wrangler/config
-```
+1. Open **Connections** and check that the Cloudflare account is connected and its token is valid. See [Token Errors](./token-errors).
+2. Deploy again.
 
 ---
 
@@ -54,7 +54,7 @@ rm -rf ~/.wrangler/config
 - Delete the conflicting Worker in the Cloudflare dashboard.
 - Or rename your AwaitStep workflow to generate a different Worker name.
 
-Worker names are derived from the workflow name and the `APP_NAME` env var.
+Worker names come from the workflow, not from `APP_NAME`.
 
 ---
 
@@ -114,10 +114,10 @@ Worker names are derived from the workflow name and the `APP_NAME` env var.
 
 ## Checking wrangler version
 
-To check which version of wrangler AwaitStep is using:
+The image has no `wrangler` command. To run the version AwaitStep pins:
 
 ```bash
-docker compose exec awaitstep wrangler --version
+docker compose exec awaitstep npx --yes wrangler@<version> --version
 ```
 
-If you need a specific wrangler version, override the image or build from source with the desired version pinned.
+`<version>` is the version AwaitStep pins. It changes with the AwaitStep release you run, and there is no setting for it.

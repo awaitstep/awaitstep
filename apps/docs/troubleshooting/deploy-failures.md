@@ -16,16 +16,15 @@ title: Deploy Failures
 
 ---
 
-## `Credential verification failed`
+## `API token is invalid or expired`
 
-**Cause:** The Cloudflare API token stored in the connection is invalid, expired, or missing required permissions.
+**Cause:** Before it deploys, AwaitStep checks the connection's token with Cloudflare, and Cloudflare refused it. It was revoked, expired, or replaced. `Failed to verify API token with Cloudflare` means the check could not reach Cloudflare: see [Token Errors](./token-errors).
 
 **Fix:**
 
-1. Go to **Settings → Connections**.
-2. Click **Edit** on the failing connection.
-3. Paste a new API token.
-4. Click **Verify** to confirm the token is valid before saving.
+1. Open **Connections** in the organization sidebar.
+2. Choose **Replace token** on the failing account.
+3. Paste a new API token and confirm.
 
 See [Token Errors](./token-errors.md) for the full list of required Cloudflare permissions.
 
@@ -39,18 +38,17 @@ See [Token Errors](./token-errors.md) for the full list of required Cloudflare p
 
 ---
 
-## `wrangler: command not found`
+## Every deploy fails while fetching wrangler
 
-**Cause:** The AwaitStep container cannot find `wrangler`. This usually means the container image is outdated.
+**Cause:** The image does not include wrangler. Each deploy runs `npx` to fetch the version AwaitStep pins, so the container needs outbound access to the npm registry. When it has none, the deploy log ends with `npm error` lines.
 
-**Fix:**
+**Fix:** Check that the container can reach the registry:
 
 ```bash
-docker compose pull
-docker compose up -d
+docker compose exec awaitstep curl -sI https://registry.npmjs.org/wrangler
 ```
 
-See [Wrangler Errors](./wrangler-errors.md) for more wrangler-specific issues.
+See [Wrangler Errors](./wrangler-errors) for the rest.
 
 ---
 
