@@ -1,7 +1,11 @@
 import { create } from 'zustand'
+import { isPhoneLayout } from '../lib/phone-layout'
 
 interface CanvasLayoutState {
-  /** The node palette ("Steps") is open. */
+  /**
+   * The node palette shows: it does unless someone hid it. A phone starts with it
+   * hidden, where it would cover the graph.
+   */
   paletteOpen: boolean
   /**
    * The step inspector may show when a step is selected. A session choice, not
@@ -15,7 +19,8 @@ interface CanvasLayoutState {
   testRunOpen: boolean
   togglePalette: () => void
   setPaletteOpen: (open: boolean) => void
-  closePalette: () => void
+  /** Back to how a canvas starts, for the next one opened. */
+  resetPalette: () => void
   setInspectorOpen: (open: boolean) => void
   toggleCodePreview: () => void
   setCodePreviewOpen: (open: boolean) => void
@@ -28,13 +33,13 @@ interface CanvasLayoutState {
  * preview).
  */
 export const useCanvasLayoutStore = create<CanvasLayoutState>()((set, get) => ({
-  paletteOpen: false,
+  paletteOpen: !isPhoneLayout(),
   inspectorOpen: true,
   codePreviewOpen: false,
   testRunOpen: false,
   togglePalette: () => set({ paletteOpen: !get().paletteOpen }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
-  closePalette: () => set({ paletteOpen: false }),
+  resetPalette: () => set({ paletteOpen: !isPhoneLayout() }),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
   toggleCodePreview: () => set({ codePreviewOpen: !get().codePreviewOpen }),
   setCodePreviewOpen: (codePreviewOpen) => set({ codePreviewOpen }),
