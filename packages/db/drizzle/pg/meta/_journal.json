@@ -330,6 +330,20 @@
       "when": 1795354250214,
       "tag": "0046_run_instance_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795963908900,
+      "tag": "0047_onboarded_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795966766921,
+      "tag": "0048_second_step",
+      "breakpoints": true
     }
   ]
 }

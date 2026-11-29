@@ -90,6 +90,8 @@ export const user = sqliteTable(
     image: text('image'),
     createdAt: text('createdAt').notNull(),
     updatedAt: text('updatedAt').notNull(),
+    onboardedAt: text('onboardedAt'),
+    twoFactorEnabled: integer('twoFactorEnabled', { mode: 'boolean' }).default(false),
   },
   (table) => [index('idx_user_email').on(table.email)],
 )
@@ -108,6 +110,8 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('activeOrganizationId'),
+    // When this session last proved a second step (a code or a passkey); null until then.
+    confirmedAt: text('confirmedAt'),
   },
   (table) => [
     index('idx_session_user_id').on(table.userId),
@@ -148,6 +152,48 @@ export const verification = sqliteTable(
     updatedAt: text('updatedAt'),
   },
   (table) => [index('idx_verification_identifier').on(table.identifier)],
+)
+
+// The authenticator app (better-auth two-factor): one row per person. The
+// secret and recovery codes are encrypted; none of it leaves the API.
+export const twoFactor = sqliteTable(
+  'twoFactor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backupCodes').notNull(),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: integer('verified', { mode: 'boolean' }).default(true),
+    failedVerificationCount: integer('failedVerificationCount').default(0),
+    lockedUntil: text('lockedUntil'),
+  },
+  (table) => [uniqueIndex('idx_two_factor_user_id').on(table.userId)],
+)
+
+// Passkeys (better-auth passkey): a way to sign in, many per person.
+export const passkey = sqliteTable(
+  'passkey',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('publicKey').notNull(),
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    credentialID: text('credentialID').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('deviceType').notNull(),
+    backedUp: integer('backedUp', { mode: 'boolean' }).notNull(),
+    transports: text('transports'),
+    createdAt: text('createdAt'),
+    aaguid: text('aaguid'),
+  },
+  (table) => [
+    index('idx_passkey_user_id').on(table.userId),
+    uniqueIndex('idx_passkey_credential_id').on(table.credentialID),
+  ],
 )
 
 // Organization tables (better-auth organization plugin)

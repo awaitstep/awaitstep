@@ -76,6 +76,31 @@ describe.each([
     await h.dispose?.()
   })
 
+  describe('completeOnboarding', () => {
+    it('stamps the person once and answers the first stamp on a repeat', async () => {
+      const first = await h.adapter.completeOnboarding(
+        'u-ama',
+        new Date('2026-11-29T10:00:00.000Z'),
+      )
+      const again = await h.adapter.completeOnboarding(
+        'u-ama',
+        new Date('2026-11-30T10:00:00.000Z'),
+      )
+
+      expect(first).toBe('2026-11-29T10:00:00.000Z')
+      expect(again).toBe(first)
+      const [ben] = await h.db
+        .select({ onboardedAt: h.schema.user.onboardedAt })
+        .from(h.schema.user)
+        .where(eq(h.schema.user.id, 'u-ben'))
+      expect(ben.onboardedAt).toBeNull()
+    })
+
+    it('answers null for no such person', async () => {
+      expect(await h.adapter.completeOnboarding('u-nobody')).toBeNull()
+    })
+  })
+
   describe('getAccount', () => {
     it('reads the person, their organizations and their linked providers in one row', async () => {
       const account = await h.adapter.getAccount('u-ama')
@@ -108,6 +133,7 @@ describe.each([
           },
         ],
         providers: [{ id: 'a-gh', providerId: 'github', connectedAt: '2026-10-21T00:00:00.000Z' }],
+        secondStep: { authenticator: false, passkeys: [] },
       })
     })
 
@@ -131,6 +157,105 @@ describe.each([
       expect(account?.orgs).toEqual([])
       expect(account?.providers).toEqual([])
       expect(account?.person.emailVerified).toBe(false)
+    })
+  })
+
+  describe('second step', () => {
+    const passkey = (id: string, userId: string, createdAt: string, name: string | null) => ({
+      id,
+      userId,
+      name,
+      publicKey: `pk-${id}`,
+      credentialID: `cred-${id}`,
+      counter: 0,
+      deviceType: 'multiDevice',
+      backedUp: true,
+      createdAt,
+    })
+
+    async function addAuthenticator(userId: string) {
+      await h.db
+        .insert(h.schema.twoFactor)
+        .values({ id: `tf-${userId}`, userId, secret: 'enc-secret', backupCodes: 'enc-codes' })
+      await h.db
+        .update(h.schema.user)
+        .set({ twoFactorEnabled: true })
+        .where(eq(h.schema.user.id, userId))
+    }
+
+    it('lists the person’s own passkeys, oldest first, without their keys', async () => {
+      await h.db
+        .insert(h.schema.passkey)
+        .values([
+          passkey('p-2', 'u-ama', '2026-10-25T00:00:00.000Z', null),
+          passkey('p-1', 'u-ama', '2026-10-24T00:00:00.000Z', 'Laptop'),
+          passkey('p-ben', 'u-ben', '2026-10-23T00:00:00.000Z', 'Ben’s'),
+        ])
+      await addAuthenticator('u-ama')
+
+      const account = await h.adapter.getAccount('u-ama')
+
+      expect(account?.secondStep).toEqual({
+        authenticator: true,
+        passkeys: [
+          { id: 'p-1', name: 'Laptop', createdAt: '2026-10-24T00:00:00.000Z' },
+          { id: 'p-2', name: null, createdAt: '2026-10-25T00:00:00.000Z' },
+        ],
+      })
+    })
+
+    it('says what a session can confirm with and when it last did', async () => {
+      expect(await h.adapter.getConfirmState('s-here', 'u-ama')).toEqual({
+        confirmedAt: null,
+        authenticator: false,
+        passkey: false,
+        lockedUntil: null,
+      })
+      await h.db
+        .insert(h.schema.passkey)
+        .values(passkey('p-1', 'u-ama', '2026-10-24T00:00:00.000Z', null))
+      await addAuthenticator('u-ama')
+      await h.adapter.markSessionConfirmed('s-here', 'u-ama', new Date('2026-10-28T09:30:00.000Z'))
+
+      expect(await h.adapter.getConfirmState('s-here', 'u-ama')).toEqual({
+        confirmedAt: '2026-10-28T09:30:00.000Z',
+        authenticator: true,
+        passkey: true,
+        lockedUntil: null,
+      })
+      // Another session of the same person has not confirmed; someone else's session is not theirs.
+      expect((await h.adapter.getConfirmState('s-phone', 'u-ama'))?.confirmedAt).toBeNull()
+      expect(await h.adapter.getConfirmState('s-ben', 'u-ama')).toBeNull()
+    })
+
+    it('never marks someone else’s session confirmed', async () => {
+      await h.adapter.markSessionConfirmed('s-ben', 'u-ama', NOW)
+      expect((await h.adapter.getConfirmState('s-ben', 'u-ben'))?.confirmedAt).toBeNull()
+    })
+
+    it('takes guesses up to the allowed number in a row, then refuses until the lock ends', async () => {
+      await addAuthenticator('u-ama')
+      const at = new Date('2026-10-28T09:00:00.000Z')
+      const guess = (now = at) => h.adapter.reserveConfirmGuess('u-ama', 3, 60_000, now)
+
+      expect(await guess()).toEqual({ lockedUntil: null })
+      expect(await guess()).toEqual({ lockedUntil: null })
+      // A right code gives the guesses back.
+      await h.adapter.markSessionConfirmed('s-here', 'u-ama', at)
+      expect(await guess()).toEqual({ lockedUntil: null })
+      expect(await guess()).toEqual({ lockedUntil: null })
+      // The last one allowed is still taken, and locks.
+      expect(await guess()).toEqual({ lockedUntil: '2026-10-28T09:01:00.000Z' })
+      expect(await guess()).toBeNull()
+      expect((await h.adapter.getConfirmState('s-here', 'u-ama'))?.lockedUntil).toBe(
+        '2026-10-28T09:01:00.000Z',
+      )
+      // Once the lock has run out the count starts again.
+      expect(await guess(new Date('2026-10-28T09:01:00.000Z'))).toEqual({
+        lockedUntil: '2026-10-28T09:01:00.000Z',
+      })
+      // No authenticator: nothing to guess at.
+      expect(await h.adapter.reserveConfirmGuess('u-ben', 3, 60_000, at)).toBeNull()
     })
   })
 

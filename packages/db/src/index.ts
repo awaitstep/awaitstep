@@ -102,6 +102,7 @@ export type {
   ProjectMoveOutcome,
   PersonAuditInsert,
   AccountRow,
+  ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
   AuditEventRow,

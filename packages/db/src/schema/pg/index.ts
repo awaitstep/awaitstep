@@ -1,4 +1,14 @@
-export { user, session, account, verification, organization, member, invitation } from './auth.js'
+export {
+  user,
+  session,
+  account,
+  verification,
+  twoFactor,
+  passkey,
+  organization,
+  member,
+  invitation,
+} from './auth.js'
 export { workflows } from './workflows.js'
 export { workflowVersions } from './versions.js'
 export {
