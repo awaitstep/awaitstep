@@ -4,14 +4,23 @@ title: Upgrading
 
 # Upgrading
 
-AwaitStep uses the `latest` tag by default. Upgrading is a three-step process: pull the new image, recreate the container, and verify startup.
+Upgrading is three steps: back up, pull the new image and recreate the container, then check that it started.
+
+## Before upgrading
+
+Take a backup first. See [Database](./database#backups). Keep a copy of your `.env` too.
 
 ## Pull and recreate
 
 ```bash
-docker compose pull awaitstep
-docker compose up -d --force-recreate awaitstep
+docker compose pull && docker compose up -d
 ```
+
+This keeps your data. The database lives in a Docker volume, and `up -d` recreates only the containers whose image changed.
+
+:::danger
+Never use `docker compose down -v` to upgrade. `-v` deletes the data volume, and the SQLite database with it. Plain `docker compose down` is safe: it removes the containers and keeps the volume.
+:::
 
 Check the logs to confirm the new version started cleanly:
 
@@ -19,48 +28,35 @@ Check the logs to confirm the new version started cleanly:
 docker compose logs -f awaitstep
 ```
 
-Database migrations run automatically on startup. You do not need to run any migration commands manually.
+Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container exits: check the logs.
 
-## Pinning to a specific version
+If you used the install script, the containers are named `awaitstep` and `awaitstep-caddy`. Compose commands work the same, and you can also see them with `docker ps`.
 
-Running `latest` always gives you the newest release. If you prefer stability over automatic updates, pin to a specific image tag:
+## Choosing a version
+
+The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
+
+- `latest` follows stable releases only. A beta is never `latest`.
+- A beta needs its exact tag, for example `ghcr.io/awaitstep/awaitstep:2.0.0-beta.0`.
+- Pinning an exact tag, such as `ghcr.io/awaitstep/awaitstep:2.0.0`, keeps upgrades under your control: nothing changes until you edit the tag.
 
 ```yaml
 # docker-compose.yml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:1.4.0
+    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
 ```
 
-Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for available tags.
-
-To upgrade to a specific version, change the tag and run:
+To move to another version, change the tag and run:
 
 ```bash
-docker compose pull awaitstep
-docker compose up -d --force-recreate awaitstep
+docker compose pull && docker compose up -d
 ```
 
 ## Rollback
 
-If the new version has a problem, roll back by restoring the previous image tag and recreating the container.
-
-If you were running `latest` and did not pin a version, you can pull a specific previous tag:
-
-```yaml
-image: ghcr.io/awaitstep/awaitstep:1.3.2
-```
-
-Then:
-
-```bash
-docker compose up -d --force-recreate awaitstep
-```
+If the new version has a problem, put the previous image tag back in the compose file and run the same command.
 
 :::warning
-Migrations that have already run cannot be automatically reversed. If a new version includes a destructive schema migration, rolling back the image does not undo the migration. Restore from a database backup if you need to fully revert state.
+Migrations that have already run cannot be automatically reversed. If a new version includes a destructive schema migration, rolling back the image does not undo the migration. Restore the database from the backup you took before upgrading to fully revert. See [Restoring SQLite](./database#restoring-sqlite).
 :::
-
-## Before upgrading
-
-Always take a database backup before upgrading to a new major version. See [Database](./database#backups) for backup instructions.
