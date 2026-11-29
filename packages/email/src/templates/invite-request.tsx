@@ -1,5 +1,5 @@
-import Layout, { Footer } from '../layout.js'
-import { Actions, Headline, Lead, Note, PrimaryButton } from '../components.js'
+import Layout from '../layout.js'
+import { Actions, Headline, Lead, PrimaryButton } from '../components.js'
 
 interface InviteRequestEmailProps {
   url: string
@@ -16,25 +16,30 @@ export function InviteRequestEmail({
   orgName,
   askerEmail,
   footerNote,
-  appName = 'AwaitStep',
+  appName,
   appUrl,
 }: InviteRequestEmailProps) {
   return (
     <Layout
-      preview={`${askerEmail} asked for a new invite to ${orgName}`}
+      preview={`Their invite to ${orgName} expired.`}
       appUrl={appUrl}
-      label="Needs your decision"
-      footer={<Footer note={footerNote} variant="settings" appUrl={appUrl} />}
+      appName={appName}
+      footerNote={footerNote}
     >
       <Headline>{askerEmail} asked for a new invite</Headline>
-      <Lead>
-        Their invite to {orgName} expired before they could accept it. Send a new one from Members
-        in {appName} if you want them to join.
-      </Lead>
+      <Lead>Their invite to {orgName} expired. Send a new one from Members.</Lead>
       <Actions primary={<PrimaryButton href={url}>Open Members</PrimaryButton>} />
-      <Note>Nothing happens until you send a new invite.</Note>
     </Layout>
   )
 }
+
+/** Sample values for the `pnpm dev` preview only. */
+InviteRequestEmail.PreviewProps = {
+  url: 'https://app.awaitstep.dev/northwind/settings/members',
+  orgName: 'Northwind',
+  askerEmail: 'kofi@northwind.test',
+  footerNote: 'Sent to ama@northwind.test.',
+  appUrl: 'http://localhost:3004/static',
+} satisfies InviteRequestEmailProps
 
 export default InviteRequestEmail

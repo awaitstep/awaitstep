@@ -1,20 +1,16 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-email'
-import { LIGHT } from './theme.js'
-
-const block: CSSProperties = { margin: 0 }
+import { LIGHT, SIZE } from './theme.js'
 
 export function Headline({ children }: { children: ReactNode }) {
   return (
     <h1
       className="ae-text"
       style={{
-        ...block,
-        marginBottom: 14,
-        fontSize: 27,
-        lineHeight: 1.22,
-        fontWeight: 600,
-        letterSpacing: '-0.018em',
+        margin: '0 0 8px',
+        fontSize: SIZE.head,
+        lineHeight: 1.35,
+        fontWeight: 500,
         color: LIGHT.text,
       }}
     >
@@ -24,17 +20,16 @@ export function Headline({ children }: { children: ReactNode }) {
 }
 
 /** Carries markup built by the fragment helpers: the value is a placeholder at build time. */
-export function Raw({ html, tag = 'div' }: { html: string; tag?: 'div' | 'p' }) {
-  const Tag = tag
-  return <Tag dangerouslySetInnerHTML={{ __html: html }} />
+export function Raw({ html }: { html: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: html }} />
 }
 
+/** The one sentence under the headline. */
 export function Lead({ children, html }: { children?: ReactNode; html?: string }) {
   const style: CSSProperties = {
-    ...block,
-    marginBottom: 24,
-    fontSize: 15.5,
-    lineHeight: 1.68,
+    margin: '0 0 24px',
+    fontSize: SIZE.body,
+    lineHeight: 1.6,
     color: LIGHT.muted,
   }
   if (html !== undefined) {
@@ -47,67 +42,19 @@ export function Lead({ children, html }: { children?: ReactNode; html?: string }
   )
 }
 
-/** The small uppercase word above a headline. */
-export function Kicker({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="ae-ok"
-      style={{
-        marginBottom: 12,
-        fontSize: 12,
-        fontWeight: 600,
-        letterSpacing: '0.07em',
-        textTransform: 'uppercase',
-        color: LIGHT.ok,
-      }}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** A dot and a short state: "Failing", "Expires 3 Nov". */
-export function Status({
-  tone,
-  children,
-}: {
-  tone: 'danger' | 'ok' | 'faint'
-  children: ReactNode
-}) {
-  const color = tone === 'danger' ? LIGHT.danger : tone === 'ok' ? LIGHT.ok : LIGHT.faint
-  return (
-    <div
-      className={`ae-${tone}`}
-      style={{ marginBottom: 14, fontSize: 13, fontWeight: 600, color }}
-    >
-      <span
-        style={{
-          display: 'inline-block',
-          width: 7,
-          height: 7,
-          borderRadius: 999,
-          backgroundColor: 'currentColor',
-          marginRight: 7,
-        }}
-      />
-      {children}
-    </div>
-  )
-}
-
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link
       href={href}
       style={{
         display: 'inline-block',
-        padding: '13px 24px',
+        padding: '11px 20px',
         borderRadius: 8,
         backgroundColor: LIGHT.brand,
         color: LIGHT.onBrand,
-        fontSize: 15,
-        fontWeight: 600,
-        lineHeight: '18px',
+        fontSize: SIZE.body,
+        fontWeight: 500,
+        lineHeight: '20px',
         textDecoration: 'none',
       }}
     >
@@ -121,7 +68,7 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
     <Link
       className="ae-link"
       href={href}
-      style={{ color: LIGHT.link, fontWeight: 500, textDecoration: 'underline' }}
+      style={{ color: LIGHT.link, textDecoration: 'underline' }}
     >
       {children}
     </Link>
@@ -131,20 +78,17 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
 /** The primary button with an optional quieter link beside it; `secondaryHtml` is markup built by the renderer, empty when absent. */
 export function Actions({
   primary,
-  secondary,
   secondaryHtml,
 }: {
   primary: ReactNode
-  secondary?: ReactNode
   secondaryHtml?: string
 }) {
   return (
     <div style={{ margin: 0 }}>
       {primary}
-      {secondary !== undefined && <span style={{ marginLeft: 18, fontSize: 15 }}>{secondary}</span>}
       {secondaryHtml !== undefined && (
         <span
-          style={{ marginLeft: 18, fontSize: 15 }}
+          style={{ marginLeft: 16, fontSize: SIZE.body }}
           dangerouslySetInnerHTML={{ __html: secondaryHtml }}
         />
       )}
@@ -152,12 +96,12 @@ export function Actions({
   )
 }
 
-/** The quiet paragraph under the actions. */
+/** The quiet paragraph under the actions and details. */
 export function Note({ children, html }: { children?: ReactNode; html?: string }) {
   const style: CSSProperties = {
-    margin: '26px 0 0',
-    fontSize: 13,
-    lineHeight: 1.62,
+    margin: '24px 0 0',
+    fontSize: SIZE.small,
+    lineHeight: 1.6,
     color: LIGHT.faint,
   }
   if (html !== undefined) {

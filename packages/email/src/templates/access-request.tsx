@@ -1,58 +1,57 @@
-import Layout, { Footer } from '../layout.js'
-import {
-  Actions,
-  Headline,
-  Kicker,
-  Lead,
-  Note,
-  PrimaryButton,
-  Raw,
-  TextLink,
-} from '../components.js'
+import Layout from '../layout.js'
+import { detailRows, paragraph } from '../fragments.js'
+import { Actions, Headline, Lead, PrimaryButton, Raw } from '../components.js'
 
 interface AccessRequestEmailProps {
-  approveUrl: string
-  declineUrl: string
+  /** Where the request waits, the Inbox. */
+  url: string
   headline: string
   leadLine: string
+  /** The asker's own words, markup built by the renderer; empty when they wrote none. */
+  messageHtml: string
   rowsHtml: string
-  /** "Want to give a different role? …", markup built by the renderer; empty when there is no edit link. */
-  noteHtml: string
   previewLine: string
   footerNote: string
+  appName?: string
   appUrl?: string
 }
 
 /** T3 — someone asked a workspace manager for access. */
 export function AccessRequestEmail({
-  approveUrl,
-  declineUrl,
+  url,
   headline,
   leadLine,
+  messageHtml,
   rowsHtml,
-  noteHtml,
   previewLine,
   footerNote,
+  appName,
   appUrl,
 }: AccessRequestEmailProps) {
   return (
-    <Layout
-      preview={previewLine}
-      appUrl={appUrl}
-      label="Needs your decision"
-      footer={<Footer note={footerNote} variant="settings" appUrl={appUrl} />}
-    >
-      <Kicker>Access request</Kicker>
+    <Layout preview={previewLine} appUrl={appUrl} appName={appName} footerNote={footerNote}>
       <Headline>{headline}</Headline>
       <Lead>{leadLine}</Lead>
+      <Raw html={messageHtml} />
+      <Actions primary={<PrimaryButton href={url}>Open request</PrimaryButton>} />
       <Raw html={rowsHtml} />
-      <Actions
-        primary={<PrimaryButton href={approveUrl}>Approve</PrimaryButton>}
-        secondary={<TextLink href={declineUrl}>Decline</TextLink>}
-      />
-      <Note html={noteHtml} />
     </Layout>
   )
 }
+
+/** Sample values for the `pnpm dev` preview only. */
+AccessRequestEmail.PreviewProps = {
+  url: 'https://app.awaitstep.dev/northwind/inbox',
+  headline: 'Kofi Boateng wants edit access to Sales',
+  leadLine: 'They can view Sales today.',
+  messageHtml: paragraph('“I need to fix the refund step before Friday.”'),
+  rowsHtml: detailRows([
+    { label: 'Email', value: 'kofi@northwind.test' },
+    { label: 'Project', value: 'Project 101' },
+  ]),
+  previewLine: 'They can view Sales today. Open your Inbox to decide.',
+  footerNote: 'Sent to ama@northwind.test.',
+  appUrl: 'http://localhost:3004/static',
+} satisfies AccessRequestEmailProps
 
 export default AccessRequestEmail

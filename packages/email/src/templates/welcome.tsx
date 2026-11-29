@@ -1,6 +1,8 @@
-import Layout, { Footer } from '../layout.js'
+import type { ReactNode } from 'react'
+import Layout from '../layout.js'
+import { strong } from '../fragments.js'
 import { Actions, Headline, Lead, Note, PrimaryButton, TextLink } from '../components.js'
-import { FOOTER_LINKS, LIGHT } from '../theme.js'
+import { LIGHT, LINKS, SIZE } from '../theme.js'
 
 interface WelcomeEmailProps {
   headline: string
@@ -14,41 +16,20 @@ interface WelcomeEmailProps {
   appUrl?: string
 }
 
-function Step({
-  n,
-  title,
-  body,
-  children,
-}: {
-  n: number
-  title: string
-  body: string
-  children?: React.ReactNode
-}) {
+function Step({ n, children }: { n: number; children: ReactNode }) {
   const cell = {
-    padding: '15px 0',
+    padding: '11px 0',
     borderBottom: `1px solid ${LIGHT.line}`,
-    verticalAlign: 'top' as const,
+    fontSize: SIZE.body,
+    lineHeight: 1.5,
   }
   return (
     <tr>
-      <td
-        className="ae-faint ae-line"
-        style={{ ...cell, width: 34, fontSize: 13, fontWeight: 600, color: LIGHT.faint }}
-      >
+      <td className="ae-faint ae-line" style={{ ...cell, width: 28, color: LIGHT.faint }}>
         {n}
       </td>
-      <td className="ae-line" style={cell}>
-        <div className="ae-text" style={{ fontSize: 15, fontWeight: 600, color: LIGHT.text }}>
-          {title}
-        </div>
-        <div
-          className="ae-muted"
-          style={{ marginTop: 3, fontSize: 14.5, lineHeight: 1.6, color: LIGHT.muted }}
-        >
-          {body}
-        </div>
-        {children && <div style={{ marginTop: 6, fontSize: 14.5 }}>{children}</div>}
+      <td className="ae-text ae-line" style={{ ...cell, color: LIGHT.text }}>
+        {children}
       </td>
     </tr>
   )
@@ -67,9 +48,10 @@ export function WelcomeEmail({
 }: WelcomeEmailProps) {
   return (
     <Layout
-      preview="Three steps to your first deployed workflow."
+      preview="Three steps to your first workflow."
       appUrl={appUrl}
-      footer={<Footer note={footerNote} variant="settings" appUrl={appUrl} />}
+      appName={appName}
+      footerNote={footerNote}
     >
       <Headline>{headline}</Headline>
       <Lead html={leadHtml} />
@@ -82,38 +64,36 @@ export function WelcomeEmail({
         style={{
           borderCollapse: 'collapse',
           borderTop: `1px solid ${LIGHT.line}`,
-          margin: '0 0 30px',
+          margin: '0 0 28px',
         }}
       >
         <tbody>
-          <Step
-            n={1}
-            title="Connect Cloudflare"
-            body={`Paste an API token so ${appName} can deploy for you. Takes about two minutes.`}
-          >
+          <Step n={1}>
             <TextLink href={connectUrl}>Connect Cloudflare</TextLink>
           </Step>
-          <Step
-            n={2}
-            title="Build from a template"
-            body="Start from human approval, order processing or a scheduled report."
-          >
-            <TextLink href={templatesUrl}>Browse templates</TextLink>
+          <Step n={2}>
+            <TextLink href={templatesUrl}>Start from a template</TextLink>
           </Step>
-          <Step
-            n={3}
-            title="Deploy and watch it run"
-            body="Every step shows up in Runs as it happens."
-          />
+          <Step n={3}>Deploy and watch it run</Step>
         </tbody>
       </table>
       <Actions primary={<PrimaryButton href={openUrl}>Open {appName}</PrimaryButton>} />
       <Note>
-        Stuck? The <TextLink href={FOOTER_LINKS.quickstart}>quickstart guide</TextLink> covers each
-        step.
+        Stuck? Read the <TextLink href={LINKS.quickstart}>quickstart</TextLink>.
       </Note>
     </Layout>
   )
 }
+
+/** Sample values for the `pnpm dev` preview only. */
+WelcomeEmail.PreviewProps = {
+  headline: 'Welcome, Ama',
+  leadHtml: `You’re in ${strong('Northwind')}. Three steps to your first workflow:`,
+  connectUrl: 'https://app.awaitstep.dev/northwind/settings/connections',
+  templatesUrl: 'https://app.awaitstep.dev/northwind/projects',
+  openUrl: 'https://app.awaitstep.dev',
+  footerNote: 'Sent to ama@northwind.test.',
+  appUrl: 'http://localhost:3004/static',
+} satisfies WelcomeEmailProps
 
 export default WelcomeEmail
