@@ -5,7 +5,6 @@ import {
   renderInviteRequestEmail,
   renderMagicLinkEmail,
   renderRunFailedEmail,
-  subjectText,
 } from '@awaitstep/email'
 import type {
   AccessRequestEmail,
@@ -30,7 +29,7 @@ export function createEmailService(options: EmailServiceOptions) {
 
   return {
     async sendMagicLink(data: { email: string; url: string }) {
-      const { html, text } = await renderMagicLinkEmail({
+      const { html, text, subject } = await renderMagicLinkEmail({
         url: data.url,
         to: data.email,
         appName,
@@ -39,36 +38,36 @@ export function createEmailService(options: EmailServiceOptions) {
       await resend.emails.send({
         from,
         to: data.email,
-        subject: `Sign in to ${appName ?? 'AwaitStep'}`,
+        subject,
         html,
         text,
       })
     },
 
     async sendInvitation(data: InvitationEmail) {
-      const { html, text } = await renderInvitationEmail({ ...data, appName, appUrl })
+      const { html, text, subject } = await renderInvitationEmail({ ...data, appName, appUrl })
       await resend.emails.send({
         from,
         to: data.to,
-        subject: subjectText(`${data.inviterName} invited you to ${data.orgName}`),
+        subject,
         html,
         text,
       })
     },
 
     async sendInviteRequest(data: InviteRequestEmail) {
-      const { html, text } = await renderInviteRequestEmail({ ...data, appName, appUrl })
+      const { html, text, subject } = await renderInviteRequestEmail({ ...data, appName, appUrl })
       await resend.emails.send({
         from,
         to: data.to,
-        subject: subjectText(`${data.askerEmail} asked for a new invite to ${data.orgName}`),
+        subject,
         html,
         text,
       })
     },
 
     async sendAccessRequest(data: AccessRequestEmail) {
-      const { html, text } = await renderAccessRequestEmail({
+      const { html, text, subject } = await renderAccessRequestEmail({
         ...data,
         kind: 'edit',
         appName,
@@ -77,20 +76,18 @@ export function createEmailService(options: EmailServiceOptions) {
       await resend.emails.send({
         from,
         to: data.to,
-        subject: subjectText(`${data.askerName} asked for edit access to ${data.workspaceName}`),
+        subject,
         html,
         text,
       })
     },
 
     async sendRunFailed(data: RunFailedEmail) {
-      const { html, text } = await renderRunFailedEmail({ ...data, appName, appUrl })
+      const { html, text, subject } = await renderRunFailedEmail({ ...data, appName, appUrl })
       await resend.emails.send({
         from,
         to: data.to,
-        subject: subjectText(
-          data.call ? `A call to ${data.workflowName} failed` : `${data.workflowName} failed`,
-        ),
+        subject,
         html,
         text,
       })
