@@ -224,6 +224,7 @@ export async function buildWorkerDeps(
   const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
     accessPolicy: policy.access,
+    signInChallenge: policy.signInChallenge,
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     deleteOrganizationProblem: async (organizationId) => {

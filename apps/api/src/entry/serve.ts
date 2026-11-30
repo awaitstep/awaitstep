@@ -125,6 +125,7 @@ async function start() {
   const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
     accessPolicy: policy.access,
+    signInChallenge: policy.signInChallenge,
     baseURL,
     secret: authSecret,
     deleteOrganizationProblem: async (organizationId) => {
