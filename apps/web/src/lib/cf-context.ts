@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getRequestHeader } from '@tanstack/react-start/server'
-import { nodeApiBase } from './node-api-base'
 
 interface ServiceFetcher {
   fetch: (request: Request) => Promise<Response>
@@ -48,7 +47,7 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
     }
     return ctx.bindings.API.fetch(new Request(`https://api.internal${path}`, { ...init, headers }))
   }
-  const base = nodeApiBase(process.env)
+  const base = process.env['API_URL'] ?? `http://localhost:${process.env['PORT'] || 8080}`
   const headers = new Headers(init?.headers)
   for (const name of NODE_HOP_HEADERS) {
     const v = currentRequestHeader(name)

@@ -24,12 +24,6 @@ describe('GET /api/instance → disabled', () => {
     expect(await res.json()).toEqual({ features: [], disabled: [] })
   })
 
-  it('states the sign-in methods the auth setup registered, signed out', async () => {
-    const methods = { github: false, google: true, emailLink: true }
-    const res = await createTestApp({ accountProviders: methods }).request('/api/instance')
-    expect(await res.json()).toMatchObject({ signInMethods: methods })
-  })
-
   it('lists the switched-off features, each once, in list order', async () => {
     const app = createTestApp({
       disabledFeatures: ['connections.apiTokens', 'playground', 'connections.ui', 'playground'],

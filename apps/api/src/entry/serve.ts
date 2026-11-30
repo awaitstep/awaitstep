@@ -9,7 +9,6 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
-import { networkInterfaces } from 'node:os'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import { organizationCreated } from '../lib/extension-hooks.js'
@@ -27,8 +26,6 @@ import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
-import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
-import { authSecretFrom } from '../lib/auth-secret.js'
 import { startRunSyncLoop } from '../lib/run-sync.js'
 import {
   NodeWranglerDeployer,
@@ -74,7 +71,7 @@ async function start() {
   const imageStore = imageStoreFromEnv(process.env, db)
   logger.info(`Image store: ${imageStore.kind}`)
 
-  const authSecret = authSecretFrom(process.env['BETTER_AUTH_SECRET'])
+  const authSecret = process.env['BETTER_AUTH_SECRET']
   if (!authSecret) {
     throw new Error('BETTER_AUTH_SECRET is required. Generate with: openssl rand -hex 32')
   }
@@ -84,22 +81,40 @@ async function start() {
   // Where the web app is: invite links point there. The web server serves the
   // API too, so it is one origin unless set apart.
   const webUrl = process.env['WEB_URL'] || baseURL
-  const logLinks = logEmailLinksFromEnv(process.env['LOG_EMAIL_LINKS'], false)
-  const emailService: EmailService | null = resendApiKey
-    ? createEmailService({
-        apiKey: resendApiKey,
-        fromAddress: process.env['RESEND_FROM_EMAIL'],
-        appName,
-        appUrl: webUrl,
-      })
-    : null
-  const magicLinks = createMagicLinkSender({
-    service: emailService,
-    logLinks,
-    logLink: (message) => logger.warnAsIs(message),
-  })
-  const sendMagicLink = magicLinks.send
-  logger[magicLinks.notice.level](magicLinks.notice.message)
+  const logLinks = process.env['LOG_EMAIL_LINKS'] === '1'
+  let emailService: EmailService | null = null
+  let sendMagicLink:
+    ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
+  if (resendApiKey) {
+    emailService = createEmailService({
+      apiKey: resendApiKey,
+      fromAddress: process.env['RESEND_FROM_EMAIL'],
+      appName,
+      appUrl: webUrl,
+    })
+    const service = emailService
+    sendMagicLink = (data) => service.sendMagicLink(data)
+    logger.info('Email: Resend configured')
+  } else {
+    // Left undefined, this unregisters the magic-link plugin entirely and the
+    // sign-in route 404s — so a self-host with no Resend key and no OAuth had
+    // no way in at all, while the log promised the link would be printed. A
+    // link is a sign-in, and logs are not a private place: it is printed only
+    // when LOG_EMAIL_LINKS asks for it (dev and QA stacks), else just the fact.
+    sendMagicLink = async (data) => {
+      if (logLinks) logger.warnAsIs(`Magic link for ${data.email}: ${data.url}`)
+      else {
+        logger.warn(
+          `Magic link for ${data.email} not sent: no email service (set LOG_EMAIL_LINKS=1 to log links)`,
+        )
+      }
+    }
+    logger.warn(
+      logLinks
+        ? 'RESEND_API_KEY not set — magic link and invite emails will be logged to console'
+        : 'RESEND_API_KEY not set — no email can be sent (LOG_EMAIL_LINKS=1 logs the links instead)',
+    )
+  }
   const emails = createAppEmails({
     webUrl,
     service: emailService,
@@ -189,24 +204,13 @@ async function start() {
   // proxy in front proves itself with TRUSTED_PROXY_SECRET. Addresses are
   // never enough on their own — workflow code runs on this host too.
   const webHopSecret = randomBytes(32).toString('hex')
-  const externalProxy = {
-    ...clientIpPolicyFromEnv(process.env),
-    // Workflow code in test sessions runs on this machine and can reach both
-    // ports on any of its addresses; TRUSTED_PROXY_HOPS must not believe it.
-    hostAddresses: Object.values(networkInterfaces()).flatMap((list) =>
-      (list ?? []).map((entry) => entry.address),
-    ),
-  }
-  if (
-    externalProxy.proxySecrets.length === 0 &&
-    externalProxy.trustedProxies.length === 0 &&
-    externalProxy.trustedHops === undefined
-  ) {
+  const externalProxy = clientIpPolicyFromEnv(process.env)
+  if (externalProxy.proxySecrets.length === 0 && externalProxy.trustedProxies.length === 0) {
     // An upgrade from a release that trusted X-Forwarded-For lands here with
     // a proxy still in front: warn, not inform — it is the one setting that
     // silently merges every user into one rate limit.
     logger.warn(
-      'TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it, or on Railway and Render set TRUSTED_PROXY_HOPS=1 (see the reverse proxy guide).',
+      'TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it (see the reverse proxy guide).',
     )
   }
   const webHopPolicy = compileClientIpPolicy(externalProxy)

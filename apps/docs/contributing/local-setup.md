@@ -4,86 +4,128 @@ title: Local Setup
 
 # Local Setup
 
-This guide sets up the AwaitStep monorepo for development. You need no email service and no OAuth app to sign in.
+This guide walks through setting up the AwaitStep monorepo for local development.
 
 ## Prerequisites
 
-- **Node.js** 22.23.4 or later (the `engines` field in `package.json`).
-- **pnpm** 12.14.0, through corepack: `corepack enable`. Corepack picks the version from `packageManager` in `package.json`.
+- **Node.js** 20 or later
+- **pnpm** 9 or later (`npm install -g pnpm`)
+- **Docker** (optional — for running PostgreSQL locally)
 
-## 1. Clone and install
+## 1. Clone
 
 ```bash
 git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
+```
+
+## 2. Install dependencies
+
+```bash
 pnpm install
 ```
 
-## 2. Configure
+This installs dependencies for all packages and apps in the monorepo.
+
+## 3. Configure environment
+
+Copy the example env file and fill in the required values:
 
 ```bash
 cp .env.example .env
 ```
 
-Then set one value in `.env`:
+Then edit `.env`:
 
 ```bash
-TOKEN_ENCRYPTION_KEY=   # paste the output of: openssl rand -hex 32
+# Generate both secrets
+TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+BETTER_AUTH_URL=http://localhost:8080
+
+# Auth — configure at least one method
+RESEND_API_KEY=re_...          # magic link email
+# GITHUB_CLIENT_ID=            # GitHub OAuth
+# GITHUB_CLIENT_SECRET=
+
+# Server
+PORT=8080
+NODE_ENV=development
+
+# Frontend
 ```
 
-That is enough for development:
+:::info
+At least one auth method (`RESEND_API_KEY`, GitHub OAuth, or Google OAuth) must be configured. Without one, the sign-in page will have no available login options.
+:::
 
-- **Sign-in links** are printed in the terminal that runs `pnpm dev` when `RESEND_API_KEY` is empty. Set `LOG_EMAIL_LINKS=0` to stop that. When the log goes to BetterStack (`BETTERSTACK_SOURCE_TOKEN`), links stay out of it unless you set `LOG_EMAIL_LINKS=1`.
-- **`BETTER_AUTH_SECRET`** stays commented out. Without it, `pnpm dev` makes one and keeps it in `apps/api/.dev-auth-secret` (gitignored), so you stay signed in across restarts.
-- **`BETTER_AUTH_URL`** stays `http://localhost:3000`, where the dashboard runs.
-
-To send real email, set `RESEND_API_KEY` and a `RESEND_FROM_EMAIL` on a domain you've verified with Resend. For GitHub or Google sign-in, fill in the OAuth client IDs and secrets.
-
-## 3. Build
+## 4. Build packages
 
 ```bash
 pnpm build
 ```
 
-This builds every package in order, and the node registry first (`pnpm nodes:build`). Run it once before the first `pnpm dev`, and again after pulling changes to packages.
+This builds all packages in dependency order. You must run this at least once before starting the dev server.
 
-## 4. Start
-
-Run it from the repository root, so the root `.env` is loaded:
+## 5. Start the dev server
 
 ```bash
 pnpm dev
 ```
 
-| App       | Address                 |
-| --------- | ----------------------- |
-| Dashboard | `http://localhost:3000` |
-| API       | `http://localhost:8080` |
-| Docs      | `http://localhost:4000` |
-| Website   | `http://localhost:4100` |
+This starts all apps in watch mode:
 
-The dashboard sends `/api` to the API, so use `http://localhost:3000` for everything.
+- **API** at `http://localhost:8080`
+- **Web app** at `http://localhost:3000`
+- **Docs** at `http://localhost:4000` (if the docs app is configured)
 
-## 5. Sign in
-
-1. Open `http://localhost:3000` and enter any email address.
-2. Find the line `Magic link for you@example.com: http://localhost:3000/api/auth/magic-link/verify?...` in the `pnpm dev` output.
-3. Open that link. On a new database, the first account owns the instance, unless `INSTANCE_OWNER_EMAIL` names someone else.
-
-## 6. Checks
+## 6. Run tests
 
 ```bash
-pnpm test:affected   # tests your changes reach; the full suite runs in CI
-pnpm lint
-pnpm type-check
+pnpm test
 ```
 
-Run all three, plus `pnpm build`, before opening a pull request.
+Runs the test suite across all packages. To run tests for a single package:
+
+```bash
+cd packages/ir
+pnpm test
+```
+
+## 7. Lint
+
+```bash
+pnpm lint
+```
+
+Fix lint errors before committing. The CI pipeline will fail on lint errors.
+
+## 8. Type check
+
+```bash
+pnpm typecheck
+```
+
+Always run this before opening a pull request.
 
 ## Database
 
-`pnpm dev` always uses SQLite, in `apps/api/awaitstep.db`. Migrations run when the API starts.
+By default AwaitStep uses SQLite. The database file is created automatically (defaults to `./awaitstep.db` in the API app directory during local development, or `/app/data/awaitstep.db` in Docker).
 
-To start over, stop `pnpm dev` and delete `apps/api/awaitstep.db*`.
+To use PostgreSQL locally:
 
-`pnpm dev` doesn't read `DATABASE_URL`. To test against PostgreSQL, run the Node image with Postgres as in [Docker Compose](/installation/docker-compose).
+```bash
+# Start PostgreSQL with Docker
+docker run -d \
+  --name awaitstep-db \
+  -e POSTGRES_USER=awaitstep \
+  -e POSTGRES_PASSWORD=awaitstep \
+  -e POSTGRES_DB=awaitstep \
+  -p 5432:5432 \
+  postgres:16
+
+# Add to .env
+DATABASE_URL=postgres://awaitstep:awaitstep@localhost:5432/awaitstep
+```
+
+Migrations run automatically on startup.

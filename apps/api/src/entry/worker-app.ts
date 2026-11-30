@@ -29,8 +29,6 @@ import {
   type OssFeature,
 } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
-import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
-import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
 import { syncActiveRuns } from '../lib/run-sync.js'
 import {
@@ -124,27 +122,26 @@ function dashboardUrl(env: Env, baseURL: string): string {
   return env.WEB_URL || parseAppOrigins(env.CORS_ORIGIN)[0] || baseURL
 }
 
-/** The app's mail for this deployment: Resend when a key is set, else logged with `LOG_EMAIL_LINKS=1`. */
+/** The app's mail for this deployment: Resend when a key is set, else logged. */
 function workerEmails(env: Env, baseURL: string, logger: ReturnType<typeof createLogger>) {
   const webUrl = dashboardUrl(env, baseURL)
-  const emailService: EmailService | null = env.RESEND_API_KEY
-    ? createEmailService({
-        apiKey: env.RESEND_API_KEY,
-        fromAddress: env.RESEND_FROM_EMAIL,
-        appName: env.APP_NAME,
-        appUrl: webUrl,
-      })
-    : null
-  const logLinks = logEmailLinksFromEnv(env.LOG_EMAIL_LINKS, false)
-  const { send: sendMagicLink } = createMagicLinkSender({
-    service: emailService,
-    logLinks,
-    logLink: (message) => logger.warnAsIs(message),
-  })
+  let emailService: EmailService | null = null
+  let sendMagicLink:
+    ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
+  if (env.RESEND_API_KEY) {
+    emailService = createEmailService({
+      apiKey: env.RESEND_API_KEY,
+      fromAddress: env.RESEND_FROM_EMAIL,
+      appName: env.APP_NAME,
+      appUrl: webUrl,
+    })
+    const service = emailService
+    sendMagicLink = (data) => service.sendMagicLink(data)
+  }
   const emails = createAppEmails({
     webUrl,
     service: emailService,
-    logLinks,
+    logLinks: env.LOG_EMAIL_LINKS === '1',
     log: (message) => logger.warn(message),
     // A link the flag asks to see is the point of its line: it is logged as is.
     logLink: (message) => logger.warnAsIs(message),
@@ -194,7 +191,7 @@ export async function buildWorkerDeps(
   if (!env.TOKEN_ENCRYPTION_KEY) {
     throw new Error('TOKEN_ENCRYPTION_KEY secret is required')
   }
-  if (!authSecretFrom(env.BETTER_AUTH_SECRET)) {
+  if (!env.BETTER_AUTH_SECRET) {
     throw new Error('BETTER_AUTH_SECRET secret is required')
   }
 

@@ -51,7 +51,7 @@
   //   CF_API_WORKER_NAME           → name
   //   CF_APP_NAME                  → vars.APP_NAME
   //   CF_REGISTRY_URL              → vars.REGISTRY_URL
-  //   CF_PUBLIC_URL                → vars.BETTER_AUTH_URL  (required: the web Worker's address)
+  //   CF_API_WORKER_URL            → vars.BETTER_AUTH_URL  (auto-set)
   //   CF_COMPATIBILITY_DATE        → compatibility_date
   //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
   //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances
@@ -60,7 +60,8 @@
   //
   //   CF_TOKEN_ENCRYPTION_KEY      → TOKEN_ENCRYPTION_KEY   (required, openssl rand -hex 32)
   //   CF_BETTER_AUTH_SECRET        → BETTER_AUTH_SECRET      (required, openssl rand -hex 32)
-  //   CF_CORS_ORIGIN               → CORS_ORIGIN            (default: CF_PUBLIC_URL; set on every deploy)
+  //   (BETTER_AUTH_URL is auto-set to CF_API_WORKER_URL)
+  //   CF_CORS_ORIGIN               → CORS_ORIGIN            (default: derived from web worker URL)
   //   CF_RESEND_API_KEY            → RESEND_API_KEY          (optional, enables magic link emails)
   //   CF_RESEND_FROM_EMAIL         → RESEND_FROM_EMAIL       (optional)
   //   CF_GITHUB_CLIENT_ID          → GITHUB_CLIENT_ID        (optional, GitHub OAuth)

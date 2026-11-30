@@ -6,8 +6,8 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) >= 22.23.4
-- [pnpm](https://pnpm.io/) 12.14.0, through corepack (`corepack enable`)
+- [Node.js](https://nodejs.org/) >= 20
+- [pnpm](https://pnpm.io/) >= 9
 
 ### Getting Started
 
@@ -16,21 +16,20 @@ git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
 pnpm install
 cp .env.example .env
-# Edit .env — set TOKEN_ENCRYPTION_KEY to the output of: openssl rand -hex 32
+# Edit .env — generate TOKEN_ENCRYPTION_KEY with: openssl rand -hex 32
+# Optionally set APP_NAME to customize the deployed worker package name (default: awaitstep-worker)
 pnpm build
-pnpm dev
+pnpm test
 ```
-
-Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. [Local Setup](apps/docs/contributing/local-setup.md) has the details.
 
 ### Development
 
 ```bash
-pnpm dev            # Start all apps in dev mode
-pnpm build          # Build all packages and apps
-pnpm test:affected  # Run the tests your changes reach (CI runs the full suite)
-pnpm lint           # Lint all packages
-pnpm type-check     # Type-check all packages
+pnpm dev        # Start all apps in dev mode
+pnpm build      # Build all packages and apps
+pnpm test       # Run all tests
+pnpm lint       # Lint all packages
+pnpm type-check # Type-check all packages
 ```
 
 ### Custom Nodes
@@ -45,9 +44,9 @@ See [`packages/node-cli/README.md`](packages/node-cli/README.md) for the full au
 
 ## Pull Request Guidelines
 
-1. Fork the repo and create your branch from `dev`. Pull requests target `dev`.
+1. Fork the repo and create your branch from `main`.
 2. If you've added code that should be tested, add tests.
-3. Ensure `pnpm build`, `pnpm test:affected`, `pnpm lint` and `pnpm type-check` pass.
+3. Ensure `pnpm build`, `pnpm test`, and `pnpm lint` pass.
 4. Write a clear PR description explaining what changed and why.
 
 ## Code Style

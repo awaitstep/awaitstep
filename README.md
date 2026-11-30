@@ -180,15 +180,20 @@ cd awaitstep
 cp .env.example .env
 ```
 
-Set `TOKEN_ENCRYPTION_KEY` in `.env` to the output of `openssl rand -hex 32`. Then build and start:
+Generate the required secrets and update `.env`:
+
+```bash
+openssl rand -hex 32     # TOKEN_ENCRYPTION_KEY
+openssl rand -base64 32  # BETTER_AUTH_SECRET
+```
+
+Then build and start:
 
 ```bash
 pnpm install
 pnpm build
 pnpm dev
 ```
-
-Open `http://localhost:3000` and sign in with any email: the sign-in link is printed in the `pnpm dev` output. See [Local Setup](https://docs.awaitstep.dev/contributing/local-setup) for more.
 
 For Docker Compose, a VPS or Cloudflare Workers, see the [installation guides](https://docs.awaitstep.dev/installation/docker-compose).
 

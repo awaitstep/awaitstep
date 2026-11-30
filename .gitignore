@@ -46,9 +46,6 @@ coverage/
 #DB
 awaitstep.db*
 
-# pnpm dev's auth secret when .env sets none (and a draft left by a crash)
-.dev-auth-secret*
-
 # Plan
 plan/
 

@@ -1,6 +1,5 @@
 import { resolve } from 'node:path'
 import { INSTANCE_MIGRATIONS } from '@awaitstep/db/self-host'
-import { migrateWithForeignKeysOff } from '../lib/sqlite-migrations.js'
 
 /**
  * Applies the instance tables' own migrations, after the core ones: a
@@ -24,5 +23,5 @@ export async function migrateInstanceTables(
     return
   }
   const { migrate } = await import('drizzle-orm/better-sqlite3/migrator')
-  migrateWithForeignKeysOff(drizzleDb.$client, () => migrate(drizzleDb, options))
+  migrate(drizzleDb, options)
 }
