@@ -24,7 +24,7 @@ import type { TestSessionLimits } from './lib/test-session-policy.js'
 import { createLogger } from './lib/logger.js'
 import { redactText } from './lib/log-redaction.js'
 import { createRouter } from './routes/index.js'
-import { corsPolicy } from './middleware/cors-policy.js'
+import { DASHBOARD_HEADERS, corsPolicy } from './middleware/cors-policy.js'
 import { originCheck } from './middleware/origin-check.js'
 import type { AcceptedAuth } from './middleware/auth.js'
 import { checkPublicRunUrl } from './lib/public-run-url.js'
@@ -215,7 +215,7 @@ export function createApp(deps: AppDeps) {
     wildcardOrigin
       ? cors({
           origin: '*',
-          allowHeaders: ['Content-Type', 'Authorization'],
+          allowHeaders: DASHBOARD_HEADERS,
           allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
           credentials: true,
         })

@@ -145,6 +145,7 @@ async function start() {
   const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
     accessPolicy: policy.access,
+    signInChallenge: policy.signInChallenge,
     baseURL,
     // Kept in a file when .env sets none, so sessions outlive a restart.
     secret: await devAuthSecret(authSecret, resolve(__dirname, '../../.dev-auth-secret')),

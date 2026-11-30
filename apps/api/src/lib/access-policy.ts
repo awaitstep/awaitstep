@@ -1,5 +1,6 @@
 import type { OssFeature } from '@awaitstep/ir'
 import type { AppExtension } from '../types.js'
+import { signInChallengeOf, type SignInChallenge } from './sign-in-challenge.js'
 
 /**
  * Who may come in, and what they may do first: the install's own rules, from
@@ -67,6 +68,8 @@ export interface ExtensionSettings {
 /** The access policy and live settings the app runs by, gathered from its extensions. */
 export interface AppPolicy {
   access: AccessPolicy
+  /** What a sign-in must answer before it starts, when an extension asks. */
+  signInChallenge: SignInChallenge | undefined
   disabledFeatures(): Promise<readonly OssFeature[]>
   auditOn(): Promise<boolean>
   registryUrl(): Promise<string | null>
@@ -100,6 +103,7 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
     null
   return {
     access: accessPolicyOf(extensions),
+    signInChallenge: signInChallengeOf(extensions),
     async disabledFeatures() {
       const lists = await Promise.all(settings.map((s) => s.disabledFeatures?.() ?? NONE_OFF))
       const same =

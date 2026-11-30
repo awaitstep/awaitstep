@@ -10,14 +10,23 @@ import {
   CONFIRM_REQUIRED,
   type ConfirmWays,
   ONLY_WAY_IN,
+  SIGN_IN_CHALLENGE_FAILED,
+  SIGN_IN_CHALLENGE_HEADER,
   SECOND_STEP_SETUP_MESSAGE,
   SECOND_STEP_SETUP_REQUIRED,
   stripUnsafeText,
   type AccountProviders,
+  type ChallengedSignIn,
 } from '@awaitstep/ir'
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
 import type { AccessPolicy } from '../lib/access-policy.js'
+import {
+  CHALLENGED_PATHS,
+  CHALLENGE_FAILED_MESSAGE,
+  MAX_CHALLENGE_TOKEN,
+  type SignInChallenge,
+} from '../lib/sign-in-challenge.js'
 import {
   CONFIRM_EACH_TIME_PATHS,
   CONFIRM_FIRST,
@@ -125,6 +134,12 @@ export interface AuthOptions {
    * anyone may, as before.
    */
   accessPolicy?: AccessPolicy
+  /**
+   * What an email-link or provider sign-in must answer before it starts: the
+   * app's extensions' challenge (`AppExtension.signInChallenge`). Absent,
+   * nothing is asked.
+   */
+  signInChallenge?: SignInChallenge
 }
 
 export interface AccountEvent {
@@ -170,6 +185,30 @@ const LOGO_ROUTE = '/api/orgs/:orgId/logo'
 /** The address app.ts resolved for this request, as better-auth's hooks see it. */
 function requestIp(request: Request | undefined): string | null {
   return request?.headers.get(CLIENT_IP_HEADER) ?? null
+}
+
+/** Refuses the sign-in unless the request's challenge answer holds; a check that throws refuses too. */
+async function requireChallenge(
+  challenge: SignInChallenge,
+  request: Request,
+  method: ChallengedSignIn,
+): Promise<void> {
+  const sent = request.headers.get(SIGN_IN_CHALLENGE_HEADER)
+  const token = sent && sent.length <= MAX_CHALLENGE_TOKEN ? sent : null
+  const passed = await challenge
+    .verify({ token, ip: requestIp(request), method })
+    .catch((err: unknown) => {
+      authLog.error('The sign-in challenge could not be checked', {
+        error: err instanceof Error ? err.message : String(err),
+      })
+      return false
+    })
+  if (passed !== true) {
+    throw new APIError('FORBIDDEN', {
+      message: CHALLENGE_FAILED_MESSAGE,
+      code: SIGN_IN_CHALLENGE_FAILED,
+    })
+  }
 }
 
 // Members and invitations are managed through this API's own routes
@@ -377,6 +416,14 @@ export function createAuth(options: AuthOptions) {
         if (CLOSED_PATHS.has(ctx.path)) closed()
         if (CLOSED_ACCOUNT_PATHS.has(ctx.path)) {
           throw new APIError('FORBIDDEN', { message: USE_THE_ACCOUNT_API })
+        }
+        // A sign-in over HTTP answers the instance's challenge first; a call
+        // from this server carries no request and is not asked.
+        const challenged = Object.hasOwn(CHALLENGED_PATHS, ctx.path)
+          ? CHALLENGED_PATHS[ctx.path]
+          : undefined
+        if (challenged && options.signInChallenge && ctx.request) {
+          await requireChallenge(options.signInChallenge, ctx.request, challenged)
         }
         // The organization plugin's endpoints wait for a second step, as the
         // API's do; the list stays, since the shell reads it on every page.

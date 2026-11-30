@@ -1,5 +1,6 @@
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
+import type { SignInChallenge } from './lib/sign-in-challenge.js'
 import type { OssFeature } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
@@ -257,6 +258,11 @@ export interface AppExtension {
    * to `createAuth`.
    */
   access?: AccessPolicy
+  /**
+   * A proof asked before an email-link or provider sign-in starts. At most
+   * one extension sets it; the entry passes the same one to `createAuth`.
+   */
+  signInChallenge?: SignInChallenge
   /** What the extension changes while the app runs; see {@link ExtensionSettings}. */
   settings?: ExtensionSettings
 }

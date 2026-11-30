@@ -67,6 +67,18 @@ export interface SecondStep {
  */
 export const CONFIRM_REQUIRED = 'CONFIRM_REQUIRED'
 
+/**
+ * The header a sign-in request carries its challenge answer in, where the
+ * instance asks for one before a sign-in starts.
+ */
+export const SIGN_IN_CHALLENGE_HEADER = 'x-sign-in-challenge'
+
+/** The `code` of a 403 that refused a sign-in for its challenge answer: missing, used or wrong. */
+export const SIGN_IN_CHALLENGE_FAILED = 'SIGN_IN_CHALLENGE_FAILED'
+
+/** The ways in an instance's challenge is asked before. A passkey proves itself. */
+export type ChallengedSignIn = 'email-link' | 'social'
+
 /** What the person can confirm with; a refusal to confirm first carries it for the dialog. */
 export interface ConfirmWays {
   authenticator: boolean

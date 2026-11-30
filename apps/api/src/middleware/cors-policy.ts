@@ -1,6 +1,10 @@
 import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
+import { SIGN_IN_CHALLENGE_HEADER } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
+
+/** What the dashboard's own origins may send: a sign-in carries its challenge answer in a header. */
+export const DASHBOARD_HEADERS = ['Content-Type', 'Authorization', SIGN_IN_CHALLENGE_HEADER]
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 
@@ -46,7 +50,7 @@ export const NO_GLOBAL_CORS = ['/api/auth/', '/api/images/'] as const
 export function corsPolicy(allowedOrigins: readonly string[]) {
   const dashboard = cors({
     origin: [...allowedOrigins],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowHeaders: DASHBOARD_HEADERS,
     allowMethods: METHODS,
     credentials: true,
     exposeHeaders: EXPOSED,
