@@ -67,6 +67,8 @@ async function tellAddressee(c: Context<AppEnv>, request: AccessRequestRow): Pro
       to: to.email,
       url: emails.inboxUrl(to.orgSlug),
       askerName: asker,
+      // A project or workspace admin is not shown other people's addresses.
+      ...(to.isOrgAdmin && user?.email && { askerEmail: user.email }),
       workspaceName,
       projectName: c.get('projectName') ?? '',
     }),

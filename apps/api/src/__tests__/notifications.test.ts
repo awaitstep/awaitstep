@@ -48,6 +48,7 @@ describe('the Inbox', () => {
           url: 'http://web.test/acme/inbox',
           askerName: 'Eve Park',
           workspaceName: 'Sales',
+          askerEmail: 'eve@acme.test',
           projectName: 'Project 101',
         },
       ])
@@ -113,6 +114,16 @@ describe('the Inbox', () => {
     })
 
     it('read an asker with no name as their address', async () => {
+    it('leave the asker’s address out for an admin who does not run the organization', async () => {
+      await h.seed.workspaceGrant('ws-sales', 'u-fay', 'admin')
+      // First by name, so the request is addressed to them.
+      await h.db.update(h.schema.user).set({ name: 'Aa Lund' }).where(eq(h.schema.user.id, 'u-fay'))
+      await ask()
+      expect(h.sent.accessRequests).toHaveLength(1)
+      expect(h.sent.accessRequests[0]).toMatchObject({ to: 'fay@acme.test', askerName: 'Eve Park' })
+      expect(h.sent.accessRequests[0]!.askerEmail).toBeUndefined()
+    })
+
       await h.db.update(h.schema.user).set({ name: '' }).where(eq(h.schema.user.id, 'u-eve'))
       h.people.set('u-eve', { ...h.people.get('u-eve')!, name: '' })
       const { id } = await (await ask()).json()

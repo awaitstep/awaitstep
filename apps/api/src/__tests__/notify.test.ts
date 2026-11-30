@@ -12,6 +12,7 @@ const person = (userId: string): NotifiedRecipient => ({
   email: `${userId}@x.test`,
   name: userId,
   orgSlug: 'acme',
+  isOrgAdmin: true,
   count: 1,
 })
 

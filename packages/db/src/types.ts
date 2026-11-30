@@ -1615,6 +1615,8 @@ export interface NotifiedRecipient {
   name: string
   /** The organization's slug, for links in the email. */
   orgSlug: string
+  /** An organization owner or admin: only they are shown other people's addresses. */
+  isOrgAdmin: boolean
   count: number
 }
 
