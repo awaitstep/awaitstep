@@ -95,7 +95,9 @@ may name the client: set `TRUSTED_PROXY_SECRET` (`openssl rand -hex 32`) in
 AwaitStep's environment, and have the proxy add the same value as an
 `X-AwaitStep-Proxy` request header on both routes — with Traefik, a
 `headers.customrequestheaders` middleware label; Traefik's own `X-Real-IP`
-then names the client. Without it every user shares the proxy's rate limits.
+then names the client. In the same middleware set `X-AwaitStep-Client` to an
+empty value, which removes it: otherwise a visitor can send their own and
+choose the address AwaitStep sees. Without it every user shares the proxy's rate limits.
 See [Reverse Proxy](../reverse-proxy#client-addresses-and-rate-limits).
 
 ## Notes

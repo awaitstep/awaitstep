@@ -23,10 +23,10 @@ Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a cop
 
 | Variable          | Default                        | Description                                                                                                                                                         |
 | ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL` | `http://localhost:<PORT>`      | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks |
+| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks |
 | `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                              |
 | `PORT`            | `8080`                         | The port the API listens on. The web server reaches the API on this port.                                                                                           |
-| `WEB_PORT`        | `3000`                         | The port the web UI listens on.                                                                                                                                     |
+| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                  |
 | `API_URL`         | `http://localhost:<PORT>`      | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                           |
 
 The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach.
