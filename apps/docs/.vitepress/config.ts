@@ -7,6 +7,19 @@ export default withMermaid(
     // The skill pack is copied into public/skills as static Markdown for agents
     // to fetch; VitePress must not turn those files into pages.
     srcExclude: ['public/**'],
+    // vitepress-plugin-mermaid pre-bundles mermaid's CommonJS deps by bare name,
+    // which pnpm doesn't let this app resolve; without them `vitepress dev`
+    // serves raw dayjs and every page is blank. Reach them through mermaid.
+    vite: {
+      optimizeDeps: {
+        include: [
+          'mermaid > dayjs',
+          'mermaid > @braintree/sanitize-url',
+          'mermaid > cytoscape',
+          'mermaid > cytoscape-cose-bilkent',
+        ],
+      },
+    },
     description: 'Self-hosted visual workflow builder for Cloudflare Workflows',
     cleanUrls: true,
     head: [
