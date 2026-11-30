@@ -18,13 +18,9 @@ import { createTokenCrypto } from '../lib/token-crypto.js'
 import { createLogger } from '../lib/logger.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { discardOwnerImages } from '../lib/images.js'
-import {
-  clientIpPolicyFromEnv,
-  compileClientIpPolicy,
-  PROXY_CLIENT_HEADER,
-  PROXY_SECRET_HEADER,
-  resolveClientIp,
-} from '../lib/client-ip.js'
+import { clientIpPolicyFromEnv, compileClientIpPolicy } from '../lib/client-ip.js'
+import { createWebServer } from './web-server.js'
+import { serveAddressesFromEnv } from './serve-config.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
@@ -61,9 +57,7 @@ async function start() {
     throw new Error('TOKEN_ENCRYPTION_KEY is required. Generate with: openssl rand -hex 32')
   }
   const tokenCrypto = await createTokenCrypto(tokenEncryptionKey)
-  const apiPort = Number(process.env['PORT'] ?? 8080)
-  const webPort = Number(process.env['WEB_PORT'] ?? 3000)
-  const baseURL = process.env['BETTER_AUTH_URL'] ?? `http://localhost:${apiPort}`
+  const { apiPort, webPort, baseURL } = serveAddressesFromEnv(process.env)
   // Before the adapter: reading a connection renews a stale OAuth access token.
   const cloudflareOAuth = cloudflareOAuthFromEnv(process.env, {
     baseURL,
@@ -84,9 +78,8 @@ async function start() {
 
   const resendApiKey = process.env['RESEND_API_KEY']
   const appName = process.env['APP_NAME']
-  // Where the web app is: invite links point there. One origin in the
-  // reference deployment (the proxy in front serves both), so the API's own
-  // URL is the default.
+  // Where the web app is: invite links point there. The web server serves the
+  // API too, so it is one origin unless set apart.
   const webUrl = process.env['WEB_URL'] || baseURL
   const logLinks = process.env['LOG_EMAIL_LINKS'] === '1'
   let emailService: EmailService | null = null
@@ -271,44 +264,31 @@ async function start() {
     30_000,
   )
 
-  // ── Web server (static + SSR) ───────────────────────
-  const { Hono } = await import('hono')
-  const { serveStatic } = await import('@hono/node-server/serve-static')
-
-  const webApp = new Hono()
-  const webClientDir = resolve(__appRoot, 'apps/web/dist/client')
-
-  // Static assets (JS/CSS bundles, favicon, logo, etc.)
-  webApp.use('/*', serveStatic({ root: webClientDir }))
-
-  // SSR fallback for page routes
+  // ── Web server (/api, static, SSR) ──────────────────
+  // It serves /api too, in this process, so one port is the whole app; the
+  // API's own port stays for proxies that route /api there.
   const ssrPath = resolve(__appRoot, 'apps/web/dist/server/server.js')
   const ssrModule = await import(ssrPath)
   const ssrServer = ssrModule.default
 
-  // The web server is a trusted hop for its own SSR calls to the API: it
-  // resolves the client under the same rules as the API, then states it
-  // with the per-process secret, which the pages forward. Whatever proof
-  // headers the request arrived with are dropped first — only this process
-  // may vouch for itself.
-  webApp.all('/*', async (c) => {
-    const client = resolveClientIp(c.req, getConnInfo(c).remote.address, webHopPolicy)
-    const headers = new Headers(c.req.raw.headers)
-    headers.delete(PROXY_CLIENT_HEADER)
-    headers.set(PROXY_SECRET_HEADER, webHopSecret)
-    if (client) headers.set(PROXY_CLIENT_HEADER, client)
-    const ssrRequest = new Request(c.req.raw, { headers })
+  const webApp = createWebServer({
+    apiFetch: (request, env) => apiApp.fetch(request, env),
     // Pages carry the dashboard's Content-Security-Policy, its script nonce
     // handed to the router as request context — never read from the request,
-    // so a client cannot choose it. Static assets above go out without one.
+    // so a client cannot choose it. Static assets go out without one.
     // Icons come from the registry chosen while running, when one was.
-    return withDashboardPolicy((nonce) => ssrServer.fetch(ssrRequest, { context: { nonce } }), {
-      registryUrl: (await policy.registryUrl().catch(() => null)) ?? registryUrl,
-    })
+    ssrFetch: async (request) =>
+      withDashboardPolicy((nonce) => ssrServer.fetch(request, { context: { nonce } }), {
+        registryUrl: (await policy.registryUrl().catch(() => null)) ?? registryUrl,
+      }),
+    staticRoot: resolve(__appRoot, 'apps/web/dist/client'),
+    hop: { secret: webHopSecret, policy: webHopPolicy },
+    logger,
   })
 
   serve({ fetch: webApp.fetch, port: webPort })
   logger.info(`Web running on http://localhost:${webPort}`)
+  logger.info(`Open ${baseURL}`)
 
   const shutdown = () => {
     stopRunSync()

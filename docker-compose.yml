@@ -9,7 +9,7 @@
 # /api/* to the first and everything else to the second.
 #
 # To serve on another address or port, change the left side of '8080:80'
-# and set BETTER_AUTH_URL in .env to that address (default
+# and set BETTER_AUTH_URL in .env to that address (this file's default is
 # http://localhost:8080). Sign-in only accepts requests from it.
 services:
   awaitstep:
@@ -21,6 +21,12 @@ services:
       - '3000'
     env_file:
       - .env
+    environment:
+      # Caddy's published address. Without it the image defaults to its web
+      # port (3000), which this file does not publish. Compose fills this in
+      # from .env beside this file (or --env-file, or the shell), so set
+      # BETTER_AUTH_URL there; a value exported in the shell wins.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:8080}
     volumes:
       - awaitstep-data:/app/data
     healthcheck:
