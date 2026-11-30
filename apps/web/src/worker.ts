@@ -1,8 +1,13 @@
 import tanstackServer from '@tanstack/react-start/server-entry'
-import { withDashboardPolicy } from '@awaitstep/storage'
+import {
+  createCspNonce,
+  dashboardContentSecurityPolicy,
+  withDashboardPolicy,
+} from '@awaitstep/storage'
 import { runWithCfContext } from './lib/cf-context'
-import extensionsModule from 'virtual:awaitstep/extensions'
+import * as extensionsModule from 'virtual:awaitstep/extensions'
 import { readInstance, type StatedInstance } from './extensions/instance-features'
+import type { ExtensionContentSecurity } from './extensions/types'
 
 interface Env {
   API: Fetcher
@@ -24,7 +29,10 @@ const CHOSEN_REGISTRY_MS = 30_000
 export function createWebWorker(
   now: () => number = Date.now,
   stated: StatedInstance | undefined = extensionsModule.instanceInfo,
+  extra: ExtensionContentSecurity | undefined = extensionsModule.contentSecurity,
 ) {
+  // A source the policy would refuse stops the Worker here, not on every page.
+  dashboardContentSecurityPolicy({ nonce: createCspNonce(), extra })
   let chosenRegistry: { url: string | null; at: number } | null = null
 
   async function registryFor(env: Env): Promise<string | undefined> {
@@ -48,7 +56,7 @@ export function createWebWorker(
           runWithCfContext({ bindings: { API: env.API }, originalRequest: request }, () =>
             tanstackServer.fetch(request, { context: { nonce } }),
           ),
-        { registryUrl: await registryFor(env) },
+        { registryUrl: await registryFor(env), extra },
       )
     },
   }
