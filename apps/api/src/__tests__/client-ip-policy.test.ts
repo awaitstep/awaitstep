@@ -81,6 +81,17 @@ describe('resolveClientIp — proxied (Node)', () => {
     expect(resolveClientIp(req, '127.0.0.1', secretOnly)).toBe(undefined)
   })
 
+  it('does not fall back to X-Real-IP when the stated client is unreadable', () => {
+    // A proxy that appends to the client's own header leaves `forged, real`.
+    const req = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      [PROXY_CLIENT_HEADER]: '6.6.6.6, 198.51.100.7',
+      'x-real-ip': '6.6.6.7',
+      'x-forwarded-for': '6.6.6.8',
+    })
+    expect(resolveClientIp(req, '127.0.0.1', secretOnly)).toBe(undefined)
+  })
+
   it('reads X-Forwarded-For right to left from an opted-in platform range', () => {
     // A managed load balancer appends the address it saw.
     const req = headers({ 'x-forwarded-for': '6.6.6.6, 198.51.100.7' })
