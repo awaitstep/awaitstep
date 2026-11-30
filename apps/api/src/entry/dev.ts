@@ -2,6 +2,7 @@ import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../l
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 import { migrateInstanceTables } from '../self-host/migrate-fs.js'
+import { migrateWithForeignKeysOff } from '../lib/sqlite-migrations.js'
 import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -52,7 +53,7 @@ const drizzleDb = drizzle(sqlite, { schema: sqliteSchema })
 // Run migrations
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = resolve(__dirname, '../../../../packages/db/drizzle/sqlite')
-migrate(drizzleDb, { migrationsFolder })
+migrateWithForeignKeysOff(sqlite, () => migrate(drizzleDb, { migrationsFolder }))
 
 async function start() {
   const tokenEncryptionKey = process.env['TOKEN_ENCRYPTION_KEY']
@@ -69,7 +70,8 @@ async function start() {
       : undefined,
   )
   const isDev = process.env['NODE_ENV'] !== 'production'
-  const port = Number(process.env['PORT'] ?? 8080)
+  // Same order as the Node image and the dashboard's server side (node-api-base.ts).
+  const port = Number(process.env['API_PORT'] || process.env['PORT'] || 8080)
   // The dashboard's address: Vite on 3000 sends /api here.
   const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000'
   // Before the adapter: reading a connection renews a stale OAuth access token.
