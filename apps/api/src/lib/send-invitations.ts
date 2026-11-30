@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import { grantCounts, inheritedWorkspaceRole } from '@awaitstep/ir'
-import { describePlace, inviteDetails } from './access-records.js'
+import { describePlace, inviteDetails, placeNames } from './access-records.js'
 import { recordAudit } from './audit.js'
 import type { AppEnv } from '../types.js'
 
@@ -188,6 +188,7 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
             inviterName: details.invitedBy.name,
             role: invitation.role,
             place: describePlace(first.places[0]),
+            ...placeNames(first.places[0]),
             expiresAt: invitation.expiresAt,
           }),
         ),

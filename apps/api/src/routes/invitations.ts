@@ -5,6 +5,7 @@ import { isUniqueViolation, type InvitationView } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import {
   describePlace,
+  placeNames,
   inviteLanding,
   inviteViewRecord,
   invitationRecord,
@@ -224,6 +225,7 @@ invitations.post('/:id/resend', async (c) => {
       inviterName: view.inviter.name,
       role: view.invitation.role ?? 'member',
       place: describePlace(view.places[0]),
+      ...placeNames(view.places[0]),
       expiresAt,
     })
   }

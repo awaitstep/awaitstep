@@ -336,3 +336,17 @@ export function describePlace(place: InvitationPlaceRow | undefined): string | n
     ? `${place.workspaceName} in ${place.projectName} (${role})`
     : `${place.projectName} (Project ${role})`
 }
+
+/** The same place by its names, for the rows of an invitation email; empty for an org-wide invite. */
+export function placeNames(place: InvitationPlaceRow | undefined): {
+  workspaceName?: string
+  projectName?: string
+  placeRole?: string
+} {
+  if (!place) return {}
+  return {
+    workspaceName: place.workspaceName ?? undefined,
+    projectName: place.projectName,
+    placeRole: place.role,
+  }
+}

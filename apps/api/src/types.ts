@@ -59,6 +59,11 @@ export interface InvitationEmail {
   role: string
   /** "Sales in Project 101 (Editor)", or null for an org-wide role. */
   place: string | null
+  /** The same place by its names; `workspaceName` is absent for a role on the whole project. */
+  workspaceName?: string
+  projectName?: string
+  /** The role in that place. */
+  placeRole?: string
   expiresAt: string
 }
 
