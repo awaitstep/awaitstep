@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadAuthData } from '../auth-data'
+import type { WebExtension } from '../../extensions/types'
+import { loadAuthData, welcomeNeeds } from '../auth-data'
 
 const SESSION = { session: { id: 's1' }, user: { id: 'u1' } }
 
@@ -23,6 +24,8 @@ describe('loadAuthData', () => {
       organizations: [{ id: 'o1' }],
       features: ['test-ext'],
       disabled: ['playground'],
+      ext: {},
+      sessions: {},
     })
     expect(fetch).toHaveBeenCalledWith('/api/auth/get-session', { headers: { cookie: 'c=1' } })
   })
@@ -52,6 +55,33 @@ describe('loadAuthData', () => {
     const data = await loadAuthData(fetch, 'c=1')
     expect(data?.features).toEqual([])
     expect(data?.disabled).toEqual([])
+  })
+
+  it("hands each enabled extension's session hook the cookie and its own facts", async () => {
+    const session = vi.fn(async () => ({ mayCreateOrg: false, setupNeeded: true }))
+    const extensions: WebExtension[] = [
+      { id: 'on', session, slots: { 'welcome.setup': () => null } },
+      { id: 'off', session: vi.fn(async () => ({ secondStepRequired: true })) },
+      {
+        id: 'broken',
+        session: async () => {
+          throw new Error('boom')
+        },
+      },
+    ]
+    const fetch = api({
+      '/api/auth/get-session': async () => json(SESSION),
+      '/api/instance': async () =>
+        json({ features: ['on', 'broken'], disabled: [], ext: { on: { a: 1 } } }),
+      '/api/auth/organization/list': async () => json([]),
+    })
+    const data = await loadAuthData(fetch, 'c=1', extensions)
+    expect(data?.sessions).toEqual({ on: { mayCreateOrg: false, setupNeeded: true } })
+    expect(session).toHaveBeenCalledWith(
+      expect.objectContaining({ headers: { cookie: 'c=1' }, info: { a: 1 }, user: SESSION.user }),
+    )
+    expect(extensions[1]!.session).not.toHaveBeenCalled()
+    expect(welcomeNeeds(data!, extensions)).toEqual({ secondStep: false, setup: true })
   })
 
   it('is null without a session', async () => {

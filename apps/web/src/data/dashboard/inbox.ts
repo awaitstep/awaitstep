@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReleaseVisit } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { useEffect } from 'react'
-import { RELEASE_NOTES } from '../../content/releases'
+import { releaseNotes } from '../../content/releases'
 import { dashboardApi } from '../../lib/dashboard-api'
 import { releaseFeed } from '../../lib/release-feed'
 import type { InboxList, ReleaseFeed } from '../../types/dashboard/inbox'
@@ -113,7 +113,7 @@ export function useReleases(org: string) {
   return useQuery({
     queryKey: dashKeys.releases(org),
     queryFn: async (): Promise<ReleaseFeed> => {
-      return releaseFeed(org, RELEASE_NOTES, await dashboardApi.getReleaseVisit(), disabled)
+      return releaseFeed(org, releaseNotes(), await dashboardApi.getReleaseVisit(), disabled)
     },
     // The visit changes only when this person closes What's new (or another
     // device does); opening and closing it again reuses the answer.
@@ -137,7 +137,7 @@ function useMarkReleasesSeen(org: string) {
       if (visit) {
         client.setQueryData(
           dashKeys.releases(org),
-          releaseFeed(org, RELEASE_NOTES, visit, disabled),
+          releaseFeed(org, releaseNotes(), visit, disabled),
         )
         return
       }

@@ -2,7 +2,10 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getCookie, getRequestHeader, deleteCookie } from '@tanstack/react-start/server'
 import { apiFetch } from '../lib/cf-context'
+import installed from 'virtual:awaitstep/extensions'
 import { readInstance } from '../extensions/instance-features'
+import { inviteOnly } from '../extensions/account-pages'
+import { enabledExtensions } from '../extensions/registry'
 import { safeRedirectPath } from '../lib/auth-redirect'
 import { SignInPage, type AuthMethods } from '../components/auth/sign-in-page'
 import { cleanErrorCode } from '../components/auth/sign-in-problem'
@@ -11,8 +14,13 @@ interface SignInContext {
   authenticated: boolean
   redirectPath: string | null
   authMethods: AuthMethods
-  /** The instance takes new accounts by invite only (self-hosted Instance settings). */
+  /** An extension says new accounts come by invitation only. */
   inviteOnly: boolean
+}
+
+async function readInviteOnly(): Promise<boolean> {
+  const instance = await readInstance(apiFetch)
+  return inviteOnly(enabledExtensions(installed, instance.features), instance.ext)
 }
 
 const getSignInContext = createServerFn({ method: 'GET' }).handler(
@@ -31,7 +39,7 @@ const getSignInContext = createServerFn({ method: 'GET' }).handler(
       authenticated: false,
       redirectPath,
       authMethods,
-      inviteOnly: (await readInstance(apiFetch)).rules?.signups === 'invited',
+      inviteOnly: await readInviteOnly(),
     })
     if (!cookie) return signedOut()
 

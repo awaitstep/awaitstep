@@ -5,10 +5,10 @@ import type { OrgNode } from '../../types/dashboard/resources'
 import { toOrgNode } from './api/nodes'
 import { dashKeys, invalidateAll } from './keys'
 
-/** The org's nodes, and the registry an instance owner chose (null for the configured one). */
+/** The org's nodes, and the registry chosen while running (null for the configured one). */
 export interface OrgMarketplace {
   nodes: OrgNode[]
-  ownerRegistry: string | null
+  chosenRegistry: string | null
 }
 
 /**
@@ -21,7 +21,7 @@ export function useOrgNodes(org: string, { enabled = true }: { enabled?: boolean
     queryKey: dashKeys.orgNodes(org),
     queryFn: async (): Promise<OrgMarketplace> => {
       const res = await dashboardApi.listMarketplace(org)
-      return { nodes: res.nodes.map(toOrgNode), ownerRegistry: res.ownerRegistry ?? null }
+      return { nodes: res.nodes.map(toOrgNode), chosenRegistry: res.chosenRegistry ?? null }
     },
     enabled,
   })

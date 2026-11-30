@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { InstanceSettings } from '@awaitstep/ir'
-import { ChipInput } from '../ui/chip-input'
-import { FieldGroup, FormField } from '../ui/form-field'
-import { SegmentedChoice } from '../ui/segmented-choice'
+import type { InstanceSettings } from '@awaitstep/ir/self-host'
+import { ChipInput } from '../../components/ui/chip-input'
+import { FieldGroup, FormField } from '../../components/ui/form-field'
+import { SegmentedChoice } from '../../components/ui/segmented-choice'
 import { ORG_CREATION_OPTIONS, SIGNUP_OPTIONS, commitDomains } from './instance-settings-form'
 
 type AccessValues = Pick<InstanceSettings, 'signups' | 'allowedDomains' | 'orgCreation'>

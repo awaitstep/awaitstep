@@ -7,8 +7,8 @@ import { orgPath } from '../../lib/dashboard-paths'
 import { EXPORT_FAILED_COPY } from '../../lib/csv'
 import { downloadTextFile } from '../../lib/download-file'
 import type { AuditLevel, AuditPeriod } from '../../types/dashboard/audit'
-import { useInstanceStore } from '../../stores/instance-store'
-import { Banner } from '../ui/banner'
+import { auditNotices } from '../../extensions/account-pages'
+import { useEnabledExtensions } from '../../extensions/registry'
 import { Button } from '../ui/button'
 import { ListCard } from '../ui/list-card'
 import { Pager } from '../ui/pager'
@@ -78,7 +78,7 @@ function AuditLog({ org }: AuditLogPageProps) {
   // Only for the no-access panel: who can give access, by name.
   const members = useOrgMembers(org, { enabled: scope !== null && !canSee })
   const periodId = useId()
-  const recordingOff = useInstanceStore((s) => s.rules?.auditLog === false)
+  const notices = auditNotices(useEnabledExtensions())
 
   if (!scope) return null
   const orgName = scope.org.name
@@ -240,11 +240,9 @@ function AuditLog({ org }: AuditLogPageProps) {
       </TopBarContent>
       <PageBody>
         {intro}
-        {recordingOff && (
-          <Banner tone="info">
-            An instance owner turned recording off. Past events stay here.
-          </Banner>
-        )}
+        {notices.map(({ id, Notice }) => (
+          <Notice key={id} />
+        ))}
         {exportFailed && (
           <p role="alert" className="text-xs text-status-error">
             {EXPORT_FAILED_COPY}

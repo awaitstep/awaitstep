@@ -11,7 +11,10 @@ async function resolveWith(
   packageDir: string | null = LINKED_DIR,
 ) {
   const findPackageDir = vi.fn(async () => packageDir)
-  const plugin = extensionsPlugin({ stub: '/repo/apps/web/src/extensions/stub.ts', findPackageDir })
+  const plugin = extensionsPlugin({
+    fallback: '/repo/apps/web/src/self-host/extensions.ts',
+    findPackageDir,
+  })
   const resolve = vi.fn(async () => found)
   const error = vi.fn((message: string) => {
     throw new Error(message)
@@ -40,19 +43,19 @@ describe('extensionsPlugin', () => {
     )
   })
 
-  it('falls back to the empty stub when the package is not installed', async () => {
+  it('falls back to the self-hosted extensions when the package is not installed', async () => {
     const { result } = await resolveWith(null)
-    expect(result).toBe('/repo/apps/web/src/extensions/stub.ts')
+    expect(result).toBe('/repo/apps/web/src/self-host/extensions.ts')
   })
 
-  it('refuses a package that resolves as external rather than hide it behind the stub', async () => {
+  it('refuses a package that resolves as external rather than hide it behind the fallback', async () => {
     await expect(resolveWith({ id: EXTENSIONS_PACKAGE, external: true })).rejects.toThrow(
       'resolved as external',
     )
   })
 
   it('keeps the package in the server bundle and out of the browser pre-bundle', () => {
-    const plugin = extensionsPlugin({ stub: '/stub.ts' })
+    const plugin = extensionsPlugin({ fallback: '/fallback.ts' })
     const config = (plugin.config as () => unknown)()
     expect(config).toEqual({
       ssr: { noExternal: [EXTENSIONS_PACKAGE] },
@@ -110,7 +113,7 @@ describe('extensionsPlugin', () => {
     ['a module that is not a stylesheet', '/repo/apps/web/src/styles.ts', LINKED_DIR, false],
   ])('has Tailwind read the package’s classes too: %s', async (_what, id, packageDir, added) => {
     const plugin = extensionsPlugin({
-      stub: '/repo/stub.ts',
+      fallback: '/repo/fallback.ts',
       findPackageDir: async () => packageDir,
     })
     const transform = plugin.transform as unknown as (

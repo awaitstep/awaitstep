@@ -1,10 +1,9 @@
-import type { ReactElement } from 'react'
+import { useMemo, type ReactElement } from 'react'
 import {
   BookOpen,
   Keyboard,
   LogOut,
   Moon,
-  ServerCog,
   Shield,
   Sparkles,
   SquareTerminal,
@@ -14,8 +13,9 @@ import {
 import { handleSignOut } from '../../lib/auth-client'
 import { runAppShortcut } from '../../hooks/use-app-shortcuts'
 import { usePhoneLayout } from '../../hooks/use-phone-layout'
-import { accountPath, instancePath } from '../../lib/dashboard-paths'
-import { useIsInstanceOwner } from '../../lib/instance-rules'
+import { accountPath } from '../../lib/dashboard-paths'
+import { accountMenuLinks, type AccountMenuLink } from '../../extensions/account-pages'
+import { useInstanceStore } from '../../stores/instance-store'
 import type { Theme } from '../../lib/theme'
 import { AccountMenu, type AccountMenuItem } from '../shell/account-menu'
 import { useFeatureOn } from '../../lib/feature-switches'
@@ -37,18 +37,18 @@ interface DashboardAccountMenuProps {
   onToggleTheme: () => void
 }
 
+function useAccountMenuLinks(): AccountMenuLink[] {
+  const extensions = useEnabledExtensions()
+  const sessions = useInstanceStore((s) => s.sessions)
+  return useMemo(() => accountMenuLinks(extensions, sessions), [extensions, sessions])
+}
+
 function openShortcutsSheet() {
   runAppShortcut('help')
 }
 
-/** Your account's pages, Instance settings for whoever runs the install, and the shortcuts sheet where there is a keyboard (not on a phone). */
-function accountItems(keyboard: boolean, instanceOwner: boolean): AccountMenuItem[] {
-  const instance: AccountMenuItem = {
-    key: 'instance',
-    label: 'Instance settings',
-    href: instancePath(),
-    icon: ServerCog,
-  }
+/** Your account's pages, the extensions' own account links, and the shortcuts sheet where there is a keyboard (not on a phone). */
+function accountItems(keyboard: boolean, extensionLinks: AccountMenuLink[]): AccountMenuItem[] {
   const shortcuts: AccountMenuItem = {
     key: 'shortcuts',
     label: 'Keyboard shortcuts',
@@ -64,7 +64,7 @@ function accountItems(keyboard: boolean, instanceOwner: boolean): AccountMenuIte
       href: accountPath('sessions'),
       icon: Shield,
     },
-    ...(instanceOwner ? [instance] : []),
+    ...extensionLinks,
     ...(keyboard ? [shortcuts] : []),
   ]
 }
@@ -127,12 +127,12 @@ export function EntryAccountMenu({
   user,
 }: Pick<DashboardAccountMenuProps, 'trigger' | 'user'>) {
   const phone = usePhoneLayout()
-  const instanceOwner = useIsInstanceOwner()
+  const links = useAccountMenuLinks()
   return (
     <AccountMenu
       trigger={trigger}
       user={user}
-      groups={[accountItems(!phone, instanceOwner), [signOutItem()]]}
+      groups={[accountItems(!phone, links), [signOutItem()]]}
       side="bottom"
       align="end"
     />
@@ -152,9 +152,9 @@ export function DashboardAccountMenu({
   const playground = useFeatureOn('playground')
   const docs = useFeatureOn('docs')
   const extensions = useEnabledExtensions()
-  const instanceOwner = useIsInstanceOwner()
+  const links = useAccountMenuLinks()
 
-  const groups: AccountMenuItem[][] = [accountItems(placement === 'rail', instanceOwner)]
+  const groups: AccountMenuItem[][] = [accountItems(placement === 'rail', links)]
   if (placement === 'phone') {
     // The rail's extension entries, as the rail draws them: the phone has no rail.
     // Their org pages (Integrations) too: the tab bar has no room for them.

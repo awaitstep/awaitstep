@@ -1,4 +1,8 @@
-import { normalizeDomain, type InstanceSettings, type InstanceSettingsChange } from '@awaitstep/ir'
+import {
+  normalizeDomain,
+  type InstanceSettings,
+  type InstanceSettingsChange,
+} from '@awaitstep/ir/self-host'
 
 // The General tab's form as plain data: what changed, and turning typed
 // text into domains.

@@ -1,13 +1,14 @@
 import { useState, type SubmitEvent } from 'react'
-import type { InstanceSettings } from '@awaitstep/ir'
-import { useUpdateInstanceSettings } from '../../data/dashboard/instance-settings'
-import { useInstanceStore } from '../../stores/instance-store'
-import { DomainsField, OrgCreationField, SignupsField } from '../instance-settings/access-fields'
-import { AuthLayout } from '../shell/auth-layout'
-import { AuthCard } from '../ui/auth-card'
-import { Button } from '../ui/button'
-import { GoTo } from './go-to'
-import { afterWelcome } from './onboarding-steps'
+import type { InstanceSettings } from '@awaitstep/ir/self-host'
+import { useUpdateInstanceSettings } from '../data'
+import type { WelcomeSetupProps } from '../../extensions/types'
+import { useInstanceSession } from '../rules'
+import { DomainsField, OrgCreationField, SignupsField } from './access-fields'
+import { AuthLayout } from '../../components/shell/auth-layout'
+import { AuthCard } from '../../components/ui/auth-card'
+import { Button } from '../../components/ui/button'
+import { GoTo } from '../../components/onboarding/go-to'
+import { afterWelcome } from '../../components/onboarding/onboarding-steps'
 
 const FOOTER_LINKS = [{ label: 'Docs', href: 'https://docs.awaitstep.dev' }]
 
@@ -18,8 +19,8 @@ type SetupValues = Pick<InstanceSettings, 'signups' | 'allowedDomains' | 'orgCre
  * main rules once, after their own account's screens, then goes on to where
  * they were heading.
  */
-export function InstanceSetupStep({ next }: { next: string | undefined }) {
-  const rules = useInstanceStore((s) => s.rules)
+export function InstanceSetupStep({ next }: WelcomeSetupProps) {
+  const rules = useInstanceSession()?.rules
   const save = useUpdateInstanceSettings({ success: null })
   const [values, setValues] = useState<SetupValues>({
     signups: rules?.signups ?? 'open',

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import installed from 'virtual:awaitstep/extensions'
 import { isInstalledCopy } from '@awaitstep/ir'
 import { EXTENSIONS_PACKAGE } from '../vite-plugin'
-import stub from '../stub'
+import selfHosted from '../../self-host/extensions'
 import {
   checkWebExtensions,
   enabledExtensions,
@@ -31,12 +31,12 @@ function extensionsPackageLinked(): boolean {
 }
 
 describe('virtual:awaitstep/extensions', () => {
-  it('is the stub exactly when no extensions package is linked', () => {
-    expect(installed === stub).toBe(!extensionsPackageLinked())
+  it("is the self-hosted install's own extensions exactly when no extensions package is linked", () => {
+    expect(installed === selfHosted).toBe(!extensionsPackageLinked())
   })
 
-  it('lists nothing when it is the stub', () => {
-    expect(stub).toEqual([])
+  it('passes the same checks as any extension', () => {
+    expect(() => checkWebExtensions(selfHosted)).not.toThrow()
   })
 })
 

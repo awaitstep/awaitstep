@@ -1,6 +1,15 @@
-import { instancePath, type InstancePage } from '../../lib/dashboard-paths'
-import { LinkTabs } from '../ui/link-tabs'
-import { PageIntro } from '../shell/page-intro'
+import { accountExtensionPath } from '../../lib/dashboard-paths'
+import { INSTANCE_EXTENSION_ID } from '../extension-id'
+
+/** Instance settings' tabs. */
+export type InstancePage = 'general' | 'features' | 'owners'
+
+/** Instance settings: General at `/ext/instance`, the other tabs under it. */
+export function instancePath(page: InstancePage = 'general'): string {
+  return accountExtensionPath(INSTANCE_EXTENSION_ID, page === 'general' ? '' : page)
+}
+import { LinkTabs } from '../../components/ui/link-tabs'
+import { PageIntro } from '../../components/shell/page-intro'
 
 interface InstanceHeaderProps {
   page: InstancePage

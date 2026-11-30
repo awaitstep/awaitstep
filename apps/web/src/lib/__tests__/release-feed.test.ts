@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReleaseNote } from '../../content/releases'
-import { RELEASE_NOTES } from '../../content/releases'
+import { releaseNotes } from '../../content/releases'
 import { releaseFeed } from '../release-feed'
 
 const NOTE: ReleaseNote = {
@@ -54,6 +54,7 @@ describe('releaseFeed', () => {
 
 describe('RELEASE_NOTES', () => {
   it('lists newest first, with unique ids', () => {
+    const RELEASE_NOTES = releaseNotes()
     const instants = RELEASE_NOTES.map((n) => Date.parse(n.date))
     expect([...instants].sort((a, b) => b - a)).toEqual(instants)
     expect(new Set(RELEASE_NOTES.map((n) => n.id)).size).toBe(RELEASE_NOTES.length)

@@ -52,7 +52,7 @@ export function MarketplaceDialog({ org, onClose }: MarketplaceDialogProps) {
                 <NodesTab
                   org={{ slug: org, name: scope.org.name }}
                   nodes={data.nodes}
-                  ownerRegistry={data.ownerRegistry}
+                  chosenRegistry={data.chosenRegistry}
                   canManage={can.allowed}
                   reason={can.reason}
                   asDialog

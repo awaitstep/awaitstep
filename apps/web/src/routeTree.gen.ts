@@ -51,9 +51,7 @@ import { Route as AuthedOrgSettingsMembersRouteImport } from './routes/_authed/$
 import { Route as AuthedOrglessAccountIndexRouteImport } from './routes/_authed/_orgless.account.index'
 import { Route as AuthedOrglessAccountProfileRouteImport } from './routes/_authed/_orgless.account.profile'
 import { Route as AuthedOrglessAccountSessionsRouteImport } from './routes/_authed/_orgless.account.sessions'
-import { Route as AuthedOrglessInstanceIndexRouteImport } from './routes/_authed/_orgless.instance.index'
-import { Route as AuthedOrglessInstanceFeaturesRouteImport } from './routes/_authed/_orgless.instance.features'
-import { Route as AuthedOrglessInstanceOwnersRouteImport } from './routes/_authed/_orgless.instance.owners'
+import { Route as AuthedOrglessExtSplatRouteImport } from './routes/_authed/_orgless.ext.$'
 import { Route as AuthedOrgProjectWorkspaceIndexRouteImport } from './routes/_authed/$org.$project.$workspace.index'
 import { Route as AuthedOrgProjectWorkspaceFunctionsRouteImport } from './routes/_authed/$org.$project.$workspace.functions'
 import { Route as AuthedOrgProjectWorkspaceOverviewRouteImport } from './routes/_authed/$org.$project.$workspace.overview'
@@ -302,24 +300,11 @@ const AuthedOrglessAccountSessionsRoute =
     path: '/account/sessions',
     getParentRoute: () => AuthedOrglessRoute,
   } as any)
-const AuthedOrglessInstanceIndexRoute =
-  AuthedOrglessInstanceIndexRouteImport.update({
-    id: '/instance/',
-    path: '/instance/',
-    getParentRoute: () => AuthedOrglessRoute,
-  } as any)
-const AuthedOrglessInstanceFeaturesRoute =
-  AuthedOrglessInstanceFeaturesRouteImport.update({
-    id: '/instance/features',
-    path: '/instance/features',
-    getParentRoute: () => AuthedOrglessRoute,
-  } as any)
-const AuthedOrglessInstanceOwnersRoute =
-  AuthedOrglessInstanceOwnersRouteImport.update({
-    id: '/instance/owners',
-    path: '/instance/owners',
-    getParentRoute: () => AuthedOrglessRoute,
-  } as any)
+const AuthedOrglessExtSplatRoute = AuthedOrglessExtSplatRouteImport.update({
+  id: '/ext/$',
+  path: '/ext/$',
+  getParentRoute: () => AuthedOrglessRoute,
+} as any)
 const AuthedOrgProjectWorkspaceIndexRoute =
   AuthedOrgProjectWorkspaceIndexRouteImport.update({
     id: '/',
@@ -508,13 +493,11 @@ export interface FileRoutesByFullPath {
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
-  '/instance/features': typeof AuthedOrglessInstanceFeaturesRoute
-  '/instance/owners': typeof AuthedOrglessInstanceOwnersRoute
+  '/ext/$': typeof AuthedOrglessExtSplatRoute
   '/$org/$project/': typeof AuthedOrgProjectIndexRoute
   '/$org/account/': typeof AuthedOrgAccountIndexRoute
   '/$org/settings/': typeof AuthedOrgSettingsIndexRoute
   '/account/': typeof AuthedOrglessAccountIndexRoute
-  '/instance/': typeof AuthedOrglessInstanceIndexRoute
   '/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
   '/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
   '/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
@@ -575,13 +558,11 @@ export interface FileRoutesByTo {
   '/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
   '/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/account/sessions': typeof AuthedOrglessAccountSessionsRoute
-  '/instance/features': typeof AuthedOrglessInstanceFeaturesRoute
-  '/instance/owners': typeof AuthedOrglessInstanceOwnersRoute
+  '/ext/$': typeof AuthedOrglessExtSplatRoute
   '/$org/$project': typeof AuthedOrgProjectIndexRoute
   '/$org/account': typeof AuthedOrgAccountIndexRoute
   '/$org/settings': typeof AuthedOrgSettingsIndexRoute
   '/account': typeof AuthedOrglessAccountIndexRoute
-  '/instance': typeof AuthedOrglessInstanceIndexRoute
   '/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
   '/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
   '/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
@@ -647,13 +628,11 @@ export interface FileRoutesById {
   '/_authed/$org/settings/members': typeof AuthedOrgSettingsMembersRoute
   '/_authed/_orgless/account/profile': typeof AuthedOrglessAccountProfileRoute
   '/_authed/_orgless/account/sessions': typeof AuthedOrglessAccountSessionsRoute
-  '/_authed/_orgless/instance/features': typeof AuthedOrglessInstanceFeaturesRoute
-  '/_authed/_orgless/instance/owners': typeof AuthedOrglessInstanceOwnersRoute
+  '/_authed/_orgless/ext/$': typeof AuthedOrglessExtSplatRoute
   '/_authed/$org/$project/': typeof AuthedOrgProjectIndexRoute
   '/_authed/$org/account/': typeof AuthedOrgAccountIndexRoute
   '/_authed/$org/settings/': typeof AuthedOrgSettingsIndexRoute
   '/_authed/_orgless/account/': typeof AuthedOrglessAccountIndexRoute
-  '/_authed/_orgless/instance/': typeof AuthedOrglessInstanceIndexRoute
   '/_authed/$org/$project/$workspace/functions': typeof AuthedOrgProjectWorkspaceFunctionsRoute
   '/_authed/$org/$project/$workspace/overview': typeof AuthedOrgProjectWorkspaceOverviewRoute
   '/_authed/$org/$project/$workspace/runs': typeof AuthedOrgProjectWorkspaceRunsRoute
@@ -719,13 +698,11 @@ export interface FileRouteTypes {
     | '/$org/settings/members'
     | '/account/profile'
     | '/account/sessions'
-    | '/instance/features'
-    | '/instance/owners'
+    | '/ext/$'
     | '/$org/$project/'
     | '/$org/account/'
     | '/$org/settings/'
     | '/account/'
-    | '/instance/'
     | '/$org/$project/$workspace/functions'
     | '/$org/$project/$workspace/overview'
     | '/$org/$project/$workspace/runs'
@@ -786,13 +763,11 @@ export interface FileRouteTypes {
     | '/$org/settings/members'
     | '/account/profile'
     | '/account/sessions'
-    | '/instance/features'
-    | '/instance/owners'
+    | '/ext/$'
     | '/$org/$project'
     | '/$org/account'
     | '/$org/settings'
     | '/account'
-    | '/instance'
     | '/$org/$project/$workspace/functions'
     | '/$org/$project/$workspace/overview'
     | '/$org/$project/$workspace/runs'
@@ -857,13 +832,11 @@ export interface FileRouteTypes {
     | '/_authed/$org/settings/members'
     | '/_authed/_orgless/account/profile'
     | '/_authed/_orgless/account/sessions'
-    | '/_authed/_orgless/instance/features'
-    | '/_authed/_orgless/instance/owners'
+    | '/_authed/_orgless/ext/$'
     | '/_authed/$org/$project/'
     | '/_authed/$org/account/'
     | '/_authed/$org/settings/'
     | '/_authed/_orgless/account/'
-    | '/_authed/_orgless/instance/'
     | '/_authed/$org/$project/$workspace/functions'
     | '/_authed/$org/$project/$workspace/overview'
     | '/_authed/$org/$project/$workspace/runs'
@@ -1195,25 +1168,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedOrglessAccountSessionsRouteImport
       parentRoute: typeof AuthedOrglessRoute
     }
-    '/_authed/_orgless/instance/': {
-      id: '/_authed/_orgless/instance/'
-      path: '/instance'
-      fullPath: '/instance/'
-      preLoaderRoute: typeof AuthedOrglessInstanceIndexRouteImport
-      parentRoute: typeof AuthedOrglessRoute
-    }
-    '/_authed/_orgless/instance/features': {
-      id: '/_authed/_orgless/instance/features'
-      path: '/instance/features'
-      fullPath: '/instance/features'
-      preLoaderRoute: typeof AuthedOrglessInstanceFeaturesRouteImport
-      parentRoute: typeof AuthedOrglessRoute
-    }
-    '/_authed/_orgless/instance/owners': {
-      id: '/_authed/_orgless/instance/owners'
-      path: '/instance/owners'
-      fullPath: '/instance/owners'
-      preLoaderRoute: typeof AuthedOrglessInstanceOwnersRouteImport
+    '/_authed/_orgless/ext/$': {
+      id: '/_authed/_orgless/ext/$'
+      path: '/ext/$'
+      fullPath: '/ext/$'
+      preLoaderRoute: typeof AuthedOrglessExtSplatRouteImport
       parentRoute: typeof AuthedOrglessRoute
     }
     '/_authed/$org/$project/$workspace/': {
@@ -1563,20 +1522,16 @@ interface AuthedOrglessRouteChildren {
   AuthedOrglessApiPlaygroundRoute: typeof AuthedOrglessApiPlaygroundRoute
   AuthedOrglessAccountProfileRoute: typeof AuthedOrglessAccountProfileRoute
   AuthedOrglessAccountSessionsRoute: typeof AuthedOrglessAccountSessionsRoute
-  AuthedOrglessInstanceFeaturesRoute: typeof AuthedOrglessInstanceFeaturesRoute
-  AuthedOrglessInstanceOwnersRoute: typeof AuthedOrglessInstanceOwnersRoute
+  AuthedOrglessExtSplatRoute: typeof AuthedOrglessExtSplatRoute
   AuthedOrglessAccountIndexRoute: typeof AuthedOrglessAccountIndexRoute
-  AuthedOrglessInstanceIndexRoute: typeof AuthedOrglessInstanceIndexRoute
 }
 
 const AuthedOrglessRouteChildren: AuthedOrglessRouteChildren = {
   AuthedOrglessApiPlaygroundRoute: AuthedOrglessApiPlaygroundRoute,
   AuthedOrglessAccountProfileRoute: AuthedOrglessAccountProfileRoute,
   AuthedOrglessAccountSessionsRoute: AuthedOrglessAccountSessionsRoute,
-  AuthedOrglessInstanceFeaturesRoute: AuthedOrglessInstanceFeaturesRoute,
-  AuthedOrglessInstanceOwnersRoute: AuthedOrglessInstanceOwnersRoute,
+  AuthedOrglessExtSplatRoute: AuthedOrglessExtSplatRoute,
   AuthedOrglessAccountIndexRoute: AuthedOrglessAccountIndexRoute,
-  AuthedOrglessInstanceIndexRoute: AuthedOrglessInstanceIndexRoute,
 }
 
 const AuthedOrglessRouteWithChildren = AuthedOrglessRoute._addFileChildren(

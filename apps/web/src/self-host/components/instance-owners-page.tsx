@@ -1,22 +1,22 @@
 import { useState, type SubmitEvent } from 'react'
-import type { InstanceOwner, InstanceOwnerInvite } from '@awaitstep/ir'
+import type { InstanceOwner, InstanceOwnerInvite } from '@awaitstep/ir/self-host'
 import {
   useAddInstanceOwner,
   useInstanceOwners,
   useRemoveInstanceOwner,
   useRemoveOwnerInvite,
-} from '../../data/dashboard/instance-settings'
+} from '../data'
 import { formatDate } from '../../lib/time'
-import { PageBody } from '../shell/page-intro'
-import { Avatar } from '../ui/avatar'
-import { Badge } from '../ui/badge'
-import { Button } from '../ui/button'
-import { ConfirmDialog } from '../ui/confirm-dialog'
-import { FormField } from '../ui/form-field'
-import { Input } from '../ui/input'
-import { ListCard, ListRow } from '../ui/list-card'
-import { SectionHeader } from '../ui/section-header'
-import { LoadedQuery } from '../workspaces/loaded-query'
+import { PageBody } from '../../components/shell/page-intro'
+import { Avatar } from '../../components/ui/avatar'
+import { Badge } from '../../components/ui/badge'
+import { Button } from '../../components/ui/button'
+import { ConfirmDialog } from '../../components/ui/confirm-dialog'
+import { FormField } from '../../components/ui/form-field'
+import { Input } from '../../components/ui/input'
+import { ListCard, ListRow } from '../../components/ui/list-card'
+import { SectionHeader } from '../../components/ui/section-header'
+import { LoadedQuery } from '../../components/workspaces/loaded-query'
 import { InstanceHeader } from './instance-header'
 
 /** `/instance/owners` (board 42a, Owners): who runs this install. */

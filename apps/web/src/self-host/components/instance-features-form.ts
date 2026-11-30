@@ -4,7 +4,7 @@ import {
   type InstanceSettingsChange,
   type SelfHostSwitch,
   type SwitchLock,
-} from '@awaitstep/ir'
+} from '@awaitstep/ir/self-host'
 
 // The Features tab's form as plain data: the switches, the audit log, and
 // the node registry, and what changed.

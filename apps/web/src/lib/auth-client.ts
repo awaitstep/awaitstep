@@ -26,7 +26,6 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: {
         onboardedAt: { type: 'string', required: false, input: false },
-        instanceOwner: { type: 'boolean', required: false, input: false },
       },
     }),
   ],

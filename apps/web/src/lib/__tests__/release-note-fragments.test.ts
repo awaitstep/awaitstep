@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { RELEASE_NOTES } from '../../content/releases'
+import { releaseNotes } from '../../content/releases'
 import { loadReleaseNotes, parseFragment, RELEASE_NOTES_LIMIT } from '../release-note-fragments'
 
 function fragment(overrides: Record<string, string> = {}, body = 'What changed.'): string {
@@ -152,12 +152,20 @@ describe('loadReleaseNotes', () => {
 // module's glob, so an unchanged test file would keep passing after a bad fragment is added.
 const RELEASE_NOTES_DIR = fileURLToPath(new URL('../../../release-notes/', import.meta.url))
 
-function readReleaseNotesDir(keep: (file: string) => boolean): Record<string, string> {
+const SELF_HOST_NOTES_DIR = fileURLToPath(
+  new URL('../../self-host/release-notes/', import.meta.url),
+)
+
+function readNotes(dir: string, keep: (file: string) => boolean): Record<string, string> {
   return Object.fromEntries(
-    readdirSync(RELEASE_NOTES_DIR)
+    readdirSync(dir)
       .filter(keep)
-      .map((file) => [file, readFileSync(join(RELEASE_NOTES_DIR, file), 'utf8')]),
+      .map((file) => [file, readFileSync(join(dir, file), 'utf8')]),
   )
+}
+
+function readReleaseNotesDir(keep: (file: string) => boolean): Record<string, string> {
+  return readNotes(RELEASE_NOTES_DIR, keep)
 }
 
 describe('the bundled release notes', () => {
@@ -173,7 +181,14 @@ describe('the bundled release notes', () => {
     expect(note.body).not.toMatch(/newest 20|never rename/)
   })
 
+  it('parses every self-hosted note in self-host/release-notes/ too', () => {
+    const files = readNotes(SELF_HOST_NOTES_DIR, (file) => file.endsWith('.md'))
+    const total = Object.keys(files).length
+    expect(loadReleaseNotes(files, total)).toHaveLength(total)
+  })
+
   it('exports them newest first', () => {
+    const RELEASE_NOTES = releaseNotes()
     expect(RELEASE_NOTES.length).toBeLessThanOrEqual(RELEASE_NOTES_LIMIT)
     const dates = RELEASE_NOTES.map((n) => Date.parse(n.date))
     expect(dates).toEqual([...dates].sort((a, b) => b - a))

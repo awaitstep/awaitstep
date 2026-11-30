@@ -1,3 +1,5 @@
+import installed from 'virtual:awaitstep/extensions'
+import { extensionRefusals } from '../../extensions/account-pages'
 import { useState } from 'react'
 import { KeyRound, Mail } from 'lucide-react'
 import { actionToast, failureLine } from '../../lib/action-toast'
@@ -50,13 +52,18 @@ interface AuthRefusal {
  * `SignIn`: GitHub, Google and an email link. Real auth, the one W1 page not
  * on sample data; only its look changed.
  */
+// The words for every installed extension's refusal codes.
+const SIGN_IN_REFUSALS = extensionRefusals(installed)
+
 export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }: SignInPageProps) {
   const hasOAuth = authMethods.github || authMethods.google
   const forInvite = isInvitePath(redirectPath)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
-  const [problem, setProblem] = useState<SignInProblem | null>(() => problemFromCode(errorCode))
+  const [problem, setProblem] = useState<SignInProblem | null>(() =>
+    problemFromCode(errorCode, SIGN_IN_REFUSALS),
+  )
   const lock = useCountdown()
   // The limit lifts by itself: when the clock runs out the alert goes too.
   const locked = problem?.kind === 'rate' && lock.remaining > 0

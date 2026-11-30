@@ -14,6 +14,7 @@ import { countFresh, PageNotFoundIn, useDashboardPage } from './dashboard-shell'
 import type { DashboardSearch } from './dashboard-providers'
 import { useBorrowedOrg } from './current-org'
 import type { RailOverlays } from './nav-model'
+import { useFramedAccountPage } from '../../extensions/account-extension-page'
 
 /** The frame scope for an org-less page: its borrowed org, no project or workspace. */
 function orgLessScope(org: Organization): FrameScope {
@@ -36,7 +37,7 @@ function orgLessScope(org: Organization): FrameScope {
  */
 export function OrgLessShell({ children }: { children: ReactNode }) {
   const org = useBorrowedOrg()
-  const declaredPage = useDashboardPage()
+  const declaredPage = useFramedAccountPage(useDashboardPage())
   const viewer = useViewer()
   const { theme, setTheme } = useThemeStore()
   const { href } = useLocation()

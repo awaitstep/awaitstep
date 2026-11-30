@@ -8,6 +8,16 @@ import {
 } from '../sign-in-problem'
 
 describe('problemFromCode', () => {
+  it("shows an extension's own words for its refusal codes, and nothing for a prototype key", () => {
+    const refusals = { signups_off: 'No new accounts here.' }
+    expect(problemFromCode('signups_off', refusals)).toEqual({
+      kind: 'failed',
+      detail: 'No new accounts here.',
+    })
+    expect(problemFromCode('signups_off')).toEqual({ kind: 'provider' })
+    expect(problemFromCode('constructor', refusals)).toEqual({ kind: 'provider' })
+  })
+
   it('reads an expired or used email link as expired', () => {
     expect(problemFromCode('EXPIRED_TOKEN')).toEqual({ kind: 'expired' })
     expect(problemFromCode('invalid_token')).toEqual({ kind: 'expired' })

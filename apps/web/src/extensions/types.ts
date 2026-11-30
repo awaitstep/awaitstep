@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import type { ReleaseNote } from '../content/releases'
 import type { OrgRole } from '../types/dashboard/session'
 import type { WorkspaceRole } from '../types/dashboard/workspaces'
 
@@ -136,8 +137,81 @@ export interface NodeFieldControlProps {
   ids: Required<ExtensionScopeIds>
 }
 
+/**
+ * A page of your account, at `/ext/<id>/<path>`: framed like Profile and
+ * Sessions, by your current organization's rail when you have one.
+ */
+export interface AccountExtensionPage {
+  /** Below `ext/<id>/`; `''` is the extension's first page. */
+  path: string
+  /** The breadcrumb and document title. */
+  title: string
+  component: ComponentType
+}
+
+/** A value as JSON carries it: what crosses from the server's loader to the page. */
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+/**
+ * What an extension's API side says about the person signed in, read once
+ * per page load by its `session` hook. The dashboard reads the fields it
+ * knows; `data` is the extension's own, for its components
+ * (`useExtensionSession`).
+ */
+export interface ExtensionSession {
+  /** They must add an authenticator app or a passkey before anything else. */
+  secondStepRequired?: boolean
+  /** False hides the dashboard's Create organization actions (the API refuses too). */
+  mayCreateOrg?: boolean
+  /** The extension's `welcome.setup` screen is still to do for them. */
+  setupNeeded?: boolean
+  data?: JsonValue
+}
+
+/** What a `session` hook is handed. */
+export interface ExtensionSessionContext {
+  /** The app's API, with the request's cookie where it runs on the server. */
+  fetch: (path: string, init?: RequestInit) => Promise<Response>
+  headers: { cookie: string }
+  /** What `GET /api/instance` said under `ext[<id>]`, or undefined. Untrusted shape. */
+  info: unknown
+  user: { twoFactorEnabled?: boolean | null }
+}
+
+/** A link in the account menu, to one of the extension's account pages. */
+export interface ExtensionAccountLink {
+  /** The account page's `path`. */
+  path: string
+  label: string
+  icon: LucideIcon
+  /** Shown only when this says so, from the extension's own session; always without it. */
+  shown?: (session: ExtensionSession | undefined) => boolean
+}
+
+/** What the `welcome.setup` screen is handed. */
+export interface WelcomeSetupProps {
+  /** Where the person was heading before the welcome screens. */
+  next: string | undefined
+}
+
 /** The places in the dashboard an extension can add to. */
 export interface WebExtensionSlots {
+  /** The account menu, after your account's own pages. */
+  'account.menu'?: ExtensionAccountLink[]
+  /**
+   * A first-run screen of /welcome, after the account's own steps, shown
+   * while the extension's session says `setupNeeded`. The first enabled one wins.
+   */
+  'welcome.setup'?: ComponentType<WelcomeSetupProps>
+  /**
+   * The sign-in page's words for a refusal the API redirected with
+   * (`?error=<code>`), by code: an extension's access policy's own reasons.
+   */
+  'auth.refusals'?: Readonly<Record<string, string>>
+  /** Above the audit log's list: a notice of the extension's own (recording off, say). */
+  'audit.notice'?: ComponentType
+
   /** Workspace side panel, after the built-in pages: links to `workspace` pages. */
   'workspace.nav'?: ExtensionNavLink[]
   /** The rail's main group, before Settings: links to `org` pages. */
@@ -184,4 +258,15 @@ export interface WebExtension {
   id: string
   slots?: WebExtensionSlots
   pages?: ExtensionPage[]
+  /** What's new notes about the extension, beside the app's own (`loadReleaseNotes`). */
+  releaseNotes?: readonly ReleaseNote[]
+  /** Pages of your account, at `/ext/<id>/<path>`. */
+  accountPages?: AccountExtensionPage[]
+  /** Reads what the extension says about the person signed in, once per page load. Never throws. */
+  session?: (context: ExtensionSessionContext) => Promise<ExtensionSession>
+  /**
+   * What the signed-out sign-in page says, from `ext[<id>]` of `GET /api/instance`
+   * (untrusted shape): `inviteOnly` asks for an invitation first.
+   */
+  signIn?: (info: unknown) => { inviteOnly?: boolean }
 }
