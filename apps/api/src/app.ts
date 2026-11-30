@@ -36,6 +36,7 @@ import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
   compileClientIpPolicy,
   headersForAuth,
+  IGNORED_FORWARDING_WARNING,
   ignoresForwarding,
   resolveClientIp,
   type ClientIpPolicy,
@@ -175,9 +176,7 @@ export function createApp(deps: AppDeps) {
     c.set('clientIp', resolveClientIp(c.req, peer, clientIpPolicy))
     if (!warnedIgnoredForwarding && ignoresForwarding(c.req, peer, clientIpPolicy)) {
       warnedIgnoredForwarding = true
-      log.warn(
-        'A request named its client in X-Forwarded-For / X-Real-IP without proving it came from a trusted proxy, so the header was ignored. If AwaitStep runs behind a reverse proxy, set TRUSTED_PROXY_SECRET and have the proxy send it — until then every user shares the proxy’s rate limits. See the reverse proxy guide.',
-      )
+      log.warn(IGNORED_FORWARDING_WARNING)
     }
     await next()
   })

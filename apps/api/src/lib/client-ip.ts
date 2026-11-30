@@ -208,11 +208,16 @@ export function resolveClientIp(
     // proxy can write. Some (Traefik's static header middleware) can add the
     // secret but not a computed header, and set X-Real-IP / X-Forwarded-For
     // themselves — the rightmost entry is the one this proven hop appended.
+    // A client header that is there but unreadable ends it: a proxy that
+    // appended to one the client sent leaves `forged, real`, and falling back
+    // would hand the client's own X-Real-IP the key.
+    const stated = req.header(PROXY_CLIENT_HEADER)
+    if (stated) {
+      const named = parse(stated)
+      return named ? format(named) : undefined
+    }
     const lastForwarded = (req.header('x-forwarded-for') ?? '').split(',').pop()
-    const named =
-      parse(req.header(PROXY_CLIENT_HEADER)) ??
-      parse(req.header('x-real-ip')) ??
-      parse(lastForwarded)
+    const named = parse(req.header('x-real-ip')) ?? parse(lastForwarded)
     return named ? format(named) : undefined
   }
 
@@ -270,6 +275,10 @@ export function clientIpPolicyFromEnv(
     trustedProxies: parseTrustedProxies(env['TRUSTED_PROXIES']),
   }
 }
+
+/** Logged once per process when `ignoresForwarding` first holds. */
+export const IGNORED_FORWARDING_WARNING =
+  'A request named its client in X-Forwarded-For / X-Real-IP without proving it came from a trusted proxy, so the header was ignored. If AwaitStep runs behind a reverse proxy, set TRUSTED_PROXY_SECRET and have the proxy send it — until then every user shares the proxy’s rate limits. See the reverse proxy guide.'
 
 /**
  * True when a request names a client in a forwarding header that `policy`
