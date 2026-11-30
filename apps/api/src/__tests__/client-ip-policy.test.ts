@@ -1,6 +1,11 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import {
   CLIENT_IP_HEADER,
+  IGNORED_FORWARDING_WARNING,
+  NO_PROXY_TRUST_WARNING,
+  VISITOR_ADDRESSES_DOCS_URL,
   clientIpPolicyFromEnv,
   compileClientIpPolicy,
   headersForAuth,
@@ -313,5 +318,20 @@ describe('TRUSTED_PROXY_HOPS', () => {
   it('reads the count from the environment, and leaves it out when blank', () => {
     expect(clientIpPolicyFromEnv({ TRUSTED_PROXY_HOPS: ' 2 ' })).toMatchObject({ trustedHops: 2 })
     expect(clientIpPolicyFromEnv({ TRUSTED_PROXY_HOPS: '' })).not.toHaveProperty('trustedHops')
+  })
+})
+
+describe('proxy trust warnings', () => {
+  it.each([
+    ['ignored forwarding', IGNORED_FORWARDING_WARNING],
+    ['no proxy trust', NO_PROXY_TRUST_WARNING],
+  ])('the %s warning links to the Visitor Addresses docs', (_name, warning) => {
+    expect(warning).toContain(VISITOR_ADDRESSES_DOCS_URL)
+  })
+
+  it('links to a docs page that exists', () => {
+    const page = new URL(VISITOR_ADDRESSES_DOCS_URL).pathname
+    const file = fileURLToPath(new URL(`../../../docs${page}.md`, import.meta.url))
+    expect(existsSync(file)).toBe(true)
   })
 })

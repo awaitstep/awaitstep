@@ -19,7 +19,11 @@ import { createTokenCrypto } from '../lib/token-crypto.js'
 import { createLogger } from '../lib/logger.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { discardOwnerImages } from '../lib/images.js'
-import { clientIpPolicyFromEnv, compileClientIpPolicy } from '../lib/client-ip.js'
+import {
+  clientIpPolicyFromEnv,
+  compileClientIpPolicy,
+  NO_PROXY_TRUST_WARNING,
+} from '../lib/client-ip.js'
 import { createWebServer } from './web-server.js'
 import { serveAddressesFromEnv } from './serve-config.js'
 import { loadNodeRegistry } from '../lib/node-registry-fs.js'
@@ -206,9 +210,7 @@ async function start() {
     // An upgrade from a release that trusted X-Forwarded-For lands here with
     // a proxy still in front: warn, not inform — it is the one setting that
     // silently merges every user into one rate limit.
-    logger.warn(
-      'TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it, or on Railway and Render set TRUSTED_PROXY_HOPS=1 (see the reverse proxy guide).',
-    )
+    logger.warn(NO_PROXY_TRUST_WARNING)
   }
   const webHopPolicy = compileClientIpPolicy(externalProxy)
 
