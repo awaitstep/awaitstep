@@ -22,6 +22,9 @@ export interface WorkerDatabase {
   db: DrizzleDatabaseAdapter
   /** better-auth's adapter over the same database. */
   authDatabase: ReturnType<typeof drizzleAdapter>
+  /** The drizzle instance under `db`, for an extension's own tables. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- either dialect's drizzle instance
+  drizzle: any
   /** Runs one request's (or cron run's) work with its database connections. */
   run<T>(fn: () => T): T
 }
@@ -53,17 +56,17 @@ export function workerDatabase(
       dialect: 'pg',
       db: createPgWorkerDatabaseAdapter(scoped, options),
       authDatabase: drizzleAdapter(scoped.db, { provider: 'pg', schema: pgSchema }),
+      drizzle: scoped.db,
       run: (fn) => scoped.run(fn),
     }
   }
   if (env.DB) {
+    const drizzle = createD1DrizzleDb(env.DB)
     return {
       dialect: 'sqlite',
       db: createD1DatabaseAdapter(env.DB, options),
-      authDatabase: drizzleAdapter(createD1DrizzleDb(env.DB), {
-        provider: 'sqlite',
-        schema: sqliteSchema,
-      }),
+      authDatabase: drizzleAdapter(drizzle, { provider: 'sqlite', schema: sqliteSchema }),
+      drizzle,
       run: (fn) => fn(),
     }
   }

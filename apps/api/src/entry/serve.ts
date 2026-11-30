@@ -1,6 +1,8 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
-import { createInstanceRules, parseOwnerEmails } from '../lib/instance-rules.js'
+import { createSelfHostExtension } from '../self-host/index.js'
+import { migrateInstanceTables } from '../self-host/migrate-fs.js'
+import { appPolicyOf } from '../lib/access-policy.js'
 import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -129,34 +131,33 @@ async function start() {
     logLink: (message) => logger.warnAsIs(message),
   })
 
-  // The install's own rules (Instance settings); a wrapping entry switches them off.
-  const instanceRules = createInstanceRules(db, {
-    ownerEmails: parseOwnerEmails(process.env['INSTANCE_OWNER_EMAIL']),
-  })
+  // A self-hosted install: its own Instance settings, on their own tables.
+  // This entry never loads an extensions package: a hosted service runs its
+  // own Worker entry, which imports nothing from self-host/.
+  await migrateInstanceTables(drizzleDb, provider, __appRoot)
+  const extensions = [
+    createSelfHostExtension({
+      db,
+      drizzle: drizzleDb,
+      dialect: provider,
+      ownerEmails: process.env['INSTANCE_OWNER_EMAIL'],
+      hasCloudflareOAuth: Boolean(cloudflareOAuth),
+    }),
+  ]
+  const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
-    instance: instanceRules.auth,
+    accessPolicy: policy.access,
     baseURL,
     secret: authSecret,
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: async (session) => {
-      await Promise.all([
-        recordSignIn(db, instanceRules, session),
-        instanceRules.signedIn(session.userId),
-      ])
-    },
+    onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, instanceRules, data),
-    deleteUserProblem: async (userId) => {
-      const [orgs, instance] = await Promise.all([
-        db.soleOwnedOrgNames(userId),
-        instanceRules.deleteProblem(userId),
-      ])
-      return deleteBlockedReason(orgs) ?? instance
-    },
-    onAccountEvent: (event) => recordAccountEvent(db, instanceRules, event),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -197,7 +198,7 @@ async function start() {
   const registryUrl = process.env['REGISTRY_URL'] ?? DEFAULT_REGISTRY_URL
   const remoteNodeRegistry = createRemoteNodeRegistry({
     baseUrl: registryUrl,
-    override: () => instanceRules.registryUrl(),
+    override: () => policy.registryUrl(),
   })
   logger.info(`Remote node registry: ${registryUrl}`)
 
@@ -223,7 +224,7 @@ async function start() {
 
   const apiApp = createApp({
     accountProviders: accountProvidersOf(authOptions),
-    instanceRules,
+    extensions,
     db,
     auth,
     logger,
@@ -300,9 +301,9 @@ async function start() {
     // Pages carry the dashboard's Content-Security-Policy, its script nonce
     // handed to the router as request context — never read from the request,
     // so a client cannot choose it. Static assets above go out without one.
-    // Icons come from the registry an owner chose, when they chose one.
+    // Icons come from the registry chosen while running, when one was.
     return withDashboardPolicy((nonce) => ssrServer.fetch(ssrRequest, { context: { nonce } }), {
-      registryUrl: (await instanceRules.registryUrl().catch(() => null)) ?? registryUrl,
+      registryUrl: (await policy.registryUrl().catch(() => null)) ?? registryUrl,
     })
   })
 

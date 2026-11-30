@@ -83,7 +83,7 @@ marketplace.get('/', async (c) => {
   const [fetched, installed, chosen] = await Promise.all([
     fromRegistry(() => remoteRegistry.getIndex()),
     db.listNodeUsage(organizationId),
-    c.get('instanceRules').registryUrl(),
+    c.get('policy').registryUrl(),
   ])
   // The page reads 503 as "can't reach the registry"; installed nodes keep working.
   if ('refusal' in fetched) return c.json({ error: fetched.refusal }, 503)
@@ -123,10 +123,10 @@ marketplace.get('/', async (c) => {
       inRegistry: false,
     }))
 
-  // A registry an instance owner chose is named on the page: its code reaches
-  // every organization that installs from it.
-  const ownerRegistry = chosen ? chosen.replace(/^https:\/\//, '') : null
-  return c.json({ nodes: [...nodes, ...orphans], ownerRegistry })
+  // A registry chosen while running (over the configured one) is named on the
+  // page: its code reaches every organization that installs from it.
+  const chosenRegistry = chosen ? chosen.replace(/^https:\/\//, '') : null
+  return c.json({ nodes: [...nodes, ...orphans], chosenRegistry })
 })
 
 marketplace.get('/:nodeId', async (c) => {

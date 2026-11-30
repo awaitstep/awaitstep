@@ -56,6 +56,8 @@ const nodeLoader: ExtensionsPackageLoader = {
 
 /** What the API takes from the package: nothing when it is not installed. */
 export interface LoadedExtensions {
+  /** A package is linked, whatever it exports: the build is not a self-hosted install. */
+  linked: boolean
   extensions: AppExtension[]
   disabled: readonly OssFeature[]
   /** Checked by `checkOAuthReturnPath`; absent keeps the Connections page. */
@@ -64,7 +66,7 @@ export interface LoadedExtensions {
   postgresOnly?: boolean
 }
 
-const NONE: LoadedExtensions = { extensions: [], disabled: [] }
+const NONE: LoadedExtensions = { linked: false, extensions: [], disabled: [] }
 
 /**
  * The API extensions and switched-off features the wrapping workspace's
@@ -110,6 +112,7 @@ function packageExports(packageName: string, exported: unknown): LoadedExtension
     )
   }
   return {
+    linked: true,
     extensions: shape.extensions as AppExtension[],
     disabled: checkDisabledFeatures(shape.disabled ?? []),
     ...(shape.oauthReturnPath !== undefined && {

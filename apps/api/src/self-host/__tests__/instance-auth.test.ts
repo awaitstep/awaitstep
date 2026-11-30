@@ -1,29 +1,27 @@
 import { describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { handleOAuthUserInfo } from 'better-auth/oauth2'
+import { SECOND_STEP_SETUP_REQUIRED } from '@awaitstep/ir'
 import {
   EMAIL_UNVERIFIED,
   LAST_INSTANCE_OWNER,
   ORG_CREATION_OFF,
-  SECOND_STEP_SETUP_REQUIRED,
   SIGNUPS_OFF,
-} from '@awaitstep/ir'
-import { createAuth } from '../auth/config.js'
-import { createInstanceRules, type InstanceRulesOptions } from '../lib/instance-rules.js'
-import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
+} from '@awaitstep/ir/self-host'
+import type { InstanceSettingsPatch } from '@awaitstep/db/self-host'
+import { createAuth } from '../../auth/config.js'
+import type { InstanceRulesOptions } from '../rules.js'
+import { createInstanceApp, type InstanceApp } from './fixtures/instance-app.js'
 
 // The install's rules as better-auth enforces them, on the real database:
 // who may create an account, who may sign in, who owns the install.
 
 const BASE = 'http://localhost:8080'
 
-function setup(
-  options: InstanceRulesOptions = {},
-  // As an entry wires it: the app is handed the rules and its switches.
-  app?: Pick<NonNullable<Parameters<typeof createSqliteApp>[0]>, 'disabledFeatures'>,
-) {
-  const h = createSqliteApp(app && { instance: options, ...app })
-  const rules = h.rules ?? createInstanceRules(h.adapter, options)
+function setup(options: InstanceRulesOptions = {}) {
+  const h = createInstanceApp(options)
+  const rules = h.rules
   let token = ''
   const mailed: string[] = []
   // Mail goes out after the answer; the helpers wait for it before looking.
@@ -37,9 +35,8 @@ function setup(
     secret: 'x'.repeat(40),
     database: drizzleAdapter(h.db, { provider: 'sqlite', schema: h.schema }),
     rateLimit: false,
-    instance: rules.auth,
-    onSessionCreated: (session) => rules.signedIn(session.userId),
-    deleteUserProblem: (userId) => rules.deleteProblem(userId),
+    // As an entry wires it: the extension's policy, which also settles ownership at sign-in.
+    accessPolicy: rules.access,
     sendMagicLink: (data) => mail(data),
     runInBackground: (task) => {
       background.push(task)
@@ -96,19 +93,24 @@ function setup(
   }
 
   const owners = async () =>
-    (await h.db.select().from(h.schema.user)).filter((u) => u.instanceOwner).map((u) => u.email)
+    (
+      await h.db
+        // In account order, as the accounts were made.
+        .select({ email: h.schema.user.email })
+        .from(h.schema.user)
+        .innerJoin(
+          h.instance.instanceOwners,
+          eq(h.instance.instanceOwners.userId, h.schema.user.id),
+        )
+    ).map((u) => u.email)
   const accounts = async () => (await h.db.select().from(h.schema.user)).map((u) => u.email)
 
   return { h, rules, auth, answer, post, signIn, openLastLink, owners, accounts, mailed, mailWith }
 }
 
-async function change(
-  h: SqliteApp,
-  owner: string,
-  patch: Parameters<SqliteApp['adapter']['updateInstanceSettings']>[1],
-) {
+async function change(h: InstanceApp, owner: string, patch: InstanceSettingsPatch) {
   const [row] = (await h.db.select().from(h.schema.user)).filter((u) => u.email === owner)
-  expect(await h.adapter.updateInstanceSettings(row!.id, patch)).not.toBeNull()
+  expect(await h.store.updateSettings(row!.id, patch)).not.toBeNull()
 }
 
 describe('who owns the install', () => {
@@ -137,25 +139,6 @@ describe('who owns the install', () => {
     expect(await t.owners()).toEqual([])
     await t.signIn('Boss@acme.test')
     expect(await t.owners()).toEqual(['boss@acme.test'])
-  })
-
-  it('is nobody where instance settings are switched off', async () => {
-    const t = setup({ enabled: false })
-    await t.signIn('first@acme.test')
-    expect(await t.owners()).toEqual([])
-  })
-
-  it('is nobody, and no rule applies, once the app is started with instance settings off', async () => {
-    // The entry builds the rules before it knows its switches; the app turns them off.
-    const t = setup({}, { disabledFeatures: ['instance.settings'] })
-    await t.h.db
-      .update(t.h.schema.instanceSettings)
-      .set({ signups: 'invited', allowedDomains: '["acme.test"]' })
-    expect((await t.h.adapter.getInstanceRules())?.signups).toBe('invited')
-    const { verified } = await t.signIn('first@other.io')
-    expect(verified?.headers.get('location')).not.toContain('error=')
-    expect(await t.accounts()).toEqual(['first@other.io'])
-    expect(await t.owners()).toEqual([])
   })
 
   it('can’t delete their account while they are the only owner', async () => {
@@ -227,7 +210,8 @@ describe('invited people only', () => {
     const t = setup({ ownerEmails: ['boss@else.test'] })
     await t.signIn('owner@acme.test')
     await t.signIn('member@else.test')
-    await t.h.db.update(t.h.schema.user).set({ instanceOwner: true })
+    // Named owners aside, nobody is claimed: both accounts are made owners.
+    for (const { id } of await t.h.db.select().from(t.h.schema.user)) await t.h.makeOwner(id)
     await change(t.h, 'owner@acme.test', { signups: 'invited' })
     t.rules.clear()
     const [owner] = await t.h.db.select().from(t.h.schema.user)
@@ -332,7 +316,7 @@ describe('an owner invite', () => {
     const [owner] = (await t.h.db.select().from(t.h.schema.user)).filter(
       (u) => u.email === 'owner@acme.test',
     )
-    const added = await t.h.adapter.addInstanceOwner(owner!.id, 'Boss@Globex.test', ttlMs)
+    const added = await t.h.store.addOwner(owner!.id, 'Boss@Globex.test', ttlMs)
     expect(added).toMatchObject({ invite: { email: 'boss@globex.test' } })
     t.rules.clear()
     t.mailed.length = 0
@@ -346,7 +330,7 @@ describe('an owner invite', () => {
     expect(cookie).toBeTruthy()
     expect(await t.owners()).toEqual(['owner@acme.test', 'boss@globex.test'])
     // Used once: it no longer lists, and lets nobody else in by that address.
-    expect((await t.h.adapter.listInstanceOwners(t.ownerId))?.invites).toEqual([])
+    expect((await t.h.store.listOwners(t.ownerId))?.invites).toEqual([])
   })
 
   it('puts the new owner in every organization’s log', async () => {
@@ -363,7 +347,7 @@ describe('an owner invite', () => {
 
   it('lets nobody in once withdrawn', async () => {
     const t = await invited()
-    expect(await t.h.adapter.removeInstanceOwnerInvite(t.ownerId, 'BOSS@globex.test')).toBe(true)
+    expect(await t.h.store.removeOwnerInvite(t.ownerId, 'BOSS@globex.test')).toBe(true)
     t.rules.clear()
     const { cookie } = await t.signIn('boss@globex.test')
     expect(t.mailed).toEqual([])
@@ -380,8 +364,8 @@ describe('an owner invite', () => {
 
   it('gives no unverified provider address the invite', async () => {
     const t = await invited()
-    expect(await t.rules.auth.signUpProblem('boss@globex.test', false)).toBe(EMAIL_UNVERIFIED)
-    expect(await t.rules.auth.signUpProblem('boss@globex.test', true)).toBeNull()
+    expect(await t.rules.access.signUpProblem('boss@globex.test', false)).toBe(EMAIL_UNVERIFIED)
+    expect(await t.rules.access.signUpProblem('boss@globex.test', true)).toBeNull()
   })
 
   it('makes an existing account with an unverified address an owner only once it is proven', async () => {
@@ -391,9 +375,9 @@ describe('an owner invite', () => {
     const [owner] = (await t.h.db.select().from(t.h.schema.user)).filter(
       (u) => u.email === 'owner@acme.test',
     )
-    const added = await t.h.adapter.addInstanceOwner(owner!.id, 'late@acme.test', 60_000)
+    const added = await t.h.store.addOwner(owner!.id, 'late@acme.test', 60_000)
     expect(added).toHaveProperty('invite')
-    expect(await t.h.adapter.acceptInstanceOwnerInvite('u-late')).toBe(false)
+    expect(await t.h.store.acceptOwnerInvite('u-late')).toBe(false)
     // The email link proves the address, and the same sign-in uses the invite.
     await t.signIn('late@acme.test')
     expect(await t.owners()).toEqual(['owner@acme.test', 'late@acme.test'])
@@ -428,7 +412,7 @@ describe('who can create organizations', () => {
     const t = setup()
     const owner = await t.signIn('owner@acme.test')
     // Set in the table: an owner with no second step can't require one.
-    await t.h.db.update(t.h.schema.instanceSettings).set({ requireSecondStep: true })
+    await t.h.db.update(t.h.instance.instanceSettings).set({ requireSecondStep: true })
     t.rules.clear()
     const refused = await t.post(
       '/organization/create',
@@ -448,20 +432,22 @@ describe('who can create organizations', () => {
 describe('an address a provider has not verified', () => {
   it('earns no named-owner pass, no invitation pass and no place on the domain list', async () => {
     const t = setup({ ownerEmails: ['boss@acme.test'] })
-    const { signUpProblem, signInProblem } = t.rules.auth
+    const { signUpProblem, signInProblem } = t.rules.access
     // An open instance takes it like any other sign-up.
     expect(await signUpProblem('boss@acme.test', false)).toBeNull()
-    await t.h.db.update(t.h.schema.instanceSettings).set({ allowedDomains: '["acme.test"]' })
+    await t.h.db.update(t.h.instance.instanceSettings).set({ allowedDomains: '["acme.test"]' })
     t.rules.clear()
     expect(await signUpProblem('boss@acme.test', false)).toBe(EMAIL_UNVERIFIED)
     expect(await signUpProblem('new@acme.test', false)).toBe(EMAIL_UNVERIFIED)
     expect(await signUpProblem('new@acme.test', true)).toBeNull()
-    expect(await signInProblem({ email: 'boss@acme.test', emailVerified: false })).toBe(
-      EMAIL_UNVERIFIED,
-    )
-    expect(await signInProblem({ email: 'boss@acme.test', emailVerified: true })).toBeNull()
+    expect(
+      await signInProblem({ id: 'u-boss', email: 'boss@acme.test', emailVerified: false }),
+    ).toBe(EMAIL_UNVERIFIED)
+    expect(
+      await signInProblem({ id: 'u-boss', email: 'boss@acme.test', emailVerified: true }),
+    ).toBeNull()
     await t.h.db
-      .update(t.h.schema.instanceSettings)
+      .update(t.h.instance.instanceSettings)
       .set({ allowedDomains: '[]', signups: 'invited' })
     t.rules.clear()
     expect(await signUpProblem('new@acme.test', false)).toBe(EMAIL_UNVERIFIED)

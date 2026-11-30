@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import type { AccountExport, ApiAccount, AccountSession } from '@awaitstep/ir'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
+import { auditSwitchExtension } from './fixtures/audit-switch.js'
 
 // Your account (B10) through the app on a real database: Ama owns Acme alone
 // (Ben is its admin) and is a plain member of Globex (Cleo owns it). The
@@ -205,12 +206,13 @@ describe('sessions', () => {
     expect(JSON.stringify(data)).not.toContain('token')
   })
 
-  it('records no sign-out where an instance owner turned the audit log off', async () => {
-    h = createSqliteApp({ instance: {} })
+  it('records no sign-out where the audit log was turned off', async () => {
+    const audit = auditSwitchExtension()
+    h = createSqliteApp({ withDatabase: () => [audit.extension] })
     await seedAcme(h)
     await addSession('session-u-ama', 'u-ama', '2026-10-28T09:00:00.000Z')
     await addSession('s-phone', 'u-ama', '2026-10-28T11:00:00.000Z')
-    await h.db.update(h.schema.instanceSettings).set({ auditLog: false })
+    audit.turnOff()
     const res = await h.app.request(
       '/api/account/sessions/s-phone',
       h.as('u-ama', { method: 'DELETE' }),

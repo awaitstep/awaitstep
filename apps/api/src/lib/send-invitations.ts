@@ -1,12 +1,7 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import {
-  emailDomainAllowed,
-  grantCounts,
-  inheritedWorkspaceRole,
-  inviteDomainProblem,
-} from '@awaitstep/ir'
+import { grantCounts, inheritedWorkspaceRole } from '@awaitstep/ir'
 import { describePlace, inviteDetails } from './access-records.js'
 import { recordAudit } from './audit.js'
 import type { AppEnv } from '../types.js'
@@ -105,15 +100,13 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
       422,
     )
   }
-  // An address the instance wouldn't let sign up gets no invitation it can't use.
-  const { allowedDomains } = await c.get('instanceRules').get()
-  const outside = emails.find((e) => !emailDomainAllowed(e, allowedDomains))
-  if (outside) {
+  // An address the policy wouldn't let sign up gets no invitation it can't use.
+  const access = c.get('policy').access
+  const refusals = await Promise.all(emails.map((email) => access.inviteProblem(email)))
+  const refused = refusals.find((message) => message !== null)
+  if (refused) {
     return c.json(
-      {
-        error: 'Validation failed',
-        details: [{ path: 'emails', message: inviteDomainProblem(outside) }],
-      },
+      { error: 'Validation failed', details: [{ path: 'emails', message: refused }] },
       422,
     )
   }

@@ -32,7 +32,11 @@ function loaderAt(
 
 describe('loadExtensionsPackage', () => {
   it('plugs in nothing when the package is not installed anywhere up the tree', async () => {
-    await expect(loadExtensionsPackage(PACKAGE)).resolves.toEqual({ extensions: [], disabled: [] })
+    await expect(loadExtensionsPackage(PACKAGE)).resolves.toEqual({
+      linked: false,
+      extensions: [],
+      disabled: [],
+    })
   })
 
   it('finds a package installed up the tree, and refuses it when it is a registry copy', async () => {
@@ -44,11 +48,20 @@ describe('loadExtensionsPackage', () => {
     const resolve = vi.fn()
     const loader = loaderAt(LINKED, NONE, { findPackage: async () => null, resolve })
     await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toEqual({
+      linked: false,
       extensions: [],
       disabled: [],
     })
     expect(resolve).not.toHaveBeenCalled()
     expect(loader.load).not.toHaveBeenCalled()
+  })
+
+  it('says a package is linked even when it exports no extensions: the install is not self-hosted', async () => {
+    const loader = loaderAt(LINKED, { extensions: [] })
+    await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toMatchObject({
+      linked: true,
+      extensions: [],
+    })
   })
 
   it('resolves the package’s ./api entry, not its root', async () => {
@@ -61,6 +74,7 @@ describe('loadExtensionsPackage', () => {
     const extensions: AppExtension[] = [{ id: 'one' }, { id: 'two' }]
     const loader = loaderAt(LINKED, { extensions })
     await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toEqual({
+      linked: true,
       extensions,
       disabled: [],
     })
@@ -141,6 +155,7 @@ describe('loadExtensionsPackage', () => {
       oauthReturnPath: '/{org}/integrations',
     })
     await expect(loadExtensionsPackage(PACKAGE, named)).resolves.toEqual({
+      linked: true,
       extensions: [],
       disabled: [],
       oauthReturnPath: '/{org}/integrations',
@@ -154,6 +169,7 @@ describe('loadExtensionsPackage', () => {
   it('marks a package that runs on Postgres only, and refuses any other database', async () => {
     const pg = loaderAt(LINKED, { extensions: [], database: 'postgres' })
     await expect(loadExtensionsPackage(PACKAGE, pg)).resolves.toEqual({
+      linked: true,
       extensions: [],
       disabled: [],
       postgresOnly: true,
@@ -175,6 +191,7 @@ describe('loadExtensionsPackage', () => {
       disabled: ['connections.apiTokens', 'playground', 'connections.ui'],
     })
     await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toEqual({
+      linked: true,
       extensions: [],
       disabled: ['playground', 'connections.ui', 'connections.apiTokens'],
     })

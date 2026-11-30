@@ -14,8 +14,8 @@
     "dev:cf": "wrangler dev",
     "deploy:cf": "pnpm d1:migrate && wrangler deploy",
     "d1:create": "wrangler d1 create awaitstep",
-    "d1:migrate": "wrangler d1 migrations apply awaitstep --remote",
-    "d1:migrate:local": "wrangler d1 migrations apply awaitstep --local",
+    "d1:migrate": "wrangler d1 migrations apply DB --remote && wrangler d1 migrations apply INSTANCE_DB --remote",
+    "d1:migrate:local": "wrangler d1 migrations apply DB --local && wrangler d1 migrations apply INSTANCE_DB --local",
     "test": "vitest run --passWithNoTests",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.dev.json",
     "lint": "eslint src/"

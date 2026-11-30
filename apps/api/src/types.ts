@@ -1,5 +1,5 @@
 import type { Hono } from 'hono'
-import type { InstanceRules } from './lib/instance-rules.js'
+import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
 import type { OssFeature } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
@@ -61,13 +61,6 @@ export interface InvitationEmail {
   expiresAt: string
 }
 
-/** An owner invite: signing in with `to` makes that account an instance owner. */
-export interface OwnerInviteEmail {
-  to: string
-  inviterName: string
-  expiresAt: string
-}
-
 /** The note to an inviter that someone asked for a new invite after theirs expired. */
 export interface InviteRequestEmail {
   to: string
@@ -115,8 +108,23 @@ export interface AppEmails {
   sendInviteRequest(data: InviteRequestEmail): Promise<void>
   sendAccessRequest(data: AccessRequestEmail): Promise<void>
   sendRunFailed(data: RunFailedEmail): Promise<void>
-  /** True when a mail service sent it; false when there is none (the link is logged instead). */
-  sendOwnerInvite(data: OwnerInviteEmail): Promise<boolean>
+  /** The web app's sign-in page. */
+  signInUrl(): string
+  /**
+   * An extension's own email, rendered with the app's name and origin; true
+   * when a mail service sent it, false when there is none.
+   */
+  sendRendered(
+    to: string,
+    render: (brand: { appName?: string; appUrl?: string }) => Promise<RenderedEmail>,
+  ): Promise<boolean>
+}
+
+/** A rendered email: what `@awaitstep/email`'s renderers return. */
+export interface RenderedEmail {
+  html: string
+  text: string
+  subject: string
 }
 
 export interface AppEnv {
@@ -150,20 +158,18 @@ export interface AppEnv {
       email: string
       name?: string
       emailVerified?: boolean
-      /** Runs this install (Instance settings). */
-      instanceOwner?: boolean | null
       twoFactorEnabled?: boolean | null
     } | null
     session: { id: string; userId: string; expiresAt: Date; createdAt?: Date | string } | null
     workflow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined
-    /** The open-source features switched off: at startup (`AppDeps.disabledFeatures`) or by an owner in Instance settings. */
+    /** The open-source features switched off: at startup (`AppDeps.disabledFeatures`) or since, by an extension. */
     disabledFeatures: ReadonlySet<OssFeature>
-    /** The ones switched off at startup alone: no owner can turn these back on. */
+    /** The ones switched off at startup alone: nothing turns these back on while running. */
     startupDisabledFeatures: ReadonlySet<OssFeature>
-    /** The install's own rules (Instance settings); switched off on a hosted service. */
-    instanceRules: InstanceRules
+    /** Who may come in, and the live settings: from the extensions, open where none sets them. */
+    policy: AppPolicy
     /** The caller's role where the library item lives; null for a project item when they hold no project role. */
     libraryRole: WorkspaceRole | null
     connection: Connection | undefined
@@ -245,6 +251,14 @@ export interface AppExtension {
    * extension is refused at startup.
    */
   nodes?: readonly ExtensionNode[]
+  /**
+   * Who may sign up, sign in and create organizations, and what they must do
+   * first. At most one extension sets it; the entry passes the same policy
+   * to `createAuth`.
+   */
+  access?: AccessPolicy
+  /** What the extension changes while the app runs; see {@link ExtensionSettings}. */
+  settings?: ExtensionSettings
 }
 
 /**
