@@ -11,6 +11,7 @@ import type {
   AppEmails,
   InvitationEmail,
   InviteRequestEmail,
+  MagicLinkMail,
   RenderedEmail,
   RunFailedEmail,
 } from '../types.js'
@@ -29,10 +30,12 @@ export function createEmailService(options: EmailServiceOptions) {
   const appUrl = options.appUrl
 
   return {
-    async sendMagicLink(data: { email: string; url: string }) {
+    async sendMagicLink(data: Pick<MagicLinkMail, 'email' | 'url' | 'device' | 'requestedAt'>) {
       const { html, text, subject } = await renderMagicLinkEmail({
         url: data.url,
         to: data.email,
+        device: data.device,
+        requestedAt: data.requestedAt,
         appName,
         appUrl,
       })

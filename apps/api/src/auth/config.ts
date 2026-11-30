@@ -6,6 +6,7 @@ import { passkey } from '@better-auth/passkey'
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
 import { orgSlugProblem } from '../lib/slugs.js'
 import {
+  describeUserAgent,
   CONFIRM_EACH_TIME_MS,
   CONFIRM_REQUIRED,
   type ConfirmWays,
@@ -21,6 +22,7 @@ import {
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
 import type { AccessPolicy } from '../lib/access-policy.js'
+import type { MagicLinkMail } from '../types.js'
 import {
   CHALLENGED_PATHS,
   CHALLENGE_FAILED_MESSAGE,
@@ -82,7 +84,7 @@ export interface AuthOptions {
   ) => Promise<{ ways: ConfirmWays | null; signInAgain: boolean }>
   github?: { clientId: string; clientSecret: string }
   google?: { clientId: string; clientSecret: string }
-  sendMagicLink?: (data: { email: string; url: string; token: string }) => Promise<void>
+  sendMagicLink?: (data: MagicLinkMail) => Promise<void>
   /**
    * Keeps work going after the response, e.g. a Worker's `waitUntil`. Without
    * it the work runs on unawaited, which is fine for a long-running server.
@@ -181,6 +183,19 @@ function refuseImageValue(value: unknown, what: 'photo' | 'logo', route: string)
 
 const PHOTO_ROUTE = '/api/account/photo'
 const LOGO_ROUTE = '/api/orgs/:orgId/logo'
+
+/** Where and when a sign-in link was asked for, for its mail; no device when the request names none. */
+export function signInAsked(
+  request: Request | undefined,
+  now: Date = new Date(),
+): Pick<MagicLinkMail, 'device' | 'requestedAt'> {
+  const agent = request?.headers.get('user-agent')
+  const device = agent ? describeUserAgent(agent).device : undefined
+  return {
+    ...(device && device !== 'Unknown device' && { device }),
+    requestedAt: now.toISOString(),
+  }
+}
 
 /** The address app.ts resolved for this request, as better-auth's hooks see it. */
 function requestIp(request: Request | undefined): string | null {
@@ -335,10 +350,12 @@ export function createAuth(options: AuthOptions) {
               // its words nor how long it takes say whether mail went out.
               // No mail where the instance would not let the address in.
               sendMagicLink: (data, ctx) => {
+                // Read now: the request is gone by the time the mail is sent.
+                const asked = signInAsked(ctx?.request)
                 ctx!.context.runInBackground(
                   (async () => {
                     if (await options.accessPolicy?.emailLinkWithheld(data.email)) return
-                    await options.sendMagicLink!(data)
+                    await options.sendMagicLink!({ ...data, ...asked })
                   })().catch((err: unknown) => {
                     authLog.error('Failed to send a sign-in link', {
                       error: err instanceof Error ? err.message : String(err),
