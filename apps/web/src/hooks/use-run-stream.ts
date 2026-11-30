@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { readSseStream } from '../lib/sse-stream'
+import { followRunStream } from '../lib/run-stream'
 import { useApi } from '../contexts/api-client-context'
 import { pathSegment } from '../lib/api-path'
 
@@ -13,16 +13,36 @@ interface UseRunStreamOptions {
 
 const REFRESH_COALESCE_MS = 250
 
+/** Resolves when the tab is showing (at once if it is), or when the signal aborts. */
+function whenVisible(signal: AbortSignal): Promise<void> {
+  if (document.visibilityState === 'visible' || signal.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const settle = () => {
+      if (document.visibilityState !== 'visible' && !signal.aborted) return
+      document.removeEventListener('visibilitychange', settle)
+      signal.removeEventListener('abort', settle)
+      resolve()
+    }
+    document.addEventListener('visibilitychange', settle)
+    signal.addEventListener('abort', settle)
+  })
+}
+
 /**
  * Subscribes to the run's live event stream and refreshes the run + steps
  * queries as events arrive, coalescing bursts into one refetch. The stream
- * only accelerates what the 5s polling already guarantees — any close,
- * error, or timeout simply leaves polling as the floor, so there is no
- * reconnect logic to get wrong.
+ * only accelerates what the 5s polling already guarantees: a close or an
+ * error leaves polling as the floor. Only the server's own `timeout` reopens
+ * it, and only while the page is in view.
+ *
+ * Returns whether a stream is open right now. While one is, the server reads
+ * the run at least every 30s and says when it changed, so a caller's own
+ * polling of the same data can rest.
  */
-export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions): void {
+export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions): boolean {
   const api = useApi()
   const queryClient = useQueryClient()
+  const [live, setLive] = useState(false)
 
   useEffect(() => {
     if (!enabled) return
@@ -38,33 +58,26 @@ export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions
       }, REFRESH_COALESCE_MS)
     }
 
-    const consume = async () => {
-      const response = await fetch(
-        api.projectUrl(`/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}/stream`),
-        {
-          credentials: 'include',
-          signal: controller.signal,
-        },
-      )
-      if (!response.ok) return
-      await readSseStream(
-        response,
-        (event) => {
-          if (event.event === 'run' || event.event === 'step' || event.event === 'done') {
-            scheduleRefresh()
-          }
-        },
-        controller.signal,
-      )
-    }
-
-    consume().catch(() => {
+    followRunStream({
+      open: (signal) =>
+        fetch(
+          api.projectUrl(`/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}/stream`),
+          { credentials: 'include', signal },
+        ),
+      onChange: scheduleRefresh,
+      onLive: setLive,
+      whenVisible,
+      signal: controller.signal,
+    }).catch(() => {
       // Aborted on unmount, or the stream failed: polling remains the floor.
     })
 
     return () => {
       controller.abort()
       if (refreshTimer) clearTimeout(refreshTimer)
+      setLive(false)
     }
   }, [api, enabled, workflowId, runId, queryClient])
+
+  return live
 }
