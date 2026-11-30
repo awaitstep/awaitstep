@@ -11,7 +11,7 @@ import type {
 } from '@awaitstep/db'
 import type { Budget } from './middleware/rate-limit.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
-import type { TestSessionRunner } from '@awaitstep/codegen'
+import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
 import type { ImageStore } from '@awaitstep/storage'
 import type { TestSessionLimits } from './lib/test-session-policy.js'
 import type { ProviderFactory } from './lib/provider-registry.js'
@@ -220,6 +220,8 @@ export interface AppEnv {
     emails: AppEmails | undefined
     /** The fetch for a deployment's own URL (the entry's; it refuses private addresses). */
     publicFetch: typeof fetch | undefined
+    /** Opens a WebSocket from the server (the entry's); absent, a run's changes are polled. */
+    openSocket: SocketOpener | undefined
     /** Where uploaded photos' and logos' bytes live, as the entry point chose. */
     imageStore: ImageStore
     /** The caller's invitation-email budget (set on the invitation routes). */

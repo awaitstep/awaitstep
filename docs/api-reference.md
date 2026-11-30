@@ -2727,7 +2727,7 @@ One step's output and tries, as the sync loop last read them from the provider. 
 
 ### `GET /workflows/:workflowId/runs/:runId/stream`
 
-Live run events as a Server-Sent Events stream. Each tick (every 2s while the run is active) reconciles the run with the provider — writing through to the same store the background sync loop and `GET …/steps` read — and pushes only what changed:
+Live run events as a Server-Sent Events stream. The run is read from its provider when the provider says it changed (on Cloudflare, over the instance's event socket), at most once a second and at least every 30s; where the provider can't say, or its socket is refused or drops, the run is read every 2s instead. Each read is written through to the same store the background sync loop and `GET …/steps` read, and the stream pushes only what changed:
 
 | Event     | Data                                          | Meaning                                                |
 | --------- | --------------------------------------------- | ------------------------------------------------------ |
@@ -2737,7 +2737,7 @@ Live run events as a Server-Sent Events stream. Each tick (every 2s while the ru
 | `timeout` | `{}`                                          | 10 minutes elapsed; reconnect to keep streaming        |
 | `error`   | `{ message }`                                 | The provider could not be reached; the stream closes   |
 
-Clients should keep polling `GET …/steps` as the floor and treat the stream as acceleration — on any close, resume polling or reconnect. The stream ends immediately with `done` for runs with no provider connection, or that the provider no longer has.
+The stream also carries a comment line (`: beat`) every 10s, which event-stream clients ignore. Clients should keep polling `GET …/steps` as the floor and treat the stream as acceleration — on any close, resume polling or reconnect. The stream ends immediately with `done` for runs with no provider connection, or that the provider no longer has.
 
 **Permission:** `runs:read`
 
