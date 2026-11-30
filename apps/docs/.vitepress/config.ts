@@ -87,6 +87,7 @@ export default withMermaid(
               link: '/installation/cloudflare-connection',
             },
             { text: 'Reverse Proxy', link: '/installation/reverse-proxy' },
+            { text: 'Visitor Addresses', link: '/installation/visitor-addresses' },
             { text: 'Upgrading', link: '/installation/upgrading' },
             { text: 'Health Checks', link: '/installation/health-checks' },
             {
