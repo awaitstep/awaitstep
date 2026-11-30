@@ -16,7 +16,7 @@ import { Separator } from '../ui/separator'
 import { ShellLink } from '../ui/shell-link'
 import { Tile } from '../ui/tile'
 import { GoTo } from './go-to'
-import { useMayCreateOrg } from '../../lib/instance-rules'
+import { useMayCreateOrg } from '../../extensions/sessions'
 import {
   allJoined,
   invitationsLead,

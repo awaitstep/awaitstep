@@ -14,7 +14,9 @@ import {
   type WelcomeNeeds,
   type WelcomeStepId,
 } from './onboarding-steps'
-import { InstanceSetupStep } from './instance-setup-step'
+import { useEnabledExtensions } from '../../extensions/registry'
+import { setupNeededBy } from '../../extensions/sessions'
+import { useInstanceStore } from '../../stores/instance-store'
 import { SecurityStep } from './security-step'
 import { YouStep } from './you-step'
 
@@ -64,11 +66,13 @@ interface WelcomePageProps {
  */
 export function WelcomePage({ step, next, needs }: WelcomePageProps) {
   const user = useAuthStore((s) => s.user)
+  const sessions = useInstanceStore((s) => s.sessions)
+  const Setup = setupNeededBy(useEnabledExtensions(), sessions)?.slots?.['welcome.setup']
   // Asked for a second step on arriving: Security stays through its screens
   // (the recovery codes) even once the account has one.
   const [askedSecondStep] = useState(needs.secondStep === true)
   const secondStep = needs.secondStep === true || (askedSecondStep && step === 'security')
-  // After the account's own steps, the owner's instance setup; then onward.
+  // After the account's own steps, an extension's first-run screen; then onward.
   // A step that leaves by itself is caught by the signed-in layout's gate.
   const onward = afterAccountSteps(next, needs)
   const leavingSecurity = useIsMutating({ mutationKey: LEAVE_SECURITY_KEY }) > 0
@@ -89,8 +93,10 @@ export function WelcomePage({ step, next, needs }: WelcomePageProps) {
   if (leavingSecurity || leaving) {
     return <SecurityStep next={next} required={secondStep} needs={needs} leaving />
   }
-  if (screen === 'instance') return <InstanceSetupStep next={next} />
-  if (screen === 'leave') return <GoTo href={step === 'instance' ? afterWelcome(next) : onward} />
+  if (screen === 'setup' && Setup) return <Setup next={next} />
+  if (screen === 'leave' || screen === 'setup') {
+    return <GoTo href={step === 'setup' ? afterWelcome(next) : onward} />
+  }
   if (screen === 'invitations') {
     return <InvitationsScreen email={user.email} next={next} needs={needs} />
   }

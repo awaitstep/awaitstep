@@ -80,6 +80,19 @@ export function parseFragment(slug: string, raw: string): ReleaseNote {
   }
 }
 
+/** Several lists of notes as one: newest first, equal dates by id, the newest `limit`. */
+export function newestReleaseNotes(
+  lists: readonly (readonly ReleaseNote[])[],
+  limit: number = RELEASE_NOTES_LIMIT,
+): ReleaseNote[] {
+  return lists
+    .flat()
+    .sort(
+      (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .slice(0, limit)
+}
+
 /**
  * Fragment files (path to raw text) to the newest `limit` notes, newest first,
  * equal dates by id. A fragment that does not parse is handed to `onInvalid`
@@ -99,9 +112,5 @@ export function loadReleaseNotes(
       onInvalid(error as Error)
     }
   }
-  return notes
-    .sort(
-      (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    )
-    .slice(0, limit)
+  return newestReleaseNotes([notes], limit)
 }

@@ -20,8 +20,8 @@ import { cn } from '../../lib/utils'
 interface NodesTabProps {
   org: { slug: string; name: string }
   nodes: OrgNode[]
-  /** The registry an instance owner chose, named so installs from it are a choice. */
-  ownerRegistry?: string | null
+  /** A registry chosen while running, named so installs from it are a choice. */
+  chosenRegistry?: string | null
   /** Org owners and admins install, update and uninstall; everyone else looks. */
   canManage: boolean
   /** Why someone can't, for the notice. */
@@ -33,7 +33,7 @@ interface NodesTabProps {
 export function NodesTab({
   org,
   nodes,
-  ownerRegistry,
+  chosenRegistry,
   canManage,
   reason,
   asDialog,
@@ -122,9 +122,9 @@ export function NodesTab({
 
   return (
     <>
-      {ownerRegistry && (
+      {chosenRegistry && (
         <Banner tone="info">
-          Nodes come from {ownerRegistry}, a registry an instance owner chose.
+          Nodes come from {chosenRegistry}, a registry chosen for this install.
         </Banner>
       )}
       {!canManage && reason && (

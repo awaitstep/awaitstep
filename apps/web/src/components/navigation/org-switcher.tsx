@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useMayCreateOrg } from '../../lib/instance-rules'
+import { useMayCreateOrg } from '../../extensions/sessions'
 import { Plus, Settings } from 'lucide-react'
 import { useOrgs, useSwitchOrg } from '../../data/dashboard/session'
 import { dashboardPath, orgPath, orgSettingsPath, withNewDialog } from '../../lib/dashboard-paths'

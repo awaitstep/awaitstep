@@ -11,9 +11,10 @@ const isCloudflare = process.env.BUILD_TARGET === 'cf'
 // Vitest extends this config; the Cloudflare plugin starts a worker runner that dies there.
 const isTest = Boolean(process.env.VITEST)
 
-// Extensions plugged in from outside this repo, or none (src/extensions/stub.ts).
+// Extensions plugged in from outside this repo, or else a self-hosted
+// install's own (src/self-host/extensions.ts): never both in one bundle.
 const extensions = extensionsPlugin({
-  stub: fileURLToPath(new URL('./src/extensions/stub.ts', import.meta.url)),
+  fallback: fileURLToPath(new URL('./src/self-host/extensions.ts', import.meta.url)),
 })
 const plugins = [extensions, tailwindcss(), tanstackStart(), react()]
 // Imported only for a Cloudflare build: it pulls in wrangler, whose undici

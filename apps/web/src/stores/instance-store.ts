@@ -1,39 +1,33 @@
-import type { InstancePublicRules, OssFeature } from '@awaitstep/ir'
 import { create } from 'zustand'
 import type { InstanceInfo } from '../extensions/instance-features'
+import type { ExtensionSession } from '../extensions/types'
 import { setRunAddress } from '../lib/workflows/run-endpoint'
 
-interface InstanceState {
-  /** Ids of the extensions the API instance turns on (`GET /api/instance`). */
-  features: readonly string[]
-  /** The open-source features the API instance switches off (`GET /api/instance`). */
-  disabled: readonly OssFeature[]
-  /** Where other systems run a workflow, when the instance names another address. */
-  runUrl?: string
-  /** The install's own rules (self-hosted Instance settings); absent where there are none. */
-  rules?: InstancePublicRules
-  setInstance: (instance: InstanceInfo) => void
+/** What the signed-in layout hands the store: the instance, and what each extension says of the viewer. */
+export type InstanceState = Pick<InstanceInfo, 'features' | 'disabled' | 'runUrl' | 'ext'> & {
+  /** Each enabled extension's `session` answer, by id. */
+  sessions: Readonly<Record<string, ExtensionSession>>
+}
+
+interface InstanceStore extends InstanceState {
+  setInstance: (
+    instance: Pick<InstanceState, 'features' | 'disabled'> & Partial<InstanceState>,
+  ) => void
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, i) => item === b[i])
 }
 
-function sameRules(a: InstancePublicRules | undefined, b: InstancePublicRules | undefined) {
-  if (!a || !b) return a === b
-  return (
-    a.signups === b.signups &&
-    a.orgCreation === b.orgCreation &&
-    a.requireSecondStep === b.requireSecondStep &&
-    a.setupDone === b.setupDone &&
-    a.auditLog === b.auditLog
-  )
-}
+// Small, plain JSON from the API: compared by value, so the same answer is no update.
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-export const useInstanceStore = create<InstanceState>((set, get) => ({
+export const useInstanceStore = create<InstanceStore>((set, get) => ({
   features: [],
   disabled: [],
-  setInstance: ({ features, disabled, runUrl, rules }) => {
+  ext: {},
+  sessions: {},
+  setInstance: ({ features, disabled, runUrl, ext = {}, sessions = {} }) => {
     // The layout hands over the same loader data on every render: no change, no update.
     setRunAddress(runUrl)
     const current = get()
@@ -41,7 +35,8 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     if (!sameList(current.features, features)) next.features = features
     if (!sameList(current.disabled, disabled)) next.disabled = disabled
     if (current.runUrl !== runUrl) next.runUrl = runUrl
-    if (!sameRules(current.rules, rules)) next.rules = rules
-    if (next.features || next.disabled || 'runUrl' in next || 'rules' in next) set(next)
+    if (!sameJson(current.ext, ext)) next.ext = ext
+    if (!sameJson(current.sessions, sessions)) next.sessions = sessions
+    if (Object.keys(next).length > 0) set(next)
   },
 }))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { InstanceSettings } from '@awaitstep/ir'
+import type { InstanceSettings } from '@awaitstep/ir/self-host'
 import { changeOf, commitDomains } from '../instance-settings-form'
 
 const SAVED: InstanceSettings = {

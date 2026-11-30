@@ -23,11 +23,6 @@ import type {
   AccountExport,
   AccountSession,
   ApiAccount,
-  ApiInstanceSettings,
-  ApiInstanceFeatures,
-  ApiAddInstanceOwner,
-  ApiInstanceOwners,
-  InstanceSettingsChange,
   RunHour,
 } from '@awaitstep/ir'
 import type { ProjectAccessChoice } from '../types/dashboard/access'
@@ -995,10 +990,10 @@ export const dashboardApi = {
     return request(apiPath`/connections/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  /** `ownerRegistry` names the registry an instance owner chose; null for the configured one. */
+  /** `chosenRegistry` names a registry chosen while running; null for the configured one. */
   listMarketplace(
     org: string,
-  ): Promise<{ nodes: ApiMarketplaceNode[]; ownerRegistry?: string | null }> {
+  ): Promise<{ nodes: ApiMarketplaceNode[]; chosenRegistry?: string | null }> {
     return request(apiPath`/marketplace` + query({ org }))
   },
 
@@ -1287,32 +1282,6 @@ export const dashboardApi = {
   /** Your account (B10): the person, their orgs and their ways in — the same in every org. */
   getAccount(): Promise<ApiAccount> {
     return request('/account')
-  },
-
-  /** Instance settings (self-hosted): the General tab. Instance owners only. */
-  getInstanceSettings(): Promise<ApiInstanceSettings> {
-    return request('/instance/settings')
-  },
-  /** The Features tab. */
-  getInstanceFeatures(): Promise<ApiInstanceFeatures> {
-    return request('/instance/features')
-  },
-  updateInstanceSettings(change: InstanceSettingsChange): Promise<{ ok: true }> {
-    return request('/instance/settings', { method: 'PATCH', body: JSON.stringify(change) })
-  },
-  /** The Owners tab: owners and the open owner invites. */
-  listInstanceOwners(): Promise<ApiInstanceOwners> {
-    return request('/instance/owners')
-  },
-  /** Makes an account an owner, or invites an address that has none yet. */
-  addInstanceOwner(email: string): Promise<ApiAddInstanceOwner> {
-    return request('/instance/owners', { method: 'POST', body: JSON.stringify({ email }) })
-  },
-  removeInstanceOwnerInvite(email: string): Promise<{ ok: true }> {
-    return request(apiPath`/instance/owner-invites/${email}`, { method: 'DELETE' })
-  },
-  removeInstanceOwner(userId: string): Promise<{ ok: true }> {
-    return request(apiPath`/instance/owners/${userId}`, { method: 'DELETE' })
   },
 
   /** The first-run screens (/welcome) are done; a repeat answers the first time's stamp. */

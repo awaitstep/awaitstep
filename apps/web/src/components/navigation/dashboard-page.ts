@@ -1,6 +1,5 @@
 import type {
   AccountPage,
-  InstancePage,
   ItemPage,
   OrgPage,
   OrgSettingsPage,
@@ -33,8 +32,11 @@ export type DashboardPage =
   | { kind: 'project'; page: ProjectPage }
   | { kind: 'workspace'; page: WorkspacePage }
   | { kind: 'account'; page: AccountPage }
-  /** Instance settings: a self-hosted install's own rules, for its owners. */
-  | { kind: 'instance'; page: InstancePage }
+  /**
+   * A page an extension adds to your account (`/ext/{id}/{path}`). The shell
+   * adds which page it is once the URL resolves to one.
+   */
+  | { kind: 'account-extension'; page?: FramedExtensionPage }
   /** The API Playground: a top-level developer tool, framed by the current org's rail. */
   | { kind: 'playground' }
   /** A workflow or function's editor, full screen: no rail, no panel. */
@@ -122,8 +124,8 @@ export function pageLabel(page: DashboardPage): string {
       return WORKSPACE_PAGE_LABEL[page.page]
     case 'account':
       return ACCOUNT_PAGE_LABEL[page.page]
-    case 'instance':
-      return 'Instance settings'
+    case 'account-extension':
+      return page.page?.title ?? 'Page not found'
     case 'playground':
       return 'API Playground'
     case 'editor':
@@ -143,7 +145,6 @@ export function pageTitle(page: DashboardPage): string {
 /** The open-source feature a page belongs to, which an instance can switch off; null for the rest. */
 export function pageFeature(page: DashboardPage): OssFeature | null {
   if (page.kind === 'playground') return 'playground'
-  if (page.kind === 'instance') return 'instance.settings'
   if ((page.kind === 'org' || page.kind === 'project') && page.page === 'connections') {
     return 'connections.ui'
   }

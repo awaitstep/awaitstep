@@ -14,23 +14,23 @@ export const ONBOARDING_STEPS = [
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]['id']
 
 /**
- * A screen of /welcome: a step of the stepper, or `instance` — the install's
- * first-run setup, which its owner sees once after their own account's steps.
+ * A screen of /welcome: a step of the stepper, or `setup` — an extension's
+ * first-run screen (`welcome.setup`), seen once after the account's own steps.
  */
-export type WelcomeStepId = OnboardingStepId | 'instance'
+export type WelcomeStepId = OnboardingStepId | 'setup'
 
 /** The screen a `?step=` names; anything else is the first. */
 export function parseStep(value: unknown): WelcomeStepId {
-  if (value === 'instance') return 'instance'
+  if (value === 'setup') return 'setup'
   return ONBOARDING_STEPS.find((step) => step.id === value)?.id ?? 'you'
 }
 
 /** What the install still asks of this person before the dashboard. */
 export interface WelcomeNeeds {
-  /** The instance requires a second step and they have none. */
+  /** An extension requires a second step and they have none. */
   secondStep?: boolean
-  /** They own the install and its first-run setup isn't done. */
-  instanceSetup?: boolean
+  /** An extension's first-run screen is still to do for them. */
+  setup?: boolean
 }
 
 export interface WelcomeSearch {
@@ -72,7 +72,7 @@ export function welcomeGate(
   const onward = next ? { next } : {}
   if (!user.onboardedAt) return onward
   if (needs.secondStep) return { step: 'security', ...onward }
-  if (needs.instanceSetup) return { step: 'instance', ...onward }
+  if (needs.setup) return { step: 'setup', ...onward }
   return null
 }
 
@@ -93,17 +93,17 @@ export function welcomeScreen(
   }
   if (needs.secondStep) return 'security'
   if (step === 'invitations') return 'invitations'
-  return step === 'instance' && needs.instanceSetup ? 'instance' : 'leave'
+  return step === 'setup' && needs.setup ? 'setup' : 'leave'
 }
 
 /**
- * Where a welcome screen goes on to: the owner's first-run instance setup if
- * it is still to do, else where the person was heading.
+ * Where a welcome screen goes on to: an extension's first-run screen if it
+ * is still to do, else where the person was heading.
  */
 export function afterAccountSteps(next: string | undefined, needs: WelcomeNeeds): string {
-  if (!needs.instanceSetup) return afterWelcome(next)
+  if (!needs.setup) return afterWelcome(next)
   const onward = safeNext(next)
-  return `${WELCOME_PATH}?step=instance${onward ? `&next=${encodeURIComponent(onward)}` : ''}`
+  return `${WELCOME_PATH}?step=setup${onward ? `&next=${encodeURIComponent(onward)}` : ''}`
 }
 
 /** Where the screens end when nothing more specific is known. */

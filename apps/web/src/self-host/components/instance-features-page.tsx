@@ -1,19 +1,20 @@
 import { useId, useState, type SubmitEvent } from 'react'
-import { SELF_HOST_SWITCHES, type ApiInstanceFeatures, type SelfHostSwitch } from '@awaitstep/ir'
 import {
-  useInstanceFeatures,
-  useUpdateInstanceSettings,
-} from '../../data/dashboard/instance-settings'
-import { TopBarContent } from '../navigation/top-bar-slot'
-import { PageBody } from '../shell/page-intro'
-import { Button } from '../ui/button'
-import { SettingsCard } from '../ui/form-card'
-import { FormField } from '../ui/form-field'
-import { Input } from '../ui/input'
-import { ListCard, ListRow } from '../ui/list-card'
-import { SectionHeader } from '../ui/section-header'
-import { Switch } from '../ui/switch'
-import { LoadedQuery } from '../workspaces/loaded-query'
+  SELF_HOST_SWITCHES,
+  type ApiInstanceFeatures,
+  type SelfHostSwitch,
+} from '@awaitstep/ir/self-host'
+import { useInstanceFeatures, useUpdateInstanceSettings } from '../data'
+import { TopBarContent } from '../../components/navigation/top-bar-slot'
+import { PageBody } from '../../components/shell/page-intro'
+import { Button } from '../../components/ui/button'
+import { SettingsCard } from '../../components/ui/form-card'
+import { FormField } from '../../components/ui/form-field'
+import { Input } from '../../components/ui/input'
+import { ListCard, ListRow } from '../../components/ui/list-card'
+import { SectionHeader } from '../../components/ui/section-header'
+import { Switch } from '../../components/ui/switch'
+import { LoadedQuery } from '../../components/workspaces/loaded-query'
 import { InstanceHeader } from './instance-header'
 import {
   SWITCH_COPY,

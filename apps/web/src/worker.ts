@@ -1,6 +1,8 @@
 import tanstackServer from '@tanstack/react-start/server-entry'
 import { withDashboardPolicy } from '@awaitstep/storage'
 import { runWithCfContext } from './lib/cf-context'
+import extensionsModule from 'virtual:awaitstep/extensions'
+import { readInstance, type StatedInstance } from './extensions/instance-features'
 
 interface Env {
   API: Fetcher
@@ -9,22 +11,27 @@ interface Env {
   REGISTRY_URL?: string
 }
 
-/** How long the Worker keeps the registry an owner chose, like the API's own rules cache. */
-const OWNER_REGISTRY_MS = 30_000
+/** How long the Worker keeps the registry chosen while running, like the API's own rules cache. */
+const CHOSEN_REGISTRY_MS = 30_000
 
 /**
- * The web Worker. An owner can choose another node registry in Instance
- * settings; its icons may then load too, so the page policy asks the API
- * which one, at most every 30 seconds, and falls back to `REGISTRY_URL`.
+ * The web Worker. An install can choose another node registry while it runs
+ * (`registryUrl` of `GET /api/instance`); its icons may then load too, so the
+ * page policy asks the API which one, at most every 30 seconds, and falls
+ * back to `REGISTRY_URL`. A package that states its instance (`instanceInfo`)
+ * is never asked.
  */
-export function createWebWorker(now: () => number = Date.now) {
-  let ownerRegistry: { url: string | null; at: number } | null = null
+export function createWebWorker(
+  now: () => number = Date.now,
+  stated: StatedInstance | undefined = extensionsModule.instanceInfo,
+) {
+  let chosenRegistry: { url: string | null; at: number } | null = null
 
   async function registryFor(env: Env): Promise<string | undefined> {
-    if (!ownerRegistry || now() - ownerRegistry.at >= OWNER_REGISTRY_MS) {
-      ownerRegistry = { url: await askApi(env), at: now() }
+    if (!chosenRegistry || now() - chosenRegistry.at >= CHOSEN_REGISTRY_MS) {
+      chosenRegistry = { url: await askApi(env, stated), at: now() }
     }
-    return ownerRegistry.url ?? env.REGISTRY_URL
+    return chosenRegistry.url ?? env.REGISTRY_URL
   }
 
   return {
@@ -47,16 +54,13 @@ export function createWebWorker(now: () => number = Date.now) {
   }
 }
 
-/** The owner's registry, or null for none or when the API can't say: a page never fails over it. */
-async function askApi(env: Env): Promise<string | null> {
-  try {
-    const res = await env.API.fetch('https://api.internal/api/instance/registry')
-    if (!res.ok) return null
-    const body = (await res.json()) as { registryUrl?: unknown }
-    return typeof body.registryUrl === 'string' ? body.registryUrl : null
-  } catch {
-    return null
-  }
+/** The chosen registry, or null for none or when the API can't say: a page never fails over it. */
+async function askApi(env: Env, stated: StatedInstance | undefined): Promise<string | null> {
+  const instance = await readInstance(
+    (path) => env.API.fetch(`https://api.internal${path}`),
+    stated,
+  )
+  return instance.registryUrl ?? null
 }
 
 export default createWebWorker()

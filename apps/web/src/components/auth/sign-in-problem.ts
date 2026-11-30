@@ -1,5 +1,3 @@
-import { signInRefusalMessage } from '@awaitstep/ir'
-
 /** What went wrong on the sign-in page, in the four ways SignIn shows (the board's error states). */
 export type SignInProblem =
   { kind: 'provider' } | { kind: 'expired' } | { kind: 'rate' } | { kind: 'failed'; detail: string }
@@ -20,12 +18,18 @@ export function cleanErrorCode(value: unknown): string | undefined {
   return code || undefined
 }
 
-/** Where a failed sign-in comes back with `?error=<code>`; `null` when nothing failed. */
-export function problemFromCode(code: unknown): SignInProblem | null {
+/**
+ * Where a failed sign-in comes back with `?error=<code>`; `null` when nothing failed.
+ * `refusals` are the extensions' words for their own refusal codes (`auth.refusals`).
+ */
+export function problemFromCode(
+  code: unknown,
+  refusals: Readonly<Record<string, string>> = {},
+): SignInProblem | null {
   const clean = cleanErrorCode(code)
   if (!clean) return null
-  // The instance refused the sign-up or sign-in: its own reason is the message.
-  const refusal = signInRefusalMessage(clean)
+  // An extension's policy refused the sign-up or sign-in: its own reason is the message.
+  const refusal = Object.hasOwn(refusals, clean) ? refusals[clean] : undefined
   if (refusal) return { kind: 'failed', detail: refusal }
   return LINK_CODES.has(clean.toUpperCase()) ? { kind: 'expired' } : { kind: 'provider' }
 }

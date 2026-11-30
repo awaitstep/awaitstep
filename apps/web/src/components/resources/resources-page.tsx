@@ -108,7 +108,7 @@ export function ResourcesPage({
                   key={org}
                   org={orgRef}
                   nodes={data.nodes}
-                  ownerRegistry={data.ownerRegistry}
+                  chosenRegistry={data.chosenRegistry}
                   canManage={can.allowed}
                   reason={can.reason}
                 />

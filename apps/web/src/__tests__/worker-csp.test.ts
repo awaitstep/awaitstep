@@ -80,7 +80,7 @@ describe('the web Worker’s page policy', () => {
     expect(response.headers.get('Content-Security-Policy')).toContain('https://icons.example.org')
   })
 
-  it('names the registry an owner chose, asking the API at most every 30 seconds', async () => {
+  it('names the registry chosen while running, asking the API at most every 30 seconds', async () => {
     let clock = 0
     let chosen: string | null = 'https://nodes.owner.example/reg'
     const api = vi.fn(async () => Response.json({ registryUrl: chosen }))
@@ -95,9 +95,25 @@ describe('the web Worker’s page policy', () => {
     clock = 29_000
     expect(await policy()).toContain('https://nodes.owner.example')
     expect(api).toHaveBeenCalledTimes(1)
+    expect(api).toHaveBeenCalledWith('https://api.internal/api/instance')
     clock = 30_000
     expect(await policy()).toContain('https://icons.example.org')
     expect(api).toHaveBeenCalledTimes(2)
+  })
+
+  it('never asks the API when the package states its instance', async () => {
+    const api = vi.fn(async () => Response.json({}))
+    const stated = createWebWorker(Date.now, {
+      features: [],
+      disabled: [],
+      registryUrl: 'https://nodes.cloud.example/reg',
+    })
+    const response = await stated.fetch(
+      new Request('https://app.example/acme'),
+      env({ API: { fetch: api } }),
+    )
+    expect(response.headers.get('Content-Security-Policy')).toContain('https://nodes.cloud.example')
+    expect(api).not.toHaveBeenCalled()
   })
 
   it('keeps the quick-test sandbox page’s own policy and caching, from its real route', async () => {

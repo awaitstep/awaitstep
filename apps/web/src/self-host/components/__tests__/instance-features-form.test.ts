@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { InstanceFeatures, InstanceSettingsChange } from '@awaitstep/ir'
+import type { InstanceFeatures, InstanceSettingsChange } from '@awaitstep/ir/self-host'
 import {
   featuresChange,
   featuresValues,
