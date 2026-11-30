@@ -5,6 +5,7 @@ import type {
   ActiveRunForSync,
   Connection,
   DatabaseAdapter,
+  RunSyncTarget,
   UpsertRunStepData,
 } from '@awaitstep/db'
 import type { AppEmails } from '../types.js'
@@ -21,6 +22,8 @@ export interface RunSyncOptions {
   limit?: number
   /** Emails a failing workflow's watchers; without it the Inbox alone is told. */
   emails?: AppEmails
+  /** Handed the run and its account as `syncRunById` read them, before the provider is asked. */
+  onTarget?(target: RunSyncTarget): void
 }
 
 /**
@@ -98,6 +101,7 @@ export async function syncRunById(
 ): Promise<WorkflowRunDetail | null> {
   // The run and its account in one read; the account only when it is the organization's.
   const found = await db.getRunForSyncWithAccount(runId, workflowId, organizationId)
+  if (found) options?.onTarget?.(found)
   if (!found?.entry.run.connectionId || !found.entry.run.instanceId) return null
   const { entry, connection } = found
   if (!connection) return null

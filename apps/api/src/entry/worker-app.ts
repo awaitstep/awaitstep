@@ -46,6 +46,7 @@ import { reapTestSessions } from '../lib/test-sessions.js'
 import { containerSleepAfter, resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
+import { openWorkerSocket } from './worker-socket.js'
 import { getSandbox, type Sandbox } from '@cloudflare/sandbox'
 import registryData from '../../../../nodes/registry.json' with { type: 'json' }
 
@@ -288,6 +289,7 @@ export async function buildWorkerDeps(
     corsOrigin: appOrigins.length > 0 ? appOrigins : baseURL,
     isDev: false,
     enableLocalDev: false,
+    openSocket: openWorkerSocket,
     runtime: 'workers',
     // A Worker has no stub: only a real client in the environment turns the
     // OAuth routes on.

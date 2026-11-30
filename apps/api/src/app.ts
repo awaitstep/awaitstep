@@ -14,7 +14,7 @@ import type { Logger } from './lib/logger.js'
 import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js'
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
-import type { TestSessionRunner } from '@awaitstep/codegen'
+import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
 import { checkDisabledFeatures, type AccountProviders, type OssFeature } from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
 import type { ImageStore } from '@awaitstep/storage'
@@ -84,6 +84,12 @@ export interface AppDeps {
    * private addresses; absent, the runtime's own `fetch` is used.
    */
   publicFetch?: typeof fetch
+  /**
+   * How the server opens a WebSocket, as the entry's runtime does it. With
+   * it, a watched run is read when its provider says it changed; absent, it
+   * is polled.
+   */
+  openSocket?: SocketOpener
   /** Which ways in the instance turns on (`accountProvidersOf` the auth options). */
   accountProviders?: AccountProviders
   /**
@@ -295,6 +301,7 @@ export function createApp(deps: AppDeps) {
     c.set('testSessionLimits', resolvedTestSessionLimits)
     c.set('emails', deps.emails)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
+    c.set('openSocket', deps.openSocket)
     c.set('imageStore', imageStore)
     await next()
   })

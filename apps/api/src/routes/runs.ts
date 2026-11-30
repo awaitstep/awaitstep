@@ -7,11 +7,15 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
 import { coalescedMembers, parseStepManifest } from '../lib/step-manifest.js'
 import { syncRunById } from '../lib/run-sync.js'
-import { diffRunDetail } from '../lib/run-events.js'
+import { runWatchFor, streamRun } from '../lib/run-stream.js'
+import { createLogger } from '../lib/logger.js'
 import { isLiveStepId, liveRunSteps, liveStepExtras } from '../lib/live-steps.js'
-import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
+import type { WorkflowProvider } from '@awaitstep/codegen'
+import type { RunSyncTarget } from '@awaitstep/db'
 import { RunGoneError } from '@awaitstep/codegen'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
+
+const log = createLogger('runs')
 
 export const runs = new Hono<AppEnv>()
 
@@ -104,68 +108,46 @@ runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   return c.json(runStepExtrasRecord(extras))
 })
 
-const STREAM_TICK_MS = 2_000
-const STREAM_MAX_MS = 10 * 60_000
-const TERMINAL_RUN_STATUSES = new Set(['complete', 'errored', 'terminated'])
-
 /**
- * Live run events as SSE. Each tick reconciles the run through the provider
- * (writing through to the DB, so the stream and the 5s background loop
- * share one truth) and pushes only what changed: `run` for status moves,
- * `step` per step whose status/attempts moved, `done` when terminal. The
- * stream closes after STREAM_MAX_MS so a forgotten tab cannot hold a
- * reconciliation loop forever; clients keep their polling as the floor and
- * simply reconnect. Cloudflare's subscribe endpoint is the intended source
- * once its REST shape is verified against a live account — this tick loop is
- * the provider-agnostic fallback it will slot in front of.
+ * Live run events as SSE: `run` for status moves, `step` per step whose
+ * status/attempts moved, `done` when terminal, `timeout` at the stream's cap.
+ * Every event comes from a read of the run through its provider, written
+ * through to the DB so the stream and the background loop share one truth.
+ * Where the provider can push a run's changes and this runtime can open a
+ * socket, the run is read when it changes; otherwise every 2 s
+ * (lib/run-stream.ts).
  */
 runs.get('/:workflowId/runs/:runId/stream', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   const runId = c.req.param('runId')
+  const organizationId = c.get('organizationId')
 
   // Only that it is this workflow's run: the workflow is checked in the read.
   if (!(await db.getRunDetail(runId, workflow.id))) return c.json({ error: 'Run not found' }, 404)
+  const openSocket = c.get('openSocket')
+  const emails = c.get('emails')
 
   return streamSSE(c, async (stream) => {
-    let open = true
-    stream.onAbort(() => {
-      open = false
-    })
-    const startedAt = Date.now()
-    let previous: WorkflowRunDetail | null = null
+    const viewer = new AbortController()
+    stream.onAbort(() => viewer.abort())
     let eventId = 0
-    const send = (event: string, data: unknown) =>
-      stream.writeSSE({ id: String(eventId++), event, data: JSON.stringify(data) })
-
-    while (open && Date.now() - startedAt < STREAM_MAX_MS) {
-      let detail: WorkflowRunDetail | null
-      try {
-        detail = await syncRunById(db, runId, workflow.id, c.get('organizationId'), {
-          emails: c.get('emails'),
-        })
-      } catch (err) {
-        await send('error', { message: err instanceof Error ? err.message : String(err) })
-        return
-      }
-      if (!detail) {
-        // No connection to reach the provider through, or the provider no
-        // longer has the run — nothing will ever change on this stream.
-        await send('done', {})
-        return
-      }
-      for (const event of diffRunDetail(previous, detail)) {
-        await send(event.event, event.data)
-      }
-      previous = detail
-      if (TERMINAL_RUN_STATUSES.has(detail.status)) {
-        await send('done', {})
-        return
-      }
-      await stream.sleep(STREAM_TICK_MS)
-    }
-    if (open) await send('timeout', {})
+    // The run and its account as the first read found them: what the watcher is opened on.
+    let target: RunSyncTarget | undefined
+    await streamRun({
+      read: () =>
+        syncRunById(db, runId, workflow.id, organizationId, {
+          emails,
+          onTarget: (found) => (target = found),
+        }),
+      watch: () => (target ? runWatchFor(target, openSocket) : null),
+      send: (event, data) =>
+        stream.writeSSE({ id: String(eventId++), event, data: JSON.stringify(data) }),
+      beat: () => stream.write(': beat\n\n'),
+      signal: viewer.signal,
+      onFallback: (reason) => log.warn('Run stream went back to polling', { runId, reason }),
+    })
   })
 })
 

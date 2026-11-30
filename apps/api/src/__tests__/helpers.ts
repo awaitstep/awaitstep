@@ -2792,6 +2792,7 @@ export function createTestApp(options?: {
   acceptedAuth?: AppDeps['acceptedAuth']
   publicRunUrl?: AppDeps['publicRunUrl']
   accountProviders?: AppDeps['accountProviders']
+  openSocket?: AppDeps['openSocket']
 }) {
   seedTestProject()
 
@@ -2803,6 +2804,7 @@ export function createTestApp(options?: {
     cloudflareOAuth: options?.cloudflareOAuth,
     webUrl: options?.webUrl,
     accountProviders: options?.accountProviders,
+    openSocket: options?.openSocket,
     remoteNodeRegistry: options?.remoteNodeRegistry,
     testSessionRunner: options?.testSessionRunner,
     testSessionLimits: options?.testSessionLimits,

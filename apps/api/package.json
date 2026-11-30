@@ -27,6 +27,7 @@
     "@types/node": "^26.6.5",
     "@types/pg": "8.23.1",
     "@typescript/native": "npm:typescript@^7.0.2",
+    "miniflare": "4.20260730.0",
     "tsup": "9.0.0",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

@@ -13,6 +13,7 @@ import {
   TEST_USER_ID,
   storedRun,
 } from './helpers.js'
+import { FakeSocket } from './fixtures/fake-socket.js'
 
 const MANIFEST = {
   irHash: 'x',
@@ -532,16 +533,6 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
     expect((await mockDb.listRunSteps('run-1', 'wf-1')).steps).toHaveLength(1)
   })
 
-  it('does not quote credentials it cannot read', async () => {
-    const found = {
-      entry: { run: { connectionId: 'c', instanceId: 'i' } },
-      connection: { provider: 'cloudflare', credentials: 'secret-token' },
-    }
-    const db = { getRunForSyncWithAccount: async () => found } as unknown as DatabaseAdapter
-    const error = await syncRunById(db, 'run-1', 'wf-1', 'org-1').catch((caught: Error) => caught)
-    expect((error as Error).message).toBe("The connection's credentials could not be read")
-  })
-
   it('reports a provider failure as an error event and closes', async () => {
     const app = createTestApp()
     await seedActiveRun()
@@ -555,8 +546,24 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
     expect(text).not.toContain('event: done')
   })
 
-  it('404s for a run that is not in the workflow', async () => {
-    const app = createTestApp()
+  it('does not quote credentials it cannot read', async () => {
+    const found = {
+      entry: { run: { connectionId: 'c', instanceId: 'i' } },
+      connection: { provider: 'cloudflare', credentials: 'secret-token' },
+    }
+    const db = { getRunForSyncWithAccount: async () => found } as unknown as DatabaseAdapter
+    const error = await syncRunById(db, 'run-1', 'wf-1', 'org-1').catch((caught: Error) => caught)
+    expect((error as Error).message).toBe("The connection's credentials could not be read")
+  })
+
+  it('404s for a run that is not in the workflow, and opens no socket', async () => {
+    const opened: string[] = []
+    const app = createTestApp({
+      openSocket: (url) => {
+        opened.push(url)
+        return Promise.reject(new Error('not expected'))
+      },
+    })
     await seedActiveRun()
     await mockDb.createWorkflow({
       id: 'wf-2',
@@ -568,6 +575,51 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
       `/api/workflows/wf-2/runs/run-1/stream?projectId=${TEST_PROJECT_ID}`,
     )
     expect(res.status).toBe(404)
+    expect(opened).toEqual([])
+  })
+
+  it('watches the run on its account and reads it when the socket says it ended', async () => {
+    const socket = new FakeSocket()
+    const instance = { status: 'running' }
+    const opened: { url: string; headers: Record<string, string> }[] = []
+    const app = createTestApp({
+      openSocket: (url, init) => {
+        opened.push({ url, headers: init.headers })
+        // The run's history, then its end, as Cloudflare sends them.
+        setTimeout(() => {
+          instance.status = 'complete'
+          socket.event(1, 'workflow_running')
+          socket.event(2, 'workflow_completed')
+        }, 0)
+        return Promise.resolve(socket)
+      },
+    })
+    await seedActiveRun()
+    const describeInstance = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ success: true, result: { id: 'inst-1', status: instance.status } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    )
+    vi.stubGlobal('fetch', describeInstance)
+
+    const res = await app.request(
+      `/api/workflows/wf-1/runs/run-1/stream?projectId=${TEST_PROJECT_ID}`,
+    )
+    const text = await res.text()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]!.url).toMatch(
+      /^wss:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/acc\/workflows\/[^/]+\/instances\/inst-1\/subscribe$/,
+    )
+    expect(opened[0]!.headers).toEqual({ Authorization: 'Bearer tok' })
+    expect(text).toContain('"status":"running"')
+    expect(text).toContain('"status":"complete"')
+    expect(text).toContain('event: done')
+    // The first read and the one the socket asked for; no ticks in between.
+    expect(describeInstance).toHaveBeenCalledTimes(2)
+    expect(socket.closedWith).toBe(1000)
+    expect((await storedRun('run-1'))!.status).toBe('complete')
   })
 })
 
