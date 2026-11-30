@@ -22,6 +22,20 @@ describe('cloudflareOAuthFromEnv', () => {
     })
   })
 
+  it('points the stub at the API itself when the dashboard is the base URL', () => {
+    const config = cloudflareOAuthFromEnv(
+      {},
+      { baseURL: 'http://localhost:3000', isDev: true, stubOrigin: 'http://localhost:8080' },
+    )
+    expect(config).toMatchObject({
+      authorizeUrl: 'http://localhost:8080/dev/cloudflare-oauth/oauth2/auth',
+      tokenUrl: 'http://localhost:8080/dev/cloudflare-oauth/oauth2/token',
+      apiBaseUrl: 'http://localhost:8080/dev/cloudflare-oauth/client/v4',
+      // The callback is under /api, which the dashboard forwards.
+      redirectUri: `http://localhost:3000${CLOUDFLARE_OAUTH_CALLBACK_PATH}`,
+    })
+  })
+
   it('prefers a real client over the stub, even in development', () => {
     const config = cloudflareOAuthFromEnv(
       {
