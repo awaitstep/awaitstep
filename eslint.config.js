@@ -51,6 +51,39 @@ export default tseslint.config(
       ],
     },
   },
+  // A self-hosted install's own features stay out of every other build: core
+  // code never imports a `self-host` module. Only the self-hosted entry
+  // points do (and the web build's fallback, in vite.config.ts). A separate
+  // rule from no-restricted-imports, which later blocks replace per file.
+  {
+    files: [
+      'apps/api/src/**/*.{ts,tsx}',
+      'apps/web/src/**/*.{ts,tsx}',
+      'packages/*/src/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      '**/self-host/**',
+      '**/__tests__/**',
+      'apps/api/src/entry/serve.ts',
+      'apps/api/src/entry/dev.ts',
+      'apps/api/src/entry/worker.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'ImportDeclaration',
+          'ImportExpression',
+          'ExportNamedDeclaration',
+          'ExportAllDeclaration',
+        ].map((node) => ({
+          selector: `${node}[source.value=/self-host/]`,
+          message:
+            'Only the self-hosted entry points import self-host code: a hosted build must not bundle it.',
+        })),
+      ],
+    },
+  },
   // A workflow's pages call the API through the client bound to their URL's
   // project (`useApi()` / `useQueries()`), never the module client, which
   // follows the old switcher. Repeats the node: patterns: a later
