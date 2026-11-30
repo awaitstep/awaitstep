@@ -8,7 +8,7 @@ AwaitStep stores all application data — users, projects, workflows, and connec
 
 ## SQLite (default)
 
-SQLite requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container.
+SQLite requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container (in `DATA_DIR` when that is set, as when you run [from source](./from-source)).
 
 This is the recommended option for single-node deployments and self-hosted setups where simplicity is more important than horizontal scaling.
 
@@ -36,6 +36,10 @@ AwaitStep is compatible with any PostgreSQL 14+ server, including managed servic
 :::tip
 If you use Neon or another serverless Postgres provider, prefer a pooled connection string to avoid connection exhaustion.
 :::
+
+## Cloudflare Workers
+
+On Workers the database is D1, Cloudflare's SQLite, or your PostgreSQL through Hyperdrive. `DATABASE_URL` is not read there: the deploy settings choose (`CF_D1_DATABASE_ID` or `CF_HYPERDRIVE_ID`), and the migrations run at deploy time, not at startup. See [Cloudflare Workers](./cloudflare-workers#postgresql-through-hyperdrive).
 
 ## Migrations
 

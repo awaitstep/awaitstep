@@ -1,659 +1,205 @@
+---
+title: Cloudflare Workers
+---
+
 # Deploy on Cloudflare Workers
 
-This guide covers deploying AwaitStep to Cloudflare Workers — both the platform itself (API + Web workers) and the sandbox infrastructure that deploys user workflows.
+AwaitStep can run on your own Cloudflare account instead of a server: two Workers, a D1 database (or your PostgreSQL through Hyperdrive), and a container that deploys your workflows.
 
-## Architecture Overview
+## What runs where
 
-AwaitStep on Cloudflare consists of two Workers and a sandbox system:
+- **The web Worker** is the address people open. It serves the dashboard and passes `/api` to the API Worker over a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
+- **The API Worker** has no public address of its own (`workers_dev: false`). It holds the D1 database bindings and a **Sandbox** container, which runs `wrangler` to deploy workflows and runs test sessions. Deploys and test sessions share the container's `max_instances`.
+- **A cron trigger** runs the API Worker every minute: it syncs run status, stops expired test sessions, and once an hour does maintenance (purges and expiry checks). Keep it in the config.
+- **Images** (photos and logos) are kept in the database unless you set up R2 (below).
+- **Visitor addresses** come from `CF-Connecting-IP`, which Cloudflare sets. `TRUSTED_PROXY_*` settings are for the Node image only.
+- **Local-dev routes** are off on Workers.
 
-```
-┌─────────────────────┐     ┌─────────────────────┐
-│   Web Worker        │────▶│   API Worker         │
-│   (SSR + static)    │     │   (Hono + D1 + Auth) │
-│                     │     │                      │
-│   Service binding   │     │   Durable Objects    │
-│   to API Worker     │     │   + Containers       │
-└─────────────────────┘     └──────────┬───────────┘
-                                       │
-                                       ▼
-                            ┌──────────────────────┐
-                            │   Sandbox Container   │
-                            │   (ephemeral)         │
-                            │                       │
-                            │   Runs wrangler to    │
-                            │   deploy user         │
-                            │   workflows           │
-                            └───────────┬──────────┘
-                                        │
-                                        ▼
-                            ┌──────────────────────┐
-                            │   User Workflow       │
-                            │   Worker              │
-                            │   (CF Workflows)      │
-                            └──────────────────────┘
-```
+## Requirements
 
-- **Web Worker** — serves the frontend (React, SSR via Vite) and proxies `/api/*` requests to the API Worker via a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
-- **API Worker** — runs the Hono backend with D1 (SQLite), Better Auth, token encryption, and the node registry.
-- **Sandbox** — a Cloudflare Container (Durable Object backed by a Docker image) that runs `wrangler deploy` inside an ephemeral environment to deploy user-created workflows as standalone Workers.
+- A Cloudflare account on the **Workers Paid** plan. D1 and Durable Objects run on Free, but the Sandbox container needs Paid.
+- Node.js 22.23.4 or newer, and pnpm through Corepack (`corepack enable`).
+- Docker running on the machine that deploys: `wrangler deploy` builds the Sandbox image from `apps/api/Dockerfile.sandbox`.
+- A clone of the repository. Wrangler comes with it; run it as `pnpm --dir apps/api exec wrangler`.
 
-## Prerequisites
-
-- A [Cloudflare account](https://dash.cloudflare.com/sign-up) on the **Workers Paid plan** (required for Containers / Durable Objects)
-- [Node.js](https://nodejs.org/) 22+
-- [pnpm](https://pnpm.io/) (version specified in `packageManager` field of root `package.json`)
-- [wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) (`npm i -g wrangler`)
-
-### Cloudflare API Token Permissions
-
-Create an API token at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) with the following permissions:
-
-| Permission                   | Access | Why                               |
-| ---------------------------- | ------ | --------------------------------- |
-| Account / Workers Scripts    | Edit   | Deploy API and Web Workers        |
-| Account / Workers KV Storage | Edit   | Sandbox container state           |
-| Account / D1                 | Edit   | Create/migrate the database       |
-| Account / Workers Tail       | Read   | `wrangler tail` for log streaming |
-| Account / Account Settings   | Read   | Account ID resolution             |
-
-If using Containers (Sandbox), the token also needs:
-
-- Account / Workers Scripts — Edit (covers container image uploads)
-
-For user workflow deployments, users provide their **own** CF API token via the Connections page — that token is used inside the Sandbox to run `wrangler deploy` for their workflows.
-
-## Configuration Reference
-
-### Secrets
-
-These are sensitive values. In GitHub Actions, store them under **Settings > Secrets and variables > Actions > Secrets**. For manual deployment, they are set via `wrangler secret put`.
-
-| Name                      | Required | Description                                                                             |
-| ------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`    | Yes      | CF API token with Workers, D1, and Containers permissions                               |
-| `CLOUDFLARE_ACCOUNT_ID`   | Yes      | Your Cloudflare account ID                                                              |
-| `CF_TOKEN_ENCRYPTION_KEY` | Yes      | AES-256-GCM key for encrypting stored credentials. Generate with `openssl rand -hex 32` |
-| `CF_BETTER_AUTH_SECRET`   | Yes      | Session signing key for Better Auth. Generate with `openssl rand -hex 32`               |
-| `CF_RESEND_API_KEY`       | No       | [Resend](https://resend.com) API key — enables magic link sign-in                       |
-| `CF_RESEND_FROM_EMAIL`    | No       | Sender email address (e.g., `noreply@example.com`)                                      |
-| `CF_GITHUB_CLIENT_ID`     | No       | GitHub OAuth app client ID                                                              |
-| `CF_GITHUB_CLIENT_SECRET` | No       | GitHub OAuth app client secret                                                          |
-| `CF_GOOGLE_CLIENT_ID`     | No       | Google OAuth client ID                                                                  |
-| `CF_GOOGLE_CLIENT_SECRET` | No       | Google OAuth client secret                                                              |
-
-### Variables
-
-Non-sensitive configuration. In GitHub Actions, store under **Settings > Secrets and variables > Actions > Variables**.
-
-| Name                         | Required | Default                     | Description                                                                                                     |
-| ---------------------------- | -------- | --------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `CF_D1_DATABASE_ID`          | Yes      | —                           | D1 database UUID                                                                                                |
-| `CF_API_WORKER_URL`          | Yes      | —                           | Public URL of the deployed API Worker (e.g., `https://awaitstep-api.account.workers.dev`)                       |
-| `CF_DEPLOY_ENABLED`          | No       | `false`                     | Set to `true` to enable automatic deploys on push                                                               |
-| `CF_API_WORKER_NAME`         | No       | `awaitstep-api`             | API Worker name                                                                                                 |
-| `CF_WEB_WORKER_NAME`         | No       | `awaitstep-web`             | Web Worker name                                                                                                 |
-| `CF_APP_NAME`                | No       | `AwaitStep`                 | Application display name                                                                                        |
-| `CF_WEB_CUSTOM_DOMAIN`       | No       | —                           | Custom domain for the web worker (e.g., `app.example.com`)                                                      |
-| `CF_WEB_ROUTE`               | No       | —                           | Route pattern (e.g., `app.example.com/*`)                                                                       |
-| `CF_WEB_ROUTE_ZONE`          | No       | —                           | DNS zone name (required when using `CF_WEB_ROUTE`)                                                              |
-| `CF_CONTAINER_INSTANCE_TYPE` | No       | `basic`                     | Sandbox container size: `lite`, `basic`, or `standard`                                                          |
-| `CF_CONTAINER_MAX_INSTANCES` | No       | `20`                        | Maximum concurrent sandbox containers                                                                           |
-| `CF_SANDBOX_DEPLOY_TIMEOUT`  | No       | `300`                       | Max deploy time in seconds before the sandbox is force-destroyed                                                |
-| `CF_SANDBOX_SLEEP_AFTER`     | No       | `5m`                        | Sandbox idle sleep duration (e.g., `5m`, `10m`) — the Durable Object hibernates after this period of inactivity |
-| `CF_COMPATIBILITY_DATE`      | No       | Set in `wrangler.jsonc`     | Override the Workers compatibility date                                                                         |
-| `CF_REGISTRY_URL`            | No       | GitHub raw URL              | Custom node registry URL                                                                                        |
-| `CF_CORS_ORIGIN`             | No       | Derived from web worker URL | CORS origin override                                                                                            |
-
-## Quick Start
-
-```bash
-# 1. Clone and enter the project
-git clone https://github.com/awaitstep/awaitstep.git && cd awaitstep
-
-# 2. Log in to Cloudflare
-wrangler login
-
-# 3. Run the install script
-./scripts/cf-install.sh
-```
-
-The script will prompt for:
-
-- **Worker name prefix** — determines your `.workers.dev` URLs (e.g., `myapp` produces `myapp-api.workers.dev` and `myapp-web.workers.dev`)
-- **Resend API key** — optional, enables magic link email sign-in
-- **OAuth credentials** — optional GitHub and Google OAuth app credentials
-
-The script will:
-
-1. Build all packages
-2. Create a D1 database and apply migrations
-3. Generate encryption keys and set them as Worker secrets
-4. Deploy the API Worker and Web Worker
-5. Set CORS origin
-6. Print the URLs
-
-Open the printed Web URL to get started.
-
-## Manual Setup
-
-### 1. Install and build
+## Install with the script
 
 ```bash
 git clone https://github.com/awaitstep/awaitstep.git
 cd awaitstep
-pnpm install --frozen-lockfile
-pnpm build
+pnpm --dir apps/api exec wrangler login   # after pnpm install, or let the script install first
+./scripts/cf-install.sh
 ```
 
-### 2. Create D1 database
+The script asks for a name prefix (default `awaitstep`), an optional custom domain, your email address (you become the instance owner when you sign in with it), Resend and OAuth settings, then:
 
-```bash
-cd apps/api
-pnpm exec wrangler d1 create awaitstep
-```
+1. finds or creates the D1 database named after the prefix;
+2. writes `apps/api/wrangler.json` and `apps/web/wrangler.json` (gitignored; the committed `wrangler.jsonc` files are left alone);
+3. builds, applies both migration tracks, and deploys both Workers;
+4. on the first run, reads the web Worker's `workers.dev` address from wrangler's output (or asks for it) and deploys the API with it; a re-run reuses that address;
+5. sets the secrets. `TOKEN_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` are generated once and never replaced on a re-run.
 
-Copy the `database_id` from the output and paste it into `apps/api/wrangler.jsonc`. It appears twice: replace both `__D1_DATABASE_ID__` placeholders (`DB` and `INSTANCE_DB` are the same database).
+It ends by printing the address and the follow-up commands with your prefix. To update later, `git pull` and run it again.
 
-### 3. Apply migrations
+## Deploy from GitHub Actions
 
-```bash
-pnpm d1:migrate
-```
+`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release (Mondays, or by hand), but only if the variable `CF_DEPLOY_ENABLED` is `true`.
 
-This applies the app's migrations (`DB`), then the self-hosted install's own tables, such as Instance settings (`INSTANCE_DB`). Both are needed: the API answers `500` without the second.
+The workflow:
 
-### 4. Set secrets
+1. checks the settings below and stops with a list of what is missing;
+2. writes the `wrangler.json` files from them (`scripts/patch-wrangler-config.mjs`);
+3. builds the packages and the node registry (`pnpm nodes:build`);
+4. with Hyperdrive: checks its caching is off, opens the database tunnel if one is set, and migrates PostgreSQL. A failed migration stops the deploy;
+5. builds the API Worker, applies the D1 migrations (`DB` and `INSTANCE_DB`), and deploys it;
+6. sets the API Worker's secrets;
+7. builds and deploys the web Worker.
 
-```bash
-# Required
-openssl rand -hex 32 | wrangler secret put TOKEN_ENCRYPTION_KEY
-openssl rand -hex 32 | wrangler secret put BETTER_AUTH_SECRET
+### API token
 
-# Optional — magic link email
-wrangler secret put RESEND_API_KEY
+Create a token from the **Edit Cloudflare Workers** template, scoped to your account, and make sure it has:
 
-# Optional — OAuth
-wrangler secret put GITHUB_CLIENT_ID
-wrangler secret put GITHUB_CLIENT_SECRET
-wrangler secret put GOOGLE_CLIENT_ID
-wrangler secret put GOOGLE_CLIENT_SECRET
-```
+| Permission                        | When                                        |
+| --------------------------------- | ------------------------------------------- |
+| Account › Workers Scripts › Edit  | always                                      |
+| Account › D1 › Edit               | with D1                                     |
+| Account › Account Settings › Read | always                                      |
+| Account › Hyperdrive › Read       | with `CF_HYPERDRIVE_ID`                     |
+| Zone › Workers Routes › Edit      | with a custom domain or route, on that zone |
 
-### 5. Deploy API Worker
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page.
 
-```bash
-cd apps/api
-pnpm exec wrangler deploy
-```
+### Secrets
 
-Note the printed URL (e.g. `https://awaitstep-api.yoursubdomain.workers.dev`).
+Set these under **Settings → Secrets and variables → Actions → Secrets**:
 
-### 6. Configure and deploy Web Worker
+| Secret                                                                             | Required                     | What it is                                                                                                         |
+| ---------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`                                                             | yes                          | The token above                                                                                                    |
+| `CLOUDFLARE_ACCOUNT_ID`                                                            | yes                          | Your account ID                                                                                                    |
+| `CF_TOKEN_ENCRYPTION_KEY`                                                          | yes                          | `openssl rand -hex 32`. Encrypts stored credentials; set once, never change it                                     |
+| `CF_BETTER_AUTH_SECRET`                                                            | yes                          | `openssl rand -hex 32`. Signs sessions                                                                             |
+| `CF_INSTANCE_OWNER_EMAIL`                                                          | yes                          | Your email. You become the instance owner when you sign in with it; without it, the first account to sign up would |
+| `CF_RESEND_API_KEY`                                                                | no                           | Sends sign-in links and invites by email                                                                           |
+| `CF_RESEND_FROM_EMAIL`                                                             | with `CF_RESEND_API_KEY`     | The sender, on a domain you verified with Resend                                                                   |
+| `CF_GITHUB_CLIENT_ID`, `CF_GITHUB_CLIENT_SECRET`                                   | no                           | GitHub sign-in                                                                                                     |
+| `CF_GOOGLE_CLIENT_ID`, `CF_GOOGLE_CLIENT_SECRET`                                   | no                           | Google sign-in                                                                                                     |
+| `CF_DATABASE_URL`                                                                  | with `CF_HYPERDRIVE_ID`      | The PostgreSQL URL migrations run against                                                                          |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`                                   | with `CF_DB_TUNNEL_HOSTNAME` | An Access service token for the database tunnel                                                                    |
+| `CF_IMAGE_STORE`                                                                   | no                           | `s3` keeps images in R2                                                                                            |
+| `CF_S3_ENDPOINT`, `CF_S3_BUCKET`, `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY` | with `CF_IMAGE_STORE=s3`     | `https://<account-id>.r2.cloudflarestorage.com`, the bucket, and an R2 token with read and write on it             |
 
-Edit `apps/web/wrangler.jsonc`:
+`CF_TOKEN_ENCRYPTION_KEY`, `CF_BETTER_AUTH_SECRET` and the optional secrets are set on the Worker only when it doesn't have them yet. To change one later, use `wrangler secret put <NAME> --name <api-worker>`. `CORS_ORIGIN` and `INSTANCE_OWNER_EMAIL` are set on every deploy.
 
-- Replace `__API_WORKER_URL__` with the API Worker URL from step 5
+### Variables
 
-The sign-in page shows the methods the API Worker has set up, so there is nothing to set for them here.
+Set these under **Variables**:
 
-```bash
-cd apps/web
-BUILD_TARGET=cf pnpm build
-pnpm exec wrangler deploy
-```
+| Variable                     | Default                       | What it is                                                                                                                                                                       |
+| ---------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CF_PUBLIC_URL`              | (required)                    | The address people open: the web Worker's, such as `https://awaitstep-web.<subdomain>.workers.dev`, or your domain. Sign-in links, OAuth callbacks and the allowed origin use it |
+| `CF_D1_DATABASE_ID`          | (required without Hyperdrive) | The D1 database's ID, from `wrangler d1 create awaitstep`                                                                                                                        |
+| `CF_HYPERDRIVE_ID`           | (none)                        | Use PostgreSQL through this Hyperdrive config instead of D1. See below                                                                                                           |
+| `CF_DB_TUNNEL_HOSTNAME`      | (none)                        | A Cloudflare Tunnel hostname in front of PostgreSQL, for the migrations                                                                                                          |
+| `CF_PLACEMENT_MODE`          | (none)                        | `smart` runs the API Worker near its database                                                                                                                                    |
+| `CF_DEPLOY_ENABLED`          | (off)                         | `true` lets the release workflow deploy                                                                                                                                          |
+| `CF_API_WORKER_NAME`         | `awaitstep-api`               |                                                                                                                                                                                  |
+| `CF_WEB_WORKER_NAME`         | `awaitstep-web`               |                                                                                                                                                                                  |
+| `CF_APP_NAME`                | `AwaitStep`                   | The app's name in emails                                                                                                                                                         |
+| `CF_WEB_CUSTOM_DOMAIN`       | (none)                        | A custom domain for the web Worker, such as `app.example.com`                                                                                                                    |
+| `CF_WEB_ROUTE`               | (none)                        | A route instead, such as `app.example.com/*`. Wins over `CF_WEB_CUSTOM_DOMAIN`                                                                                                   |
+| `CF_WEB_ROUTE_ZONE`          | (none)                        | The zone for `CF_WEB_ROUTE`, such as `example.com`                                                                                                                               |
+| `CF_CORS_ORIGIN`             | `CF_PUBLIC_URL`               | Allowed origins, comma-separated                                                                                                                                                 |
+| `CF_CONTAINER_INSTANCE_TYPE` | `basic`                       | The Sandbox's size: `lite`, `basic`, or `standard-1` to `standard-4`                                                                                                             |
+| `CF_CONTAINER_MAX_INSTANCES` | `20`                          | How many deploys and test sessions can run at once                                                                                                                               |
+| `CF_SANDBOX_DEPLOY_TIMEOUT`  | `300`                         | Seconds a workflow deploy may take                                                                                                                                               |
+| `CF_SANDBOX_SLEEP_AFTER`     | `5m`                          | How long an idle Sandbox stays up                                                                                                                                                |
+| `CF_COMPATIBILITY_DATE`      | the committed one             |                                                                                                                                                                                  |
+| `CF_REGISTRY_URL`            | the public registry           | A custom node registry                                                                                                                                                           |
 
-### 7. Set CORS origin
+`CF_API_WORKER_URL` is no longer read: the API Worker has no address. Set `CF_PUBLIC_URL` instead.
 
-```bash
-cd apps/api
-echo "https://awaitstep-web.yoursubdomain.workers.dev" | wrangler secret put CORS_ORIGIN
-```
+### Settings without a `CF_*` variable
 
-### 8. Verify
+The Worker also reads these. Set them by hand with `wrangler secret put <NAME> --name <api-worker>` (see [Environment Variables](./environment-variables)):
 
-```bash
-curl https://awaitstep-api.yoursubdomain.workers.dev/api/health
-# → {"status":"ok","runtime":"workers"}
-```
+- `LOG_EMAIL_LINKS=1`, to sign in on a new install without Resend or OAuth (below);
+- `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET`, for connecting Cloudflare accounts with OAuth ([Cloudflare Connection](./cloudflare-connection));
+- `WEB_URL`, `PUBLIC_RUN_URL`, `S3_REGION`;
+- `ENABLE_TEST_SESSIONS` and the `TEST_SESSION_*` limits.
 
-Open the Web URL in your browser.
+## PostgreSQL through Hyperdrive
 
-### Redeploying After Changes
+Instead of D1, the API Worker can use your PostgreSQL through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/):
 
-```bash
-# Redeploy both workers
-pnpm deploy:cf
-
-# Or individually
-cd apps/api && pnpm deploy:cf
-cd apps/web && pnpm deploy:cf
-```
-
-### Useful Commands
-
-```bash
-# Tail API Worker logs
-wrangler tail awaitstep-api
-
-# Tail Web Worker logs
-wrangler tail awaitstep-web
-
-# Check D1 database info
-wrangler d1 info awaitstep
-
-# Apply new migrations
-cd apps/api && pnpm d1:migrate
-
-# Update a secret
-echo "new-value" | wrangler secret put SECRET_NAME --name awaitstep-api
-```
-
-## Automated Deployment (GitHub Actions)
-
-The workflow at `.github/workflows/deploy-cf.yml` automates the entire deployment pipeline.
-
-### Setup
-
-1. **Create a D1 database** (one-time, before first deploy):
+1. Create the config with caching off. The app reads its own writes, and a cached read can be 60 seconds old:
 
    ```bash
-   wrangler d1 create awaitstep
+   pnpm --dir apps/api exec wrangler hyperdrive create awaitstep \
+     --connection-string "postgres://user:password@host:5432/awaitstep" --caching-disabled
    ```
 
-   Note the `database_id` from the output.
+2. Set `CF_HYPERDRIVE_ID` to its ID and `CF_DATABASE_URL` to a URL the workflow can migrate with. If the database is only reachable through a Cloudflare Tunnel, set `CF_DB_TUNNEL_HOSTNAME` and the Access service token, and point `CF_DATABASE_URL` at `127.0.0.1:5432`.
 
-2. **Configure GitHub repository settings**:
+The workflow refuses to deploy if the Hyperdrive config caches.
 
-   **Secrets** (Settings > Secrets and variables > Actions > New repository secret):
+## Images in R2
 
-   ```
-   CLOUDFLARE_API_TOKEN          # CF API token
-   CLOUDFLARE_ACCOUNT_ID         # CF account ID
-   CF_TOKEN_ENCRYPTION_KEY       # openssl rand -hex 32
-   CF_BETTER_AUTH_SECRET         # openssl rand -hex 32
-   ```
+By default photos and logos are kept in the database. To keep them in R2, create a bucket and an R2 API token with read and write on it, then set `CF_IMAGE_STORE=s3` and the `CF_S3_*` secrets. The bucket stays private: AwaitStep serves the images itself.
 
-   **Variables** (Settings > Secrets and variables > Actions > New repository variable):
+## Custom domain
 
-   ```
-   CF_D1_DATABASE_ID             # UUID from step 1
-   CF_API_WORKER_URL             # e.g., https://awaitstep-api.<account>.workers.dev
-   CF_DEPLOY_ENABLED             # "true" to enable auto-deploy
-   ```
+Set `CF_WEB_CUSTOM_DOMAIN` (or `CF_WEB_ROUTE` and `CF_WEB_ROUTE_ZONE`), set `CF_PUBLIC_URL` to `https://` and that domain, and deploy. The token needs **Zone › Workers Routes › Edit** on the zone.
 
-   Add optional secrets/variables from the [Configuration Reference](#configuration-reference) as needed (email, OAuth, custom domains, etc.).
+## Sign in
 
-3. **Deploy** — either push to trigger an automatic deploy (if `CF_DEPLOY_ENABLED=true`) or trigger manually.
+- **Email links:** set `CF_RESEND_API_KEY` and `CF_RESEND_FROM_EMAIL`.
+- **GitHub:** create an OAuth app with the callback `<CF_PUBLIC_URL>/api/auth/callback/github`, and set `CF_GITHUB_CLIENT_ID` and `CF_GITHUB_CLIENT_SECRET`.
+- **Google:** add `<CF_PUBLIC_URL>/api/auth/callback/google` as an authorized redirect URI, and set `CF_GOOGLE_CLIENT_ID` and `CF_GOOGLE_CLIENT_SECRET`.
 
-### Triggering a Deploy
-
-**Manual trigger** via GitHub UI or CLI:
+Without any of them, you can sign in on a new install with links printed to the Worker's log:
 
 ```bash
-# Deploy everything
-gh workflow run deploy-cf.yml --ref main -f target=all
-
-# Deploy only the API Worker
-gh workflow run deploy-cf.yml --ref main -f target=api
-
-# Deploy only the Web Worker
-gh workflow run deploy-cf.yml --ref main -f target=web
+printf 1 | pnpm --dir apps/api exec wrangler secret put LOG_EMAIL_LINKS --name awaitstep-api
+pnpm --dir apps/api exec wrangler tail awaitstep-api
 ```
 
-**Automatic trigger**: When `CF_DEPLOY_ENABLED` is set to `true`, the workflow runs on:
+Request a link on the sign-in page and open the `Magic link for` line's link. It works once and expires in 5 minutes. Then delete the secret (`wrangler secret delete LOG_EMAIL_LINKS --name awaitstep-api`): anyone who can read the log can sign in with these links.
 
-- Push to `main` (via `workflow_call` from the release pipeline)
-- Called by `promote-release.yml` when a stable release is cut
+Then set who may sign up under the account menu → **Instance settings**.
 
-### Pipeline Steps
-
-```
-1. Checkout + install dependencies
-         │
-2. Validate required secrets/variables
-         │
-3. Patch wrangler configs (scripts/patch-wrangler-config.mjs)
-   ├── API: inject D1 database ID, worker name, container config, vars
-   └── Web: inject API URL, service binding, auth flags, routing
-         │
-4. Build all packages (pnpm build --filter='./packages/*')
-         │
-5. Deploy API Worker
-   ├── pnpm build (TSUp → dist/)
-   ├── pnpm d1:migrate (apply Drizzle migrations remotely)
-   └── wrangler deploy --config wrangler.json
-         │
-6. Sync API Worker secrets
-   └── TOKEN_ENCRYPTION_KEY, BETTER_AUTH_SECRET, CORS_ORIGIN, + optional
-         │
-7. Deploy Web Worker
-   ├── BUILD_TARGET=cf pnpm build (Vite + Cloudflare plugin → dist/server/)
-   └── wrangler deploy --config dist/server/wrangler.json
-```
-
-### Config Patching
-
-The deploy workflow does not modify committed files directly. Instead, `scripts/patch-wrangler-config.mjs` reads environment variables and produces deployment-ready configs:
-
-- **API Worker**: reads `apps/api/wrangler.jsonc` (with `__D1_DATABASE_ID__` placeholder), applies all `CF_*` environment variables, and writes `apps/api/wrangler.json` (the actual deploy artifact).
-- **Web Worker**: reads `apps/web/wrangler.jsonc`, patches it in place (Vite reads this during `BUILD_TARGET=cf` build), and the Vite Cloudflare plugin produces `dist/server/wrangler.json`.
-
-The sign-in page asks the API Worker which sign-in methods it has set up (`GET /api/instance`), so the Web Worker needs no flags for them.
-
-### Deployment Targets
-
-The workflow supports selective deployment via the `target` input:
-
-| Target          | What deploys                      |
-| --------------- | --------------------------------- |
-| `all` (default) | API Worker + secrets + Web Worker |
-| `api`           | API Worker + secrets only         |
-| `web`           | Web Worker only                   |
-
-## Wrangler Configuration
-
-### API Worker (`apps/api/wrangler.jsonc`)
-
-```jsonc
-{
-  "name": "awaitstep-api",
-  "main": "src/entry/worker.ts",
-  "compatibility_date": "2026-04-14",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
-  "workers_dev": false,
-  "preview_urls": false,
-
-  // D1 database — __D1_DATABASE_ID__ is replaced at deploy time
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "awaitstep",
-      "database_id": "__D1_DATABASE_ID__",
-      "migrations_dir": "../../packages/db/drizzle/sqlite",
-    },
-    // The same database again: a self-hosted install's own tables (Instance
-    // settings), on their own migration track and migrations table.
-    {
-      "binding": "INSTANCE_DB",
-      "database_name": "awaitstep",
-      "database_id": "__D1_DATABASE_ID__",
-      "migrations_dir": "../../packages/db/drizzle/self-host/sqlite",
-      "migrations_table": "d1_migrations_instance",
-    },
-  ],
-
-  // Sandbox: Durable Object backed by a Docker container
-  "durable_objects": {
-    "bindings": [{ "class_name": "Sandbox", "name": "SANDBOX" }],
-  },
-  "containers": [
-    {
-      "class_name": "Sandbox",
-      "image": "./Dockerfile.sandbox",
-      "instance_type": "basic", // lite | basic | standard
-      "max_instances": 20,
-    },
-  ],
-  "migrations": [{ "new_sqlite_classes": ["Sandbox"], "tag": "v1" }],
-
-  "vars": {
-    "REGISTRY_URL": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry",
-    "APP_NAME": "AwaitStep",
-  },
-}
-```
-
-Key points:
-
-- `workers_dev: false` and `preview_urls: false` disable the default `.workers.dev` URL and preview URLs — routing is controlled explicitly.
-- The `containers` block defines the Sandbox Docker image. Instance type `basic` (1/4 vCPU, 1 GiB RAM, 4 GB disk) is the minimum for running wrangler + npm install + esbuild.
-- D1 migrations live in `packages/db/drizzle/sqlite/` (the app's) and `packages/db/drizzle/self-host/sqlite/` (Instance settings), and `pnpm d1:migrate` applies both: `wrangler d1 migrations apply DB`, then `INSTANCE_DB`.
-
-### Web Worker (`apps/web/wrangler.jsonc`)
-
-```jsonc
-{
-  "name": "awaitstep-web",
-  "main": "src/worker.ts",
-  "compatibility_date": "2026-04-14",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
-
-  // Service binding — proxies /api/* to the API Worker without CORS
-  "services": [{ "binding": "API", "service": "awaitstep-api" }],
-
-  "vars": {
-    "API_URL": "__API_WORKER_URL__",
-  },
-}
-```
-
-The Web Worker proxies `/api/*` requests to the API Worker via the service binding (`env.API.fetch(request)`), which avoids cross-origin issues entirely.
-
-### Sandbox Dockerfile (`apps/api/Dockerfile.sandbox`)
-
-```dockerfile
-# Image tag must match the @cloudflare/sandbox SDK version in apps/api/package.json.
-FROM docker.io/cloudflare/sandbox:0.12.7
-
-# Pre-install wrangler so deploys don't pay ~30s npm install cost
-RUN npm install -g wrangler@latest
-
-RUN mkdir -p /workspace
-WORKDIR /workspace
-
-EXPOSE 8787
-```
-
-The Docker image is cached across runs. Each user workflow deployment creates a new ephemeral container from this image, uses it to run `wrangler deploy`, and destroys it when done.
-
-## Sandbox Deployment Flow
-
-When a user deploys a workflow from the canvas, the following happens:
-
-```
-POST /api/workflows/:id/deploy
-         │
-1. prepareDeploy()
-   ├── Load workflow IR from database
-   ├── Resolve {{global.env.NAME}} variable references
-   ├── Validate IR against provider schema
-   └── Verify provider credentials (Cloudflare API token)
-         │
-2. Provider.generate(ir, config) → GeneratedArtifact
-   ├── Generate TypeScript workflow code
-   └── Transpile to JavaScript via sucrase
-         │
-3. SandboxWranglerDeployer.deploy(artifact, options)
-   ├── Create ephemeral Sandbox container
-   ├── Write generated-worker.ts to /workspace/
-   ├── Write wrangler.json to /workspace/
-   ├── npm install (if workflow has external dependencies)
-   ├── wrangler deploy (using user's CF credentials)
-   ├── wrangler secret put (for each workflow secret)
-   └── Destroy Sandbox container
-         │
-4. Record deployment in database
-   └── Store worker URL, deployment ID, status
-```
-
-The Sandbox container has a hard timeout (default: **5 minutes**, configurable via `CF_SANDBOX_DEPLOY_TIMEOUT`). If deployment hasn't completed by then, the container is force-destroyed and the deploy fails. The Durable Object enters hibernation after a period of inactivity (default: `5m`, configurable via `CF_SANDBOX_SLEEP_AFTER`) to save resources.
-
-### Deploy Progress Stages
-
-The `POST /api/workflows/:id/deploy-stream` endpoint uses Server-Sent Events (SSE) to stream real-time progress:
-
-| Stage               | Description                                                      |
-| ------------------- | ---------------------------------------------------------------- |
-| `WRITING_FILES`     | Writing generated worker code and wrangler.json to the container |
-| `INSTALLING_DEPS`   | Running `npm install` for external dependencies                  |
-| `DEPLOYING`         | Running `wrangler deploy` — streams wrangler output line by line |
-| `UPLOADING_SECRETS` | Running `wrangler secret put` for each workflow secret           |
-
-### Worker Takedown
-
-Deployed user workflows can be removed via `POST /api/workflows/:id/takedown`. This spins up a fresh Sandbox container and runs:
+## Check it
 
 ```bash
-npx wrangler delete --name <worker-name> --force
+curl https://<your-address>/api/health
+# {"status":"ok","runtime":"workers"}
 ```
 
-### Security Measures
-
-- **Secret key validation** — only keys matching `^[a-zA-Z_][a-zA-Z0-9_]*$` are accepted for `wrangler secret put`
-- **Sensitive string redaction** — error messages have long alphanumeric strings replaced with `[REDACTED]`
-- **Filename sanitization** — artifact filenames are stripped of path traversal components
-- **Hard kill timer** — container is force-destroyed after the deploy timeout regardless of process state
-- **Credential isolation** — user CF credentials are passed as environment variables, never written to disk
-
-### Supported Resource Bindings
-
-User workflows can use any of these Cloudflare resource bindings:
-
-| Binding Type      | Wrangler Key                | Requires Resource ID   |
-| ----------------- | --------------------------- | ---------------------- |
-| KV Namespace      | `kv_namespaces`             | Yes                    |
-| D1 Database       | `d1_databases`              | Yes                    |
-| R2 Bucket         | `r2_buckets`                | No (uses binding name) |
-| Queue             | `queues.producers`          | No (uses binding name) |
-| Service Binding   | `services`                  | No (uses binding name) |
-| Workers AI        | `ai`                        | No                     |
-| Vectorize Index   | `vectorize`                 | Yes (index name)       |
-| Analytics Engine  | `analytics_engine_datasets` | No                     |
-| Hyperdrive        | `hyperdrive`                | Yes                    |
-| Browser Rendering | `browser`                   | No                     |
-
-Additional deployment options per workflow:
-
-| Option          | Description                                                      |
-| --------------- | ---------------------------------------------------------------- |
-| `cronTriggers`  | Cron expressions for scheduled execution (e.g., `["0 * * * *"]`) |
-| `routes`        | Custom route patterns with zone names                            |
-| `customDomains` | Custom domain bindings                                           |
-| `placement`     | Smart placement mode (`smart` for automatic region selection)    |
-| `limits.cpuMs`  | CPU time limit per invocation (minimum 10ms)                     |
-| `observability` | Enable/disable observability with optional head sampling rate    |
-| `logpush`       | Enable Logpush integration                                       |
-| `previewUrls`   | Enable/disable preview URLs                                      |
-| `workersDev`    | Enable/disable `.workers.dev` URL                                |
-
-### Container Instance Types
-
-| Type       | vCPU | Memory  | Disk  | Use Case                               |
-| ---------- | ---- | ------- | ----- | -------------------------------------- |
-| `lite`     | 1/8  | 256 MiB | 1 GB  | Too small for wrangler                 |
-| `basic`    | 1/4  | 1 GiB   | 4 GB  | Default, handles most workflows        |
-| `standard` | 1    | 4 GiB   | 10 GB | Large workflows with many dependencies |
-
-The `basic` tier is the minimum — `lite` doesn't have enough memory for wrangler + npm install + esbuild.
-
-## Custom Domains
-
-### Using CF_WEB_CUSTOM_DOMAIN
-
-The simplest way to use a custom domain. Set `CF_WEB_CUSTOM_DOMAIN` to your domain (e.g., `app.example.com`) and the deploy pipeline will configure the Worker route automatically.
-
-### Using CF_WEB_ROUTE
-
-For more control, use `CF_WEB_ROUTE` with `CF_WEB_ROUTE_ZONE`:
-
-```
-CF_WEB_ROUTE=app.example.com/*
-CF_WEB_ROUTE_ZONE=example.com
-```
-
-If `CF_WEB_ROUTE` is set, it takes precedence over `CF_WEB_CUSTOM_DOMAIN`.
-
-> **OAuth redirect URLs**: When configuring GitHub/Google OAuth apps, set the redirect URL to the **Web Worker** URL, not the API Worker. All `/api/auth/*` requests route through the Web Worker via the service binding.
-
-## Authentication Setup
-
-At least one sign-in method must be configured.
-
-### Magic Link (Email)
-
-Set `CF_RESEND_API_KEY` and optionally `CF_RESEND_FROM_EMAIL`. The Web Worker will show the magic link sign-in option.
-
-### GitHub OAuth
-
-1. Create a GitHub OAuth app at https://github.com/settings/developers
-2. Set the callback URL to `<WEB_WORKER_URL>/api/auth/callback/github`
-3. Set `CF_GITHUB_CLIENT_ID` and `CF_GITHUB_CLIENT_SECRET`
-
-### Google OAuth
-
-1. Create credentials in the [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Add `<WEB_WORKER_URL>/api/auth/callback/google` as an authorized redirect URI
-3. Set `CF_GOOGLE_CLIENT_ID` and `CF_GOOGLE_CLIENT_SECRET`
-
-### Rate limits on Workers
-
-The API identifies clients by `CF-Connecting-IP`, which Cloudflare's edge sets
-on every request and the Web Worker forwards across its service binding. Its
-rate limits — the global per-client limit and the sign-in/sign-up limits —
-are counted in memory, and on Workers every isolate counts on its own, so
-they are loose here: a burst spread across isolates is not added up.
-Configure [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)
-on `/api/auth/sign-in/*` and `/api/auth/sign-up/*` for a limit that holds.
-Requests that arrive without `CF-Connecting-IP` (local `wrangler dev`,
-internal calls) share one bucket.
-
-## Local Development
+Useful commands, with your Worker and database names:
 
 ```bash
-# Start API server (Node.js + SQLite, uses NodeWranglerDeployer)
-cd apps/api && pnpm dev
-
-# Start Web dev server
-cd apps/web && pnpm dev
+pnpm --dir apps/api exec wrangler tail awaitstep-api
+pnpm --dir apps/api exec wrangler tail awaitstep-web
+pnpm --dir apps/api exec wrangler d1 info awaitstep
+pnpm --dir apps/api exec wrangler d1 migrations list DB --remote --config wrangler.json
 ```
 
-The local API server uses **better-sqlite3** instead of D1 and **NodeWranglerDeployer** instead of the Sandbox — it spawns `wrangler deploy` as a child process in a temp directory.
+## Rate limits on Workers
 
-Required env vars:
-
-```bash
-TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
-# BETTER_AUTH_SECRET is auto-generated in dev mode if not set
-```
+The API's rate limits, the per-client limit and the sign-in and sign-up limits, are counted in memory, and every Worker isolate counts on its own, so they are loose here. For a limit that holds, add [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) on `/api/auth/sign-in/*` and `/api/auth/sign-up/*`. Requests without `CF-Connecting-IP` (local `wrangler dev`, internal calls) share one limit.
 
 ## Troubleshooting
 
-**"Missing required configuration" in CI** — Check that all required secrets and variables are configured in GitHub repository settings.
+- **"Missing required configuration" in the workflow:** it lists each missing secret or variable.
+- **Sign-in links or OAuth callbacks go to the wrong address:** `CF_PUBLIC_URL` must be the address people open, the web Worker's or your domain.
+- **CORS or "origin not allowed" errors:** the API's `CORS_ORIGIN` follows `CF_CORS_ORIGIN`, or `CF_PUBLIC_URL`; fix the variable and redeploy.
+- **`no such table: instance_settings`:** the `INSTANCE_DB` migrations were not applied. Run `pnpm --dir apps/api exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json`.
+- **Workflow deploys time out:** raise `CF_SANDBOX_DEPLOY_TIMEOUT`, or use a bigger `CF_CONTAINER_INSTANCE_TYPE`.
 
-**Sandbox deploy fails with timeout** — The container has a configurable timeout (default 300s). Try `CF_CONTAINER_INSTANCE_TYPE=standard` or increase `CF_SANDBOX_DEPLOY_TIMEOUT`.
+## Known limits
 
-**D1 migration errors** — Run `wrangler d1 migrations list DB --remote` and `wrangler d1 migrations list INSTANCE_DB --remote` to check status, then `cd apps/api && pnpm d1:migrate`. A `no such table: instance_settings` error means the `INSTANCE_DB` track was not applied.
+- Every `/api` request body is capped at 1 MB.
+- Rate limits are per isolate (above).
+- The first deploy can take several minutes while Cloudflare provisions the Sandbox image.
 
-**CORS errors** — The `CORS_ORIGIN` secret on the API Worker must match the Web Worker's URL exactly. If using a custom domain, set `CF_CORS_ORIGIN`.
-
-**Auth redirects fail** — Verify `CORS_ORIGIN` matches the Web Worker URL including `https://`.
-
-**Deploy stream disconnects** — Retry the deploy. Check API Worker logs: `wrangler tail awaitstep-api`.
-
-**Secret rotation** — Update the `CF_*` secret in GitHub and redeploy. The workflow only sets secrets that don't already exist — to force rotation, delete first: `wrangler secret delete SECRET_NAME --name awaitstep-api`.
-
-## Release Pipeline Integration
-
-```
-Push to main
-     │
-     ▼
-release.yml (release-please)
-     │ Creates version tags
-     ▼
-promote-release.yml (scheduled or manual)
-     │ Promotes beta → stable
-     ├── docker-publish.yml (publishes sandbox image)
-     └── deploy-cf.yml (deploys to Cloudflare)
-```
-
-Set `CF_DEPLOY_ENABLED=true` as a GitHub variable to enable automatic deployment on release.
-
-## Known Limitations
-
-- **Request body limit** — 100 MB (Workers limit)
-- **Cold starts** — ~200-400ms on first request after idle
-- **Workers Paid plan required** for D1 and Containers
-- **Rate limiting** — uses in-memory store per isolate; not globally enforced across Workers instances
+For running AwaitStep locally while you work on it, see [Local Setup](../contributing/local-setup).
