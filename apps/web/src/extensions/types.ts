@@ -196,6 +196,27 @@ export interface WelcomeSetupProps {
   next: string | undefined
 }
 
+/**
+ * What the sign-in page's challenge is handed. The page mounts it anew for
+ * every answer it needs (an answer works once), and unmounts it when done.
+ */
+export interface SignInChallengeProps {
+  /** The answer once there is one; null when it ran out or could not be had. */
+  onToken: (token: string | null) => void
+}
+
+/**
+ * Outside origins an extensions package's pages load from, added to every
+ * dashboard page's Content-Security-Policy: `https://host` origins only.
+ * Exported from the package's `./web` entry as `contentSecurity`.
+ */
+export interface ExtensionContentSecurity {
+  /** Origins scripts may load from (`script-src`). */
+  scripts?: readonly string[]
+  /** Origins that may be framed (`frame-src`). */
+  frames?: readonly string[]
+}
+
 /** The places in the dashboard an extension can add to. */
 export interface WebExtensionSlots {
   /** The account menu, after your account's own pages. */
@@ -210,6 +231,13 @@ export interface WebExtensionSlots {
    * (`?error=<code>`), by code: an extension's access policy's own reasons.
    */
   'auth.refusals'?: Readonly<Record<string, string>>
+  /**
+   * The sign-in page's challenge (a CAPTCHA, say), drawn under the email
+   * form: the email-link and provider buttons wait for its answer, which the
+   * page sends in the `x-sign-in-challenge` header for the API extension's
+   * `signInChallenge` to check. A passkey never waits. The first enabled one wins.
+   */
+  'auth.challenge'?: ComponentType<SignInChallengeProps>
   /** Above the audit log's list: a notice of the extension's own (recording off, say). */
   'audit.notice'?: ComponentType
 

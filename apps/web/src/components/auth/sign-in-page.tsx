@@ -1,6 +1,8 @@
 import installed from 'virtual:awaitstep/extensions'
 import { extensionRefusals } from '../../extensions/account-pages'
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
+import { SIGN_IN_CHALLENGE_HEADER } from '@awaitstep/ir'
+import type { SignInChallengeProps } from '../../extensions/types'
 import { KeyRound, Mail } from 'lucide-react'
 import { actionToast, failureLine } from '../../lib/action-toast'
 import { ApiError } from '../../lib/api-client'
@@ -36,6 +38,8 @@ interface SignInPageProps {
   errorCode?: string
   /** The instance takes new accounts by invite only. */
   inviteOnly?: boolean
+  /** An extension's challenge: the email link and the providers wait for its answer. */
+  challenge?: ComponentType<SignInChallengeProps>
 }
 
 const SIGN_IN_FAILED = 'Sign-in failed. Please try again.'
@@ -55,7 +59,13 @@ interface AuthRefusal {
 // The words for every installed extension's refusal codes.
 const SIGN_IN_REFUSALS = extensionRefusals(installed)
 
-export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }: SignInPageProps) {
+export function SignInPage({
+  redirectPath,
+  authMethods,
+  errorCode,
+  inviteOnly,
+  challenge: Challenge,
+}: SignInPageProps) {
   const hasOAuth = authMethods.github || authMethods.google
   const forInvite = isInvitePath(redirectPath)
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -64,6 +74,13 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
   const [problem, setProblem] = useState<SignInProblem | null>(() =>
     problemFromCode(errorCode, SIGN_IN_REFUSALS),
   )
+  // The challenge's answer, and which mount of it is on the page: an answer
+  // works once, so every attempt spends it and draws the challenge anew.
+  const [answer, setAnswer] = useState<{ token: string | null; round: number }>({
+    token: null,
+    round: 0,
+  })
+  const waiting = Boolean(Challenge) && answer.token === null
   const lock = useCountdown()
   // The limit lifts by itself: when the clock runs out the alert goes too.
   const locked = problem?.kind === 'rate' && lock.remaining > 0
@@ -86,6 +103,19 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
     actionToast.error(failureLine(error, 'Couldn’t sign you in'))
   }
 
+  /** The header a challenged sign-in carries, spending the answer it holds; nothing without a challenge. */
+  function spendAnswer(): { headers: Record<string, string> } | undefined {
+    if (!Challenge || answer.token === null) return undefined
+    const headers = { [SIGN_IN_CHALLENGE_HEADER]: answer.token }
+    setAnswer(({ round }) => ({ token: null, round: round + 1 }))
+    return { headers }
+  }
+
+  function challengedFetch(): { fetchOptions?: { headers: Record<string, string> } } {
+    const spent = spendAnswer()
+    return spent ? { fetchOptions: spent } : {}
+  }
+
   function checkError(res: { error?: AuthRefusal | null }) {
     if (res.error) fail(res.error)
   }
@@ -100,6 +130,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
         callbackURL,
         errorCallbackURL,
         fetchOptions: {
+          ...spendAnswer(),
           onError: (ctx) => {
             retryAfter = Number(ctx.response.headers.get('x-retry-after')) || undefined
           },
@@ -119,7 +150,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
   function handleSocial(provider: 'github' | 'google') {
     setProblem(null)
     authClient.signIn
-      .social({ provider, callbackURL, errorCallbackURL })
+      .social({ provider, callbackURL, errorCallbackURL, ...challengedFetch() })
       .then(checkError)
       .catch(() => fail())
   }
@@ -152,6 +183,10 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
 
   function handleDifferentEmail() {
     setSentTo(null)
+  }
+
+  function handleAnswer(token: string | null) {
+    setAnswer(({ round }) => ({ token, round }))
   }
 
   if (sentTo) {
@@ -198,13 +233,25 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
         {hasOAuth && (
           <div className="flex flex-col gap-2.5">
             {authMethods.github && (
-              <Button type="button" variant="outline" className="w-full" onClick={handleGitHub}>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={handleGitHub}
+                disabled={waiting}
+              >
                 <GitHubIcon className="size-4" />
                 Continue with GitHub
               </Button>
             )}
             {authMethods.google && (
-              <Button type="button" variant="outline" className="w-full" onClick={handleGoogle}>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={handleGoogle}
+                disabled={waiting}
+              >
                 <GoogleIcon className="size-4" />
                 Continue with Google
               </Button>
@@ -222,6 +269,7 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
           <MagicLinkForm
             sending={loading}
             lockedFor={locked ? lock.remaining : 0}
+            waiting={waiting}
             onSend={handleMagicLink}
           />
         )}
@@ -235,6 +283,9 @@ export function SignInPage({ redirectPath, authMethods, errorCode, inviteOnly }:
           <KeyRound aria-hidden="true" />
           Sign in with a passkey
         </Button>
+        {Challenge && (hasOAuth || authMethods.magicLink) && (
+          <Challenge key={answer.round} onToken={handleAnswer} />
+        )}
         {!hasOAuth && !authMethods.magicLink && (
           <p className="text-sm text-muted-foreground">
             No sign-in methods are enabled. Check your instance’s environment variables.

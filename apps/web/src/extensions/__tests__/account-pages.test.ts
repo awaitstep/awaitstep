@@ -6,6 +6,8 @@ import {
   extensionRefusals,
   framedAccountPage,
   inviteOnly,
+  signInChallengeId,
+  signInChallengeOf,
   resolveAccountPage,
 } from '../account-pages'
 import { mayCreateOrg, secondStepRequired, setupNeededBy } from '../sessions'
@@ -80,6 +82,30 @@ describe('the sign-in and audit slots', () => {
       },
     }
     expect(inviteOnly([throwing], {})).toBe(false)
+  })
+})
+
+describe('the sign-in page’s challenge', () => {
+  const Challenge = () => null
+  const Other = () => null
+  const plain: WebExtension = { id: 'plain' }
+  const asks: WebExtension = { id: 'asks', slots: { 'auth.challenge': Challenge } }
+  const alsoAsks: WebExtension = { id: 'also', slots: { 'auth.challenge': Other } }
+
+  it('is the first enabled extension’s that draws one, by id', () => {
+    expect(signInChallengeId([plain, asks, alsoAsks])).toBe('asks')
+    expect(signInChallengeOf([plain, asks, alsoAsks], 'asks')).toBe(Challenge)
+  })
+
+  it('is none where no enabled extension draws one', () => {
+    // An installed extension the instance does not list is not among the enabled.
+    expect(signInChallengeId([plain])).toBeNull()
+    expect(signInChallengeOf([plain, asks], null)).toBeUndefined()
+  })
+
+  it('is none for an id no installed extension has, or one that draws nothing', () => {
+    expect(signInChallengeOf([plain, asks], 'gone')).toBeUndefined()
+    expect(signInChallengeOf([plain, asks], 'plain')).toBeUndefined()
   })
 })
 

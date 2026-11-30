@@ -1,9 +1,11 @@
 import type { FramedExtensionPage } from '../components/navigation/dashboard-page'
 import { accountExtensionPath } from '../lib/dashboard-paths'
 import { extensionPageKey, normalizeExtensionPath } from './registry'
+import type { ComponentType } from 'react'
 import type {
   AccountExtensionPage,
   ExtensionSession,
+  SignInChallengeProps,
   WebExtension,
   WebExtensionSlots,
 } from './types'
@@ -100,4 +102,18 @@ export function inviteOnly(
       return false
     }
   })
+}
+
+/** The id of the first enabled extension that draws the sign-in page's challenge, or null. */
+export function signInChallengeId(enabled: readonly WebExtension[]): string | null {
+  return enabled.find((extension) => extension.slots?.['auth.challenge'])?.id ?? null
+}
+
+/** The challenge the extension of that id draws; none for an id no installed extension has. */
+export function signInChallengeOf(
+  installed: readonly WebExtension[],
+  id: string | null,
+): ComponentType<SignInChallengeProps> | undefined {
+  if (id === null) return undefined
+  return installed.find((extension) => extension.id === id)?.slots?.['auth.challenge']
 }

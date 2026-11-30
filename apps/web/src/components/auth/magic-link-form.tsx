@@ -19,6 +19,8 @@ interface MagicLinkFormProps {
   sending: boolean
   /** Seconds until another link may be asked for; 0 when it may be now. */
   lockedFor: number
+  /** The page's challenge has no answer yet: the button waits for it. */
+  waiting?: boolean
   onSend: (email: string) => void
 }
 
@@ -27,7 +29,7 @@ interface MagicLinkFormProps {
  * held in React state), so what was typed or autofilled before the page
  * finished loading still counts; the button waits for an address.
  */
-export function MagicLinkForm({ sending, lockedFor, onSend }: MagicLinkFormProps) {
+export function MagicLinkForm({ sending, lockedFor, waiting, onSend }: MagicLinkFormProps) {
   const {
     register,
     handleSubmit,
@@ -36,7 +38,7 @@ export function MagicLinkForm({ sending, lockedFor, onSend }: MagicLinkFormProps
   const locked = lockedFor > 0
 
   function send(values: MagicLinkValues) {
-    if (!locked) onSend(values.email.trim())
+    if (!locked && !waiting) onSend(values.email.trim())
   }
 
   return (
@@ -50,7 +52,7 @@ export function MagicLinkForm({ sending, lockedFor, onSend }: MagicLinkFormProps
           {...register('email')}
         />
       </FormField>
-      <Button type="submit" disabled={sending || locked || !isValid} className="w-full">
+      <Button type="submit" disabled={sending || locked || waiting || !isValid} className="w-full">
         {locked
           ? `Try again in ${clock(lockedFor)}`
           : sending
