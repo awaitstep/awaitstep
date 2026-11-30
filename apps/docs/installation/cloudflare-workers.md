@@ -36,7 +36,7 @@ flowchart LR
 ## Install with the script
 
 ```bash
-git clone https://github.com/awaitstep/awaitstep.git
+git clone -b dev https://github.com/awaitstep/awaitstep.git
 cd awaitstep
 pnpm --dir apps/api exec wrangler login   # after pnpm install, or let the script install first
 ./scripts/cf-install.sh

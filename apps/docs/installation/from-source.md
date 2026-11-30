@@ -16,7 +16,7 @@ AwaitStep can run straight from a checkout of the repository on a Linux server, 
 
 ```bash
 sudo mkdir -p /opt/awaitstep && sudo chown "$USER" /opt/awaitstep
-git clone https://github.com/awaitstep/awaitstep.git /opt/awaitstep
+git clone -b dev https://github.com/awaitstep/awaitstep.git /opt/awaitstep
 cd /opt/awaitstep
 pnpm install --frozen-lockfile
 pnpm build
