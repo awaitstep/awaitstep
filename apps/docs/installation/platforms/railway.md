@@ -101,6 +101,6 @@ The setting trusts whoever connects to the service. Other services in the same R
 
 ## Upgrades and backups
 
-- To upgrade, change the image tag and redeploy. Read [Upgrading](../upgrading) first.
+- To upgrade, redeploy the service: Railway pulls `latest` again. With a pinned tag, change the tag first. Read [Upgrading](../upgrading) first.
 - For data you care about, PostgreSQL is the simpler choice here: back it up as in [Database → Backups](../database#backups). A SQLite volume can't be copied with the Docker commands on that page.
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.

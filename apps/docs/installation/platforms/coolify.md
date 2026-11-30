@@ -110,6 +110,6 @@ Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` of
 
 ## Upgrades and backups
 
-- To upgrade, change the image tag in the compose file and redeploy. Read [Upgrading](../upgrading) first.
+- To upgrade, click **Advanced → Pull Latest Images & Restart**; a plain restart doesn't pull. With a pinned tag, change the tag in the compose file first. Read [Upgrading](../upgrading) first.
 - Back up the volume as in [Database → Backups](../database#backups), on the Coolify server: find its name with `docker volume ls | grep awaitstep-data`, and stop the `awaitstep` container in Coolify before copying.
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.
