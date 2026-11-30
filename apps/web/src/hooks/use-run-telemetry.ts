@@ -10,6 +10,7 @@ import {
   type RunGraphShape,
 } from '../lib/run-steps'
 import { buildStepList, type StepListEntry } from '../lib/run-step-list'
+import { stepsPollInterval } from '../lib/run-stream'
 import type { StepStatus } from '../stores/run-overlay-store'
 import { useApi } from '../contexts/api-client-context'
 import { useRunStream } from './use-run-stream'
@@ -34,14 +35,14 @@ export interface RunTelemetry {
 
 /**
  * A run's version graph and its steps, live while it runs: the stream writes
- * through and the steps poll as the floor. Shared by the Path card and the
+ * through, and the steps poll whenever no stream is open. Shared by the Path card and the
  * Steps card so they read one copy.
  */
 export function useRunTelemetry(workflowId: string, run: RunSummary): RunTelemetry {
   const api = useApi()
   const queryClient = useQueryClient()
   const isActive = !isTerminalRunStatus(run.status)
-  useRunStream({ workflowId, runId: run.id, enabled: isActive })
+  const streaming = useRunStream({ workflowId, runId: run.id, enabled: isActive })
 
   // The run and steps queries poll independently; when the run flips to
   // terminal, its polling stops but the last steps snapshot may predate the
@@ -72,7 +73,9 @@ export function useRunTelemetry(workflowId: string, run: RunSummary): RunTelemet
       const shown = queryClient.getQueryData<RunStepsResponse>(stepsKey)
       return next.unavailable && shown?.data.length ? shown : next
     },
-    refetchInterval: isActive ? 5_000 : false,
+    // While the stream is open it says when to read; where steps are read from the
+    // provider each time, a poll beside it would cost a provider read every beat.
+    refetchInterval: stepsPollInterval(isActive, streaming),
   })
   const steps = stepsResponse?.data ?? NO_STEPS
   const coalescedInto = stepsResponse?.coalescedInto ?? NO_COALESCED
