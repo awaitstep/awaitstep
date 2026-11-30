@@ -227,14 +227,11 @@ export function createApp(deps: AppDeps) {
   // An extension's own facts go under `ext[<id>]`, and only when one states some.
   // `registryUrl`, when one was chosen while running: the web server's image
   // policy follows it, and every page's Content-Security-Policy names it anyway.
-  // `signInMethods`: the ways in the sign-in page offers, as the auth setup
-  // registered them, so the page never guesses from its own environment.
   app.get('/api/instance', async (c) => {
     const [disabledSet, registryUrl] = await Promise.all([disabledNow(), policy.registryUrl()])
     const body = {
       features,
       disabled: [...disabledSet],
-      ...(deps.accountProviders && { signInMethods: deps.accountProviders }),
       ...(runUrl && { runUrl }),
       ...(registryUrl && { registryUrl }),
     }

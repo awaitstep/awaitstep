@@ -71,7 +71,6 @@ export default withMermaid(
           text: 'Installation',
           items: [
             { text: 'Docker Compose', link: '/installation/docker-compose' },
-            { text: 'From Source', link: '/installation/from-source' },
             {
               text: 'Cloudflare Workers',
               link: '/installation/cloudflare-workers',

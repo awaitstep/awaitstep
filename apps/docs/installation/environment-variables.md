@@ -21,23 +21,22 @@ Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a cop
 
 ## Address and ports
 
-| Variable          | Default                        | Description                                                                                                                                                                                                                                 |
-| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks. On Workers, `CF_PUBLIC_URL` sets it                                    |
-| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                                                                                                      |
-| `PORT`            | `8080`                         | The port the API listens on, unless `API_PORT` is set.                                                                                                                                                                                      |
-| `API_PORT`        | `PORT`                         | The API's port, ahead of `PORT`. Set it to `8080` on Railway, Render and App Platform: they set `PORT` to the port they route to, which must be the dashboard's. AwaitStep refuses to start if the API and the dashboard get the same port. |
-| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                                                                                          |
-| `API_URL`         | `http://localhost:<API_PORT>`  | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                                                                                                   |
+| Variable          | Default                        | Description                                                                                                                                                         |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks |
+| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                              |
+| `PORT`            | `8080`                         | The port the API listens on. The web server reaches the API on this port.                                                                                           |
+| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                  |
+| `API_URL`         | `http://localhost:<PORT>`      | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                           |
 
 The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach.
 
 ## Database
 
-| Variable       | Default       | Description                                                                                                                                                                   |
-| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL` | unset: SQLite | Postgres connection string, `postgres://` or `postgresql://`. Unset means SQLite.                                                                                             |
-| `DATA_DIR`     | `/app/data`   | The folder that holds the SQLite file, `awaitstep.db`. The image mounts its volume at `/app/data`, so leave it alone there; set it when you run [from source](./from-source). |
+| Variable       | Default       | Description                                                                                                             |
+| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | unset: SQLite | Postgres connection string, `postgres://` or `postgresql://`. Unset means SQLite.                                       |
+| `DATA_DIR`     | `/app/data`   | The folder that holds the SQLite file, `awaitstep.db`. The image mounts its volume at `/app/data`, so leave this alone. |
 
 See [Database](./database) for details.
 
@@ -47,13 +46,14 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable            | Default                             | Description                                                                                                                                                                                     |
-| ------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email.                                                                                             |
-| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
-| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| Variable             | Default                             | Description                                                                                                                                                                                     |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`     | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email, and the email form shows on the sign-in page.                                               |
+| `RESEND_FROM_EMAIL`  | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
+| `LOG_EMAIL_LINKS`    | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
+| `MAGIC_LINK_ENABLED` | (off)                               | Set to `true` to show the email form on the sign-in page when `RESEND_API_KEY` is not set. Needed with `LOG_EMAIL_LINKS=1`. Read by the web server.                                             |
 
-The sign-in page shows the email form when the API can deliver a link: with `RESEND_API_KEY`, or with `LOG_EMAIL_LINKS=1`. A fresh install with no email service and no OAuth app signs in with `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
+A fresh install with no email service and no OAuth app signs in with `MAGIC_LINK_ENABLED=true` and `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
 
 ### OAuth
 
@@ -70,7 +70,7 @@ To create a GitHub OAuth app: **GitHub → Settings → Developer settings → O
 
 To create a Google OAuth client: **Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID**. Set the redirect URI to `<BETTER_AUTH_URL>/api/auth/callback/google`.
 
-The sign-in page shows a GitHub or Google button when that provider's client ID is set. Set its secret too, or signing in with it fails.
+The sign-in page shows a GitHub or Google button when its client ID is set. `GITHUB_ENABLED=true` and `GOOGLE_ENABLED=true` show the button without a client ID; they are for managed setups, and you do not need them.
 
 ## Instance owner
 
@@ -138,11 +138,10 @@ A test session is a short-lived Worker started with **Start test run** on the ca
 
 ## Network
 
-| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits).                                                                        |
-| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                       |
-| `TRUSTED_PROXY_HOPS`   | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
+| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
+| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                |
 
 Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
 
@@ -187,6 +186,7 @@ BETTER_AUTH_URL=https://workflows.example.com
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # No email service or OAuth app (private test instance only):
+# MAGIC_LINK_ENABLED=true
 # LOG_EMAIL_LINKS=1
 
 # ── Cloudflare sign-in (optional) ─────────────────────────────────────────────
