@@ -69,7 +69,7 @@ export async function readInstance(
   return stated ? instanceFrom(stated) : askInstance(fetch)
 }
 
-/** `GET /api/instance`, whatever the package states; nothing when it fails. */
+/** `GET /api/instance`, asked only when no package states the instance; nothing when it fails. */
 async function askInstance(fetch: Fetch): Promise<InstanceInfo> {
   try {
     const res = await fetch('/api/instance')
@@ -81,17 +81,15 @@ async function askInstance(fetch: Fetch): Promise<InstanceInfo> {
 }
 
 /**
- * The instance as the sign-in page reads it, with the ways in it offers.
- * Those are the API's to say (its auth setup registers them), so when a
- * package states its instance without them the API is asked once more; an
- * API that can't say offers none, and the page says so instead of guessing.
+ * The instance as the sign-in page reads it, with the ways in it offers: the
+ * API's answer, or what a package stated (which includes them, so nothing is
+ * asked). An answer without them offers none, and the page says so instead
+ * of guessing.
  */
 export async function readSignInInstance(
   fetch: Fetch,
   stated: StatedInstance | undefined = extensionsModule.instanceInfo,
 ): Promise<InstanceInfo & { signInMethods: AccountProviders }> {
   const instance = await readInstance(fetch, stated)
-  if (instance.signInMethods) return { ...instance, signInMethods: instance.signInMethods }
-  const asked = stated ? (await askInstance(fetch)).signInMethods : undefined
-  return { ...instance, signInMethods: asked ?? NO_SIGN_IN_METHODS }
+  return { ...instance, signInMethods: instance.signInMethods ?? NO_SIGN_IN_METHODS }
 }
