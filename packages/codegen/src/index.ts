@@ -43,6 +43,10 @@ export type {
   InspectOptions,
   HandlerConversionResult,
   LocalDevProvider,
+  RunChange,
+  SocketOpener,
+  WatchRunOptions,
+  WatchSocket,
 } from './provider.js'
 export { supportsLocalDev } from './provider.js'
 export type {

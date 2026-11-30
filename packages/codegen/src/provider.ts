@@ -91,6 +91,36 @@ export interface ProviderCapabilities {
   scheduleConfigKey?: string
 }
 
+/** Something changed on a run, as a watcher saw it: a reason to read the run again. */
+export interface RunChange {
+  /** The provider's own number for the event; later events have higher ones. 0 when it could not be read. */
+  eventId: number
+  /** True on the event that ends the run. Nothing follows it. */
+  ended: boolean
+}
+
+/** The part of a WebSocket a run watcher uses. */
+export interface WatchSocket {
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void
+  addEventListener(type: 'close' | 'error', listener: () => void): void
+  close(code?: number): void
+}
+
+/**
+ * Opens a WebSocket the way the entry's runtime does, and resolves once it is
+ * open. Rejects when the server refuses it or `signal` aborts first.
+ */
+export type SocketOpener = (
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal },
+) => Promise<WatchSocket>
+
+export interface WatchRunOptions {
+  /** Aborting ends the watch and closes its socket. */
+  signal: AbortSignal
+  openSocket: SocketOpener
+}
+
 export interface WorkflowProvider {
   readonly name: string
   /** Optional capability descriptor; shared UI reads it instead of provider names. */
@@ -240,6 +270,19 @@ export interface WorkflowProvider {
    * Absent = provider reports run status only.
    */
   getRunDetail?(instanceId: string, config: ProviderConfig): Promise<WorkflowRunDetail>
+
+  /**
+   * Follows one run as the provider pushes its events: each item says the run
+   * changed, not what changed (the caller reads it with {@link getRunDetail}).
+   * The iteration ends after the event that ends the run, when `signal`
+   * aborts, or when the provider closes the connection; it throws when the
+   * connection is refused or breaks. Absent = the run can only be polled.
+   */
+  watchRun?(
+    instanceId: string,
+    config: ProviderConfig,
+    options: WatchRunOptions,
+  ): AsyncIterable<RunChange>
 
   /**
    * Pause, resume or terminate one run instance. Absent = the provider has no

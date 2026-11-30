@@ -23,6 +23,8 @@ import type {
   FunctionCallRequest,
   FunctionCallResult,
   HandlerConversionResult,
+  RunChange,
+  WatchRunOptions,
 } from '@awaitstep/codegen'
 import { InstanceExistsError } from '@awaitstep/codegen'
 import { callFunction, isCallableUrl } from './call-function.js'
@@ -66,6 +68,7 @@ import {
 import { workerName, sanitizedWorkflowName } from './naming.js'
 import { mapCFStatus } from './status-map.js'
 import { toRunDetail } from './run-detail.js'
+import { watchInstance } from './run-watch.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
@@ -925,6 +928,19 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     } catch (err) {
       throw goneOr(err)
     }
+  }
+
+  watchRun(
+    instanceId: string,
+    config: ProviderConfig,
+    options: WatchRunOptions,
+  ): AsyncIterable<RunChange> {
+    if (config.options?.['kind'] === 'script') {
+      throw new Error('Scripts have no instance lifecycle — watchRun is not supported')
+    }
+    const { accountId, apiToken } = extractCredentials(config)
+    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
+    return watchInstance({ accountId, apiToken, workflowName, instanceId, ...options })
   }
 
   async controlRun(

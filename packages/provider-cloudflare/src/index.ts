@@ -49,6 +49,14 @@ export {
 export { CloudflareWorkflowsAdapter } from './adapter.js'
 export { mapCFStatus } from './status-map.js'
 export { mapInstanceSteps, toRunDetail } from './run-detail.js'
+export {
+  watchInstance,
+  subscribeUrl,
+  runChangeOf,
+  MAX_PARSED_EVENT_CHARS,
+  WATCH_OPEN_TIMEOUT_MS,
+} from './run-watch.js'
+export type { WatchInstanceInput } from './run-watch.js'
 export type { DeployStage, DeployProgress, OnDeployProgress } from './adapter.js'
 export { CloudflareAPI } from './api.js'
 export { checkCloudflareToken } from './token-check.js'
