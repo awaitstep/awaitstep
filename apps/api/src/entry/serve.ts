@@ -26,6 +26,8 @@ import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
 import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
+import { authSecretFrom } from '../lib/auth-secret.js'
 import { startRunSyncLoop } from '../lib/run-sync.js'
 import {
   NodeWranglerDeployer,
@@ -71,7 +73,7 @@ async function start() {
   const imageStore = imageStoreFromEnv(process.env, db)
   logger.info(`Image store: ${imageStore.kind}`)
 
-  const authSecret = process.env['BETTER_AUTH_SECRET']
+  const authSecret = authSecretFrom(process.env['BETTER_AUTH_SECRET'])
   if (!authSecret) {
     throw new Error('BETTER_AUTH_SECRET is required. Generate with: openssl rand -hex 32')
   }
@@ -81,40 +83,22 @@ async function start() {
   // Where the web app is: invite links point there. The web server serves the
   // API too, so it is one origin unless set apart.
   const webUrl = process.env['WEB_URL'] || baseURL
-  const logLinks = process.env['LOG_EMAIL_LINKS'] === '1'
-  let emailService: EmailService | null = null
-  let sendMagicLink:
-    ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
-  if (resendApiKey) {
-    emailService = createEmailService({
-      apiKey: resendApiKey,
-      fromAddress: process.env['RESEND_FROM_EMAIL'],
-      appName,
-      appUrl: webUrl,
-    })
-    const service = emailService
-    sendMagicLink = (data) => service.sendMagicLink(data)
-    logger.info('Email: Resend configured')
-  } else {
-    // Left undefined, this unregisters the magic-link plugin entirely and the
-    // sign-in route 404s — so a self-host with no Resend key and no OAuth had
-    // no way in at all, while the log promised the link would be printed. A
-    // link is a sign-in, and logs are not a private place: it is printed only
-    // when LOG_EMAIL_LINKS asks for it (dev and QA stacks), else just the fact.
-    sendMagicLink = async (data) => {
-      if (logLinks) logger.warnAsIs(`Magic link for ${data.email}: ${data.url}`)
-      else {
-        logger.warn(
-          `Magic link for ${data.email} not sent: no email service (set LOG_EMAIL_LINKS=1 to log links)`,
-        )
-      }
-    }
-    logger.warn(
-      logLinks
-        ? 'RESEND_API_KEY not set — magic link and invite emails will be logged to console'
-        : 'RESEND_API_KEY not set — no email can be sent (LOG_EMAIL_LINKS=1 logs the links instead)',
-    )
-  }
+  const logLinks = logEmailLinksFromEnv(process.env['LOG_EMAIL_LINKS'], false)
+  const emailService: EmailService | null = resendApiKey
+    ? createEmailService({
+        apiKey: resendApiKey,
+        fromAddress: process.env['RESEND_FROM_EMAIL'],
+        appName,
+        appUrl: webUrl,
+      })
+    : null
+  const magicLinks = createMagicLinkSender({
+    service: emailService,
+    logLinks,
+    logLink: (message) => logger.warnAsIs(message),
+  })
+  const sendMagicLink = magicLinks.send
+  logger[magicLinks.notice.level](magicLinks.notice.message)
   const emails = createAppEmails({
     webUrl,
     service: emailService,
