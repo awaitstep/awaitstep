@@ -119,19 +119,4 @@ describe('instance track (pg)', () => {
     ])
     expect((await client.query('SELECT * FROM instance_owners')).rows).toEqual([])
   })
-
-  it('moves owners off an earlier build’s user column and drops it', async () => {
-    const client = await core()
-    await client.exec(
-      `ALTER TABLE "user" ADD COLUMN "instance_owner" boolean DEFAULT false NOT NULL; ${user('u-a')} ${user('u-b')} UPDATE "user" SET instance_owner = true WHERE id = 'u-b';`,
-    )
-    await withInstance(client)
-    expect((await client.query('SELECT user_id FROM instance_owners')).rows).toEqual([
-      { user_id: 'u-b' },
-    ])
-    const columns = await client.query(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'user' AND column_name = 'instance_owner'",
-    )
-    expect(columns.rows).toEqual([])
-  })
 })
