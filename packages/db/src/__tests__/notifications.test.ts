@@ -98,7 +98,14 @@ describe.each([
         entry({ recipients: { users: ['u-ama', 'u-ben', 'u-cleo'] }, excludeUserId: 'u-ben' }),
       )
       expect(written).toEqual([
-        { userId: 'u-ama', email: 'ama@acme.test', name: 'Ama Mensah', orgSlug: 'acme', count: 1 },
+        {
+          userId: 'u-ama',
+          email: 'ama@acme.test',
+          name: 'Ama Mensah',
+          orgSlug: 'acme',
+          isOrgAdmin: true,
+          count: 1,
+        },
       ])
     })
 
@@ -170,7 +177,14 @@ describe.each([
         }),
       )
       expect(again).toEqual([
-        { userId: 'u-ama', email: 'ama@acme.test', name: 'Ama Mensah', orgSlug: 'acme', count: 2 },
+        {
+          userId: 'u-ama',
+          email: 'ama@acme.test',
+          name: 'Ama Mensah',
+          orgSlug: 'acme',
+          isOrgAdmin: true,
+          count: 2,
+        },
       ])
       const list = await h.adapter.listNotifications('org-acme', 'u-ama', 100)
       expect(list.rows).toHaveLength(1)

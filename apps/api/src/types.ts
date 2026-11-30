@@ -90,6 +90,7 @@ export interface AccessRequestEmail {
   to: string
   url: string
   askerName: string
+  askerEmail?: string
   workspaceName: string
   projectName: string
 }

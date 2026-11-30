@@ -229,8 +229,11 @@ export class NotificationsAdapter {
       orgSlug: fieldOf(
         sql<string>`(select ${o.slug} from ${aliasedFrom(o)} where ${o.id} = ${n.organizationId})`,
       ),
+      isOrgAdmin: fieldOf(
+        sql<boolean>`(${this.roles.orgRoleOf(n.userId, n.organizationId)} in ('owner', 'admin'))`,
+      ),
     })) as NotifiedRecipient[]
-    return rows.map((r) => ({ ...r, count: Number(r.count) }))
+    return rows.map((r) => ({ ...r, count: Number(r.count), isOrgAdmin: truthy(r.isOrgAdmin) }))
   }
 
   /** Deletes the group's rows in the organization: an answered ask, an undone decline. */
