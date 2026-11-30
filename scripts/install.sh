@@ -196,7 +196,7 @@ if [ "${IS_DOMAIN}" = "true" ] && [ "${MANAGE_SSL}" = "false" ]; then
       if ! [[ "${range}" =~ ${CIDR4_RE} || "${range}" =~ ${CIDR6_RE} ]]; then
         echo "Error: Cloudflare's IP list contained \"${range}\", which is not an IP range."
         echo "Nothing was written. Try again, or set the ranges by hand:"
-        echo "https://docs.awaitstep.dev/installation/reverse-proxy#behind-cloudflare"
+        echo "https://docs.awaitstep.dev/installation/visitor-addresses#behind-cloudflare"
         exit 1
       fi
     done
@@ -211,7 +211,7 @@ if [ "${IS_DOMAIN}" = "true" ] && [ "${MANAGE_SSL}" = "false" ]; then
   else
     echo "Warning: could not fetch Cloudflare's IP ranges; every visitor will be"
     echo "keyed on a Cloudflare edge address and share its rate limits. See"
-    echo "https://docs.awaitstep.dev/installation/reverse-proxy to configure them."
+    echo "https://docs.awaitstep.dev/installation/visitor-addresses#behind-cloudflare to configure them."
   fi
 fi
 
@@ -243,8 +243,7 @@ EOF
 echo ""
 echo "Generated .env"
 
-# TODO(2.0.0): switch to :latest once 2.0.0 is released; latest is v1 until then.
-AWAITSTEP_IMAGE="ghcr.io/awaitstep/awaitstep:2.0.0-beta.0"
+AWAITSTEP_IMAGE="ghcr.io/awaitstep/awaitstep:latest"
 
 # Every hop to AwaitStep proves itself with the secret and names the client.
 # {$TRUSTED_PROXY_SECRET} is read by Caddy from its environment at load time,
@@ -447,7 +446,7 @@ if [ "${IS_DOMAIN}" = "true" ] && [ "${MANAGE_SSL}" = "false" ]; then
   echo "    Cloudflare's Full (strict) mode, or a Cloudflare Tunnel."
   echo "  - Allow port 80 only from Cloudflare's IP ranges, so nobody can reach this"
   echo "    server around Cloudflare."
-  echo "  See https://docs.awaitstep.dev/installation/reverse-proxy#behind-cloudflare"
+  echo "  See https://docs.awaitstep.dev/installation/visitor-addresses#behind-cloudflare"
 fi
 if [ "${MANAGE_SSL}" = "true" ]; then
   echo ""

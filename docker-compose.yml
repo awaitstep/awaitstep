@@ -14,7 +14,7 @@
 services:
   awaitstep:
     # TODO(2.0.0): switch to :latest once 2.0.0 is released; latest is v1 until then.
-    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+    image: ghcr.io/awaitstep/awaitstep:latest
     restart: unless-stopped
     expose:
       - '8080'

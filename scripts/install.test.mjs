@@ -132,7 +132,7 @@ test('.env is readable by its owner only and every compose has the healthcheck',
     const run = install(answers)
     assert.equal(run.status, 0, run.output)
     assert.equal(statSync(join(run.cwd, '.env')).mode & 0o777, 0o600)
-    assert.match(run.compose, /image: ghcr\.io\/awaitstep\/awaitstep:2\.0\.0-beta\.0$/m)
+    assert.match(run.compose, /image: ghcr\.io\/awaitstep\/awaitstep:latest$/m)
     assert.ok(
       run.compose.includes('test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]'),
     )
