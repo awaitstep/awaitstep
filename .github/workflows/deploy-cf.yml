@@ -160,9 +160,6 @@ jobs:
           CF_WEB_CUSTOM_DOMAIN: ${{ vars.CF_WEB_CUSTOM_DOMAIN }}
           CF_WEB_ROUTE: ${{ vars.CF_WEB_ROUTE }}
           CF_WEB_ROUTE_ZONE: ${{ vars.CF_WEB_ROUTE_ZONE }}
-          CF_MAGIC_LINK_ENABLED: ${{ secrets.CF_RESEND_API_KEY && 'true' || 'false' }}
-          CF_GITHUB_ENABLED: ${{ secrets.CF_GITHUB_CLIENT_ID && 'true' || 'false' }}
-          CF_GOOGLE_ENABLED: ${{ secrets.CF_GOOGLE_CLIENT_ID && 'true' || 'false' }}
           CF_CONTAINER_INSTANCE_TYPE: ${{ vars.CF_CONTAINER_INSTANCE_TYPE }}
           CF_CONTAINER_MAX_INSTANCES: ${{ vars.CF_CONTAINER_MAX_INSTANCES }}
           CF_COMPATIBILITY_DATE: ${{ vars.CF_COMPATIBILITY_DATE }}

@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { OssFeature } from '@awaitstep/ir'
+import type { AccountProviders, OssFeature } from '@awaitstep/ir'
 import type { LucideIcon } from 'lucide-react'
 import type { ReleaseNote } from '../content/releases'
 import type { OrgRole } from '../types/dashboard/session'
@@ -284,6 +284,8 @@ export interface InstanceInfo {
   registryUrl?: string
   /** Each extension's own facts, by id, as it stated them: untrusted shape, its own to read. */
   ext: Readonly<Record<string, JsonValue>>
+  /** The ways in the sign-in page offers, as the API's auth setup registered them. */
+  signInMethods?: AccountProviders
 }
 
 /** What an extensions package may state instead of the API's answer: the same shape as the response. */

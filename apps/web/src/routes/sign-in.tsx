@@ -3,12 +3,15 @@ import { createServerFn } from '@tanstack/react-start'
 import { getCookie, getRequestHeader, deleteCookie } from '@tanstack/react-start/server'
 import { apiFetch } from '../lib/cf-context'
 import installed from 'virtual:awaitstep/extensions'
-import { readInstance } from '../extensions/instance-features'
+import { readSignInInstance } from '../extensions/instance-features'
 import { inviteOnly } from '../extensions/account-pages'
 import { enabledExtensions } from '../extensions/registry'
 import { safeRedirectPath } from '../lib/auth-redirect'
 import { SignInPage, type AuthMethods } from '../components/auth/sign-in-page'
 import { cleanErrorCode } from '../components/auth/sign-in-problem'
+
+// Signed in, the page redirects before anything is shown.
+const NONE: AuthMethods = { github: false, google: false, magicLink: false }
 
 interface SignInContext {
   authenticated: boolean
@@ -18,9 +21,14 @@ interface SignInContext {
   inviteOnly: boolean
 }
 
-async function readInviteOnly(): Promise<boolean> {
-  const instance = await readInstance(apiFetch)
-  return inviteOnly(enabledExtensions(installed, instance.features), instance.ext)
+/** What the signed-out page offers: the API's ways in, and whether an invitation comes first. */
+async function readSignedOut(): Promise<Pick<SignInContext, 'authMethods' | 'inviteOnly'>> {
+  const instance = await readSignInInstance(apiFetch)
+  const { github, google, emailLink } = instance.signInMethods
+  return {
+    authMethods: { github, google, magicLink: emailLink },
+    inviteOnly: inviteOnly(enabledExtensions(installed, instance.features), instance.ext),
+  }
 }
 
 const getSignInContext = createServerFn({ method: 'GET' }).handler(
@@ -28,18 +36,11 @@ const getSignInContext = createServerFn({ method: 'GET' }).handler(
     // The cookie is readable and writable by script: only an app path is followed.
     const redirectPath = safeRedirectPath(getCookie('auth_redirect')) ?? null
 
-    const authMethods = {
-      github: process.env['GITHUB_ENABLED'] === 'true' || !!process.env['GITHUB_CLIENT_ID'],
-      google: process.env['GOOGLE_ENABLED'] === 'true' || !!process.env['GOOGLE_CLIENT_ID'],
-      magicLink: process.env['MAGIC_LINK_ENABLED'] === 'true' || !!process.env['RESEND_API_KEY'],
-    }
-
     const cookie = getRequestHeader('cookie')
     const signedOut = async (): Promise<SignInContext> => ({
       authenticated: false,
       redirectPath,
-      authMethods,
-      inviteOnly: await readInviteOnly(),
+      ...(await readSignedOut()),
     })
     if (!cookie) return signedOut()
 
@@ -56,7 +57,7 @@ const getSignInContext = createServerFn({ method: 'GET' }).handler(
     if (redirectPath) {
       deleteCookie('auth_redirect', { path: '/' })
     }
-    return { authenticated: true, redirectPath, authMethods, inviteOnly: false }
+    return { authenticated: true, redirectPath, authMethods: NONE, inviteOnly: false }
   },
 )
 

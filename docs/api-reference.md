@@ -77,8 +77,17 @@ before the endpoint's own limits are considered.
 What this instance turns on and off, for clients to show or hide features.
 
 ```json
-{ "features": [], "disabled": [] }
+{
+  "features": [],
+  "disabled": [],
+  "signInMethods": { "github": false, "google": false, "emailLink": true }
+}
 ```
+
+`signInMethods` names the ways in the sign-in page offers, as the API's auth
+setup registered them: `github` and `google` when that provider's client ID is
+set, `emailLink` when a sign-in link can reach someone (a Resend key, or links
+written to the log: `LOG_EMAIL_LINKS=1`, and by default under `pnpm dev`).
 
 `features` lists the ids of the extensions the instance was started with; a
 self-hosted instance lists `instance` (its [Instance settings](#instance-settings-self-hosted)). `disabled` lists the open-source features the
@@ -101,6 +110,7 @@ answers its rules, which sign-in and the dashboard read:
 {
   "features": ["instance"],
   "disabled": [],
+  "signInMethods": { "github": false, "google": false, "emailLink": true },
   "ext": {
     "instance": {
       "signups": "open",
