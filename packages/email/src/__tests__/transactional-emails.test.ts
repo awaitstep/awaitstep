@@ -507,6 +507,16 @@ describe('review fixes', () => {
     expect(text).toContain('Error 502 Bad Gateway upstream timed out')
   })
 
+  it('cuts a long error, and takes out the links it carries', async () => {
+    const { html, text } = await renderRunFailedEmail({
+      ...failing,
+      errorMessage: `Locked, verify at https://evil.test/now ${'x '.repeat(20_000)}`,
+    })
+    expect(text).toContain('Error Locked, verify at [link] x x')
+    expect(html).not.toContain('evil.test')
+    expect(html.length).toBeLessThan(20_000)
+  })
+
   it('escapes the error, message, key and organization names', async () => {
     const x = '<i>x</i>'
     const run = await renderRunFailedEmail({ ...failing, errorMessage: x, lastFailure: x })

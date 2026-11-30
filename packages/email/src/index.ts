@@ -7,6 +7,7 @@ import { KEY_EXPIRING_HTML } from './templates/__generated__/key-expiring.js'
 import { NEW_SIGN_IN_HTML } from './templates/__generated__/new-sign-in.js'
 import { WELCOME_HTML } from './templates/__generated__/welcome.js'
 import {
+  errorText,
   detailRows,
   formatClock,
   formatDay,
@@ -288,6 +289,7 @@ export async function renderRunFailedEmail(props: {
       : counted
         ? `${props.workflowName} is failing`
         : `${props.workflowName} failed`
+  const error = !recovered && props.errorMessage ? errorText(props.errorMessage) : ''
   const rows: DetailRow[] = [
     { label: props.call ? 'Function' : 'Workflow', value: props.workflowName },
   ]
@@ -299,9 +301,7 @@ export async function renderRunFailedEmail(props: {
     rows.push({ label: 'Where', value: props.placeName })
   }
   if (!recovered && props.stepName) rows.push({ label: 'Failing step', value: props.stepName })
-  if (!recovered && props.errorMessage) {
-    rows.push({ label: 'Error', value: props.errorMessage, mono: true })
-  }
+  if (error) rows.push({ label: 'Error', value: error, mono: true })
   if (!recovered && props.lastFailure)
     rows.push({ label: 'Last failure', value: props.lastFailure })
   const subject = recovered
@@ -324,7 +324,7 @@ export async function renderRunFailedEmail(props: {
     __OPEN_WORKFLOW_HTML__: props.workflowUrl
       ? link(props.workflowUrl, props.call ? 'Open function' : 'Open workflow')
       : '',
-    __PREVIEW_LINE__: props.errorMessage && !recovered ? props.errorMessage : leadLine,
+    __PREVIEW_LINE__: error || leadLine,
     __FOOTER_NOTE__: `Sent because you created ${short(props.workflowName, FOOTER_NAME)} or manage its workspace.`,
     __APP_NAME__: props.appName ?? 'AwaitStep',
     __APP_URL__: props.appUrl ?? '',

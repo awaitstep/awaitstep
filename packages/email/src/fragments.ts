@@ -21,6 +21,13 @@ export function short(s: string, max = 60): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one
 }
 
+const ERROR_MAX = 240
+
+/** What a run threw: links taken out (an outside caller may have written it) and cut short. */
+export function errorText(s: string): string {
+  return short(s.slice(0, 4_000).replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/\S+/gi, '[link]'), ERROR_MAX)
+}
+
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
