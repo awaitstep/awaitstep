@@ -88,7 +88,7 @@ Seeing your real address in the audit log proves the address is read; it doesn't
    **Check:** the sixth line is `429`. Six `200`s mean visitors can choose the address they're limited by: change the setting until the check passes.
 
 ::: info Limits are counted in memory
-The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances: fine for the single-instance deployment these guides set up; a horizontally scaled deployment would need a shared store.
+The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances: fine for the single-instance deployment this guide sets up; a horizontally scaled deployment would need a shared store.
 :::
 
 ## Docker Desktop

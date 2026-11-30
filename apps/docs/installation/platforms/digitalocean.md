@@ -114,6 +114,6 @@ App Platform puts its own ingress server's address in `X-Forwarded-For`, not the
 
 ### Upgrades and backups
 
-- To upgrade, change the image tag and deploy. Read [Upgrading](../upgrading) first.
+- To upgrade, run `doctl apps create-deployment <app-id>`, which pulls `latest` again; a restart doesn't. With a pinned tag, change the tag and deploy instead. Read [Upgrading](../upgrading) first.
 - Managed PostgreSQL takes daily backups. See also [Database → Backups](../database#backups).
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.

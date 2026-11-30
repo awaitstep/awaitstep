@@ -10,6 +10,14 @@ Upgrading is three steps: back up, pull the new image and recreate the container
 
 Take a backup first. See [Database](./database#backups). Keep a copy of your `.env` too.
 
+Note the image you run now, in case you need to go back to it:
+
+```bash
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/awaitstep/awaitstep:latest
+```
+
+It prints `ghcr.io/awaitstep/awaitstep@sha256:…`. If you pinned a tag, use that tag in the command.
+
 ## Pull and recreate
 
 ```bash
@@ -47,7 +55,7 @@ services:
     image: ghcr.io/awaitstep/awaitstep:latest
 ```
 
-To move to another version, change the tag and run:
+With `latest`, the command under [Pull and recreate](#pull-and-recreate) is the whole upgrade. With a pinned tag, change the tag first, then run:
 
 ```bash
 docker compose pull && docker compose up -d
@@ -55,7 +63,7 @@ docker compose pull && docker compose up -d
 
 ## Rollback
 
-If the new version has a problem, put the previous image tag back in the compose file and run the same command.
+If the new version has a problem, set `image:` in the compose file to the image you noted before upgrading, or the tag you had pinned, and run the same command.
 
 :::warning
 Migrations that have already run cannot be automatically reversed. If a new version includes a destructive schema migration, rolling back the image does not undo the migration. Restore the database from the backup you took before upgrading to fully revert. See [Database → Restoring](./database#restoring).

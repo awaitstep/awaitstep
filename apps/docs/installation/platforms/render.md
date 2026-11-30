@@ -87,6 +87,6 @@ The setting trusts whoever connects to the service. Your other Render services i
 
 ## Upgrades and backups
 
-- To upgrade, change the image tag and deploy. Read [Upgrading](../upgrading) first.
+- To upgrade, click **Manual Deploy → Deploy latest reference**, which pulls `latest` again. With a pinned tag, change the tag first. Read [Upgrading](../upgrading) first.
 - Render snapshots disks daily and keeps them for 7 days; restore from the disk's settings. For PostgreSQL, see [Database → Backups](../database#backups).
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.
