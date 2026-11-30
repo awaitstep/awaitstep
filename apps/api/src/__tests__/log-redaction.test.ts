@@ -138,7 +138,8 @@ describe('the request log line', () => {
     const out = printed(spy)
     expect(out).toContain('token=[redacted]')
     expect(out).not.toContain('abc123secret')
-  })
+    // Importing the whole app takes most of the default five seconds.
+  }, 20_000)
 })
 
 describe('after review', () => {
