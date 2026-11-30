@@ -170,20 +170,6 @@ cd "$WEB_DIR"
 sed -i.bak "s|__API_WORKER_URL__|${API_URL}|g" "$WEB_DIR/wrangler.jsonc"
 rm -f "$WEB_DIR/wrangler.jsonc.bak"
 
-# Patch auth method flags based on user config
-if [ -z "$RESEND_API_KEY" ]; then
-  sed -i.bak 's|"MAGIC_LINK_ENABLED": "true"|"MAGIC_LINK_ENABLED": "false"|g' "$WEB_DIR/wrangler.jsonc"
-  rm -f "$WEB_DIR/wrangler.jsonc.bak"
-fi
-if [ -n "$GITHUB_CLIENT_ID" ]; then
-  sed -i.bak 's|"GITHUB_ENABLED": "false"|"GITHUB_ENABLED": "true"|g' "$WEB_DIR/wrangler.jsonc"
-  rm -f "$WEB_DIR/wrangler.jsonc.bak"
-fi
-if [ -n "$GOOGLE_CLIENT_ID" ]; then
-  sed -i.bak 's|"GOOGLE_ENABLED": "false"|"GOOGLE_ENABLED": "true"|g' "$WEB_DIR/wrangler.jsonc"
-  rm -f "$WEB_DIR/wrangler.jsonc.bak"
-fi
-
 BUILD_TARGET=cf pnpm build
 pnpm exec wrangler deploy
 

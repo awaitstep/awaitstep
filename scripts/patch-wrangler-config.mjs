@@ -184,25 +184,6 @@ function patchWebConfig(apiWorkerName) {
     config.services[0].service = apiWorkerName
   }
 
-  // Auth method flags
-  const magicLink = env('CF_MAGIC_LINK_ENABLED')
-  if (magicLink !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.MAGIC_LINK_ENABLED = magicLink
-  }
-
-  const githubEnabled = env('CF_GITHUB_ENABLED')
-  if (githubEnabled !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.GITHUB_ENABLED = githubEnabled
-  }
-
-  const googleEnabled = env('CF_GOOGLE_ENABLED')
-  if (googleEnabled !== undefined) {
-    config.vars = config.vars || {}
-    config.vars.GOOGLE_ENABLED = googleEnabled
-  }
-
   // Custom route
   const customRoute = env('CF_WEB_ROUTE')
   if (customRoute) {

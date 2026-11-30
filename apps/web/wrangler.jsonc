@@ -8,9 +8,6 @@
   "services": [{ "binding": "API", "service": "awaitstep-api" }],
   "vars": {
     "API_URL": "__API_WORKER_URL__",
-    "MAGIC_LINK_ENABLED": "true",
-    "GITHUB_ENABLED": "false",
-    "GOOGLE_ENABLED": "false",
   },
 
   // ── GitHub Variables → wrangler config (patched by scripts/patch-wrangler-config.mjs) ──
@@ -23,10 +20,4 @@
   //   CF_WEB_ROUTE             → routes[0]  (pattern + zone_name)
   //   CF_WEB_ROUTE_ZONE        → routes[0].zone_name  (used with CF_WEB_ROUTE)
   //   CF_REGISTRY_URL          → vars.REGISTRY_URL  (optional; node icons from that host may load)
-
-  // ── Auto-derived from API Worker secrets ──
-  //
-  //   CF_RESEND_API_KEY exists?       → vars.MAGIC_LINK_ENABLED = "true"
-  //   CF_GITHUB_CLIENT_ID exists?     → vars.GITHUB_ENABLED = "true"
-  //   CF_GOOGLE_CLIENT_ID exists?     → vars.GOOGLE_ENABLED = "true"
 }
