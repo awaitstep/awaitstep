@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import { RunGoneError } from '@awaitstep/codegen'
+import type { DatabaseAdapter } from '@awaitstep/db'
 import { STEP_OUTPUT_LIMIT, syncActiveRuns, syncRunById } from '../lib/run-sync.js'
 import {
   createTestApp,
@@ -529,6 +530,16 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
     // Write-through: the tick reconciled the DB, not just the stream.
     expect((await storedRun('run-1'))!.status).toBe('complete')
     expect((await mockDb.listRunSteps('run-1', 'wf-1')).steps).toHaveLength(1)
+  })
+
+  it('does not quote credentials it cannot read', async () => {
+    const found = {
+      entry: { run: { connectionId: 'c', instanceId: 'i' } },
+      connection: { provider: 'cloudflare', credentials: 'secret-token' },
+    }
+    const db = { getRunForSyncWithAccount: async () => found } as unknown as DatabaseAdapter
+    const error = await syncRunById(db, 'run-1', 'wf-1', 'org-1').catch((caught: Error) => caught)
+    expect((error as Error).message).toBe("The connection's credentials could not be read")
   })
 
   it('reports a provider failure as an error event and closes', async () => {

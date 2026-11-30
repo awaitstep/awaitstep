@@ -60,7 +60,7 @@ export async function syncActiveRuns(db: DatabaseAdapter, options?: RunSyncOptio
     try {
       const provider = options?.provider ?? resolveProvider(connection.provider)
       if (!provider.getRunDetail) continue
-      const credentials = JSON.parse(connection.credentials) as Record<string, string>
+      const credentials = parsedCredentials(connection.credentials)
       await Promise.all(
         entries.map((entry) =>
           syncRun(db, provider, connection.provider, credentials, entry, options?.emails).catch(
@@ -103,13 +103,22 @@ export async function syncRunById(
   if (!connection) return null
   const provider = options?.provider ?? resolveProvider(connection.provider)
   if (!provider.getRunDetail) return null
-  const credentials = JSON.parse(connection.credentials) as Record<string, string>
+  const credentials = parsedCredentials(connection.credentials)
   try {
     return await syncRun(db, provider, connection.provider, credentials, entry, options?.emails)
   } catch (err) {
     if (!(err instanceof RunGoneError)) throw err
     await closeGoneRun(db, entry, err)
     return null
+  }
+}
+
+function parsedCredentials(credentials: string): Record<string, string> {
+  try {
+    return JSON.parse(credentials) as Record<string, string>
+  } catch {
+    // Not the parser's words: they quote the credentials, and this reaches logs and the viewer.
+    throw new Error("The connection's credentials could not be read")
   }
 }
 
