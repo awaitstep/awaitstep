@@ -134,9 +134,8 @@ TRUSTED_PROXY_SECRET=your-third-generated-key
 # The address people type in the browser
 BETTER_AUTH_URL=http://localhost:8080
 
-# Sign-in. With no Resend key and no OAuth app, these two put the sign-in
+# Sign-in. With no Resend key and no OAuth app, this puts the sign-in
 # link in the container log instead of an email (see "Sign in" below).
-# MAGIC_LINK_ENABLED=true
 # LOG_EMAIL_LINKS=1
 
 # Database (SQLite default)
@@ -198,7 +197,7 @@ AwaitStep has no passwords. Sign in with an email link, GitHub or Google, and se
 
 Anyone who can reach the instance can sign up and create an organization. If it is not meant for everyone, keep it on a private network, or put it behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/), a firewall or a VPN.
 
-With no email service and no OAuth app, you can still sign in on a new install. Set `MAGIC_LINK_ENABLED=true` and `LOG_EMAIL_LINKS=1` in `.env`, then run `docker compose up -d` to apply them. Then:
+With no email service and no OAuth app, you can still sign in on a new install. Set `LOG_EMAIL_LINKS=1` in `.env`, then run `docker compose up -d` to apply it. Then:
 
 1. Open `http://localhost:8080`, enter your email and click **Email me a sign-in link**.
 2. Print the link from the log:
