@@ -3,8 +3,10 @@ import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { extensionsPlugin } from './src/extensions/vite-plugin.ts'
+import { nodeApiBase } from './src/lib/node-api-base.ts'
 
 const isProduction = process.env.NODE_ENV === 'production'
 const isCloudflare = process.env.BUILD_TARGET === 'cf'
@@ -22,7 +24,15 @@ const plugins = [extensions, tailwindcss(), tanstackStart(), react()]
 // test run never needs it.
 if (isCloudflare && !isTest) {
   const { cloudflare } = await import('@cloudflare/vite-plugin')
-  plugins.unshift(cloudflare({ viteEnvironment: { name: 'ssr' } }))
+  // The deploy's own config (scripts/patch-wrangler-config.mjs, gitignored)
+  // when there is one: the plugin would otherwise read the committed jsonc.
+  const generated = fileURLToPath(new URL('./wrangler.json', import.meta.url))
+  plugins.unshift(
+    cloudflare({
+      viteEnvironment: { name: 'ssr' },
+      ...(existsSync(generated) && { configPath: generated }),
+    }),
+  )
 }
 
 /** The app's addresses besides localhost (`CORS_ORIGIN`), which the dev server must answer to. */
@@ -41,7 +51,7 @@ export default defineConfig({
         // Override when the API dev server runs on a non-default port.
         // API_URL (the SSR fetch target) doubles as a fallback since both
         // point at the same API server in dev.
-        target: process.env.API_PROXY_TARGET ?? process.env.API_URL ?? 'http://localhost:8080',
+        target: process.env.API_PROXY_TARGET ?? nodeApiBase(process.env),
         changeOrigin: true,
         // changeOrigin rewrites Host, so the API learns the address the app
         // was opened at from these; a proxy in front (Caddy) already set them.

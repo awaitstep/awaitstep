@@ -30,6 +30,7 @@ env:
 #     CLOUDFLARE_ACCOUNT_ID         CF account ID
 #     CF_TOKEN_ENCRYPTION_KEY       openssl rand -hex 32
 #     CF_BETTER_AUTH_SECRET         openssl rand -hex 32
+#     CF_INSTANCE_OWNER_EMAIL       Your email; becomes the instance owner when you sign in
 #
 #   With CF_HYPERDRIVE_ID:
 #     CF_DATABASE_URL               postgres:// URL migrations run against; through the tunnel,
@@ -58,7 +59,10 @@ env:
 #
 #   Required:
 #     CF_D1_DATABASE_ID             D1 database UUID (not with CF_HYPERDRIVE_ID)
-#     CF_API_WORKER_URL             API Worker public URL
+#     CF_PUBLIC_URL                 The address people open: the web Worker's, e.g.
+#                                   https://awaitstep-web.<subdomain>.workers.dev or
+#                                   https://app.example.com. Sign-in links, OAuth callbacks and
+#                                   the allowed origin all use it; the API Worker has no URL.
 #
 #   Optional — Postgres instead of D1:
 #     CF_HYPERDRIVE_ID              Hyperdrive config id; the Worker then uses Postgres, not D1.
@@ -85,7 +89,7 @@ env:
 #     CF_WEB_ROUTE_ZONE             Zone name for route (required with CF_WEB_ROUTE)
 #
 #   Optional — containers:
-#     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard (default: basic)
+#     CF_CONTAINER_INSTANCE_TYPE    lite | basic | standard-1 … standard-4 (default: basic)
 #     CF_CONTAINER_MAX_INSTANCES    Max sandbox containers (default: 20)
 #
 #   Optional — sandbox timeouts:
@@ -95,7 +99,7 @@ env:
 #   Optional — advanced:
 #     CF_COMPATIBILITY_DATE         Wrangler compat date
 #     CF_REGISTRY_URL               Custom node registry URL
-#     CF_CORS_ORIGIN                CORS origin override (default: derived from web worker URL)
+#     CF_CORS_ORIGIN                Allowed origins, comma-separated (default: CF_PUBLIC_URL)
 # ──────────────────────────────────────────────────────────────────
 
 jobs:
@@ -122,12 +126,16 @@ jobs:
           HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
           DB_TUNNEL_HOSTNAME: ${{ vars.CF_DB_TUNNEL_HOSTNAME }}
           D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+          PUBLIC_URL: ${{ vars.CF_PUBLIC_URL }}
           API_WORKER_URL: ${{ vars.CF_API_WORKER_URL }}
+          RESEND_API_KEY: ${{ secrets.CF_RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.CF_RESEND_FROM_EMAIL }}
           DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
           ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           TOKEN_ENCRYPTION_KEY: ${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}
           BETTER_AUTH_SECRET: ${{ secrets.CF_BETTER_AUTH_SECRET }}
+          INSTANCE_OWNER_EMAIL: ${{ secrets.CF_INSTANCE_OWNER_EMAIL }}
         run: |
           missing=()
           if [ -n "$HYPERDRIVE_ID" ]; then
@@ -139,9 +147,17 @@ jobs:
           else
             [ -z "$D1_DATABASE_ID" ] && missing+=("CF_D1_DATABASE_ID (variable)")
           fi
-          [ -z "$API_WORKER_URL" ] && missing+=("CF_API_WORKER_URL (variable)")
+          if [ -z "$PUBLIC_URL" ]; then
+            if [ -n "$API_WORKER_URL" ]; then
+              missing+=("CF_PUBLIC_URL (variable): CF_API_WORKER_URL is no longer read; set CF_PUBLIC_URL to the web Worker's address")
+            else
+              missing+=("CF_PUBLIC_URL (variable)")
+            fi
+          fi
+          [ -n "$RESEND_API_KEY" ] && [ -z "$RESEND_FROM_EMAIL" ] && missing+=("CF_RESEND_FROM_EMAIL (secret, with CF_RESEND_API_KEY)")
           [ -z "$TOKEN_ENCRYPTION_KEY" ] && missing+=("CF_TOKEN_ENCRYPTION_KEY (secret)")
           [ -z "$BETTER_AUTH_SECRET" ] && missing+=("CF_BETTER_AUTH_SECRET (secret)")
+          [ -z "$INSTANCE_OWNER_EMAIL" ] && missing+=("CF_INSTANCE_OWNER_EMAIL (secret): without it the first account to sign up owns the install")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Missing required configuration:"
             for m in "${missing[@]}"; do echo "  - $m"; done
@@ -153,7 +169,7 @@ jobs:
           CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
           CF_HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
           CF_PLACEMENT_MODE: ${{ vars.CF_PLACEMENT_MODE }}
-          CF_API_WORKER_URL: ${{ vars.CF_API_WORKER_URL }}
+          CF_PUBLIC_URL: ${{ vars.CF_PUBLIC_URL }}
           CF_API_WORKER_NAME: ${{ vars.CF_API_WORKER_NAME }}
           CF_WEB_WORKER_NAME: ${{ vars.CF_WEB_WORKER_NAME }}
           CF_APP_NAME: ${{ vars.CF_APP_NAME }}
@@ -173,6 +189,10 @@ jobs:
 
       - name: Build packages (excluding apps)
         run: pnpm build --filter='./packages/*'
+
+      # The API Worker bundles nodes/registry.json, which only this makes (it is gitignored).
+      - name: Build the node registry
+        run: pnpm nodes:build
 
       # A cached read can be 60 s old: a revoked session or removed member would keep working.
       - name: Check Hyperdrive caching is off
@@ -229,58 +249,79 @@ jobs:
           USES_D1: ${{ vars.CF_HYPERDRIVE_ID == '' }}
         run: |
           pnpm build
-          if [ "$USES_D1" = "true" ]; then pnpm d1:migrate; fi
+          if [ "$USES_D1" = "true" ]; then
+            pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.json
+            pnpm exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json
+          fi
           pnpm exec wrangler deploy --config wrangler.json
 
       - name: Set API Worker secrets
         if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
         working-directory: apps/api
         shell: bash
+        # Values come in through env, never pasted into the script (see the validate step).
         env:
           API_WORKER_NAME: ${{ vars.CF_API_WORKER_NAME || 'awaitstep-api' }}
+          CORS_ORIGIN: ${{ vars.CF_CORS_ORIGIN || vars.CF_PUBLIC_URL }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.CF_BETTER_AUTH_SECRET }}
+          INSTANCE_OWNER_EMAIL: ${{ secrets.CF_INSTANCE_OWNER_EMAIL }}
+          RESEND_API_KEY: ${{ secrets.CF_RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.CF_RESEND_FROM_EMAIL }}
+          GITHUB_CLIENT_ID: ${{ secrets.CF_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.CF_GITHUB_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.CF_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.CF_GOOGLE_CLIENT_SECRET }}
+          IMAGE_STORE: ${{ secrets.CF_IMAGE_STORE }}
+          S3_ENDPOINT: ${{ secrets.CF_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.CF_S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.CF_S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.CF_S3_SECRET_ACCESS_KEY }}
         run: |
-          # Fetch existing secrets once
-          EXISTING=$(pnpm exec wrangler secret list --name "$API_WORKER_NAME" 2>/dev/null | grep -oP '"name":\s*"\K[^"]+' || true)
+          # Fetch existing secrets once. A list that can't be read stops the deploy: read as
+          # "none set", it would overwrite keys that are only ever set once.
+          if ! LIST=$(pnpm exec wrangler secret list --name "$API_WORKER_NAME"); then
+            echo "::error::Could not list the API Worker's secrets; nothing was changed."
+            exit 1
+          fi
+          EXISTING=$(grep -oP '"name":\s*"\K[^"]+' <<<"$LIST" || true)
 
+          put_secret() {
+            printf '%s' "${!1}" | pnpm exec wrangler secret put "$1" --name "$API_WORKER_NAME" 2>/dev/null
+          }
+
+          # Set once: rotating one of these is done by hand (`wrangler secret put`).
           set_secret() {
-            local name="$1" value="$2"
-            if [ -z "$value" ]; then return; fi
-            if echo "$EXISTING" | grep -qx "$name"; then
-              echo "  · $name (already set, skipping)"
+            if [ -z "${!1}" ]; then return; fi
+            if echo "$EXISTING" | grep -qx "$1"; then
+              echo "  · $1 (already set, skipping)"
             else
-              echo "$value" | pnpm exec wrangler secret put "$name" --name "$API_WORKER_NAME" 2>/dev/null
-              echo "  ✓ $name"
+              put_secret "$1"
+              echo "  ✓ $1"
             fi
           }
 
           echo "Syncing API Worker secrets..."
-          set_secret "TOKEN_ENCRYPTION_KEY" "${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}"
-          set_secret "BETTER_AUTH_SECRET" "${{ secrets.CF_BETTER_AUTH_SECRET }}"
+          set_secret TOKEN_ENCRYPTION_KEY
+          # Before BETTER_AUTH_SECRET, which the Worker won't start without; follows the
+          # secret on every deploy.
+          put_secret INSTANCE_OWNER_EMAIL
+          echo "  ✓ INSTANCE_OWNER_EMAIL"
+          set_secret BETTER_AUTH_SECRET
 
-          # CORS_ORIGIN defaults to web worker URL (derived from web worker name)
-          CORS="${{ vars.CF_CORS_ORIGIN }}"
-          if [ -z "$CORS" ]; then
-            WEB_NAME="${{ vars.CF_WEB_WORKER_NAME || 'awaitstep-web' }}"
-            if [ -n "${{ vars.CF_WEB_CUSTOM_DOMAIN }}" ]; then
-              CORS="https://${{ vars.CF_WEB_CUSTOM_DOMAIN }}"
-            else
-              CORS="https://${WEB_NAME}.${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.workers.dev"
-            fi
-          fi
-          set_secret "CORS_ORIGIN" "$CORS"
+          # Follows CF_PUBLIC_URL / CF_CORS_ORIGIN on every deploy, so changing the address
+          # (or fixing an earlier wrong value) takes effect.
+          # The same origin BETTER_AUTH_URL got (patch-wrangler-config.mjs checked its form).
+          CORS_ORIGIN="${CORS_ORIGIN%/}"
+          put_secret CORS_ORIGIN
+          echo "  ✓ CORS_ORIGIN"
 
           # Optional secrets
-          set_secret "RESEND_API_KEY" "${{ secrets.CF_RESEND_API_KEY }}"
-          set_secret "RESEND_FROM_EMAIL" "${{ secrets.CF_RESEND_FROM_EMAIL }}"
-          set_secret "GITHUB_CLIENT_ID" "${{ secrets.CF_GITHUB_CLIENT_ID }}"
-          set_secret "GITHUB_CLIENT_SECRET" "${{ secrets.CF_GITHUB_CLIENT_SECRET }}"
-          set_secret "GOOGLE_CLIENT_ID" "${{ secrets.CF_GOOGLE_CLIENT_ID }}"
-          set_secret "GOOGLE_CLIENT_SECRET" "${{ secrets.CF_GOOGLE_CLIENT_SECRET }}"
-          set_secret "IMAGE_STORE" "${{ secrets.CF_IMAGE_STORE }}"
-          set_secret "S3_ENDPOINT" "${{ secrets.CF_S3_ENDPOINT }}"
-          set_secret "S3_BUCKET" "${{ secrets.CF_S3_BUCKET }}"
-          set_secret "S3_ACCESS_KEY_ID" "${{ secrets.CF_S3_ACCESS_KEY_ID }}"
-          set_secret "S3_SECRET_ACCESS_KEY" "${{ secrets.CF_S3_SECRET_ACCESS_KEY }}"
+          for name in RESEND_API_KEY RESEND_FROM_EMAIL GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET \
+            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET IMAGE_STORE S3_ENDPOINT S3_BUCKET \
+            S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+            set_secret "$name"
+          done
 
       - name: Build and deploy Web Worker
         if: inputs.target == 'all' || inputs.target == 'web' || inputs.target == ''

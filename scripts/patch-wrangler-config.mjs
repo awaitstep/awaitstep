@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 /**
- * Patches wrangler.jsonc configs with values from environment variables.
- * Used by CI/CD (deploy-cf.yml) to inject deployment-specific configuration
- * without committing secrets or account-specific values.
+ * Writes apps/api/wrangler.json and apps/web/wrangler.json (both gitignored)
+ * from the committed wrangler.jsonc files and environment variables. Used by
+ * CI (deploy-cf.yml) and scripts/cf-install.sh, so deployment-specific values
+ * are never committed and the tree stays clean.
  *
  * Usage:
  *   node scripts/patch-wrangler-config.mjs
@@ -13,6 +14,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ROOT = new URL('..', import.meta.url).pathname
 
@@ -58,6 +60,31 @@ function readJsonc(path) {
 
 function writeJson(path, data) {
   writeFileSync(path, JSON.stringify(data, null, 2) + '\n', 'utf-8')
+}
+
+/**
+ * The public address as an origin (`https://host[:port]`), the one form both
+ * BETTER_AUTH_URL and CORS_ORIGIN take. A path or a missing scheme is refused
+ * rather than trimmed, so the two can't disagree.
+ */
+export function publicOrigin(value) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error(
+      `CF_PUBLIC_URL must be an address like https://app.example.com (got "${value}")`,
+    )
+  }
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    `${url.origin}/` !== url.href.replace(/\/?$/, '/')
+  ) {
+    throw new Error(
+      `CF_PUBLIC_URL must be only a scheme and host, like https://app.example.com (got "${value}")`,
+    )
+  }
+  return url.origin
 }
 
 function env(key) {
@@ -127,11 +154,13 @@ function patchApiConfig() {
     config.vars.REGISTRY_URL = registryUrl
   }
 
-  // BETTER_AUTH_URL — always the API worker URL (not sensitive, set as var)
-  const apiUrl = env('CF_API_WORKER_URL')
-  if (apiUrl) {
+  // BETTER_AUTH_URL — the address people open: the web Worker's. The API
+  // Worker has no public URL of its own (workers_dev is off); the web Worker
+  // reaches it over the service binding and serves /api on its own host.
+  const publicUrl = env('CF_PUBLIC_URL')
+  if (publicUrl) {
     config.vars = config.vars || {}
-    config.vars.BETTER_AUTH_URL = apiUrl
+    config.vars.BETTER_AUTH_URL = publicOrigin(publicUrl)
   }
 
   // Sandbox timeout configuration
@@ -163,13 +192,6 @@ function patchWebConfig(apiWorkerName) {
   const webName = env('CF_WEB_WORKER_NAME')
   if (webName) {
     config.name = webName
-  }
-
-  // API Worker URL (for client-side fetches)
-  const apiUrl = env('CF_API_WORKER_URL')
-  if (apiUrl) {
-    config.vars = config.vars || {}
-    config.vars.API_URL = apiUrl
   }
 
   // The API's node registry: the web's image policy lets its icons load.
@@ -205,16 +227,23 @@ function patchWebConfig(apiWorkerName) {
     config.compatibility_date = compatDate
   }
 
-  // Write patched config back to jsonc (Vite reads this during BUILD_TARGET=cf build,
-  // then generates dist/server/wrangler.json with resolved virtual modules)
-  const outPath = resolve(ROOT, 'apps/web/wrangler.jsonc')
+  // Beside the committed jsonc, never over it: wrangler and the Vite plugin
+  // read wrangler.json first (gitignored), and the BUILD_TARGET=cf build turns
+  // it into dist/server/wrangler.json.
+  const outPath = resolve(ROOT, 'apps/web/wrangler.json')
   writeJson(outPath, config)
   console.log(`[patch] Web config written to ${outPath}`)
 }
 
 // --- Run ---
 
-const apiConfig = patchApiConfig()
-patchWebConfig(apiConfig.name)
-
-console.log('[patch] Done')
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const apiConfig = patchApiConfig()
+    patchWebConfig(apiConfig.name)
+    console.log('[patch] Done')
+  } catch (error) {
+    console.error(`[patch] ${error instanceof Error ? error.message : error}`)
+    process.exit(1)
+  }
+}
