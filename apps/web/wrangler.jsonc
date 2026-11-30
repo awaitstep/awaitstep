@@ -6,13 +6,9 @@
   "main": "src/worker.ts",
   "observability": { "enabled": true },
   "services": [{ "binding": "API", "service": "awaitstep-api" }],
-  "vars": {
-    "API_URL": "__API_WORKER_URL__",
-  },
 
   // ── GitHub Variables → wrangler config (patched by scripts/patch-wrangler-config.mjs) ──
   //
-  //   CF_API_WORKER_URL        → vars.API_URL  (required)
   //   CF_API_WORKER_NAME       → services[0].service  (keeps service binding in sync)
   //   CF_WEB_WORKER_NAME       → name
   //   CF_COMPATIBILITY_DATE    → compatibility_date
