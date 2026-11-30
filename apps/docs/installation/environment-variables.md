@@ -46,14 +46,13 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 
 ### Email
 
-| Variable             | Default                             | Description                                                                                                                                                                                     |
-| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`     | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email, and the email form shows on the sign-in page.                                               |
-| `RESEND_FROM_EMAIL`  | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
-| `LOG_EMAIL_LINKS`    | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
-| `MAGIC_LINK_ENABLED` | (off)                               | Set to `true` to show the email form on the sign-in page when `RESEND_API_KEY` is not set. Needed with `LOG_EMAIL_LINKS=1`. Read by the web server.                                             |
+| Variable            | Default                             | Description                                                                                                                                                                                     |
+| ------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`    | (none)                              | API key for [Resend](https://resend.com). With it, sign-in links and invitations are sent by email.                                                                                             |
+| `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
+| `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
 
-A fresh install with no email service and no OAuth app signs in with `MAGIC_LINK_ENABLED=true` and `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
+The sign-in page shows the email form when the API can deliver a link: with `RESEND_API_KEY`, or with `LOG_EMAIL_LINKS=1`. A fresh install with no email service and no OAuth app signs in with `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
 
 ### OAuth
 
@@ -70,7 +69,7 @@ To create a GitHub OAuth app: **GitHub → Settings → Developer settings → O
 
 To create a Google OAuth client: **Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID**. Set the redirect URI to `<BETTER_AUTH_URL>/api/auth/callback/google`.
 
-The sign-in page shows a GitHub or Google button when its client ID is set. `GITHUB_ENABLED=true` and `GOOGLE_ENABLED=true` show the button without a client ID; they are for managed setups, and you do not need them.
+The sign-in page shows a GitHub or Google button when that provider's client ID is set. Set its secret too, or signing in with it fails.
 
 ## Instance owner
 
@@ -186,7 +185,6 @@ BETTER_AUTH_URL=https://workflows.example.com
 # RESEND_API_KEY=
 # RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
 # No email service or OAuth app (private test instance only):
-# MAGIC_LINK_ENABLED=true
 # LOG_EMAIL_LINKS=1
 
 # ── Cloudflare sign-in (optional) ─────────────────────────────────────────────
