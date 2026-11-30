@@ -172,12 +172,50 @@ the existing `.env`, and a fresh install makes a new `TOKEN_ENCRYPTION_KEY`
 that cannot decrypt stored credentials.
 :::
 
-**Managed platforms** whose load balancers cannot add a header (Railway,
-Render, App Platform) can instead name the balancer's address range in
-`TRUSTED_PROXIES`; AwaitStep then reads `X-Forwarded-For` from connections in
-that range. Never include loopback or the network AwaitStep itself runs on —
-workflow code could then name any client it likes. A malformed entry stops
-AwaitStep at startup rather than being ignored.
+**Managed platforms** have load balancers that cannot add a header. There
+are two settings for them, and AwaitStep refuses to start with both:
+
+- `TRUSTED_PROXY_HOPS=1` for platforms that publish no address ranges
+  (Railway, Render). AwaitStep takes the client from the last entry of
+  `X-Forwarded-For`, the one the platform's proxy wrote; whatever a client
+  wrote to the left of it is ignored. If a request arrives with no entry,
+  it counts toward one shared limit. Use it only when the platform's proxy is
+  the only way in: anything else that can reach the port directly (on
+  Railway, another service over `*.railway.internal`; on Render, your other
+  services on the private network) can name any client it likes. Connections
+  from AwaitStep's own machine, where test-session workflow code runs, are
+  never counted this way. If the audit log shows the same address for every
+  sign-in, a second proxy may be appending too: try `2`, then run the check
+  below. If it fails with `2`, go back to `1`.
+- `TRUSTED_PROXIES` for platforms that publish their balancer's address range
+  (CIDR). AwaitStep reads `X-Forwarded-For` from connections in that range.
+  Never include loopback or the network AwaitStep itself runs on: workflow
+  code could then name any client it likes.
+
+A malformed value stops AwaitStep at startup rather than being ignored.
+
+### Check that visitors can't pick their own address
+
+Seeing your real address in the audit log proves the address is read; it
+doesn't prove a forged one is ignored. Sign-in links are limited to 5 a minute
+per address, so send 6, each claiming a different address. Use an email address
+you own, since each request that gets through sends a link:
+
+```sh
+for i in 1 2 3 4 5 6; do
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST https://workflows.example.com/api/auth/sign-in/magic-link \
+    -H 'Content-Type: application/json' -H 'Origin: https://workflows.example.com' \
+    -H "X-Forwarded-For: 198.51.100.$i" -H "X-Real-IP: 198.51.100.$i" \
+    -d '{"email":"you@example.com"}'
+done
+```
+
+The sixth line must be `429`. Six `200`s mean visitors can choose the address
+they're limited by: change the setting until the check passes.
+
+DigitalOcean App Platform fits neither: its `X-Forwarded-For` names its own
+ingress, not the visitor. Leave both unset there; every visitor then shares one
+limit (see [DigitalOcean](./platforms/digitalocean#visitor-addresses)).
 
 The limits are counted in memory, per process. They reset when the container
 restarts and are not shared between instances — fine for the single-instance
