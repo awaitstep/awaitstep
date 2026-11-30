@@ -38,7 +38,6 @@ If you used the install script, the containers are named `awaitstep` and `awaits
 The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
 
 - `latest` follows stable releases only. A beta is never `latest`.
-- A beta needs its exact tag, for example `ghcr.io/awaitstep/awaitstep:2.0.0-beta.0`.
 - Pinning an exact tag, such as `ghcr.io/awaitstep/awaitstep:2.0.0`, keeps upgrades under your control: nothing changes until you edit the tag.
 
 ```yaml
