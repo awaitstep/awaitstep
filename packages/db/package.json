@@ -16,6 +16,10 @@
     "./pg-worker": {
       "types": "./dist/pg-worker.d.ts",
       "import": "./dist/pg-worker.js"
+    },
+    "./self-host": {
+      "types": "./dist/self-host/index.d.ts",
+      "import": "./dist/self-host/index.js"
     }
   },
   "scripts": {
@@ -27,7 +31,9 @@
     "db:generate": "drizzle-kit generate && DB_DIALECT=pg drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "db:migrate:pg": "DB_DIALECT=pg drizzle-kit migrate"
+    "db:migrate:pg": "DB_DIALECT=pg drizzle-kit migrate",
+    "db:migrate:instance": "drizzle-kit migrate --config drizzle.instance.config.ts",
+    "db:migrate:instance:pg": "DB_DIALECT=pg drizzle-kit migrate --config drizzle.instance.config.ts"
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",

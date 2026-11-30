@@ -356,4 +356,21 @@ export class AccountAdapter {
       memberships: readJsonArray(row.memberships),
     }
   }
+
+  /** Whether the person has a passkey or an authenticator app. */
+  async hasSecondStep(userId: string): Promise<boolean> {
+    const u = this.t.user
+    const passkey = this.t.passkey
+    const rows: { id: string }[] = await this.db
+      .select({ id: u.id })
+      .from(u)
+      .where(
+        and(
+          eq(u.id, userId),
+          sql`(${u.twoFactorEnabled} or exists (select 1 from ${passkey} where ${passkey.userId} = ${u.id}))`,
+        ),
+      )
+      .limit(1)
+    return rows.length > 0
+  }
 }

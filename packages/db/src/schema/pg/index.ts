@@ -5,8 +5,6 @@ export {
   verification,
   twoFactor,
   passkey,
-  instanceSettings,
-  instanceOwnerInvites,
   organization,
   member,
   invitation,
