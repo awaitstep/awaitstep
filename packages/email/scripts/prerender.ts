@@ -20,6 +20,7 @@ import { RunFailedEmail } from '../src/templates/run-failed.js'
 import { KeyExpiringEmail } from '../src/templates/key-expiring.js'
 import { NewSignInEmail } from '../src/templates/new-sign-in.js'
 import { WelcomeEmail } from '../src/templates/welcome.js'
+import { WeeklyEmail } from '../src/templates/weekly.js'
 import { OwnerInviteEmail } from '../src/self-host/templates/owner-invite.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -59,8 +60,9 @@ await renderTemplate(
   InvitationEmail as never,
   {
     url: '__INVITE_URL__',
+    personHtml: '__PERSON_HTML__',
     headline: '__HEADLINE__',
-    leadLine: '__LEAD_LINE__',
+    rowsHtml: '__ROWS_HTML__',
     noteLine: '__NOTE_LINE__',
     previewLine: '__PREVIEW_LINE__',
     ...common,
@@ -71,7 +73,13 @@ await renderTemplate(
 
 await renderTemplate(
   InviteRequestEmail as never,
-  { url: '__MEMBERS_URL__', orgName: '__ORG_NAME__', askerEmail: '__ASKER_EMAIL__', ...common },
+  {
+    url: '__MEMBERS_URL__',
+    orgName: '__ORG_NAME__',
+    askerEmail: '__ASKER_EMAIL__',
+    rowsHtml: '__ROWS_HTML__',
+    ...common,
+  },
   'invite-request',
   'INVITE_REQUEST',
 )
@@ -95,11 +103,13 @@ await renderTemplate(
   RunFailedEmail as never,
   {
     url: '__RUNS_URL__',
+    statusHtml: '__STATUS_HTML__',
     headline: '__HEADLINE__',
     leadLine: '__LEAD_LINE__',
+    stripHtml: '__STRIP_HTML__',
     rowsHtml: '__ROWS_HTML__',
+    buttonLabel: '__BUTTON_LABEL__',
     openWorkflowHtml: '__OPEN_WORKFLOW_HTML__',
-    noteLine: '__NOTE_LINE__',
     previewLine: '__PREVIEW_LINE__',
     ...common,
   },
@@ -111,6 +121,7 @@ await renderTemplate(
   KeyExpiringEmail as never,
   {
     url: '__CREATE_URL__',
+    statusHtml: '__STATUS_HTML__',
     headline: '__HEADLINE__',
     leadLine: '__LEAD_LINE__',
     rowsHtml: '__ROWS_HTML__',
@@ -149,9 +160,25 @@ await renderTemplate(
 )
 
 await renderTemplate(
+  WeeklyEmail as never,
+  {
+    url: '__RUNS_URL__',
+    headline: '__HEADLINE__',
+    rangeLabel: '__RANGE_LABEL__',
+    statsHtml: '__STATS_HTML__',
+    listsHtml: '__LISTS_HTML__',
+    previewLine: '__PREVIEW_LINE__',
+    ...common,
+  },
+  'weekly',
+  'WEEKLY',
+)
+
+await renderTemplate(
   OwnerInviteEmail as never,
   {
     url: '__SIGN_IN_URL__',
+    personHtml: '__PERSON_HTML__',
     headline: '__HEADLINE__',
     leadLine: '__LEAD_LINE__',
     noteLine: '__NOTE_LINE__',

@@ -1,6 +1,6 @@
 import Layout from '../layout.js'
 import { detailRows } from '../fragments.js'
-import { Actions, Headline, Lead, PrimaryButton, Raw } from '../components.js'
+import { Actions, Callout, Headline, Lead, PrimaryButton, Raw } from '../components.js'
 
 interface NewSignInEmailProps {
   url: string
@@ -21,11 +21,18 @@ export function NewSignInEmail({
   appUrl,
 }: NewSignInEmailProps) {
   return (
-    <Layout preview={previewLine} appUrl={appUrl} appName={appName} footerNote={footerNote}>
-      <Headline>A new device signed in to your account</Headline>
-      <Lead>Not you? Sign that device out.</Lead>
-      <Actions primary={<PrimaryButton href={url}>Review your sessions</PrimaryButton>} />
+    <Layout
+      preview={previewLine}
+      appUrl={appUrl}
+      appName={appName}
+      label="Security"
+      footerNote={footerNote}
+    >
+      <Headline>New sign-in to your account</Headline>
+      <Lead>From a device we haven’t seen before.</Lead>
       <Raw html={rowsHtml} />
+      <Callout lead="Not you?">Sign that device out.</Callout>
+      <Actions primary={<PrimaryButton href={url}>Review your sessions</PrimaryButton>} />
     </Layout>
   )
 }
@@ -33,14 +40,17 @@ export function NewSignInEmail({
 /** Sample values for the `pnpm dev` preview only. */
 NewSignInEmail.PreviewProps = {
   url: 'https://app.awaitstep.dev/northwind/account/sessions',
-  rowsHtml: detailRows([
-    { label: 'Device', value: 'Chrome on Windows 11' },
-    { label: 'Near', value: 'Rotterdam, NL (approximate)' },
-    { label: 'When', value: '29 Nov 2026, 18:47 UTC' },
-    { label: 'Signed in with', value: 'GitHub' },
-  ]),
-  previewLine: 'Chrome on Windows 11, 29 Nov 2026, 18:47 UTC. Not you? Sign that device out.',
-  footerNote: 'Sent to ama@northwind.test.',
+  rowsHtml: detailRows(
+    [
+      { label: 'Device', value: 'Chrome on Windows 11' },
+      { label: 'Near', value: 'Rotterdam, NL (approximate)' },
+      { label: 'When', value: '29 Nov 2026, 18:47 UTC' },
+      { label: 'Signed in with', value: 'GitHub' },
+    ],
+    'above',
+  ),
+  previewLine: 'Rotterdam, NL, 29 Nov 2026, 18:47 UTC. Not you? Sign that device out.',
+  footerNote: '',
   appUrl: 'http://localhost:3004/static',
 } satisfies NewSignInEmailProps
 

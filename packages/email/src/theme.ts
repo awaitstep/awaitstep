@@ -1,30 +1,44 @@
-/** Light is the base; dark overrides it by class. */
+/** Light is the base; dark overrides it by class. The tokens are the email boards' own. */
 export const LIGHT = {
-  brand: '#E1FF41',
+  brand: '#BDDB00',
   onBrand: '#0A0A0A',
   page: '#FFFFFF',
-  text: '#14161A',
-  muted: '#4C535E',
-  faint: '#69707B',
-  line: '#EEF0F2',
+  text: '#121212',
+  muted: '#525252',
+  faint: '#737373',
+  line: '#DBDBDB',
+  rail: '#F4F4F5',
   link: '#5B6B00',
+  ok: '#007338',
+  danger: '#BB061E',
 } as const
 
 export const DARK = {
-  page: '#0D0E11',
-  text: '#ECEDEE',
-  muted: '#A2A8B0',
-  faint: '#8A9099',
-  line: '#1E2126',
+  brand: '#E1FF41',
+  page: '#0A0A0A',
+  text: '#F5F5F5',
+  muted: '#A4A4A4',
+  faint: '#8C8C8C',
+  line: '#232323',
+  rail: '#1B1B1B',
   link: '#E1FF41',
+  ok: '#4EBE7D',
+  danger: '#EF6567',
 } as const
 
 export const FONT =
   "Satoshi, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 export const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
-/** The three text sizes a mail uses, in px. */
-export const SIZE = { head: 20, body: 15, small: 13 } as const
+/** The text sizes a mail uses, in px: headline, sentence, row value, row label, note, footer. */
+export const SIZE = {
+  head: 20,
+  body: 15.5,
+  value: 14.5,
+  label: 13.5,
+  small: 13,
+  foot: 12.5,
+} as const
 
 /** Where the links that leave the app lead. */
 export const LINKS = {
@@ -54,7 +68,15 @@ export const DARK_CSS = `
   .ae-muted { color: ${DARK.muted} !important; }
   .ae-faint { color: ${DARK.faint} !important; }
   .ae-link { color: ${DARK.link} !important; }
+  .ae-ok { color: ${DARK.ok} !important; }
+  .ae-danger { color: ${DARK.danger} !important; }
   .ae-line { border-color: ${DARK.line} !important; }
+  .ae-btn { background-color: ${DARK.brand} !important; }
+  .ae-rail { background-color: ${DARK.rail} !important; }
+  .ae-ok-bg { background-color: ${DARK.ok} !important; }
+  .ae-danger-bg { background-color: ${DARK.danger} !important; }
+  .ae-line-bg { background-color: ${DARK.line} !important; }
+  .ae-danger-line { border-color: ${DARK.danger} !important; }
 }
 `
 

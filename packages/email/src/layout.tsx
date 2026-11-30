@@ -6,15 +6,17 @@ interface LayoutProps {
   preview?: string
   appUrl?: string
   appName?: string
-  /** "Sent to a@b.test."; empty when the address isn't known. */
+  /** The small word at the right of the header: "Alert", "Invite", "Security". */
+  label?: string
+  /** "Sent because …", for the mails that say why; empty otherwise. */
   footerNote: string
   children: ReactNode
 }
 
 const small: CSSProperties = {
   margin: 0,
-  fontSize: SIZE.small,
-  lineHeight: 1.6,
+  fontSize: SIZE.foot,
+  lineHeight: 1.7,
   color: LIGHT.faint,
 }
 
@@ -23,6 +25,7 @@ export default function Layout({
   preview,
   appUrl,
   appName = 'AwaitStep',
+  label,
   footerNote,
 }: LayoutProps) {
   const origin = appUrl || LINKS.site
@@ -40,51 +43,55 @@ export default function Layout({
           className="ae-page"
           style={{
             width: '100%',
-            maxWidth: 520,
+            maxWidth: 600,
             margin: '0 auto',
-            padding: '40px 24px 48px',
+            padding: '40px 24px 56px',
             backgroundColor: LIGHT.page,
             color: LIGHT.text,
             fontFamily: FONT,
           }}
         >
-          <table role="presentation" cellPadding={0} cellSpacing={0} style={{ margin: '0 0 40px' }}>
+          <table
+            role="presentation"
+            width="100%"
+            cellPadding={0}
+            cellSpacing={0}
+            style={{ margin: '0 0 34px' }}
+          >
             <tbody>
               <tr>
                 <td style={{ verticalAlign: 'middle' }}>
                   <Img
-                    src={`${origin}/logo-email.png`}
-                    width="28"
-                    height="28"
-                    alt=""
-                    style={{ display: 'block' }}
+                    src={`${origin}/logo.png`}
+                    width="64"
+                    height="30"
+                    alt={appName}
+                    style={{ display: 'block', fontFamily: FONT, fontSize: 15, color: LIGHT.text }}
                   />
                 </td>
-                <td
-                  className="ae-text"
-                  style={{
-                    paddingLeft: 10,
-                    verticalAlign: 'middle',
-                    fontFamily: FONT,
-                    fontSize: SIZE.body,
-                    fontWeight: 500,
-                    color: LIGHT.text,
-                  }}
-                >
-                  {appName}
-                </td>
+                {label && (
+                  <td
+                    align="right"
+                    className="ae-faint"
+                    style={{
+                      verticalAlign: 'middle',
+                      fontFamily: FONT,
+                      fontSize: SIZE.foot,
+                      color: LIGHT.faint,
+                    }}
+                  >
+                    {label}
+                  </td>
+                )}
               </tr>
             </tbody>
           </table>
           {children}
           <Section
             className="ae-line"
-            style={{ marginTop: 48, paddingTop: 24, borderTop: `1px solid ${LIGHT.line}` }}
+            style={{ marginTop: 72, paddingTop: 26, borderTop: `1px solid ${LIGHT.line}` }}
           >
-            <p className="ae-faint" style={{ ...small, marginBottom: 6 }}>
-              {footerNote}
-            </p>
-            <p className="ae-faint" style={small}>
+            <p className="ae-faint" style={{ ...small, marginBottom: 7 }}>
               <Link
                 className="ae-faint"
                 href={LINKS.docs}
@@ -92,9 +99,12 @@ export default function Layout({
               >
                 Docs
               </Link>
-              <span style={{ paddingLeft: 16 }}>
-                &copy; {'__YEAR__'} {appName}
-              </span>
+            </p>
+            <p className="ae-faint" style={{ ...small, marginBottom: 7 }}>
+              {footerNote}
+            </p>
+            <p className="ae-faint" style={small}>
+              &copy; {'__YEAR__'} {appName}
             </p>
           </Section>
         </Container>
