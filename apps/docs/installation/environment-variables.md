@@ -21,22 +21,23 @@ Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a cop
 
 ## Address and ports
 
-| Variable          | Default                        | Description                                                                                                                                                         |
-| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks |
-| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                              |
-| `PORT`            | `8080`                         | The port the API listens on. The web server reaches the API on this port.                                                                                           |
-| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                  |
-| `API_URL`         | `http://localhost:<PORT>`      | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                           |
+| Variable          | Default                        | Description                                                                                                                                                                                                                                 |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_URL` | `http://localhost:<WEB_PORT>`  | The address people type in the browser, for example `https://workflows.example.com`. Set it for any real deployment. Used for sign-in redirects and OAuth callbacks. On Workers, `CF_PUBLIC_URL` sets it                                    |
+| `WEB_URL`         | the value of `BETTER_AUTH_URL` | Where the web app is, for invite links. Set it only when the web app is on a different address from `BETTER_AUTH_URL`.                                                                                                                      |
+| `PORT`            | `8080`                         | The port the API listens on, unless `API_PORT` is set.                                                                                                                                                                                      |
+| `API_PORT`        | `PORT`                         | The API's port, ahead of `PORT`. Set it to `8080` on Railway, Render and App Platform: they set `PORT` to the port they route to, which must be the dashboard's. AwaitStep refuses to start if the API and the dashboard get the same port. |
+| `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                                                                                          |
+| `API_URL`         | `http://localhost:<API_PORT>`  | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                                                                                                   |
 
 The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach.
 
 ## Database
 
-| Variable       | Default       | Description                                                                                                             |
-| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL` | unset: SQLite | Postgres connection string, `postgres://` or `postgresql://`. Unset means SQLite.                                       |
-| `DATA_DIR`     | `/app/data`   | The folder that holds the SQLite file, `awaitstep.db`. The image mounts its volume at `/app/data`, so leave this alone. |
+| Variable       | Default       | Description                                                                                                                                                                   |
+| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | unset: SQLite | Postgres connection string, `postgres://` or `postgresql://`. Unset means SQLite.                                                                                             |
+| `DATA_DIR`     | `/app/data`   | The folder that holds the SQLite file, `awaitstep.db`. The image mounts its volume at `/app/data`, so leave it alone there; set it when you run [from source](./from-source). |
 
 See [Database](./database) for details.
 
@@ -137,10 +138,11 @@ A test session is a short-lived Worker started with **Start test run** on the ca
 
 ## Network
 
-| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
-| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                |
+| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits).                                                                        |
+| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                       |
+| `TRUSTED_PROXY_HOPS`   | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
 
 Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
 

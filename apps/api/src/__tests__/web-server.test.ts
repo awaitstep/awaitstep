@@ -103,6 +103,40 @@ describe('withWebHop', () => {
   })
 })
 
+describe('withWebHop behind a platform proxy (TRUSTED_PROXY_HOPS=1)', () => {
+  const platformHop: WebHop = {
+    secret: HOP_SECRET,
+    policy: compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [],
+      trustedProxies: [],
+      trustedHops: 1,
+    }),
+  }
+
+  it.each([
+    ['the entry the platform appended', '6.6.6.6, 203.0.113.9', '203.0.113.9'],
+    ['the same client, whatever it forged on the left', '7.7.7.7, 203.0.113.9', '203.0.113.9'],
+    ['no one when nothing was appended', undefined, undefined],
+  ])('hands the API %s', (_, forwarded, client) => {
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: forwarded ? { 'x-forwarded-for': forwarded } : {},
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '10.0.0.1',
+      platformHop,
+    )
+    const resolved = resolveClientIp(
+      { header: (name) => out.headers.get(name) ?? undefined },
+      '127.0.0.1',
+      apiPolicy,
+    )
+    expect(resolved).toBe(client)
+  })
+})
+
 /** A stand-in API: echoes what reached it, and streams on /api/stream. */
 function fakeApi() {
   const api = new Hono()
@@ -261,7 +295,29 @@ describe('serveAddressesFromEnv', () => {
       apiPort: 8080,
       webPort: 3000,
     },
+    // Render sets PORT=10000 for the dashboard; API_PORT keeps the API off it.
+    {
+      env: { PORT: '10000', WEB_PORT: '10000', API_PORT: '8080' },
+      baseURL: 'http://localhost:10000',
+      apiPort: 8080,
+      webPort: 10000,
+    },
+    {
+      env: { PORT: '3000', API_PORT: '8080' },
+      baseURL: 'http://localhost:3000',
+      apiPort: 8080,
+      webPort: 3000,
+    },
   ])('$env → $baseURL', ({ env, baseURL, apiPort, webPort }) => {
     expect(serveAddressesFromEnv(env)).toEqual({ apiPort, webPort, baseURL })
+  })
+
+  it.each([
+    [{ PORT: '3000' }, "can't share port 3000"],
+    [{ API_PORT: '4000', WEB_PORT: '4000' }, "can't share port 4000"],
+    [{ API_PORT: 'eighty' }, 'API_PORT (or PORT) must be a port number'],
+    [{ WEB_PORT: '70000' }, 'WEB_PORT must be a port number'],
+  ])('refuses %o', (env, message) => {
+    expect(() => serveAddressesFromEnv(env)).toThrow(message)
   })
 })
