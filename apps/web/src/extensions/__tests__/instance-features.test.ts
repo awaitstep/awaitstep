@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NO_SIGN_IN_METHODS, readInstance, readSignInInstance } from '../instance-features'
 
+const methods = { github: true, google: false, emailLink: true }
+
 function answering(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status })
 }
@@ -54,11 +56,12 @@ describe('readInstance', () => {
 
   it('takes what an extensions package states, and asks nothing', async () => {
     const fetch = vi.fn(answering(200, { features: ['x'] }))
-    const stated = { features: ['cloud'], disabled: ['playground', 'nope'] }
+    const stated = { features: ['cloud'], disabled: ['playground', 'nope'], signInMethods: methods }
     expect(await readInstance(fetch, stated)).toEqual({
       features: ['cloud'],
       disabled: ['playground'],
       ext: {},
+      signInMethods: methods,
     })
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -81,8 +84,6 @@ describe('readInstance', () => {
 })
 
 describe('readSignInInstance', () => {
-  const methods = { github: true, google: false, emailLink: true }
-
   it('offers the ways in the API states', async () => {
     const instance = await readSignInInstance(
       answering(200, { features: [], disabled: [], signInMethods: methods }),
@@ -91,12 +92,12 @@ describe('readSignInInstance', () => {
     expect(instance.signInMethods).toEqual(methods)
   })
 
-  it('asks the API for them when a package states its instance without them', async () => {
+  it('never asks the API for a package that states its instance, even with methods it cannot read', async () => {
     const fetch = vi.fn(answering(200, { features: [], disabled: [], signInMethods: methods }))
-    const instance = await readSignInInstance(fetch, { features: ['cloud'] })
-    expect(instance.signInMethods).toEqual(methods)
-    expect(instance.features).toEqual(['cloud'])
-    expect(fetch).toHaveBeenCalledTimes(1)
+    const stated = { features: ['cloud'], signInMethods: 'all' as unknown as typeof methods }
+    const instance = await readSignInInstance(fetch, stated)
+    expect(instance.signInMethods).toEqual(NO_SIGN_IN_METHODS)
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('asks nothing when the package states them too', async () => {

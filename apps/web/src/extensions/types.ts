@@ -288,7 +288,13 @@ export interface InstanceInfo {
   signInMethods?: AccountProviders
 }
 
-/** What an extensions package may state instead of the API's answer: the same shape as the response. */
-export type StatedInstance = Partial<Omit<InstanceInfo, 'disabled'>> & {
+/**
+ * What an extensions package may state instead of the API's answer: the same
+ * shape as the response. A package that states it means the dashboard never
+ * calls `GET /api/instance` (#252), so it states the sign-in methods too: the
+ * sign-in page can't do without them, and must not ask.
+ */
+export type StatedInstance = Partial<Omit<InstanceInfo, 'disabled' | 'signInMethods'>> & {
   disabled?: readonly string[]
+  signInMethods: AccountProviders
 }

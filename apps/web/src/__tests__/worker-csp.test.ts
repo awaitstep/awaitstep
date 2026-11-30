@@ -107,6 +107,7 @@ describe('the web Worker’s page policy', () => {
       features: [],
       disabled: [],
       registryUrl: 'https://nodes.cloud.example/reg',
+      signInMethods: { github: true, google: true, emailLink: true },
     })
     const response = await stated.fetch(
       new Request('https://app.example/acme'),
