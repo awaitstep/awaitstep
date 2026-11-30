@@ -61,7 +61,9 @@ describe('S3ImageStore', () => {
       new Response(null, { status: 404 }),
     )
     await new S3ImageStore(options).delete(['img_1', 'img_2'])
-    expect(calls.map((c) => [c.method, new URL(c.url).pathname])).toEqual([
+    // Sent together: the order they reach fetch in is not the store's to promise.
+    const sent = calls.map((c) => [c.method, new URL(c.url).pathname]).sort()
+    expect(sent).toEqual([
       ['DELETE', '/awaitstep/images/img_1'],
       ['DELETE', '/awaitstep/images/img_2'],
     ])
