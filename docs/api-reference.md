@@ -81,7 +81,7 @@ What this instance turns on and off, for clients to show or hide features.
 ```
 
 `features` lists the ids of the extensions the instance was started with; a
-self-hosted instance lists none. `disabled` lists the open-source features the
+self-hosted instance lists `instance` (its [Instance settings](#instance-settings-self-hosted)). `disabled` lists the open-source features the
 instance switches off, from a fixed set: `playground` (the API Playground),
 `connections.ui` (the dashboard's Connections pages; the connections and the
 endpoints below stay), `connections.apiTokens` (connecting with a pasted
@@ -92,25 +92,31 @@ off at startup; its owners can switch `playground`, `connections.apiTokens`,
 `docs` and `landing` off in [Instance settings](#instance-settings-self-hosted),
 and those show here too.
 
-A self-hosted instance also answers its own rules, which sign-in and the
-dashboard read:
+An extension can state facts of its own, under `ext.<id>`; only those that do
+appear there. `registryUrl` is present when a node registry was chosen while
+running (the web Worker's image policy follows it). A self-hosted instance
+answers its rules, which sign-in and the dashboard read:
 
 ```json
 {
-  "features": [],
+  "features": ["instance"],
   "disabled": [],
-  "signups": "open",
-  "orgCreation": "anyone",
-  "requireSecondStep": false,
-  "setupDone": true,
-  "auditLog": true
+  "ext": {
+    "instance": {
+      "signups": "open",
+      "orgCreation": "anyone",
+      "requireSecondStep": false,
+      "setupDone": true,
+      "auditLog": true
+    }
+  }
 }
 ```
 
 `signups` is `open` or `invited`, `orgCreation` is `anyone` or `owners`,
 `setupDone` says whether an owner has been through first-run setup, and
 `auditLog: false` that an owner stopped recording audit events. A hosted
-instance sends none of the five. An extension's routes live under
+instance has no `ext.instance` and no `/ext/instance` routes. An extension's routes live under
 `/ext/<id>` and take a session: an API key there is `403`
 `{ "error": "This endpoint is not available to API keys" }`.
 
@@ -3614,9 +3620,9 @@ description from its installed bundle, and `latest` = its installed version, so
 it can still be uninstalled. `503` when the instance has no node registry
 configured.
 
-Beside `nodes`, `ownerRegistry` names the registry an instance owner chose
-(`"nodes.acme.com/registry"`), or is `null` for the one the install is
-configured with. The page says so above the nodes, since installing one runs
+Beside `nodes`, `chosenRegistry` names a registry chosen while running (on a
+self-hosted install, by an instance owner: `"nodes.acme.com/registry"`), or is
+`null` for the one the install is configured with. The page says so above the nodes, since installing one runs
 its code.
 
 ### `GET /marketplace/:nodeId`
@@ -3857,10 +3863,10 @@ unknown `state` gets a short HTML page.
 
 The rules of a self-hosted install, for its **instance owners**: the oldest
 account on the install (or the addresses in `INSTANCE_OWNER_EMAIL`), and
-anyone an owner adds. No `?org=`. Anyone else gets `403`
-`{ "error": "Only instance owners can do this" }`; an instance without the
-feature (a hosted one) gets `403`
-`{ "error": "Instance settings aren’t available here" }`. The four writes
+anyone an owner adds. They are the `instance` extension's routes, under
+`/ext/instance`, with a session. No `?org=`. Anyone else gets `403`
+`{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me`);
+a hosted instance has none of these routes (`404`). The four writes
 ask to [confirm it's you](#your-account) first and allow 30 a minute.
 
 Every change here, and every new owner (by invite, by `INSTANCE_OWNER_EMAIL`,
@@ -3868,7 +3874,11 @@ or as the install's first account), is written to the audit log of every
 organization on the install, with the owner as the actor. These entries are
 written even with `auditLog` off.
 
-#### `GET /instance/settings`
+#### `GET /ext/instance/me`
+
+Any signed-in person, before a required second step too: `{ "owner": true }` when they own the install.
+
+#### `GET /ext/instance/settings`
 
 ```json
 {
@@ -3884,7 +3894,7 @@ written even with `auditLog` off.
 `owners` is how many owners there are. `signInMethods` is read from the
 environment and can't be changed here.
 
-#### `GET /instance/features`
+#### `GET /ext/instance/features`
 
 ```json
 {
@@ -3907,7 +3917,7 @@ switches that can't be changed, with the reason and where each is held:
 `connections.apiTokens` while there is no Cloudflare OAuth (a pasted token is
 then the only way to connect, so a saved "off" doesn't apply).
 
-#### `PATCH /instance/settings`
+#### `PATCH /ext/instance/settings`
 
 Any of the fields below; only the ones sent change. Unknown fields are `400`.
 
@@ -3937,7 +3947,7 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
 - `requireSecondStep`: turning it on is `400` while the owner saving has no
   passkey or authenticator app of their own. Once on, a signed-in person with no passkey or authenticator app
   gets `403` `{ "error": "…", "code": "SECOND_STEP_SETUP_REQUIRED" }` from
-  everything but `/account`, `/scope` and `/me/*` until they add one, and the
+  everything but `/account`, `/scope`, `/me/*` and `/ext/instance/me` until they add one, and the
   same from `/api/auth/organization/*` (all but `/list`). API keys are not
   affected.
 - `disabledFeatures`: any of `playground`, `connections.apiTokens`, `docs`,
@@ -3954,7 +3964,7 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
 
 Answers `{ "ok": true }`. Other API processes follow within 30 seconds.
 
-#### `GET /instance/owners`
+#### `GET /ext/instance/owners`
 
 ```json
 {
@@ -3971,7 +3981,7 @@ Answers `{ "ok": true }`. Other API processes follow within 30 seconds.
 }
 ```
 
-#### `POST /instance/owners`
+#### `POST /ext/instance/owners`
 
 `{ "email": "kofi@acme.test" }`. An account that has proven that address is
 made an owner: `201` `{ "owner": { … } }`. Any other address is invited for 7
@@ -3982,18 +3992,12 @@ invite is emailed, from the same hourly budget as organization invitations;
 send failed). The first sign-in that proves the address makes that account an
 owner, past invite-only sign-ups and the allowed domains.
 
-#### `DELETE /instance/owner-invites/:email`
+#### `DELETE /ext/instance/owner-invites/:email`
 
 Withdraws an open invite: `{ "ok": true }`; `404`
 `{ "error": "No invite is open for that address" }`.
 
-#### `GET /instance/registry`
-
-No session. `{ "registryUrl": "https://nodes.acme.com/registry" }`, or `null`
-when no owner chose one. The web Worker reads it for its image policy; every
-page's Content-Security-Policy names it anyway.
-
-#### `DELETE /instance/owners/:userId`
+#### `DELETE /ext/instance/owners/:userId`
 
 `{ "ok": true }`; `409` for the last owner, `404` when that account isn't an
 owner.

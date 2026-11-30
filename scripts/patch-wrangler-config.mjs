@@ -77,10 +77,11 @@ function patchApiConfig() {
     config.hyperdrive = [{ binding: 'HYPERDRIVE', id: hyperdriveId }]
   }
 
-  // D1 database ID (required without Hyperdrive)
+  // D1 database ID (required without Hyperdrive). Every entry is the same
+  // database: the core tables and the install's own (INSTANCE_DB).
   const d1Id = env('CF_D1_DATABASE_ID')
-  if (d1Id && config.d1_databases?.[0]) {
-    config.d1_databases[0].database_id = d1Id
+  if (d1Id) {
+    for (const database of config.d1_databases ?? []) database.database_id = d1Id
   }
 
   // Smart Placement runs the Worker near the database rather than the visitor.

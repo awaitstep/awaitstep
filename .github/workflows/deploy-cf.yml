@@ -214,7 +214,10 @@ jobs:
         if: (inputs.target == 'all' || inputs.target == 'api' || inputs.target == '') && vars.CF_HYPERDRIVE_ID != ''
         env:
           DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
-        run: pnpm --filter @awaitstep/db db:migrate:pg
+        run: |
+          pnpm --filter @awaitstep/db db:migrate:pg
+          # The self-hosted install's own tables (Instance settings), on their own track.
+          pnpm --filter @awaitstep/db db:migrate:instance:pg
 
       # Closed before any later step (the Worker build, wrangler) runs with a path to the database.
       - name: Close the database tunnel
