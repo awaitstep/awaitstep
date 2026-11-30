@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { schema } from '@awaitstep/db'
+import { migrateWithForeignKeysOff } from '../lib/sqlite-migrations.js'
 
 export interface NodeDatabaseOptions {
   /** `DATABASE_URL`: Postgres when set, else the SQLite file. */
@@ -58,9 +59,11 @@ export async function openNodeDatabase(options: NodeDatabaseOptions) {
   sqlite.pragma('journal_mode = WAL')
   sqlite.pragma('foreign_keys = ON')
   const drizzleDb = drizzle(sqlite, { schema: schema.sqlite })
-  migrate(drizzleDb, {
-    migrationsFolder: resolve(options.appRoot, 'packages/db/drizzle/sqlite'),
-  })
+  migrateWithForeignKeysOff(sqlite, () =>
+    migrate(drizzleDb, {
+      migrationsFolder: resolve(options.appRoot, 'packages/db/drizzle/sqlite'),
+    }),
+  )
   return { drizzleDb, dbSchema: schema.sqlite, provider: 'sqlite' as const }
 }
 
