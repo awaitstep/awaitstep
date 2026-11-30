@@ -97,6 +97,7 @@ export function createSqliteApp(
     membersUrl: (slug) => `http://web.test/${slug}/settings/members`,
     inboxUrl: (slug) => `http://web.test/${slug}/inbox`,
     runsUrl: (s) => `http://web.test/${s.org}/${s.project}/${s.workspace}/runs`,
+    workflowUrl: (s, id) => `http://web.test/${s.org}/${s.project}/${s.workspace}/workflows/${id}`,
     async sendInvitation(data) {
       sent.invitations.push(data)
     },

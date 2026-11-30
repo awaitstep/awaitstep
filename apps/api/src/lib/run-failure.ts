@@ -1,6 +1,7 @@
 import type { ActiveRunForSync, DatabaseAdapter } from '@awaitstep/db'
 import { runFailureGroupKey } from '@awaitstep/ir'
 import type { AppEmails } from '../types.js'
+import { redactText } from './log-redaction.js'
 import { emailEach, sendNotice } from './notify.js'
 
 /** The workflow or function that failed, and where it lives. */
@@ -10,6 +11,8 @@ export interface FailedItem {
   workflowName: string
   /** A call to a function, with what went wrong: told as a failed call, not a run. */
   call?: { errorMessage: string }
+  /** What a workflow run said went wrong, when it said. */
+  errorMessage?: string
 }
 
 /**
@@ -46,11 +49,10 @@ export async function tellRunFailed(
     now,
   )
   if (!emails || !place.orgSlug || !place.projectSlug || !place.workspaceSlug) return
-  const url = emails.runsUrl({
-    org: place.orgSlug,
-    project: place.projectSlug,
-    workspace: place.workspaceSlug,
-  })
+  const slugs = { org: place.orgSlug, project: place.projectSlug, workspace: place.workspaceSlug }
+  const url = emails.runsUrl(slugs)
+  // What a workflow throws can quote a request or an answer, credentials included.
+  const errorMessage = item.call?.errorMessage ?? item.errorMessage
   const placeName = [place.projectName, place.workspaceName].filter(Boolean).join(' · ')
   await emailEach(
     reached.filter((to) => to.count === 1),
@@ -63,7 +65,9 @@ export async function tellRunFailed(
         placeName,
         projectName: place.projectName || undefined,
         workspaceName: place.workspaceName || undefined,
-        ...(item.call && { call: true, errorMessage: item.call.errorMessage }),
+        ...(item.call && { call: true }),
+        ...(errorMessage && { errorMessage: redactText(errorMessage) }),
+        workflowUrl: emails.workflowUrl(slugs, item.workflowId),
       }),
   )
 }

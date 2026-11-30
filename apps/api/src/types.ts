@@ -109,6 +109,8 @@ export interface RunFailedEmail {
   call?: boolean
   /** What went wrong, e.g. "Answered 500" or why no answer came. */
   errorMessage?: string
+  /** The workflow's or function's own page. */
+  workflowUrl?: string
 }
 
 /** How the app sends mail; the entry points decide with what, and may log instead. */
@@ -121,6 +123,11 @@ export interface AppEmails {
   inboxUrl(orgSlug: string): string
   /** A workspace's Runs page. */
   runsUrl(slugs: { org: string; project: string; workspace: string }): string
+  /** A workflow's or function's own page. */
+  workflowUrl(
+    slugs: { org: string; project: string; workspace: string },
+    workflowId: string,
+  ): string
   sendInvitation(data: InvitationEmail): Promise<void>
   sendInviteRequest(data: InviteRequestEmail): Promise<void>
   sendAccessRequest(data: AccessRequestEmail): Promise<void>

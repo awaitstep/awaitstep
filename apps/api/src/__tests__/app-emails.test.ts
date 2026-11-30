@@ -18,6 +18,18 @@ describe('mail an extension renders', () => {
     expect(emails.signInUrl()).toBe('https://app.test/sign-in')
   })
 
+  it('links a workflow’s own page, with its slugs and id encoded', () => {
+    const emails = createAppEmails({
+      webUrl: 'https://app.test/',
+      service: null,
+      log: vi.fn(),
+      logLinks: false,
+    })
+    expect(
+      emails.workflowUrl({ org: 'acme', project: 'project 101', workspace: 'sales' }, 'wf/1'),
+    ).toBe('https://app.test/acme/project%20101/sales/workflows/wf%2F1')
+  })
+
   it('says it was not sent, and renders nothing, without a mail service', async () => {
     render.mockClear()
     const emails = createAppEmails({

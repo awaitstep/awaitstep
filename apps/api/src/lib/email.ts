@@ -134,6 +134,8 @@ export function createAppEmails(options: {
     inboxUrl: (orgSlug) => `${base}/${encodeURIComponent(orgSlug)}/inbox`,
     runsUrl: (slugs) =>
       `${base}/${[slugs.org, slugs.project, slugs.workspace].map(encodeURIComponent).join('/')}/runs`,
+    workflowUrl: (slugs, workflowId) =>
+      `${base}/${[slugs.org, slugs.project, slugs.workspace, 'workflows', workflowId].map(encodeURIComponent).join('/')}`,
     async sendInvitation(data) {
       if (options.service) return options.service.sendInvitation(data)
       if (options.logLinks) logLink(`Invitation for ${data.to} to ${data.orgName}: ${data.url}`)

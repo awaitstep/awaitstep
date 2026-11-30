@@ -202,8 +202,13 @@ async function syncRun(
     if (moved && updates.status === 'errored') {
       await tellRunFailed(
         db,
-        { place: entry.place, workflowId: entry.run.workflowId, workflowName: entry.workflowName },
-        failedStep(detail),
+        {
+          place: entry.place,
+          workflowId: entry.run.workflowId,
+          workflowName: entry.workflowName,
+          errorMessage: failedMessage(detail),
+        },
+        failedStep(detail)?.name ?? null,
         emails,
       )
     }
@@ -248,9 +253,17 @@ export function storedOutput(output: unknown): { output: string | null; outputTr
 }
 
 /** The step a failed run stopped at: the last one that errored. */
-function failedStep(detail: WorkflowRunDetail): string | null {
+function failedStep(detail: WorkflowRunDetail): WorkflowRunDetail['steps'][number] | undefined {
   const errored = detail.steps.filter((step) => step.status === 'errored')
-  return errored[errored.length - 1]?.name ?? null
+  return errored[errored.length - 1]
+}
+
+/** What the run said went wrong, else what its failed step said. */
+function failedMessage(detail: WorkflowRunDetail): string | undefined {
+  // A provider's answer, passed through unparsed: only text counts as a message.
+  return [detail.error?.message, failedStep(detail)?.error?.message].find(
+    (message) => typeof message === 'string' && message !== '',
+  )
 }
 
 /**

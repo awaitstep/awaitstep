@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type { InboxPage } from '@awaitstep/ir'
 import { runMaintenance } from '../lib/maintenance.js'
+import { tellRunFailed } from '../lib/run-failure.js'
 import { syncActiveRuns } from '../lib/run-sync.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -47,8 +48,8 @@ describe('the Inbox', () => {
           to: 'ama@acme.test',
           url: 'http://web.test/acme/inbox',
           askerName: 'Eve Park',
-          workspaceName: 'Sales',
           askerEmail: 'eve@acme.test',
+          workspaceName: 'Sales',
           projectName: 'Project 101',
         },
       ])
@@ -113,7 +114,6 @@ describe('the Inbox', () => {
       expect(h.sent.accessRequests).toHaveLength(2)
     })
 
-    it('read an asker with no name as their address', async () => {
     it('leave the asker’s address out for an admin who does not run the organization', async () => {
       await h.seed.workspaceGrant('ws-sales', 'u-fay', 'admin')
       // First by name, so the request is addressed to them.
@@ -124,6 +124,7 @@ describe('the Inbox', () => {
       expect(h.sent.accessRequests[0]!.askerEmail).toBeUndefined()
     })
 
+    it('read an asker with no name as their address', async () => {
       await h.db.update(h.schema.user).set({ name: '' }).where(eq(h.schema.user.id, 'u-eve'))
       h.people.set('u-eve', { ...h.people.get('u-eve')!, name: '' })
       const { id } = await (await ask()).json()
@@ -345,6 +346,68 @@ describe('the Inbox', () => {
         workflowName: 'Lead enrichment',
         stepName: 'Fetch company',
         placeName: 'Project 101 · Sales',
+        workflowUrl: 'http://web.test/acme/project-101/sales/workflows/wf-sales',
+      })
+    })
+
+    it('mail what the run said went wrong, else what its failed step said', async () => {
+      await run('r-1')
+      await sync({ error: { name: 'Error', message: '502 Bad Gateway' } })
+      expect(h.sent.runFailures[0]).toMatchObject({ errorMessage: '502 Bad Gateway' })
+    })
+
+    const step = { name: 'Fetch company', kind: 'do', index: 1, status: 'errored', attemptCount: 3 }
+    const stepError = { name: 'Error', message: 'step broke' }
+    it.each([
+      [
+        'the step’s when the run says nothing',
+        { steps: [{ ...step, error: stepError }] },
+        'step broke',
+      ],
+      [
+        'the run’s when both do',
+        { error: { name: 'Error', message: 'run broke' }, steps: [{ ...step, error: stepError }] },
+        'run broke',
+      ],
+      ['nothing when neither does', {}, undefined],
+      ['nothing when the provider’s message isn’t text', { error: { message: 5 } }, undefined],
+      [
+        'it without the credentials it quotes',
+        { error: { name: 'Error', message: 'Bearer abcdef1234567890 refused' } },
+        'Bearer [redacted] refused',
+      ],
+    ])('mail %s', async (_name, detail, message) => {
+      await run('r-1')
+      await sync(detail as unknown as Partial<WorkflowRunDetail>)
+      expect(h.sent.runFailures[0]!.errorMessage).toBe(message)
+    })
+
+    it('link a failed call to its function’s page', async () => {
+      const place = {
+        organizationId: 'org-acme',
+        orgSlug: 'acme',
+        projectId: 'p-101',
+        projectSlug: 'project-101',
+        projectName: 'Project 101',
+        workspaceId: 'ws-sales',
+        workspaceSlug: 'sales',
+        workspaceName: 'Sales',
+      }
+      await tellRunFailed(
+        h.adapter,
+        {
+          place,
+          workflowId: 'wf-sales',
+          workflowName: 'Normalise',
+          call: { errorMessage: 'Answered 500' },
+        },
+        null,
+        h.emails,
+      )
+      expect(h.sent.runFailures[0]).toMatchObject({
+        call: true,
+        errorMessage: 'Answered 500',
+        workflowUrl: 'http://web.test/acme/project-101/sales/workflows/wf-sales',
       })
     })
 
