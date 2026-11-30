@@ -24,7 +24,8 @@ export const RESERVED_SLUGS = {
     'choose-org',
     'connections',
     'dashboard',
-    'instance',
+    // Your account's extension pages: /ext/{id}/{path}.
+    'ext',
     'invite',
     'runs',
     'settings',

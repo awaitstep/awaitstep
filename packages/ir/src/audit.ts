@@ -114,7 +114,8 @@ export interface AuditFacts {
   count?: number
 }
 
-interface AuditEntry {
+/** How one event reads: its icon and the words of its row. */
+export interface AuditEntry {
   kind: AuditKind
   action: (facts: AuditFacts) => string
   target?: (facts: AuditFacts) => string
@@ -124,8 +125,6 @@ interface AuditEntry {
 const fixed = (text: string) => () => text
 
 const theirAccount = () => 'their account'
-
-const thisInstance = () => 'this instance'
 
 const PROVIDER_LABEL: Record<string, string> = { github: 'GitHub', google: 'Google' }
 
@@ -383,27 +382,6 @@ export const AUDIT_EVENTS = {
     target: theirAccount,
   },
   'account.delete': { kind: 'danger', action: fixed('deleted'), target: theirAccount },
-  // The install's own rules, in the log of every organization on it, whether
-  // or not recording is on: an owner's change reaches every tenant.
-  'instance.update': {
-    kind: 'danger',
-    action: fixed('changed the instance settings of'),
-    target: thisInstance,
-    detail: (f) => f.change,
-  },
-  'instance.owner_add': { kind: 'access', action: fixed('gave instance owner rights to') },
-  'instance.owner_remove': { kind: 'access', action: fixed('took instance owner rights from') },
-  'instance.owner_invite': { kind: 'access', action: fixed('sent an instance owner invite to') },
-  'instance.owner_invite_withdraw': {
-    kind: 'access',
-    action: fixed('withdrew the instance owner invite for'),
-  },
-  'instance.owner_join': {
-    kind: 'access',
-    action: fixed('became an instance owner of'),
-    target: thisInstance,
-    detail: (f) => f.reason,
-  },
   'connection.verify.failed': {
     kind: 'auth',
     action: fixed('failed a token check for'),
@@ -449,7 +427,18 @@ export function renderAuditEvent(
   facts: AuditFacts,
   context: { via?: string; ip?: string | null } = {},
 ): RenderedAuditEvent {
-  const entry: AuditEntry = AUDIT_EVENTS[code]
+  return renderAuditEntry(AUDIT_EVENTS[code], facts, context)
+}
+
+/**
+ * The row's words for an entry of a catalog outside this one (a self-hosted
+ * install's own events), rendered exactly as the core events are.
+ */
+export function renderAuditEntry(
+  entry: AuditEntry,
+  facts: AuditFacts,
+  context: { via?: string; ip?: string | null } = {},
+): RenderedAuditEvent {
   const clean = cleanFacts(facts)
   const parts = [entry.detail?.(clean), context.via, context.ip ?? undefined].filter(
     (part): part is string => Boolean(part),

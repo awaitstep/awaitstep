@@ -128,12 +128,8 @@ describe('renderAuditEvent', () => {
     'account.passkey_add',
     'account.passkey_remove',
   ]
-  // The install's own changes read "… this instance".
-  const INSTANCE_EVENTS: readonly AuditEventCode[] = ['instance.update', 'instance.owner_join']
-
   function fixedTarget(code: AuditEventCode): string {
-    if (ACCOUNT_EVENTS.includes(code)) return 'their account'
-    return INSTANCE_EVENTS.includes(code) ? 'this instance' : 'Target'
+    return ACCOUNT_EVENTS.includes(code) ? 'their account' : 'Target'
   }
 
   it.each(Object.keys(AUDIT_EVENTS) as AuditEventCode[])(
@@ -145,13 +141,8 @@ describe('renderAuditEvent', () => {
     },
   )
 
-  it('words an owner’s change to the instance, with what changed', () => {
-    expect(renderAuditEvent('instance.update', { name: '', change: 'Audit log: off' })).toEqual({
-      kind: 'danger',
-      action: 'changed the instance settings of',
-      target: 'this instance',
-      detail: 'Audit log: off',
-    })
+  it('has no event of a self-hosted install’s own: those live in ir/self-host', () => {
+    expect(Object.keys(AUDIT_EVENTS).filter((code) => code.startsWith('instance.'))).toEqual([])
   })
 
   it('reads account events as the person’s own', () => {

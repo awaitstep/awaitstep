@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./self-host": {
+      "types": "./dist/self-host/index.d.ts",
+      "import": "./dist/self-host/index.js"
     }
   },
   "scripts": {

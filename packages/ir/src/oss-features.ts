@@ -12,8 +12,6 @@ export const OSS_FEATURES = {
     'Connecting or re-keying a Cloudflare account with a pasted API token. OAuth is unaffected.',
   docs: 'The Docs link in the rail and the account menu.',
   landing: 'The landing page at the app root: / opens the dashboard, or sign-in when signed out.',
-  'instance.settings':
-    'Instance settings: the page, its owners and every rule they set (sign-ups, domains, who creates organizations). For a hosted service that runs the install itself.',
 } as const satisfies Record<string, string>
 
 export type OssFeature = keyof typeof OSS_FEATURES

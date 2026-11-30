@@ -2,7 +2,7 @@
 // everyone on it. Shared by the API, which enforces them, and the dashboard,
 // which shows and edits them.
 
-import type { OssFeature } from './oss-features.js'
+import type { OssFeature } from '../oss-features.js'
 
 export type InstanceSignups = 'open' | 'invited'
 export type InstanceOrgCreation = 'anyone' | 'owners'
@@ -97,10 +97,15 @@ export interface ApiInstanceOwners {
 export type ApiAddInstanceOwner =
   { owner: InstanceOwner } | { invite: InstanceOwnerInvite; emailed: boolean }
 
+/** `GET /api/ext/instance/me`: whether the signed-in person owns the install. */
+export interface ApiInstanceMe {
+  owner: boolean
+}
+
 /** How long an owner invite stays open. */
 export const OWNER_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-/** What `GET /api/instance` says about the rules, for pages anyone may open. */
+/** The rules as `GET /api/instance` → `ext.instance` states them, for pages anyone may open. */
 export interface InstancePublicRules {
   signups: InstanceSignups
   orgCreation: InstanceOrgCreation
@@ -110,9 +115,9 @@ export interface InstancePublicRules {
   auditLog: boolean
 }
 
-/** The public rules in a `GET /api/instance` answer, or undefined where instance settings are off. */
-export function readInstancePublicRules(body: unknown): InstancePublicRules | undefined {
-  const b = body as Partial<Record<keyof InstancePublicRules, unknown>> | null
+/** The public rules in a `GET /api/instance` answer's `ext.instance`, or undefined where there are none. */
+export function readInstancePublicRules(info: unknown): InstancePublicRules | undefined {
+  const b = info as Partial<Record<keyof InstancePublicRules, unknown>> | null
   if (!b || (b.signups !== 'open' && b.signups !== 'invited')) return undefined
   return {
     signups: b.signups,
@@ -205,9 +210,6 @@ export function signInRefusalMessage(code: string): string | undefined {
 
 export const ORG_CREATION_OFF = 'Only instance owners can create organizations here.'
 export const LAST_INSTANCE_OWNER = 'Make someone else an instance owner first'
-export const SECOND_STEP_SETUP_REQUIRED = 'SECOND_STEP_SETUP_REQUIRED'
-export const SECOND_STEP_SETUP_MESSAGE =
-  'This instance requires a passkey or an authenticator app. Add one to continue.'
 
 /** Why `email` may not create an account, or null. Owners' addresses are checked by the caller. */
 export function signUpProblem(

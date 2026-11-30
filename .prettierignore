@@ -5,6 +5,7 @@ dist
 pnpm-lock.yaml
 packages/db/drizzle
 packages/email/src/templates/__generated__
+packages/email/src/self-host/templates/__generated__
 CHANGELOG.md
 .github/dependabot.yml
 .claude/worktrees

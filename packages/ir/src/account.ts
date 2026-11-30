@@ -197,3 +197,8 @@ export function describeUserAgent(userAgent: string | null | undefined): {
   if (!browser) return { device: system![1], kind }
   return { device: system ? `${browser} on ${system[1]}` : browser, kind }
 }
+
+/** The `code` of a refusal because the instance requires a second step the person hasn't added. */
+export const SECOND_STEP_SETUP_REQUIRED = 'SECOND_STEP_SETUP_REQUIRED'
+export const SECOND_STEP_SETUP_MESSAGE =
+  'This instance requires a passkey or an authenticator app. Add one to continue.'
