@@ -30,13 +30,12 @@ const READ_SCOPE_BY_DESIGN = new Map([
 ])
 
 // better-auth owns its namespace and its own session rules; the health check,
-// the instance's feature list and its node registry answer everyone, and an uploaded image
+// the app's feature list answers everyone, and an uploaded image
 // anyone holding its unguessable id.
 const OUT_OF_SCOPE = (path: string) =>
   path.startsWith('/api/auth/') ||
   path === '/api/health' ||
   path === '/api/instance' ||
-  path === '/api/instance/registry' ||
   path.startsWith('/api/images/')
 
 // An extension mounted in every sweep, so its routes are probed like the
@@ -74,8 +73,6 @@ function sweepApp() {
 
 // Routes that answer for a person only: every key is refused, for being a key.
 function sessionOnly(method: string, path: string): boolean {
-  // Instance settings of a self-hosted install: its owners, signed in.
-  if (/^\/api\/instance\//.test(path)) return true
   if (/^\/api\/(members\/:userId|invitations|me\/|access-requests|api-keys)/.test(path)) return true
   // A person's Inbox and What's new visit (B8).
   if (/^\/api\/(notifications|releases)/.test(path)) return true
@@ -309,7 +306,6 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/releases') &&
       !path.startsWith('/api/account') &&
-      !path.startsWith('/api/instance/') &&
       !path.startsWith('/api/ext/') &&
       !path.startsWith('/api/orgs/') &&
       !path.startsWith('/api/projects/:id/move') &&

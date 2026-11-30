@@ -84,7 +84,7 @@ account.get('/', async (c) => {
 // anything else: what the signed-in layout asks when the rule is on.
 account.get('/second-step-setup', async (c) => {
   const user = c.get('user')
-  const required = user ? await c.get('instanceRules').secondStepMissing(user) : false
+  const required = user ? await c.get('policy').access.secondStepMissing(user) : false
   return c.json({ required })
 })
 

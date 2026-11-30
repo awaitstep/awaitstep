@@ -5,14 +5,14 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { DrizzleDatabaseAdapter, schema } from '@awaitstep/db'
 import { createApp, type AppDeps } from '../app.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
-import { createInstanceRules, type InstanceRulesOptions } from '../lib/instance-rules.js'
 import type { Auth } from '../auth/config.js'
 import type {
   AccessRequestEmail,
   AppEmails,
   InvitationEmail,
+  AppExtension,
   InviteRequestEmail,
-  OwnerInviteEmail,
+  RenderedEmail,
   RunFailedEmail,
 } from '../types.js'
 
@@ -28,7 +28,6 @@ export interface TestPerson {
   name: string
   email: string
   emailVerified: boolean
-  instanceOwner?: boolean
   twoFactorEnabled?: boolean
 }
 
@@ -44,8 +43,11 @@ export function createSqliteApp(
     | 'cloudflareOAuth'
     | 'remoteNodeRegistry'
   > & {
-    /** Instance settings on, as a self-hosted entry builds them. */
-    instance?: InstanceRulesOptions
+    /** Extensions on this database's own tables, as a self-hosted entry builds them. */
+    withDatabase?: (database: {
+      adapter: DrizzleDatabaseAdapter
+      db: ReturnType<typeof drizzle<typeof schema.sqlite>>
+    }) => AppExtension[]
   } = {},
 ) {
   const sqlite = new Database(':memory:')
@@ -68,7 +70,6 @@ export function createSqliteApp(
             email: person.email,
             name: person.name,
             emailVerified: person.emailVerified,
-            instanceOwner: person.instanceOwner ?? false,
             twoFactorEnabled: person.twoFactorEnabled ?? false,
           },
           session: {
@@ -88,7 +89,8 @@ export function createSqliteApp(
     requests: [] as InviteRequestEmail[],
     accessRequests: [] as AccessRequestEmail[],
     runFailures: [] as RunFailedEmail[],
-    ownerInvites: [] as OwnerInviteEmail[],
+    /** Mail an extension rendered, with no brand: who it went to and what it said. */
+    rendered: [] as ({ to: string } & RenderedEmail)[],
   }
   const emails: AppEmails = {
     inviteUrl: (id) => `http://web.test/invite/${id}`,
@@ -107,21 +109,22 @@ export function createSqliteApp(
     async sendRunFailed(data) {
       sent.runFailures.push(data)
     },
-    async sendOwnerInvite(data) {
-      sent.ownerInvites.push(data)
+    signInUrl: () => 'http://web.test/sign-in',
+    async sendRendered(to, render) {
+      sent.rendered.push({ to, ...(await render({})) })
       return true
     },
   }
 
-  const { instance, ...appOptions } = options
-  const rules = instance ? createInstanceRules(adapter, instance) : undefined
+  const { withDatabase, ...appOptions } = options
+  const extensions = withDatabase?.({ adapter, db }) ?? []
   const app = createApp({
     db: adapter,
     auth,
     corsOrigin: '*',
     isDev: true,
     emails,
-    ...(rules && { instanceRules: rules }),
+    extensions,
     ...appOptions,
   })
 
@@ -131,20 +134,14 @@ export function createSqliteApp(
       id: string,
       name: string,
       email: string,
-      {
-        emailVerified = true,
-        instanceOwner = false,
-        twoFactorEnabled = false,
-        createdAt = T0,
-      } = {},
+      { emailVerified = true, twoFactorEnabled = false, createdAt = T0 } = {},
     ) {
-      people.set(id, { id, name, email, emailVerified, instanceOwner, twoFactorEnabled })
+      people.set(id, { id, name, email, emailVerified, twoFactorEnabled })
       await db.insert(sqliteSchema.user).values({
         id,
         name,
         email,
         emailVerified,
-        instanceOwner,
         twoFactorEnabled,
         createdAt,
         updatedAt: createdAt,
@@ -266,7 +263,7 @@ export function createSqliteApp(
     sent,
     emails,
     people,
-    rules,
+    extensions,
   }
 }
 

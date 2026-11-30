@@ -1,16 +1,19 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { LAST_INSTANCE_OWNER, OWNER_INVITE_TTL_MS, SECOND_STEP_SETUP_REQUIRED } from '@awaitstep/ir'
-import { createSqliteApp, type SqliteApp } from './sqlite-app.js'
+import { SECOND_STEP_SETUP_REQUIRED } from '@awaitstep/ir'
+import { LAST_INSTANCE_OWNER, OWNER_INVITE_TTL_MS } from '@awaitstep/ir/self-host'
+import { createInstanceApp, type InstanceApp } from './fixtures/instance-app.js'
 
 // Instance settings on the real database: who may read and change them, and
-// what everyone else sees of them.
+// what everyone else sees of them. The extension's routes are at /api/ext/instance.
 
-type Options = Parameters<typeof createSqliteApp>[0]
+type Options = Parameters<typeof createInstanceApp>[1]
+type SqliteApp = InstanceApp
 
-async function install(options: Options = { instance: {} }) {
-  const h = createSqliteApp(options)
-  await h.seed.person('u-ama', 'Ama Mensah', 'ama@acme.test', { instanceOwner: true })
+async function install(options: Options = {}) {
+  const h = createInstanceApp({}, options)
+  await h.seed.person('u-ama', 'Ama Mensah', 'ama@acme.test')
+  await h.makeOwner('u-ama')
   await h.seed.person('u-ben', 'Ben Okoro', 'ben@acme.test')
   await h.seed.org('org-acme', 'Acme', 'acme')
   await h.seed.member('u-ama', 'org-acme', 'owner')
@@ -19,17 +22,17 @@ async function install(options: Options = { instance: {} }) {
 }
 
 const patch = (h: SqliteApp, who: string, body: unknown) =>
-  h.app.request('/api/instance/settings', h.as(who, h.json(body, 'PATCH')))
+  h.app.request('/api/ext/instance/settings', h.as(who, h.json(body, 'PATCH')))
 
 const WRITES: [string, string, unknown][] = [
-  ['PATCH', '/api/instance/settings', { signups: 'invited' }],
-  ['POST', '/api/instance/owners', { email: 'ben@acme.test' }],
-  ['DELETE', '/api/instance/owners/u-ama', undefined],
+  ['PATCH', '/api/ext/instance/settings', { signups: 'invited' }],
+  ['POST', '/api/ext/instance/owners', { email: 'ben@acme.test' }],
+  ['DELETE', '/api/ext/instance/owners/u-ama', undefined],
 ]
 const READS: [string, string, unknown][] = [
-  ['GET', '/api/instance/settings', undefined],
-  ['GET', '/api/instance/features', undefined],
-  ['GET', '/api/instance/owners', undefined],
+  ['GET', '/api/ext/instance/settings', undefined],
+  ['GET', '/api/ext/instance/features', undefined],
+  ['GET', '/api/ext/instance/owners', undefined],
 ]
 
 async function callAll(h: SqliteApp, init: (i: RequestInit) => RequestInit) {
@@ -50,8 +53,8 @@ describe('who reaches instance settings', () => {
     const h = await install()
     const statuses = await callAll(h, (init) => h.as('u-ben', init))
     expect(new Set(Object.values(statuses))).toEqual(new Set([403]))
-    expect((await h.adapter.getInstanceRules())?.signups).toBe('open')
-    expect(await h.adapter.isOnlyInstanceOwner('u-ama')).toBe(true)
+    expect((await h.store.getRules())?.signups).toBe('open')
+    expect(await h.store.isOnlyOwner('u-ama')).toBe(true)
   })
 
   it('refuses an API key, even its owner’s', async () => {
@@ -60,30 +63,12 @@ describe('who reaches instance settings', () => {
     const statuses = await callAll(h, (init) => ({ ...init, ...key }))
     expect(new Set(Object.values(statuses))).toEqual(new Set([403]))
   })
-
-  it.each([
-    [
-      'the instance.settings switch is off',
-      { instance: {}, disabledFeatures: ['instance.settings'] },
-    ],
-    ['the entry built no rules', {}],
-  ] as [string, Options][])('refuses an owner where %s', async (_label, options) => {
-    const h = await install(options)
-    const statuses = await callAll(h, (init) => h.as('u-ama', init))
-    expect(new Set(Object.values(statuses))).toEqual(new Set([403]))
-    const shown = await (await h.app.request('/api/instance')).json()
-    expect(shown).not.toHaveProperty('signups')
-    expect(shown).not.toHaveProperty('setupDone')
-  })
 })
 
 describe('the General tab', () => {
   it('reads the settings, the owner count and what the environment turns on', async () => {
-    const h = await install({
-      instance: {},
-      accountProviders: { github: true, google: false, emailLink: true },
-    })
-    const res = await h.app.request('/api/instance/settings', h.as('u-ama'))
+    const h = await install({ accountProviders: { github: true, google: false, emailLink: true } })
+    const res = await h.app.request('/api/ext/instance/settings', h.as('u-ama'))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       signups: 'open',
@@ -108,24 +93,28 @@ describe('the General tab', () => {
       setupDone: true,
     })
     expect(res.status).toBe(200)
-    const settings = await (await h.app.request('/api/instance/settings', h.as('u-ama'))).json()
+    const settings = await (await h.app.request('/api/ext/instance/settings', h.as('u-ama'))).json()
     expect(settings).toMatchObject({
       signups: 'invited',
       allowedDomains: ['acme.test', 'acme.dev'],
       orgCreation: 'owners',
     })
-    const features = await (await h.app.request('/api/instance/features', h.as('u-ama'))).json()
+    const features = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
     expect(features.disabledFeatures).toEqual(['playground', 'docs'])
     // The page never reads it: first-run setup is the public rules' to say.
     expect(settings).not.toHaveProperty('setupDone')
     expect(await (await h.app.request('/api/instance')).json()).toEqual({
-      features: [],
+      features: ['instance'],
       disabled: ['playground', 'docs'],
-      signups: 'invited',
-      orgCreation: 'owners',
-      requireSecondStep: false,
-      setupDone: true,
-      auditLog: true,
+      ext: {
+        instance: {
+          signups: 'invited',
+          orgCreation: 'owners',
+          requireSecondStep: false,
+          setupDone: true,
+          auditLog: true,
+        },
+      },
     })
   })
 
@@ -133,7 +122,7 @@ describe('the General tab', () => {
     const h = await install()
     await patch(h, 'u-ama', { signups: 'invited', allowedDomains: ['acme.test'] })
     await patch(h, 'u-ama', { orgCreation: 'owners' })
-    expect(await h.adapter.getInstanceRules()).toMatchObject({
+    expect(await h.store.getRules()).toMatchObject({
       signups: 'invited',
       allowedDomains: ['acme.test'],
       orgCreation: 'owners',
@@ -161,16 +150,16 @@ describe('the General tab', () => {
     const res = await patch(h, 'u-ama', body)
     expect(res.status).toBe(400)
     if (message) expect((await res.json()).error).toMatch(message)
-    expect(await h.adapter.getInstanceRules()).toMatchObject({
+    expect(await h.store.getRules()).toMatchObject({
       allowedDomains: [],
       disabledFeatures: [],
     })
   })
 
   it('lists a switch the install turned off at startup as off and locked', async () => {
-    const h = await install({ instance: {}, disabledFeatures: ['docs'] })
+    const h = await install({ disabledFeatures: ['docs'] })
     await patch(h, 'u-ama', { disabledFeatures: ['playground'] })
-    const settings = await (await h.app.request('/api/instance/features', h.as('u-ama'))).json()
+    const settings = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
     expect(settings.lockedSwitches.docs).toEqual({ reason: expect.any(String), on: false })
     expect((await (await h.app.request('/api/instance')).json()).disabled).toEqual([
       'docs',
@@ -180,12 +169,12 @@ describe('the General tab', () => {
 })
 
 describe('the Features tab', () => {
-  it('answers the chosen registry to anyone, for the web Worker’s image policy', async () => {
+  it('answers the chosen registry to anyone, for the web server’s image policy', async () => {
     const h = await install()
-    const ask = async () => (await h.app.request('/api/instance/registry')).json()
-    expect(await ask()).toEqual({ registryUrl: null })
+    const ask = async () => (await h.app.request('/api/instance')).json()
+    expect(await ask()).not.toHaveProperty('registryUrl')
     await patch(h, 'u-ama', { registryUrl: 'https://nodes.example.com' })
-    expect(await ask()).toEqual({ registryUrl: 'https://nodes.example.com' })
+    expect(await ask()).toMatchObject({ registryUrl: 'https://nodes.example.com' })
   })
 
   it('names a registry an owner chose on every organization’s Marketplace', async () => {
@@ -195,17 +184,17 @@ describe('the Features tab', () => {
         throw new Error('not used')
       },
     } as unknown as NonNullable<Options>['remoteNodeRegistry']
-    const h = await install({ instance: {}, remoteNodeRegistry: registry })
+    const h = await install({ remoteNodeRegistry: registry })
     const market = async () =>
       (await h.app.request('/api/marketplace?organizationId=org-acme', h.as('u-ben'))).json()
-    expect(await market()).toMatchObject({ ownerRegistry: null })
+    expect(await market()).toMatchObject({ chosenRegistry: null })
     await patch(h, 'u-ama', { registryUrl: 'https://nodes.example.com/r' })
-    expect(await market()).toMatchObject({ ownerRegistry: 'nodes.example.com/r' })
+    expect(await market()).toMatchObject({ chosenRegistry: 'nodes.example.com/r' })
   })
 
   it('reads the switches, the audit log, the registry and its configured default', async () => {
     const h = await install()
-    const res = await h.app.request('/api/instance/features', h.as('u-ama'))
+    const res = await h.app.request('/api/ext/instance/features', h.as('u-ama'))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       disabledFeatures: [],
@@ -225,11 +214,11 @@ describe('the Features tab', () => {
     expect(
       (await patch(h, 'u-ama', { registryUrl: 'https://Nodes.Example.com/registry/' })).status,
     ).toBe(200)
-    expect(await h.rules!.registryUrl()).toBe('https://nodes.example.com/registry')
-    const features = await (await h.app.request('/api/instance/features', h.as('u-ama'))).json()
+    expect(await h.rules.settings.registryUrl!()).toBe('https://nodes.example.com/registry')
+    const features = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
     expect(features.registryUrl).toBe('https://nodes.example.com/registry')
     expect((await patch(h, 'u-ama', { registryUrl: null })).status).toBe(200)
-    expect(await h.rules!.registryUrl()).toBeNull()
+    expect(await h.rules.settings.registryUrl!()).toBeNull()
   })
 
   it.each([
@@ -242,31 +231,31 @@ describe('the Features tab', () => {
     const res = await patch(h, 'u-ama', { registryUrl })
     expect(res.status).toBe(400)
     expect((await res.json()).error).toMatch(message)
-    expect((await h.adapter.getInstanceRules())?.registryUrl).toBeNull()
+    expect((await h.store.getRules())?.registryUrl).toBeNull()
   })
 
   it('turns the audit log off and on, and says so to everyone', async () => {
     const h = await install()
     expect((await patch(h, 'u-ama', { auditLog: false })).status).toBe(200)
-    expect(await h.rules!.auditOn()).toBe(false)
-    expect((await (await h.app.request('/api/instance')).json()).auditLog).toBe(false)
+    expect(await h.rules.settings.auditOn!()).toBe(false)
+    expect((await (await h.app.request('/api/instance')).json()).ext.instance.auditLog).toBe(false)
     await patch(h, 'u-ama', { auditLog: true })
-    expect(await h.rules!.auditOn()).toBe(true)
+    expect(await h.rules.settings.auditOn!()).toBe(true)
   })
 
   it('changes nothing for someone who is not an owner', async () => {
     const h = await install()
     const res = await patch(h, 'u-ben', { auditLog: false, registryUrl: 'https://x.example.com' })
     expect(res.status).toBe(403)
-    expect(await h.adapter.getInstanceRules()).toMatchObject({ auditLog: true, registryUrl: null })
-    expect((await h.app.request('/api/instance/features', h.as('u-ben'))).status).toBe(403)
+    expect(await h.store.getRules()).toMatchObject({ auditLog: true, registryUrl: null })
+    expect((await h.app.request('/api/ext/instance/features', h.as('u-ben'))).status).toBe(403)
   })
 })
 
 describe('the Owners tab', () => {
   it('lists owners with the viewer marked, and nothing but what a row shows', async () => {
     const h = await install()
-    const res = await h.app.request('/api/instance/owners', h.as('u-ama'))
+    const res = await h.app.request('/api/ext/instance/owners', h.as('u-ama'))
     expect(await res.json()).toEqual({
       owners: [{ id: 'u-ama', name: 'Ama Mensah', email: 'ama@acme.test', image: null, you: true }],
       invites: [],
@@ -276,25 +265,26 @@ describe('the Owners tab', () => {
   it('adds an existing account by its address, in any case', async () => {
     const h = await install()
     const res = await h.app.request(
-      '/api/instance/owners',
+      '/api/ext/instance/owners',
       h.as('u-ama', h.json({ email: 'Ben@Acme.test' })),
     )
     expect(res.status).toBe(201)
     expect((await res.json()).owner).toMatchObject({ id: 'u-ben', you: false })
-    expect(await h.adapter.isInstanceOwnerEmail('ben@acme.test')).toBe(true)
+    expect((await h.store.ownerStanding('u-nobody', 'ben@acme.test')).byEmail).toBe(true)
   })
 
   it('invites an address no account has, lists it, renews it, and withdraws it', async () => {
     const h = await install()
     const invite = () =>
-      h.app.request('/api/instance/owners', h.as('u-ama', h.json({ email: 'New@Else.test' })))
+      h.app.request('/api/ext/instance/owners', h.as('u-ama', h.json({ email: 'New@Else.test' })))
     const res = await invite()
     expect(res.status).toBe(201)
     const { invite: first, emailed } = await res.json()
     expect(emailed).toBe(true)
-    expect(h.sent.ownerInvites).toEqual([
-      { to: 'new@else.test', inviterName: expect.any(String), expiresAt: first.expiresAt },
+    expect(h.sent.rendered).toEqual([
+      expect.objectContaining({ to: 'new@else.test', subject: expect.any(String) }),
     ])
+    expect(h.sent.rendered[0]!.text).toContain('http://web.test/sign-in')
     expect(first).toEqual({
       email: 'new@else.test',
       invitedAt: expect.any(String),
@@ -302,19 +292,19 @@ describe('the Owners tab', () => {
     })
     expect(Date.parse(first.expiresAt) - Date.parse(first.invitedAt)).toBe(OWNER_INVITE_TTL_MS)
     expect((await invite()).status).toBe(201)
-    expect(h.sent.ownerInvites).toHaveLength(2)
-    const list = await (await h.app.request('/api/instance/owners', h.as('u-ama'))).json()
+    expect(h.sent.rendered).toHaveLength(2)
+    const list = await (await h.app.request('/api/ext/instance/owners', h.as('u-ama'))).json()
     expect(list.invites).toEqual([
       { ...first, invitedAt: expect.any(String), expiresAt: expect.any(String) },
     ])
     expect(list.owners.map((o: { id: string }) => o.id)).toEqual(['u-ama'])
     const gone = await h.app.request(
-      '/api/instance/owner-invites/NEW%40else.test',
+      '/api/ext/instance/owner-invites/NEW%40else.test',
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(gone.status).toBe(200)
     const again = await h.app.request(
-      '/api/instance/owner-invites/new%40else.test',
+      '/api/ext/instance/owner-invites/new%40else.test',
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(again.status).toBe(404)
@@ -322,77 +312,78 @@ describe('the Owners tab', () => {
 
   it('saves the invite but says it wasn’t emailed when the send fails', async () => {
     const h = await install()
-    h.emails.sendOwnerInvite = async () => {
+    h.emails.sendRendered = async () => {
       throw new Error('mail provider down')
     }
     const res = await h.app.request(
-      '/api/instance/owners',
+      '/api/ext/instance/owners',
       h.as('u-ama', h.json({ email: 'new@else.test' })),
     )
     expect(res.status).toBe(201)
     expect((await res.json()).emailed).toBe(false)
-    expect(await h.adapter.isInstanceOwnerEmail('new@else.test')).toBe(true)
+    expect((await h.store.ownerStanding('u-nobody', 'new@else.test')).byEmail).toBe(true)
   })
 
   it('emails no one when an existing account is made an owner', async () => {
     const h = await install()
-    await h.app.request('/api/instance/owners', h.as('u-ama', h.json({ email: 'ben@acme.test' })))
-    expect(h.sent.ownerInvites).toEqual([])
+    await h.app.request(
+      '/api/ext/instance/owners',
+      h.as('u-ama', h.json({ email: 'ben@acme.test' })),
+    )
+    expect(h.sent.rendered).toEqual([])
   })
 
   it('lets nobody but an owner see or withdraw an invite', async () => {
     const h = await install()
-    await h.adapter.addInstanceOwner('u-ama', 'new@else.test', 60_000)
-    // Ben's session still says owner; the statements check again.
-    h.people.get('u-ben')!.instanceOwner = true
-    const list = await h.app.request('/api/instance/owners', h.as('u-ben'))
+    await h.store.addOwner('u-ama', 'new@else.test', 60_000)
+    // Ownership is the database's to say: the statements check it.
+    const list = await h.app.request('/api/ext/instance/owners', h.as('u-ben'))
     expect(list.status).toBe(403)
     const res = await h.app.request(
-      '/api/instance/owner-invites/new%40else.test',
+      '/api/ext/instance/owner-invites/new%40else.test',
       h.as('u-ben', { method: 'DELETE' }),
     )
-    expect(res.status).toBe(404)
-    expect((await h.adapter.listInstanceOwners('u-ama'))?.invites).toHaveLength(1)
-    expect(await h.adapter.addInstanceOwner('u-ben', 'other@else.test', 60_000)).toBeNull()
+    expect(res.status).toBe(403)
+    expect((await h.store.listOwners('u-ama'))?.invites).toHaveLength(1)
+    expect(await h.store.addOwner('u-ben', 'other@else.test', 60_000)).toBeNull()
   })
 
   it('removes an owner, but never the last one', async () => {
     const h = await install()
-    await h.adapter.addInstanceOwner('u-ama', 'ben@acme.test', 60_000)
+    await h.store.addOwner('u-ama', 'ben@acme.test', 60_000)
     const gone = await h.app.request(
-      '/api/instance/owners/u-ben',
+      '/api/ext/instance/owners/u-ben',
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(gone.status).toBe(200)
     const last = await h.app.request(
-      '/api/instance/owners/u-ama',
+      '/api/ext/instance/owners/u-ama',
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(last.status).toBe(409)
     expect((await last.json()).error).toBe(LAST_INSTANCE_OWNER)
-    expect(await h.adapter.isOnlyInstanceOwner('u-ama')).toBe(true)
+    expect(await h.store.isOnlyOwner('u-ama')).toBe(true)
     const again = await h.app.request(
-      '/api/instance/owners/u-ben',
+      '/api/ext/instance/owners/u-ben',
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(again.status).toBe(404)
   })
 
-  it('trusts the database over a session that still says owner', async () => {
+  it('lets no one else add or remove an owner', async () => {
     const h = await install()
-    h.people.get('u-ben')!.instanceOwner = true
     const res = await h.app.request(
-      '/api/instance/owners',
+      '/api/ext/instance/owners',
       h.as('u-ben', h.json({ email: 'ben@acme.test' })),
     )
     expect(res.status).toBe(403)
-    expect(await h.adapter.isInstanceOwnerEmail('ben@acme.test')).toBe(false)
+    expect((await h.store.ownerStanding('u-nobody', 'ben@acme.test')).byEmail).toBe(false)
     const removed = await h.app.request(
-      '/api/instance/owners/u-ama',
+      '/api/ext/instance/owners/u-ama',
       h.as('u-ben', { method: 'DELETE' }),
     )
-    expect(removed.status).toBe(404)
-    expect(await h.adapter.isOnlyInstanceOwner('u-ama')).toBe(true)
+    expect(removed.status).toBe(403)
+    expect(await h.store.isOnlyOwner('u-ama')).toBe(true)
   })
 })
 
@@ -402,16 +393,19 @@ describe('what owners change, in every organization’s log', () => {
     await h.seed.org('org-globex', 'Globex', 'globex')
     await patch(h, 'u-ama', { auditLog: false })
     await patch(h, 'u-ama', { signups: 'invited', allowedDomains: ['acme.test'] })
-    await h.app.request('/api/instance/owners', h.as('u-ama', h.json({ email: 'ben@acme.test' })))
     await h.app.request(
-      '/api/instance/owners',
+      '/api/ext/instance/owners',
+      h.as('u-ama', h.json({ email: 'ben@acme.test' })),
+    )
+    await h.app.request(
+      '/api/ext/instance/owners',
       h.as('u-ama', h.json({ email: 'Boss@Globex.test' })),
     )
     await h.app.request(
-      '/api/instance/owner-invites/boss@globex.test',
+      '/api/ext/instance/owner-invites/boss@globex.test',
       h.as('u-ama', { method: 'DELETE' }),
     )
-    await h.app.request('/api/instance/owners/u-ben', h.as('u-ama', { method: 'DELETE' }))
+    await h.app.request('/api/ext/instance/owners/u-ben', h.as('u-ama', { method: 'DELETE' }))
     const rows = await h.db
       .select({
         org: h.schema.auditEvents.organizationId,
@@ -467,7 +461,7 @@ describe('an instance that requires a second step', () => {
     const res = await patch(h, 'u-ama', { requireSecondStep: true })
     expect(res.status).toBe(400)
     expect((await res.json()).error).toMatch(/your own account first/)
-    expect((await h.adapter.getInstanceRules())?.requireSecondStep).toBe(false)
+    expect((await h.store.getRules())?.requireSecondStep).toBe(false)
     // Still an owner's refusal only: anyone else hears what they always do.
     expect((await patch(h, 'u-ben', { requireSecondStep: true })).status).toBe(403)
   })
@@ -479,6 +473,18 @@ describe('an instance that requires a second step', () => {
     expect(await res.json()).toMatchObject({ code: SECOND_STEP_SETUP_REQUIRED })
     expect((await h.app.request('/api/account', h.as('u-ben'))).status).toBe(200)
     expect((await h.app.request('/api/scope', h.as('u-ben'))).status).not.toBe(403)
+  })
+
+  it('still tells an owner with none that they own the install, and nothing more', async () => {
+    const h = await required()
+    await h.store.addOwner('u-ama', 'ben@acme.test', 60_000)
+    const me = await h.app.request('/api/ext/instance/me', h.as('u-ben'))
+    expect(me.status).toBe(200)
+    expect(await me.json()).toEqual({ owner: true })
+    expect((await h.app.request('/api/ext/instance/settings', h.as('u-ben'))).status).toBe(403)
+    expect((await h.app.request('/api/ext/instance/me/x', h.as('u-ben'))).status).toBe(403)
+    const write = await h.app.request('/api/ext/instance/me', h.as('u-ben', { method: 'POST' }))
+    expect(await write.json()).toMatchObject({ code: SECOND_STEP_SETUP_REQUIRED })
   })
 
   it('lets them through once they have an authenticator app or a passkey', async () => {
@@ -519,29 +525,29 @@ describe('an instance that requires a second step', () => {
 
 describe('pasted Cloudflare tokens, the only way to connect without OAuth', () => {
   it('shows the switch off and locked when the install’s configuration turned it off', async () => {
-    const h = await install({ instance: {}, disabledFeatures: ['connections.apiTokens'] })
-    const settings = await (await h.app.request('/api/instance/features', h.as('u-ama'))).json()
+    const h = await install({ disabledFeatures: ['connections.apiTokens'] })
+    const settings = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
     expect(settings.lockedSwitches['connections.apiTokens']).toMatchObject({ on: false })
   })
 
   it('come back on when OAuth is removed after an owner switched them off', async () => {
     const h = await install()
     // Saved while the install had Cloudflare OAuth; it has none now.
-    await h.adapter.updateInstanceSettings(
+    await h.store.updateSettings(
       'u-ama',
       { disabledFeatures: ['connections.apiTokens', 'docs'] },
       new Date(),
     )
-    h.rules?.clear()
+    h.rules.clear()
     expect((await (await h.app.request('/api/instance')).json()).disabled).toEqual(['docs'])
-    const settings = await (await h.app.request('/api/instance/features', h.as('u-ama'))).json()
+    const settings = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
     expect(settings.disabledFeatures).toEqual(['docs'])
     // What the page sends back for another switch saves, and drops the dead entry.
     const res = await patch(h, 'u-ama', {
       disabledFeatures: [...settings.disabledFeatures, 'playground'],
     })
     expect(res.status).toBe(200)
-    expect((await h.adapter.getInstanceRules())?.disabledFeatures).toEqual(['docs', 'playground'])
+    expect((await h.store.getRules())?.disabledFeatures).toEqual(['docs', 'playground'])
   })
 })
 

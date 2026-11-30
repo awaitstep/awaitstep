@@ -98,7 +98,7 @@ export function createAccountConfirm(auth: Auth) {
       c.header('Set-Cookie', cookie, { append: true })
     }
     if (!state.authenticator) {
-      await recordAccountEvent(db, c.get('instanceRules'), {
+      await recordAccountEvent(db, c.get('policy'), {
         event: 'account.authenticator_on',
         userId,
         ip: c.get('clientIp'),

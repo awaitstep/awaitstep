@@ -1,6 +1,6 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
-import { createInstanceRules, parseOwnerEmails } from '../lib/instance-rules.js'
+import { appPolicyOf } from '../lib/access-policy.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import {
@@ -74,8 +74,6 @@ export interface Env extends WorkerDatabaseBindings {
   RESEND_API_KEY?: string
   RESEND_FROM_EMAIL?: string
   APP_NAME?: string
-  /** Addresses that own the install (Instance settings), comma-separated. */
-  INSTANCE_OWNER_EMAIL?: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
   GOOGLE_CLIENT_ID?: string
@@ -172,9 +170,21 @@ async function workerWaitUntil(): Promise<AuthOptions['runInBackground']> {
   }
 }
 
+/**
+ * Extensions that need the request's database (their own tables), built once
+ * per app with it. The public Worker passes the self-hosted one; a hosted
+ * service passes none.
+ */
+export type DatabaseExtensions = (context: {
+  env: Env
+  database: WorkerDatabase
+  hasCloudflareOAuth: boolean
+}) => readonly AppExtension[]
+
 export async function buildWorkerDeps(
   env: Env,
   baseURL: string,
+  plugged: { extensions?: readonly AppExtension[]; withDatabase?: DatabaseExtensions } = {},
 ): Promise<{ deps: AppDeps; database: WorkerDatabase }> {
   const logger = createLogger('app')
 
@@ -203,34 +213,25 @@ export async function buildWorkerDeps(
 
   const { emails, sendMagicLink } = workerEmails(env, baseURL, logger)
 
-  // The install's own rules (Instance settings); a wrapping entry switches them off.
-  const instanceRules = createInstanceRules(db, {
-    ownerEmails: parseOwnerEmails(env.INSTANCE_OWNER_EMAIL),
-  })
+  const extensions = [
+    ...(plugged.extensions ?? []),
+    ...(plugged.withDatabase?.({ env, database, hasCloudflareOAuth: Boolean(cloudflareOAuth) }) ??
+      []),
+  ]
+  const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
-    instance: instanceRules.auth,
+    accessPolicy: policy.access,
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: async (session) => {
-      await Promise.all([
-        recordSignIn(db, instanceRules, session),
-        instanceRules.signedIn(session.userId),
-      ])
-    },
+    onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, instanceRules, data),
-    deleteUserProblem: async (userId) => {
-      const [orgs, instance] = await Promise.all([
-        db.soleOwnedOrgNames(userId),
-        instanceRules.deleteProblem(userId),
-      ])
-      return deleteBlockedReason(orgs) ?? instance
-    },
-    onAccountEvent: (event) => recordAccountEvent(db, instanceRules, event),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl: dashboardUrl(env, baseURL),
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -254,7 +255,7 @@ export async function buildWorkerDeps(
   const registryUrl = env.REGISTRY_URL ?? DEFAULT_REGISTRY_URL
   const remoteNodeRegistry = createRemoteNodeRegistry({
     baseUrl: registryUrl,
-    override: () => instanceRules.registryUrl(),
+    override: () => policy.registryUrl(),
   })
 
   const sleepAfter = env.SANDBOX_SLEEP_AFTER ?? '5m'
@@ -276,7 +277,7 @@ export async function buildWorkerDeps(
 
   const deps: AppDeps = {
     accountProviders: accountProvidersOf(authOptions),
-    instanceRules,
+    extensions,
     db,
     auth,
     logger,
@@ -427,8 +428,11 @@ export function publicRunUrlFrom(env: Pick<Env, 'PUBLIC_RUN_URL'>): { publicRunU
  * A malformed set of extensions, an unknown switch or a return path that could
  * leave the web app throws here, at module load.
  */
-export function createWorker(options: WorkerOptions = {}) {
-  const appOptions = workerAppOptions(options)
+export function createWorker(
+  options: WorkerOptions = {},
+  more: { withDatabase?: DatabaseExtensions } = {},
+) {
+  const { extensions, ...appOptions } = workerAppOptions(options)
   let cached: {
     env: Env
     baseURL: string
@@ -440,7 +444,10 @@ export function createWorker(options: WorkerOptions = {}) {
     async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
       const baseURL = env.BETTER_AUTH_URL ?? new URL(request.url).origin
       if (!cached || cached.env !== env || cached.baseURL !== baseURL) {
-        const { deps, database } = await buildWorkerDeps(env, baseURL)
+        const { deps, database } = await buildWorkerDeps(env, baseURL, {
+          extensions,
+          withDatabase: more.withDatabase,
+        })
         cached = {
           env,
           baseURL,

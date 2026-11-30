@@ -10,7 +10,6 @@ import {
   CONFIRM_REQUIRED,
   type ConfirmWays,
   ONLY_WAY_IN,
-  signInRefusalCode,
   SECOND_STEP_SETUP_MESSAGE,
   SECOND_STEP_SETUP_REQUIRED,
   stripUnsafeText,
@@ -18,6 +17,7 @@ import {
 } from '@awaitstep/ir'
 import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
+import type { AccessPolicy } from '../lib/access-policy.js'
 import {
   CONFIRM_EACH_TIME_PATHS,
   CONFIRM_FIRST,
@@ -120,34 +120,11 @@ export interface AuthOptions {
    */
   onImageOwnerDeleted?: (owner: { kind: 'user' | 'org'; id: string }) => Promise<void>
   /**
-   * The instance's own rules (self-hosted Instance settings). Each answers
-   * why not, or null; without them anyone may sign up, sign in and create
-   * organizations, as before.
+   * Who may sign up, sign in and create organizations, and what they must do
+   * first: the app's extensions' policy (`AppExtension.access`). Absent,
+   * anyone may, as before.
    */
-  instance?: {
-    /** Why `email` may not create an account; `verified` is whether the address is proven theirs. */
-    signUpProblem: (email: string, verified: boolean) => Promise<string | null>
-    /** Why this account may not start a session. */
-    signInProblem: (user: {
-      email: string
-      emailVerified?: boolean | null
-      instanceOwner?: boolean | null
-    }) => Promise<string | null>
-    /**
-     * Whether a sign-in link to `email` is quietly not mailed: an address
-     * outside the allowed domains, or one invite-only sign-ups keep out. The
-     * answer is the same as for a sent one, so the page tells nobody which
-     * addresses have an account, an invitation or owner rights.
-     */
-    emailLinkWithheld: (email: string) => Promise<boolean>
-    /** Whether the instance asks this person to add a second step before anything else. */
-    secondStepMissing: (user: { id: string; twoFactorEnabled?: boolean | null }) => Promise<boolean>
-    /** Why this person may not create an organization. */
-    createOrganizationProblem: (user: {
-      id: string
-      instanceOwner?: boolean | null
-    }) => Promise<string | null>
-  }
+  accessPolicy?: AccessPolicy
 }
 
 export interface AccountEvent {
@@ -272,15 +249,15 @@ export function createAuth(options: AuthOptions) {
   const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
   const webUrl = options.webUrl ?? options.baseURL
   /**
-   * The instance refuses a sign-up or sign-in. Where a browser is following a
+   * The access policy refuses a sign-up or sign-in. Where a browser is following a
    * link (the emailed link, a provider's way back) it is sent to the sign-in
    * page with the reason's code; a call gets the reason itself.
    */
-  function instanceRefusal(
+  function policyRefusal(
     context: { path?: string; redirect: (url: string) => unknown } | null | undefined,
     message: string,
   ): unknown {
-    const code = signInRefusalCode(message)
+    const code = options.accessPolicy?.refusalCode(message)
     const path = context?.path ?? ''
     const followsLink =
       path === '/magic-link/verify' ||
@@ -321,7 +298,7 @@ export function createAuth(options: AuthOptions) {
               sendMagicLink: (data, ctx) => {
                 ctx!.context.runInBackground(
                   (async () => {
-                    if (await options.instance?.emailLinkWithheld(data.email)) return
+                    if (await options.accessPolicy?.emailLinkWithheld(data.email)) return
                     await options.sendMagicLink!(data)
                   })().catch((err: unknown) => {
                     authLog.error('Failed to send a sign-in link', {
@@ -360,7 +337,7 @@ export function createAuth(options: AuthOptions) {
         // comes back as better-auth's "slug already taken".
         organizationHooks: {
           beforeCreateOrganization: async ({ organization, user }) => {
-            const problem = await options.instance?.createOrganizationProblem(user)
+            const problem = await options.accessPolicy?.createOrganizationProblem(user)
             if (problem) throw new APIError('FORBIDDEN', { message: problem })
             refuseBadOrgSlug(organization.slug)
             refuseImageValue(organization.logo, 'logo', LOGO_ROUTE)
@@ -404,12 +381,12 @@ export function createAuth(options: AuthOptions) {
         // The organization plugin's endpoints wait for a second step, as the
         // API's do; the list stays, since the shell reads it on every page.
         if (
-          options.instance &&
+          options.accessPolicy &&
           ctx.path.startsWith('/organization/') &&
           ctx.path !== '/organization/list'
         ) {
           const current = await getSessionFromCtx(ctx)
-          if (current && (await options.instance.secondStepMissing(current.user))) {
+          if (current && (await options.accessPolicy.secondStepMissing(current.user))) {
             throw new APIError('FORBIDDEN', {
               message: SECOND_STEP_SETUP_MESSAGE,
               code: SECOND_STEP_SETUP_REQUIRED,
@@ -564,9 +541,6 @@ export function createAuth(options: AuthOptions) {
       // `POST /api/account/onboarding/complete` sets it.
       additionalFields: {
         onboardedAt: { type: 'string', required: false, input: false },
-        // Runs this install (Instance settings). Set by the claim rule and by
-        // other owners, never by input.
-        instanceOwner: { type: 'boolean', required: false, input: false, defaultValue: false },
       },
       changeEmail: { enabled: false },
       deleteUser: {
@@ -574,7 +548,12 @@ export function createAuth(options: AuthOptions) {
         // The only owner of an organization can't leave it ownerless.
         // better-auth's fresh-session rule (signed in within a day) stays.
         beforeDelete: async (user, request) => {
-          const problem = await options.deleteUserProblem?.(user.id)
+          // Independent checks: asked together, the core's reason first.
+          const [own, policy] = await Promise.all([
+            options.deleteUserProblem?.(user.id),
+            options.accessPolicy?.deleteUserProblem(user.id),
+          ])
+          const problem = own ?? policy
           if (problem) throw new APIError('CONFLICT', { message: problem })
           await options.onAccountEvent?.({
             event: 'account.delete',
@@ -596,11 +575,11 @@ export function createAuth(options: AuthOptions) {
           // avatar; any other is dropped rather than refused, so a sign-up
           // never fails over a photo.
           before: async (user, context) => {
-            const problem = await options.instance?.signUpProblem(
+            const problem = await options.accessPolicy?.signUpProblem(
               user.email,
               user.emailVerified === true,
             )
-            if (problem) throw instanceRefusal(context, problem)
+            if (problem) throw policyRefusal(context, problem)
             return {
               data: {
                 ...user,
@@ -687,14 +666,14 @@ export function createAuth(options: AuthOptions) {
             // A sign-in, not the same person's session swapped: the instance
             // may no longer let this address in.
             if (
-              options.instance &&
+              options.accessPolicy &&
               context &&
               !SESSION_SWAP_PATHS.has(context.path ?? '') &&
               replacedSessions.get(context.context)?.userId !== session.userId
             ) {
               const user = await context.context.internalAdapter.findUserById(session.userId)
-              const problem = user ? await options.instance.signInProblem(user) : null
-              if (problem) throw instanceRefusal(context, problem)
+              const problem = user ? await options.accessPolicy.signInProblem(user) : null
+              if (problem) throw policyRefusal(context, problem)
             }
             if (!context?.path) return
             // Turning the authenticator off, and setting a way to confirm up,
@@ -720,7 +699,10 @@ export function createAuth(options: AuthOptions) {
             const replaced =
               context?.path === PASSKEY_SIGN_IN ? replacedSessions.get(context.context) : undefined
             if (replaced?.userId === session.userId) return
-            await options.onSessionCreated?.(session)
+            await Promise.all([
+              options.onSessionCreated?.(session),
+              options.accessPolicy?.signedIn(session.userId),
+            ])
           },
         },
       },

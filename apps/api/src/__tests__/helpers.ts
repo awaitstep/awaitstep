@@ -68,7 +68,6 @@ const store = {
   deploymentLibraryVersions: new Map<string, DeploymentLibraryVersion[]>(),
   auditEvents: [] as AuditEventInsert[],
   personAuditEvents: [] as PersonAuditInsert[],
-  instanceAuditEvents: [] as PersonAuditInsert[],
   notifications: [] as NotificationInsert[],
 }
 
@@ -157,7 +156,6 @@ export function resetStore() {
   store.deploymentLibraryVersions.clear()
   store.auditEvents.length = 0
   store.personAuditEvents.length = 0
-  store.instanceAuditEvents.length = 0
   store.notifications.length = 0
 }
 
@@ -956,9 +954,6 @@ const mockDb: DatabaseAdapter = {
   async insertPersonAuditEvents(entry) {
     store.personAuditEvents.push(entry)
   },
-  async insertInstanceAuditEvents(entry) {
-    store.instanceAuditEvents.push(entry)
-  },
   // Your account (B10) runs through the real database in packages/db; a
   // route test spies on the read it needs.
   async getAccount() {
@@ -977,46 +972,6 @@ const mockDb: DatabaseAdapter = {
   },
   async soleOwnedOrgNames() {
     return []
-  },
-  // Instance settings run through the real database (instance-settings.test.ts).
-  async getInstanceRules() {
-    return null
-  },
-  async getSignUpFacts() {
-    return null
-  },
-  async claimInstanceOwner() {
-    return null
-  },
-  async grantInstanceOwnerByEmail() {
-    return false
-  },
-  async getInstanceSettings() {
-    return null
-  },
-  async updateInstanceSettings() {
-    return null
-  },
-  async listInstanceOwners() {
-    return null
-  },
-  async addInstanceOwner() {
-    return null
-  },
-  async removeInstanceOwner() {
-    return null
-  },
-  async removeInstanceOwnerInvite() {
-    return false
-  },
-  async acceptInstanceOwnerInvite() {
-    return false
-  },
-  async isInstanceOwnerEmail() {
-    return false
-  },
-  async isOnlyInstanceOwner() {
-    return false
   },
   async hasSecondStep() {
     return false

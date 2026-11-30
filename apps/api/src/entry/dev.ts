@@ -1,6 +1,7 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
-import { createInstanceRules, parseOwnerEmails } from '../lib/instance-rules.js'
+import { createSelfHostExtension } from '../self-host/index.js'
+import { migrateInstanceTables } from '../self-host/migrate-fs.js'
 import { startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -12,6 +13,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { DrizzleDatabaseAdapter, schema } from '@awaitstep/db'
 import { organizationCreated } from '../lib/extension-hooks.js'
 import { createApp, createAuth } from '../index.js'
+import { appPolicyOf } from '../lib/access-policy.js'
 import { loadExtensionsPackage, EXTENSIONS_PACKAGE } from '../lib/extensions-package-fs.js'
 import { accountProvidersOf, type AuthOptions } from '../auth/config.js'
 import { parseAppOrigins } from '../lib/app-origins.js'
@@ -95,34 +97,40 @@ async function start() {
     const service = emailService
     sendMagicLink = (data) => service.sendMagicLink(data)
   }
-  // The install's own rules (Instance settings); a wrapping entry switches them off.
-  const instanceRules = createInstanceRules(db, {
-    ownerEmails: parseOwnerEmails(process.env['INSTANCE_OWNER_EMAIL']),
-  })
+  // A workspace that wraps this repo plugs its features in by linking the
+  // extensions package; a plain clone is a self-hosted install, with its own
+  // Instance settings — tables, routes and rules a wrapping build never gets.
+  // Judged as the web build judges it: by the package being there, not by
+  // what it exports.
+  const linked = await loadExtensionsPackage()
+  const selfHosted = !linked.linked
+  if (selfHosted)
+    await migrateInstanceTables(drizzleDb, 'sqlite', resolve(__dirname, '../../../..'))
+  const extensions = selfHosted
+    ? [
+        createSelfHostExtension({
+          db,
+          drizzle: drizzleDb,
+          dialect: 'sqlite',
+          ownerEmails: process.env['INSTANCE_OWNER_EMAIL'],
+          hasCloudflareOAuth: Boolean(cloudflareOAuth),
+        }),
+      ]
+    : linked.extensions
+  const policy = appPolicyOf(extensions)
   const authOptions: AuthOptions = {
-    instance: instanceRules.auth,
+    accessPolicy: policy.access,
     baseURL,
     secret: authSecret ?? crypto.randomUUID(),
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
     },
-    onSessionCreated: async (session) => {
-      await Promise.all([
-        recordSignIn(db, instanceRules, session),
-        instanceRules.signedIn(session.userId),
-      ])
-    },
+    onSessionCreated: (session) => recordSignIn(db, policy, session),
     onOrganizationCreated: (data) => organizationCreated(db, data),
-    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, instanceRules, data),
-    deleteUserProblem: async (userId) => {
-      const [orgs, instance] = await Promise.all([
-        db.soleOwnedOrgNames(userId),
-        instanceRules.deleteProblem(userId),
-      ])
-      return deleteBlockedReason(orgs) ?? instance
-    },
-    onAccountEvent: (event) => recordAccountEvent(db, instanceRules, event),
+    onOrganizationUpdated: (data) => recordOrganizationUpdate(db, policy, data),
+    deleteUserProblem: async (userId) => deleteBlockedReason(await db.soleOwnedOrgNames(userId)),
+    onAccountEvent: (event) => recordAccountEvent(db, policy, event),
     secondStepCheck: (session, windowMs) => secondStepCheck(db, session, undefined, windowMs),
     webUrl,
     onImageOwnerDeleted: (owner) => discardOwnerImages(db, imageStore, owner),
@@ -159,10 +167,8 @@ async function start() {
   )
   logger.info(`Image store: ${imageStore.kind}`)
 
-  // A workspace that wraps this repo plugs its features in by linking the
-  // extensions package; a plain clone has none.
-  const { extensions, disabled, oauthReturnPath } = await loadExtensionsPackage()
-  if (extensions.length > 0) {
+  const { disabled, oauthReturnPath } = linked
+  if (!selfHosted) {
     logger.info(
       `Extensions from ${EXTENSIONS_PACKAGE}/api: ${extensions.map((e) => e.id).join(', ')}`,
     )
@@ -184,7 +190,7 @@ async function start() {
   const registryUrl = process.env['REGISTRY_URL'] ?? DEFAULT_REGISTRY_URL
   const remoteNodeRegistry = createRemoteNodeRegistry({
     baseUrl: registryUrl,
-    override: () => instanceRules.registryUrl(),
+    override: () => policy.registryUrl(),
   })
   logger.info(`Remote node registry: ${registryUrl}`)
 
@@ -202,7 +208,6 @@ async function start() {
 
   const app = createApp({
     accountProviders: accountProvidersOf(authOptions),
-    instanceRules,
     db,
     auth,
     logger,

@@ -15,13 +15,8 @@ import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { TestSessionRunner } from '@awaitstep/codegen'
-import {
-  checkDisabledFeatures,
-  type AccountProviders,
-  type InstancePublicRules,
-  type OssFeature,
-} from '@awaitstep/ir'
-import { appliedSwitches, createInstanceRules, type InstanceRules } from './lib/instance-rules.js'
+import { checkDisabledFeatures, type AccountProviders, type OssFeature } from '@awaitstep/ir'
+import { appPolicyOf } from './lib/access-policy.js'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -113,12 +108,6 @@ export interface AppDeps {
    */
   disabledFeatures?: readonly OssFeature[]
   /**
-   * The install's own rules (Instance settings), as the entry built them for
-   * `createAuth` too. Absent, or with `instance.settings` switched off, no
-   * rule applies and the settings routes refuse.
-   */
-  instanceRules?: InstanceRules
-  /**
    * The web page the Cloudflare OAuth callback returns to, as a path template
    * (`/{org}/integrations`). Absent, it is the Connections page the flow
    * started from. A path that could leave the web app is refused at startup.
@@ -158,21 +147,16 @@ export function createApp(deps: AppDeps) {
     deps.oauthReturnPath === undefined ? undefined : checkOAuthReturnPath(deps.oauthReturnPath)
   const runUrl = deps.publicRunUrl === undefined ? undefined : checkPublicRunUrl(deps.publicRunUrl)
   const acceptedAuth = deps.acceptedAuth ?? 'both'
-  const instanceRules = deps.instanceRules ?? createInstanceRules(deps.db, { enabled: false })
-  // The entry built the rules before it knew its switches: this is where they meet.
-  if (disabledFeatures.has('instance.settings')) instanceRules.switchOff()
+  const policy = appPolicyOf(extensions)
   const features = extensions.map((extension) => extension.id)
-  // The switches as of the rules last read: startup's, plus what an owner turned off.
-  let merged: { from: readonly string[]; set: ReadonlySet<OssFeature> } | null = null
+  const informing = extensions.filter((extension) => extension.settings?.publicInfo)
+  // Startup's switches, plus what an extension turned off since: one set per
+  // answer it gives, so a request doesn't build a new one.
+  let merged: { from: readonly OssFeature[]; set: ReadonlySet<OssFeature> } | null = null
   async function disabledNow(): Promise<ReadonlySet<OssFeature>> {
-    if (!instanceRules.enabled) return disabledFeatures
-    const { disabledFeatures: fromRules } = await instanceRules.get()
-    if (merged?.from !== fromRules) {
-      merged = {
-        from: fromRules,
-        set: new Set([...disabled, ...appliedSwitches(fromRules, Boolean(deps.cloudflareOAuth))]),
-      }
-    }
+    const since = await policy.disabledFeatures()
+    if (since.length === 0) return disabledFeatures
+    if (merged?.from !== since) merged = { from: since, set: new Set([...disabled, ...since]) }
     return merged.set
   }
   const app = new Hono<AppEnv>()
@@ -241,25 +225,25 @@ export function createApp(deps: AppDeps) {
 
   // What this instance turns on and off, for the web app to show or hide features.
   // No session: it names features, nothing about the people using them.
+  // An extension's own facts go under `ext[<id>]`, and only when one states some.
+  // `registryUrl`, when one was chosen while running: the web server's image
+  // policy follows it, and every page's Content-Security-Policy names it anyway.
   app.get('/api/instance', async (c) => {
-    const body = { features, disabled: [...(await disabledNow())], ...(runUrl && { runUrl }) }
-    if (!instanceRules.enabled) return c.json(body)
-    const rules = await instanceRules.get()
-    const shown: InstancePublicRules = {
-      signups: rules.signups,
-      orgCreation: rules.orgCreation,
-      requireSecondStep: rules.requireSecondStep,
-      setupDone: rules.setupAt !== null,
-      auditLog: rules.auditLog,
+    const [disabledSet, registryUrl] = await Promise.all([disabledNow(), policy.registryUrl()])
+    const body = {
+      features,
+      disabled: [...disabledSet],
+      ...(runUrl && { runUrl }),
+      ...(registryUrl && { registryUrl }),
     }
-    return c.json({ ...body, ...shown })
+    if (informing.length === 0) return c.json(body)
+    const ext = Object.fromEntries(
+      await Promise.all(
+        informing.map(async (extension) => [extension.id, await extension.settings!.publicInfo!()]),
+      ),
+    )
+    return c.json({ ...body, ext })
   })
-
-  // The node registry an owner chose, or null: the web Worker's image policy
-  // follows it. No session: every page's Content-Security-Policy names it anyway.
-  app.get('/api/instance/registry', async (c) =>
-    c.json({ registryUrl: await instanceRules.registryUrl() }),
-  )
 
   // Body size limit — 1MB default for all API routes. The refusal is JSON
   // like every other error here: the default is a plain-text body, which a
@@ -298,7 +282,7 @@ export function createApp(deps: AppDeps) {
     c.set('db', deps.db)
     c.set('disabledFeatures', await disabledNow())
     c.set('startupDisabledFeatures', disabledFeatures)
-    c.set('instanceRules', instanceRules)
+    c.set('policy', policy)
     if (nodeRegistry) c.set('nodeRegistry', nodeRegistry)
     if (deps.remoteNodeRegistry) c.set('remoteNodeRegistry', deps.remoteNodeRegistry)
     if (deps.appName) c.set('appName', deps.appName)
