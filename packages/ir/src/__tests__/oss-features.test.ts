@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { OSS_FEATURES, checkDisabledFeatures, isOssFeature } from '../oss-features.js'
 
 describe('switchable OSS features', () => {
-  it('names the playground, both connections switches, docs, the landing page and instance settings', () => {
+  it('names the playground, both connections switches, docs and the landing page', () => {
     expect(Object.keys(OSS_FEATURES)).toEqual([
       'playground',
       'connections.ui',
       'connections.apiTokens',
       'docs',
       'landing',
-      'instance.settings',
     ])
   })
 
@@ -33,7 +32,7 @@ describe('switchable OSS features', () => {
 
   it('refuses an unknown name, naming it and the known ones', () => {
     expect(() => checkDisabledFeatures(['playground', 'connection.ui'])).toThrow(
-      /Unknown feature switch "connection\.ui"\. Known: playground, connections\.ui, connections\.apiTokens, docs, landing, instance\.settings\./,
+      /Unknown feature switch "connection\.ui"\. Known: playground, connections\.ui, connections\.apiTokens, docs, landing\./,
     )
   })
 
