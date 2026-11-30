@@ -6,100 +6,22 @@ import { RUN_FAILED_HTML } from './templates/__generated__/run-failed.js'
 import { KEY_EXPIRING_HTML } from './templates/__generated__/key-expiring.js'
 import { NEW_SIGN_IN_HTML } from './templates/__generated__/new-sign-in.js'
 import { WELCOME_HTML } from './templates/__generated__/welcome.js'
-import { OWNER_INVITE_HTML } from './templates/__generated__/owner-invite.js'
 import {
-  UNSAFE_TEXT,
   detailRows,
-  escapeHtml,
   formatClock,
   formatDay,
   formatWhen,
   inline,
   link,
   paragraph,
-  safeHref,
   short,
   strong,
   type DetailRow,
 } from './fragments.js'
 
 export { formatDay, formatWhen } from './fragments.js'
-
-/** Where links point when the caller names no web origin. */
-const DEFAULT_APP_URL = 'https://awaitstep.dev'
-
-/** Longest a typed value may run in a subject line. */
-const SUBJECT_TEXT_MAX = 200
-
-/**
- * Text someone typed, fit for a subject line: no controls or direction
- * overrides (a CR/LF or RLO from a name never reaches a header), capped.
- */
-export function subjectText(text: string): string {
-  return text.replace(UNSAFE_TEXT, '').slice(0, SUBJECT_TEXT_MAX)
-}
-
-/**
- * The template with each `__TOKEN__` replaced by its value, cleaned of
- * controls and direction overrides and HTML-escaped, in
- * one pass: a value is never read again, so a name holding `__APP_URL__`
- * stays as typed, and a replacement given as a function is taken literally
- * (a string one would read `$&`, `` $` `` and `$'` in a name as patterns).
- * A token ending `_HTML__` takes markup the renderer built from escaped
- * parts (`detailRows`, `esc`) and is placed as it is.
- */
-function fill(template: string, values: Record<string, string>): string {
-  const all: Record<string, string> = { __YEAR__: String(new Date().getFullYear()), ...values }
-  // Without a web origin the logo and settings links fall back to the public site rather than a relative path.
-  if ('__APP_URL__' in all)
-    all['__APP_URL__'] = all['__APP_URL__']!.replace(/\/+$/, '') || DEFAULT_APP_URL
-  return template.replace(/__[A-Z_]+__/g, (token) => {
-    if (!Object.prototype.hasOwnProperty.call(all, token)) return token
-    const value = all[token]!
-    if (token.endsWith('_HTML__')) return value
-    return escapeHtml(token.endsWith('_URL__') ? safeHref(value) : inline(value))
-  })
-}
-
-function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<(style|title)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div><\/div>/gi, '')
-    .replace(
-      /<a\s[^>]*href="([^"#][^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
-      (_m, href: string, label: string) =>
-        label.replace(/<[^>]+>/g, '') === href ? label : `${label} (${href})`,
-    )
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/t[dh]>/gi, ' ')
-    .replace(/<\/(a|span)>(?=<)/gi, '</$1> ')
-    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(?:39|x27);/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-/** What every render returns: the two bodies and the subject the board shows. */
-export interface RenderedEmail {
-  html: string
-  text: string
-  subject: string
-}
-
-function rendered(rawHtml: string, subject: string): RenderedEmail {
-  // A paragraph left empty by an optional line (a note with nothing to say) takes no space.
-  const html = rawHtml.replace(/<p\b[^>]*><\/p>/g, '')
-  return { html, text: htmlToPlainText(html), subject: subjectText(subject) }
-}
+export { subjectText, type RenderedEmail } from './render.js'
+import { fill, rendered, type RenderedEmail } from './render.js'
 
 /** "Sent to a@b.test.", or nothing when the address isn't known. */
 function sentTo(to: string | undefined): string {
@@ -440,32 +362,4 @@ export async function renderWelcomeEmail(props: {
     __APP_URL__: props.appUrl ?? '',
   })
   return rendered(html, name ? `Welcome to ${appName}, ${name}` : `Welcome to ${appName}`)
-}
-
-/** An instance owner invited this address to own the install too: signing in with it makes them one. */
-export async function renderOwnerInviteEmail(props: {
-  /** The sign-in page. */
-  url: string
-  inviterName: string
-  /** The invited address; the person must sign in with it. */
-  to: string
-  expiresAt: string
-  appName?: string
-  appUrl?: string
-}): Promise<RenderedEmail> {
-  const appName = props.appName ?? 'AwaitStep'
-  const day = formatDay(props.expiresAt)
-  const expires = day ? `Expires ${day}.` : 'Expires in 7 days.'
-  const leadLine = `Sign in as ${props.to} to become an instance owner.`
-  const html = fill(OWNER_INVITE_HTML, {
-    __SIGN_IN_URL__: props.url,
-    __HEADLINE__: `${props.inviterName} invited you to own ${appName}`,
-    __LEAD_LINE__: leadLine,
-    __NOTE_LINE__: `${expires} Not expecting this? Ignore this email.`,
-    __PREVIEW_LINE__: `${leadLine} ${expires}`,
-    __FOOTER_NOTE__: '',
-    __APP_NAME__: appName,
-    __APP_URL__: props.appUrl ?? '',
-  })
-  return rendered(html, `${props.inviterName} invited you to own ${appName}`)
 }

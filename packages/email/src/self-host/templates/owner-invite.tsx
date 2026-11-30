@@ -1,5 +1,5 @@
-import Layout from '../layout.js'
-import { Actions, Headline, Lead, Note, PrimaryButton } from '../components.js'
+import Layout from '../../layout.js'
+import { Actions, Headline, Lead, Note, PrimaryButton } from '../../components.js'
 
 interface OwnerInviteEmailProps {
   url: string
