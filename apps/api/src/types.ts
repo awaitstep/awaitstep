@@ -67,6 +67,16 @@ export interface InvitationEmail {
   expiresAt: string
 }
 
+/** A sign-in link to mail, with where and when it was asked for. */
+export interface MagicLinkMail {
+  email: string
+  url: string
+  token: string
+  /** "Chrome on macOS", from the request that asked; absent when it says nothing. */
+  device?: string
+  requestedAt?: string
+}
+
 /** The note to an inviter that someone asked for a new invite after theirs expired. */
 export interface InviteRequestEmail {
   to: string

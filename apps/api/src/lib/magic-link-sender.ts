@@ -1,6 +1,5 @@
+import type { MagicLinkMail } from '../types.js'
 import type { EmailService } from './email.js'
-
-export type MagicLinkData = { email: string; url: string; token: string }
 
 /**
  * Reads `LOG_EMAIL_LINKS`. `1` turns logging on and `0` turns it off; any
@@ -26,7 +25,7 @@ export function createMagicLinkSender(options: {
   /** A line whose link `logLinks` asks to see, logged as is. */
   logLink: (message: string) => void
 }): {
-  send: ((data: MagicLinkData) => Promise<void>) | undefined
+  send: ((data: MagicLinkMail) => Promise<void>) | undefined
   /** The startup line saying where links go. */
   notice: { level: 'info' | 'warn'; message: string }
 } {
