@@ -37,30 +37,36 @@ export function fill(template: string, values: Record<string, string>): string {
 }
 
 function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<(style|title)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div><\/div>/gi, '')
-    .replace(
-      /<a\s[^>]*href="([^"#][^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
-      (_m, href: string, label: string) =>
-        label.replace(/<[^>]+>/g, '') === href ? label : `${label} (${href})`,
-    )
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/t[dh]>/gi, ' ')
-    .replace(/<\/(a|span)>(?=<)/gi, '</$1> ')
-    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(?:39|x27);/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return (
+    html
+      .replace(/<(style|title)[\s\S]*?<\/\1>/gi, '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div><\/div>/gi, '')
+      // Decoration a reader of plain text has no use for: initials in a disc, the bars of a chart.
+      .replace(/<div[^>]*aria-hidden="true"[^>]*>(?:[^<]|<div[^>]*>[^<]*<\/div>)*<\/div>/gi, '')
+      .replace(/<table[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/table>/gi, '')
+      .replace(
+        /<a\s[^>]*href="([^"#][^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
+        (_m, href: string, label: string) =>
+          label.replace(/<[^>]+>/g, '') === href ? label : `${label} (${href}) `,
+      )
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/t[dh]>/gi, ' ')
+      .replace(/<\/(a|span)>(?=<)/gi, '</$1> ')
+      .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&#(?:39|x27);/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n[ \t]+/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }
 
 /** What every render returns: the two bodies and the subject the board shows. */

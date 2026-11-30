@@ -32,10 +32,15 @@ export function MagicLinkEmail({
     >
       <Headline>Sign in to {appName}</Headline>
       <Lead html={leadHtml} />
-      <Actions primary={<PrimaryButton href={url}>Sign in</PrimaryButton>} />
+      <Actions primary={<PrimaryButton href={url}>Sign in to {appName}</PrimaryButton>} />
       <p
         className="ae-faint"
-        style={{ margin: '28px 0 6px', fontSize: SIZE.small, lineHeight: 1.6, color: LIGHT.faint }}
+        style={{
+          margin: '30px 0 10px',
+          fontSize: SIZE.small,
+          lineHeight: 1.62,
+          color: LIGHT.faint,
+        }}
       >
         Or paste this link:
       </p>
@@ -45,7 +50,7 @@ export function MagicLinkEmail({
           margin: 0,
           fontFamily: MONO,
           fontSize: SIZE.small,
-          lineHeight: 1.6,
+          lineHeight: 1.7,
           color: LIGHT.faint,
           wordBreak: 'break-all',
         }}
@@ -61,12 +66,12 @@ export function MagicLinkEmail({
 /** Sample values for the `pnpm dev` preview only. */
 MagicLinkEmail.PreviewProps = {
   url: 'https://app.awaitstep.dev/api/auth/magic-link/verify?token=8f3kQx2LmZp90aVbTyUe4RwN',
-  leadHtml: `Sign in as ${strong('ama@northwind.test')}. This link works once and expires in 5 minutes.`,
+  leadHtml: `Signing in as ${strong('ama@northwind.test')}. The link works once, for 5 minutes.`,
   rowsHtml: detailRows([
     { label: 'Requested from', value: 'Chrome on macOS' },
     { label: 'When', value: '29 Nov 2026, 10:47 UTC' },
   ]),
-  footerNote: 'Sent to ama@northwind.test.',
+  footerNote: '',
   appUrl: 'http://localhost:3004/static',
 } satisfies MagicLinkEmailProps
 

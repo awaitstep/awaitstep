@@ -9,8 +9,8 @@ describe('renderAccessRequestEmail', () => {
       workspaceName: 'Sales',
       projectName: 'Project 101',
     })
-    expect(text).toContain('Priya Shah wants to join Sales')
-    expect(text).toContain('Project Project 101')
+    expect(text).toContain('Priya Shah is asking to join Sales')
+    expect(text).toContain('Workspace Sales in Project 101')
     expect(html).toContain('href="https://app.test/acme/inbox"')
     expect(html).not.toMatch(/__[A-Z_]+__/)
   })
@@ -35,8 +35,9 @@ describe('renderRunFailedEmail', () => {
       stepName: 'Fetch company',
       placeName: 'Project 101 · Sales',
     })
-    expect(at.text).toContain('Lead enrichment failed at Fetch company')
-    expect(at.text).toContain('In Project 101, Sales.')
+    expect(at.text).toContain('Open its runs to see what went wrong.')
+    expect(at.text).toContain('Workspace Sales in Project 101')
+    expect(at.text).toContain('Failing step Fetch company')
     const unknown = await renderRunFailedEmail({
       url: 'https://app.test/x',
       workflowName: 'Sync',
@@ -61,7 +62,8 @@ describe('a failed function call', () => {
     expect(mail.subject).toBe('A call to CRM Sync failed')
     expect(mail.text).toContain('A call to CRM Sync failed')
     expect(mail.text).toContain('Answered 500')
-    expect(mail.text).not.toContain('failed at')
+    expect(mail.text).toContain('Function CRM Sync')
+    expect(mail.text).not.toContain('Failing step')
   })
 })
 

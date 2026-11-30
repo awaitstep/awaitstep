@@ -7,7 +7,7 @@ interface AccessRequestEmailProps {
   url: string
   headline: string
   leadLine: string
-  /** The asker's own words, markup built by the renderer; empty when they wrote none. */
+  /** An edit request's message as a paragraph, markup built by the renderer; empty otherwise. */
   messageHtml: string
   rowsHtml: string
   previewLine: string
@@ -29,12 +29,18 @@ export function AccessRequestEmail({
   appUrl,
 }: AccessRequestEmailProps) {
   return (
-    <Layout preview={previewLine} appUrl={appUrl} appName={appName} footerNote={footerNote}>
+    <Layout
+      preview={previewLine}
+      appUrl={appUrl}
+      appName={appName}
+      label="Needs your decision"
+      footerNote={footerNote}
+    >
       <Headline>{headline}</Headline>
       <Lead>{leadLine}</Lead>
       <Raw html={messageHtml} />
-      <Actions primary={<PrimaryButton href={url}>Open request</PrimaryButton>} />
       <Raw html={rowsHtml} />
+      <Actions primary={<PrimaryButton href={url}>Open request</PrimaryButton>} />
     </Layout>
   )
 }
@@ -45,12 +51,16 @@ AccessRequestEmail.PreviewProps = {
   headline: 'Kofi Boateng wants edit access to Sales',
   leadLine: 'They can view Sales today.',
   messageHtml: paragraph('“I need to fix the refund step before Friday.”'),
-  rowsHtml: detailRows([
-    { label: 'Email', value: 'kofi@northwind.test' },
-    { label: 'Project', value: 'Project 101' },
-  ]),
-  previewLine: 'They can view Sales today. Open your Inbox to decide.',
-  footerNote: 'Sent to ama@northwind.test.',
+  rowsHtml: detailRows(
+    [
+      { label: 'Email', value: 'kofi@northwind.test' },
+      { label: 'Project', value: 'Project 101' },
+      { label: 'Role', value: 'Viewer', sub: '· today' },
+    ],
+    'above',
+  ),
+  previewLine: 'They can view Sales today. Open the request to decide.',
+  footerNote: 'Sent because you manage access to Sales.',
   appUrl: 'http://localhost:3004/static',
 } satisfies AccessRequestEmailProps
 

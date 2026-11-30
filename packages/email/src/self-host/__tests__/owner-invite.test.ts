@@ -9,7 +9,8 @@ describe('owner invite', () => {
       url: 'https://flows.example.com/sign-in',
       inviterName: 'Ama <b>Mensah</b>',
       to: 'boss@other.io',
-      expiresAt: '2026-12-06T10:00:00.000Z',
+      // This year, so the date is written without one.
+      expiresAt: `${new Date().getUTCFullYear()}-12-06T10:00:00.000Z`,
       appUrl: 'https://flows.example.com',
     })
     expect(subject).toBe('Ama <b>Mensah</b> invited you to own AwaitStep')
