@@ -70,6 +70,7 @@ export default withMermaid(
         {
           text: 'Installation',
           items: [
+            { text: 'Choose a Setup', link: '/installation/' },
             { text: 'Docker Compose', link: '/installation/docker-compose' },
             { text: 'From Source', link: '/installation/from-source' },
             {
