@@ -1,0 +1,147 @@
+---
+title: From Source
+---
+
+# From Source
+
+AwaitStep can run straight from a checkout of the repository on a Linux server, with no Docker: one Node.js process serves the dashboard and `/api` on port 3000. A process manager such as systemd keeps it running.
+
+## Prerequisites
+
+- Node.js 22.23.4 or newer
+- pnpm, through Corepack: `corepack enable`
+- git, and the build tools `better-sqlite3` needs if no prebuilt binary fits your system (`build-essential` and `python3` on Debian or Ubuntu)
+
+## 1. Build
+
+```bash
+sudo mkdir -p /opt/awaitstep && sudo chown "$USER" /opt/awaitstep
+git clone https://github.com/awaitstep/awaitstep.git /opt/awaitstep
+cd /opt/awaitstep
+git checkout v2.0.0-beta.0
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+Check out a release tag rather than a branch, so you run the same code as the image of that version.
+
+## 2. Configure
+
+Create `/opt/awaitstep/.env`:
+
+```bash
+# Each from: openssl rand -hex 32
+TOKEN_ENCRYPTION_KEY=
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=https://workflows.example.com
+DATA_DIR=/var/lib/awaitstep
+INSTANCE_OWNER_EMAIL=you@example.com
+
+# Sign-in: Resend, an OAuth app, or LOG_EMAIL_LINKS=1 for the first sign-in
+# RESEND_API_KEY=
+# RESEND_FROM_EMAIL=AwaitStep <noreply@example.com>
+# LOG_EMAIL_LINKS=1
+
+# PostgreSQL instead of SQLite
+# DATABASE_URL=postgresql://user:password@localhost:5432/awaitstep
+```
+
+Fill in the two keys, and keep the file readable by its owner only: `chmod 600 .env`. Keep comments on lines of their own: systemd (step 4) reads a comment after a value as part of the value.
+
+- `DATA_DIR` holds the SQLite database. It defaults to `/app/data`, the image's path, so set it here. AwaitStep creates the folder if it can.
+- `BETTER_AUTH_URL` is the address people open. Sign-in links and OAuth callbacks use it.
+- `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign up becomes the owner.
+
+Every variable is on the [Environment Variables](./environment-variables) page.
+
+## 3. Try it
+
+```bash
+pnpm start
+```
+
+`pnpm start` runs `node apps/api/dist/entry/serve.js` with `NODE_ENV=production`, reading `.env`. Variables already set in the environment win over the file. In another terminal:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+Stop it with Ctrl-C.
+
+## 4. Run it with systemd
+
+Create a user for it and give it the data folder:
+
+```bash
+sudo useradd --system --home /var/lib/awaitstep --shell /usr/sbin/nologin awaitstep
+sudo mkdir -p /var/lib/awaitstep && sudo chown awaitstep: /var/lib/awaitstep
+```
+
+Then write `/etc/systemd/system/awaitstep.service`. `ExecStart` needs the full path of `node`, which `command -v node` prints:
+
+```ini
+[Unit]
+Description=AwaitStep
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=awaitstep
+WorkingDirectory=/opt/awaitstep
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/awaitstep/.env
+ExecStart=/usr/bin/node apps/api/dist/entry/serve.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now awaitstep
+journalctl -u awaitstep -f
+```
+
+systemd reads `.env` itself, as root, before it starts AwaitStep as `awaitstep`, so the file can stay yours with mode 600.
+
+## 5. Put it behind a proxy
+
+AwaitStep listens on 3000 and 8080 on every interface. Put a reverse proxy with TLS in front of port 3000, firewall both ports from the outside, and have the proxy prove itself with `TRUSTED_PROXY_SECRET` so rate limits see each visitor's address. See [Reverse Proxy](./reverse-proxy).
+
+## Sign in
+
+Without Resend or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a sign-in link with the `INSTANCE_OWNER_EMAIL` address. The link is in the log: `journalctl -u awaitstep | grep "Magic link"`. It works once and expires in 5 minutes. Remove the setting afterwards and restart. Anyone who can read the log can sign in with these links.
+
+Then set who may sign up under the account menu → **Instance settings**.
+
+## Upgrading
+
+Back up first ([Database → Backups](./database#backups)), read [Upgrading](./upgrading), then:
+
+```bash
+cd /opt/awaitstep
+git fetch --tags && git checkout v<new-version>
+pnpm install --frozen-lockfile
+pnpm build
+sudo systemctl restart awaitstep
+```
+
+Migrations run at startup.
+
+## Backups
+
+The SQLite database is three files in `DATA_DIR`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. Stop AwaitStep, copy all three, and start it again:
+
+```bash
+sudo systemctl stop awaitstep
+sudo tar czf awaitstep-$(date +%F).tgz -C /var/lib/awaitstep .
+sudo systemctl start awaitstep
+```
+
+Keep `.env` somewhere safe, but not next to the archives: a restored database needs its `TOKEN_ENCRYPTION_KEY` to read stored credentials, and anyone with both can read them.
