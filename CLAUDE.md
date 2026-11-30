@@ -148,7 +148,7 @@ When review feedback is shared, work through **every** comment in it — in full
 - Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
 - Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
 - Keep a short "what broke before" list per feature — the bugs found in review are the first things worth re-testing by hand.
-- **Delete a feature's section as soon as its branch merges into `feat/awaitstep-v2`.** The file is a list of what still needs checking, not a changelog — it holds notes for unmerged work only. Do this as part of the merge, in the same step as deleting the task branch.
+- **Delete a feature's section as soon as its branch merges into `dev`.** The file is a list of what still needs checking, not a changelog — it holds notes for unmerged work only. Do this as part of the merge, in the same step as deleting the task branch.
 - `plan/` is gitignored, so a deleted section cannot be recovered. Anything worth keeping past the merge — a design decision, why something is the way it is — belongs in `plan/decision-context.md` before the section goes.
 
 ## File Organization
