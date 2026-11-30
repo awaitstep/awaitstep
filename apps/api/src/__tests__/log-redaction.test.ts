@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CloudflareApiError } from '@awaitstep/provider-cloudflare'
 import { redactText, redactValue } from '../lib/log-redaction.js'
 import { createLogger } from '../lib/logger.js'
+import { betterAuthLogger } from '../auth/config.js'
+import { createAppEmails } from '../lib/email.js'
+// Imported here, not inside a test: loading the whole app counts against a
+// test's 5s timeout, and on a busy CI runner that alone can exceed it.
+import { createTestApp } from './helpers.js'
 
 // A log line reaches the console and, when set, Better Stack: nothing in it
 // may identify a provider account or work as a credential.
@@ -128,7 +133,6 @@ describe('the logger', () => {
 
 describe('the request log line', () => {
   it('redacts a token in the query, as a sign-in link carries one', async () => {
-    const { createTestApp } = await import('./helpers.js')
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     await createTestApp().request('/api/health?token=abc123secret&next=/x')
     const out = printed(spy)
@@ -238,7 +242,6 @@ describe('after review', () => {
   })
 
   it('sends better-auth’s own lines through the redacting logger', async () => {
-    const { betterAuthLogger } = await import('../auth/config.js')
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     betterAuthLogger.log(
       'error',
@@ -251,7 +254,6 @@ describe('after review', () => {
   })
 
   it('logs only a link line as is: other notes stay redacted with LOG_EMAIL_LINKS on', async () => {
-    const { createAppEmails } = await import('../lib/email.js')
     const log = vi.fn()
     const logLink = vi.fn()
     const emails = createAppEmails({
@@ -273,7 +275,6 @@ describe('after review', () => {
 
 describe('after the security review', () => {
   it('keeps a long request line’s status and timing', async () => {
-    const { createTestApp } = await import('./helpers.js')
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     await createTestApp().request(`/api/health?${'a=b&'.repeat(2_500)}`)
     // The second line is the answer's; its status is coloured: `\x1b[32m200\x1b[0m 3ms`.
