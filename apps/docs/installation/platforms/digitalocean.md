@@ -12,7 +12,13 @@ There are two ways to run AwaitStep on DigitalOcean:
 ## Droplet
 
 1. Create a Droplet from the **Docker** 1-Click App in the Marketplace, and point your domain at its address.
+
+   **Check:** `dig +short workflows.example.com` prints the Droplet's address.
+
 2. In **Networking → Firewalls**, allow only ports 22, 80 and 443 inbound.
+
+   **Check:** the firewall lists those three inbound rules and is applied to the Droplet.
+
 3. SSH in and run the install script in a new folder:
 
    ```bash
@@ -22,6 +28,8 @@ There are two ways to run AwaitStep on DigitalOcean:
    ```
 
    Enter `https://` and your domain as the public URL, and let Caddy manage the certificate.
+
+   **Check:** `docker compose ps` shows `healthy`, and `https://<your-domain>/api/health` answers `{"status":"ok","runtime":"node"}`.
 
 Everything after that is the [Docker Compose](../docker-compose) page: signing in, checking visitor addresses, data and backups.
 
@@ -34,7 +42,9 @@ To use a Managed PostgreSQL database instead of SQLite, give the script its conn
 Click **Create → App Platform → Container image**, choose **GitHub Container Registry**, and enter:
 
 - repository: `awaitstep/awaitstep`
-- tag: `2.0.0-beta.0` (`latest` still points at v1)
+- tag: `latest`
+
+**Check:** the app shows the image you entered. If it deploys before step 4 sets the keys, that deploy fails: AwaitStep will not start without them.
 
 ### 2. Port and health check
 
@@ -43,9 +53,17 @@ In the component's settings:
 - **HTTP port**: `3000`. It serves the dashboard and `/api` together.
 - **Health check → HTTP path**: `/api/health`. Raise the timeout from the 1-second default to 5 seconds.
 
+**Check:** the component's settings show HTTP port `3000` and health check path `/api/health`.
+
 ### 3. Database
 
-App Platform keeps no files between deploys, so SQLite would lose everything each time. Create a **Managed PostgreSQL** database, attach it to the app, and set `DATABASE_URL` to `${db.DATABASE_URL}` (with your database component's name in place of `db`). Uploaded images then live in the database too.
+::: warning No volumes on App Platform
+App Platform keeps no files between deploys, so SQLite would lose everything each time.
+:::
+
+Create a **Managed PostgreSQL** database, attach it to the app, and set `DATABASE_URL` to `${db.DATABASE_URL}` (with your database component's name in place of `db`). Uploaded images then live in the database too.
+
+**Check:** the database is listed as a component of the app.
 
 ### 4. Environment variables
 
@@ -77,6 +95,8 @@ INSTANCE_OWNER_EMAIL=you@example.com
 - App Platform sets `PORT` to the HTTP port, 3000. `API_PORT=8080` keeps the API on its own port. Without it the API would read `PORT` too, and AwaitStep refuses to start.
 - `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign up on the public address becomes the owner.
 
+**Check:** after the deploy, **Runtime Logs** show `Web running on http://localhost:3000`, and `https://your-app.ondigitalocean.app/api/health` answers `{"status":"ok","runtime":"node"}`.
+
 ### Sign in
 
 Without Resend or an OAuth app, you can sign in on a new install with links printed to the log:
@@ -95,5 +115,5 @@ App Platform puts its own ingress server's address in `X-Forwarded-For`, not the
 ### Upgrades and backups
 
 - To upgrade, change the image tag and deploy. Read [Upgrading](../upgrading) first.
-- Managed PostgreSQL takes daily backups. See also [Database → Backups](../database#postgresql).
+- Managed PostgreSQL takes daily backups. See also [Database → Backups](../database#backups).
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.

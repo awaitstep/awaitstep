@@ -13,7 +13,7 @@ In Coolify, click **New Resource → Docker Compose Empty** and paste:
 ```yaml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+    image: ghcr.io/awaitstep/awaitstep:latest
     restart: unless-stopped
     environment:
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
@@ -46,11 +46,17 @@ volumes:
   awaitstep-data:
 ```
 
+::: warning No ports section
 There is no `ports:` section. Coolify's Traefik reaches the container on Coolify's network, and publishing a port would let anyone skip it.
+:::
+
+**Check:** the pasted file has no `ports:` section and names the `awaitstep-data` volume.
 
 ## 2. Domain
 
 In the resource's **Domains** field for `awaitstep`, enter your domain with the container port: `https://workflows.example.com:3000`. Visitors use 443; `:3000` tells Traefik where to send them.
+
+**Check:** the field reads `https://workflows.example.com:3000`, with the port, and DNS for the domain points at the Coolify server.
 
 ## 3. Environment variables
 
@@ -79,7 +85,9 @@ and, for sign-in, Resend (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`), an OAuth app, 
 
 To use a PostgreSQL database from Coolify, add `DATABASE_URL: ${DATABASE_URL}` to the `environment` block and set it to the database's internal URL.
 
-Then click **Deploy**. The `awaitstep-data` volume shows under **Persistent Storage**; it holds the SQLite database and uploaded images.
+Then click **Deploy**.
+
+**Check:** the `awaitstep-data` volume shows under **Persistent Storage** (it holds the SQLite database and uploaded images), and `https://workflows.example.com/api/health` answers `{"status":"ok","runtime":"node"}`.
 
 ## Sign in
 
@@ -96,9 +104,9 @@ Then set who may sign up under the account menu → **Instance settings**. By de
 
 With the middleware above, Traefik adds `X-AwaitStep-Proxy` with your `TRUSTED_PROXY_SECRET` to every request, and AwaitStep takes the visitor's address from the `X-Real-IP` header Traefik sets. A request without the secret is never believed about its address.
 
-Check it: sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Reverse Proxy](../reverse-proxy#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
+**Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
 
-Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address. That includes Coolify behind Cloudflare's proxy: there, every visitor shares Cloudflare's edge addresses in the limits, and the steps in [Reverse Proxy → Behind Cloudflare](../reverse-proxy#behind-cloudflare) are for Caddy, not Traefik.
+Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address. That includes Coolify behind Cloudflare's proxy: there, every visitor shares Cloudflare's edge addresses in the limits, and the steps in [Visitor Addresses → Behind Cloudflare](../visitor-addresses#behind-cloudflare) are for Caddy, not Traefik.
 
 ## Upgrades and backups
 

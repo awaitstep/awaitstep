@@ -30,7 +30,17 @@ Never share or commit `TOKEN_ENCRYPTION_KEY` or `BETTER_AUTH_SECRET`. Keep a cop
 | `WEB_PORT`        | `3000`                         | The port the web UI listens on. It answers `/api` too, so it is enough on its own.                                                                                                                                                          |
 | `API_URL`         | `http://localhost:<API_PORT>`  | Read by the web server: where it reaches the API. Leave it unset when both run in one container, as they do in the image.                                                                                                                   |
 
-The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach.
+```mermaid
+flowchart LR
+  B["Browser<br/>BETTER_AUTH_URL"] --> P["Your proxy<br/>(Caddy, nginx)"]
+  B --> PL["Railway, Render,<br/>App Platform"]
+  P -- "/api/*" --> API["API<br/>API_PORT, else PORT, else 8080"]
+  P -- "everything else" --> WEB["Dashboard<br/>WEB_PORT, else 3000"]
+  PL -- "everything" --> WEB
+  WEB -. "/api, in the same process" .-> API
+```
+
+The compose files on [Docker Compose](./docker-compose) expose `8080` and `3000` to Caddy only. Caddy is what you reach. Railway, Render and App Platform send everything to the dashboard's port. When `PORT` is set there, `API_PORT=8080` keeps the API off it.
 
 ## Database
 
@@ -138,11 +148,11 @@ A test session is a short-lived Worker started with **Start test run** on the ca
 
 ## Network
 
-| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits).                                                                        |
-| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                       |
-| `TRUSTED_PROXY_HOPS`   | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Reverse Proxy](./reverse-proxy#client-addresses-and-rate-limits). |
+| Variable               | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRUSTED_PROXY_SECRET` | (none)  | Shared with your reverse proxy, which sends it as `X-AwaitStep-Proxy` to prove it may name the client. At least 32 characters — generate with `openssl rand -hex 32`. The install script sets it. Without it, every user behind a proxy shares the proxy's rate limits. See [Visitor Addresses](./visitor-addresses).                                                                                                                                |
+| `TRUSTED_PROXIES`      | (none)  | Managed platforms only: comma-separated address ranges (CIDR) of a load balancer that cannot add headers; `X-Forwarded-For` is read from those connections. Never include loopback or AwaitStep's own network. A malformed entry stops startup.                                                                                                                                                                                                      |
+| `TRUSTED_PROXY_HOPS`   | (none)  | Platforms that publish no address ranges (Railway, Render): the number of proxies that append to `X-Forwarded-For`, usually `1`. The client is the entry that many places from the right. Set it only when the platform's proxy is the only way to reach the service. A value outside 1–10, or both this and `TRUSTED_PROXIES`, stops startup. See [Visitor Addresses](./visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies). |
 
 Deploys run `npx` and `npm`, which follow the container's `npm_config_*`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS` variables. Set them in `.env` if the container reaches the internet through a proxy or a private npm registry.
 

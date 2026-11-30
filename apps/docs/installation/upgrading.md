@@ -22,10 +22,11 @@ This keeps your data. The database lives in a Docker volume, and `up -d` recreat
 Never use `docker compose down -v` to upgrade. `-v` deletes the data volume, and the SQLite database with it. Plain `docker compose down` is safe: it removes the containers and keeps the volume.
 :::
 
-Check the logs to confirm the new version started cleanly:
+**Check:** the logs show the new version starting cleanly, and `/api/health` answers `{"status":"ok","runtime":"node"}`:
 
 ```bash
-docker compose logs -f awaitstep
+docker compose logs awaitstep
+curl -fsS http://localhost:8080/api/health   # or your address
 ```
 
 Database migrations run automatically on startup. You do not need to run any migration commands manually. If a migration fails, the container exits: check the logs.
@@ -44,7 +45,7 @@ The compose file names the image tag. Check the [GitHub Container Registry](http
 # docker-compose.yml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+    image: ghcr.io/awaitstep/awaitstep:latest
 ```
 
 To move to another version, change the tag and run:
@@ -58,5 +59,5 @@ docker compose pull && docker compose up -d
 If the new version has a problem, put the previous image tag back in the compose file and run the same command.
 
 :::warning
-Migrations that have already run cannot be automatically reversed. If a new version includes a destructive schema migration, rolling back the image does not undo the migration. Restore the database from the backup you took before upgrading to fully revert. See [Restoring SQLite](./database#restoring-sqlite).
+Migrations that have already run cannot be automatically reversed. If a new version includes a destructive schema migration, rolling back the image does not undo the migration. Restore the database from the backup you took before upgrading to fully revert. See [Database → Restoring](./database#restoring).
 :::
