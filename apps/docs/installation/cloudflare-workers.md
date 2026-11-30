@@ -193,7 +193,8 @@ Note the printed URL (e.g. `https://awaitstep-api.yoursubdomain.workers.dev`).
 Edit `apps/web/wrangler.jsonc`:
 
 - Replace `__API_WORKER_URL__` with the API Worker URL from step 5
-- Set `MAGIC_LINK_ENABLED` to `"true"` if Resend is configured
+
+The sign-in page shows the methods the API Worker has set up, so there is nothing to set for them here.
 
 ```bash
 cd apps/web
@@ -337,11 +338,7 @@ The deploy workflow does not modify committed files directly. Instead, `scripts/
 - **API Worker**: reads `apps/api/wrangler.jsonc` (with `__D1_DATABASE_ID__` placeholder), applies all `CF_*` environment variables, and writes `apps/api/wrangler.json` (the actual deploy artifact).
 - **Web Worker**: reads `apps/web/wrangler.jsonc`, patches it in place (Vite reads this during `BUILD_TARGET=cf` build), and the Vite Cloudflare plugin produces `dist/server/wrangler.json`.
 
-Auth method flags are automatically derived from secret presence:
-
-- `CF_RESEND_API_KEY` set → `MAGIC_LINK_ENABLED=true`
-- `CF_GITHUB_CLIENT_ID` set → `GITHUB_ENABLED=true`
-- `CF_GOOGLE_CLIENT_ID` set → `GOOGLE_ENABLED=true`
+The sign-in page asks the API Worker which sign-in methods it has set up (`GET /api/instance`), so the Web Worker needs no flags for them.
 
 ### Deployment Targets
 
@@ -428,9 +425,6 @@ Key points:
 
   "vars": {
     "API_URL": "__API_WORKER_URL__",
-    "MAGIC_LINK_ENABLED": "true",
-    "GITHUB_ENABLED": "false",
-    "GOOGLE_ENABLED": "false",
   },
 }
 ```
