@@ -4,36 +4,36 @@ title: Database
 
 # Database
 
-AwaitStep stores all application data — users, projects, workflows, and connections — in a relational database.
+AwaitStep stores all application data — users, projects, workflows, and connections — in a relational database: SQLite by default, or PostgreSQL.
 
-## SQLite (default)
+## Choose one
 
-SQLite requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container (in `DATA_DIR` when that is set, as when you run [from source](./from-source)).
+<a id="sqlite-default"></a><a id="postgresql"></a>
 
-This is the recommended option for single-node deployments and self-hosted setups where simplicity is more important than horizontal scaling.
+::: code-group
 
-```bash
-# .env — omit DATABASE_URL entirely
+```bash [SQLite (default)]
+# .env: omit DATABASE_URL entirely.
+# The file is /app/data/awaitstep.db, or in DATA_DIR when that is set.
 ```
 
-Make sure `/app/data` is a persistent Docker volume:
-
-```yaml
-volumes:
-  - awaitstep-data:/app/data
-```
-
-## PostgreSQL
-
-Set `DATABASE_URL` to a standard PostgreSQL connection string:
-
-```bash
+```bash [PostgreSQL]
+# .env
 DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 ```
 
-AwaitStep is compatible with any PostgreSQL 14+ server, including managed services like Supabase, Neon, and Railway.
+:::
 
-:::tip
+- **SQLite** requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container (in `DATA_DIR` when that is set, as when you run [from source](./from-source)). It is the recommended option for single-node deployments and self-hosted setups where simplicity is more important than horizontal scaling. Make sure `/app/data` is a persistent Docker volume:
+
+  ```yaml
+  volumes:
+    - awaitstep-data:/app/data
+  ```
+
+- **PostgreSQL**: AwaitStep is compatible with any PostgreSQL 14+ server, including managed services like Supabase, Neon, and Railway.
+
+:::tip Serverless Postgres
 If you use Neon or another serverless Postgres provider, prefer a pooled connection string to avoid connection exhaustion.
 :::
 
@@ -47,13 +47,16 @@ Database migrations run automatically on startup. You do not need to run any mig
 
 ## Backups
 
-### SQLite
+<a id="sqlite"></a><a id="postgresql-1"></a>
 
-SQLite runs in WAL mode, so the data lives in three files in `/app/data`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. A backup needs all three. Copying only `awaitstep.db` while AwaitStep runs can miss recent changes.
+::: info Keep the .env, apart from the backups
+Restoring needs both the backup and the `.env`: the `.env` holds `TOKEN_ENCRYPTION_KEY`, which stored credentials need. Keep a copy of the `.env` somewhere safe, but not next to the backups. Anyone with both can read every stored credential.
+:::
 
-The image has no SQLite command-line tool, so copy the files instead. Stop AwaitStep, copy the whole volume with a throwaway container, then start it again. Find your volume name with `docker volume ls | grep awaitstep-data` (see [Data persistence](./docker-compose#data-persistence)):
+::: code-group
 
-```bash
+```bash [SQLite]
+# Find <volume> with: docker volume ls | grep awaitstep-data
 docker compose stop awaitstep
 docker run --rm \
   -v <volume>:/data \
@@ -62,17 +65,34 @@ docker run --rm \
 docker compose start awaitstep
 ```
 
-This leaves `awaitstep-<date>.tgz` in the current folder, readable by its owner only (on Linux the owner is root, so use `sudo` to move it).
+```bash [PostgreSQL]
+# From a machine that can reach the database, with DATABASE_URL from .env
+(umask 077 && pg_dump "$DATABASE_URL" > awaitstep_$(date +%Y%m%d).sql)
+```
 
-Restoring needs both the archive and the `.env`: the `.env` holds `TOKEN_ENCRYPTION_KEY`, which stored credentials need. Keep a copy of the `.env` somewhere safe, but not next to the archives. Anyone with both can read every stored credential.
+:::
 
-### Restoring SQLite
+**SQLite:** SQLite runs in WAL mode, so the data lives in three files in `/app/data`: `awaitstep.db`, `awaitstep.db-wal` and `awaitstep.db-shm`. A backup needs all three. Copying only `awaitstep.db` while AwaitStep runs can miss recent changes. The image has no SQLite command-line tool, so the command above stops AwaitStep, copies the whole volume with a throwaway container, then starts it again (the volume name is under [Data persistence](./docker-compose#data-persistence)). It leaves `awaitstep-<date>.tgz` in the current folder, readable by its owner only (on Linux the owner is root, so use `sudo` to move it).
+
+**PostgreSQL:** the database is outside the AwaitStep volume, so back it up where it runs. The `umask` makes the dump readable by its owner only.
+
+**Check:** the backup file is there and not empty: `ls -l awaitstep-*.tgz` or `ls -l awaitstep_*.sql`.
+
+### Restoring
+
+<a id="restoring-sqlite"></a>
 
 Restore with the same `.env` you used for the backup. With a new `TOKEN_ENCRYPTION_KEY`, stored credentials cannot be decrypted.
 
-On a new server or a new folder, create the containers and the volume without starting them, unpack the archive into the volume, then start:
+::: danger Replacing data deletes the volume
+The "replace existing data" tab runs `docker compose down -v`, which deletes the volume and the database in it. Take the backup you want to keep before you run it.
+:::
 
-```bash
+::: code-group
+
+```bash [SQLite, new server or folder]
+# Create the containers and the volume without starting them,
+# unpack the archive into the volume, then start.
 docker compose up --no-start
 docker run --rm \
   -v <volume>:/data \
@@ -81,9 +101,9 @@ docker run --rm \
 docker compose up -d
 ```
 
-To replace data an installation already has, delete its volume first, then restore into a fresh one. `down -v` deletes the volume and the database in it, so take the backup you want to keep before this:
-
-```bash
+```bash [SQLite, replace existing data]
+# down -v deletes the volume and the database in it:
+# take the backup you want to keep before this.
 docker compose down -v
 docker compose up --no-start
 docker run --rm \
@@ -93,18 +113,10 @@ docker run --rm \
 docker compose up -d
 ```
 
-### PostgreSQL
-
-The database is outside the AwaitStep volume, so back it up where it runs. Run `pg_dump` from a machine that can reach the database, with `DATABASE_URL` set to the value from `.env`:
-
-```bash
-(umask 077 && pg_dump "$DATABASE_URL" > awaitstep_$(date +%Y%m%d).sql)
-```
-
-Restore the same way, with `psql`:
-
-```bash
+```bash [PostgreSQL]
 psql "$DATABASE_URL" < awaitstep_20260101.sql
 ```
 
-The `umask` makes the dump readable by its owner only. As with SQLite, keep the `.env` apart from the dumps, and keep a copy of it: a restore needs its `TOKEN_ENCRYPTION_KEY`.
+:::
+
+**Check:** `docker compose ps` shows `healthy`, and you can sign in and see your workflows.

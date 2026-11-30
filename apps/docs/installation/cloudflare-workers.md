@@ -8,6 +8,17 @@ AwaitStep can run on your own Cloudflare account instead of a server: two Worker
 
 ## What runs where
 
+```mermaid
+flowchart LR
+  V[Visitor] --> WEB["Web Worker<br/>public address<br/>dashboard"]
+  WEB -- "/api, service binding" --> API["API Worker<br/>no public address"]
+  CRON["Cron trigger<br/>every minute"] --> API
+  API --> DB[("D1: DB + INSTANCE_DB<br/>or PostgreSQL through Hyperdrive")]
+  API -. "optional" .-> R2[("R2<br/>photos and logos")]
+  API --> SB["Sandbox container<br/>wrangler deploys, test sessions"]
+  SB --> CF["Your connected<br/>Cloudflare accounts"]
+```
+
 - **The web Worker** is the address people open. It serves the dashboard and passes `/api` to the API Worker over a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
 - **The API Worker** has no public address of its own (`workers_dev: false`). It holds the D1 database bindings and a **Sandbox** container, which runs `wrangler` to deploy workflows and runs test sessions. Deploys and test sessions share the container's `max_instances`.
 - **A cron trigger** runs the API Worker every minute: it syncs run status, stops expired test sessions, and once an hour does maintenance (purges and expiry checks). Keep it in the config.

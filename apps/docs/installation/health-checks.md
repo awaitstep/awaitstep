@@ -29,7 +29,7 @@ If you write your own compose file, add this to the AwaitStep service, so Docker
 ```yaml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+    image: ghcr.io/awaitstep/awaitstep:latest
     restart: unless-stopped
     expose:
       - '8080'

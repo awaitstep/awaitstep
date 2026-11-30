@@ -11,16 +11,18 @@ title: Railway
 In a Railway project, click **New → Docker Image** and enter:
 
 ```
-ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+ghcr.io/awaitstep/awaitstep:latest
 ```
 
-Use a version tag. `latest` still points at v1.
+**Check:** the service appears in the project. Its first deploy fails until step 3 sets the keys: AwaitStep will not start without them.
 
 ## 2. Add a volume
 
 Right-click the service, choose **Attach Volume**, and mount it at `/app/data`. The SQLite database and uploaded images live there. Without a volume, every deploy starts from an empty database.
 
 A service with a volume has a few seconds of downtime on each deploy and runs one replica.
+
+**Check:** the volume shows on the service, mounted at `/app/data`.
 
 ## 3. Set variables
 
@@ -61,7 +63,9 @@ To use Railway's PostgreSQL instead of SQLite, add a PostgreSQL service to the p
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 ```
 
-That is the private address inside the project. The volume still holds uploaded images, unless you set up [S3 storage](../environment-variables).
+That is the private address inside the project. The volume still holds uploaded images, unless you set up [S3 storage](../environment-variables#image-storage).
+
+**Check:** after the redeploy, the service's **Logs** show `Web running on http://localhost:3000`.
 
 ## 4. Domain, port and health check
 
@@ -71,6 +75,8 @@ Under the service's **Settings**:
 - **Deploy → Healthcheck Path**: `/api/health`.
 
 Put the domain into `BETTER_AUTH_URL` if it differs from what you entered, and redeploy.
+
+**Check:** `https://<your-domain>/api/health` answers `{"status":"ok","runtime":"node"}`.
 
 ## Sign in
 
@@ -87,14 +93,14 @@ Then set who may sign up under the account menu → **Instance settings**. By de
 
 AwaitStep rate-limits sign-ins and keeps addresses in the audit log. `TRUSTED_PROXY_HOPS=1` tells it to take the visitor's address from the last entry Railway's edge adds to `X-Forwarded-For`.
 
-Check it: sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address. If every sign-in shows the same address, which can happen when Railway routes through its CDN, try `TRUSTED_PROXY_HOPS=2`.
+**Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address. If every sign-in shows the same address, which can happen when Railway routes through its CDN, try `TRUSTED_PROXY_HOPS=2`.
 
-Then check that a visitor can't pick their own address, with the six requests in [Reverse Proxy](../reverse-proxy#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused. If it isn't with `2`, go back to `1`.
+Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused. If it isn't with `2`, go back to `1`.
 
-The setting trusts whoever connects to the service. Other services in the same Railway project can reach it directly on `*.railway.internal`, so don't run anything there you wouldn't trust to name its own address. Workflow code in test sessions runs on AwaitStep's own machine, and its requests are never counted this way. See [Reverse Proxy](../reverse-proxy#client-addresses-and-rate-limits).
+The setting trusts whoever connects to the service. Other services in the same Railway project can reach it directly on `*.railway.internal`, so don't run anything there you wouldn't trust to name its own address. Workflow code in test sessions runs on AwaitStep's own machine, and its requests are never counted this way. See [Visitor Addresses](../visitor-addresses#managed-platforms-trusted-proxy-hops-or-trusted-proxies).
 
 ## Upgrades and backups
 
 - To upgrade, change the image tag and redeploy. Read [Upgrading](../upgrading) first.
-- For data you care about, PostgreSQL is the simpler choice here: back it up as in [Database → Backups](../database#postgresql). A SQLite volume can't be copied with the Docker commands on that page.
+- For data you care about, PostgreSQL is the simpler choice here: back it up as in [Database → Backups](../database#backups). A SQLite volume can't be copied with the Docker commands on that page.
 - Keep `TOKEN_ENCRYPTION_KEY` somewhere safe. A restored database needs it to read stored credentials.

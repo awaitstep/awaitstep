@@ -25,6 +25,8 @@ It asks for:
 
 When it finishes, AwaitStep is at the URL you entered.
 
+**Check:** `docker compose ps` shows `healthy` in the `STATUS` column within a minute.
+
 :::warning
 Run the script in a new, empty folder. It stops if `.env`, `docker-compose.yml` or `Caddyfile` is already there: new secrets, including a new `TOKEN_ENCRYPTION_KEY`, would leave stored credentials unreadable. To start over on purpose, move those files away first.
 :::
@@ -32,10 +34,6 @@ Run the script in a new, empty folder. It stops if `.env`, `docker-compose.yml` 
 ## Manual setup
 
 If you prefer to set things up yourself, follow the steps below. You need Docker Compose 2.23.1 or newer, for the `configs: content:` block below.
-
-:::info
-The compose file uses the `2.0.0-beta.0` tag, because `latest` still points at v1. Switch to `latest` once 2.0.0 is out.
-:::
 
 ### 1. Create a directory
 
@@ -48,7 +46,7 @@ mkdir awaitstep && cd awaitstep
 ```yaml
 services:
   awaitstep:
-    image: ghcr.io/awaitstep/awaitstep:2.0.0-beta.0
+    image: ghcr.io/awaitstep/awaitstep:latest
     restart: unless-stopped
     expose:
       - '8080'
@@ -115,7 +113,9 @@ volumes:
   # minio-data:
 ```
 
-AwaitStep serves the API on port `8080` and the web UI on port `3000`. Caddy sends `/api/*` to the API and everything else to the web UI, so people only use one address. To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address.
+AwaitStep serves the API on port `8080` and the web UI on port `3000`. Caddy sends `/api/*` to the API and everything else to the web UI, so people only use one address.
+
+To serve on another port, change the left side of `'8080:80'`, and set `BETTER_AUTH_URL` in `.env` to the new address, such as `http://localhost:9000`. Sign-in only accepts requests from that address. Which variable moves which port is on [Environment Variables](./environment-variables#address-and-ports).
 
 The healthcheck runs `curl` inside the AwaitStep container, so `docker compose ps` shows when it is ready.
 
@@ -138,10 +138,6 @@ BETTER_AUTH_URL=http://localhost:8080
 # link in the container log instead of an email (see "Sign in" below).
 # LOG_EMAIL_LINKS=1
 
-# Database (SQLite default)
-# PostgreSQL (uncomment and fill in to use)
-# DATABASE_URL=postgresql://user:password@host:5432/awaitstep
-
 # Photos and logos: the database keeps them (default). With the MinIO service:
 # MINIO_ROOT_USER=minio-admin
 # MINIO_ROOT_PASSWORD=a-long-random-password
@@ -159,7 +155,22 @@ BETTER_AUTH_URL=http://localhost:8080
 # RESEND_API_KEY=
 ```
 
-See [Environment Variables](./environment-variables) for every setting.
+Then pick the database:
+
+::: code-group
+
+```bash [SQLite (default)]
+# .env: leave DATABASE_URL out. The database is a file in the awaitstep-data volume.
+```
+
+```bash [PostgreSQL]
+# .env
+DATABASE_URL=postgresql://user:password@host:5432/awaitstep
+```
+
+:::
+
+See [Environment Variables](./environment-variables) for every setting, and [Database](./database) for the choice.
 
 ### 4. Generate secrets
 
@@ -171,19 +182,25 @@ openssl rand -hex 32   # use output for TRUSTED_PROXY_SECRET
 
 Paste each value into `.env`.
 
+**Check:** this prints `3`, one for each 64-character key:
+
+```bash
+grep -cE '^(TOKEN_ENCRYPTION_KEY|BETTER_AUTH_SECRET|TRUSTED_PROXY_SECRET)=[0-9a-f]{64}$' .env
+```
+
 ### 5. Start
 
 ```bash
 docker compose up -d
 ```
 
-Check that AwaitStep is healthy. The `STATUS` column shows `healthy` within a minute:
+**Check:** the `STATUS` column shows `healthy` within a minute:
 
 ```bash
 docker compose ps
 ```
 
-Check logs:
+If it doesn't, read the log:
 
 ```bash
 docker compose logs -f awaitstep
@@ -195,11 +212,16 @@ Open `http://localhost:8080` once the container is healthy.
 
 AwaitStep has no passwords. Sign in with an email link, GitHub or Google, and set up at least one of them in `.env`.
 
+::: warning Anyone who can reach it can sign up
 Anyone who can reach the instance can sign up and create an organization. If it is not meant for everyone, keep it on a private network, or put it behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/), a firewall or a VPN.
+:::
 
 With no email service and no OAuth app, you can still sign in on a new install. Set `LOG_EMAIL_LINKS=1` in `.env`, then run `docker compose up -d` to apply it. Then:
 
 1. Open `http://localhost:8080`, enter your email and click **Email me a sign-in link**.
+
+   ![The sign-in page with its email field and the Email me a sign-in link button](/images/installation/sign-in.png)
+
 2. Print the link from the log:
 
    ```bash
@@ -208,13 +230,23 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 
 3. Open the link in your browser. It works once and expires in 5 minutes.
 
-Anyone who can read the container log can sign in with these links, so use this for a private test instance and set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
+::: warning Logged links are for a private test instance
+Anyone who can read the container log can sign in with these links, so set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
+:::
+
+Then set who may sign up under the account menu → **Instance settings**:
+
+![Instance settings, New sign-ups set to Invited people only](/images/installation/instance-settings-sign-up.png)
 
 ## Check the client address
 
-Caddy tells AwaitStep each visitor's address, and AwaitStep keeps it in the audit log and uses it for rate limits. To check it works, sign in from another network, such as a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your public address, not an address starting `172.` and not a Cloudflare address. The audit log hides the last part: an IPv4 address shows as `203.0.113.x`, an IPv6 one as its first three groups and `::x`, such as `2001:db8:85a3::x`.
+Caddy tells AwaitStep each visitor's address, and AwaitStep keeps it in the audit log and uses it for rate limits.
 
-On Docker Desktop (macOS and Windows), published ports go through Docker's own proxy. Caddy then sees the Docker network gateway (`172.x.0.1`) instead of the visitor's address, and so do the audit log and the rate limits. That is Docker Desktop, not an AwaitStep setting. On a Linux server, IPv4 visitors normally keep their real address. For IPv6, see [Reverse Proxy](./reverse-proxy#ipv6).
+**Check:** sign in from another network, such as a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in shows your public address, not an address starting `172.` and not a Cloudflare address. The audit log hides the last part: an IPv4 address shows as `203.0.113.x`, an IPv6 one as its first three groups and `::x`, such as `2001:db8:85a3::x`. Then run the [forge check](./visitor-addresses#check-that-visitors-can-t-pick-their-own-address).
+
+::: info Docker Desktop and IPv6
+On Docker Desktop (macOS and Windows), published ports go through Docker's own proxy. Caddy then sees the Docker network gateway (`172.x.0.1`) instead of the visitor's address, and so do the audit log and the rate limits. That is Docker Desktop, not an AwaitStep setting. On a Linux server, IPv4 visitors normally keep their real address. For IPv6, see [Visitor Addresses](./visitor-addresses#ipv6).
+:::
 
 ## Data persistence
 
