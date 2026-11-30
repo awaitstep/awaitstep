@@ -1,29 +1,12 @@
 import * as extensionsModule from 'virtual:awaitstep/extensions'
-import { isExtensionId, isOssFeature, type OssFeature } from '@awaitstep/ir'
-import type { JsonValue } from './types'
+import { isExtensionId, isOssFeature } from '@awaitstep/ir'
+import type { InstanceInfo, JsonValue, StatedInstance } from './types'
+
+export type { InstanceInfo, StatedInstance }
 
 type Fetch = (path: string, init?: RequestInit) => Promise<Response>
 
-/** What `GET /api/instance` says this instance turns on and off. */
-export interface InstanceInfo {
-  /** Ids of the extensions it plugs in. */
-  features: string[]
-  /** The open-source features it switches off. */
-  disabled: OssFeature[]
-  /** Where other systems run a workflow, when not the API's own `/api/run`. */
-  runUrl?: string
-  /** The node registry chosen while running, over the configured one. */
-  registryUrl?: string
-  /** Each extension's own facts, by id, as it stated them: untrusted shape, its own to read. */
-  ext: Readonly<Record<string, JsonValue>>
-}
-
 const NOTHING: InstanceInfo = { features: [], disabled: [], ext: {} }
-
-/** What an extensions package may state instead of the API's answer: the same shape as the response. */
-export type StatedInstance = Partial<Omit<InstanceInfo, 'disabled'>> & {
-  disabled?: readonly string[]
-}
 
 const isHttpUrl = (value: unknown): value is string =>
   typeof value === 'string' && /^https?:\/\//.test(value)

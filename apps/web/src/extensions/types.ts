@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { OssFeature } from '@awaitstep/ir'
 import type { LucideIcon } from 'lucide-react'
 import type { ReleaseNote } from '../content/releases'
 import type { OrgRole } from '../types/dashboard/session'
@@ -269,4 +270,23 @@ export interface WebExtension {
    * (untrusted shape): `inviteOnly` asks for an invitation first.
    */
   signIn?: (info: unknown) => { inviteOnly?: boolean }
+}
+
+/** What `GET /api/instance` says this instance turns on and off. */
+export interface InstanceInfo {
+  /** Ids of the extensions it plugs in. */
+  features: string[]
+  /** The open-source features it switches off. */
+  disabled: OssFeature[]
+  /** Where other systems run a workflow, when not the API's own `/api/run`. */
+  runUrl?: string
+  /** The node registry chosen while running, over the configured one. */
+  registryUrl?: string
+  /** Each extension's own facts, by id, as it stated them: untrusted shape, its own to read. */
+  ext: Readonly<Record<string, JsonValue>>
+}
+
+/** What an extensions package may state instead of the API's answer: the same shape as the response. */
+export type StatedInstance = Partial<Omit<InstanceInfo, 'disabled'>> & {
+  disabled?: readonly string[]
 }
