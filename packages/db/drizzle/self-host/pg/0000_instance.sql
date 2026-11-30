@@ -32,17 +32,3 @@ CREATE TABLE IF NOT EXISTS "instance_settings" (
 --> statement-breakpoint
 -- The one settings row; every rule starts at its open default.
 INSERT INTO "instance_settings" ("id") VALUES ('instance') ON CONFLICT DO NOTHING;
---> statement-breakpoint
--- Owners used to be a column on "user": they move here and the column goes.
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'user' AND column_name = 'instance_owner'
-  ) THEN
-    INSERT INTO "instance_owners" ("user_id", "created_at")
-      SELECT "id", now() FROM "user" WHERE "instance_owner"
-      ON CONFLICT DO NOTHING;
-    ALTER TABLE "user" DROP COLUMN "instance_owner";
-  END IF;
-END $$;

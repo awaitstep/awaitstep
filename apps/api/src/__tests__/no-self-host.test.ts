@@ -31,7 +31,6 @@ describe('an app without the self-hosted extension', () => {
       .all()
     expect(tables).toEqual([])
     const columns = h.sqlite.prepare(`select name from pragma_table_info('user')`).all()
-    // Any spelling: the sqlite column was `instanceOwner`, the pg one `instance_owner`.
     const names = columns.map((c) => (c as { name: string }).name)
     expect(names.filter((name) => /instance/i.test(name))).toEqual([])
   })
