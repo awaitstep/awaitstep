@@ -27,6 +27,37 @@ describe('createCspNonce', () => {
 })
 
 describe('dashboardContentSecurityPolicy', () => {
+  it('adds an extensions package’s script and frame origins, and nothing else', () => {
+    const extra = {
+      scripts: ['https://challenges.example.com'],
+      frames: ['https://frames.example.com'],
+    }
+    const policy = directives(dashboardContentSecurityPolicy({ nonce: NONCE, extra }))
+    const plain = directives(dashboardContentSecurityPolicy({ nonce: NONCE }))
+    expect(policy.get('script-src')).toBe(`'self' 'nonce-${NONCE}' https://challenges.example.com`)
+    expect(policy.get('frame-src')).toBe("'self' https://frames.example.com")
+    for (const [name, sources] of plain) {
+      if (name !== 'script-src' && name !== 'frame-src') expect(policy.get(name)).toBe(sources)
+    }
+  })
+
+  it.each([
+    'http://plain.example.com',
+    'https://example.com/path',
+    'https://*.example.com',
+    "'unsafe-inline'",
+    'https://a.example.com https://b.example.com',
+    'https://a.example.com; script-src *',
+    '*',
+  ])('refuses %s as an extension’s source', (source) => {
+    expect(() =>
+      dashboardContentSecurityPolicy({ nonce: NONCE, extra: { scripts: [source] } }),
+    ).toThrow(/https origin/)
+    expect(() =>
+      dashboardContentSecurityPolicy({ nonce: NONCE, extra: { frames: [source] } }),
+    ).toThrow(/https origin/)
+  })
+
   it('allows scripts from this origin and the nonce only', () => {
     const policy = directives(dashboardContentSecurityPolicy({ nonce: NONCE }))
     expect(policy.get('script-src')).toBe(`'self' 'nonce-${NONCE}'`)

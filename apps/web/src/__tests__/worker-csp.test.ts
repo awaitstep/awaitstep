@@ -6,6 +6,13 @@ const ssr = vi.hoisted(() => ({
   fetch: vi.fn<(request: Request, opts: { context: { nonce: string } }) => Promise<Response>>(),
 }))
 vi.mock('@tanstack/react-start/server-entry', () => ({ default: ssr }))
+// A plain build: no package states its instance or adds origins, whatever
+// workspace this checkout is linked into.
+vi.mock('virtual:awaitstep/extensions', () => ({
+  default: [],
+  instanceInfo: undefined,
+  contentSecurity: undefined,
+}))
 vi.mock('../lib/cf-context', () => ({
   runWithCfContext: (_ctx: unknown, fn: () => unknown) => fn(),
 }))
@@ -47,6 +54,26 @@ beforeEach(() => {
 })
 
 describe('the web Worker’s page policy', () => {
+  it('adds the origins an extensions package states, and none without one', async () => {
+    const stated = createWebWorker(Date.now, undefined, {
+      scripts: ['https://challenges.example.com'],
+      frames: ['https://challenges.example.com'],
+    })
+    const response = await stated.fetch(new Request('https://app.test/sign-in'), env())
+    expect(scriptSrc(response)).toMatch(/ https:\/\/challenges\.example\.com$/)
+    expect(response.headers.get('Content-Security-Policy')).toContain(
+      "frame-src 'self' https://challenges.example.com",
+    )
+    const plain = await worker.fetch(new Request('https://app.test/sign-in'), env())
+    expect(plain.headers.get('Content-Security-Policy')).toContain("frame-src 'self';")
+  })
+
+  it('refuses an origin that is no https origin when the Worker is made, not on every page', () => {
+    expect(() => createWebWorker(Date.now, undefined, { scripts: ["'unsafe-inline'"] })).toThrow(
+      /https origin/,
+    )
+  })
+
   it('hands the router the nonce it puts in the header', async () => {
     const response = await worker.fetch(new Request('https://app.example/acme'), env())
     const nonce = ssr.fetch.mock.calls[0]![1].context.nonce

@@ -55,4 +55,7 @@ const extensions: readonly WebExtension[] = [instance]
 /** A self-hosted install's switches change while it runs: the dashboard asks `GET /api/instance`. */
 export const instanceInfo = undefined
 
+/** A self-hosted install's pages load nothing from outside the app's own policy. */
+export const contentSecurity = undefined
+
 export default extensions

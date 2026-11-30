@@ -12,4 +12,7 @@ declare module 'virtual:awaitstep/extensions' {
    */
   // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- as above
   export const instanceInfo: import('./extensions/instance-features').StatedInstance | undefined
+  /** Outside origins the package's pages load from, for the page policy. Absent means none. */
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- as above
+  export const contentSecurity: import('./extensions/types').ExtensionContentSecurity | undefined
 }

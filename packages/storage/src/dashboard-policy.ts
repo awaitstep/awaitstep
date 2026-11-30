@@ -18,7 +18,36 @@ export interface DashboardPolicyOptions {
   registryUrl?: string
   /** This response's script nonce (see `createCspNonce`). */
   nonce: string
+  /** Outside origins an extensions package's pages load from. */
+  extra?: DashboardPolicyExtra
 }
+
+/** Origins added to the policy for what an extensions package draws: `https://host` only. */
+export interface DashboardPolicyExtra {
+  /** May serve scripts (`script-src`). */
+  scripts?: readonly string[]
+  /** May be framed (`frame-src`). */
+  frames?: readonly string[]
+}
+
+/**
+ * The sources as the header takes them. Each goes in verbatim, so anything
+ * but a plain https origin — a path, a wildcard, a keyword, a space that
+ * would start another source — is refused rather than written.
+ */
+function extraSources(origins: readonly string[] | undefined): string {
+  return (origins ?? [])
+    .map((origin) => {
+      if (!HTTPS_ORIGIN.test(origin)) {
+        throw new Error(`A policy source must be an https origin, not ${JSON.stringify(origin)}`)
+      }
+      return ` ${origin}`
+    })
+    .join('')
+}
+
+// One host, named in full: no wildcard, path, keyword or second source.
+const HTTPS_ORIGIN = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/
 
 const NONCE_PATTERN = /^[A-Za-z0-9+/]{16,}={0,2}$/
 
@@ -40,6 +69,7 @@ export function createCspNonce(): string {
 export function dashboardContentSecurityPolicy({
   registryUrl,
   nonce,
+  extra,
 }: DashboardPolicyOptions): string {
   // A nonce goes into the header verbatim: anything else could end the
   // source expression and add sources of its own.
@@ -47,7 +77,7 @@ export function dashboardContentSecurityPolicy({
   const { typeAcquisition, fontStylesheets, fontFiles } = DASHBOARD_POLICY_ORIGINS
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    `script-src 'self' 'nonce-${nonce}'${extraSources(extra?.scripts)}`,
     `style-src 'self' 'unsafe-inline' ${fontStylesheets.join(' ')}`,
     dashboardImgSrc(registryUrl),
     // `data:`: the build inlines small font files into the stylesheet.
@@ -55,7 +85,7 @@ export function dashboardContentSecurityPolicy({
     `connect-src 'self' ${typeAcquisition.join(' ')}`,
     "worker-src 'self'",
     // The quick-test sandbox: a page of this origin, framed with an opaque origin.
-    "frame-src 'self'",
+    `frame-src 'self'${extraSources(extra?.frames)}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -76,7 +106,7 @@ const POLICY_HEADER = 'Content-Security-Policy'
  */
 export async function withDashboardPolicy(
   render: (nonce: string) => Response | Promise<Response>,
-  options: { registryUrl?: string } = {},
+  options: { registryUrl?: string; extra?: DashboardPolicyExtra } = {},
 ): Promise<Response> {
   const nonce = createCspNonce()
   const page = await render(nonce)
@@ -84,7 +114,11 @@ export async function withDashboardPolicy(
   if (!response.headers.has(POLICY_HEADER)) {
     response.headers.set(
       POLICY_HEADER,
-      dashboardContentSecurityPolicy({ registryUrl: options.registryUrl, nonce }),
+      dashboardContentSecurityPolicy({
+        registryUrl: options.registryUrl,
+        nonce,
+        extra: options.extra,
+      }),
     )
   }
   // The page carries this response's nonce (and the viewer's data): a shared
