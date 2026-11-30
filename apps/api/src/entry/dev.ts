@@ -27,6 +27,9 @@ import { loadNodeRegistry } from '../lib/node-registry-fs.js'
 import { createRemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import { ACCESS_REASONS, deleteBlockedReason } from '@awaitstep/ir'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
+import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
+import { authSecretFrom } from '../lib/auth-secret.js'
+import { devAuthSecret } from './dev-auth-secret.js'
 import { startRunSyncLoop } from '../lib/run-sync.js'
 import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
@@ -57,13 +60,24 @@ async function start() {
     throw new Error('TOKEN_ENCRYPTION_KEY is required. Generate with: openssl rand -hex 32')
   }
   const tokenCrypto = await createTokenCrypto(tokenEncryptionKey)
+  const betterStackToken = process.env['BETTERSTACK_SOURCE_TOKEN']
+  const betterStackEndpoint = process.env['BETTERSTACK_ENDPOINT']
+  const logger = createLogger(
+    'app',
+    betterStackToken && betterStackEndpoint
+      ? { sourceToken: betterStackToken, endpoint: betterStackEndpoint }
+      : undefined,
+  )
   const isDev = process.env['NODE_ENV'] !== 'production'
-  const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3001'
+  const port = Number(process.env['PORT'] ?? 8080)
+  // The dashboard's address: Vite on 3000 sends /api here.
+  const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000'
   // Before the adapter: reading a connection renews a stale OAuth access token.
   const cloudflareOAuth = cloudflareOAuthFromEnv(process.env, {
     baseURL,
     isDev,
     originConfigured: Boolean(process.env['BETTER_AUTH_URL'] || process.env['WEB_URL']),
+    stubOrigin: `http://localhost:${port}`,
   })
   const db = new DrizzleDatabaseAdapter(drizzleDb, sqliteSchema, {
     tokenCrypto,
@@ -71,7 +85,7 @@ async function start() {
   })
   const imageStore = imageStoreFromEnv(process.env, db)
 
-  const authSecret = process.env['BETTER_AUTH_SECRET']
+  const authSecret = authSecretFrom(process.env['BETTER_AUTH_SECRET'])
   if (!authSecret && !isDev) {
     throw new Error('BETTER_AUTH_SECRET is required in production')
   }
@@ -84,19 +98,28 @@ async function start() {
   const appName = process.env['APP_NAME']
   // The web app's origin, for invite links: the first CORS origin is the Vite dev server.
   const webUrl = (process.env['WEB_URL'] || corsOrigins[0]) ?? baseURL
-  let emailService: EmailService | null = null
-  let sendMagicLink:
-    ((data: { email: string; url: string; token: string }) => Promise<void>) | undefined
-  if (resendApiKey) {
-    emailService = createEmailService({
-      apiKey: resendApiKey,
-      fromAddress: process.env['RESEND_FROM_EMAIL'],
-      appName,
-      appUrl: webUrl,
-    })
-    const service = emailService
-    sendMagicLink = (data) => service.sendMagicLink(data)
-  }
+  // The dev server is its own inbox: links are logged unless LOG_EMAIL_LINKS=0.
+  // Not by default when the log goes to BetterStack: a sign-in link there is
+  // a sign-in for anyone who can read that source.
+  const logLinks = logEmailLinksFromEnv(
+    process.env['LOG_EMAIL_LINKS'],
+    isDev && !(betterStackToken && betterStackEndpoint),
+  )
+  const emailService: EmailService | null = resendApiKey
+    ? createEmailService({
+        apiKey: resendApiKey,
+        fromAddress: process.env['RESEND_FROM_EMAIL'],
+        appName,
+        appUrl: webUrl,
+      })
+    : null
+  const magicLinks = createMagicLinkSender({
+    service: emailService,
+    logLinks,
+    logLink: (message) => logger.warnAsIs(message),
+  })
+  const sendMagicLink = magicLinks.send
+  logger[magicLinks.notice.level](magicLinks.notice.message)
   // A workspace that wraps this repo plugs its features in by linking the
   // extensions package; a plain clone is a self-hosted install, with its own
   // Instance settings — tables, routes and rules a wrapping build never gets.
@@ -121,7 +144,8 @@ async function start() {
   const authOptions: AuthOptions = {
     accessPolicy: policy.access,
     baseURL,
-    secret: authSecret ?? crypto.randomUUID(),
+    // Kept in a file when .env sets none, so sessions outlive a restart.
+    secret: await devAuthSecret(authSecret, resolve(__dirname, '../../.dev-auth-secret')),
     deleteOrganizationProblem: async (organizationId) => {
       const left = await db.countProjectsInOrganization(organizationId)
       return left > 0 ? ACCESS_REASONS.projectsLeft(left) : null
@@ -157,14 +181,6 @@ async function start() {
   }
   const auth = createAuth(authOptions)
 
-  const betterStackToken = process.env['BETTERSTACK_SOURCE_TOKEN']
-  const betterStackEndpoint = process.env['BETTERSTACK_ENDPOINT']
-  const logger = createLogger(
-    'app',
-    betterStackToken && betterStackEndpoint
-      ? { sourceToken: betterStackToken, endpoint: betterStackEndpoint }
-      : undefined,
-  )
   logger.info(`Image store: ${imageStore.kind}`)
 
   const { disabled, oauthReturnPath } = linked
@@ -199,8 +215,7 @@ async function start() {
   const emails = createAppEmails({
     webUrl,
     service: emailService,
-    // The dev server is its own inbox.
-    logLinks: isDev,
+    logLinks,
     log: (message) => logger.warn(message),
     // A link the flag asks to see is the point of its line: it is logged as is.
     logLink: (message) => logger.warnAsIs(message),
@@ -237,7 +252,6 @@ async function start() {
     clientIpPolicy: clientIpPolicyFromEnv(process.env),
   })
 
-  const port = Number(process.env['PORT'] ?? 8080)
   logger.info(`API server running on http://localhost:${port}`)
 
   serve({ fetch: app.fetch, port })
