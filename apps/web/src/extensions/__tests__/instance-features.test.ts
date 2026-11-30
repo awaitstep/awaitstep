@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readInstance } from '../instance-features'
+import { NO_SIGN_IN_METHODS, readInstance, readSignInInstance } from '../instance-features'
 
 function answering(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status })
@@ -76,6 +76,49 @@ describe('readInstance', () => {
       disabled: [],
       registryUrl: 'https://nodes.example.com',
       ext: { a: { signups: 'open' } },
+    })
+  })
+})
+
+describe('readSignInInstance', () => {
+  const methods = { github: true, google: false, emailLink: true }
+
+  it('offers the ways in the API states', async () => {
+    const instance = await readSignInInstance(
+      answering(200, { features: [], disabled: [], signInMethods: methods }),
+      undefined,
+    )
+    expect(instance.signInMethods).toEqual(methods)
+  })
+
+  it('asks the API for them when a package states its instance without them', async () => {
+    const fetch = vi.fn(answering(200, { features: [], disabled: [], signInMethods: methods }))
+    const instance = await readSignInInstance(fetch, { features: ['cloud'] })
+    expect(instance.signInMethods).toEqual(methods)
+    expect(instance.features).toEqual(['cloud'])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks nothing when the package states them too', async () => {
+    const fetch = vi.fn(answering(500, {}))
+    const instance = await readSignInInstance(fetch, { features: [], signInMethods: methods })
+    expect(instance.signInMethods).toEqual(methods)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an older API that states none', answering(200, { features: [], disabled: [] })],
+    ['an API that fails', answering(500, {})],
+  ])('offers no way in for %s, rather than guessing', async (_, fetch) => {
+    expect((await readSignInInstance(fetch, undefined)).signInMethods).toEqual(NO_SIGN_IN_METHODS)
+  })
+
+  it('reads only true as on, whatever else the body says', async () => {
+    const body = { features: [], signInMethods: { github: 'yes', google: 1, emailLink: true } }
+    expect((await readSignInInstance(answering(200, body), undefined)).signInMethods).toEqual({
+      github: false,
+      google: false,
+      emailLink: true,
     })
   })
 })
