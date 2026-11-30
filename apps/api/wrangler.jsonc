@@ -18,6 +18,15 @@
       "database_id": "__D1_DATABASE_ID__",
       "migrations_dir": "../../packages/db/drizzle/sqlite",
     },
+    // The same database, bound again for the self-hosted install's own
+    // tables (Instance settings): their migrations and their own record.
+    {
+      "binding": "INSTANCE_DB",
+      "database_name": "awaitstep",
+      "database_id": "__D1_DATABASE_ID__",
+      "migrations_dir": "../../packages/db/drizzle/self-host/sqlite",
+      "migrations_table": "d1_migrations_instance",
+    },
   ],
   "vars": {
     "REGISTRY_URL": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry",
@@ -38,7 +47,7 @@
 
   // ── GitHub Variables → wrangler config (patched by scripts/patch-wrangler-config.mjs) ──
   //
-  //   CF_D1_DATABASE_ID            → d1_databases[0].database_id  (required)
+  //   CF_D1_DATABASE_ID            → d1_databases[*].database_id  (required)
   //   CF_API_WORKER_NAME           → name
   //   CF_APP_NAME                  → vars.APP_NAME
   //   CF_REGISTRY_URL              → vars.REGISTRY_URL

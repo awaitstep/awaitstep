@@ -110,7 +110,9 @@ echo "Patched wrangler configs"
 # ── Apply D1 migrations ───────────────────────────────
 
 echo "Applying D1 migrations..."
-pnpm exec wrangler d1 migrations apply "${WORKER_PREFIX}" --remote
+# By binding: DB holds the app's tables, INSTANCE_DB the install's own (same database).
+pnpm exec wrangler d1 migrations apply DB --remote
+pnpm exec wrangler d1 migrations apply INSTANCE_DB --remote
 echo ""
 
 # ── Generate and set secrets ───────────────────────────

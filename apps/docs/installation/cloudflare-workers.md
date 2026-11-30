@@ -152,13 +152,15 @@ cd apps/api
 pnpm exec wrangler d1 create awaitstep
 ```
 
-Copy the `database_id` from the output and paste it into `apps/api/wrangler.jsonc` (replace `__D1_DATABASE_ID__`).
+Copy the `database_id` from the output and paste it into `apps/api/wrangler.jsonc`. It appears twice: replace both `__D1_DATABASE_ID__` placeholders (`DB` and `INSTANCE_DB` are the same database).
 
 ### 3. Apply migrations
 
 ```bash
-pnpm exec wrangler d1 migrations apply awaitstep --remote
+pnpm d1:migrate
 ```
+
+This applies the app's migrations (`DB`), then the self-hosted install's own tables, such as Instance settings (`INSTANCE_DB`). Both are needed: the API answers `500` without the second.
 
 ### 4. Set secrets
 
@@ -373,6 +375,15 @@ The workflow supports selective deployment via the `target` input:
       "database_id": "__D1_DATABASE_ID__",
       "migrations_dir": "../../packages/db/drizzle/sqlite",
     },
+    // The same database again: a self-hosted install's own tables (Instance
+    // settings), on their own migration track and migrations table.
+    {
+      "binding": "INSTANCE_DB",
+      "database_name": "awaitstep",
+      "database_id": "__D1_DATABASE_ID__",
+      "migrations_dir": "../../packages/db/drizzle/self-host/sqlite",
+      "migrations_table": "d1_migrations_instance",
+    },
   ],
 
   // Sandbox: Durable Object backed by a Docker container
@@ -400,7 +411,7 @@ Key points:
 
 - `workers_dev: false` and `preview_urls: false` disable the default `.workers.dev` URL and preview URLs — routing is controlled explicitly.
 - The `containers` block defines the Sandbox Docker image. Instance type `basic` (1/4 vCPU, 1 GiB RAM, 4 GB disk) is the minimum for running wrangler + npm install + esbuild.
-- D1 migrations live in `packages/db/drizzle/sqlite/` and are applied with `wrangler d1 migrations apply`.
+- D1 migrations live in `packages/db/drizzle/sqlite/` (the app's) and `packages/db/drizzle/self-host/sqlite/` (Instance settings), and `pnpm d1:migrate` applies both: `wrangler d1 migrations apply DB`, then `INSTANCE_DB`.
 
 ### Web Worker (`apps/web/wrangler.jsonc`)
 
@@ -619,7 +630,7 @@ TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
 
 **Sandbox deploy fails with timeout** — The container has a configurable timeout (default 300s). Try `CF_CONTAINER_INSTANCE_TYPE=standard` or increase `CF_SANDBOX_DEPLOY_TIMEOUT`.
 
-**D1 migration errors** — Run `wrangler d1 migrations list awaitstep --remote` to check status, then `cd apps/api && pnpm d1:migrate`.
+**D1 migration errors** — Run `wrangler d1 migrations list DB --remote` and `wrangler d1 migrations list INSTANCE_DB --remote` to check status, then `cd apps/api && pnpm d1:migrate`. A `no such table: instance_settings` error means the `INSTANCE_DB` track was not applied.
 
 **CORS errors** — The `CORS_ORIGIN` secret on the API Worker must match the Web Worker's URL exactly. If using a custom domain, set `CF_CORS_ORIGIN`.
 
