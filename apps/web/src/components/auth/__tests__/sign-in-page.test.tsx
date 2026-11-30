@@ -4,6 +4,8 @@ import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import userEvent from '@testing-library/user-event'
 import type * as Utils from '../../../lib/utils'
+import { useState } from 'react'
+import type { SignInChallengeProps } from '../../../extensions/types'
 import { SignInPage } from '../sign-in-page'
 
 const auth = vi.hoisted(() => ({
@@ -252,5 +254,76 @@ describe('SignInPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many sign-in links')
     expect(screen.getByRole('button', { name: 'Try again in 1:00' })).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Sign in to AwaitStep' })).toBeVisible()
+  })
+})
+
+describe('SignInPage with an extension’s challenge', () => {
+  // A stand-in for the widget: it answers when its button is pressed, and
+  // counts its mounts in the answer so a fresh mount gives a fresh one.
+  let mounts = 0
+  function Challenge({ onToken }: SignInChallengeProps) {
+    const [mount] = useState(() => ++mounts)
+    return (
+      <button type="button" onClick={() => onToken(`answer-${mount}`)}>
+        I’m a person
+      </button>
+    )
+  }
+
+  afterEach(() => {
+    mounts = 0
+  })
+
+  it('keeps the email link and the providers waiting for an answer, never the passkey', async () => {
+    render(<SignInPage redirectPath={null} authMethods={ALL} challenge={Challenge} />)
+    await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Sign in with a passkey' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'I’m a person' }))
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled()
+  })
+
+  it('sends the answer with the sign-in, then asks for a new one before the next', async () => {
+    auth.social.mockResolvedValueOnce({ error: { message: 'No', status: 403 } } as never)
+    render(<SignInPage redirectPath={null} authMethods={ALL} challenge={Challenge} />)
+    await userEvent.click(screen.getByRole('button', { name: 'I’m a person' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Continue with GitHub' }))
+    expect(auth.social).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fetchOptions: { headers: { 'x-sign-in-challenge': 'answer-1' } } }),
+    )
+    // The spent answer is gone: the buttons wait again, on a challenge drawn anew.
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeDisabled()
+    await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
+    await userEvent.click(screen.getByRole('button', { name: 'I’m a person' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+    expect(auth.magicLink).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fetchOptions: expect.objectContaining({ headers: { 'x-sign-in-challenge': 'answer-2' } }),
+      }),
+    )
+  })
+
+  it('waits again when the answer runs out', async () => {
+    function Expiring({ onToken }: SignInChallengeProps) {
+      return (
+        <>
+          <button type="button" onClick={() => onToken('answer')}>
+            Answer
+          </button>
+          <button type="button" onClick={() => onToken(null)}>
+            Expire
+          </button>
+        </>
+      )
+    }
+    render(<SignInPage redirectPath={null} authMethods={ALL} challenge={Expiring} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Expire' }))
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeDisabled()
   })
 })

@@ -4,7 +4,7 @@ import { getCookie, getRequestHeader, deleteCookie } from '@tanstack/react-start
 import { apiFetch } from '../lib/cf-context'
 import installed from 'virtual:awaitstep/extensions'
 import { readSignInInstance } from '../extensions/instance-features'
-import { inviteOnly } from '../extensions/account-pages'
+import { inviteOnly, signInChallengeId, signInChallengeOf } from '../extensions/account-pages'
 import { enabledExtensions } from '../extensions/registry'
 import { safeRedirectPath } from '../lib/auth-redirect'
 import { SignInPage, type AuthMethods } from '../components/auth/sign-in-page'
@@ -19,15 +19,21 @@ interface SignInContext {
   authMethods: AuthMethods
   /** An extension says new accounts come by invitation only. */
   inviteOnly: boolean
+  /** The id of the enabled extension whose challenge the page draws, or null. */
+  challengeId: string | null
 }
 
 /** What the signed-out page offers: the API's ways in, and whether an invitation comes first. */
-async function readSignedOut(): Promise<Pick<SignInContext, 'authMethods' | 'inviteOnly'>> {
+async function readSignedOut(): Promise<
+  Pick<SignInContext, 'authMethods' | 'inviteOnly' | 'challengeId'>
+> {
   const instance = await readSignInInstance(apiFetch)
   const { github, google, emailLink } = instance.signInMethods
+  const enabled = enabledExtensions(installed, instance.features)
   return {
     authMethods: { github, google, magicLink: emailLink },
-    inviteOnly: inviteOnly(enabledExtensions(installed, instance.features), instance.ext),
+    inviteOnly: inviteOnly(enabled, instance.ext),
+    challengeId: signInChallengeId(enabled),
   }
 }
 
@@ -57,7 +63,13 @@ const getSignInContext = createServerFn({ method: 'GET' }).handler(
     if (redirectPath) {
       deleteCookie('auth_redirect', { path: '/' })
     }
-    return { authenticated: true, redirectPath, authMethods: NONE, inviteOnly: false }
+    return {
+      authenticated: true,
+      redirectPath,
+      authMethods: NONE,
+      inviteOnly: false,
+      challengeId: null,
+    }
   },
 )
 
@@ -81,13 +93,14 @@ export const Route = createFileRoute('/sign-in')({
       redirectPath,
       authMethods: context.authMethods,
       inviteOnly: context.inviteOnly,
+      challengeId: context.challengeId,
     }
   },
   component: SignInRoute,
 })
 
 function SignInRoute() {
-  const { redirectPath, authMethods, inviteOnly } = Route.useRouteContext()
+  const { redirectPath, authMethods, inviteOnly, challengeId } = Route.useRouteContext()
   const { error } = Route.useSearch()
   return (
     <SignInPage
@@ -95,6 +108,7 @@ function SignInRoute() {
       authMethods={authMethods}
       errorCode={error}
       inviteOnly={inviteOnly}
+      challenge={signInChallengeOf(installed, challengeId)}
     />
   )
 }
