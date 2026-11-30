@@ -355,22 +355,8 @@
     {
       "idx": 50,
       "version": "6",
-      "when": 1795978970182,
-      "tag": "0050_instance_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 51,
-      "version": "6",
-      "when": 1795987356546,
-      "tag": "0051_instance_owner_invites",
-      "breakpoints": true
-    },
-    {
-      "idx": 52,
-      "version": "6",
-      "when": 1795988096005,
-      "tag": "0052_instance_features",
+      "when": 1795998969617,
+      "tag": "0050_ext_slug",
       "breakpoints": true
     }
   ]

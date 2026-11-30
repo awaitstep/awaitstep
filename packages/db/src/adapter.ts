@@ -167,13 +167,6 @@ import type {
   PersonAuditInsert,
   AccountRow,
   ConfirmStateRow,
-  InstanceSettingsRow,
-  InstanceRulesRow,
-  SignUpFactsRow,
-  InstanceSettingsPatch,
-  InstanceOwnerRow,
-  InstanceOwnerInviteRow,
-  InstanceOwnersRows,
   AccountSessionRow,
   AccountExportRow,
   AuditListFilter,
@@ -592,49 +585,6 @@ export interface DatabaseAdapter {
     lockMs: number,
     now?: Date,
   ): Promise<{ lockedUntil: string | null } | null>
-  // Instance settings (self-hosted): the one settings row and who owns the install
-  /** The rules requests are judged by, and whether anyone owns the install yet. */
-  getInstanceRules(): Promise<InstanceRulesRow | null>
-  /** The rules for creating an account, and whether an open invitation waits for `email`. */
-  getSignUpFacts(email: string, now?: Date): Promise<SignUpFactsRow | null>
-  /** Makes the oldest account the owner while nobody owns the install; who became owner, or null. */
-  claimInstanceOwner(): Promise<string | null>
-  /** Makes `userId` an owner when its address is one of `emails` (lowercase) and it isn't one yet; whether it did. */
-  grantInstanceOwnerByEmail(userId: string, emails: string[]): Promise<boolean>
-  /** The General tab with the owner count; null to anyone who is not an owner. */
-  getInstanceSettings(userId: string): Promise<(InstanceSettingsRow & { owners: number }) | null>
-  /** Saves the named fields; null to anyone who is not an owner. */
-  updateInstanceSettings(
-    userId: string,
-    patch: InstanceSettingsPatch,
-    now?: Date,
-  ): Promise<InstanceSettingsRow | null>
-  /** The Owners tab: owners oldest first, then open invites newest first; null to a non-owner. */
-  listInstanceOwners(userId: string, now?: Date): Promise<InstanceOwnersRows | null>
-  /**
-   * Makes the account with `email` an owner or, when no account has proven
-   * the address, invites it for `ttlMs`; null for a non-owner.
-   */
-  addInstanceOwner(
-    userId: string,
-    email: string,
-    ttlMs: number,
-    now?: Date,
-  ): Promise<{ owner: InstanceOwnerRow } | { invite: InstanceOwnerInviteRow } | null>
-  /** Withdraws the owner invite for `email`; false for a non-owner or no such invite. */
-  removeInstanceOwnerInvite(userId: string, email: string): Promise<boolean>
-  /** Makes `userId` an owner when an open invite waits for its proven address; whether it did. */
-  acceptInstanceOwnerInvite(userId: string, now?: Date): Promise<boolean>
-  /** Takes ownership from `targetId`, never from the last owner; their name, or null when nothing changed. */
-  removeInstanceOwner(
-    userId: string,
-    targetId: string,
-    now?: Date,
-  ): Promise<{ name: string } | null>
-  /** Whether the account with `email` is an instance owner, or an open owner invite waits for it. */
-  isInstanceOwnerEmail(email: string, now?: Date): Promise<boolean>
-  /** Whether `userId` is the install's only owner. */
-  isOnlyInstanceOwner(userId: string): Promise<boolean>
   /** Whether the person has a passkey or an authenticator app. */
   hasSecondStep(userId: string): Promise<boolean>
   /** The organizations the person is the only owner of, by name — what blocks deleting the account. */
@@ -664,8 +614,6 @@ export interface DatabaseAdapter {
   insertAuditEvents(rows: AuditEventInsert[]): Promise<void>
   /** An event about the person (a sign-in, B10 account events), one row per organization they are in, in one statement. */
   insertPersonAuditEvents(entry: PersonAuditInsert): Promise<void>
-  /** An instance owner's change (or a new owner), one row per organization on the install, in one statement. */
-  insertInstanceAuditEvents(entry: PersonAuditInsert): Promise<void>
   /** A page of an organization's log, newest first, with the matching total — one statement. */
   listAuditEvents(filter: AuditListFilter, pagination?: PaginationParams): Promise<AuditEventPage>
   /**
