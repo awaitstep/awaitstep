@@ -344,9 +344,15 @@ export function clientIpPolicyFromEnv(
   }
 }
 
+/** The docs page both proxy warnings send the operator to. */
+export const VISITOR_ADDRESSES_DOCS_URL =
+  'https://docs.awaitstep.dev/installation/visitor-addresses'
+
 /** Logged once per process when `ignoresForwarding` first holds. */
-export const IGNORED_FORWARDING_WARNING =
-  'A request named its client in X-Forwarded-For / X-Real-IP without proving it came from a trusted proxy, so the header was ignored. If AwaitStep runs behind a reverse proxy, set TRUSTED_PROXY_SECRET and have the proxy send it (on Railway or Render, set TRUSTED_PROXY_HOPS=1) — until then every user shares the proxy’s rate limits. See the reverse proxy guide.'
+export const IGNORED_FORWARDING_WARNING = `A request named its client in X-Forwarded-For / X-Real-IP without proving it came from a trusted proxy, so the header was ignored. If AwaitStep runs behind a reverse proxy, set TRUSTED_PROXY_SECRET and have the proxy send it (on Railway or Render, set TRUSTED_PROXY_HOPS=1) — until then every user shares the proxy’s rate limits. See ${VISITOR_ADDRESSES_DOCS_URL}`
+
+/** Logged at Node startup when no proxy trust setting is configured. */
+export const NO_PROXY_TRUST_WARNING = `TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it, or on Railway and Render set TRUSTED_PROXY_HOPS=1. See ${VISITOR_ADDRESSES_DOCS_URL}`
 
 /**
  * True when a request names a client in a forwarding header that `policy`
