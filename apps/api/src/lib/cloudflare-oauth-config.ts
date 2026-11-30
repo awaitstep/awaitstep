@@ -54,7 +54,17 @@ function scopesFromEnv(value: string | undefined): string[] {
 
 export function cloudflareOAuthFromEnv(
   env: Record<string, string | undefined>,
-  options: { baseURL: string; isDev: boolean; originConfigured?: boolean },
+  options: {
+    baseURL: string
+    isDev: boolean
+    originConfigured?: boolean
+    /**
+     * Where the API itself answers, for the dev stub. The stub is mounted at
+     * `/dev/cloudflare-oauth`, outside `/api`, so it isn't reached through a
+     * dashboard that only forwards `/api`; `baseURL` when absent.
+     */
+    stubOrigin?: string
+  },
 ): CloudflareOAuthRuntime | undefined {
   const origin = new URL(options.baseURL).origin
   const redirectUri =
@@ -82,7 +92,7 @@ export function cloudflareOAuthFromEnv(
 
   if (!options.isDev || env['CLOUDFLARE_OAUTH_STUB'] === '0') return undefined
 
-  const stubBase = `${origin}/dev/cloudflare-oauth`
+  const stubBase = `${options.stubOrigin ? new URL(options.stubOrigin).origin : origin}/dev/cloudflare-oauth`
   return {
     stub: true,
     clientId: 'stub-client-id',
