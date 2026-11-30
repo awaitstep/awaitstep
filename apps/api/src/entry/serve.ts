@@ -9,6 +9,7 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import { organizationCreated } from '../lib/extension-hooks.js'
@@ -188,13 +189,24 @@ async function start() {
   // proxy in front proves itself with TRUSTED_PROXY_SECRET. Addresses are
   // never enough on their own — workflow code runs on this host too.
   const webHopSecret = randomBytes(32).toString('hex')
-  const externalProxy = clientIpPolicyFromEnv(process.env)
-  if (externalProxy.proxySecrets.length === 0 && externalProxy.trustedProxies.length === 0) {
+  const externalProxy = {
+    ...clientIpPolicyFromEnv(process.env),
+    // Workflow code in test sessions runs on this machine and can reach both
+    // ports on any of its addresses; TRUSTED_PROXY_HOPS must not believe it.
+    hostAddresses: Object.values(networkInterfaces()).flatMap((list) =>
+      (list ?? []).map((entry) => entry.address),
+    ),
+  }
+  if (
+    externalProxy.proxySecrets.length === 0 &&
+    externalProxy.trustedProxies.length === 0 &&
+    externalProxy.trustedHops === undefined
+  ) {
     // An upgrade from a release that trusted X-Forwarded-For lands here with
     // a proxy still in front: warn, not inform — it is the one setting that
     // silently merges every user into one rate limit.
     logger.warn(
-      'TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it (see the reverse proxy guide).',
+      'TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it, or on Railway and Render set TRUSTED_PROXY_HOPS=1 (see the reverse proxy guide).',
     )
   }
   const webHopPolicy = compileClientIpPolicy(externalProxy)
