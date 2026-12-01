@@ -169,38 +169,21 @@ export function BindingsPanel() {
   // Consuming writes project files: never on an older version or for a Viewer.
   const readOnly = useWorkflowStore((s) => s.readOnly)
   const canConsume = saved && !readOnly
-  const { data: full } = useQuery({
-    ...queries.workflows.full(saved ? workflowId : ''),
-    enabled: saved,
-  })
-  const consumedQueues = full?.handlers.consumedQueues ?? []
   const { data: profileFile } = useQuery({
     queryKey: ['project-file', workflowId, PROVIDER_PROFILE_PATH],
     queryFn: () => api.getProjectFile(workflowId!, PROVIDER_PROFILE_PATH),
     enabled: saved,
     retry: false,
   })
-  const { data: deployConnections } = useQuery({
-    ...queries.connections.forDeploy(saved ? workflowId : ''),
-    enabled: saved,
+  // Closed, only the count shows, and that is worked out here; the rest is the open list's.
+  const { data: onAccount } = useQuery({
+    ...queries.itemPage.bindings(saved ? workflowId : ''),
+    enabled: saved && (expanded || addOpen),
   })
-  const availableConnections = deployConnections?.connections ?? []
-  const connectionId =
-    [
-      deployConnections?.defaultId,
-      ...(deployConnections?.deployedWith ?? []).map((c) => c.id),
-    ].find((id) => id && availableConnections.some((connection) => connection.id === id)) ??
-    availableConnections[0]?.id ??
-    null
-  const connectionName =
-    deployConnections?.connections?.find((connection) => connection.id === connectionId)?.name ??
-    'this connection'
-  const { data: deployConfig } = useQuery({
-    queryKey: ['deploy-config', workflowId, connectionId],
-    queryFn: () => api.getDeployConfig(workflowId!, connectionId!),
-    enabled: saved && connectionId !== null,
-  })
-  const mappings = (deployConfig?.config.bindings ?? {}) as Record<string, SavedResource>
+  const consumedQueues = onAccount?.consumedQueues ?? []
+  const connectionId = onAccount?.account?.id ?? null
+  const connectionName = onAccount?.account?.name ?? 'this connection'
+  const mappings = (onAccount?.resources ?? {}) as Record<string, SavedResource>
 
   const supportedKinds = useMemo(
     () => new Set(capabilities.flatMap((capability) => capability.bindingKinds)),
@@ -299,7 +282,7 @@ export function BindingsPanel() {
         // Trigger code can live in the setting or inside the current
         // version's IR; the server knows which, and says 404 when there is
         // nothing to convert.
-        const conversion = full?.handlers.modules ? null : await convertIfLegacy(api, workflowId)
+        const conversion = onAccount?.handlerModules ? null : await convertIfLegacy(api, workflowId)
         if (conversion) {
           notices.push('Trigger code converted to handler modules.')
           if (!conversion.deploymentConfigUpdated) {
@@ -341,7 +324,6 @@ export function BindingsPanel() {
           queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
           queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
           queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
-          queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] }),
         ])
       }
       const reason =
@@ -359,7 +341,7 @@ export function BindingsPanel() {
   async function handleMapSave(resourceId: string) {
     if (!workflowId || !connectionId || !mapTarget) return
     await writeMapping(mapTarget, resourceId)
-    await queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })
+    await queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     actionToast.success(`${mapTarget.name} set on ${connectionName}`)
   }
 
@@ -380,7 +362,7 @@ export function BindingsPanel() {
     const binding = { name: resource.name, type: resource.kind as ClientBindingType }
     try {
       await writeMapping(binding, mappedId)
-      await queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })
+      await queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     } catch (err) {
       actionToast.error(`${resource.name} was added, but its ID couldn’t be saved`, {
         description: failureLine(err, 'Set it from the list.'),

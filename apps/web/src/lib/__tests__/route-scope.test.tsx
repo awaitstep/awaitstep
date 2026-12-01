@@ -70,7 +70,7 @@ describe('createApiClient', () => {
     seedSwitcher()
     const fetch = stubFetch()
     const client = createApiClient(() => URL_SCOPE)
-    await client.getWorkflow('wf_1')
+    await client.getWorkflowFull('wf_1')
     await client.listProjects()
     expect(calledUrls(fetch)[0]).toContain('projectId=prj_second')
     expect(calledUrls(fetch)[1]).toContain('organizationId=org_acme')
@@ -126,7 +126,7 @@ describe('ApiClientProvider', () => {
     seedSwitcher()
     const fetch = stubFetch()
     const { result } = renderHook(() => useApi(), { wrapper: scoped(URL_SCOPE) })
-    await result.current.getWorkflow('wf_1')
+    await result.current.getWorkflowFull('wf_1')
     expect(calledUrls(fetch)[0]).toContain('projectId=prj_second')
   })
 

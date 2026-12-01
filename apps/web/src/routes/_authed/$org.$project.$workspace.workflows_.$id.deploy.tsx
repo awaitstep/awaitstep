@@ -20,9 +20,7 @@ function DeployRoute() {
   const { version, connection } = Route.useSearch()
   return (
     <ItemFrame slugs={slugs} workflowId={id}>
-      {(workflow) => (
-        <DeployBody workflow={workflow} versionId={version} connectionId={connection} />
-      )}
+      {() => <DeployBody workflowId={id} versionId={version} connectionId={connection} />}
     </ItemFrame>
   )
 }

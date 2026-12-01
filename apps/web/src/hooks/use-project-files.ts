@@ -278,7 +278,7 @@ export function useProjectFiles({
           // The conversion rewrites the stored deployment configs; a deploy
           // page still holding the old one would save it back over them.
           if (result?.deploymentConfigUpdated) {
-            await queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })
+            await queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
           }
           return result
         }),

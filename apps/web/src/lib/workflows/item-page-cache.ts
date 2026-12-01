@@ -22,6 +22,16 @@ export const itemPageKeys = {
   deployment: (id: string, deploymentId: string, status: string) =>
     [...itemPageKey(id), 'deployment', deploymentId, status] as const,
   live: (id: string) => [...itemPageKey(id), 'live'] as const,
+  place: (id: string) => [...itemPageKey(id), 'place'] as const,
+  deploy: (id: string, versionId?: string) =>
+    [...itemPageKey(id), 'deploy', versionId ?? null] as const,
+  deployAccounts: (id: string) => [...itemPageKey(id), 'deploy-accounts'] as const,
+  /** Every account's; each account's is under it. */
+  deploySettings: (id: string) => [...itemPageKey(id), 'deploy-settings'] as const,
+  runTargets: (id: string) => [...itemPageKey(id), 'run-targets'] as const,
+  callTargets: (id: string) => [...itemPageKey(id), 'call-targets'] as const,
+  bindings: (id: string) => [...itemPageKey(id), 'bindings'] as const,
+  envVars: (id: string) => [...itemPageKey(id), 'env-vars'] as const,
   removal: (id: string) => [...itemPageKey(id), 'removal'] as const,
 }
 

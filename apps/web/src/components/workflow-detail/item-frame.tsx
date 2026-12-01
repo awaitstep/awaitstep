@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
+import type { ItemPlace } from '@awaitstep/ir'
 import { isMissing } from '../../lib/workflows/missing-item'
-import type { WorkflowSummary } from '../../lib/api-client'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useInOtherWorkspace } from '../../lib/workflows/route-scope'
 import { PageBody } from '../shell/page-intro'
@@ -12,7 +12,7 @@ import { useScopedWorkflow } from './use-scoped-workflow'
 interface ItemFrameProps {
   slugs: WorkspaceSlugs
   workflowId: string
-  children: (workflow: WorkflowSummary) => ReactNode
+  children: (workflow: ItemPlace) => ReactNode
 }
 
 /**

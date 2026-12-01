@@ -50,10 +50,7 @@ export function MoveItemDialog({ workflow, slugs, word, onClose }: MoveItemDialo
     // waits for the fresh read below rather than judging the cached one, which still
     // names the old workspace.
     goTo(itemPagePath({ ...slugs, workspace: to }, workflow, 'overview'), { replace: true })
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['workflow', workflow.id] }),
-      queryClient.invalidateQueries({ queryKey: itemPageKey(workflow.id) }),
-    ])
+    await queryClient.invalidateQueries({ queryKey: itemPageKey(workflow.id) })
   }
 
   function handleOpenChange(open: boolean) {

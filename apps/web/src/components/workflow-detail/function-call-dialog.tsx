@@ -40,10 +40,10 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
   const queryClient = useQueryClient()
   const queries = useQueries()
   // Where it is live: a call goes to one of these accounts' URL.
-  const targets = useQuery(queries.connections.forDeploy(workflowId))
-  const live = targets.data?.deployedWith ?? []
+  const targets = useQuery(queries.itemPage.callTargets(workflowId))
+  const live = targets.data ?? []
   const [picked, setPicked] = useState<string | null>(null)
-  const target = live.find((l) => l.id === picked) ?? live[0]
+  const target = live.find((l) => l.accountId === picked) ?? live[0]
   const [body, setBody] = useState('{}')
   const [sending, setSending] = useState(false)
   // Each answer belongs to the account it came from: switching shows none.
@@ -55,9 +55,9 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
   const problem = jsonProblem(body)
   // Which URLs the provider calls is the server's to decide: it sends `callable`.
   const blocked = target && !target.callable ? NOT_CALLABLE : null
-  const shown = answer && answer.connectionId === target?.id ? answer.response : null
+  const shown = answer && answer.connectionId === target?.accountId ? answer.response : null
   // The account is named only when there is a choice: alone, it is the one used.
-  const account = live.length > 1 ? target?.id : undefined
+  const account = live.length > 1 ? target?.accountId : undefined
   const endpoint = runEndpoint(workflowId)
   const curl = target ? runCurl(workflowId, { account, body }) : undefined
 
@@ -77,7 +77,7 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
 
   async function handleSend() {
     if (!target || problem || blocked) return
-    const connectionId = target.id
+    const connectionId = target.accountId
     setSending(true)
     setError(null)
     try {
@@ -97,8 +97,8 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
   if (target) {
     description =
       target.version !== null
-        ? `v${target.version}, live on ${target.name}`
-        : `Live on ${target.name}`
+        ? `v${target.version}, live on ${target.account}`
+        : `Live on ${target.account}`
   }
 
   return (
@@ -140,9 +140,9 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
             <Select
               aria-label="Account"
               disabled={sending}
-              value={target?.id ?? ''}
+              value={target?.accountId ?? ''}
               onValueChange={handlePick}
-              options={live.map((l) => ({ value: l.id, label: l.name }))}
+              options={live.map((l) => ({ value: l.accountId, label: l.account }))}
             />
           </FormField>
         )}

@@ -3,12 +3,19 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   DeployConnections,
+  ItemBindings,
+  ItemCallTarget,
+  ItemDeploy,
+  ItemDeployAccounts,
   ItemDeploymentDetail,
   ItemDeployments,
+  ItemEnvVars,
   ItemHead,
   ItemLiveAccount,
   ItemOverview,
+  ItemPlace,
   ItemRemoval,
+  ItemRunTarget,
   ItemRuns,
   ItemRunStatus,
   ItemVersions,
@@ -16,7 +23,7 @@ import type {
   NodeDefinition,
 } from '@awaitstep/ir'
 import type {
-  DeployConfigResponse,
+  ItemDeploySettings,
   FunctionCallResponse,
   ProviderCapabilities,
   RunStepAttempt,
@@ -687,10 +694,6 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withPagination(withProject('/workflows'), opts))
     },
 
-    getWorkflow(id: string): Promise<WorkflowSummary> {
-      return request(withProject(`/workflows/${pathSegment(id)}`))
-    },
-
     getWorkflowFull(id: string, versionId?: string): Promise<WorkflowFull> {
       const params = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
       return request(withProject(`/workflows/${pathSegment(id)}/full${params}`))
@@ -740,6 +743,41 @@ export function createApiClient(scope: () => ApiScope) {
 
     getItemRemoval(id: string): Promise<ItemRemoval> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/removal`))
+    },
+
+    getItemPlace(id: string): Promise<ItemPlace> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/place`))
+    },
+
+    getItemDeploy(id: string, versionId?: string): Promise<ItemDeploy> {
+      const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy${query}`))
+    },
+
+    getItemDeployAccounts(id: string): Promise<ItemDeployAccounts> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/accounts`))
+    },
+
+    /** Null while no account is chosen. `accountId`: else the one Deploy starts on. */
+    getItemDeploySettings(id: string, accountId?: string): Promise<ItemDeploySettings | null> {
+      const query = accountId ? `?account=${encodeURIComponent(accountId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/settings${query}`))
+    },
+
+    listItemRunTargets(id: string): Promise<ItemRunTarget[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/run-targets`))
+    },
+
+    listItemCallTargets(id: string): Promise<ItemCallTarget[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/call-targets`))
+    },
+
+    getItemBindings(id: string): Promise<ItemBindings> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/bindings`))
+    },
+
+    getItemEnvVars(id: string): Promise<ItemEnvVars> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/env-vars`))
     },
 
     // ── Test sessions ──
@@ -1021,14 +1059,6 @@ export function createApiClient(scope: () => ApiScope) {
     /** The accounts Deploy offers this workflow (its project's), the one already chosen. */
     getDeployConnections(workflowId: string): Promise<DeployConnections> {
       return request(withProject(`/workflows/${pathSegment(workflowId)}/deploy-connections`))
-    },
-
-    getDeployConfig(workflowId: string, connectionId: string): Promise<DeployConfigResponse> {
-      return request(
-        withProject(
-          `/workflows/${pathSegment(workflowId)}/deploy-config/${pathSegment(connectionId)}`,
-        ),
-      )
     },
 
     putDeployConfig(

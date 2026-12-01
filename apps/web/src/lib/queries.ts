@@ -11,12 +11,6 @@ const infiniteDefaults = {
 export function createQueries(client: ApiClient) {
   return {
     workflows: {
-      /** Under the key the editor, Overview and the frame share, so a rename shows everywhere. */
-      detail: (workflowId: string) =>
-        queryOptions({
-          queryKey: ['workflow', workflowId] as const,
-          queryFn: () => client.getWorkflow(workflowId),
-        }),
       list: (projectId: string) =>
         infiniteQueryOptions({
           queryKey: ['workflows', projectId] as const,
@@ -140,6 +134,47 @@ export function createQueries(client: ApiClient) {
         queryOptions({
           queryKey: itemPageKeys.deployment(workflowId, deployment.id, deployment.status),
           queryFn: () => client.getItemDeployment(workflowId, deployment.id),
+        }),
+      /** What names it above its page: the breadcrumb, and which workspace it is in. */
+      place: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.place(workflowId),
+          queryFn: () => client.getItemPlace(workflowId),
+        }),
+      deploy: (workflowId: string, versionId?: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.deploy(workflowId, versionId),
+          queryFn: () => client.getItemDeploy(workflowId, versionId),
+        }),
+      deployAccounts: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.deployAccounts(workflowId),
+          queryFn: () => client.getItemDeployAccounts(workflowId),
+        }),
+      deploySettings: (workflowId: string, accountId?: string) =>
+        queryOptions({
+          queryKey: [...itemPageKeys.deploySettings(workflowId), accountId ?? null] as const,
+          queryFn: () => client.getItemDeploySettings(workflowId, accountId),
+        }),
+      runTargets: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.runTargets(workflowId),
+          queryFn: () => client.listItemRunTargets(workflowId),
+        }),
+      callTargets: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.callTargets(workflowId),
+          queryFn: () => client.listItemCallTargets(workflowId),
+        }),
+      bindings: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.bindings(workflowId),
+          queryFn: () => client.getItemBindings(workflowId),
+        }),
+      envVars: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.envVars(workflowId),
+          queryFn: () => client.getItemEnvVars(workflowId),
         }),
       // Both are read as their dialog opens, to act on: never a cached answer.
       live: (workflowId: string) =>

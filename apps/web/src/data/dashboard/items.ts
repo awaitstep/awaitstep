@@ -157,7 +157,6 @@ export function useMoveWorkflows(slugs: WorkspaceSlugs) {
     onSuccess: (_, input) => {
       // Marked only: an open item page goes to its new address before reading again.
       for (const id of input.itemIds) {
-        void client.invalidateQueries({ queryKey: ['workflow', id], refetchType: 'none' })
         void client.invalidateQueries({ queryKey: itemPageKey(id), refetchType: 'none' })
       }
       return invalidateAll(client, itemKeys(slugs))

@@ -48,9 +48,9 @@ export function TriggerDialog({
 
   // A trigger may only name an account the workflow went out with (the API holds
   // it to that), whether or not the project still has it: its latest first.
-  const targets = useQuery(queries.connections.forDeploy(selectedWorkflowId))
-  const connections = targets.data?.deployedWith
-  const connectionId = picked ?? connections?.[0]?.id ?? ''
+  const targets = useQuery(queries.itemPage.runTargets(selectedWorkflowId))
+  const connections = targets.data
+  const connectionId = picked ?? connections?.[0]?.accountId ?? ''
 
   function handleWorkflowChange(id: string) {
     setSelectedWorkflowId(id)
@@ -113,7 +113,7 @@ export function TriggerDialog({
   }
 
   // What the picked account runs: each account may run another version.
-  const deployedVersion = connections?.find((c) => c.id === connectionId)?.version
+  const deployedVersion = connections?.find((c) => c.accountId === connectionId)?.version
   const description =
     deployedVersion != null
       ? `Runs v${deployedVersion}, the version deployed there.`
@@ -174,7 +174,7 @@ export function TriggerDialog({
               aria-label="Connection"
               value={connectionId}
               onValueChange={setPicked}
-              options={connections.map((c) => ({ value: c.id, label: c.name }))}
+              options={connections.map((c) => ({ value: c.accountId, label: c.account }))}
             />
           </FormField>
         ) : (

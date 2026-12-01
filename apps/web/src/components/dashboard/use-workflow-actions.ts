@@ -67,7 +67,6 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
     onSuccess: () => {
       invalidateLists()
       void queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflow.id] })
-      void queryClient.invalidateQueries({ queryKey: ['workflow', workflow.id] })
       void queryClient.invalidateQueries({ queryKey: ['workflow-full', workflow.id] })
     },
   })
