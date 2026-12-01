@@ -102,6 +102,20 @@ describe.each([
     expect(await land('u-fay', ['project-101'])).toBeNull()
   })
 
+  it('looks past a slug of any length', async () => {
+    const slug = 'a-name-far-longer-than-fifty-bytes-as-some-people-do-write'
+    await h.db.insert(h.schema.projects).values({
+      id: 'p-long',
+      organizationId: 'org-acme',
+      slug,
+      name: 'Long',
+      createdAt: T0,
+      updatedAt: T0,
+    })
+    expect(await h.adapter.listProjectSlugs('org-acme', slug)).toEqual([slug])
+    expect(await h.adapter.listWorkspaceSlugs('p-101', slug)).toEqual([])
+  })
+
   it('lists the slugs a new one has to step past, within its own place', async () => {
     expect((await h.adapter.listProjectSlugs('org-acme', 'project-')).sort()).toEqual([
       'project-101',

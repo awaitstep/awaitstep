@@ -1,4 +1,4 @@
-import { aliasedTable, and, asc, desc, eq, like, ne, sql, type SQL } from 'drizzle-orm'
+import { aliasedTable, and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import type {
   InvitePlaceRow,
   MenuWorkspaceRow,
@@ -21,6 +21,7 @@ import {
   type Dialect,
 } from './json-array.js'
 import { namedTo } from './org-people.js'
+import { startsWith } from './text-search.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -135,7 +136,7 @@ export class PickersAdapter {
     const rows: { slug: string }[] = await this.db
       .select({ slug: p.slug })
       .from(p)
-      .where(and(eq(p.organizationId, organizationId), like(p.slug, `${prefix}%`)))
+      .where(and(eq(p.organizationId, organizationId), startsWith(p.slug, prefix)))
     return rows.map((row) => row.slug)
   }
 
@@ -144,7 +145,7 @@ export class PickersAdapter {
     const rows: { slug: string }[] = await this.db
       .select({ slug: w.slug })
       .from(w)
-      .where(and(eq(w.projectId, projectId), like(w.slug, `${prefix}%`)))
+      .where(and(eq(w.projectId, projectId), startsWith(w.slug, prefix)))
     return rows.map((row) => row.slug)
   }
 

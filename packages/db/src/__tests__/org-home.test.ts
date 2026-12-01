@@ -105,6 +105,31 @@ describe.each([
     expect(await slugs('%')).toEqual(['x-3'])
   })
 
+  it.each([
+    ['Équipe Été', 'équipe'],
+    ['Équipe Été', 'ÉTÉ'],
+    ['équipe', 'ÉQUIPE'],
+    ['ПРОДАЖИ Москва', 'продажи'],
+    ['Straße', 'STRAß'],
+    ['日本語 Ops', '日本'],
+    ["O'Neil \\ 50_%", "o'neil \\ 50_%"],
+    [
+      'A name far longer than fifty bytes, as some people do write them',
+      'LONGER than fifty bytes, as some people do write them',
+    ],
+    ['Абвгдежзийклмнопрстуфхцчшщъыьэюя', 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'],
+  ])('finds %s by %s, whatever the case', async (name, search) => {
+    await h.db.insert(h.schema.projects).values({
+      id: 'p-named',
+      organizationId: 'org-acme',
+      slug: 'named',
+      name,
+      createdAt: T0,
+      updatedAt: T0,
+    })
+    expect((await page({ search })).data.map((row) => row.slug)).toEqual(['named'])
+  })
+
   it('counts the projects the viewer opens for the tile', async () => {
     expect(await h.adapter.orgHomeSummary('org-acme', 'u-ama')).toMatchObject({ projects: 2 })
     expect(await h.adapter.orgHomeSummary('org-acme', 'u-eve')).toMatchObject({ projects: 1 })

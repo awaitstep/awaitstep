@@ -2,6 +2,7 @@ import { aliasedTable, and, desc, eq, lt, ne, or, sql, type SQL } from 'drizzle-
 import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
 import { decodeCursor, paginateResults, type PaginatedResult } from '../pagination.js'
 import { aliasedFrom, fieldOf, readJsonArray, jsonArrayOf, type Dialect } from './json-array.js'
+import { containsText } from './text-search.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,9 +108,8 @@ export class OrgHomeAdapter {
 
   private matches(p: AnyTable, viewerId: string, organizationId: string, search: string): SQL {
     const w = aliasedTable(this.t.workspaces, 'ohs')
-    const pattern = `%${search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`
-    const like = (name: SQL | unknown) => sql`lower(${name}) like ${pattern} escape '\\'`
-    return sql`(${like(p.name)} or exists (select 1 from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${like(w.name)} and ${this.opens(p, w, viewerId, organizationId)}))`
+    const has = (name: SQL | unknown) => containsText(this.dialect, name, search)
+    return sql`(${has(p.name)} or exists (select 1 from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${has(w.name)} and ${this.opens(p, w, viewerId, organizationId)}))`
   }
 
   private workspaces(p: AnyTable, viewerId: string, organizationId: string): SQL {
