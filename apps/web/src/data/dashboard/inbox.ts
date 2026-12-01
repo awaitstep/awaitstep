@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ReleaseVisit } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { useEffect } from 'react'
-import { releaseNotes } from '../../content/releases'
 import { dashboardApi } from '../../lib/dashboard-api'
 import { releaseFeed } from '../../lib/release-feed'
 import type { InboxList, ReleaseFeed } from '../../types/dashboard/inbox'
 import { useDisabledFeatures } from '../../lib/feature-switches'
 import { inboxNotification } from './inbox-links'
 import { dashKeys, invalidateAll } from './keys'
+import { setRailUnread, setRailWhatsNew } from './rail-cache'
 
 /** How often an open dashboard looks for new notifications (D-B8-9). */
 const INBOX_REFRESH_MS = 60_000
@@ -19,10 +18,13 @@ const INBOX_REFRESH_MS = 60_000
  */
 export function useNotifications(org: string) {
   const disabled = useDisabledFeatures()
+  const client = useQueryClient()
   return useQuery({
     queryKey: dashKeys.notifications(org),
-    queryFn: async (): Promise<InboxList> => {
+    queryFn: async ({ signal }): Promise<InboxList> => {
       const page = await dashboardApi.listNotifications(org)
+      // Overtaken by a newer read, it has an older count.
+      if (!signal.aborted) await setRailUnread(client, org, page.counts.unread)
       return {
         list: page.data.map((n) => inboxNotification(org, n, disabled)),
         counts: page.counts,
@@ -36,19 +38,19 @@ export function useNotifications(org: string) {
 }
 
 /**
- * The rail's unread marker: one count, polled, never the list. The list is
- * fetched by the popover when it opens.
+ * The rail's markers: the Inbox's unread count and What's new's dot, one
+ * small read every minute and on focus. Never what is behind them: that is
+ * fetched when it opens. While the Inbox is open its list keeps the count,
+ * so the rail does not ask too.
  */
-export function useNotificationCount(org: string) {
+export function useRailMarkers(org: string, inboxOpen: boolean) {
   return useQuery({
-    queryKey: dashKeys.notificationCount(org),
-    queryFn: async (): Promise<number> => {
-      return (await dashboardApi.getNotificationCount(org)).unread
-    },
-    ...{
-      refetchInterval: INBOX_REFRESH_MS,
-      refetchOnWindowFocus: true,
-    },
+    queryKey: dashKeys.rail(org),
+    queryFn: () => dashboardApi.getRailMarkers(org),
+    // Opened by its own link, the Inbox still needs the rail's first answer.
+    enabled: (query) => !inboxOpen || query.state.data === undefined,
+    refetchInterval: INBOX_REFRESH_MS,
+    refetchOnWindowFocus: true,
   })
 }
 
@@ -105,44 +107,28 @@ export function useDecideEditRequest(org: string) {
 }
 
 /**
- * What's new, with "New to you" as of the viewer's last visit. The notes
- * ship with the app; on the API only the visit is fetched.
+ * What's new's notes, fetched each time it opens and not again while it is
+ * open: "New to you" stays as it was then.
  */
 export function useReleases(org: string) {
-  const disabled = useDisabledFeatures()
   return useQuery({
-    queryKey: dashKeys.releases(org),
-    queryFn: async (): Promise<ReleaseFeed> => {
-      return releaseFeed(org, releaseNotes(), await dashboardApi.getReleaseVisit(), disabled)
-    },
-    // The visit changes only when this person closes What's new (or another
-    // device does); opening and closing it again reuses the answer.
-    staleTime: 5 * 60_000,
+    queryKey: dashKeys.releases(),
+    queryFn: () => dashboardApi.listReleases(),
+    select: (list): ReleaseFeed => releaseFeed(org, list),
+    gcTime: 0,
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
   })
 }
 
-function useMarkReleasesSeen(org: string) {
+function useMarkReleasesSeen() {
   const client = useQueryClient()
-  const disabled = useDisabledFeatures()
   return useMutation({
     // Recorded when What's new closes, not clicked (D-AT-2).
     meta: { toast: 'silent' },
-    mutationFn: async (seen: string[]): Promise<ReleaseVisit | null> => {
-      return dashboardApi.recordReleaseVisit(seen)
-    },
-    // The write already answers the new visit: rebuild the feed in the cache
-    // instead of fetching it back. The rail's dot clears in the same render.
-    onSuccess: (visit) => {
-      if (visit) {
-        client.setQueryData(
-          dashKeys.releases(org),
-          releaseFeed(org, releaseNotes(), visit, disabled),
-        )
-        return
-      }
-      invalidateAll(client, [dashKeys.inAnyOrg('releases')])
-    },
+    mutationFn: (seen: string[]) => dashboardApi.recordReleaseVisit(seen),
+    // The write answers what the dot becomes.
+    onSuccess: ({ whatsNew }) => setRailWhatsNew(client, whatsNew),
   })
 }
 
@@ -152,8 +138,8 @@ function useMarkReleasesSeen(org: string) {
  * Back. Until then the sheet keeps its "New to you". Nothing is recorded for
  * notes that never loaded (`shown` undefined).
  */
-export function useRecordReleasesVisit(org: string, shown: readonly string[] | undefined) {
-  const { mutate } = useMarkReleasesSeen(org)
+export function useRecordReleasesVisit(shown: readonly string[] | undefined) {
+  const { mutate } = useMarkReleasesSeen()
   const key = shown?.join('\n')
   // Unmounting is the one moment every way of closing shares: a genuine side effect.
   useEffect(() => {

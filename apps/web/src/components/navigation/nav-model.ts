@@ -97,7 +97,7 @@ export interface RailOverlays {
   /** The current path and query: both open over it. */
   here: string
   unread: number
-  freshReleases: number
+  whatsNew: boolean
 }
 
 /** What the instance changes in the rail: the features it switches off, and the enabled extensions. */
@@ -118,10 +118,7 @@ export function railModel(
     href: withOverlay(overlays.here, 'whats-new'),
     icon: Sparkles,
     label: 'What’s new',
-    badge:
-      overlays.freshReleases > 0
-        ? { kind: 'dot', description: plural(overlays.freshReleases, 'new update') }
-        : undefined,
+    badge: overlays.whatsNew ? { kind: 'dot', description: 'New updates' } : undefined,
   }
   const inbox: RailEntry = {
     key: 'inbox',

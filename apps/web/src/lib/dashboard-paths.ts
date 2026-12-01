@@ -1,25 +1,11 @@
+import { ORG_PAGES, ORG_SETTINGS_PAGES, type OrgPage, type OrgSettingsPage } from '@awaitstep/ir'
 import type { ScopeSlugs } from '../types/dashboard/scope'
 import { isBrowser } from './utils'
 
 // Every href in the new dashboard is built here, so the URL shape lives in one
 // place: /{org}/{project}/{workspace}/{page}.
 
-export const ORG_PAGES = [
-  'projects',
-  'resources',
-  'audit',
-  'connections',
-  'api-keys',
-  'inbox',
-  'whats-new',
-  // Drawn by an extension's `org.integrations` (Cloud's); not found without one.
-  'integrations',
-] as const
-export type OrgPage = (typeof ORG_PAGES)[number]
-
-/** Org Settings' sections, tabs on one page (boards `OrgGeneral`/`OrgMembers`), General first. */
-export const ORG_SETTINGS_PAGES = ['general', 'members'] as const
-export type OrgSettingsPage = (typeof ORG_SETTINGS_PAGES)[number]
+export { ORG_PAGES, ORG_SETTINGS_PAGES, type OrgPage, type OrgSettingsPage }
 
 /**
  * Where an org-wide link may point: a Settings section, or Connections and

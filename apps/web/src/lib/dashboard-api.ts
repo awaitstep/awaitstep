@@ -13,7 +13,8 @@ import type {
   AuditFilter,
   AuditPage,
   InboxPage,
-  ReleaseVisit,
+  RailMarkers,
+  ReleaseList,
   ConnectionAccount,
   ConnectionSummary,
   ProjectSetup,
@@ -1208,9 +1209,9 @@ export const dashboardApi = {
     return request(apiPath`/notifications` + query({ org }))
   },
 
-  /** The shell badge: one count, so the list stays closed until the Inbox opens. */
-  getNotificationCount(org: string): Promise<{ unread: number }> {
-    return request(apiPath`/notifications/count` + query({ org }))
+  /** The rail's two markers in one read; what is behind them is fetched when it opens. */
+  getRailMarkers(org: string): Promise<RailMarkers> {
+    return request(apiPath`/rail` + query({ org }))
   },
 
   markNotificationRead(org: string, id: string): Promise<{ ok: true }> {
@@ -1231,13 +1232,13 @@ export const dashboardApi = {
     return request(apiPath`/access-requests/${id}/${decision}`, { method: 'POST' })
   },
 
-  /** When the person last closed What's new (B8). */
-  getReleaseVisit(): Promise<ReleaseVisit> {
-    return request('/releases/visit')
+  /** What's new's notes, "New to you" marked (B8): fetched when it opens. */
+  listReleases(): Promise<ReleaseList> {
+    return request('/releases')
   },
 
   /** Closing What's new: the ids of the notes it showed. */
-  recordReleaseVisit(seen: string[]): Promise<ReleaseVisit> {
+  recordReleaseVisit(seen: string[]): Promise<Pick<RailMarkers, 'whatsNew'>> {
     return request('/releases/visit', { method: 'PUT', body: JSON.stringify({ seen }) })
   },
 

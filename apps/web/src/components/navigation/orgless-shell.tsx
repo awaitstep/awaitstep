@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
-import { useNotificationCount, useReleases } from '../../data/dashboard/inbox'
 import { useViewer } from '../../data/dashboard/session'
 import { withOverlay } from '../../lib/dashboard-paths'
 import { useThemeStore } from '../../stores/theme-store'
@@ -10,10 +9,9 @@ import { GlobalShortcuts } from '../shortcuts/global-shortcuts'
 import { DashboardFrame, type FrameScope } from './dashboard-frame'
 import { useDisabledFeatures } from '../../lib/feature-switches'
 import { pageSwitchedOff } from './dashboard-page'
-import { countFresh, PageNotFoundIn, useDashboardPage } from './dashboard-shell'
+import { PageNotFoundIn, useDashboardPage } from './dashboard-shell'
 import type { DashboardSearch } from './dashboard-providers'
 import { useBorrowedOrg } from './current-org'
-import type { RailOverlays } from './nav-model'
 import { useFramedAccountPage } from '../../extensions/account-extension-page'
 
 /** The frame scope for an org-less page: its borrowed org, no project or workspace. */
@@ -43,8 +41,6 @@ export function OrgLessShell({ children }: { children: ReactNode }) {
   const { href } = useLocation()
   const search = useSearch({ strict: false }) as DashboardSearch
   const navigate = useNavigate()
-  const notifications = useNotificationCount(org.slug)
-  const releases = useReleases(org.slug)
   const disabled = useDisabledFeatures()
   // A page the instance switches off is not there: it never mounts, so it fetches nothing.
   const switchedOff = declaredPage !== null && pageSwitchedOff(declaredPage, disabled)
@@ -58,18 +54,13 @@ export function OrgLessShell({ children }: { children: ReactNode }) {
     setTheme(theme === 'dark' ? 'light' : 'dark')
   }
 
-  const overlays: RailOverlays = {
-    here: href,
-    unread: notifications.data ?? 0,
-    freshReleases: countFresh(releases.data),
-  }
-
   return (
     <DashboardFrame
       scope={orgLessScope(org)}
       page={switchedOff ? null : declaredPage}
       viewer={viewer.data ?? null}
-      overlays={overlays}
+      here={href}
+      inboxOpen={search.open === 'inbox'}
       theme={theme}
       onToggleTheme={handleToggleTheme}
     >

@@ -3,6 +3,7 @@ import { Layers } from 'lucide-react'
 import type { Theme } from '../../lib/theme'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 import type { WorkspaceColour } from '../ui/workspace-colour'
+import { useRailMarkers } from '../../data/dashboard/inbox'
 import { orgPath } from '../../lib/dashboard-paths'
 import { AppShell } from '../shell/app-shell'
 import { ContextPanel, PanelScopeButton } from '../shell/context-panel'
@@ -24,7 +25,6 @@ import {
   breadcrumbs,
   panelModel,
   railModel,
-  type RailOverlays,
   tabBarEntries,
   type NavItem,
   type PanelModel,
@@ -49,8 +49,10 @@ interface DashboardFrameProps {
   /** The page being shown; null while landing or on a not-found page (no panel). */
   page: DashboardPage | null
   viewer: FrameViewer | null
-  /** Where the rail's Inbox and What's new open, and their markers. */
-  overlays: RailOverlays
+  /** The current path and query: the rail's Inbox and What's new open over it. */
+  here: string
+  /** The Inbox is showing, as a popover or a page: it keeps its own count. */
+  inboxOpen: boolean
   theme: Theme
   onToggleTheme: () => void
   children: ReactNode
@@ -65,13 +67,20 @@ export function DashboardFrame({
   scope,
   page,
   viewer,
-  overlays,
+  here,
+  inboxOpen,
   theme,
   onToggleTheme,
   children,
 }: DashboardFrameProps) {
   const extensions = useEnabledExtensions()
   const disabled = useDisabledFeatures()
+  const markers = useRailMarkers(scope.slugs.org, inboxOpen).data
+  const overlays = {
+    here,
+    unread: markers?.unread ?? 0,
+    whatsNew: markers?.whatsNew ?? false,
+  }
   const rail = railModel(scope.slugs.org, page ?? { kind: 'org', page: 'projects' }, overlays, {
     disabled,
     extensions,
@@ -112,7 +121,7 @@ export function DashboardFrame({
             viewer ? (
               <DashboardAccountMenu
                 placement="rail"
-                here={overlays.here}
+                here={here}
                 org={scope.slugs.org}
                 trigger={<RailAccountButton user={viewer} />}
                 user={viewer}
@@ -129,7 +138,7 @@ export function DashboardFrame({
           panel={panel}
           scope={scope}
           viewer={viewer}
-          here={overlays.here}
+          here={here}
           theme={theme}
           onToggleTheme={onToggleTheme}
         />

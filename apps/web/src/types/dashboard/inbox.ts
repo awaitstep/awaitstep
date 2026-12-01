@@ -2,11 +2,12 @@ import type {
   InboxCounts,
   InboxNotification as ApiInboxNotification,
   NotificationKind,
+  ReleaseItem,
+  ReleaseTag,
 } from '@awaitstep/ir'
 
 // Dashboard types for the Inbox and What's new. A notification is the API's
-// (`@awaitstep/ir`), its link resolved to a path in this org; releases are
-// the web app's own (`content/releases.ts`).
+// (`@awaitstep/ir`), its link resolved to a path in this org; so is a release.
 
 export type { InboxCounts, NotificationKind }
 
@@ -21,19 +22,11 @@ export interface InboxList {
   counts: InboxCounts
 }
 
-export type ReleaseTag = 'new' | 'improved' | 'fixed'
+export type { ReleaseTag }
 
-export interface Release {
-  id: string
-  tag: ReleaseTag
-  /** ISO time it shipped. */
-  date: string
-  title: string
-  body: string
+export type Release = Omit<ReleaseItem, 'link'> & {
   /** Absent when it points at a page the instance switches off. */
   link?: { label: string; href: string }
-  /** Shipped since the viewer last opened What's new. */
-  fresh: boolean
 }
 
 /** What's new: every release, and when the viewer last looked (null: never). */

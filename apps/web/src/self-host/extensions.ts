@@ -1,7 +1,6 @@
 import { ServerCog } from 'lucide-react'
 import { SIGN_IN_REFUSALS, readInstancePublicRules } from '@awaitstep/ir/self-host'
 import type { WebExtension } from '../extensions/types'
-import { loadReleaseNotes } from '../lib/release-note-fragments'
 import { AuditRecordingOff } from './components/audit-recording-off'
 import { InstanceFeaturesPage } from './components/instance-features-page'
 import { InstanceGeneralPage } from './components/instance-general-page'
@@ -17,16 +16,8 @@ import { instanceData, readInstanceSession } from './rules'
 
 const TITLE = 'Instance settings'
 
-const RELEASE_NOTES = loadReleaseNotes(
-  import.meta.glob('./release-notes/*.md', { query: '?raw', import: 'default', eager: true }),
-  undefined,
-  // One bad fragment must not take down every dashboard page; the tests fail on it instead.
-  (error) => console.error(error.message),
-)
-
 const instance: WebExtension = {
   id: INSTANCE_EXTENSION_ID,
-  releaseNotes: RELEASE_NOTES,
   accountPages: [
     { path: '', title: TITLE, component: InstanceGeneralPage },
     { path: 'features', title: TITLE, component: InstanceFeaturesPage },

@@ -85,7 +85,7 @@ export const dashKeys = {
   resourceCounts: (org: string) => ['dash', 'resources', org, 'counts'] as const,
   notifications: (org: string) => ['dash', 'notifications', org] as const,
   /** Under `notifications(org)`, so a read mark refreshes the badge too. */
-  notificationCount: (org: string) => ['dash', 'notifications', org, 'count'] as const,
+  rail: (org: string) => ['dash', 'notifications', org, 'rail'] as const,
   /**
    * Every query of a domain in every org: for changes made from outside an org,
    * like answering an invite to it.
@@ -93,7 +93,7 @@ export const dashKeys = {
   inAnyOrg: (domain: string) => ['dash', domain] as const,
   invite: (token: string) => ['dash', 'invite', token] as const,
   myInvites: () => ['dash', 'myInvites'] as const,
-  releases: (org: string) => ['dash', 'releases', org] as const,
+  releases: () => ['dash', 'releases'] as const,
   audit: (org: string, filter: AuditFilter) => ['dash', 'audit', org, filter] as const,
   /** Org-level variables: the project and workspace slots are empty. */
   orgVariables: (org: string) => ['dash', 'variables', org, null, null] as const,
@@ -133,8 +133,12 @@ const ORG_DOMAINS = new Set([
   'orgNodes',
   'audit',
   'notifications',
-  'releases',
 ])
+
+/** Whether a key is an org's rail (`dashKeys.rail`). */
+export function isRailKey(key: QueryKey): boolean {
+  return key[0] === 'dash' && key[1] === 'notifications' && key[3] === 'rail'
+}
 
 /** Whether a scoped key reads through slugs that no longer exist. */
 function readsGoneSlugs(key: QueryKey, gone: ScopeSlugs): boolean {
