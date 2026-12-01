@@ -1,26 +1,13 @@
-import {
-  createdWorkflow,
-  sharedItem,
-  workflowRow,
-  workspaceBySlugs,
-} from '../../fixtures/api/workflows'
+import { createdWorkflow, sharedItem, workspaceBySlugs } from '../../fixtures/api/workflows'
 import { apiError } from '../responses'
 import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 
 const page = <T>(data: T[]) => ({ data, nextCursor: null })
 
-/** Workflows and functions: a workspace's list, what is shared, and the two writes. */
+/** Workflows and functions: what is shared, and the two writes. */
 export function workflowRoutes(api: FakeApiContext): RouteTable {
   const seed = () => api.data.seed
   return {
-    'GET /workflows': (req: FakeRequest) => {
-      const ws = workspaceBySlugs(seed(), req.query)
-      if (!ws) return apiError(404, 'Workspace not found')
-      const items = seed().items.filter(
-        (i) => i.workspaceId === ws.id && (!req.query.kind || i.kind === req.query.kind),
-      )
-      return page(items.map((item) => workflowRow(seed(), item)))
-    },
     'GET /workspaces/:id/shared': (req: FakeRequest) => {
       const ws = seed().workspaces.find((w) => w.id === req.params.id)
       if (!ws) return apiError(404, 'Workspace not found')

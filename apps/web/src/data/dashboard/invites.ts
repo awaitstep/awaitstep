@@ -60,6 +60,7 @@ export function useAcceptInvite(token: string) {
           dashKeys.inAnyOrg('orgMembers'),
           dashKeys.inAnyOrg('members'),
           dashKeys.inAnyOrg('workspaces'),
+          dashKeys.inAnyOrg('setup'),
           dashKeys.inAnyOrg('projects'),
         ]),
       ]).then(() => undefined),

@@ -14,7 +14,6 @@ import {
   toProject,
   toScopeLookup,
   toWorkspace,
-  toWorkspacePeople,
   workspaceFromRow,
 } from '../records'
 
@@ -172,26 +171,6 @@ describe('toProject / toWorkspace', () => {
     expect(
       toWorkspace({ ...workspace, viewerCan: { ...workspace.viewerCan, edit: no } }).viewerCanEdit,
     ).toBe(false)
-  })
-})
-
-describe('toWorkspacePeople', () => {
-  it('keeps the role the API resolved and where it comes from, nesting the person', () => {
-    const rows = toWorkspacePeople(workspace)
-    expect(
-      rows.map((p) => [
-        p.person.id,
-        p.person.initials,
-        p.role,
-        p.projectRole,
-        p.orgRole,
-        p.inherited,
-        p.lastActiveAt,
-      ]),
-    ).toEqual([
-      ['u-1', 'AM', 'admin', 'admin', 'owner', true, null],
-      ['u-2', 'BE', 'admin', 'editor', null, false, '2026-10-28T06:00:00.000Z'],
-    ])
   })
 })
 

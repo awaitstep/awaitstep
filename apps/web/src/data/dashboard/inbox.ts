@@ -97,6 +97,7 @@ export function useDecideEditRequest(org: string) {
       invalidateAll(client, [
         dashKeys.notifications(org),
         dashKeys.inOrg('workspaces', org),
+        dashKeys.inOrg('setup', org),
         dashKeys.inOrg('members', org),
         // Org Members' "Has access to" and the access editor.
         dashKeys.orgMembers(org),

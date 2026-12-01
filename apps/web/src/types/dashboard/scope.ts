@@ -1,6 +1,7 @@
-import type { Project, ProjectRole } from './projects'
-import type { OrgRole, OrgSummary } from './session'
-import type { Workspace, WorkspacePerson, WorkspaceRole } from './workspaces'
+import type { LockState } from './locks'
+import type { ProjectRole } from './projects'
+import type { OrgRole } from './session'
+import type { Workspace, WorkspaceRole } from './workspaces'
 
 // The capability vocabulary is @awaitstep/ir's, shared with the API and the dummy server.
 export type {
@@ -17,23 +18,45 @@ import type {
   WorkspaceCapability,
 } from '@awaitstep/ir'
 
+// What a URL's slugs resolve to: names, marks and what the viewer may do
+// there. Everything else a page shows comes from that page's own request.
+
+export interface ScopeOrg {
+  id: string
+  slug: string
+  name: string
+  initial: string
+  logo: string | null
+}
+
+export interface ScopeProject {
+  id: string
+  slug: string
+  name: string
+  initial: string
+  lock: LockState
+}
+
+export type ScopeWorkspace = Pick<
+  Workspace,
+  'id' | 'projectId' | 'slug' | 'name' | 'initial' | 'colour' | 'lock'
+>
+
 export interface OrgScope {
-  org: OrgSummary
+  org: ScopeOrg
   viewerRole: OrgRole
   viewerCan: Capabilities<OrgCapability>
 }
 
 export interface ProjectScope {
-  project: Project
+  project: ScopeProject
   /** Effective role: org owners and admins count as project admins. */
   viewerRole: ProjectRole | null
   viewerCan: Capabilities<ProjectCapability>
 }
 
 export interface WorkspaceScope {
-  workspace: Workspace
-  /** Everyone who can open it, with their effective role; the same rows `/scope` carries. */
-  people: WorkspacePerson[]
+  workspace: ScopeWorkspace
   /** Effective role, after the org and project roles that cover it. */
   viewerRole: WorkspaceRole
   viewerCan: Capabilities<WorkspaceCapability>

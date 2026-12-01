@@ -219,7 +219,6 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
           slugs={slugs}
           orgName={scope.org.org.name}
           projectName={project.name}
-          workspaces={project.workspaces}
           members={members.data}
           canInvite={canAdd}
           onClose={handleCloseAdd}

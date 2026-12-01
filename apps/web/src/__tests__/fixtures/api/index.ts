@@ -1,4 +1,4 @@
-import type { AccountSession, ApiAccount, ProjectSetup } from '@awaitstep/ir'
+import type { AccountSession, ApiAccount } from '@awaitstep/ir'
 import type {
   ApiInviteView,
   ApiOrg,
@@ -12,7 +12,6 @@ import { ACCEPTED, inviteViews, myInvites } from './invites'
 import { amaOrgListings, amaOrgs } from './orgs'
 import type { PersonId } from './people'
 import { amaProjects, amaWorkspaces } from './places'
-import { PROJECT_SETUP } from './setup'
 import { seedDb } from '../seed'
 import { workspaceCounts } from './workflows'
 import type { SeedDb } from '../seed/rows'
@@ -48,8 +47,6 @@ export interface FakeApiData {
   acceptedInvites: Record<string, { org: string; project?: string; workspace?: string }>
   /** `GET /me/invitations`, by viewer. */
   myInvites: Partial<Record<PersonId, ApiPendingInvite[]>>
-  /** `GET /projects/:id/setup`, by project id. */
-  projectSetup: Record<string, ProjectSetup>
   /**
    * The sample tables the other domains' answers are projected from (workflows,
    * runs, members, keys…): edit a row to change what those routes answer.
@@ -76,7 +73,6 @@ export function createApiFixtures(now: Date): FakeApiData {
     inviteViews: inviteViews(now),
     acceptedInvites: ACCEPTED,
     myInvites: myInvites(now),
-    projectSetup: PROJECT_SETUP,
     seed,
   })
 }

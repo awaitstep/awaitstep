@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { useAddProjectPeople } from '../../data/dashboard/add-people'
 import { useOrgPeople } from '../../data/dashboard/members'
+import { useWorkspaces } from '../../data/dashboard/workspaces'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
 import { cn } from '../../lib/utils'
 import type { ProjectAccessChoice, ProjectMembers } from '../../types/dashboard/access'
@@ -126,11 +127,12 @@ function workspaceList(workspaces: WorkspaceChip[], ids: string[]): string {
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
+const NO_WORKSPACES: WorkspaceChip[] = []
+
 interface AddProjectPeopleDialogProps {
   slugs: ProjectSlugs
   orgName: string
   projectName: string
-  workspaces: WorkspaceChip[]
   members: ProjectMembers
   /** Whether the viewer may invite new addresses from here (the project's admins may). */
   canInvite: boolean
@@ -145,7 +147,6 @@ export function AddProjectPeopleDialog({
   slugs,
   orgName,
   projectName,
-  workspaces,
   members,
   canInvite,
   onClose,
@@ -153,7 +154,10 @@ export function AddProjectPeopleDialog({
   const orgPeople = useOrgPeople(slugs.org)
   const add = useAddProjectPeople(slugs.org, slugs.project)
   const [scope, setScope] = useState<Scope>('workspaces')
-  const [picked, setPicked] = useState<string[]>(() => (workspaces[0] ? [workspaces[0].id] : []))
+  const workspaces = useWorkspaces(slugs.org, slugs.project).data ?? NO_WORKSPACES
+  // The first workspace until the person picks.
+  const [chosen, setChosen] = useState<string[] | null>(null)
+  const picked = chosen ?? workspaces.slice(0, 1).map((w) => w.id)
   const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>('editor')
   // Admin rights are always a deliberate pick: each choice starts on its plainest role.
   const [projectRole, setProjectRole] = useState<ProjectWideChoice>('member')
@@ -185,9 +189,7 @@ export function AddProjectPeopleDialog({
   }
 
   function handleToggleWorkspace(id: string) {
-    setPicked((current) =>
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-    )
+    setChosen(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
   }
 
   function access(): ProjectAccessChoice {

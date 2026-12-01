@@ -62,10 +62,8 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
   if (!scope) return null
   const project = scope.project.project
   const canManage = scope.project.viewerCan.manageKeys.allowed
-  // The scope already names the workspaces the viewer can open: one slug is
-  // enough for the key-level link, so no separate workspace list is fetched.
   const lastWorkspace = pickWorkspace(
-    project.workspaces.map((w) => w.slug),
+    keys.data?.workspaceKeys.map(({ workspace }) => workspace.slug) ?? [],
     recentWorkspaces(slugs.org, slugs.project),
   )
 

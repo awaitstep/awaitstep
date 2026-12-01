@@ -244,7 +244,7 @@ export function WorkspacesPage({ slugs, dialogOpen, onDialogChange }: Workspaces
             slugs={{ ...slugs, workspace: only.slug }}
             org={{ name: org.name }}
             project={project}
-            workspace={only}
+            workspace={welcomeScope.workspace.workspace}
             readOnly={!welcomeScope.workspace.viewerCan.edit.allowed}
             canAddWorkspace={canCreate.allowed}
           />

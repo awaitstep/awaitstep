@@ -33,8 +33,17 @@ export interface WorkspaceAttention {
   total: number
 }
 
+/** Someone who can open a workspace, as the Overview lists them. */
+export type WorkspaceFace = Pick<WorkspacePerson, 'person' | 'role' | 'inherited'>
+
 /** Everything a workspace's Overview renders, in one answer. */
 export interface WorkspaceOverviewData {
+  description: string | null
+  /** The project's first workspace. */
+  firstInProject: boolean
+  /** The last 24 hours' runs, oldest first. */
+  runsByHour: RunHour[]
+  people: WorkspaceFace[]
   counts: WorkspaceCounts
   needsAttention: WorkspaceAttention[]
   recent: WorkspaceRun[]
@@ -58,8 +67,6 @@ export interface Workspace {
   counts: WorkspaceCounts
   /** Whether you can build here (Editor or above): where an item may be moved to. */
   viewerCanEdit: boolean
-  /** The last 24 hours' runs, oldest first: only on the workspace a page's URL names. */
-  runsByHour?: RunHour[]
 }
 
 export interface WorkspaceCounts {

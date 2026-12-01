@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { AuditFilter } from '../../types/dashboard/audit'
-import type { ItemKind } from '../../types/dashboard/items'
+import type { ItemFilter, ItemKind } from '../../types/dashboard/items'
 import type { RunFilter } from '../../types/dashboard/runs'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 
@@ -34,8 +34,13 @@ export const dashKeys = {
   workspacePeople: (s: WorkspaceSlugs) =>
     ['dash', 'workspaces', s.org, s.project, s.workspace, 'people'] as const,
   items: (org: string, project: string) => ['dash', 'items', org, project] as const,
-  itemsOf: (s: WorkspaceSlugs, kind: ItemKind) =>
-    ['dash', 'items', s.org, s.project, s.workspace, kind] as const,
+  itemsOf: (s: WorkspaceSlugs, kind: ItemKind, filter: ItemFilter) =>
+    ['dash', 'items', s.org, s.project, s.workspace, kind, filter] as const,
+  /** Under `items`, so a move or a share refreshes them. */
+  moveTargets: (s: WorkspaceSlugs) =>
+    ['dash', 'items', s.org, s.project, s.workspace, 'move-targets'] as const,
+  moveItems: (s: WorkspaceSlugs) =>
+    ['dash', 'items', s.org, s.project, s.workspace, 'move'] as const,
   shared: (org: string, project: string) => ['dash', 'shared', org, project] as const,
   sharedWith: (s: WorkspaceSlugs, kind: ItemKind | null) =>
     ['dash', 'shared', s.org, s.project, s.workspace, kind] as const,
@@ -49,12 +54,25 @@ export const dashKeys = {
   libraryTree: (p: { org: string; project: string; workspace?: string }) =>
     ['dash', 'library', p.org, p.project, p.workspace ?? null, 'tree'] as const,
   editRequest: (s: WorkspaceSlugs) => ['dash', 'requests', s.org, s.project, s.workspace] as const,
-  setup: (org: string, project: string) => ['dash', 'setup', org, project, null] as const,
-  /** Under `setup`, so the same writes refresh both. */
+  /** The project's and its workspaces' own page sections. */
+  setup: (org: string, project: string) => ['dash', 'setup', org, project] as const,
   projectSummary: (org: string, project: string) =>
     ['dash', 'setup', org, project, null, 'summary'] as const,
+  projectGeneral: (org: string, project: string) =>
+    ['dash', 'setup', org, project, null, 'general'] as const,
+  projectRemoval: (org: string, project: string) =>
+    ['dash', 'setup', org, project, null, 'removal'] as const,
+  projectWelcome: (org: string, project: string) =>
+    ['dash', 'setup', org, project, null, 'welcome'] as const,
+  newWorkspace: (org: string, project: string) =>
+    ['dash', 'setup', org, project, null, 'new-workspace'] as const,
+  workspaceGeneral: (s: WorkspaceSlugs) =>
+    ['dash', 'setup', s.org, s.project, s.workspace, 'general'] as const,
+  workspaceWelcome: (s: WorkspaceSlugs) =>
+    ['dash', 'setup', s.org, s.project, s.workspace, 'welcome'] as const,
+  /** Under `workspaces`, so whatever changes its people or its counts refreshes it. */
   workspaceOverview: (s: WorkspaceSlugs) =>
-    ['dash', 'workspace-overview', s.org, s.project, s.workspace] as const,
+    ['dash', 'workspaces', s.org, s.project, s.workspace, 'overview'] as const,
   workspaceSettingsCounts: (s: WorkspaceSlugs) =>
     ['dash', 'settings-counts', s.org, s.project, s.workspace] as const,
   projectKeys: (org: string, project: string) => ['dash', 'keys', org, project, null] as const,

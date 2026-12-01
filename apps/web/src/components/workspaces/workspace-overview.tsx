@@ -10,11 +10,7 @@ import { cn } from '../../lib/utils'
 import { timeAgoOrDay } from '../../lib/time'
 import { plural } from '../../lib/plural'
 import type { WorkspaceRun } from '../../types/dashboard/runs'
-import type {
-  Workspace,
-  WorkspaceOverviewData,
-  WorkspacePerson,
-} from '../../types/dashboard/workspaces'
+import type { WorkspaceFace, WorkspaceOverviewData } from '../../types/dashboard/workspaces'
 import { ITEM_KIND_LABEL } from '../items/item-kind'
 import { Avatar } from '../ui/avatar'
 import { Badge } from '../ui/badge'
@@ -32,7 +28,7 @@ import { RunsTile } from './parts/runs-tile'
 const ROLE_LABEL = { admin: 'Admin', editor: 'Editor', viewer: 'Viewer' } as const
 
 /** "Project admin" for a role the project gives, else the workspace role. */
-function personRole({ role, inherited }: WorkspacePerson): string {
+function personRole({ role, inherited }: WorkspaceFace): string {
   return inherited && role === 'admin' ? 'Project admin' : ROLE_LABEL[role]
 }
 
@@ -91,9 +87,7 @@ function recentColumns(slugs: WorkspaceSlugs): DataColumn<WorkspaceRun>[] {
 
 interface WorkspaceOverviewProps {
   slugs: WorkspaceSlugs
-  workspace: Workspace
   overview: WorkspaceOverviewData
-  people: WorkspacePerson[]
   projectName: string
   /** Built, but no runs in the last 24 hours (`WsOverview`, Built no runs): the runs tiles give way to one quiet tile. */
   quiet?: boolean
@@ -102,9 +96,7 @@ interface WorkspaceOverviewProps {
 /** The `WsOverview` board's content: tiles, Needs attention, Recent runs, People and Shared. */
 export function WorkspaceOverview({
   slugs,
-  workspace,
   overview,
-  people,
   projectName,
   quiet = false,
 }: WorkspaceOverviewProps) {
@@ -117,6 +109,7 @@ export function WorkspaceOverview({
   )
   const attention = overview.needsAttention
   const shared = overview.shared
+  const people = overview.people
   const recentRuns = overview.recent
   const workflows = overview.counts.workflows
   const failingTone = attention.length > 0 ? 'danger' : undefined
@@ -165,7 +158,7 @@ export function WorkspaceOverview({
           </div>
         ) : (
           <>
-            <RunsTile runs={overview.counts.runs24h} hours={workspace.runsByHour} href={runsHref} />
+            <RunsTile runs={overview.counts.runs24h} hours={overview.runsByHour} href={runsHref} />
             <StatTile
               value={attention.length}
               label="Failing now"

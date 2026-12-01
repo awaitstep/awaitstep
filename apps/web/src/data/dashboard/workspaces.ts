@@ -8,7 +8,6 @@ import type {
   NewWorkspaceInput,
   Workspace,
   WorkspaceOverviewData,
-  WorkspacePerson,
   WorkspaceUpdate,
 } from '../../types/dashboard/workspaces'
 import { toWorkspacePerson } from './api/access'
@@ -36,17 +35,20 @@ export function useScope(slugs: ScopeSlugs) {
   return useQuery(apiScopeQuery(slugs))
 }
 
-/** Everyone who can open the workspace, with their effective role there. */
-export function useWorkspacePeople(
+/** Workspace settings → Members. */
+export function useWorkspaceMembersPage(
   slugs: Required<ScopeSlugs>,
   { enabled = true }: { enabled?: boolean } = {},
 ) {
   const workspaceId = useWorkspaceId(slugs)
   return useQuery({
     queryKey: dashKeys.workspacePeople(slugs),
-    queryFn: (): Promise<WorkspacePerson[]> =>
-      dashboardApi.listWorkspacePeople(workspaceId!).then((res) => res.data.map(toWorkspacePerson)),
-    // On the API people are read by the workspace's id, which the scope read gives.
+    queryFn: () =>
+      dashboardApi.getWorkspaceMembersPage(workspaceId!).then((page) => ({
+        people: page.people.map(toWorkspacePerson),
+        hasOtherWorkspaces: page.hasOtherWorkspaces,
+      })),
+    // People are read by the workspace's id, which the scope read gives.
     enabled: enabled && workspaceId !== null,
   })
 }
@@ -68,8 +70,8 @@ export function useWorkspaceSettingsCounts(
 }
 
 /**
- * A workspace's Overview in one request: counts, the failing items, the latest
- * run of each item, and what is shared in and out. People come from `/scope`.
+ * A workspace's Overview in one request: counts, the day's runs, people, the failing
+ * items, the latest run of each item, and what is shared in and out.
  */
 export function useWorkspaceOverview(
   slugs: Required<ScopeSlugs>,

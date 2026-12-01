@@ -1,6 +1,10 @@
 import { useWorkspaceKeys } from '../../data/dashboard/api-keys'
+import { useWorkspaceGeneral } from '../../data/dashboard/setup'
 import { useWorkspaceVariables } from '../../data/dashboard/variables'
-import { useWorkspacePeople, useWorkspaceSettingsCounts } from '../../data/dashboard/workspaces'
+import {
+  useWorkspaceMembersPage,
+  useWorkspaceSettingsCounts,
+} from '../../data/dashboard/workspaces'
 import {
   WORKSPACE_SETTINGS_TABS,
   type WorkspaceSettingsTab,
@@ -51,7 +55,8 @@ export function WorkspaceSettingsPage({
   const scope = useWorkspaceScope(slugs)
   // Each pill's count comes from the page's own summary; a tab's list opens with it.
   const counts = useWorkspaceSettingsCounts(slugs)
-  const people = useWorkspacePeople(slugs, { enabled: tab === 'members' })
+  const general = useWorkspaceGeneral(slugs, { enabled: tab === 'general' })
+  const members = useWorkspaceMembersPage(slugs, { enabled: tab === 'members' })
   const keys = useWorkspaceKeys(slugs, { enabled: tab === 'keys' })
   const variables = useWorkspaceVariables(slugs, { enabled: tab === 'variables' })
 
@@ -95,24 +100,29 @@ export function WorkspaceSettingsPage({
           </PillTab>
         </PillTabsList>
         <TabsContent value="general" className="flex flex-col gap-6 pt-0">
-          <GeneralTab
-            // Starts again from the saved values after a save.
-            key={`${workspace.name}|${workspace.description}|${workspace.colour}`}
-            slugs={slugs}
-            scope={scope.workspace}
-            projectName={projectName}
-          />
+          <LoadedQuery query={general} what="these settings">
+            {(data) => (
+              <GeneralTab
+                // Starts again from the saved values after a save.
+                key={`${workspace.name}|${data.description}|${workspace.colour}`}
+                slugs={slugs}
+                scope={scope.workspace}
+                general={data}
+                projectName={projectName}
+              />
+            )}
+          </LoadedQuery>
         </TabsContent>
         <TabsContent value="members" className="flex flex-col gap-4 pt-0">
-          <LoadedQuery query={people} what="members">
+          <LoadedQuery query={members} what="members">
             {(data) => (
               <MembersTab
                 slugs={slugs}
                 scope={scope.workspace}
                 org={org}
                 projectName={projectName}
-                hasOtherWorkspaces={scope.project.project.workspaces.length > 1}
-                people={data}
+                hasOtherWorkspaces={data.hasOtherWorkspaces}
+                people={data.people}
               />
             )}
           </LoadedQuery>

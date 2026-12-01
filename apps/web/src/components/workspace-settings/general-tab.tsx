@@ -10,8 +10,8 @@ import {
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
 import { plural } from '../../lib/plural'
-import type { WorkspaceScope } from '../../types/dashboard/scope'
-import type { Workspace } from '../../types/dashboard/workspaces'
+import type { ScopeWorkspace, WorkspaceScope } from '../../types/dashboard/scope'
+import type { WorkspaceGeneral } from '../../types/dashboard/setup'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -33,6 +33,7 @@ const FORM_ID = 'workspace-general'
 interface GeneralTabProps {
   slugs: WorkspaceSlugs
   scope: WorkspaceScope
+  general: WorkspaceGeneral
   projectName: string
 }
 
@@ -42,15 +43,15 @@ interface FormValues {
   colour: WorkspaceColour
 }
 
-function valuesOf(workspace: Workspace): FormValues {
+function valuesOf(workspace: ScopeWorkspace, general: WorkspaceGeneral): FormValues {
   return {
     name: workspace.name,
-    description: workspace.description ?? '',
+    description: general.description ?? '',
     colour: workspace.colour,
   }
 }
 
-function lockText(workspace: Workspace, on: boolean, projectName: string): string {
+function lockText(workspace: ScopeWorkspace, on: boolean, projectName: string): string {
   if (workspace.lock.inherited) {
     return `On because ${projectName} is locked, which covers every workspace in it. Manage the lock in the project.`
   }
@@ -63,17 +64,17 @@ function lockText(workspace: Workspace, on: boolean, projectName: string): strin
  * Workspace settings → General (`Access`): name, description, colour, where it
  * deploys, and the danger zone.
  */
-export function GeneralTab({ slugs, scope, projectName }: GeneralTabProps) {
+export function GeneralTab({ slugs, scope, general, projectName }: GeneralTabProps) {
   const workspace = scope.workspace
   const can = scope.viewerCan
   const update = useUpdateWorkspace(slugs)
   const remove = useDeleteWorkspace(slugs)
   const setLock = useSetLock({ level: 'workspace', ...slugs })
   const goTo = useGoTo()
-  const [values, setValues] = useState(valuesOf(workspace))
+  const [values, setValues] = useState(valuesOf(workspace, general))
   const [dialog, setDialog] = useState<'move' | 'delete' | null>(null)
 
-  const saved = valuesOf(workspace)
+  const saved = valuesOf(workspace, general)
   // Compared and sent trimmed, as the server stores them, so "Sales " isn't a change.
   const name = values.name.trim()
   const description = values.description.trim()
@@ -154,7 +155,7 @@ export function GeneralTab({ slugs, scope, projectName }: GeneralTabProps) {
   const lockDescription = setLock.error?.message ?? lockText(workspace, locked, projectName)
   const moveReason = can.manageSettings.allowed ? undefined : can.manageSettings.reason
   const deleteReason = can.delete.allowed ? undefined : can.delete.reason
-  const { workflows, functions } = workspace.counts
+  const { workflows, functions } = general
   const deleteSummary = `Deletes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and their run history.`
   const deleteWarning = `This removes ${plural(workflows, 'workflow')}, ${plural(functions, 'function')} and all their history from ${projectName}. It can’t be undone.`
   const deleteDescription = remove.error?.message ?? deleteWarning

@@ -1,6 +1,5 @@
 import type { ApiScope } from '../../../lib/dashboard-api'
 import { workspaceCounts } from '../../fixtures/api/workflows'
-import { apiError } from '../responses'
 import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 import { viewerFixture } from './fixture-lookup'
 
@@ -38,12 +37,10 @@ function scopeOf(api: FakeApiContext, req: FakeRequest): ApiScope {
   return { found: true, org, project, workspace: counted }
 }
 
-/** The session's own reads: where a URL points, the org list, a project's setup counts. */
+/** The session's own reads: where a URL points, the org list. */
 export function sessionRoutes(api: FakeApiContext): RouteTable {
   return {
     'GET /scope': (req: FakeRequest) => scopeOf(api, req),
     'GET /orgs': () => ({ data: viewerFixture(api.data.orgListings, api.viewer, 'org list') }),
-    'GET /projects/:projectId/setup': (req: FakeRequest) =>
-      api.data.projectSetup[req.params.projectId!] ?? apiError(404, 'Not found'),
   }
 }

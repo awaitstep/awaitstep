@@ -15,7 +15,7 @@ import type {
   OrgUpdate,
   PersonAccess,
 } from '../../types/dashboard/org-settings'
-import type { OrgSummary } from '../../types/dashboard/session'
+import type { ScopeOrg } from '../../types/dashboard/scope'
 import { toInvitation, toOrgMember, toPersonAccess } from './api/access'
 import {
   oauthStartBody,
@@ -55,6 +55,7 @@ function accessKeys(org: string) {
     dashKeys.orgMembers(org),
     dashKeys.inOrg('members', org),
     dashKeys.inOrg('workspaces', org),
+    dashKeys.inOrg('setup', org),
     dashKeys.projects(org),
     dashKeys.orgs(),
     dashKeys.scope(),
@@ -306,7 +307,10 @@ export function useUpdateOrg(org: string) {
   const current = scope.data?.found ? scope.data.org.org : null
   return useMutation({
     meta: { toast: { success: 'Organization saved', error: 'Couldn’t save the organization' } },
-    mutationFn: async ({ logo, ...update }: OrgUpdate): Promise<OrgSummary> => {
+    mutationFn: async ({
+      logo,
+      ...update
+    }: OrgUpdate): Promise<Pick<ScopeOrg, 'slug' | 'logo'>> => {
       if (!current) throw new Error('The organization has not loaded yet')
       let savedLogo = current.logo
       if (logo) savedLogo = (await dashboardApi.uploadOrgLogo(current.id, logo)).logo
@@ -320,12 +324,7 @@ export function useUpdateOrg(org: string) {
         const res = await authClient.organization.update({ organizationId: current.id, data })
         if (res.error) throw orgAuthError(res.error, 'Could not save the organization')
       }
-      return {
-        ...current,
-        name: name || current.name,
-        slug: update.slug ?? current.slug,
-        logo: savedLogo,
-      }
+      return { slug: update.slug ?? current.slug, logo: savedLogo }
     },
     // Settled, not succeeded: a logo saved (and the old one deleted) before
     // a refused URL must not leave its old path in the caches.

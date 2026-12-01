@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { WorkspaceItem } from '../../../types/dashboard/items'
+import type { Allowed } from '../../../types/dashboard/scope'
 import { ListRow } from '../../ui/list-card'
 import { ShareToggle } from '../../ui/share-toggle'
 import { StatusPill } from '../../ui/status-pill'
@@ -22,6 +23,8 @@ interface ItemRowProps {
   activity: ReactNode
   /** Names the share switch: "Shared with Project 101: Lead enrichment". */
   projectName: string
+  /** Whether the viewer may flip the switch, and why not. */
+  share: Allowed
   onShareChange: (shared: boolean) => void
 }
 
@@ -37,11 +40,12 @@ export function ItemRow({
   description,
   activity,
   projectName,
+  share,
   onShareChange,
 }: ItemRowProps) {
-  const shareBlockedReason = item.shareToggle.allowed
+  const shareBlockedReason = share.allowed
     ? undefined
-    : (item.shareToggle.reason ?? 'Sharing isn’t available yet')
+    : (share.reason ?? 'Sharing isn’t available yet')
   return (
     <ListRow
       leading={<Tile tone={tileTone(item)}>{icon}</Tile>}
@@ -56,7 +60,7 @@ export function ItemRow({
           <span className="flex w-[150px] flex-col gap-1.5">{activity}</span>
           <span className="w-[120px]">
             <ShareToggle
-              shared={item.sharing !== null}
+              shared={item.shared}
               onChange={onShareChange}
               label={`Shared with ${projectName}: ${item.name}`}
               disabledReason={shareBlockedReason}

@@ -32,8 +32,8 @@ interface WorkspaceOverviewPageProps {
 /**
  * `/{org}/{project}/{workspace}/overview`: `WsOverview` in its three states —
  * Empty (nothing built), Built with no runs in the last 24 hours, and Active. One request
- * answers the counts, the failing items, the latest runs and the shares;
- * people come from `/scope`, and an empty workspace asks for nothing else.
+ * answers the counts, the people, the failing items, the latest runs and the
+ * shares, and an empty workspace asks for nothing else.
  */
 export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
   const scope = useWorkspaceScope(slugs)
@@ -41,20 +41,21 @@ export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
 
   if (!scope) return null
   const workspace = scope.workspace.workspace
-  // The overview's own counts once they're in; the scope's until then.
-  const counts = overview.data?.counts ?? workspace.counts
+  const counts = overview.data?.counts
   const readOnly = !scope.workspace.viewerCan.edit.allowed
-  const view = emptyViewFor({ workflows: counts.workflows, functions: counts.functions })
-  const quiet = view === null && counts.runs24h === 0
-  const lead = overviewLead({
-    state: view ? 'empty' : quiet ? 'quiet' : 'active',
-    description: workspace.description,
-    people: scope.workspace.people.length,
-    workflows: counts.workflows,
-    functions: counts.functions,
-    projectName: scope.project.project.name,
-    firstInProject: scope.project.project.workspaces[0]?.id === workspace.id,
-  })
+  const view = counts ? emptyViewFor(counts) : null
+  const quiet = counts !== undefined && view === null && counts.runs24h === 0
+  const lead = overview.data
+    ? overviewLead({
+        state: view ? 'empty' : quiet ? 'quiet' : 'active',
+        description: overview.data.description,
+        people: overview.data.people.length,
+        workflows: overview.data.counts.workflows,
+        functions: overview.data.counts.functions,
+        projectName: scope.project.project.name,
+        firstInProject: overview.data.firstInProject,
+      })
+    : undefined
 
   function handleRetry() {
     void overview.refetch()
@@ -88,7 +89,9 @@ export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
         slugs={slugs}
         workspace={workspace}
         projectName={scope.project.project.name}
+        people={overview.data.people}
         sharedIn={overview.data.shared.in}
+        sharedOut={overview.data.counts.sharedOut}
         readOnly={readOnly}
         canManageConnections={scope.project.viewerCan.manageSettings.allowed}
       />
@@ -97,9 +100,7 @@ export function WorkspaceOverviewPage({ slugs }: WorkspaceOverviewPageProps) {
     body = (
       <WorkspaceOverview
         slugs={slugs}
-        workspace={workspace}
         overview={overview.data}
-        people={scope.workspace.people}
         projectName={scope.project.project.name}
         quiet={quiet}
       />

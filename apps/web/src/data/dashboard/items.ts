@@ -1,63 +1,74 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { MoveTargets } from '@awaitstep/ir'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { parseImportFile } from '../../lib/workflows/import-file'
 import type {
+  CreatedItem,
   ImportItemInput,
+  ItemFilter,
   ItemKind,
   MoveItemsInput,
   NewItemInput,
-  WorkspaceItem,
+  WorkspaceItemPages,
 } from '../../types/dashboard/items'
-import type { Allowed, ScopeSlugs } from '../../types/dashboard/scope'
+import type { ScopeSlugs } from '../../types/dashboard/scope'
 import { toWorkspaceItem } from './api/runs'
 import { toSharedItem } from './api/sharing'
 import { collectPages } from './export-pages'
 import { dashKeys, invalidateAll } from './keys'
 import { useProjectId } from './projects'
-import { useScope, useWorkspaceId, useWorkspaces } from './workspaces'
+import { useWorkspaceId } from './workspaces'
 
 type WorkspaceSlugs = Required<ScopeSlugs>
+
+const NO_ITEMS: Record<ItemFilter, number> = { all: 0, deployed: 0, draft: 0, failing: 0 }
 
 const UNTITLED: Record<ItemKind, string> = {
   workflow: 'Untitled workflow',
   script: 'Untitled function',
 }
 
-// The switch stays off until the workspace's scope says whether the viewer may share.
-const SHARE_PENDING: Allowed = { allowed: false }
-
-/** The viewer's `share` capability in the workspace, from the scope the page already resolved. */
-function useShareCapability(slugs: WorkspaceSlugs): Allowed {
-  const scope = useScope(slugs)
-  return (scope.data?.found ? scope.data.workspace?.viewerCan.share : undefined) ?? SHARE_PENDING
-}
-
-/** A workspace's own workflows (`'workflow'`) or functions (`'script'`), each with its share switch state. */
-export function useWorkspaceItems(slugs: WorkspaceSlugs, kind: ItemKind) {
-  const share = useShareCapability(slugs)
-  return useQuery({
-    queryKey: dashKeys.itemsOf(slugs, kind),
-    queryFn: () =>
-      collectPages((cursor, limit) =>
-        dashboardApi.listWorkflows(slugs, { kind, cursor, limit }),
-      ).then((rows) => rows.map((row) => toWorkspaceItem(row, SHARE_PENDING))),
-    // The API's rows carry no capability: the switch's state is the scope's.
-    select: (items: WorkspaceItem[]) => items.map((item) => ({ ...item, shareToggle: share })),
+/** A workspace's own workflows (`'workflow'`) or functions (`'script'`), a page at a time. */
+export function useWorkspaceItems(slugs: WorkspaceSlugs, kind: ItemKind, filter: ItemFilter) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useInfiniteQuery({
+    queryKey: dashKeys.itemsOf(slugs, kind, filter),
+    queryFn: ({ pageParam }) =>
+      dashboardApi.listWorkspaceItems(workspaceId!, { kind, filter, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: workspaceId !== null,
+    // The list stays while another filter loads.
+    placeholderData: keepPreviousData,
+    select: (data): WorkspaceItemPages => ({
+      items: data.pages.flatMap((page) => page.data.map((row) => toWorkspaceItem(row, kind))),
+      counts: data.pages[0]?.counts ?? NO_ITEMS,
+      empty: data.pages[0]?.empty ?? false,
+    }),
   })
 }
 
-/** "Shared with Sales": the project's other workspaces' shared items; `kind` omitted = both. */
-export function useSharedWithWorkspace(slugs: WorkspaceSlugs, kind?: ItemKind) {
+/** "Shared with Sales": the project's other workspaces' shared items, of both kinds. */
+export function useSharedWithWorkspace(
+  slugs: WorkspaceSlugs,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   const workspaceId = useWorkspaceId(slugs)
   return useQuery({
-    queryKey: dashKeys.sharedWith(slugs, kind ?? null),
+    queryKey: dashKeys.sharedWith(slugs, null),
     queryFn: () =>
       collectPages((cursor, limit) =>
-        dashboardApi.listSharedWith(workspaceId!, { kind, cursor, limit }),
+        dashboardApi.listSharedWith(workspaceId!, { cursor, limit }),
       ).then((rows) => rows.map(toSharedItem)),
-    enabled: workspaceId !== null,
+    enabled: enabled && workspaceId !== null,
   })
 }
 
@@ -85,7 +96,6 @@ function itemKeys(slugs: WorkspaceSlugs) {
     dashKeys.failing(slugs.org),
     dashKeys.homeSummary(slugs.org),
     dashKeys.setup(slugs.org, slugs.project),
-    dashKeys.workspaceOverview(slugs),
     dashKeys.scope(),
   ]
 }
@@ -132,12 +142,36 @@ function movedLine(moved: number): string {
   return moved === 1 ? 'Workflow moved' : `${moved} workflows moved`
 }
 
+/** Where this workspace's workflows can be moved. */
+export function useMoveTargets(slugs: WorkspaceSlugs) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useQuery({
+    queryKey: dashKeys.moveTargets(slugs),
+    queryFn: (): Promise<MoveTargets> => dashboardApi.getMoveTargets(workspaceId!),
+    enabled: workspaceId !== null,
+  })
+}
+
+/** What can be moved out of this workspace, a page at a time. */
+export function useMoveItems(slugs: WorkspaceSlugs) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useInfiniteQuery({
+    queryKey: dashKeys.moveItems(slugs),
+    queryFn: ({ pageParam }) => dashboardApi.listMoveItems(workspaceId!, { cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: workspaceId !== null,
+    select: (data) => ({
+      items: data.pages.flatMap((page) => page.data),
+      total: data.pages[0]?.total ?? 0,
+    }),
+  })
+}
+
 /** Move workflows: sends items (and their runs) to another workspace in the project. */
 export function useMoveWorkflows(slugs: WorkspaceSlugs) {
   const client = useQueryClient()
   const workspaceId = useWorkspaceId(slugs)
-  // The dialog that moves lists the project's workspaces, so the target's id is at hand.
-  const workspaces = useWorkspaces(slugs.org, slugs.project)
   return useMutation({
     meta: {
       toast: defineToast<MoveItemsInput, { moved: number }>({
@@ -146,11 +180,10 @@ export function useMoveWorkflows(slugs: WorkspaceSlugs) {
       }),
     },
     mutationFn: async (input: MoveItemsInput): Promise<{ moved: number }> => {
-      const target = workspaces.data?.find((w) => w.slug === input.to)
-      if (!workspaceId || !target) throw new Error('The workspaces have not loaded yet')
+      if (!workspaceId) throw new Error('The workspace has not loaded yet')
       const result = await dashboardApi.moveWorkflows(workspaceId, {
         workflowIds: input.itemIds,
-        targetWorkspaceId: target.id,
+        targetWorkspaceId: input.to,
       })
       return { moved: result.moved.length }
     },
@@ -169,13 +202,12 @@ interface CreateItemOptions {
    * Runs once it exists, before the lists refetch. It runs even if the
    * button that asked has gone: the refetch can end the empty state it sat in.
    */
-  onCreated?: (item: WorkspaceItem) => void
+  onCreated?: (item: CreatedItem) => void
 }
 
 /** New workflow / New function: adds a draft at the top of its list. */
 export function useCreateItem(slugs: WorkspaceSlugs, { onCreated }: CreateItemOptions = {}) {
   const client = useQueryClient()
-  const share = useShareCapability(slugs)
   return useMutation({
     meta: {
       toast: defineToast<NewItemInput>({
@@ -183,14 +215,14 @@ export function useCreateItem(slugs: WorkspaceSlugs, { onCreated }: CreateItemOp
         error: (v) => `Couldn’t create the ${v.kind === 'script' ? 'function' : 'workflow'}`,
       }),
     },
-    mutationFn: (input: NewItemInput): Promise<WorkspaceItem> =>
+    mutationFn: (input: NewItemInput): Promise<CreatedItem> =>
       dashboardApi
         .createWorkflow(slugs, {
           name: input.name?.trim() || UNTITLED[input.kind],
           description: input.description?.trim() || undefined,
           kind: input.kind,
         })
-        .then((row) => toWorkspaceItem(newDraftRow(row), share)),
+        .then(createdItem),
     onSuccess: (item) => {
       onCreated?.(item)
       return invalidateAll(client, itemKeys(slugs))
@@ -198,18 +230,8 @@ export function useCreateItem(slugs: WorkspaceSlugs, { onCreated }: CreateItemOp
   })
 }
 
-/** The row a create answers, as the lists show a never-deployed draft. */
-function newDraftRow(row: Awaited<ReturnType<typeof dashboardApi.createWorkflow>>) {
-  return {
-    ...row,
-    deployStatus: null,
-    deployVersionId: null,
-    deployedVersion: null,
-    sharing: null,
-    lastRunStatus: null,
-    lastRunAt: null,
-    recentRunStatuses: [],
-  }
+function createdItem(row: Awaited<ReturnType<typeof dashboardApi.createWorkflow>>): CreatedItem {
+  return { id: row.id, name: row.name, kind: row.kind ?? 'workflow' }
 }
 
 /**
@@ -221,13 +243,12 @@ function newDraftRow(row: Awaited<ReturnType<typeof dashboardApi.createWorkflow>
  */
 export function useImportItem(
   slugs: WorkspaceSlugs,
-  { onImported }: { onImported?: (item: WorkspaceItem) => void } = {},
+  { onImported }: { onImported?: (item: CreatedItem) => void } = {},
 ) {
   const client = useQueryClient()
-  const share = useShareCapability(slugs)
   return useMutation({
     meta: { toast: { success: 'Workflow imported', error: 'Couldn’t import the workflow' } },
-    mutationFn: async (input: ImportItemInput): Promise<WorkspaceItem> => {
+    mutationFn: async (input: ImportItemInput): Promise<CreatedItem> => {
       const file = parseImportFile(input.content, input.fileName)
       const row = await dashboardApi.createWorkflow(slugs, {
         name: file.name,
@@ -240,7 +261,7 @@ export function useImportItem(
         await dashboardApi.deleteWorkflow(slugs, row.id).catch(() => undefined)
         throw error
       }
-      return toWorkspaceItem(newDraftRow(row), share)
+      return createdItem(row)
     },
     onSuccess: (item) => {
       onImported?.(item)

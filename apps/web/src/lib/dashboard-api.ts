@@ -17,7 +17,15 @@ import type {
   ReleaseList,
   ConnectionAccount,
   ConnectionSummary,
-  ProjectSetup,
+  MoveItemList,
+  MoveTargets,
+  NewWorkspaceInherits,
+  ProjectGeneral,
+  ProjectRemoval,
+  ProjectWelcome,
+  WorkspaceGeneral,
+  WorkspaceItemList,
+  WorkspaceWelcome,
   AvailableConnection,
   ProjectConnections,
   ProjectConnectionSummary,
@@ -238,8 +246,6 @@ export interface ApiWorkspace {
     failing: number
     lastRunAt: string | null
   }
-  /** On the scope answer only: the last 24 hours' runs, oldest first. */
-  runsByHour?: RunHour[]
   members: ApiWorkspacePerson[]
   viewerRole: WorkspaceRole
   viewerCan: ApiCapabilities<WorkspaceCapability>
@@ -268,12 +274,33 @@ export interface ApiProjectRow {
   updatedAt: string
 }
 
+export type ApiScopeOrg = Pick<ApiOrg, 'id' | 'slug' | 'name' | 'logo' | 'role' | 'viewerCan'>
+
+export type ApiScopeProject = Pick<
+  ApiProject,
+  'id' | 'slug' | 'name' | 'lock' | 'viewerRole' | 'viewerCan'
+>
+
+export type ApiScopeWorkspace = Pick<
+  ApiWorkspace,
+  | 'id'
+  | 'projectId'
+  | 'slug'
+  | 'name'
+  | 'colour'
+  | 'lock'
+  | 'inheritedLock'
+  | 'viewerRole'
+  | 'viewerCan'
+>
+
+/** What a URL's slugs name: marks, locks and what the viewer may do there, never a page's data. */
 export type ApiScope =
   | {
       found: true
-      org: ApiOrg
-      project?: ApiProject
-      workspace?: ApiWorkspace
+      org: ApiScopeOrg
+      project?: ApiScopeProject
+      workspace?: ApiScopeWorkspace
     }
   | {
       found: false
@@ -301,14 +328,6 @@ export interface ApiSharedItem extends ApiSharing {
   /** Whether the viewer can open its workspace (sharing shows metadata, not the item). */
   canOpen: boolean
   unshare: { allowed: boolean; reason?: string }
-}
-
-export interface ApiWorkflowRow extends WorkflowSummary {
-  workspaceId: string
-  deployedVersion: number | null
-  sharing: ApiSharing | null
-  /** The last ten finished runs, newest first. */
-  recentRunStatuses: string[]
 }
 
 export interface ApiWorkspaceRun extends RunSummary {
@@ -353,7 +372,12 @@ export interface ApiProjectSummary {
 }
 
 export interface ApiWorkspaceOverview {
+  description: string | null
+  firstInProject: boolean
   counts: ApiWorkspace['counts']
+  /** The last 24 hours' runs, oldest first. */
+  runsByHour: RunHour[]
+  people: Pick<ApiWorkspacePerson, 'id' | 'name' | 'email' | 'image' | 'role' | 'inherited'>[]
   needsAttention: {
     item: { id: string; name: string; kind: 'workflow' | 'script' }
     run: {
@@ -703,10 +727,6 @@ export const dashboardApi = {
 
   removeFromOrg(org: string, userId: string): Promise<{ ok: true }> {
     return request(apiPath`/members/${userId}` + query({ org }), { method: 'DELETE' })
-  },
-
-  listWorkspacePeople(workspaceId: string): Promise<{ data: ApiWorkspacePerson[] }> {
-    return request(apiPath`/workspaces/${workspaceId}/members`)
   },
 
   addWorkspaceMember(
@@ -1069,9 +1089,51 @@ export const dashboardApi = {
     )
   },
 
-  /** The empty-project page's counts, by the project's id (B9). */
-  getProjectSetup(org: string, projectId: string): Promise<ProjectSetup> {
-    return request(apiPath`/projects/${projectId}/setup` + query({ org }))
+  // A project's and a workspace's own pages, one request per section (session only)
+
+  getProjectGeneral(projectId: string): Promise<ProjectGeneral> {
+    return request(apiPath`/projects/${projectId}/page/general`)
+  },
+
+  getProjectRemoval(projectId: string): Promise<ProjectRemoval> {
+    return request(apiPath`/projects/${projectId}/page/general/removal`)
+  },
+
+  getProjectWelcome(projectId: string): Promise<ProjectWelcome> {
+    return request(apiPath`/projects/${projectId}/page/welcome`)
+  },
+
+  getNewWorkspace(projectId: string): Promise<NewWorkspaceInherits> {
+    return request(apiPath`/projects/${projectId}/page/new-workspace`)
+  },
+
+  getWorkspaceGeneral(workspaceId: string): Promise<WorkspaceGeneral> {
+    return request(apiPath`/workspaces/${workspaceId}/page/general`)
+  },
+
+  getWorkspaceWelcome(workspaceId: string): Promise<WorkspaceWelcome> {
+    return request(apiPath`/workspaces/${workspaceId}/page/welcome`)
+  },
+
+  getWorkspaceMembersPage(
+    workspaceId: string,
+  ): Promise<{ people: ApiWorkspacePerson[]; hasOtherWorkspaces: boolean }> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members`)
+  },
+
+  listWorkspaceItems(
+    workspaceId: string,
+    filter: { kind: 'workflow' | 'script'; filter: string; cursor?: string },
+  ): Promise<WorkspaceItemList> {
+    return request(apiPath`/workspaces/${workspaceId}/page/items` + query(filter))
+  },
+
+  getMoveTargets(workspaceId: string): Promise<MoveTargets> {
+    return request(apiPath`/workspaces/${workspaceId}/page/move`)
+  },
+
+  listMoveItems(workspaceId: string, page: { cursor?: string }): Promise<MoveItemList> {
+    return request(apiPath`/workspaces/${workspaceId}/page/move/items` + query(page))
   },
 
   getInvite(token: string): Promise<ApiInviteView> {
@@ -1128,13 +1190,6 @@ export const dashboardApi = {
       method: 'POST',
       body: JSON.stringify(data),
     })
-  },
-
-  listWorkflows(
-    slugs: WorkspaceSlugs,
-    filter: { kind?: 'workflow' | 'script'; cursor?: string; limit?: number },
-  ): Promise<PaginatedResponse<ApiWorkflowRow>> {
-    return request(apiPath`/workflows` + query({ ...slugs, ...filter }))
   },
 
   setWorkflowShared(

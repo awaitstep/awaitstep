@@ -11,7 +11,8 @@ import {
 } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { SharedItem } from '../../types/dashboard/items'
-import type { Workspace } from '../../types/dashboard/workspaces'
+import type { ScopeWorkspace } from '../../types/dashboard/scope'
+import type { WorkspaceFace } from '../../types/dashboard/workspaces'
 import { NewItemDialog } from '../items/new-item-dialog'
 import { useNewItem } from '../items/use-new-item'
 import { ShellLink } from '../ui/shell-link'
@@ -97,9 +98,12 @@ function SummaryRow({ icon: Icon, label, children, href, action }: SummaryRowPro
 
 interface WorkspaceStartProps {
   slugs: WorkspaceSlugs
-  workspace: Workspace
+  workspace: ScopeWorkspace
   projectName: string
+  /** Everyone who can open it. */
+  people: WorkspaceFace[]
   sharedIn: SharedItem[]
+  sharedOut: number
   readOnly: boolean
   /** Whether the viewer may change the project's accounts (project admins, org owners and admins). */
   canManageConnections: boolean
@@ -113,7 +117,9 @@ export function WorkspaceStart({
   slugs,
   workspace,
   projectName,
+  people,
   sharedIn,
+  sharedOut,
   readOnly,
   canManageConnections,
 }: WorkspaceStartProps) {
@@ -173,7 +179,11 @@ export function WorkspaceStart({
           href={workspaceSettingsPath(slugs, 'members')}
           action="Manage"
         >
-          {peopleSentence(workspace.people, viewer.data?.id, workspace.name)}
+          {peopleSentence(
+            people.map((entry) => entry.person),
+            viewer.data?.id,
+            workspace.name,
+          )}
         </SummaryRow>
         <SummaryRow
           icon={Cloud}
@@ -184,7 +194,7 @@ export function WorkspaceStart({
           {deploysLine}
         </SummaryRow>
         <SummaryRow icon={Share2} label="Shared" href={libraryHref} action="Scripts & nodes">
-          {sharedSentence(sharedIn.length, workspace.counts.sharedOut)}
+          {sharedSentence(sharedIn.length, sharedOut)}
         </SummaryRow>
       </ul>
     </>

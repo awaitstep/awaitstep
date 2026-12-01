@@ -1,7 +1,5 @@
 import { Share2, ShieldCheck } from 'lucide-react'
-import { useSharedWithWorkspace } from '../../data/dashboard/items'
-import { useProjectSetup } from '../../data/dashboard/setup'
-import { useWorkspacePeople } from '../../data/dashboard/workspaces'
+import { useWorkspaceWelcome } from '../../data/dashboard/setup'
 import {
   projectPagePath,
   workspacePath,
@@ -36,16 +34,13 @@ export function EmptyWorkspace({
   projectName,
   readOnly,
 }: EmptyWorkspaceProps) {
-  const people = useWorkspacePeople(slugs)
-  const setup = useProjectSetup(slugs.org, slugs.project)
-  const shared = useSharedWithWorkspace(slugs)
+  const welcome = useWorkspaceWelcome(slugs).data
   // One dialog for both buttons.
   const newItem = useNewItem()
 
-  const projectAdmins = (people.data ?? [])
-    .filter((p) => p.inherited && p.role === 'admin')
-    .map((p) => p.person)
-  const variables = setup.data ? setup.data.orgVariables + setup.data.projectVariables : null
+  const admins = welcome?.projectAdmins
+  const shared = welcome?.shared
+  const moreShared = shared ? shared.count - shared.first.length : 0
   const importHref = `${workspacePath(slugs, 'workflows')}?new=import`
   const heroActions = readOnly ? null : (
     <>
@@ -89,19 +84,19 @@ export function EmptyWorkspace({
           cta={`Add people only to ${workspaceName}`}
         >
           <span className="flex flex-col gap-2.5">
-            {projectAdmins.length > 0 && (
+            {admins && admins.count > 0 && (
               <span className="flex items-center gap-2.5 text-xs text-foreground/90">
-                <AvatarStack people={projectAdmins} />
-                {plural(projectAdmins.length, 'project admin')}
+                <AvatarStack people={admins.first} />
+                {plural(admins.count, 'project admin')}
               </span>
             )}
-            {setup.data && (
+            {welcome && (
               <span className="flex flex-wrap gap-1.5">
                 <Badge variant="default" className="font-normal">
-                  {plural(setup.data.projectKeys, 'project key')}
+                  {plural(welcome.projectKeys, 'project key')}
                 </Badge>
                 <Badge variant="default" className="font-normal">
-                  {plural(variables ?? 0, 'variable')}
+                  {plural(welcome.variables, 'variable')}
                 </Badge>
               </span>
             )}
@@ -118,7 +113,7 @@ export function EmptyWorkspace({
           cta="See shared items"
         >
           <span className="flex flex-wrap gap-1.5">
-            {(shared.data ?? []).map((item) => (
+            {shared?.first.map((item) => (
               <ScopeChip
                 key={item.id}
                 colour={item.from.colour}
@@ -127,7 +122,10 @@ export function EmptyWorkspace({
                 {item.name} · {item.from.name}
               </ScopeChip>
             ))}
-            {shared.data?.length === 0 && (
+            {moreShared > 0 && (
+              <Badge className="font-normal text-muted-foreground">+{moreShared}</Badge>
+            )}
+            {shared?.count === 0 && (
               <span className="text-xs text-muted-foreground">
                 Nothing shared in {projectName} yet
               </span>

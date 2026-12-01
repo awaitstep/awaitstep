@@ -1,16 +1,10 @@
 import type { WorkflowSummary } from '../../../lib/api-client'
-import type { ApiSharedItem, ApiWorkflowRow } from '../../../lib/dashboard-api'
+import type { ApiSharedItem } from '../../../lib/dashboard-api'
 import type { ItemRow, RunRow, SeedDb } from '../seed/rows'
 
 // Workflows and functions as the API lists them, projected from the seed: the
 // same names, versions and run history the boards (and the old dummy data)
 // show, in the API's own JSON.
-
-const STATUS_OF: Record<RunRow['result'], string> = {
-  succeeded: 'complete',
-  failed: 'errored',
-  running: 'running',
-}
 
 function runsOf(seed: SeedDb, itemId: string): RunRow[] {
   return seed.runs
@@ -20,29 +14,6 @@ function runsOf(seed: SeedDb, itemId: string): RunRow[] {
 
 function personRef(seed: SeedDb, id: string): { id: string; name: string } {
   return { id, name: seed.people.find((p) => p.id === id)?.name ?? 'Someone' }
-}
-
-/** One `GET /workflows` row. */
-export function workflowRow(seed: SeedDb, item: ItemRow): ApiWorkflowRow {
-  const runs = runsOf(seed, item.id)
-  const finished = runs.filter((run) => run.result !== 'running')
-  return {
-    id: item.id,
-    name: item.name,
-    description: item.description,
-    kind: item.kind,
-    workspaceId: item.workspaceId,
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-    deployStatus: item.status === 'deployed' ? 'success' : null,
-    deployedVersion: item.version,
-    lastRunStatus: runs[0] ? STATUS_OF[runs[0].result] : null,
-    lastRunAt: runs[0]?.startedAt ?? null,
-    sharing: item.sharing
-      ? { sharedAt: item.sharing.sharedAt, sharedBy: personRef(seed, item.sharing.sharedBy) }
-      : null,
-    recentRunStatuses: finished.slice(0, 10).map((run) => STATUS_OF[run.result]),
-  }
 }
 
 /** The workspace the slugs name, or undefined. */

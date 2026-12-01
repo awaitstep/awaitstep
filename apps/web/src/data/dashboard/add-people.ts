@@ -85,6 +85,8 @@ function peopleKeys(org: string, project: string) {
     // Org Members lists each person's places, and the access editor reads them too.
     dashKeys.orgMembers(org),
     dashKeys.projects(org),
+    // The admins and people the pages' own counts name.
+    dashKeys.setup(org, project),
     dashKeys.scope(),
   ]
 }

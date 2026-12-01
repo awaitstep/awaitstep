@@ -1,6 +1,5 @@
 import { workspaceKeys } from '../../fixtures/api/keys'
 import { projectSummary } from '../../fixtures/api/project-summary'
-import { workspaceOverview } from '../../fixtures/api/workspace-overview'
 import { workspaceCounts } from '../../fixtures/api/workflows'
 import { workspacePeople } from '../../fixtures/api/members'
 import { workspaceVariables } from '../../fixtures/api/variables'
@@ -38,10 +37,6 @@ export function workspaceRoutes(api: FakeApiContext): RouteTable {
       const workspace = Object.values(api.data.workspaces).find((w) => w.id === req.params.id)
       return workspace ? { ...workspace, ...(req.body as object) } : apiError(404, 'Not found')
     },
-    'GET /workspaces/:id/overview': (req: FakeRequest) =>
-      api.data.seed.workspaces.some((w) => w.id === req.params.id)
-        ? workspaceOverview(api.data.seed, req.params.id!, api.now)
-        : apiError(404, 'Not found'),
     'GET /workspaces/:id/settings-counts': (req: FakeRequest) => {
       const seed = api.data.seed
       const id = req.params.id!
