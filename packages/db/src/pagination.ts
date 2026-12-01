@@ -25,7 +25,8 @@ const CURSOR = /^(.+)_(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z)$/
  */
 export function isCursor(cursor: string): boolean {
   const match = cursor.match(CURSOR)
-  if (!match) return false
+  // Postgres fails the query on a NUL.
+  if (!match || cursor.includes('\0')) return false
   const at = Date.parse(match[2]!)
   // Date.parse rolls 31 Feb over into March; the database refuses it. Only an exact round trip is real.
   return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 19) === match[2]!.slice(0, 19)
