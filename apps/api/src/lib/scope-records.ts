@@ -164,7 +164,7 @@ export type ScopeResponse =
     }
   | { found: false; notFound: NotFoundRecord }
 
-function emailFor<T extends { id: string; email: string }>(
+export function emailFor<T extends { id: string; email: string }>(
   row: T,
   audience: RecordAudience,
 ): string | undefined {

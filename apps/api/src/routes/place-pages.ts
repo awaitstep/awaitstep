@@ -1,12 +1,18 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { availableSlug, isOrgAdmin, slugify, slugSiblingPrefix } from '@awaitstep/ir'
 import type {
+  MenuWorkspace,
   MoveItemList,
+  MoveOrgOption,
   MoveTargets,
   NewWorkspaceInherits,
+  PlaceOption,
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
+  SwitcherWorkspace,
+  WorkspaceCardData,
   WorkspaceGeneral,
   WorkspaceItemList,
   WorkspaceWelcome,
@@ -14,6 +20,8 @@ import type {
 import { WORKSPACE_ITEM_FILTERS } from '@awaitstep/db'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { forSession, workspacePersonRecord } from '../lib/scope-records.js'
+import { personOption, projectCandidate, workspaceCandidate } from '../lib/picker-records.js'
+import { slugQuerySchema } from './org-pages.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
@@ -52,7 +60,81 @@ projectPages.get('/:id/page/new-workspace', async (c) => {
   return inherits ? c.json(inherits) : c.json(NOT_FOUND, 404)
 })
 
+/** "Choose people now": whoever doesn't already open every workspace. */
+projectPages.get('/:id/page/new-workspace/people', async (c) => {
+  const orgRole = c.get('orgRole')
+  const rows = await c.get('db').listPeopleOptions(c.get('organizationId'), c.get('userId'), {
+    seeAll: orgRole !== null && isOrgAdmin(orgRole),
+    notInWholeProject: c.get('projectId'),
+  })
+  const audience = forSession(c.get('userId'), orgRole)
+  return c.json({ data: rows.map((row) => personOption(row, audience)) })
+})
+
+/** The slug a new workspace named `name` would get; null when the name holds no letter or number. */
+projectPages.get('/:id/page/workspace-slug', zValidator('query', slugQuerySchema), async (c) => {
+  const base = slugify(c.req.valid('query').name.trim())
+  if (!base) return c.json({ slug: null })
+  const taken = new Set(
+    await c.get('db').listWorkspaceSlugs(c.get('projectId'), slugSiblingPrefix(base)),
+  )
+  return c.json({ slug: availableSlug('workspace', base, (slug) => taken.has(slug)) })
+})
+
+projectPages.get('/:id/page/workspaces', async (c) => {
+  const data: WorkspaceCardData[] = await c
+    .get('db')
+    .listWorkspaceCards(c.get('projectId'), c.get('userId'))
+  return c.json({ data })
+})
+
+projectPages.get('/:id/page/workspace-switcher', async (c) => {
+  const data: SwitcherWorkspace[] = await c
+    .get('db')
+    .listSwitcherWorkspaces(c.get('projectId'), c.get('userId'))
+  return c.json({ data })
+})
+
+/** The phone's project menu. */
+projectPages.get('/:id/page/menu', async (c) => {
+  const data: MenuWorkspace[] = await c
+    .get('db')
+    .listMenuWorkspaces(c.get('projectId'), c.get('userId'))
+  return c.json({ data })
+})
+
+/** The workspace picker: create a key, a variable's workspaces, what someone is added to. */
+projectPages.get('/:id/page/workspace-options', async (c) => {
+  const data: PlaceOption[] = await c
+    .get('db')
+    .listWorkspaceOptions(c.get('projectId'), c.get('userId'))
+  return c.json({ data })
+})
+
+projectPages.get('/:id/page/add-people', async (c) => {
+  const orgRole = c.get('orgRole')
+  const rows = await c.get('db').listProjectCandidates(c.get('projectId'), c.get('userId'), {
+    seeAll: orgRole !== null && isOrgAdmin(orgRole),
+  })
+  const audience = forSession(c.get('userId'), orgRole)
+  return c.json({ data: rows.map((row) => projectCandidate(row, audience)) })
+})
+
+projectPages.get('/:id/page/move-orgs', async (c) => {
+  const data: MoveOrgOption[] = await c.get('db').listMoveOrgs(c.get('projectId'), c.get('userId'))
+  return c.json({ data })
+})
+
 export const workspacePages = new Hono<AppEnv>()
+
+workspacePages.get('/:id/page/add-people', async (c) => {
+  const orgRole = c.get('orgRole')
+  const rows = await c.get('db').listWorkspaceCandidates(c.get('workspaceId')!, c.get('userId'), {
+    seeAll: orgRole !== null && isOrgAdmin(orgRole),
+  })
+  const audience = forSession(c.get('userId'), orgRole)
+  return c.json({ data: rows.map((row) => workspaceCandidate(row, audience)) })
+})
 
 workspacePages.get('/:id/page/general', async (c) => {
   const general: WorkspaceGeneral | null = await c

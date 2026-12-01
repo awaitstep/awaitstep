@@ -29,6 +29,20 @@ import type {
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
+  InvitePlaceRow,
+  MenuWorkspaceRow,
+  MoveOrgRow,
+  OrgAdminRow,
+  PersonOptionRow,
+  PlaceOptionRow,
+  ProjectCandidateRow,
+  SwitcherOrgRow,
+  SwitcherProjectRow,
+  SwitcherWorkspaceRow,
+  WorkspaceCandidateRow,
+  WorkspaceCardRow,
+} from '../picker-types.js'
+import type {
   CreateLibraryItemData,
   DeploymentLibraryVersion,
   LibraryBundle,
@@ -231,6 +245,7 @@ import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
+import { PickersAdapter } from './pickers.js'
 import { PlacePagesAdapter } from './place-pages.js'
 import { ItemNodesAdapter } from './item-nodes.js'
 import { ItemPageAdapter } from './item-page.js'
@@ -370,6 +385,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _summaries: SummaryAdapter
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
+  private _pickers: PickersAdapter
   private _placePages: PlacePagesAdapter
   private _itemNodes: ItemNodesAdapter
   private _access: AccessAdapter
@@ -438,6 +454,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._dialect,
     )
+    this._pickers = new PickersAdapter(db, summaryTables, this._dialect)
     this._placePages = new PlacePagesAdapter(
       db,
       {
@@ -925,6 +942,70 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<{ id: string; status: string }[]> {
     return this._itemPage.runStatuses(workflowId, runIds)
   }
+  listSwitcherOrgs(userId: string): Promise<SwitcherOrgRow[]> {
+    return this._pickers.switcherOrgs(userId)
+  }
+  listProjectOptions(organizationId: string, viewerId: string): Promise<PlaceOptionRow[]> {
+    return this._pickers.projectOptions(organizationId, viewerId)
+  }
+  listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
+    return this._pickers.switcherProjects(organizationId, viewerId)
+  }
+  listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]> {
+    return this._pickers.invitePlaces(organizationId, viewerId)
+  }
+  getLandingProject(
+    organizationId: string,
+    viewerId: string,
+    recent: string[],
+  ): Promise<string | null> {
+    return this._pickers.landingProject(organizationId, viewerId, recent)
+  }
+  listProjectSlugs(organizationId: string, prefix: string): Promise<string[]> {
+    return this._pickers.projectSlugs(organizationId, prefix)
+  }
+  listPeopleOptions(
+    organizationId: string,
+    viewerId: string,
+    options: { seeAll: boolean; notInWholeProject?: string },
+  ): Promise<PersonOptionRow[]> {
+    return this._pickers.people(organizationId, viewerId, options)
+  }
+  listOrgAdmins(organizationId: string, viewerId: string): Promise<OrgAdminRow[]> {
+    return this._pickers.orgAdmins(organizationId, viewerId)
+  }
+  listWorkspaceOptions(projectId: string, viewerId: string): Promise<PlaceOptionRow[]> {
+    return this._pickers.workspaceOptions(projectId, viewerId)
+  }
+  listSwitcherWorkspaces(projectId: string, viewerId: string): Promise<SwitcherWorkspaceRow[]> {
+    return this._pickers.switcherWorkspaces(projectId, viewerId)
+  }
+  listMenuWorkspaces(projectId: string, viewerId: string): Promise<MenuWorkspaceRow[]> {
+    return this._pickers.menuWorkspaces(projectId, viewerId)
+  }
+  listWorkspaceCards(projectId: string, viewerId: string): Promise<WorkspaceCardRow[]> {
+    return this._pickers.workspaceCards(projectId, viewerId)
+  }
+  listWorkspaceSlugs(projectId: string, prefix: string): Promise<string[]> {
+    return this._pickers.workspaceSlugs(projectId, prefix)
+  }
+  listProjectCandidates(
+    projectId: string,
+    viewerId: string,
+    options: { seeAll: boolean },
+  ): Promise<ProjectCandidateRow[]> {
+    return this._pickers.projectCandidates(projectId, viewerId, options)
+  }
+  listWorkspaceCandidates(
+    workspaceId: string,
+    viewerId: string,
+    options: { seeAll: boolean },
+  ): Promise<WorkspaceCandidateRow[]> {
+    return this._pickers.workspaceCandidates(workspaceId, viewerId, options)
+  }
+  listMoveOrgs(projectId: string, viewerId: string): Promise<MoveOrgRow[]> {
+    return this._pickers.moveOrgs(projectId, viewerId)
+  }
   getProjectGeneral(projectId: string, viewerId: string): Promise<ProjectGeneralRow | null> {
     return this._placePages.projectGeneral(projectId, viewerId)
   }
@@ -997,8 +1078,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<OrgMemberRow[]> {
     return this._access.listOrgMembers(organizationId, viewerId, options)
   }
-  getPersonAccess(organizationId: string, userId: string): Promise<PersonAccessRows | null> {
-    return this._access.getPersonAccess(organizationId, userId)
+  getPersonAccess(
+    organizationId: string,
+    userId: string,
+    addToProjectSlug?: string,
+  ): Promise<PersonAccessRows | null> {
+    return this._access.getPersonAccess(organizationId, userId, addToProjectSlug)
   }
   checkInOrganization(
     organizationId: string,

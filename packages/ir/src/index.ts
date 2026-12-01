@@ -252,9 +252,11 @@ export {
   SLUG_PATTERN,
   MAX_SLUG_LENGTH,
   RESERVED_SLUGS,
+  availableSlug,
   isReservedSlug,
   isValidSlug,
   slugify,
+  slugSiblingPrefix,
   type SlugLevel,
 } from './slugs.js'
 export {
@@ -563,3 +565,18 @@ export type {
   WorkspaceItemListRow,
   WorkspaceWelcome,
 } from './place-pages.js'
+export type {
+  Faces,
+  InvitePlace,
+  MenuWorkspace,
+  MoveOrgOption,
+  OrgAdminOption,
+  PersonOption,
+  PlaceOption,
+  ProjectCandidate,
+  SwitcherOrg,
+  SwitcherProject,
+  SwitcherWorkspace,
+  WorkspaceCandidate,
+  WorkspaceCardData,
+} from './pickers.js'

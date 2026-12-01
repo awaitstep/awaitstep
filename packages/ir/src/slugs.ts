@@ -82,3 +82,30 @@ export function slugify(name: string, fallback = ''): string {
       .replace(/^-+|-+$/g, '') || fallback
   )
 }
+
+/**
+ * `base`, suffixed `-2`, `-3`… until no sibling uses it and no dashboard page
+ * owns it. A suffixed slug stays within the length cap, so a long name gives
+ * `…-2`, not a slug the API refuses.
+ */
+export function availableSlug(
+  level: SlugLevel,
+  base: string,
+  takenBySibling: (slug: string) => boolean,
+): string {
+  const free = (slug: string) => !isReservedSlug(level, slug) && !takenBySibling(slug)
+  if (free(base)) return base
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const slug = `${base.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`
+    if (free(slug)) return slug
+  }
+}
+
+// Room for `-` and a seven-digit suffix: what `availableSlug` cuts a long base back to.
+const SUFFIX_ROOM = 8
+
+/** What every slug `availableSlug` can try for `base` begins with: the siblings worth reading. */
+export function slugSiblingPrefix(base: string): string {
+  return base.slice(0, MAX_SLUG_LENGTH - SUFFIX_ROOM).replace(/-+$/, '')
+}

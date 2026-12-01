@@ -81,6 +81,7 @@ export interface PersonAccessRecord {
   person: PersonRecord
   joinedAt: string
   orgRole: OrgRole
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: WorkspaceChip[] }[]
   projectRoles: Record<string, ProjectRole>
   workspaceRoles: Record<string, WorkspaceRole>
@@ -91,6 +92,7 @@ export function personAccessRecord(rows: PersonAccessRows): PersonAccessRecord {
     person: rows.person,
     joinedAt: rows.joinedAt,
     orgRole: parseOrgRole(rows.role),
+    addToProjectId: rows.addToProjectId,
     projects: rows.projects,
     projectRoles: Object.fromEntries(rows.projectGrants.map((g) => [g.projectId, g.role])),
     workspaceRoles: Object.fromEntries(rows.workspaceGrants.map((g) => [g.workspaceId, g.role])),

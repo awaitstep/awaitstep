@@ -819,9 +819,16 @@ people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
 - `GET /projects/:id/page/…` and `GET /workspaces/:id/page/…` — a project's and
   a workspace's own pages, one endpoint per section (session only; the shapes
   follow the page). Project: `general`, `general/removal` (read when Delete
-  opens), `welcome`, `new-workspace`. Workspace: `general`, `members`,
+  opens), `welcome`, `new-workspace`, `workspaces` (its cards), and what its
+  switcher, menus and dialogs draw: `workspace-switcher`, `menu`,
+  `workspace-options`, `workspace-slug?name=`, `new-workspace/people`,
+  `add-people`, `move-orgs`. Workspace: `general`, `members`,
   `welcome`, `items?kind=&filter=` (a page of rows, with each filter's count on
-  the first), and, read when Move opens, `move` and `move/items`.
+  the first), `add-people`, and, read when Move opens, `move` and `move/items`.
+- `GET /org-page/…?org=` — an organization's dialogs and pickers, the same way:
+  `project-options`, `project-switcher`, `invite-places`, `people-options`,
+  `admins`, `landing-project?recent=`, `project-slug?name=`.
+- `GET /orgs/switcher` — the org switcher's rows.
 - `GET /workspaces/:id/settings-counts` — `{ members, keys, variables }` for
   Workspace Settings' tab pills; a tab's list loads when it opens.
 - `GET /projects/:id/connections/summary` — `{ default }` for Project Settings'
@@ -944,7 +951,9 @@ can open, with those workspaces and roles).
 
 The access editor's data (org owners and admins): the person, `orgRole`,
 every project in the organization with its workspaces, and their
-`projectRoles` and `workspaceRoles` keyed by id.
+`projectRoles` and `workspaceRoles` keyed by id. `?add=<project slug>` also
+answers that project's id as `addToProjectId` (null when the organization has
+no such project).
 
 ### `PUT /members/:userId/access`
 

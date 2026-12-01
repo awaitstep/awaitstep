@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { zValidator } from '../lib/validation.js'
+import { switcherOrg } from '../lib/picker-records.js'
 import { orgListingRecord, toScopeResponse } from '../lib/scope-records.js'
 import type { AppEnv } from '../types.js'
 import { failingRecord } from '../lib/run-records.js'
@@ -28,6 +29,12 @@ scope.get('/scope', zValidator('query', scopeQuerySchema), async (c) => {
 scope.get('/orgs', async (c) => {
   const rows = await c.get('db').listOrganizationsForMember(c.get('userId'))
   return c.json({ data: rows.map(orgListingRecord) })
+})
+
+/** The org switcher's list. */
+scope.get('/orgs/switcher', async (c) => {
+  const rows = await c.get('db').listSwitcherOrgs(c.get('userId'))
+  return c.json({ data: rows.map(switcherOrg) })
 })
 
 /** The org home's Failing now: a count and the first row, not the whole list. */

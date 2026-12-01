@@ -67,6 +67,7 @@ import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
+import { orgPages } from './org-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
 import { itemPage } from './item-page.js'
@@ -228,6 +229,9 @@ export function createRouter(
   // A project's and a workspace's (`routes/place-pages.ts`).
   router.use('/projects/:id/page/*', requireSessionAuth)
   router.use('/workspaces/:id/page/*', requireSessionAuth)
+  // An organization's own pages and their dialogs (`routes/org-pages.ts`).
+  router.use('/org-page/*', requireSessionAuth)
+  router.use('/org-page/*', requireOrganization)
   // The org list, and an org's logo (`/orgs/:orgId/logo`).
   router.use('/orgs/*', requireSessionAuth)
   // Your account (B10) is the person's alone: no key reads or changes it.
@@ -275,6 +279,15 @@ export function createRouter(
   router.get('/members/:userId/access', requireOrgCan('manageSettings'))
   router.put('/members/:userId/access', requireOrgCan('manageSettings'))
   router.delete('/members/:userId', requireOrgCan('manageSettings'))
+  // Dialogs that write ask the same of who opens them.
+  router.get('/org-page/people-options', requireOrgCan('manageSettings'))
+  router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
+  router.get('/org-page/project-slug', requireOrgCan('createProject'))
+  router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
+  router.get('/projects/:id/page/new-workspace/people', requireProjectCan('createWorkspace'))
+  router.get('/projects/:id/page/workspace-slug', requireProjectCan('createWorkspace'))
+  router.get('/projects/:id/page/move-orgs', requireProjectCan('move'))
+  router.get('/workspaces/:id/page/add-people', requireWorkspaceCan('manageMembers'))
   // The list carries each invitation's id, which is its link.
   router.get('/invitations', requireOrgCan('manageSettings'))
   router.post('/invitations', requireOrgCan('manageSettings'))
@@ -812,6 +825,7 @@ export function createRouter(
   router.route('/api-keys', apiKeys)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
+  router.route('/org-page', orgPages)
   router.route('/projects', projectPages)
   router.route('/workspaces', workspaces)
   router.route('/workspaces', workspacePages)

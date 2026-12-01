@@ -1,6 +1,5 @@
-import { MAX_SLUG_LENGTH } from '@awaitstep/ir'
 import { describe, expect, it } from 'vitest'
-import { availableSlug } from '../available-slug'
+import { availableSlug, slugSiblingPrefix, MAX_SLUG_LENGTH } from '../slugs.js'
 
 describe('availableSlug', () => {
   it('keeps a free base, else steps past siblings and reserved pages', () => {
@@ -20,4 +19,18 @@ describe('availableSlug', () => {
       `${'b'.repeat(MAX_SLUG_LENGTH - 3)}-2`,
     )
   })
+})
+
+describe('slugSiblingPrefix', () => {
+  it.each(['ops', `${'a'.repeat(MAX_SLUG_LENGTH)}`, `${'b'.repeat(MAX_SLUG_LENGTH - 9)}-cccccccc`])(
+    'begins every slug %s can step to',
+    (base) => {
+      const taken = new Set<string>()
+      for (let i = 0; i < 12; i++) {
+        const slug = availableSlug('project', base, (s) => taken.has(s))
+        expect(slug.startsWith(slugSiblingPrefix(base))).toBe(true)
+        taken.add(slug)
+      }
+    },
+  )
 })

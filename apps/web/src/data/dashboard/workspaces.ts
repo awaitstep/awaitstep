@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { slugify } from '@awaitstep/ir'
-import { availableSlug } from '../../lib/available-slug'
+import { availableSlug, slugify } from '@awaitstep/ir'
 import { ApiError } from '../../lib/api-client'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { ScopeSlugs } from '../../types/dashboard/scope'

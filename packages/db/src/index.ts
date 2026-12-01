@@ -313,3 +313,19 @@ export {
   type WorkspaceMembersRow,
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
+export type {
+  FacesRow,
+  InvitePlaceRow,
+  MenuWorkspaceRow,
+  MoveOrgRow,
+  OrgAdminRow,
+  PersonOptionRow,
+  PickerReads,
+  PlaceOptionRow,
+  ProjectCandidateRow,
+  SwitcherOrgRow,
+  SwitcherProjectRow,
+  SwitcherWorkspaceRow,
+  WorkspaceCandidateRow,
+  WorkspaceCardRow,
+} from './picker-types.js'

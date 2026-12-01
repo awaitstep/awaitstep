@@ -130,15 +130,56 @@ export class OverviewFields {
     const m = aliasedTable(this.t.member, 'pa_m')
     const u = aliasedTable(this.t.user, 'pa_u')
     const runs = sql`${m.organizationId} = ${organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.roles.projectGrantOf(m.userId, projectId)} = 'admin')`
+    return {
+      count: sql<number>`(select count(*) from ${aliasedFrom(m)} where ${runs})`.mapWith(Number),
+      people: this.firstFaces(
+        sql`from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${runs}`,
+        u,
+        first,
+      ),
+    }
+  }
+
+  /** Everyone who can open the workspace: how many, and the first few by name. */
+  workspaceFaces(
+    workspaceId: SQL | unknown,
+    projectId: SQL | unknown,
+    organizationId: SQL | unknown,
+    first: number,
+  ): { count: SQL<number>; people: SQL } {
+    const m = aliasedTable(this.t.member, 'wf_m')
+    const u = aliasedTable(this.t.user, 'wf_u')
+    const inIt = sql`${m.organizationId} = ${organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.roles.projectGrantOf(m.userId, projectId)} is not null or ${this.roles.workspaceGrantOf(m.userId, workspaceId)} is not null)`
+    return {
+      count: sql<number>`(select count(*) from ${aliasedFrom(m)} where ${inIt})`.mapWith(Number),
+      people: this.firstFaces(
+        sql`from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${inIt}`,
+        u,
+        first,
+      ),
+    }
+  }
+
+  /** Who can open a workspace of the project the viewer can open: how many, and the first few by name. */
+  projectFaces(
+    projectId: SQL | unknown,
+    viewer: Viewer,
+    first: number,
+  ): { count: SQL<number>; people: SQL } {
+    const { u, from } = this.inProject(projectId, viewer)
+    return {
+      count: sql<number>`(select count(*) ${from})`.mapWith(Number),
+      people: this.firstFaces(from, u, first),
+    }
+  }
+
+  private firstFaces(from: SQL, u: AnyTable, first: number): SQL {
     const list = jsonArrayOf(
       this.dialect,
       { id: sql`x.id`, name: sql`x.name`, image: sql`x.image` },
       sql`x.name, x.id`,
     )
-    return {
-      count: sql<number>`(select count(*) from ${aliasedFrom(m)} where ${runs})`.mapWith(Number),
-      people: sql`(select ${list} from (select ${u.id} as id, ${u.name} as name, ${u.image} as image from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${runs} order by ${u.name}, ${u.id} limit ${sql.raw(String(first))}) x)`,
-    }
+    return sql`(select ${list} from (select ${u.id} as id, ${u.name} as name, ${u.image} as image ${from} order by ${u.name}, ${u.id} limit ${sql.raw(String(first))}) x)`
   }
 
   projectCount(organizationId: SQL | unknown): SQL<number> {

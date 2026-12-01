@@ -44,8 +44,13 @@ members.get('/', async (c) => {
   return c.json({ data: rows.map((row) => orgMemberRecord(row, withEmail, userId)) })
 })
 
-members.get('/:userId/access', async (c) => {
-  const rows = await c.get('db').getPersonAccess(c.get('organizationId'), c.req.param('userId'))
+const accessQuerySchema = z.object({ add: z.string().max(200).optional() })
+
+/** `?add=<slug>`: the project the editor was opened to add them to. */
+members.get('/:userId/access', zValidator('query', accessQuerySchema), async (c) => {
+  const rows = await c
+    .get('db')
+    .getPersonAccess(c.get('organizationId'), c.req.param('userId'), c.req.valid('query').add)
   if (!rows) return c.json({ error: 'Not found' }, 404)
   return c.json(personAccessRecord(rows))
 })

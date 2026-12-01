@@ -1444,6 +1444,8 @@ export interface PersonAccessRows {
   person: { id: string; name: string; email: string; image: string | null }
   role: string
   joinedAt: string
+  /** The project named as the one they are being added to, when it is the organization's. */
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: WorkspaceChip[] }[]
   projectGrants: { projectId: string; role: ProjectGrant }[]
   workspaceGrants: { workspaceId: string; role: WorkspaceGrant }[]

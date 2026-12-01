@@ -1381,6 +1381,54 @@ const mockDb: DatabaseAdapter = {
   async getWorkspaceGeneral() {
     return notMocked('getWorkspaceGeneral')
   },
+  async listSwitcherOrgs() {
+    return notMocked('listSwitcherOrgs')
+  },
+  async listProjectOptions() {
+    return notMocked('listProjectOptions')
+  },
+  async listSwitcherProjects() {
+    return notMocked('listSwitcherProjects')
+  },
+  async listInvitePlaces() {
+    return notMocked('listInvitePlaces')
+  },
+  async getLandingProject() {
+    return notMocked('getLandingProject')
+  },
+  async listProjectSlugs() {
+    return notMocked('listProjectSlugs')
+  },
+  async listPeopleOptions() {
+    return notMocked('listPeopleOptions')
+  },
+  async listOrgAdmins() {
+    return notMocked('listOrgAdmins')
+  },
+  async listWorkspaceOptions() {
+    return notMocked('listWorkspaceOptions')
+  },
+  async listSwitcherWorkspaces() {
+    return notMocked('listSwitcherWorkspaces')
+  },
+  async listMenuWorkspaces() {
+    return notMocked('listMenuWorkspaces')
+  },
+  async listWorkspaceCards() {
+    return notMocked('listWorkspaceCards')
+  },
+  async listWorkspaceSlugs() {
+    return notMocked('listWorkspaceSlugs')
+  },
+  async listProjectCandidates() {
+    return notMocked('listProjectCandidates')
+  },
+  async listWorkspaceCandidates() {
+    return notMocked('listWorkspaceCandidates')
+  },
+  async listMoveOrgs() {
+    return notMocked('listMoveOrgs')
+  },
   async getWorkspaceMembersPage() {
     return notMocked('getWorkspaceMembersPage')
   },

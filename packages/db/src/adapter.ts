@@ -1,4 +1,5 @@
 import type { ItemPageReads } from './item-page-types.js'
+import type { PickerReads } from './picker-types.js'
 import type { PlacePageReads } from './place-page-types.js'
 import type {
   CancelDeploymentAnswer,
@@ -218,7 +219,7 @@ export interface ResolvedEnvVar {
   isSecret: boolean
 }
 
-export interface DatabaseAdapter extends ItemPageReads, PlacePageReads {
+export interface DatabaseAdapter extends ItemPageReads, PickerReads, PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
   isOrgMember(userId: string, organizationId: string): Promise<boolean>
@@ -361,7 +362,11 @@ export interface DatabaseAdapter extends ItemPageReads, PlacePageReads {
     viewerId: string,
     options?: { seeAll?: boolean },
   ): Promise<OrgMemberRow[]>
-  getPersonAccess(organizationId: string, userId: string): Promise<PersonAccessRows | null>
+  getPersonAccess(
+    organizationId: string,
+    userId: string,
+    addToProjectSlug?: string,
+  ): Promise<PersonAccessRows | null>
   /** One read of every check a write needs: which ids are the organization's, and one person's role in it. */
   checkInOrganization(
     organizationId: string,
