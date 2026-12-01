@@ -28,6 +28,8 @@ export interface LiveSteps {
   notice?: string
   /** The steps are there but could not be read this time: a page keeps the ones it has. */
   unavailable?: true
+  /** The run has ended and these are from a moment before: read again for the last of them. */
+  behind?: true
 }
 
 interface LiveRun {
@@ -114,16 +116,23 @@ export async function liveRunSteps(
 ): Promise<LiveSteps | null> {
   const live = await liveRun(db, runId, workflowId, organizationId, only)
   if (!live) return null
-  const manifest = parseStepManifest(live.entry.configSnapshot)
+  return liveStepsOf(live.provider.liveSteps!, live.entry, live.detail)
+}
+
+/** A run's live steps from a read of it that was already made; `gone` when its provider no longer has it. */
+export function liveStepsOf(
+  liveSteps: NonNullable<WorkflowProvider['liveSteps']>,
+  entry: ActiveRunForSync,
+  detail: WorkflowRunDetail | 'gone',
+): LiveSteps {
+  const manifest = parseStepManifest(entry.configSnapshot)
   const coalescedInto = coalescedMembers(manifest)
-  if (live.detail === 'gone') {
-    return { data: [], coalescedInto, notice: live.provider.liveSteps!.keptFor }
-  }
-  const { detail, entry } = live
+  if (detail === 'gone') return { data: [], coalescedInto, notice: liveSteps.keptFor }
   return {
     data: detail.steps.map((step, position) => rowOf(step, position, entry, manifest)),
     coalescedInto,
     ...(detail.stepsUnavailable && { notice: STEPS_UNAVAILABLE, unavailable: true as const }),
+    ...(detail.stepsBehind && { behind: true as const }),
   }
 }
 

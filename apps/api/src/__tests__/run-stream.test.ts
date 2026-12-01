@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
 import type { RunChange, WorkflowRunDetail } from '@awaitstep/codegen'
 import {
+  ACCESS_LOST,
+  LAST_WORD_MS,
+  READ_FAILED,
   STREAM_MAX_MS,
   STREAM_BEAT_MS,
   STREAM_TICK_MS,
-  WATCH_MIN_GAP_MS,
-  WATCH_SAFETY_MS,
   runWatchFor,
   streamRun,
-  type RunWatch,
 } from '../lib/run-stream.js'
+import { WATCH_MIN_GAP_MS, WATCH_SAFETY_MS, type RunWatch } from '../lib/run-watch.js'
 
 function detail(status: string, steps: [name: string, status: string][] = []): WorkflowRunDetail {
   return {
@@ -66,7 +68,15 @@ function fakeWatch() {
 }
 
 /** A stream over a scripted run: `current` is what the next read returns. */
-function harness(options: { watch?: RunWatch | null; first?: WorkflowRunDetail | null } = {}) {
+function harness(
+  options: {
+    watch?: RunWatch | null
+    first?: WorkflowRunDetail | null
+    mayRead?: () => Promise<boolean>
+    /** Waited on as each event is sent: a viewer who is slow to take it. */
+    taken?: (event: string) => Promise<void> | undefined
+  } = {},
+) {
   const sent: [string, unknown][] = []
   const viewer = new AbortController()
   const fallbacks: string[] = []
@@ -85,8 +95,10 @@ function harness(options: { watch?: RunWatch | null; first?: WorkflowRunDetail |
       return run.current
     },
     watch: () => options.watch ?? null,
+    mayRead: options.mayRead ?? (async () => true),
     send: async (event, data) => {
       sent.push([event, data])
+      await options.taken?.(event)
     },
     signal: viewer.signal,
     onFallback: (reason) => fallbacks.push(reason),
@@ -128,13 +140,57 @@ describe('streamRun without a watcher', () => {
     expect(s.events()).toEqual(['run', 'timeout'])
   })
 
+  it('ends for a viewer who may no longer read the run', async () => {
+    let allowed = true
+    const s = harness({ mayRead: async () => allowed })
+    await advance(0)
+    allowed = false
+    await advance(ACCESS_CHECK_MS)
+    await s.finished
+    expect(s.sent.at(-1)).toEqual(['ended', { message: ACCESS_LOST }])
+  })
+
+  it('says nothing of the run after losing access, however many events one read gave', async () => {
+    let allowed = true
+    let take!: () => void
+    const s = harness({
+      first: detail('running', [
+        ['a', 'running'],
+        ['b', 'running'],
+      ]),
+      mayRead: async () => allowed,
+      taken: (event) => (event === 'run' ? new Promise((resolve) => (take = resolve)) : undefined),
+    })
+    await advance(0)
+    allowed = false
+    await advance(ACCESS_CHECK_MS)
+    take()
+    await advance(LAST_WORD_MS)
+    await s.finished
+    expect(s.events()).toEqual(['run', 'ended'])
+  })
+
+  it('says one last word, though access is lost while it is taken', async () => {
+    let allowed = true
+    const s = harness({
+      mayRead: async () => allowed,
+      taken: (event) => (event === 'error' ? new Promise(() => {}) : undefined),
+    })
+    await advance(ACCESS_CHECK_MS - STREAM_TICK_MS)
+    s.run.current = new Error('down')
+    allowed = false
+    await advance(STREAM_TICK_MS + LAST_WORD_MS)
+    await s.finished
+    expect(s.events().slice(1)).toEqual(['error'])
+  })
+
   it('sends a failed read as an error and stops', async () => {
     const s = harness()
     await advance(0)
     s.run.current = new Error('upstream unreachable')
     await advance(STREAM_TICK_MS)
     await s.finished
-    expect(s.sent.at(-1)).toEqual(['error', { message: 'upstream unreachable' }])
+    expect(s.sent.at(-1)).toEqual(['error', { message: READ_FAILED }])
   })
 
   it('says done when there is nothing to read', async () => {
@@ -256,7 +312,11 @@ describe('streamRun with a watcher', () => {
   })
 
   it.each([
-    ['fails', (w: ReturnType<typeof fakeWatch>) => w.fail('Unexpected response 403'), '403'],
+    [
+      'fails',
+      (w: ReturnType<typeof fakeWatch>) => w.fail('Unexpected response 403'),
+      'the watch failed',
+    ],
     ['closes before the run ended', (w: ReturnType<typeof fakeWatch>) => w.close(), 'closed'],
   ])('polls every tick once the watcher %s, with no error event', async (_name, breakIt, why) => {
     const w = fakeWatch()
@@ -370,8 +430,9 @@ describe('a quiet stream', () => {
   it('is written to every STREAM_BEAT_MS, so a runtime notices the viewer has gone, and not after it ends', async () => {
     vi.useFakeTimers()
     const viewer = new AbortController()
-    const beat = vi.fn(() => Promise.reject(new Error('closed')))
+    const beat = vi.fn(async () => {})
     const finished = streamRun({
+      mayRead: async () => true,
       read: async () => detail('running'),
       send: async () => {},
       beat,
@@ -384,5 +445,18 @@ describe('a quiet stream', () => {
     await vi.advanceTimersByTimeAsync(STREAM_BEAT_MS * 2)
     expect(beat).toHaveBeenCalledTimes(2)
     vi.useRealTimers()
+  })
+
+  it('ends when it can no longer be written to', async () => {
+    const s = streamRun({
+      mayRead: async () => true,
+      read: async () => detail('running'),
+      send: async () => {},
+      beat: () => Promise.reject(new Error('closed')),
+      signal: new AbortController().signal,
+    })
+    await advance(STREAM_BEAT_MS)
+    await s
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

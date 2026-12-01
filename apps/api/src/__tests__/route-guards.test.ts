@@ -116,6 +116,8 @@ function sessionOnly(method: string, path: string): boolean {
   ) {
     return true
   }
+  // The run page's own stream; a key follows `…/stream`.
+  if (path === '/api/workflows/:workflowId/runs/:runId/live') return true
   return path === '/api/projects/:id/move' || path === '/api/workflows/:id/move'
 }
 

@@ -1,21 +1,15 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { streamSSE } from 'hono/streaming'
 import { resolveProvider } from '../lib/provider-resolver.js'
 import type { AppEnv } from '../types.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
-import { coalescedMembers, parseStepManifest } from '../lib/step-manifest.js'
-import { syncRunById } from '../lib/run-sync.js'
-import { runWatchFor, streamRun } from '../lib/run-stream.js'
-import { createLogger } from '../lib/logger.js'
+import { storedSteps } from '../lib/run-view-read.js'
 import { isLiveStepId, liveRunSteps, liveStepExtras } from '../lib/live-steps.js'
 import type { WorkflowProvider } from '@awaitstep/codegen'
-import type { RunSyncTarget } from '@awaitstep/db'
 import { RunGoneError } from '@awaitstep/codegen'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
-
-const log = createLogger('runs')
+import { runStreamRoute } from './run-stream-route.js'
 
 export const runs = new Hono<AppEnv>()
 
@@ -71,11 +65,7 @@ runs.get('/:workflowId/runs/:runId/steps', async (c) => {
   const live = await liveRunSteps(db, c.req.param('runId'), workflow.id, c.get('organizationId'))
   if (live) return c.json(live)
 
-  const { steps, configSnapshot } = await db.listRunSteps(c.req.param('runId'), workflow.id)
-  return c.json({
-    data: steps,
-    coalescedInto: coalescedMembers(parseStepManifest(configSnapshot)),
-  })
+  return c.json(await storedSteps(db, c.req.param('runId'), workflow.id))
 })
 
 /** The payload a run was started with; `params` is null when it had none or wasn't kept. */
@@ -108,48 +98,11 @@ runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   return c.json(runStepExtrasRecord(extras))
 })
 
-/**
- * Live run events as SSE: `run` for status moves, `step` per step whose
- * status/attempts moved, `done` when terminal, `timeout` at the stream's cap.
- * Every event comes from a read of the run through its provider, written
- * through to the DB so the stream and the background loop share one truth.
- * Where the provider can push a run's changes and this runtime can open a
- * socket, the run is read when it changes; otherwise every 2 s
- * (lib/run-stream.ts).
- */
-runs.get('/:workflowId/runs/:runId/stream', async (c) => {
-  const db = c.get('db')
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const runId = c.req.param('runId')
-  const organizationId = c.get('organizationId')
+/** That a run moved, as it does: the stream API keys and other clients follow. */
+runs.get('/:workflowId/runs/:runId/stream', runStreamRoute('signals'))
 
-  // Only that it is this workflow's run: the workflow is checked in the read.
-  if (!(await db.getRunDetail(runId, workflow.id))) return c.json({ error: 'Run not found' }, 404)
-  const openSocket = c.get('openSocket')
-  const emails = c.get('emails')
-
-  return streamSSE(c, async (stream) => {
-    const viewer = new AbortController()
-    stream.onAbort(() => viewer.abort())
-    let eventId = 0
-    // The run and its account as the first read found them: what the watcher is opened on.
-    let target: RunSyncTarget | undefined
-    await streamRun({
-      read: () =>
-        syncRunById(db, runId, workflow.id, organizationId, {
-          emails,
-          onTarget: (found) => (target = found),
-        }),
-      watch: () => (target ? runWatchFor(target, openSocket) : null),
-      send: (event, data) =>
-        stream.writeSSE({ id: String(eventId++), event, data: JSON.stringify(data) }),
-      beat: () => stream.write(': beat\n\n'),
-      signal: viewer.signal,
-      onFallback: (reason) => log.warn('Run stream went back to polling', { runId, reason }),
-    })
-  })
-})
+/** The run page's own: no key mapping, so it can change with the page. */
+runs.get('/:workflowId/runs/:runId/live', runStreamRoute('data'))
 
 /**
  * Pauses, resumes or terminates a run on its provider. Answers the gone error

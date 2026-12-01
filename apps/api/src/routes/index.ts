@@ -81,6 +81,7 @@ import { projectPeople, workspaceInvitations } from './place-people.js'
 import { accessRequests, workspaceAccessRequests } from './access-requests.js'
 import { runsQuerySchema, workspaceRunFilter } from './runs-query.js'
 import { account } from './account.js'
+import { runStreamAccess } from '../middleware/stream-access.js'
 import { requireSecondStepSetup } from '../middleware/second-step-setup.js'
 import { createAccountConfirm } from './account-confirm.js'
 import {
@@ -546,6 +547,14 @@ export function createRouter(
     '/workflows/:workflowId/deployments',
   ]) {
     router.get(path, key('runs', 'read'))
+  }
+  // A run's stream outlives its request's checks, so it carries them along.
+  // `live` is the run page's: with no mapping, the catch-all refuses a key there.
+  for (const path of ['stream', 'live']) {
+    router.get(
+      `/workflows/:workflowId/runs/:runId/${path}`,
+      runStreamAccess(auth, options?.acceptedAuth),
+    )
   }
 
   // Sensitive changes ask a person with an authenticator app or a passkey to
