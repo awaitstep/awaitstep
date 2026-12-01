@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { RunStep } from '../../../lib/api-client'
 import { buildRunTimeline } from '../../../lib/run-steps'
 import { buildStepList, type StepItem } from '../../../lib/run-step-list'
-import { attemptLines } from '../run-step-panel'
+import { attemptLines, extrasBehind } from '../run-step-panel'
 
 /** A terminated run's sleep, reported with the wake time it never reached. */
 const SLEEP: RunStep = {
   id: 'rs-1',
-  runId: 'run-1',
   nodeId: 'nap',
   stepName: 'nap (nap)-1',
   kind: 'sleep',
@@ -17,8 +16,6 @@ const SLEEP: RunStep = {
   error: null,
   startedAt: '2026-11-22T06:00:10.660Z',
   endedAt: '2026-11-22T06:00:20.660Z',
-  createdAt: '2026-11-22T06:00:10.660Z',
-  updatedAt: '2026-11-22T06:00:12.026Z',
 }
 
 function itemOf(step: RunStep, runStatus: string): StepItem {
@@ -69,5 +66,23 @@ describe('attemptLines', () => {
       at: '2026-11-22T06:00:12.000Z',
       tone: 'stopped',
     })
+  })
+})
+
+describe('a step’s output read a moment before it ended', () => {
+  const extras = (...ends: (string | undefined)[]) => ({
+    output: null,
+    outputTruncated: false,
+    outputPreview: null,
+    attempts: ends.map((end) => ({ start: 'a', ...(end && { end }) })),
+  })
+  it.each([
+    ['is behind with its last try open', 'b', extras('b', undefined), true],
+    ['is current with every try ended', 'b', extras('b', 'c'), false],
+    ['is current while the step goes on', null, extras(undefined), false],
+    ['is current where no tries are reported', 'b', extras(), false],
+    ['is not yet read', 'b', undefined, false],
+  ])('%s', (_name, endedAt, read, behind) => {
+    expect(extrasBehind({ endedAt }, read)).toBe(behind)
   })
 })

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { RunStep, RunSummary } from '../lib/api-client'
 import { isTerminalRunStatus } from '../lib/run-steps'
+import { stepsPollInterval } from '../lib/run-stream'
+import { keepShown, runStepsKey, type HeldSteps } from '../lib/run-steps-cache'
 import { useApi } from '../contexts/api-client-context'
 
 const NO_STEPS: RunStep[] = []
@@ -62,7 +64,7 @@ export function useLastRunSteps(
       if (previous && next?.id === previous.id && !isTerminalRunStatus(previous.status)) {
         if (isTerminalRunStatus(next.status)) {
           void queryClient.invalidateQueries({
-            queryKey: ['workflow-run-steps', workflowId, next.id],
+            queryKey: runStepsKey(workflowId, next.id),
           })
         }
       }
@@ -79,11 +81,22 @@ export function useLastRunSteps(
   const run = runs.data?.data[0] ?? null
   const active = run !== null && !isTerminalRunStatus(run.status)
 
+  const stepsKey = runStepsKey(workflowId, run?.id)
   const steps = useQuery({
-    queryKey: ['workflow-run-steps', workflowId, run?.id],
-    queryFn: () => api.getWorkflowRunSteps(workflowId, run!.id),
+    queryKey: stepsKey,
+    queryFn: async () => {
+      const next = await api.getWorkflowRunSteps(workflowId, run!.id)
+      return keepShown(queryClient.getQueryData<HeldSteps>(stepsKey), next)
+    },
     enabled: enabled && run !== null,
-    refetchInterval: active && run ? pollIntervalFor(run, pollMs) : false,
+    refetchInterval: (query) => {
+      if (active && run) return pollIntervalFor(run, pollMs)
+      return stepsPollInterval({
+        endedAt: run?.updatedAt ?? '',
+        mode: 'off',
+        unsettled: Boolean(query.state.data?.behind || query.state.data?.unavailable),
+      })
+    },
     retry: false,
   })
 

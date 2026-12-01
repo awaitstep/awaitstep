@@ -11,7 +11,6 @@ import {
 function step(overrides: Partial<RunStep> = {}): RunStep {
   return {
     id: `rs-${Math.random().toString(36).slice(2)}`,
-    runId: 'run-1',
     nodeId: null,
     stepName: 'fetch',
     kind: 'do',
@@ -21,8 +20,6 @@ function step(overrides: Partial<RunStep> = {}): RunStep {
     error: null,
     startedAt: '2026-10-15T00:00:00.000Z',
     endedAt: '2026-10-15T00:00:02.000Z',
-    createdAt: '2026-10-15T00:00:00.000Z',
-    updatedAt: '2026-10-15T00:00:02.000Z',
     ...overrides,
   }
 }

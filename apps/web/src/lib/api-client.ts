@@ -586,7 +586,6 @@ export type RunStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 /** One provider-reported durable step occurrence within a run (F8 telemetry). */
 export interface RunStep {
   id: string
-  runId: string
   /** Owning canvas node, when the deploy manifest could attribute the label. */
   nodeId: string | null
   stepName: string
@@ -598,8 +597,6 @@ export interface RunStep {
   error: string | null
   startedAt: string | null
   endedAt: string | null
-  createdAt: string
-  updatedAt: string
 }
 
 /** A selected step's output and tries (`GET …/steps/:stepId`). */
@@ -621,6 +618,8 @@ export interface RunStepsResponse {
   notice?: string
   /** The steps could not be read this time; the ones already shown still stand. */
   unavailable?: true
+  /** The run has ended and these are from a moment before: a later read has the last of them. */
+  behind?: true
 }
 
 /** A connection as `GET /connections` lists it: the account by suffix, never its credentials. */

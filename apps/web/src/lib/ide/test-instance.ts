@@ -44,11 +44,9 @@ export function instanceViewOf(body: unknown): InstanceView | null {
 const stepId = (step: TestRunStep) => `${step.kind}:${step.name}:${step.index}`
 
 /** A test step as a run page row; the run page names its steps by label, as here. */
-export function runStepOf(step: TestRunStep, instanceId: string): RunStep {
-  const at = step.end ?? step.start ?? new Date(0).toISOString()
+export function runStepOf(step: TestRunStep): RunStep {
   return {
     id: stepId(step),
-    runId: instanceId,
     nodeId: null,
     stepName: step.name,
     kind: step.kind,
@@ -58,8 +56,6 @@ export function runStepOf(step: TestRunStep, instanceId: string): RunStep {
     error: step.error ? JSON.stringify(step.error) : null,
     startedAt: step.start ?? null,
     endedAt: step.end ?? null,
-    createdAt: step.start ?? at,
-    updatedAt: at,
   }
 }
 
@@ -95,11 +91,10 @@ interface GraphNode {
  */
 export function instanceStepList(
   view: InstanceView | undefined,
-  instanceId: string,
   graph: { nodes: GraphNode[]; edges: unknown[] } | null,
   now: Date = new Date(),
 ): { entries: StepListEntry[]; spanMs: number } {
-  const steps = (view?.steps ?? []).map((step) => runStepOf(step, instanceId))
+  const steps = (view?.steps ?? []).map((step) => runStepOf(step))
   const status = view?.status ?? 'running'
   const lastEnd = steps.reduce<string | null>(
     (latest, step) => (step.endedAt && (!latest || step.endedAt > latest) ? step.endedAt : latest),

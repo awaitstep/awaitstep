@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
-import type { RunStep, RunStepsResponse, RunSummary } from '../lib/api-client'
+import type { RunStep, RunSummary } from '../lib/api-client'
 import {
   buildRunTimeline,
   graphShapeOf,
@@ -10,7 +10,8 @@ import {
   type RunGraphShape,
 } from '../lib/run-steps'
 import { buildStepList, type StepListEntry } from '../lib/run-step-list'
-import { stepsPollInterval } from '../lib/run-stream'
+import { stepsPollInterval, type StreamMode } from '../lib/run-stream'
+import { keepShown, runStepsKey, type HeldSteps } from '../lib/run-steps-cache'
 import type { StepStatus } from '../stores/run-overlay-store'
 import { useApi } from '../contexts/api-client-context'
 
@@ -34,13 +35,13 @@ export interface RunTelemetry {
 
 /**
  * A run's version graph and its steps, live while it runs: the page's stream
- * refreshes them, and they poll while it is not `streaming`. Shared by the Path card and the
+ * writes them, and they poll while it does not. Shared by the Path card and the
  * Steps card so they read one copy.
  */
 export function useRunTelemetry(
   workflowId: string,
   run: RunSummary,
-  streaming: boolean,
+  stream: StreamMode,
 ): RunTelemetry {
   const api = useApi()
   const queryClient = useQueryClient()
@@ -48,11 +49,15 @@ export function useRunTelemetry(
 
   // The run and steps queries poll independently; when the run flips to
   // terminal, its polling stops but the last steps snapshot may predate the
-  // sync tick that finalized the rows. One final refetch closes the gap.
+  // sync tick that finalized the rows. One final refetch closes the gap, unless
+  // the stream has sent the last of them.
   const wasActive = useRef(isActive)
   useEffect(() => {
     if (wasActive.current && !isActive) {
-      void queryClient.invalidateQueries({ queryKey: ['workflow-run-steps', workflowId, run.id] })
+      const queryKey = runStepsKey(workflowId, run.id)
+      if (!queryClient.getQueryData<HeldSteps>(queryKey)?.settled) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
     }
     wasActive.current = isActive
   }, [isActive, queryClient, workflowId, run.id])
@@ -66,16 +71,19 @@ export function useRunTelemetry(
     staleTime: Infinity,
   })
 
-  const stepsKey = ['workflow-run-steps', workflowId, run.id]
+  const stepsKey = runStepsKey(workflowId, run.id)
   const { data: stepsResponse } = useQuery({
     queryKey: stepsKey,
     queryFn: async () => {
       const next = await api.getWorkflowRunSteps(workflowId, run.id)
-      // A read that failed this once takes nothing off the page.
-      const shown = queryClient.getQueryData<RunStepsResponse>(stepsKey)
-      return next.unavailable && shown?.data.length ? shown : next
+      return keepShown(queryClient.getQueryData<HeldSteps>(stepsKey), next)
     },
-    refetchInterval: stepsPollInterval(isActive, streaming),
+    refetchInterval: (query) =>
+      stepsPollInterval({
+        endedAt: isActive ? null : run.updatedAt,
+        mode: stream,
+        unsettled: Boolean(query.state.data?.behind || query.state.data?.unavailable),
+      }),
   })
   const steps = stepsResponse?.data ?? NO_STEPS
   const coalescedInto = stepsResponse?.coalescedInto ?? NO_COALESCED

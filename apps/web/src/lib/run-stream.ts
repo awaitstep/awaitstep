@@ -1,21 +1,32 @@
+import type { SseEvent } from './parse-sse'
 import { readSseStream } from './sse-stream'
+
+/** Whether a run's stream is sending it. */
+export type StreamMode = 'data' | 'off'
 
 export interface FollowRunStreamOptions {
   /** Opens the run's event stream. */
   open(signal: AbortSignal): Promise<Response>
-  /** Called for each event that means the run or a step changed. */
-  onChange(): void
-  /** Told when a stream has sent its first event, and when it has ended. */
-  onLive?(live: boolean): void
+  /** Called for each event, in order; `fail` gives the stream up for polling. */
+  onEvent(event: SseEvent, fail: () => void): void
+  /** Told what a stream sends once it has sent some, and when it has ended. */
+  onMode?(mode: StreamMode): void
   /** Resolves when the page is in view; a stream is reopened only then. */
   whenVisible(signal: AbortSignal): Promise<void>
   signal: AbortSignal
 }
 
-const CHANGE_EVENTS = new Set(['run', 'step', 'done'])
+const MODE_OF: Record<string, StreamMode | undefined> = {
+  record: 'data',
+  steps: 'data',
+  reload: 'data',
+}
+
+/** The server sends no part over a quarter of this. */
+export const MAX_EVENT_CHARS = 1024 * 1024
 
 /**
- * The server writes to a quiet stream every 10s. One that has been silent this
+ * The server writes to a quiet stream every 5s. One that has been silent this
  * long has stalled without closing, and is given up.
  */
 export const STREAM_SILENT_MS = 30_000
@@ -42,7 +53,7 @@ export async function followRunStream(options: FollowRunStreamOptions): Promise<
     const leave = () => opened.abort()
     signal.addEventListener('abort', leave, { once: true })
     let silent: ReturnType<typeof setTimeout> | undefined
-    let live = false
+    let mode: StreamMode = 'off'
     const listen = (ms: number) => {
       const due = Date.now() + ms
       clearTimeout(silent)
@@ -60,20 +71,21 @@ export async function followRunStream(options: FollowRunStreamOptions): Promise<
       await readSseStream(
         response,
         (event) => {
-          // Live from what it says, not from being open or kept alive: a proxy, or a read that
+          // Live from what it sends, not from being open or kept alive: a proxy, or a read that
           // never ends, may hold the rest back.
-          if (!live) options.onLive?.(true)
-          live = true
-          if (event.event && CHANGE_EVENTS.has(event.event)) options.onChange()
+          const sends = MODE_OF[event.event ?? ''] ?? mode
+          if (sends !== mode) options.onMode?.((mode = sends))
+          options.onEvent(event, leave)
           if (event.event === 'timeout') timedOut = true
         },
         opened.signal,
         () => listen(STREAM_SILENT_MS),
+        MAX_EVENT_CHARS,
       )
     } finally {
       clearTimeout(silent)
       signal.removeEventListener('abort', leave)
-      if (live) options.onLive?.(false)
+      if (mode !== 'off') options.onMode?.('off')
     }
     if (!timedOut) return
     await pause(openedAt + MIN_REOPEN_MS - Date.now(), signal)
@@ -83,22 +95,34 @@ export async function followRunStream(options: FollowRunStreamOptions): Promise<
 
 /** Without a live stream, an active run and its steps are read this often. */
 export const RUN_POLL_MS = 5_000
-/** With one, the run's record is still read this often: a refresh may have failed. */
-export const RUN_SAFETY_MS = 30_000
 
-/** How often a run's record is polled: not at all once it has ended, seldom while its stream is live. */
-export function recordPollInterval(active: boolean, streaming: boolean): number | false {
-  if (!active) return false
-  return streaming ? RUN_SAFETY_MS : RUN_POLL_MS
+/** How often a run's record is polled: not once it has ended, nor while its stream carries it. */
+export function recordPollInterval(active: boolean, mode: StreamMode): number | false {
+  return active && mode === 'off' ? RUN_POLL_MS : false
+}
+
+/** An ended run whose last steps could not be read yet is asked about again this often… */
+export const UNSETTLED_POLL_MS = 10_000
+/** …for this long after it ended. */
+export const UNSETTLED_FOR_MS = 5 * 60_000
+
+export interface StepsPoll {
+  /** When the run ended; null while it can still change. */
+  endedAt: string | null
+  mode: StreamMode
+  /** The steps held are not the run's last. */
+  unsettled: boolean
 }
 
 /**
- * How often a run's steps are polled: not at all once it has ended, nor while
- * its stream is live. Where steps are read from the provider each time, a poll
- * beside it would cost a provider read every beat.
+ * How often a run's steps are polled: not while its stream is live, nor once
+ * it has ended and they are its last. Where steps are read from the provider
+ * each time, a poll beside the stream would cost a provider read every beat.
  */
-export function stepsPollInterval(active: boolean, streaming: boolean): number | false {
-  return active && !streaming ? RUN_POLL_MS : false
+export function stepsPollInterval(poll: StepsPoll, now: number = Date.now()): number | false {
+  if (poll.endedAt === null) return poll.mode === 'off' ? RUN_POLL_MS : false
+  const recent = now - Date.parse(poll.endedAt) < UNSETTLED_FOR_MS
+  return poll.unsettled && recent ? UNSETTLED_POLL_MS : false
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {

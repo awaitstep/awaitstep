@@ -19,7 +19,6 @@ function node(overrides: Partial<SummaryNode> = {}): SummaryNode {
 function runStep(overrides: Partial<RunStep> = {}): RunStep {
   return {
     id: 's1',
-    runId: 'r1',
     nodeId: 'n1',
     stepName: 'n1',
     kind: 'do',
@@ -29,8 +28,6 @@ function runStep(overrides: Partial<RunStep> = {}): RunStep {
     error: null,
     startedAt: '2026-11-05T10:00:00.000Z',
     endedAt: '2026-11-05T10:00:00.412Z',
-    createdAt: '2026-11-05T10:00:00.000Z',
-    updatedAt: '2026-11-05T10:00:00.412Z',
     ...overrides,
   }
 }

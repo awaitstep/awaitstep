@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import type { RunSummary } from '../../lib/api-client'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { flatSteps, focusStep, runWhereabouts } from '../../lib/run-step-list'
+import type { StreamMode } from '../../lib/run-stream'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { useRunRecord } from '../../hooks/use-run-record'
 import { useRunTelemetry } from '../../hooks/use-run-telemetry'
@@ -30,7 +31,7 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
   const queryClient = useQueryClient()
   const prevStatus = useRef<string | null>(null)
 
-  const { run, isLoading, isCall, streaming } = useRunRecord(workflowId, runId, kind)
+  const { run, isLoading, isCall, stream } = useRunRecord(workflowId, runId, kind)
 
   // Refresh run lists once this run transitions into a terminal state.
   useEffect(() => {
@@ -56,24 +57,22 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
     return <CallView slugs={slugs} workflowId={workflowId} run={run} />
   }
   // Keyed by run: Run again opens another, which starts with its own selection.
-  return (
-    <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} streaming={streaming} />
-  )
+  return <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} stream={stream} />
 }
 
 function RunView({
   slugs,
   workflowId,
   run,
-  streaming,
+  stream,
 }: {
   slugs: WorkspaceSlugs
   workflowId: string
   run: RunSummary
-  streaming: boolean
+  stream: StreamMode
 }) {
   const queries = useQueries()
-  const telemetry = useRunTelemetry(workflowId, run, streaming)
+  const telemetry = useRunTelemetry(workflowId, run, stream)
   const [picked, setPicked] = useState<string | undefined>(undefined)
 
   // A project's own accounts, named by the deploy page's answer.

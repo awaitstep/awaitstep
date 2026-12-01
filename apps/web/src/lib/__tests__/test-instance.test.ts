@@ -80,7 +80,7 @@ describe('instanceStepList', () => {
         }),
       ],
     }
-    const { entries } = instanceStepList(view, 'i-1', graph, new Date('2026-11-28T10:00:05.000Z'))
+    const { entries } = instanceStepList(view, graph, new Date('2026-11-28T10:00:05.000Z'))
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ kind: 'group', name: 'Charge card', state: 'running' })
     expect(flatSteps(entries).map((i) => i.id)).toEqual(['do:n1:1', 'do:n1:2'])
@@ -91,13 +91,13 @@ describe('instanceStepList', () => {
       status: 'errored',
       steps: [step({ status: 'errored', error: { name: 'Error', message: 'card declined' } })],
     }
-    const [item] = flatSteps(instanceStepList(view, 'i-1', null).entries)
+    const [item] = flatSteps(instanceStepList(view, null).entries)
     expect(item).toMatchObject({ state: 'failed', name: 'send' })
     expect(JSON.parse(item!.step.error!)).toEqual({ name: 'Error', message: 'card declined' })
   })
 
   it('is empty before anything was read', () => {
-    expect(instanceStepList(undefined, 'i-1', null).entries).toEqual([])
+    expect(instanceStepList(undefined, null).entries).toEqual([])
   })
 })
 
