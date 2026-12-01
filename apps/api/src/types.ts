@@ -222,6 +222,8 @@ export interface AppEnv {
     publicFetch: typeof fetch | undefined
     /** Opens a WebSocket from the server (the entry's); absent, a run's changes are polled. */
     openSocket: SocketOpener | undefined
+    /** Whether a run stream's request would still be let in (set on its route alone). */
+    stillAllowed: () => Promise<boolean>
     /** Where uploaded photos' and logos' bytes live, as the entry point chose. */
     imageStore: ImageStore
     /** The caller's invitation-email budget (set on the invitation routes). */

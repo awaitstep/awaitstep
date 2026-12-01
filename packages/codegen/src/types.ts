@@ -249,6 +249,8 @@ export interface WorkflowRunDetail extends WorkflowRunStatus {
   steps: RunStepDetail[]
   /** The steps could not be read right now (the provider is busy): `steps` is empty, not the truth. */
   stepsUnavailable?: boolean
+  /** The run has ended but `steps` are from a moment before: a later read has the last of them. */
+  stepsBehind?: boolean
 }
 
 export type DeploymentConfigUiWidget =

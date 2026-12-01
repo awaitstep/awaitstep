@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
+import type { RunSyncTarget } from '@awaitstep/db'
 import { RunGoneError } from '@awaitstep/codegen'
 import { isLiveStepId, liveRunSteps, liveStepExtras, STEPS_UNAVAILABLE } from '../lib/live-steps.js'
+import { runView } from '../lib/run-view-read.js'
 import { syncRunById } from '../lib/run-sync.js'
 import {
   mockDb,
@@ -178,5 +180,37 @@ describe('steps read live from their provider', () => {
     await syncRunById(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, { provider })
     expect(storedRun('run-1')!.status).toBe('complete')
     expect((await mockDb.listRunSteps('run-1', 'wf-1')).steps).toEqual([])
+  })
+
+  it('shows a page what was just read of it, with no second read, as the list does but trimmed', async () => {
+    await seedRun()
+    const { provider, getRunDetail } = live({ stepsBehind: true })
+    let target: RunSyncTarget | undefined
+    const detail = await syncRunById(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, {
+      provider,
+      onTarget: (found) => (target = found),
+    })
+    const view = (await runView(mockDb, 'run-1', 'wf-1', target, detail, provider))!
+    expect(getRunDetail).toHaveBeenCalledTimes(1)
+    const listed = (await liveRunSteps(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider))!
+    expect(view.steps).toEqual({
+      ...listed,
+      data: listed.data.map(({ runId: _r, createdAt: _c, updatedAt: _u, ...row }) => row),
+    })
+    expect(view.steps.behind).toBe(true)
+    expect(JSON.stringify(view)).not.toContain('"ok":true')
+  })
+
+  it('shows a page that the steps are no longer kept', async () => {
+    await seedRun()
+    const { provider } = live(new RunGoneError('instance'))
+    let target: RunSyncTarget | undefined
+    const detail = await syncRunById(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, {
+      provider,
+      onTarget: (found) => (target = found),
+    })
+    expect(detail).toBeNull()
+    const view = (await runView(mockDb, 'run-1', 'wf-1', target, detail, provider))!
+    expect(view.steps).toMatchObject({ data: [], notice: KEPT_FOR })
   })
 })

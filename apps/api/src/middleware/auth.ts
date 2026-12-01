@@ -6,6 +6,7 @@ import type { AppEnv } from '../types.js'
 import type { Auth } from '../auth/config.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import { headersForAuth } from '../lib/client-ip.js'
+import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
 import { parseOrgRole } from '../lib/org-role.js'
 
@@ -17,7 +18,12 @@ export type AcceptedAuth = 'both' | 'sessions' | 'keys'
 export const KEYS_NOT_ACCEPTED = 'API keys are not accepted here'
 export const KEY_REQUIRED = 'Use an API key'
 
-export function createAuthMiddleware(auth: Auth, accepts: AcceptedAuth = 'both') {
+export function createAuthMiddleware(
+  auth: Auth,
+  accepts: AcceptedAuth = 'both',
+  /** A request let in already, asked about again: no sign of use is left. */
+  options: { recheck?: boolean } = {},
+) {
   return createMiddleware<AppEnv>(async (c, next) => {
     // Try bearer token (API key) auth first
     const authHeader = c.req.header('Authorization')
@@ -103,12 +109,14 @@ export function createAuthMiddleware(auth: Auth, accepts: AcceptedAuth = 'both')
         expiresAt: apiKey.expiresAt,
       })
 
-      db.updateApiKeyLastUsed(apiKey.id, new Date().toISOString()).catch((err) => {
-        log.error('Failed to update API key lastUsedAt', {
-          apiKeyId: apiKey.id,
-          error: err instanceof Error ? err.message : String(err),
+      if (!options.recheck) {
+        db.updateApiKeyLastUsed(apiKey.id, new Date().toISOString()).catch((err) => {
+          log.error('Failed to update API key lastUsedAt', {
+            apiKeyId: apiKey.id,
+            ...errorForLog(err),
+          })
         })
-      })
+      }
 
       return next()
     }
@@ -118,6 +126,7 @@ export function createAuthMiddleware(auth: Auth, accepts: AcceptedAuth = 'both')
     // Fall back to session cookie auth
     const session = await auth.api.getSession({
       headers: headersForAuth(c.req.raw.headers, c.get('clientIp')),
+      ...(options.recheck && { query: { disableRefresh: true } }),
     })
 
     if (!session) {

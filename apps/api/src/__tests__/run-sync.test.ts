@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import { RunGoneError } from '@awaitstep/codegen'
 import type { DatabaseAdapter } from '@awaitstep/db'
+import { presetPermissions } from '@awaitstep/ir'
+import { hashApiKey } from '../lib/api-key-hash.js'
+import { ACCESS_LOST, READ_FAILED, STREAM_TICK_MS } from '../lib/run-stream.js'
+import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
+import { STREAM_PLACE_MS, STREAMS_PER_USER } from '../lib/stream-places.js'
 import { STEP_OUTPUT_LIMIT, syncActiveRuns, syncRunById } from '../lib/run-sync.js'
 import {
   createTestApp,
@@ -542,7 +547,9 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
     )
     const text = await res.text()
     expect(text).toContain('event: error')
-    expect(text).toContain('upstream unreachable')
+    // Said in our words: the error's own may quote what the run returned.
+    expect(text).toContain(READ_FAILED)
+    expect(text).not.toContain('upstream unreachable')
     expect(text).not.toContain('event: done')
   })
 
@@ -620,6 +627,224 @@ describe('GET /api/workflows/:workflowId/runs/:runId/stream', () => {
     expect(describeInstance).toHaveBeenCalledTimes(2)
     expect(socket.closedWith).toBe(1000)
     expect((await storedRun('run-1'))!.status).toBe('complete')
+  })
+})
+
+describe('GET /api/workflows/:workflowId/runs/:runId/live', () => {
+  const BASE = '/api/workflows/wf-1/runs/run-1'
+  const at = (path: string) => `${path}?projectId=${TEST_PROJECT_ID}`
+  const STREAM = at(`${BASE}/live`)
+
+  beforeEach(() => resetStore())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  /** The account's answers about the run. */
+  function account(status: string) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              result: {
+                id: 'inst-1',
+                status,
+                output: { n: 1 },
+                steps: [
+                  {
+                    type: 'step',
+                    name: 'step-1',
+                    success: true,
+                    output: 'kept-off-the-stream',
+                    start: '2026-10-17T00:00:00Z',
+                    end: '2026-10-17T00:00:01Z',
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
+    )
+  }
+
+  /** A key of the person's own that may read runs. */
+  async function keyHeaders() {
+    const key = 'ask_run-stream-key'
+    await mockDb.createApiKey({
+      id: 'key-1',
+      level: 'project',
+      organizationId: TEST_ORG_ID,
+      projectIds: [TEST_PROJECT_ID],
+      createdBy: TEST_USER_ID,
+      name: 'key',
+      keyHash: await hashApiKey(key),
+      keyPrefix: key.slice(0, 8),
+      scopes: '["read"]',
+      permissions: JSON.stringify(presetPermissions('project', 'full')),
+      expiresAt: null,
+    })
+    return { Authorization: `Bearer ${key}` }
+  }
+
+  function eventsIn(text: string): [string, Record<string, unknown>][] {
+    return [...text.matchAll(/event: (.*)\ndata: (.*)\n/g)].map(([, event, data]) => [
+      event!,
+      JSON.parse(data!) as Record<string, unknown>,
+    ])
+  }
+
+  it('sends what the run’s endpoints answer, less what a page has no use for, and no step output', async () => {
+    const app = createTestApp()
+    await seedActiveRun()
+    account('complete')
+    const text = await (await app.request(STREAM)).text()
+    const events = eventsIn(text)
+    expect(events.map(([event]) => event)).toEqual(['steps', 'record', 'done'])
+
+    const run = (await (await app.request(at(BASE))).json()) as Record<string, unknown>
+    const { status, output, error, updatedAt } = run
+    expect(events[1]![1]).toEqual({ status, output, error, updatedAt })
+    expect(status).toBe('complete')
+    const listed = (await (await app.request(at(`${BASE}/steps`))).json()) as {
+      data: Record<string, unknown>[]
+    }
+    expect(listed.data).toHaveLength(1)
+    expect(events[0]![1]).toEqual({
+      ...listed,
+      data: listed.data.map(({ runId: _r, createdAt: _c, updatedAt: _u, ...row }) => row),
+    })
+    expect(text).not.toContain('kept-off-the-stream')
+  })
+
+  it('is not for API keys, which follow the plain stream, in places of their own', async () => {
+    vi.useFakeTimers()
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const headers = await keyHeaders()
+    for (const method of ['GET', 'HEAD']) {
+      expect((await app.request(STREAM, { method, headers })).status).toBe(403)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+
+    const PLAIN = at(`${BASE}/stream`)
+    const open = await Promise.all(
+      Array.from({ length: STREAMS_PER_USER }, () => app.request(PLAIN, { headers })),
+    )
+    expect((await app.request(PLAIN, { headers })).status).toBe(429)
+    // The key's creator still opens run pages.
+    const page = await app.request(STREAM)
+    expect(page.status).toBe(200)
+    await Promise.all([...open, page].map((response) => response.body!.cancel()))
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+
+  it('opens nothing for a HEAD', async () => {
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const response = await app.request(STREAM, { method: 'HEAD' })
+    expect(response.status).toBe(200)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for a run that is not the workflow’s', async () => {
+    const app = createTestApp()
+    await seedActiveRun()
+    expect((await app.request(STREAM.replace('run-1', 'run-9'))).status).toBe(404)
+  })
+
+  it.each(['live', 'stream'])('ends for a viewer who leaves the project: %s', async (which) => {
+    vi.useFakeTimers()
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const response = await app.request(at(`${BASE}/${which}`))
+    const body = response.text()
+    await vi.advanceTimersByTimeAsync(0)
+    vi.spyOn(mockDb, 'getProjectIfMember').mockResolvedValue(null)
+    await vi.advanceTimersByTimeAsync(ACCESS_CHECK_MS)
+    const events = eventsIn(await body)
+    expect(events.at(-1)).toEqual(['ended', { message: ACCESS_LOST }])
+  })
+
+  it('keeps counting a stream for as long as it is open', async () => {
+    vi.useFakeTimers()
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const open = await Promise.all(
+      Array.from({ length: STREAMS_PER_USER }, () => app.request(STREAM)),
+    )
+    // Read as a page reads them: one that stops reading is let go.
+    const readers = open.map((response) => response.body!.getReader())
+    for (const reader of readers) {
+      void (async () => {
+        while (!(await reader.read()).done);
+      })()
+    }
+    await vi.advanceTimersByTimeAsync(STREAM_PLACE_MS * 2)
+    expect((await app.request(STREAM)).status).toBe(429)
+    await Promise.all(readers.map((reader) => reader.cancel()))
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+
+  it.each(['live', 'stream'])('ends when its viewer stops reading: %s', async (which) => {
+    vi.useFakeTimers()
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const open = await app.request(at(`${BASE}/${which}`))
+    // Takes what the run sends at first, then nothing more of a run that stays quiet.
+    const reader = open.body!.getReader()
+    let reading = true
+    void (async () => {
+      while (reading && !(await reader.read()).done);
+    })()
+    await vi.advanceTimersByTimeAsync(STREAM_TICK_MS)
+    reading = false
+    await vi.advanceTimersByTimeAsync(STREAM_PLACE_MS)
+    vi.mocked(fetch).mockClear()
+    await vi.advanceTimersByTimeAsync(STREAM_PLACE_MS)
+    expect(fetch).not.toHaveBeenCalled()
+    await reader.cancel()
+  })
+
+  it('logs a read that failed without its words', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const app = createTestApp()
+    await seedActiveRun()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('sk-planted-secret')))
+    await (await app.request(STREAM)).text()
+    await syncActiveRuns(mockDb)
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).toContain('TypeError')
+    expect(logged).not.toContain('sk-planted-secret')
+  })
+
+  it('refuses one person more streams than their share, and gives places back', async () => {
+    vi.useFakeTimers()
+    const app = createTestApp()
+    await seedActiveRun()
+    account('running')
+    const open = await Promise.all(
+      Array.from({ length: STREAMS_PER_USER }, () => app.request(STREAM)),
+    )
+    expect((await app.request(STREAM)).status).toBe(429)
+    // Whichever stream it is, it is one more.
+    expect((await app.request(at(`${BASE}/stream`))).status).toBe(429)
+    await Promise.all(open.map((response) => response.body!.cancel()))
+    await vi.advanceTimersByTimeAsync(5_000)
+    const again = await app.request(STREAM)
+    expect(again.status).toBe(200)
+    await again.body!.cancel()
+    await vi.advanceTimersByTimeAsync(5_000)
   })
 })
 
