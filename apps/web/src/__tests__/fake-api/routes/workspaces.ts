@@ -1,3 +1,4 @@
+import { availableSlug, slugify } from '@awaitstep/ir'
 import { workspaceKeys } from '../../fixtures/api/keys'
 import { projectSummary } from '../../fixtures/api/project-summary'
 import { workspaceCounts } from '../../fixtures/api/workflows'
@@ -22,6 +23,12 @@ export function workspaceRoutes(api: FakeApiContext): RouteTable {
         .filter(([key]) => key.startsWith(prefix))
         .map(([, { id, name }]) => ({ id, name }))
       return { data }
+    },
+    'GET /org-page/project-slug': (req: FakeRequest) => {
+      const prefix = `${req.query.org}/`
+      const base = slugify(req.query.name ?? '', 'project')
+      const taken = (slug: string) => `${prefix}${slug}` in api.data.projects
+      return { slug: availableSlug('project', base, taken) }
     },
     'GET /projects/:id/page/workspace-options': (req: FakeRequest) => {
       const data = Object.values(api.data.workspaces)
