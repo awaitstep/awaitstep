@@ -113,13 +113,6 @@ export interface InboxPage {
   counts: InboxCounts
 }
 
-/** When someone last closed What's new (null: never), and the notes it showed them. */
-export interface ReleaseVisit {
-  lastVisit: string | null
-  /** Note ids already seen: any other note is new to them, whatever its date. */
-  seen: string[]
-}
-
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 

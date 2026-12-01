@@ -1,14 +1,12 @@
-import type { ReleaseNote } from '../content/releases'
-import type { ReleaseTag } from '../types/dashboard/inbox'
 import {
   ORG_PAGES,
   ORG_SETTINGS_PAGES,
   type OrgPage,
   type OrgSettingsPage,
-} from './dashboard-paths'
-
-/** How many notes What's new keeps; older ones fall off the bundle. */
-export const RELEASE_NOTES_LIMIT = 20
+  type ReleaseNote,
+  type ReleaseTag,
+} from '@awaitstep/ir'
+import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from './newest.js'
 
 const TAGS: readonly ReleaseTag[] = ['new', 'improved', 'fixed']
 const KEYS = ['tag', 'date', 'title', 'link', 'linkLabel'] as const
@@ -78,19 +76,6 @@ export function parseFragment(slug: string, raw: string): ReleaseNote {
     body: body.replace(/\s*\r?\n\s*/g, ' '),
     link: { label, page: readLink(slug, fields.get('link')) },
   }
-}
-
-/** Several lists of notes as one: newest first, equal dates by id, the newest `limit`. */
-export function newestReleaseNotes(
-  lists: readonly (readonly ReleaseNote[])[],
-  limit: number = RELEASE_NOTES_LIMIT,
-): ReleaseNote[] {
-  return lists
-    .flat()
-    .sort(
-      (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    )
-    .slice(0, limit)
 }
 
 /**

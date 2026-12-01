@@ -382,8 +382,21 @@ export {
   type NotificationMeta,
   type NotificationRecord,
   type NotificationTarget,
-  type ReleaseVisit,
 } from './inbox.js'
+export {
+  ORG_PAGES,
+  ORG_SETTINGS_PAGES,
+  type OrgPage,
+  type OrgSettingsPage,
+} from './dashboard-pages.js'
+export type {
+  RailMarkers,
+  ReleaseItem,
+  ReleaseList,
+  ReleaseNote,
+  ReleaseNoteLink,
+  ReleaseTag,
+} from './whats-new.js'
 export {
   TOKEN_CHECKS_PER_TICK,
   TOKEN_RECHECK_MS,

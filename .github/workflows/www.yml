@@ -9,7 +9,7 @@ on:
     # the IR's built-in nodes and the shared theme. A change to any of them redeploys it.
     paths:
       - 'apps/www/**'
-      - 'apps/web/release-notes/**'
+      - 'apps/web/release-notes/*.md'
       - 'registry/index.json'
       - 'registry/nodes/*/icon.svg'
       - 'packages/ir/**'

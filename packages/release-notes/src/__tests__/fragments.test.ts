@@ -1,9 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { releaseNotes } from '../../content/releases'
-import { loadReleaseNotes, parseFragment, RELEASE_NOTES_LIMIT } from '../release-note-fragments'
+import { loadReleaseNotes, parseFragment } from '../fragments.js'
+import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from '../newest.js'
+import { fragmentFiles, RELEASE_NOTES_DIR, SELF_HOST_NOTES_DIR } from '../read-fs.js'
 
 function fragment(overrides: Record<string, string> = {}, body = 'What changed.'): string {
   const fields = {
@@ -148,49 +148,37 @@ describe('loadReleaseNotes', () => {
   })
 })
 
-// Read from disk when the test runs, not through `import.meta.glob`: Vitest caches a test
-// module's glob, so an unchanged test file would keep passing after a bad fragment is added.
-const RELEASE_NOTES_DIR = fileURLToPath(new URL('../../../release-notes/', import.meta.url))
+describe('newestReleaseNotes', () => {
+  it('merges an extension’s notes into the app’s by date', () => {
+    const of = (id: string, date: string) => ({ ...parseFragment(id, fragment({ date })) })
+    const app = [of('b', '2026-10-05T00:00:00.000Z'), of('d', '2026-10-01T00:00:00.000Z')]
+    const extension = [of('c', '2026-10-03T00:00:00.000Z')]
+    expect(newestReleaseNotes([app, extension]).map((n) => n.id)).toEqual(['b', 'c', 'd'])
+  })
+})
 
-const SELF_HOST_NOTES_DIR = fileURLToPath(
-  new URL('../../self-host/release-notes/', import.meta.url),
-)
-
-function readNotes(dir: string, keep: (file: string) => boolean): Record<string, string> {
-  return Object.fromEntries(
-    readdirSync(dir)
-      .filter(keep)
-      .map((file) => [file, readFileSync(join(dir, file), 'utf8')]),
-  )
-}
-
-function readReleaseNotesDir(keep: (file: string) => boolean): Record<string, string> {
-  return readNotes(RELEASE_NOTES_DIR, keep)
-}
-
-describe('the bundled release notes', () => {
-  it('parses every fragment in release-notes/ without leaving one out', () => {
-    const files = readReleaseNotesDir((file) => file.endsWith('.md'))
+// The build parses these too and fails on a bad one; here each is checked,
+// not only the newest, and by name.
+describe('the release notes on disk', () => {
+  it.each([
+    ['release-notes/', RELEASE_NOTES_DIR],
+    ['release-notes/self-host/', SELF_HOST_NOTES_DIR],
+  ])('parses every fragment in %s', (_name, dir) => {
+    const files = fragmentFiles(dir)
     const total = Object.keys(files).length
+    expect(total).toBeGreaterThan(0)
     expect(loadReleaseNotes(files, total)).toHaveLength(total)
+  })
+
+  it('never reuses an id between the two folders', () => {
+    const own = Object.keys(fragmentFiles(RELEASE_NOTES_DIR))
+    expect(Object.keys(fragmentFiles(SELF_HOST_NOTES_DIR)).filter((f) => own.includes(f))).toEqual(
+      [],
+    )
   })
 
   it('keeps the template valid, with a one-sentence body free of authoring notes', () => {
-    const raw = Object.values(readReleaseNotesDir((file) => file === '_template.md.example'))[0]!
-    const note = parseFragment('template', raw)
-    expect(note.body).not.toMatch(/newest 20|never rename/)
-  })
-
-  it('parses every self-hosted note in self-host/release-notes/ too', () => {
-    const files = readNotes(SELF_HOST_NOTES_DIR, (file) => file.endsWith('.md'))
-    const total = Object.keys(files).length
-    expect(loadReleaseNotes(files, total)).toHaveLength(total)
-  })
-
-  it('exports them newest first', () => {
-    const RELEASE_NOTES = releaseNotes()
-    expect(RELEASE_NOTES.length).toBeLessThanOrEqual(RELEASE_NOTES_LIMIT)
-    const dates = RELEASE_NOTES.map((n) => Date.parse(n.date))
-    expect(dates).toEqual([...dates].sort((a, b) => b - a))
+    const raw = readFileSync(join(RELEASE_NOTES_DIR, '_template.md.example'), 'utf8')
+    expect(parseFragment('template', raw).body).not.toMatch(/newest 20|never rename/)
   })
 })
