@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RUN_POLL_MS, RUN_SAFETY_MS } from '../../lib/run-stream'
+import { RUN_POLL_MS } from '../../lib/run-stream'
 
 const api = {
   projectUrl: (path: string) => path,
@@ -62,46 +62,182 @@ async function open(kind: 'workflow' | 'script' = 'workflow') {
   })
   await settle()
   await settle()
-  return hook
+  return { ...hook, client }
 }
 
-describe('useRunRecord', () => {
-  it('polls until the stream delivers, then reads only at the safety interval, and polls again once it ends', async () => {
-    const { result } = await open()
+const RECORD = ['workflow-run', 'wf', 'run-a']
+const STEPS = ['workflow-run-steps', 'wf', 'run-a']
+const record = (status: string, over = {}) => ({
+  status,
+  output: null,
+  error: null,
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  ...over,
+})
+const steps = (...statuses: string[]) => ({
+  data: statuses.map((status, i) => ({ id: `s${i}`, status })),
+  coalescedInto: {},
+})
+
+/** Sends one event down the newest stream. */
+async function send(event: string, data: unknown = {}) {
+  streams.at(-1)!.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  await settle()
+  await settle()
+}
+
+describe('a run page whose stream carries the data', () => {
+  it('shows what it sends and asks for nothing while it does', async () => {
+    const { result, client } = await open()
+    expect(streams[0]!.url).toContain('/runs/run-a/live')
+    await send('steps', steps('running'))
+    await send('record', record('waiting'))
+    expect(result.current).toMatchObject({
+      stream: 'data',
+      run: { id: 'run-a', status: 'waiting' },
+    })
+    expect(client.getQueryData(STEPS)).toEqual(steps('running'))
+    for (let i = 0; i < 12; i++) {
+      await settle(10_000)
+      streams[0]!.write(': beat\n\n')
+    }
     expect(api.getWorkflowRun).toHaveBeenCalledTimes(1)
-    await settle(RUN_POLL_MS)
-    expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
+  })
 
-    streams[0]!.write('event: other\ndata: {}\n\n')
-    await settle()
-    expect(result.current.streaming).toBe(true)
-    await settle(RUN_POLL_MS * 2)
-    expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
-    streams[0]!.write(': beat\n\n')
-    await settle(RUN_SAFETY_MS - RUN_POLL_MS * 2)
-    expect(api.getWorkflowRun).toHaveBeenCalledTimes(3)
-
+  it('polls again once it ends', async () => {
+    const { result } = await open()
+    await send('record', record('running'))
     streams[0]!.end()
     await settle()
-    expect(result.current.streaming).toBe(false)
+    expect(result.current.stream).toBe('off')
     await settle(RUN_POLL_MS)
-    expect(api.getWorkflowRun).toHaveBeenCalledTimes(4)
-  })
-
-  it('reads the run when the stream says it changed', async () => {
-    await open()
-    streams[0]!.write('event: step\ndata: {}\n\n')
-    await settle(250)
-    await settle()
     expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
   })
 
-  it('is not live for the next run because of the last one’s stream, however late that delivers', async () => {
-    const { result, rerender } = await open()
-    streams[0]!.write('event: other\ndata: {}\n\n')
+  it('drops a read that was under way when newer data came', async () => {
+    const { result, client } = await open()
+    let answer!: (run: unknown) => void
+    api.getWorkflowRun.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    void client.invalidateQueries({ queryKey: RECORD }).catch(() => {})
     await settle()
-    expect(result.current.streaming).toBe(true)
+    await send('record', record('paused'))
+    answer({ id: 'run-a', status: 'running' })
+    await settle()
+    expect(result.current.run!.status).toBe('paused')
+  })
 
+  it('holds the end of the run until its last steps are in, then reads nothing more', async () => {
+    const { result, client } = await open()
+    await send('steps', steps('running'))
+    await send('record', record('complete'))
+    expect(result.current.run!.status).toBe('running')
+    await send('steps', steps('complete'))
+    await send('done')
+    expect(result.current.run!.status).toBe('complete')
+    expect(client.getQueryData(STEPS)).toEqual({ ...steps('complete'), settled: true })
+    await settle(60_000)
+    expect(api.getWorkflowRun).toHaveBeenCalledTimes(1)
+    expect(streams).toHaveLength(1)
+  })
+
+  it('shows the end even when the stream closes before it says done', async () => {
+    const { result } = await open()
+    await send('record', record('errored'))
+    streams[0]!.end()
+    await settle()
+    await settle()
+    expect(result.current.run!.status).toBe('errored')
+  })
+
+  it('does not start an ended run again', async () => {
+    const { result, client } = await open()
+    await send('record', record('running'))
+    const write = streams[0]!
+    act(() => void client.setQueryData(RECORD, { id: 'run-a', ...record('terminated') }))
+    write.write(`event: record\ndata: ${JSON.stringify(record('running'))}\n\n`)
+    await settle()
+    expect(result.current.run!.status).toBe('terminated')
+  })
+
+  it('keeps the steps shown when a later read of them failed', async () => {
+    const { client } = await open()
+    await send('steps', steps('running'))
+    await send('steps', { ...steps(), notice: 'cannot', unavailable: true })
+    expect(client.getQueryData(STEPS)).toEqual({ ...steps('running'), unavailable: true })
+  })
+
+  it('reads the run when the stream is over without having sent its end', async () => {
+    await open()
+    await send('record', record('running'))
+    await send('done')
+    expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads what is too long to send', async () => {
+    const { result } = await open()
+    await send('reload', { what: 'record' })
+    expect(result.current.stream).toBe('data')
+    expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the last steps to be read when they were too long to send', async () => {
+    const { result, client } = await open()
+    await send('steps', steps('running'))
+    await send('reload', { what: 'steps' })
+    await send('record', record('complete'))
+    await send('done')
+    expect(result.current.run!.status).toBe('complete')
+    expect(client.getQueryData(STEPS)).not.toHaveProperty('settled')
+  })
+
+  it('drops an end it was sent once the run is said to go on', async () => {
+    const { result } = await open()
+    await send('record', record('terminated'))
+    await send('record', record('running'))
+    streams[0]!.end()
+    await settle()
+    await settle()
+    expect(result.current.run!.status).toBe('running')
+  })
+
+  it('lets a read it was told of finish before starting the next', async () => {
+    await open()
+    const answers: ((run: unknown) => void)[] = []
+    api.getWorkflowRun.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    for (let i = 0; i < 4; i++) await send('reload', { what: 'record' })
+    expect(answers).toHaveLength(1)
+    answers[0]!({ id: 'run-a', status: 'running' })
+    await settle()
+    await settle()
+    expect(answers).toHaveLength(2)
+    answers[1]!({ id: 'run-a', status: 'running' })
+    await settle()
+    await settle()
+    expect(answers).toHaveLength(2)
+  })
+
+  it.each([
+    ['what it was told to read cannot be read', 'reload', { what: 'record' }, true],
+    ['it sends what cannot be parsed', 'record', undefined, false],
+  ])('goes back to polling when %s', async (_name, event, data, failing) => {
+    const { result } = await open()
+    await send('steps', steps('running'))
+    if (failing) api.getWorkflowRun.mockRejectedValue(new Error('down'))
+    streams[0]!.write(`event: ${event}\ndata: ${data ? JSON.stringify(data) : '{'}\n\n`)
+    await settle()
+    await settle()
+    expect(streams[0]!.aborted).toBe(true)
+    // As a fetch's body ends once its request is aborted.
+    streams[0]!.end()
+    await settle()
+    await settle()
+    expect(result.current.stream).toBe('off')
+  })
+
+  it('writes nothing from a run that was left, however late its stream delivers', async () => {
+    const { result, rerender, client } = await open()
+    await send('record', record('running'))
+    const left = streams[0]!
     rerender({ runId: 'run-b' })
     await settle()
     await settle()
@@ -109,23 +245,26 @@ describe('useRunRecord', () => {
       [false, true],
       [true, false],
     ])
-    expect(result.current.streaming).toBe(false)
-    streams[0]!.write('event: other\ndata: {}\n\n')
+    expect(result.current.stream).toBe('off')
+    left.write(`event: record\ndata: ${JSON.stringify(record('paused'))}\n\n`)
     await settle()
-    expect(result.current.streaming).toBe(false)
+    expect(result.current.stream).toBe('off')
+    expect(client.getQueryData(RECORD)).toMatchObject({ status: 'running' })
   })
+})
 
-  it('opens no stream for a call, and polls it', async () => {
+describe('a run page without a stream', () => {
+  it('polls a call', async () => {
     await open('script')
     expect(streams).toEqual([])
     await settle(RUN_POLL_MS)
     expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
   })
 
-  it('opens no stream for a run that has ended, and does not poll it', async () => {
+  it('does not poll a run that has ended', async () => {
     api.getWorkflowRun.mockImplementation(async () => ({ id: 'run-a', status: 'complete' }))
     await open()
-    await settle(RUN_SAFETY_MS * 2)
+    await settle(60_000)
     expect(streams).toEqual([])
     expect(api.getWorkflowRun).toHaveBeenCalledTimes(1)
   })

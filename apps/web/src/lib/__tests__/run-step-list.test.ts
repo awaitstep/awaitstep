@@ -16,7 +16,6 @@ function step(overrides: Partial<RunStep> = {}): RunStep {
   seq += 1
   return {
     id: `rs-${seq}`,
-    runId: 'run-1',
     nodeId: null,
     stepName: `step-${seq}`,
     kind: 'do',
@@ -26,8 +25,6 @@ function step(overrides: Partial<RunStep> = {}): RunStep {
     error: null,
     startedAt: `2026-11-11T13:00:${String(seq).padStart(2, '0')}.000Z`,
     endedAt: `2026-11-11T13:00:${String(seq).padStart(2, '0')}.500Z`,
-    createdAt: '2026-11-11T13:00:00.000Z',
-    updatedAt: '2026-11-11T13:00:00.000Z',
     ...overrides,
   }
 }

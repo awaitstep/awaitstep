@@ -14,6 +14,8 @@ export async function readSseStream(
   signal?: AbortSignal,
   /** Told of anything that arrives, comments included. */
   onData?: () => void,
+  /** An event that grows past this is refused: the read throws. */
+  maxBuffer = Infinity,
 ): Promise<void> {
   const reader = response.body?.getReader()
   if (!reader) return
@@ -27,6 +29,7 @@ export async function readSseStream(
       onData?.()
       const parsed = parseSseChunk(buffer, decoder.decode(value, { stream: true }))
       buffer = parsed.buffer
+      if (buffer.length > maxBuffer) throw new Error('The event is too long')
       for (const event of parsed.events) {
         // A handler returning false means it is finished with the stream.
         if (onEvent(event) === false) return

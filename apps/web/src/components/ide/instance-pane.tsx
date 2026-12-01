@@ -209,7 +209,7 @@ function SelectedInstance({
         )}
       </div>
       <InstanceResult view={view} />
-      <InstanceSteps session={session} instanceId={instance.id} view={view} graph={graph} />
+      <InstanceSteps session={session} view={view} graph={graph} />
       {!settled && <SendEventForm state={state} graph={graph} />}
     </div>
   )
@@ -238,12 +238,10 @@ function InstanceResult({ view }: { view: InstanceView | undefined }) {
 
 function InstanceSteps({
   session,
-  instanceId,
   view,
   graph,
 }: {
   session: TestSession
-  instanceId: string
   view: InstanceView | undefined
   graph: WorkflowGraph | null
 }) {
@@ -256,7 +254,7 @@ function InstanceSteps({
     )
   }
   const runStatus = view?.status ?? 'running'
-  const { entries, spanMs } = instanceStepList(view, instanceId, graph)
+  const { entries, spanMs } = instanceStepList(view, graph)
   const items = flatSteps(entries)
   const focus = focusStep(items, runStatus)
   // Until someone picks one, the detail follows where the instance is.

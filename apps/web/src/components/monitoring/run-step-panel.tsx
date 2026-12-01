@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import type { RunStepAttempt } from '@awaitstep/codegen'
-import type { RunStepExtras } from '../../lib/api-client'
+import type { RunStep, RunStepExtras } from '../../lib/api-client'
 import type { StepItem, StepRowState } from '../../lib/run-step-list'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
@@ -39,6 +39,19 @@ export function RunStepPanel({ workflowId, runId, item }: RunStepPanelProps) {
   return <SelectedStep workflowId={workflowId} runId={runId} item={item} />
 }
 
+/** A step's output can be read a moment older than its row: it is read again, this many times in all. */
+const EXTRAS_READS = 4
+const EXTRAS_RETRY_MS = 3_000
+
+/** The step has ended, but its output and tries are from before it did. */
+export function extrasBehind(
+  step: Pick<RunStep, 'endedAt'>,
+  extras: RunStepExtras | undefined,
+): boolean {
+  const lastTry = extras?.attempts.at(-1)
+  return Boolean(step.endedAt && lastTry && !lastTry.end)
+}
+
 function SelectedStep({
   workflowId,
   runId,
@@ -51,10 +64,27 @@ function SelectedStep({
   const api = useApi()
   const { step } = item
   const { data: extras, isError } = useQuery({
-    // A step's output and tries change only as it moves; its last update keys them.
-    queryKey: ['workflow-run-step', workflowId, runId, step.id, step.updatedAt],
+    // A step's output and tries change only as it moves; what moves of it keys them.
+    queryKey: [
+      'workflow-run-step',
+      workflowId,
+      runId,
+      step.id,
+      step.status,
+      step.attemptCount,
+      step.startedAt,
+      step.endedAt,
+      step.error,
+      // A live step's id is its place in the list, which another may come to hold.
+      step.stepName,
+      step.stepIndex,
+    ],
     queryFn: () => api.getWorkflowRunStep(workflowId, runId, step.id),
     staleTime: Infinity,
+    refetchInterval: ({ state }) =>
+      extrasBehind(step, state.data) && state.dataUpdateCount < EXTRAS_READS
+        ? EXTRAS_RETRY_MS
+        : false,
   })
 
   return <StepDetail item={item} extras={extras} failed={isError} cutAt="64 KB" />
