@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { followRunStream, MIN_REOPEN_MS, STEPS_POLL_MS, stepsPollInterval } from '../run-stream'
+import {
+  followRunStream,
+  MIN_REOPEN_MS,
+  recordPollInterval,
+  RUN_POLL_MS,
+  RUN_SAFETY_MS,
+  stepsPollInterval,
+  STREAM_SILENT_MS,
+  SUSPENDED_MS,
+} from '../run-stream'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -86,7 +95,7 @@ describe('followRunStream', () => {
 })
 
 describe('a stream being live', () => {
-  it('is told while each stream is read, and when it ends or fails', async () => {
+  it('is told once each stream delivers, and when it ends', async () => {
     const live: boolean[] = []
     await throughGaps(
       followRunStream({
@@ -103,13 +112,22 @@ describe('a stream being live', () => {
   })
 
   it.each([
-    [true, false, STEPS_POLL_MS],
+    [true, false, RUN_POLL_MS],
     [true, true, false],
     [false, false, false],
     [false, true, false],
   ] as const)('steps poll (active %s, streaming %s) → %s', (active, streaming, interval) => {
     expect(stepsPollInterval(active, streaming)).toBe(interval)
   })
+})
+
+it.each([
+  [true, false, RUN_POLL_MS],
+  [true, true, RUN_SAFETY_MS],
+  [false, false, false],
+  [false, true, false],
+] as const)('record poll (active %s, streaming %s) → %s', (active, streaming, interval) => {
+  expect(recordPollInterval(active, streaming)).toBe(interval)
 })
 
 describe('opening a stream again', () => {
@@ -135,5 +153,115 @@ describe('opening a stream again', () => {
     leaving.abort()
     await finished
     expect(seen.opens).toBe(1)
+  })
+})
+
+describe('a stream that goes silent', () => {
+  /** A stream a test writes to, which fails as a fetch body does when its request is aborted. */
+  function heldOpen() {
+    const live: boolean[] = []
+    const viewer = new AbortController()
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const finished = followRunStream({
+      open: async (signal) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              body = controller
+              signal.addEventListener('abort', () => controller.error(new Error('aborted')))
+            },
+          }),
+        ),
+      onChange: () => {},
+      onLive: (now) => live.push(now),
+      whenVisible: async () => {},
+      signal: viewer.signal,
+    }).catch(() => {})
+    const write = async (text: string) => {
+      body.enqueue(new TextEncoder().encode(text))
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    return { live, viewer, finished, write }
+  }
+
+  it('is live from its first event, not a beat, and while beats keep arriving', async () => {
+    const s = heldOpen()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.live).toEqual([])
+    await s.write(': beat\n\n')
+    expect(s.live).toEqual([])
+    await s.write('event: run\ndata: {}\n\n')
+    expect(s.live).toEqual([true])
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS - 1)
+      await s.write(': beat\n\n')
+    }
+    expect(s.live).toEqual([true])
+    s.viewer.abort()
+    await s.finished
+    expect(s.live).toEqual([true, false])
+  })
+
+  it('is given up after the silence, so the page polls again', async () => {
+    const s = heldOpen()
+    await vi.advanceTimersByTimeAsync(0)
+    await s.write('event: run\ndata: {}\n\n')
+    await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS)
+    await s.finished
+    expect(s.live).toEqual([true, false])
+  })
+
+  it('is given up without having been live when nothing ever arrives', async () => {
+    const s = heldOpen()
+    await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS)
+    await s.finished
+    expect(s.live).toEqual([])
+  })
+
+  it('is given up when it does not open at all', async () => {
+    let aborted = false
+    const finished = followRunStream({
+      open: (signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true
+            reject(new Error('aborted'))
+          })
+        }),
+      onChange: () => {},
+      whenVisible: async () => {},
+      signal: new AbortController().signal,
+    }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS)
+    await finished
+    expect(aborted).toBe(true)
+  })
+
+  it('is kept when the page was suspended and the stream still delivers', async () => {
+    const s = heldOpen()
+    await vi.advanceTimersByTimeAsync(0)
+    await s.write('event: run\ndata: {}\n\n')
+    // The clock moved on while no timer ran, as across a laptop's sleep.
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS)
+    await s.write(': beat\n\n')
+    await vi.advanceTimersByTimeAsync(SUSPENDED_MS)
+    expect(s.live).toEqual([true])
+    // Still silent after that: it did stall.
+    await vi.advanceTimersByTimeAsync(STREAM_SILENT_MS)
+    await s.finished
+    expect(s.live).toEqual([true, false])
+  })
+
+  it('leaves no timer behind, however the stream ended', async () => {
+    await follow([responseOf(['done'])]).finished
+    await follow([responseOf([], 500)]).finished
+    await followRunStream({
+      open: () => Promise.reject(new Error('refused')),
+      onChange: () => {},
+      whenVisible: async () => {},
+      signal: new AbortController().signal,
+    }).catch(() => {})
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

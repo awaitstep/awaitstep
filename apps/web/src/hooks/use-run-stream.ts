@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { followRunStream } from '../lib/run-stream'
 import { useApi } from '../contexts/api-client-context'
@@ -9,6 +9,8 @@ interface UseRunStreamOptions {
   runId: string
   /** Open the stream only while the run can still change. */
   enabled: boolean
+  /** Told whether a stream is delivering right now. Keep it stable: a new one reopens the stream. */
+  onLive: (live: boolean) => void
 }
 
 const REFRESH_COALESCE_MS = 250
@@ -30,19 +32,14 @@ function whenVisible(signal: AbortSignal): Promise<void> {
 
 /**
  * Subscribes to the run's live event stream and refreshes the run + steps
- * queries as events arrive, coalescing bursts into one refetch. The stream
- * only accelerates what the 5s polling already guarantees: a close or an
- * error leaves polling as the floor. Only the server's own `timeout` reopens
- * it, and only while the page is in view.
- *
- * Returns whether a stream is open right now. While one is, the server reads
- * the run at least every 30s and says when it changed, so a caller's own
- * polling of the same data can rest.
+ * queries as events arrive, coalescing bursts into one refetch. While it is
+ * live the server reads the run at least every 30s and says when it changed, so
+ * a caller's own polling can rest; a close, an error or a stall ends that. Only
+ * the server's own `timeout` reopens it, and only while the page is in view.
  */
-export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions): boolean {
+export function useRunStream({ workflowId, runId, enabled, onLive }: UseRunStreamOptions): void {
   const api = useApi()
   const queryClient = useQueryClient()
-  const [live, setLive] = useState(false)
 
   useEffect(() => {
     if (!enabled) return
@@ -65,7 +62,10 @@ export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions
           { credentials: 'include', signal },
         ),
       onChange: scheduleRefresh,
-      onLive: setLive,
+      onLive: (live) => {
+        // A stream left behind says nothing about the one that replaced it.
+        if (!controller.signal.aborted) onLive(live)
+      },
       whenVisible,
       signal: controller.signal,
     }).catch(() => {
@@ -75,9 +75,7 @@ export function useRunStream({ workflowId, runId, enabled }: UseRunStreamOptions
     return () => {
       controller.abort()
       if (refreshTimer) clearTimeout(refreshTimer)
-      setLive(false)
+      onLive(false)
     }
-  }, [api, enabled, workflowId, runId, queryClient])
-
-  return live
+  }, [api, enabled, workflowId, runId, queryClient, onLive])
 }

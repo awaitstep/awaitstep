@@ -5,8 +5,9 @@ import type { RunSummary } from '../../lib/api-client'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { flatSteps, focusStep, runWhereabouts } from '../../lib/run-step-list'
 import { isTerminalRunStatus } from '../../lib/run-steps'
+import { useRunRecord } from '../../hooks/use-run-record'
 import { useRunTelemetry } from '../../hooks/use-run-telemetry'
-import { useApi, useQueries } from '../../contexts/api-client-context'
+import { useQueries } from '../../contexts/api-client-context'
 import { runConnection } from './run-connection'
 import { RunBand } from './run-band'
 import { RunHead } from './run-head'
@@ -15,7 +16,6 @@ import { RunStepPanel } from './run-step-panel'
 import { RunStepsCard } from './run-steps-card'
 import { RunResult } from './run-result'
 import { CallView } from './call-view'
-import { isCallRun } from '../../lib/run-call'
 
 interface RunDetailProps {
   slugs: WorkspaceSlugs
@@ -27,18 +27,10 @@ interface RunDetailProps {
 
 /** One run's page (26a–26c), under its workflow; the frame's breadcrumb names the workflow. */
 export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDetailProps) {
-  const api = useApi()
   const queryClient = useQueryClient()
   const prevStatus = useRef<string | null>(null)
 
-  const { data: run, isLoading } = useQuery({
-    queryKey: ['workflow-run', workflowId, runId],
-    queryFn: () => api.getWorkflowRun(workflowId, runId),
-    refetchInterval: (query) => {
-      const data = query.state.data
-      return data && !isTerminalRunStatus(data.status) ? 5_000 : false
-    },
-  })
+  const { run, isLoading, isCall, streaming } = useRunRecord(workflowId, runId, kind)
 
   // Refresh run lists once this run transitions into a terminal state.
   useEffect(() => {
@@ -60,25 +52,28 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
   if (!run) {
     return <div className="mt-12 text-center text-sm text-muted-foreground">Run not found</div>
   }
-  // A function's run is a call; so is a workflow request its own handler answered without starting one.
-  if (kind === 'script' || isCallRun(run)) {
+  if (isCall) {
     return <CallView slugs={slugs} workflowId={workflowId} run={run} />
   }
   // Keyed by run: Run again opens another, which starts with its own selection.
-  return <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} />
+  return (
+    <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} streaming={streaming} />
+  )
 }
 
 function RunView({
   slugs,
   workflowId,
   run,
+  streaming,
 }: {
   slugs: WorkspaceSlugs
   workflowId: string
   run: RunSummary
+  streaming: boolean
 }) {
   const queries = useQueries()
-  const telemetry = useRunTelemetry(workflowId, run)
+  const telemetry = useRunTelemetry(workflowId, run, streaming)
   const [picked, setPicked] = useState<string | undefined>(undefined)
 
   // A project's own accounts, named by the deploy page's answer.
