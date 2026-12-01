@@ -97,3 +97,15 @@ export interface WorkspaceItemList {
   /** Nothing built in the workspace yet, of either kind. */
   empty: boolean
 }
+
+/** A card under "Shared with Sales": another workspace's workflow or function. */
+export interface SharedWithItem {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  /** The deployed version; null for a draft. */
+  version: number | null
+  from: { slug: string; name: string; colour: string }
+  /** Whether the viewer can open its workspace. */
+  canOpen: boolean
+}

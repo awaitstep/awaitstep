@@ -8,7 +8,7 @@ const page = <T>(data: T[]) => ({ data, nextCursor: null })
 export function workflowRoutes(api: FakeApiContext): RouteTable {
   const seed = () => api.data.seed
   return {
-    'GET /workspaces/:id/shared': (req: FakeRequest) => {
+    'GET /workspaces/:id/page/shared': (req: FakeRequest) => {
       const ws = seed().workspaces.find((w) => w.id === req.params.id)
       if (!ws) return apiError(404, 'Workspace not found')
       const siblings = new Set(
@@ -16,19 +16,14 @@ export function workflowRoutes(api: FakeApiContext): RouteTable {
           .workspaces.filter((w) => w.projectId === ws.projectId && w.id !== ws.id)
           .map((w) => w.id),
       )
-      const items = seed().items.filter(
-        (i) =>
-          i.sharing &&
-          siblings.has(i.workspaceId) &&
-          (!req.query.kind || i.kind === req.query.kind),
-      )
+      const items = seed().items.filter((i) => i.sharing && siblings.has(i.workspaceId))
       return page(
-        items.map((i) =>
-          sharedItem(seed(), i, {
+        items.map((i) => {
+          const { id, name, kind, version, from, canOpen } = sharedItem(seed(), i, {
             allowed: false,
-            reason: 'Only its own workspace can unshare it',
-          }),
-        ),
+          })
+          return { id, name, kind, version, from, canOpen }
+        }),
       )
     },
     'GET /projects/:id/shared': (req: FakeRequest) => {

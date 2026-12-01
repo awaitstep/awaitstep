@@ -560,6 +560,7 @@ export type {
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
+  SharedWithItem,
   WorkspaceGeneral,
   WorkspaceItemList,
   WorkspaceItemListRow,

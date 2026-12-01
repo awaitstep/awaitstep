@@ -1,3 +1,4 @@
+import type { SharedWithItem, WorkspaceColour } from '@awaitstep/ir'
 import type { ApiSharedItem } from '../../../lib/dashboard-api'
 import type { SharedItem } from '../../../types/dashboard/items'
 
@@ -16,4 +17,12 @@ export function toSharedItem(item: ApiSharedItem): SharedItem {
     canOpen: item.canOpen,
     unshare: item.unshare,
   }
+}
+
+export type SharedWithCard = Omit<SharedWithItem, 'from'> & {
+  from: Omit<SharedWithItem['from'], 'colour'> & { colour: WorkspaceColour }
+}
+
+export function toSharedWithItem(item: SharedWithItem): SharedWithCard {
+  return { ...item, from: { ...item.from, colour: item.from.colour as WorkspaceColour } }
 }

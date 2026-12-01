@@ -1,5 +1,5 @@
 import { ArrowRight, Code, Workflow } from 'lucide-react'
-import type { SharedItem } from '../../../types/dashboard/items'
+import type { SharedWithCard } from '../../../data/dashboard/api/sharing'
 import { Badge } from '../../ui/badge'
 import { ITEM_KIND_LABEL } from '../item-kind'
 import { ShellLink } from '../../ui/shell-link'
@@ -7,7 +7,7 @@ import { Tile } from '../../ui/tile'
 import { WorkspaceDot } from '../../ui/workspace-dot'
 
 interface SharedItemCardProps {
-  item: SharedItem
+  item: SharedWithCard
   /** Null when the viewer can't open its workspace: the card then names it without linking. */
   href: string | null
 }
@@ -31,7 +31,7 @@ export function SharedItemCard({ item, href }: SharedItemCardProps) {
   )
 }
 
-function SharedItemBody({ item }: { item: SharedItem }) {
+function SharedItemBody({ item }: { item: SharedWithCard }) {
   const isFunction = item.kind === 'script'
   const Icon = isFunction ? Code : Workflow
   const version = item.version === null ? '' : ` · v${item.version}`

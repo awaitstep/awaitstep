@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
-import { useSetShared, useSharedWithWorkspace, useWorkspaceItems } from '../../data/dashboard/items'
+import { useSetShared, useWorkspaceItems } from '../../data/dashboard/items'
 import { itemPagePath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import type { ItemFilter, ItemKind, WorkspaceItem } from '../../types/dashboard/items'
 import type { Allowed } from '../../types/dashboard/scope'
@@ -53,8 +53,6 @@ export function ItemListPage({
   const scope = useWorkspaceScope(slugs)
   const [filter, setFilter] = useState<ItemFilter>('all')
   const items = useWorkspaceItems(slugs, kind, filter)
-  // An empty workspace shows its welcome instead, which has its own request.
-  const shared = useSharedWithWorkspace(slugs, { enabled: items.data?.empty === false })
   const setShared = useSetShared(slugs)
 
   if (!scope) return null
@@ -62,7 +60,7 @@ export function ItemListPage({
   const projectName = scope.project.project.name
   const can = scope.workspace.viewerCan
   const readOnly = !can.edit.allowed
-  const failed = items.isError || shared.isError
+  const failed = items.isError
   const dialog = renderDialog?.({ readOnly })
 
   if (items.data?.empty && !failed) {
@@ -77,9 +75,7 @@ export function ItemListPage({
   }
 
   function handleRetry() {
-    for (const query of [items, shared]) {
-      if (query.isError) void query.refetch()
-    }
+    void items.refetch()
   }
 
   function handleMore() {
@@ -90,21 +86,20 @@ export function ItemListPage({
     return (next: boolean) => setShared.mutate({ itemId, shared: next })
   }
 
-  const loading = !items.data || !shared.data
+  const loading = !items.data
   const label = `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`
-  const retrying = items.isFetching || shared.isFetching
 
   let body
   if (failed) {
     body = (
       <WorkspaceLoadError
         what={noun}
-        error={items.error ?? shared.error}
+        error={items.error}
         onRetry={handleRetry}
-        retrying={retrying}
+        retrying={items.isFetching}
       />
     )
-  } else if (!items.data || !shared.data) {
+  } else if (!items.data) {
     body = <ItemsPageSkeleton label={`Loading ${noun}`} />
   } else {
     const rows = items.data.items
@@ -151,7 +146,7 @@ export function ItemListPage({
           </p>
         )}
         <p className="text-2xs leading-relaxed text-muted-foreground md:hidden">{phoneNote}</p>
-        <SharedWithSection slugs={slugs} workspaceName={workspace.name} items={shared.data} />
+        <SharedWithSection slugs={slugs} workspaceName={workspace.name} />
       </>
     )
   }

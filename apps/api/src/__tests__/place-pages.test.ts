@@ -21,6 +21,7 @@ const WORKSPACE: [string, string[]][] = [
   ['members', ['hasOtherWorkspaces', 'people']],
   ['move', ['onlyWorkspace', 'targets']],
   ['move/items', ['data', 'nextCursor', 'total']],
+  ['shared', ['data', 'nextCursor']],
   ['items?kind=workflow', ['counts', 'data', 'empty', 'nextCursor']],
 ]
 const SECTIONS = [
@@ -70,6 +71,27 @@ describe('a project’s and a workspace’s pages', () => {
       'shared',
       'version',
     ])
+  })
+
+  it('answers what other workspaces shared a page at a time, with the fields a card draws', async () => {
+    await h.seed.workflow('wf-a', 'p-101', 'ws-sales', 'A')
+    await h.seed.workflow('wf-b', 'p-101', 'ws-sales', 'B')
+    await h.seed.workflow('wf-own', 'p-101', 'ws-ops', 'Own')
+    for (const id of ['wf-a', 'wf-b', 'wf-own']) {
+      await h.app.request(
+        `/api/workflows/${id}/share?projectId=p-101`,
+        h.as('u-ama', h.json({ shared: true }, 'PUT')),
+      )
+    }
+    const read = async (query: string) =>
+      (await h.app.request(`/api/workspaces/ws-ops/page/shared?${query}`, h.as('u-gus'))).json()
+    const first = await read('limit=1')
+    expect(keys(first.data[0])).toEqual(['canOpen', 'from', 'id', 'kind', 'name', 'version'])
+    expect(keys(first.data[0].from)).toEqual(['colour', 'name', 'slug'])
+    expect(first.data[0]).toMatchObject({ canOpen: false, from: { slug: 'sales' } })
+    const rest = await read(`limit=1&cursor=${encodeURIComponent(first.nextCursor)}`)
+    expect([first.data[0].id, rest.data[0].id].sort()).toEqual(['wf-a', 'wf-b'])
+    expect(rest.nextCursor).toBeNull()
   })
 
   it.each(['kind=other', 'kind=workflow&filter=broken', 'kind=workflow&cursor=nope'])(

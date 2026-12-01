@@ -31,6 +31,7 @@ import type {
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
+  SharedWithItem,
   SwitcherOrg,
   SwitcherProject,
   SwitcherWorkspace,
@@ -1357,9 +1358,9 @@ export const dashboardApi = {
 
   listSharedWith(
     workspaceId: string,
-    filter: { kind?: 'workflow' | 'script'; cursor?: string; limit?: number },
-  ): Promise<PaginatedResponse<ApiSharedItem>> {
-    return request(apiPath`/workspaces/${workspaceId}/shared` + query(filter))
+    page: { cursor?: string; limit?: number },
+  ): Promise<PaginatedResponse<SharedWithItem>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/shared` + query(page))
   },
 
   /** Answers with the row as stored: none of the status fields a listing carries. */

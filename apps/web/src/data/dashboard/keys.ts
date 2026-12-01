@@ -65,8 +65,7 @@ export const dashKeys = {
   moveItems: (s: WorkspaceSlugs) =>
     ['dash', 'items', s.org, s.project, s.workspace, 'move'] as const,
   shared: (org: string, project: string) => ['dash', 'shared', org, project] as const,
-  sharedWith: (s: WorkspaceSlugs, kind: ItemKind | null) =>
-    ['dash', 'shared', s.org, s.project, s.workspace, kind] as const,
+  sharedWith: (s: WorkspaceSlugs) => ['dash', 'shared', s.org, s.project, s.workspace] as const,
   projectShared: (org: string, project: string) => ['dash', 'shared', org, project, null] as const,
   runs: (org: string, project: string) => ['dash', 'runs', org, project] as const,
   runsOf: (s: WorkspaceSlugs, filter: RunFilter) =>

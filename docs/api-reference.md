@@ -824,7 +824,8 @@ people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
   `workspace-options`, `workspace-slug?name=`, `new-workspace/people`,
   `add-people`, `move-orgs`. Workspace: `general`, `members`,
   `welcome`, `items?kind=&filter=` (a page of rows, with each filter's count on
-  the first), `add-people`, and, read when Move opens, `move` and `move/items`.
+  the first), `shared` (what the project's other workspaces shared, a page at a
+  time), `add-people`, and, read when Move opens, `move` and `move/items`.
 - `GET /org-page/…?org=` — an organization's dialogs and pickers, the same way:
   `home-projects?search=&recent=&cursor=` (the org home's cards, 24 a page, the
   first of `recent` leading), `project-options`, `project-switcher`, `invite-places`, `people-options`,

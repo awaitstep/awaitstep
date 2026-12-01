@@ -11,6 +11,7 @@ import type {
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
+  SharedWithItem,
   SwitcherWorkspace,
   WorkspaceCardData,
   WorkspaceGeneral,
@@ -161,6 +162,28 @@ workspacePages.get('/:id/page/items', zValidator('query', itemsQuerySchema), asy
     .get('db')
     .listWorkspaceItems(c.get('workspaceId')!, kind, filter, { cursor, limit })
   return items ? c.json(items) : c.json(NOT_FOUND, 404)
+})
+
+/** "Shared with Sales": what the project's other workspaces shared. */
+workspacePages.get('/:id/page/shared', zValidator('query', paginationQuerySchema), async (c) => {
+  const page = await c.get('db').listSharedWorkflows(
+    {
+      projectId: c.get('projectId'),
+      organizationId: c.get('organizationId'),
+      viewer: c.get('userId'),
+      exceptWorkspaceId: c.get('workspaceId')!,
+    },
+    c.req.valid('query'),
+  )
+  const data: SharedWithItem[] = page.data.map((row) => ({
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    version: row.deployedVersion,
+    from: { slug: row.from.slug, name: row.from.name, colour: row.from.colour },
+    canOpen: row.viewerRole !== null,
+  }))
+  return c.json({ data, nextCursor: page.nextCursor })
 })
 
 workspacePages.get('/:id/page/members', async (c) => {

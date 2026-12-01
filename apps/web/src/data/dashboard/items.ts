@@ -21,8 +21,7 @@ import type {
 } from '../../types/dashboard/items'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 import { toWorkspaceItem } from './api/runs'
-import { toSharedItem } from './api/sharing'
-import { collectPages } from './export-pages'
+import { toSharedItem, toSharedWithItem } from './api/sharing'
 import { dashKeys, invalidateAll } from './keys'
 import { useProjectId } from './projects'
 import { useWorkspaceId } from './workspaces'
@@ -30,6 +29,9 @@ import { useWorkspaceId } from './workspaces'
 type WorkspaceSlugs = Required<ScopeSlugs>
 
 const NO_ITEMS: Record<ItemFilter, number> = { all: 0, deployed: 0, draft: 0, failing: 0 }
+
+// Two columns of cards under the list.
+const SHARED_PAGE = 12
 
 const UNTITLED: Record<ItemKind, string> = {
   workflow: 'Untitled workflow',
@@ -56,32 +58,31 @@ export function useWorkspaceItems(slugs: WorkspaceSlugs, kind: ItemKind, filter:
   })
 }
 
-/** "Shared with Sales": the project's other workspaces' shared items, of both kinds. */
-export function useSharedWithWorkspace(
-  slugs: WorkspaceSlugs,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
+/** "Shared with Sales": the project's other workspaces' shared items, of both kinds, a page at a time. */
+export function useSharedWithWorkspace(slugs: WorkspaceSlugs) {
   const workspaceId = useWorkspaceId(slugs)
-  return useQuery({
-    queryKey: dashKeys.sharedWith(slugs, null),
-    queryFn: () =>
-      collectPages((cursor, limit) =>
-        dashboardApi.listSharedWith(workspaceId!, { cursor, limit }),
-      ).then((rows) => rows.map(toSharedItem)),
-    enabled: enabled && workspaceId !== null,
+  return useInfiniteQuery({
+    queryKey: dashKeys.sharedWith(slugs),
+    queryFn: ({ pageParam }) =>
+      dashboardApi.listSharedWith(workspaceId!, { cursor: pageParam, limit: SHARED_PAGE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: workspaceId !== null,
+    select: (data) => data.pages.flatMap((page) => page.data.map(toSharedWithItem)),
   })
 }
 
-/** Project settings → Workflows & functions. */
+/** Project settings → Workflows & functions, a page at a time. */
 export function useProjectShared(org: string, project: string) {
   const projectId = useProjectId(org, project)
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: dashKeys.projectShared(org, project),
-    queryFn: () =>
-      collectPages((cursor, limit) =>
-        dashboardApi.listProjectShared(org, projectId!, { cursor, limit }),
-      ).then((rows) => rows.map(toSharedItem)),
+    queryFn: ({ pageParam }) =>
+      dashboardApi.listProjectShared(org, projectId!, { cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: projectId !== null,
+    select: (data) => data.pages.flatMap((page) => page.data.map(toSharedItem)),
   })
 }
 
