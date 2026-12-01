@@ -26,6 +26,7 @@ export type {
   DeploymentConfigValidator,
   DeploymentConfigPreview,
   DeployConfigResponse,
+  ItemDeploySettings,
   FunctionCallRequest,
   FunctionCallResult,
   FunctionCallResponse,

@@ -1,9 +1,14 @@
 import type {
+  ItemDeployAccountRow,
   ItemDeploymentDetailRow,
   ItemDeploymentsPage,
+  ItemDeployRow,
+  ItemEnvVarsRow,
   ItemHeadRow,
   ItemLiveAccountRow,
   ItemOverviewRow,
+  ItemPlaceRow,
+  ItemRunTargetRow,
   ItemRunsPage,
   ItemVersionFields,
 } from '../item-page-types.js'
@@ -210,6 +215,7 @@ import {
 import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js'
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
+import { ItemDeployAdapter } from './item-deploy.js'
 import { ItemPageAdapter } from './item-page.js'
 import { SummaryAdapter } from './summaries.js'
 import { AccessAdapter } from './access.js'
@@ -346,6 +352,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _scope: ScopeAdapter
   private _summaries: SummaryAdapter
   private _itemPage: ItemPageAdapter
+  private _itemDeploy: ItemDeployAdapter
   private _access: AccessAdapter
   private _invitations: InvitationsAdapter
   private _accessRequests: AccessRequestsAdapter
@@ -397,12 +404,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       deploymentLibraryVersions: schema.deploymentLibraryVersions,
     }
     this._summaries = new SummaryAdapter(db, summaryTables, this._dialect)
-    this._itemPage = new ItemPageAdapter(
+    const itemTables = {
+      ...summaryTables,
+      connectionProjects: schema.connectionProjects,
+      projectConnections: schema.projectConnections,
+    }
+    this._itemPage = new ItemPageAdapter(db, itemTables, this._dialect)
+    this._itemDeploy = new ItemDeployAdapter(
       db,
       {
-        ...summaryTables,
-        connectionProjects: schema.connectionProjects,
-        projectConnections: schema.projectConnections,
+        ...itemTables,
+        workspaceConnections: schema.workspaceConnections,
+        deploymentConfigs: schema.deploymentConfigs,
       },
       this._dialect,
     )
@@ -819,6 +832,24 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getItemHead(workflowId: string): Promise<ItemHeadRow | null> {
     return this._itemPage.head(workflowId)
+  }
+  getItemPlace(workflowId: string): Promise<ItemPlaceRow | null> {
+    return this._itemDeploy.place(workflowId)
+  }
+  getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
+    return this._itemDeploy.deploy(workflowId, versionId)
+  }
+  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
+    return this._itemDeploy.runTargets(workflowId)
+  }
+  getItemDeployAccount(
+    workflowId: string,
+    pick: { asked: string | null } | { any: true },
+  ): Promise<ItemDeployAccountRow | null> {
+    return this._itemDeploy.deployAccount(workflowId, pick)
+  }
+  getItemEnvVars(workflowId: string): Promise<ItemEnvVarsRow | null> {
+    return this._itemDeploy.envVars(workflowId)
   }
   getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null> {
     return this._itemPage.overview(workflowId, now)

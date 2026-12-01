@@ -1,6 +1,8 @@
 // What a workflow's or function's own page reads (`/workflows/:id/page/…`):
 // one shape per section, each for that section alone.
 
+import type { DeployConnections } from './connections.js'
+
 /** The page's head and tabs, on screen whichever tab is open. */
 export interface ItemHead {
   id: string
@@ -164,6 +166,74 @@ export interface ItemLiveAccount {
   account: string
   version: number | null
   deployedAt: string
+}
+
+/** What names an item above its page, and the workspace it is in. */
+export interface ItemPlace {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  workspaceId: string
+}
+
+/** What is live on one account, as Deploy compares with it. */
+export interface ItemDeployLive {
+  accountId: string
+  version: number | null
+  /** Its version is locked: nothing can replace it. */
+  locked: boolean
+  deployedAt: string
+}
+
+/** Deploy's head and summary. */
+export interface ItemDeploy {
+  name: string
+  kind: 'workflow' | 'script'
+  /** The version named, else the latest save; null when there is none. */
+  version: {
+    id: string
+    number: number
+    latest: boolean
+    /** The latest save, live on no account. */
+    draft: boolean
+  } | null
+  live: ItemDeployLive[]
+}
+
+/** The accounts Deploy offers. */
+export type ItemDeployAccounts = Pick<DeployConnections, 'connections' | 'defaultId'>
+
+/** An account a run may be started on. */
+export interface ItemRunTarget {
+  accountId: string
+  account: string
+  version: number | null
+}
+
+/** An account a function may be called on. */
+export interface ItemCallTarget extends ItemRunTarget {
+  /** AwaitStep can call it at its URL. */
+  callable: boolean
+}
+
+/** The canvas's open Bindings list. */
+export interface ItemBindings {
+  /** The account its resources are set on; null while the project has none. */
+  account: { id: string; name: string } | null
+  /** The resource each binding uses there, by the binding's name. */
+  resources: Record<string, unknown>
+  /** Queues the project's handler modules consume. */
+  consumedQueues: string[]
+  /** The project uses handler modules, so there is no trigger code to convert. */
+  handlerModules: boolean
+}
+
+/** The editor's environment variables dialog. */
+export interface ItemEnvVars {
+  /** As stored, secrets masked. */
+  envVars: string | null
+  /** Names the latest save declares, while nothing is stored. */
+  declared: { name: string; secret: boolean }[]
 }
 
 /** What Delete takes with it. */

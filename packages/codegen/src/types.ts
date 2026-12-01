@@ -390,3 +390,13 @@ export interface DeployConfigResponse {
   preview: DeploymentConfigPreview
   uiSchema?: DeploymentConfigUiSchema
 }
+
+/** Deploy's settings for the account chosen: `GET /workflows/:id/page/deploy/settings`. */
+export interface ItemDeploySettings extends Pick<
+  DeployConfigResponse,
+  'config' | 'defaults' | 'uiSchema'
+> {
+  accountId: string
+  /** The generated file's name; its content is asked for when the preview opens. */
+  previewFilename: string
+}

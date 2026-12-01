@@ -111,9 +111,65 @@ export interface ItemLiveAccountRow {
   deployedAt: string
 }
 
+/** What names an item above its page, and the workspace it is in. */
+export interface ItemPlaceRow {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  workspaceId: string
+}
+
+/** Deploy's head and summary: what goes out, and what it replaces on each account. */
+export interface ItemDeployRow {
+  name: string
+  kind: 'workflow' | 'script'
+  /** The version named, else the latest save; null when there is none. */
+  version: { id: string; number: number; latest: boolean; draft: boolean } | null
+  live: { accountId: string; version: number | null; locked: boolean; deployedAt: string }[]
+}
+
+/** An account the item is live on, and where it answers there. The URL never leaves the API. */
+export interface ItemRunTargetRow {
+  accountId: string
+  account: string
+  version: number | null
+  serviceUrl: string | null
+  provider: string
+}
+
+/** An account of the item's project with the item's own settings on it. */
+export interface ItemDeployAccountRow {
+  accountId: string
+  account: string
+  provider: string
+  /** The stored settings, as saved; null when the item has none there. */
+  config: string | null
+}
+
+/** The item's variables, and the graph that may declare some while it has none stored. */
+export interface ItemEnvVarsRow {
+  envVars: string | null
+  ir: string | null
+}
+
 /** The reads behind a workflow's or function's own page, one statement each. */
 export interface ItemPageReads {
   getItemHead(workflowId: string): Promise<ItemHeadRow | null>
+  getItemPlace(workflowId: string): Promise<ItemPlaceRow | null>
+  /** `versionId`: the version to deploy, when it isn't the latest save. */
+  getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null>
+  /** Where the item is live, newest deploy first: what a run or a call may name. */
+  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]>
+  /**
+   * The account a screen starts on and the item's settings there. `asked`:
+   * that account while the project has it, else its workspace's (or project's)
+   * own. `any`: one it is live on, else the project's first, before none.
+   */
+  getItemDeployAccount(
+    workflowId: string,
+    pick: { asked: string | null } | { any: true },
+  ): Promise<ItemDeployAccountRow | null>
+  getItemEnvVars(workflowId: string): Promise<ItemEnvVarsRow | null>
   getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null>
   listItemVersions(
     workflowId: string,
