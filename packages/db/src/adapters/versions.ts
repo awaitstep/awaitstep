@@ -207,7 +207,14 @@ export class VersionsAdapter {
     }
     // The author's name in the same statement.
     const rows: WorkflowVersionListItem[] = await this.db
-      .select({ ...getTableColumns(this.table), createdByName: this.user.name })
+      .select({
+        id: this.table.id,
+        workflowId: this.table.workflowId,
+        version: this.table.version,
+        locked: this.table.locked,
+        createdAt: this.table.createdAt,
+        createdByName: this.user.name,
+      })
       .from(this.table)
       .leftJoin(this.user, eq(this.user.id, this.table.createdBy))
       .where(and(...conditions))

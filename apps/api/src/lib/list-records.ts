@@ -1,4 +1,10 @@
-import type { Deployment, DeploymentListItem, Workflow, WorkflowVersion } from '@awaitstep/db'
+import type {
+  Deployment,
+  DeploymentListItem,
+  Workflow,
+  WorkflowVersion,
+  WorkflowVersionListItem,
+} from '@awaitstep/db'
 
 // List rows as their pages render them. Code, IR, outputs, snapshots and the
 // rows' internal author ids stay behind; a detail page keeps what it shows.
@@ -60,22 +66,20 @@ export interface VersionListRecord {
   createdByName: string | null
 }
 
-export function versionListRecord(
-  row: WorkflowVersion & { createdByName?: string | null },
-): VersionListRecord {
+export function versionListRecord(row: WorkflowVersionListItem): VersionListRecord {
   return {
     id: row.id,
     workflowId: row.workflowId,
     version: row.version,
     locked: row.locked,
     createdAt: row.createdAt,
-    createdByName: row.createdByName ?? null,
+    createdByName: row.createdByName,
   }
 }
 
-export function versionPageRecord<
-  T extends { data: Array<WorkflowVersion & { createdByName?: string | null }> },
->(page: T): Omit<T, 'data'> & { data: VersionListRecord[] } {
+export function versionPageRecord<T extends { data: WorkflowVersionListItem[] }>(
+  page: T,
+): Omit<T, 'data'> & { data: VersionListRecord[] } {
   return { ...page, data: page.data.map(versionListRecord) }
 }
 

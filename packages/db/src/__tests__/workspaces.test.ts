@@ -315,7 +315,7 @@ describe.each([
       expect(await h.count('projects', "id = 'p-fail'")).toBe(0)
     })
 
-    it('lists projects with workspaces, health and members', async () => {
+    it('lists projects with workspaces and health', async () => {
       const { data } = await h.adapter.listProjectsByOrganization('org-acme', 'u-ama')
       const p101 = data.find((p) => p.id === 'p-101')!
       expect(p101.workspaces.map((w) => w.slug)).toEqual(['sales', 'ops'])
@@ -325,7 +325,7 @@ describe.each([
         failing: 1,
         lastRunAt: '2026-10-28T07:00:00.000Z',
       })
-      expect(p101.members.map((m) => m.id)).toEqual(['u-ama', 'u-ben'])
+      expect(p101).not.toHaveProperty('members')
       expect(p101.viewer).toEqual({ orgRole: 'owner', projectGrant: null, workspaceGrant: null })
       const p202 = data.find((p) => p.id === 'p-202')!
       expect(p202.health).toEqual({
@@ -871,10 +871,7 @@ describe.each([
         createdBy: 'u-ama',
       })
       const versions = await h.adapter.listVersionsByWorkflow('wf-enrich')
-      expect(versions.data.find((v) => v.id === 'v-authored')).toMatchObject({
-        createdBy: 'u-ben',
-        createdByName: 'Ben Okoro',
-      })
+      expect(versions.data.find((v) => v.id === 'v-authored')?.createdByName).toBe('Ben Okoro')
       // Rows from before authors were kept name nobody.
       expect(versions.data.find((v) => v.id !== 'v-authored')?.createdByName ?? null).toBeNull()
       const deployments = await h.adapter.listDeploymentsByWorkflow('wf-enrich')

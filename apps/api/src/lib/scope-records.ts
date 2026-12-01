@@ -17,6 +17,7 @@ import type {
   OrgMemberSummary,
   OrgOverview,
   OrgListing,
+  ProjectListItem,
   ProjectOverview,
   RunHour,
   ScopeRows,
@@ -247,7 +248,7 @@ export const FOR_KEY: RecordAudience = {
 }
 
 export function projectRecord(
-  row: ProjectOverview,
+  row: ProjectListItem & Partial<Pick<ProjectOverview, 'members'>>,
   audience: RecordAudience = FOR_KEY,
 ): ProjectRecord {
   const roles = rolesOf(row.viewer)
@@ -263,7 +264,7 @@ export function projectRecord(
     workspaces: row.workspaces,
     health: row.health,
     lock,
-    members: audience.withMembers ? row.members.map((m) => memberRecord(m, audience)) : [],
+    members: audience.withMembers ? (row.members ?? []).map((m) => memberRecord(m, audience)) : [],
     viewerRole: roles.projectRole,
     viewerCan: projectCapabilities(
       roles.projectRole,

@@ -15,9 +15,9 @@ import {
 import type {
   LockRow,
   ProjectMoveOutcome,
-  OrgMemberSummary,
   Project,
   ProjectLocks,
+  ProjectListItem,
   ProjectOverview,
   Workspace,
   WorkspaceChip,
@@ -159,14 +159,14 @@ export class ProjectsAdapter {
   }
 
   /**
-   * Each project the viewer can open, with its workspaces, health and
-   * people as the viewer may see them: what a project card shows.
+   * Each project the viewer can open, with its workspaces and health as
+   * the viewer may see them.
    */
   async listByOrganization(
     organizationId: string,
     userId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<ProjectOverview>> {
+  ): Promise<PaginatedResult<ProjectListItem>> {
     const p = aliasedTable(this.table, 'p')
     const locker = aliasedTable(this.t.user, 'locker')
     const pm = aliasedTable(this.t.projectMembers, 'vpm')
@@ -192,7 +192,6 @@ export class ProjectsAdapter {
         health: this.fields.projectHealth(p.id, viewer),
         lockedByName: locker.name,
         lockedWorkspaces: this.fields.lockedWorkspaceNames(p.id),
-        members: this.fields.projectPeople(p.id, viewer),
         orgRole: this.fields.roles.orgRoleOf(userId, p.organizationId),
         projectGrant: pm.role,
       })
@@ -205,14 +204,13 @@ export class ProjectsAdapter {
       .where(and(...conditions))
       .orderBy(desc(p.createdAt), desc(p.id))
       .limit(limit + 1)
-    const overviews: ProjectOverview[] = rows.map(
+    const overviews: ProjectListItem[] = rows.map(
       (row: {
         project: Project
         workspaces: unknown
         health: ProjectOverview['health']
         lockedByName: string | null
         lockedWorkspaces: unknown
-        members: unknown
         orgRole: string | null
         projectGrant: ProjectOverview['viewer']['projectGrant']
       }) => ({
@@ -221,7 +219,6 @@ export class ProjectsAdapter {
         health: row.health,
         lockedByName: row.lockedByName,
         lockedWorkspaces: readJsonArray<string>(row.lockedWorkspaces),
-        members: readJsonArray<OrgMemberSummary>(row.members),
         viewer: { orgRole: row.orgRole, projectGrant: row.projectGrant, workspaceGrant: null },
       }),
     )

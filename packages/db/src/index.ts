@@ -87,6 +87,7 @@ export type {
   WorkspaceRef,
   WorkspaceInProjectRef,
   ProjectRef,
+  ProjectListItem,
   ProjectOverview,
   ProjectLocks,
   WorkspaceLocks,

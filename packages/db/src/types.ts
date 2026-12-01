@@ -150,7 +150,12 @@ export interface Authored {
   createdByName: string | null
 }
 
-export type WorkflowVersionListItem = WorkflowVersion & Authored
+/** A version on its list: never the graph, which a list has no use for. */
+export type WorkflowVersionListItem = Pick<
+  WorkflowVersion,
+  'id' | 'workflowId' | 'version' | 'locked' | 'createdAt'
+> &
+  Authored
 
 export interface UpdateVersionData {
   ir?: string
@@ -879,6 +884,9 @@ export interface ProjectOverview extends Project {
   /** The viewer's own rows here. */
   viewer: GrantRows
 }
+
+/** A project on an organization's list: the people are the project's own pages' to read. */
+export type ProjectListItem = Omit<ProjectOverview, 'members'>
 
 /**
  * A project's or workspace's deletion lock as a write left it: all null when

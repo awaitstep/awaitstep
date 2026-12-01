@@ -123,7 +123,7 @@ import type {
   WorkspaceRef,
   WorkspaceInProjectRef,
   ProjectRef,
-  ProjectOverview,
+  ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
   LockRow,
@@ -264,7 +264,7 @@ export interface DatabaseAdapter extends ItemPageReads {
     organizationId: string,
     userId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<ProjectOverview>>
+  ): Promise<PaginatedResult<ProjectListItem>>
   /**
    * Moves the project, as one unit, if the mover runs the target organization
    * and the project is not locked (both checked in the statement): open invitations' places into it and grants

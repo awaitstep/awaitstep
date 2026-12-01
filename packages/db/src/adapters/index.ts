@@ -125,7 +125,7 @@ import type {
   ResolvedWorkspaceVariable,
   VariablePlace,
   Project,
-  ProjectOverview,
+  ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
   LockRow,
@@ -720,7 +720,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     userId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<ProjectOverview>> {
+  ): Promise<PaginatedResult<ProjectListItem>> {
     return this._projects.listByOrganization(organizationId, userId, pagination)
   }
   moveProjectToOrganization(

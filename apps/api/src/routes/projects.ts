@@ -47,11 +47,9 @@ projects.get('/', zValidator('query', paginationQuerySchema), async (c) => {
     cursor,
     limit,
   })
-  // The list is a project card's data: no member roster (and no addresses).
-  const audience = FOR_KEY
   return c.json({
     ...result,
-    data: result.data.map((row) => projectRecord(row, audience)),
+    data: result.data.map((row) => projectRecord(row, FOR_KEY)),
   })
 })
 

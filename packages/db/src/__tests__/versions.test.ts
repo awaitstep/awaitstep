@@ -35,6 +35,20 @@ describe.each([
     })
   })
 
+  describe('listVersionsByWorkflow', () => {
+    it('lists what a list shows, never the graph', async () => {
+      const { data } = await h.adapter.listVersionsByWorkflow('wf-enrich')
+      expect(Object.keys(data[0]!).sort()).toEqual([
+        'createdAt',
+        'createdByName',
+        'id',
+        'locked',
+        'version',
+        'workflowId',
+      ])
+    })
+  })
+
   describe('updateLatestVersionIfIrMatches', () => {
     const latest = { id: 'v-sync-1', workflowId: 'wf-sync', version: 1 }
     const patch = { ir: '{"saved":true}', createdBy: 'u-ama', createdAt: LATER }
