@@ -13,6 +13,7 @@ import { tellRunFailed } from './run-failure.js'
 import { resolveProvider } from './provider-resolver.js'
 import { selfReportingProviders } from './provider-registry.js'
 import { parseStepManifest } from './step-manifest.js'
+import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('run-sync')
@@ -69,19 +70,13 @@ export async function syncActiveRuns(db: DatabaseAdapter, options?: RunSyncOptio
           syncRun(db, provider, connection.provider, credentials, entry, options?.emails).catch(
             async (err) => {
               if (err instanceof RunGoneError) return closeGoneRun(db, entry, err)
-              log.warn('Run sync failed', {
-                runId: entry.run.id,
-                error: err instanceof Error ? err.message : String(err),
-              })
+              log.warn('Run sync failed', { runId: entry.run.id, ...errorForLog(err) })
             },
           ),
         ),
       )
     } catch (err) {
-      log.warn('Connection sync failed', {
-        connectionId,
-        error: err instanceof Error ? err.message : String(err),
-      })
+      log.warn('Connection sync failed', { connectionId, ...errorForLog(err) })
     }
   }
 }
@@ -294,9 +289,7 @@ export function startRunSyncLoop(
     running = true
     syncActiveRuns(db, options)
       .catch((err) => {
-        log.error('Run sync tick failed', {
-          error: err instanceof Error ? err.message : String(err),
-        })
+        log.error('Run sync tick failed', errorForLog(err))
       })
       .finally(() => {
         running = false
