@@ -122,7 +122,13 @@ export class SummaryAdapter {
     )
     const activity = this.orgActivity(o, viewerId)
     const rows = await this.db
-      .select({ failing: health.failing, first, activity })
+      .select({
+        projects: fieldOf(roles.visibleProjectCount(viewerId, o.id)),
+        deployed: fieldOf(this.fields.orgDeployed(viewer)),
+        failing: health.failing,
+        first,
+        activity,
+      })
       .from(o)
       .where(eq(o.id, organizationId))
       .limit(1)
@@ -130,6 +136,8 @@ export class SummaryAdapter {
     if (!row) return null
     const firstRows = readJsonArray<FailingSummary>(row.first)
     return {
+      projects: row.projects,
+      deployed: row.deployed,
       failing: { count: Number(row.failing), first: firstRows[0] ?? null },
       activity: readJsonArray<OrgActivityItem>(row.activity),
     }

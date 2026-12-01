@@ -104,6 +104,21 @@ export interface WorkspaceCardData {
 }
 
 /** The people an avatar stack shows, and how many there are. */
+/** A project's card on the org home. */
+export interface HomeProject {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  workspaces: { id: string; name: string; colour: string }[]
+  workflows: number
+  failing: number
+  lastRunAt: string | null
+  people: Faces
+  /** The one the viewer was last in. */
+  current: boolean
+}
+
 export interface Faces {
   count: number
   first: { id: string; name: string; image: string | null }[]

@@ -1305,6 +1305,10 @@ export interface WorkflowPageSummary {
 
 /** The org home's "Failing now" tile: a count and the first row behind it. */
 export interface OrgHomeSummary {
+  /** The projects the viewer can open. */
+  projects: number
+  /** Workflows live somewhere, in workspaces the viewer can open. */
+  deployed: number
   failing: { count: number; first: FailingSummary | null }
   /** Recent activity: the newest deploys, failures and shares the viewer can see. */
   activity: OrgActivityItem[]

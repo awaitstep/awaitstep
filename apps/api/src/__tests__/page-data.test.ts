@@ -33,7 +33,7 @@ describe('page summaries', () => {
     const res = await h.app.request('/api/orgs/acme/home-summary', h.as('u-ama'))
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(keys(body)).toEqual(['activity', 'failing'])
+    expect(keys(body)).toEqual(['activity', 'deployed', 'failing', 'projects'])
     expect(body.activity).toEqual([])
     expect(keys(body.failing)).toEqual(['count', 'first'])
   })

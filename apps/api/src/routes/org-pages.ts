@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { availableSlug, isOrgAdmin, slugify, slugSiblingPrefix } from '@awaitstep/ir'
-import type { InvitePlace, PlaceOption, SwitcherProject } from '@awaitstep/ir'
+import type { HomeProject, InvitePlace, PlaceOption, SwitcherProject } from '@awaitstep/ir'
+import { paginationQuerySchema } from '../lib/pagination.js'
 import { orgAdminOption, personOption } from '../lib/picker-records.js'
 import { forSession } from '../lib/scope-records.js'
 import { zValidator } from '../lib/validation.js'
@@ -12,6 +13,29 @@ import type { AppEnv } from '../types.js'
 // follow the pages.
 
 export const orgPages = new Hono<AppEnv>()
+
+const RECENT_PROJECTS = 10
+
+/** Slugs the browser remembers, latest first, comma-separated. */
+const recentSchema = z
+  .string()
+  .max(2000)
+  .default('')
+  .transform((value) => value.split(',').filter(Boolean).slice(0, RECENT_PROJECTS))
+
+const homeProjectsSchema = paginationQuerySchema.pick({ cursor: true }).extend({
+  search: z.string().trim().max(200).optional(),
+  recent: recentSchema,
+})
+
+/** The org home's cards. */
+orgPages.get('/home-projects', zValidator('query', homeProjectsSchema), async (c) => {
+  const page = await c
+    .get('db')
+    .listHomeProjects(c.get('organizationId'), c.get('userId'), c.req.valid('query'))
+  const data: HomeProject[] = page.data
+  return c.json({ data, nextCursor: page.nextCursor })
+})
 
 /** The project picker: create a key, an account's projects, a variable's projects. */
 orgPages.get('/project-options', async (c) => {
@@ -35,16 +59,7 @@ orgPages.get('/invite-places', async (c) => {
   return c.json({ data })
 })
 
-const RECENT_PROJECTS = 10
-
-const landingQuerySchema = z.object({
-  /** Slugs the browser remembers, latest first, comma-separated. */
-  recent: z
-    .string()
-    .max(2000)
-    .default('')
-    .transform((value) => value.split(',').filter(Boolean).slice(0, RECENT_PROJECTS)),
-})
+const landingQuerySchema = z.object({ recent: recentSchema })
 
 /** The project the API keys page links to. */
 orgPages.get('/landing-project', zValidator('query', landingQuerySchema), async (c) => {

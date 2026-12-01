@@ -729,7 +729,7 @@ const mockDb: DatabaseAdapter = {
     return { unread: 0, whatsNew: false }
   },
   async orgHomeSummary() {
-    return { failing: { count: 0, first: null }, activity: [] }
+    return { projects: 0, deployed: 0, failing: { count: 0, first: null }, activity: [] }
   },
   async projectSummary() {
     return {
@@ -1386,6 +1386,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listProjectOptions() {
     return notMocked('listProjectOptions')
+  },
+  async listHomeProjects() {
+    return notMocked('listHomeProjects')
   },
   async listSwitcherProjects() {
     return notMocked('listSwitcherProjects')

@@ -567,6 +567,7 @@ export type {
 } from './place-pages.js'
 export type {
   Faces,
+  HomeProject,
   InvitePlace,
   MenuWorkspace,
   MoveOrgOption,

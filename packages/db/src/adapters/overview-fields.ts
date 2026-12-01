@@ -270,8 +270,7 @@ export class OverviewFields {
   orgHealth(viewer: Viewer) {
     const wf = aliasedTable(this.t.workflows, 'ow')
     const r = aliasedTable(this.t.workflowRuns, 'orr')
-    const p = aliasedTable(this.t.projects, 'op')
-    const inOrg = sql`${wf.projectId} in (select ${p.id} from ${aliasedFrom(p)} where ${p.organizationId} = ${viewer.organizationId}) and ${this.roles.workflowVisible(viewer.userId, wf.workspaceId)}`
+    const inOrg = this.inOrg(wf, viewer)
     return {
       failing: this.countWorkflows(
         wf,
@@ -279,6 +278,20 @@ export class OverviewFields {
       ),
       lastRunAt: this.lastRunAt(r, wf, inOrg),
     }
+  }
+
+  /** Workflows live somewhere, across the organization's workspaces the viewer can open. */
+  orgDeployed(viewer: Viewer): SQL<number> {
+    const wf = aliasedTable(this.t.workflows, 'ow')
+    return this.countWorkflows(
+      wf,
+      sql`${this.inOrg(wf, viewer)} and ${wf.kind} = 'workflow' and ${this.liveSomewhere(wf)}`,
+    )
+  }
+
+  private inOrg(wf: AnyTable, viewer: Viewer): SQL {
+    const p = aliasedTable(this.t.projects, 'op')
+    return sql`${wf.projectId} in (select ${p.id} from ${aliasedFrom(p)} where ${p.organizationId} = ${viewer.organizationId}) and ${this.roles.workflowVisible(viewer.userId, wf.workspaceId)}`
   }
 
   /**

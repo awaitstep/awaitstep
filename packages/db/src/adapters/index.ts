@@ -245,6 +245,8 @@ import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
+import { OrgHomeAdapter } from './org-home.js'
+import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
 import { PickersAdapter } from './pickers.js'
 import { PlacePagesAdapter } from './place-pages.js'
 import { ItemNodesAdapter } from './item-nodes.js'
@@ -385,6 +387,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _summaries: SummaryAdapter
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
+  private _orgHome: OrgHomeAdapter
   private _pickers: PickersAdapter
   private _placePages: PlacePagesAdapter
   private _itemNodes: ItemNodesAdapter
@@ -454,6 +457,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._dialect,
     )
+    this._orgHome = new OrgHomeAdapter(db, summaryTables, this._dialect)
     this._pickers = new PickersAdapter(db, summaryTables, this._dialect)
     this._placePages = new PlacePagesAdapter(
       db,
@@ -947,6 +951,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listProjectOptions(organizationId: string, viewerId: string): Promise<PlaceOptionRow[]> {
     return this._pickers.projectOptions(organizationId, viewerId)
+  }
+  listHomeProjects(
+    organizationId: string,
+    viewerId: string,
+    query: HomeProjectsQuery,
+  ): Promise<PaginatedResult<HomeProjectRow>> {
+    return this._orgHome.projects(organizationId, viewerId, query)
   }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)

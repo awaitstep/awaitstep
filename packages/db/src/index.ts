@@ -313,6 +313,7 @@ export {
   type WorkspaceMembersRow,
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
+export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,
   InvitePlaceRow,

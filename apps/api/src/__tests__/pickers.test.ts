@@ -11,6 +11,23 @@ const ADD_TO_SALES = '/api/workspaces/ws-sales/page/add-people'
 
 /** Each list, its row's keys, and what each person is told: Eve is a Viewer in Sales, Hal a stranger. */
 const LISTS: [path: string, row: string[], eve: number, hal: number][] = [
+  [
+    ORG('home-projects'),
+    [
+      'current',
+      'description',
+      'failing',
+      'id',
+      'lastRunAt',
+      'name',
+      'people',
+      'slug',
+      'workflows',
+      'workspaces',
+    ],
+    200,
+    404,
+  ],
   [ORG('project-options'), ['id', 'name'], 200, 404],
   [ORG('project-switcher'), ['name', 'slug', 'workspaces'], 200, 404],
   [ORG('invite-places'), ['id', 'name', 'workspaces'], 403, 404],
@@ -131,6 +148,10 @@ describe('the pickers', () => {
       slug: 'project-101',
     })
     expect(await read(ORG('landing-project'), 'u-fay')).toEqual({ slug: null })
+  })
+
+  it('refuses a home page’s cursor no list made', async () => {
+    expect((await get(ORG('home-projects?cursor=junk'))).status).toBe(422)
   })
 
   it('offers no organization to move to without running another', async () => {

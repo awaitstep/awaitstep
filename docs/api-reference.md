@@ -800,7 +800,7 @@ One request per page section, shaped to what it renders. They are dashboard
 reads: no whole rows, no emails outside the audience `/scope` and
 `/members` define, and no secret or credential.
 
-- `GET /orgs/:slug/home-summary` — `{ failing: { count, first }, activity[≤5] }`
+- `GET /orgs/:slug/home-summary` — `{ projects, deployed, failing: { count, first }, activity[≤5] }`
   for the org home; `first` is the same workflow/project/workspace/run record
   `/failing` returns, or `null`. `activity` is Recent activity, newest first:
   each successful deploy, each workflow's latest failed run and each share to
@@ -826,7 +826,8 @@ people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
   `welcome`, `items?kind=&filter=` (a page of rows, with each filter's count on
   the first), `add-people`, and, read when Move opens, `move` and `move/items`.
 - `GET /org-page/…?org=` — an organization's dialogs and pickers, the same way:
-  `project-options`, `project-switcher`, `invite-places`, `people-options`,
+  `home-projects?search=&recent=&cursor=` (the org home's cards, 24 a page, the
+  first of `recent` leading), `project-options`, `project-switcher`, `invite-places`, `people-options`,
   `admins`, `landing-project?recent=`, `project-slug?name=`.
 - `GET /orgs/switcher` — the org switcher's rows.
 - `GET /workspaces/:id/settings-counts` — `{ members, keys, variables }` for
