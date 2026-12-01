@@ -10,11 +10,13 @@ import { resolveProvider } from './provider-resolver.js'
 export function liveDeploymentRecords(rows: LiveDeploymentRow[]): LiveDeployment[] {
   return rows.map(({ serviceUrl, provider, ...row }) => ({
     ...row,
-    callable: serviceUrl !== null && canCall(provider, serviceUrl),
+    callable: canCall(provider, serviceUrl),
   }))
 }
 
-function canCall(provider: string, url: string): boolean {
+/** Whether AwaitStep can call a deployment at its URL, as the account's provider judges it. */
+export function canCall(provider: string, url: string | null): boolean {
+  if (url === null) return false
   try {
     return resolveProvider(provider).canCallUrl?.(url) ?? false
   } catch {

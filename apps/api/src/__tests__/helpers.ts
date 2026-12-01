@@ -753,6 +753,33 @@ const mockDb: DatabaseAdapter = {
   async workflowPageSummary() {
     return null
   },
+  async getItemHead() {
+    return null
+  },
+  async getItemOverview() {
+    return null
+  },
+  async listItemVersions() {
+    return { data: [], nextCursor: null }
+  },
+  async listItemRuns() {
+    return { data: [], nextCursor: null }
+  },
+  async listItemRunStatuses() {
+    return []
+  },
+  async listItemDeployments() {
+    return { data: [], nextCursor: null }
+  },
+  async getItemDeployment() {
+    return null
+  },
+  async listItemLiveAccounts() {
+    return []
+  },
+  async getItemRemoval() {
+    return null
+  },
   async workspaceSettingsCounts() {
     return { members: 0, keys: 0, variables: 0 }
   },

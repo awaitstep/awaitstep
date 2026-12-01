@@ -66,6 +66,7 @@ import { releases } from './releases.js'
 import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
+import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
 import { envVars } from './env-vars.js'
@@ -219,6 +220,8 @@ export function createRouter(
   // The dashboard's own reads answer for a person: session only.
   router.use('/providers', requireSessionAuth)
   router.use('/scope', requireSessionAuth)
+  // A workflow's own page: its sections' reads (`routes/item-page.ts`).
+  router.use('/workflows/:workflowId/page/*', requireSessionAuth)
   // The org list, and an org's logo (`/orgs/:orgId/logo`).
   router.use('/orgs/*', requireSessionAuth)
   // Your account (B10) is the person's alone: no key reads or changes it.
@@ -288,6 +291,7 @@ export function createRouter(
   router.use('/workflows/:id', requireWorkflowAccess)
   router.use('/workflows/:id/full', requireWorkflowAccess)
   router.use('/workflows/:id/summary', requireWorkflowAccess)
+  router.use('/workflows/:workflowId/page/*', requireWorkflowAccess)
   router.use('/workflows/:id/move', requireWorkflowAccess)
   router.use('/workflows/:id/share', requireWorkflowAccess)
   router.use('/workflows/:workflowId/versions/*', requireWorkflowAccess)
@@ -787,6 +791,7 @@ export function createRouter(
     )
   }
   router.route('/workflows', workflows)
+  router.route('/workflows', itemPage)
   router.route('/workflows', versions)
   router.route('/workflows', source)
   router.route('/workflows', projectFiles)

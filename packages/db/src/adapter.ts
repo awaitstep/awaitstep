@@ -1,3 +1,4 @@
+import type { ItemPageReads } from './item-page-types.js'
 import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
@@ -217,7 +218,7 @@ export interface ResolvedEnvVar {
   isSecret: boolean
 }
 
-export interface DatabaseAdapter {
+export interface DatabaseAdapter extends ItemPageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
   isOrgMember(userId: string, organizationId: string): Promise<boolean>

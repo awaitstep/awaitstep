@@ -1,4 +1,13 @@
 import type {
+  ItemDeploymentDetailRow,
+  ItemDeploymentsPage,
+  ItemHeadRow,
+  ItemLiveAccountRow,
+  ItemOverviewRow,
+  ItemRunsPage,
+  ItemVersionFields,
+} from '../item-page-types.js'
+import type {
   CreateLibraryItemData,
   DeploymentLibraryVersion,
   LibraryBundle,
@@ -201,6 +210,7 @@ import {
 import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js'
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
+import { ItemPageAdapter } from './item-page.js'
 import { SummaryAdapter } from './summaries.js'
 import { AccessAdapter } from './access.js'
 import { InvitationsAdapter } from './invitations.js'
@@ -335,6 +345,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _libraryCustomNodes: LibraryCustomNodesAdapter
   private _scope: ScopeAdapter
   private _summaries: SummaryAdapter
+  private _itemPage: ItemPageAdapter
   private _access: AccessAdapter
   private _invitations: InvitationsAdapter
   private _accessRequests: AccessRequestsAdapter
@@ -371,21 +382,27 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const roles =
       schema.projectMembers && schema.workspaceMembers ? new RoleFields(tables) : undefined
     this._scope = new ScopeAdapter(db, tables, this._dialect)
-    this._summaries = new SummaryAdapter(
+    const summaryTables = {
+      ...tables,
+      apiKeys: schema.apiKeys,
+      apiKeyProjects: schema.apiKeyProjects,
+      apiKeyWorkspaces: schema.apiKeyWorkspaces,
+      envVars: schema.envVars,
+      envVarProjects: schema.envVarProjects,
+      envVarWorkspaces: schema.envVarWorkspaces,
+      installedNodes: schema.installedNodes,
+      connections: schema.connections,
+      libraryItems: schema.libraryItems,
+      libraryVersions: schema.libraryVersions,
+      deploymentLibraryVersions: schema.deploymentLibraryVersions,
+    }
+    this._summaries = new SummaryAdapter(db, summaryTables, this._dialect)
+    this._itemPage = new ItemPageAdapter(
       db,
       {
-        ...tables,
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
-        apiKeyWorkspaces: schema.apiKeyWorkspaces,
-        envVars: schema.envVars,
-        envVarProjects: schema.envVarProjects,
-        envVarWorkspaces: schema.envVarWorkspaces,
-        installedNodes: schema.installedNodes,
-        connections: schema.connections,
-        libraryItems: schema.libraryItems,
-        libraryVersions: schema.libraryVersions,
-        deploymentLibraryVersions: schema.deploymentLibraryVersions,
+        ...summaryTables,
+        connectionProjects: schema.connectionProjects,
+        projectConnections: schema.projectConnections,
       },
       this._dialect,
     )
@@ -799,6 +816,50 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   workspacePageOverview(workspaceId: string, now: Date): Promise<WorkspacePageOverview | null> {
     return this._summaries.workspaceOverview(workspaceId, now)
+  }
+  getItemHead(workflowId: string): Promise<ItemHeadRow | null> {
+    return this._itemPage.head(workflowId)
+  }
+  getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null> {
+    return this._itemPage.overview(workflowId, now)
+  }
+  listItemVersions(
+    workflowId: string,
+    pagination?: PaginationParams,
+  ): Promise<PaginatedResult<ItemVersionFields>> {
+    return this._itemPage.versions(workflowId, pagination)
+  }
+  listItemRuns(
+    workflowId: string,
+    now: Date,
+    pagination?: PaginationParams,
+    filter?: RunsByWorkflowFilter,
+  ): Promise<ItemRunsPage> {
+    return this._itemPage.runs(workflowId, now, pagination, filter)
+  }
+  listItemRunStatuses(
+    workflowId: string,
+    runIds: string[],
+  ): Promise<{ id: string; status: string }[]> {
+    return this._itemPage.runStatuses(workflowId, runIds)
+  }
+  listItemDeployments(
+    workflowId: string,
+    pagination?: PaginationParams,
+  ): Promise<ItemDeploymentsPage> {
+    return this._itemPage.deployments(workflowId, pagination)
+  }
+  getItemDeployment(
+    workflowId: string,
+    deploymentId: string,
+  ): Promise<ItemDeploymentDetailRow | null> {
+    return this._itemPage.deployment(workflowId, deploymentId)
+  }
+  listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
+    return this._itemPage.liveAccounts(workflowId)
+  }
+  getItemRemoval(workflowId: string): Promise<{ versions: number; runs: number } | null> {
+    return this._itemPage.removal(workflowId)
   }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {
     return this._summaries.resourceCounts(organizationId)

@@ -272,3 +272,17 @@ export type {
   SettledDeploymentStatus,
   StartDeploymentData,
 } from './deployment-status.js'
+export type {
+  ItemDeploymentDetailRow,
+  ItemDeploymentFields,
+  ItemDeploymentsPage,
+  ItemHeadRow,
+  ItemLiveAccountRow,
+  ItemLiveDeploymentFields,
+  ItemOverviewRow,
+  ItemPageReads,
+  ItemRunFields,
+  ItemRunListFields,
+  ItemRunsPage,
+  ItemVersionFields,
+} from './item-page-types.js'

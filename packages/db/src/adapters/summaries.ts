@@ -26,7 +26,8 @@ import {
 } from './json-array.js'
 import { FAILED_RUN_STATUSES, OverviewFields, type OverviewTables } from './overview-fields.js'
 import { reachesProject, reachesWorkspace } from './variable-reach.js'
-import { liveOnItsAccount, settledAttempt } from './live-deployment.js'
+import { settledAttempt } from './live-deployment.js'
+import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -470,14 +471,9 @@ export class SummaryAdapter {
       succeeded: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete')`,
       failed: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} in ('errored', 'terminated'))`,
     }
-    // A run's time in the day, by nearest rank over the runs that finished well:
-    // a failed run's time says how soon it failed, not how long it takes.
-    const timed = sql`(select ${r.durationMs} as ms, row_number() over (order by ${r.durationMs}) as rn, count(*) over () as n from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete' and ${r.durationMs} is not null) t`
-    const percentile = (q: number) =>
-      sql`(select t.ms from ${timed} where t.rn = (t.n * ${sql.raw(String(q))} + 99) / 100)`
     const rows = await this.db
       .select({
-        libraryUpdates: this.libraryUpdates(wf, p),
+        libraryUpdates: libraryUpdatesOf(this.dialect, this.t, wf, p),
         currentVersion: version,
         versionCount: sql`(select count(*) from ${aliasedFrom(v)} where ${v.workflowId} = ${wf.id})`,
         lastSuccessfulDeploy: lastSuccess,
@@ -488,8 +484,8 @@ export class SummaryAdapter {
         runFailed: counts.failed,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
         byHour: this.fields.runsByHour(w.id, now, wf.id),
-        p50Ms: percentile(50),
-        p95Ms: percentile(95),
+        p50Ms: tookPercentile(this.t, wf, since, 50),
+        p95Ms: tookPercentile(this.t, wf, since, 95),
       })
       .from(wf)
       .innerJoin(w, eq(w.id, wf.workspaceId))
@@ -519,37 +515,6 @@ export class SummaryAdapter {
       },
       libraryUpdates: readJsonArray<WorkflowLibraryUpdate>(row.libraryUpdates),
     }
-  }
-
-  /**
-   * Each account's live deployment, the library versions it bundled, and
-   * the item's latest published version where the two differ. Items stay
-   * within the workflow's reach (its project, its workspace or the
-   * project's own), so a workflow moved to another workspace does not name
-   * the old workspace's items; a deleted item or account drops out.
-   */
-  private libraryUpdates(wf: AnyTable, p: AnyTable): SQL {
-    const d = aliasedTable(this.t.deployments, 'wfld')
-    const newer = aliasedTable(this.t.deployments, 'wfln')
-    const c = aliasedTable(this.t.connections, 'wflc')
-    const dl = aliasedTable(this.t.deploymentLibraryVersions, 'wfdl')
-    const i = aliasedTable(this.t.libraryItems, 'wfli')
-    const v = aliasedTable(this.t.libraryVersions, 'wflv')
-    const v2 = aliasedTable(this.t.libraryVersions, 'wflv2')
-    const inner = sql`select ${i.id} as item_id, case when ${i.kind} = 'module' then ${i.slug} else ${i.name} end as name, ${i.kind} as kind, ${v.version} as latest, ${dl.version} as runs, ${c.id} as account_id, ${c.name} as account_name from ${aliasedFrom(d)} inner join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} inner join ${aliasedFrom(dl)} on ${dl.deploymentId} = ${d.id} inner join ${aliasedFrom(i)} on ${i.id} = ${dl.itemId} and ${i.projectId} = ${wf.projectId} and coalesce(${i.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), '') inner join ${aliasedFrom(v)} on ${v.itemId} = ${i.id} and ${v.seq} = (select max(${v2.seq}) from ${aliasedFrom(v2)} where ${v2.itemId} = ${i.id}) where ${d.workflowId} = ${wf.id} and ${liveOnItsAccount(d, newer)} and ${v.version} <> ${dl.version}`
-    return this.jsonList(
-      [
-        ['itemId', sql`x.item_id`],
-        ['name', sql`x.name`],
-        ['kind', sql`x.kind`],
-        ['latest', sql`x.latest`],
-        ['runs', sql`x.runs`],
-        ['accountId', sql`x.account_id`],
-        ['accountName', sql`x.account_name`],
-      ],
-      inner,
-      sql`x.name, x.item_id, x.account_name, x.account_id`,
-    )
   }
 
   /** Resources' two tab pills: installed nodes and the organization's variables. */

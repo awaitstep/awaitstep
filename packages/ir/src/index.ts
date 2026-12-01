@@ -520,3 +520,22 @@ export type {
   ScheduleEntry,
   Timetable,
 } from './schedule/index.js'
+export type {
+  ItemDeploymentDetail,
+  ItemDeploymentRow,
+  ItemDeployments,
+  ItemHead,
+  ItemLibraryUpdate,
+  ItemLiveAccount,
+  ItemLiveBand,
+  ItemLiveDeployment,
+  ItemOverview,
+  ItemRemoval,
+  ItemRunHour,
+  ItemRunListRow,
+  ItemRunRow,
+  ItemRuns,
+  ItemRunStatus,
+  ItemVersionRow,
+  ItemVersions,
+} from './item-page.js'

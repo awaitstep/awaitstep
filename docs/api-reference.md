@@ -842,12 +842,17 @@ shared: { out, in } }` for a workspace's Overview. People come from
   Settings' Deploys to. The account lists load when the picker opens.
 - `GET /workflows/:id/summary` — `{ currentVersion, versionCount,
 lastSuccessfulDeploy, latestDeploy, deployCount, runs: { counts, total,
-byHour }, libraryUpdates }` for a workflow page's band, header and tabs. The full versions,
-  deployments and runs lists stay on their own tabs. `libraryUpdates` lists
+byHour }, libraryUpdates }`. `libraryUpdates` lists
   each library item an account's live deployment bundled at an older version
   than the latest published one, one entry per item and account:
   `{ itemId, name, kind, latest, runs, accountId, accountName }`. The next
   deploy to that account bundles `latest`.
+- `GET /workflows/:id/page/…` — a workflow or function's own page, one
+  endpoint per section (session only; the shapes follow the page): `head` (its name, counts
+  and what is live), `overview`, `versions`, `runs` (`?result=failed`),
+  `run-statuses?ids=` (1–100, for the rows still going), `deployments`, and, read when
+  they open, `deployments/:deploymentId` (a row's details), `live` (Take down) and
+  `removal` (Delete).
 - `GET /resources/counts?org=` — `{ installedNodes, variables }` for
   Resources' two tab pills.
 - `GET /connections/accounts?org=` — `{ data: [{ id, name, accountSuffix,

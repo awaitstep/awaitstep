@@ -231,6 +231,66 @@ async function main() {
     for (const row of only(deployments.body?.data)) {
       forbidKeys(row, ['configSnapshot', 'createdBy'], 'workflow deployment row')
     }
+
+    // The workflow's own page: one endpoint per section, each with its own fields only.
+    const wf = encodeURIComponent(workflowId)
+    const inProject = `projectId=${encodeURIComponent(resolvedProjectId ?? projectId ?? '')}`
+    const section = (path) => call('GET', `/api/workflows/${wf}/page/${path}`)
+    for (const [path, keys] of [
+      [
+        'head',
+        [
+          'id',
+          'name',
+          'description',
+          'kind',
+          'workspaceId',
+          'currentVersionId',
+          'runCount',
+          'deployCount',
+          'live',
+          'deployBlocked',
+          'stamp',
+        ],
+      ],
+      [
+        'overview',
+        [
+          'live',
+          'notCallable',
+          'latest',
+          'runs24h',
+          'took',
+          'libraryUpdates',
+          'recent',
+          'ranEver',
+          'headStamp',
+        ],
+      ],
+      ['versions', ['data', 'nextCursor']],
+      ['runs', ['data', 'nextCursor', 'first']],
+      ['deployments', ['data', 'nextCursor', 'first']],
+      ['removal', ['versions', 'runs']],
+    ]) {
+      const { status, body } = await section(`${path}?${inProject}`)
+      if (status !== 200) fail(`GET /workflows/:id/page/${path}`)
+      expectKeys(body, keys, `page/${path}`)
+      for (const key of Object.keys(body ?? {})) {
+        if (!keys.includes(key)) fail(`page/${path}: answers ${key} too`)
+      }
+    }
+    const live = await section(`live?${inProject}`)
+    if (live.status !== 200 || !Array.isArray(live.body)) fail('GET /workflows/:id/page/live')
+    const failed = await section(`runs?result=failed&${inProject}`)
+    if (failed.status !== 200 || failed.body?.first) fail('page/runs?result=failed')
+    const noIds = await section(`run-statuses?${inProject}`)
+    if (noIds.status !== 422) fail('page/run-statuses without ids is not refused')
+    const list = await section(`runs?${inProject}`)
+    const runIds = only(list.body?.data).map((run) => run.id)
+    if (runIds.length > 0) {
+      const statuses = await section(`run-statuses?ids=${runIds.join(',')}&${inProject}`)
+      if (statuses.status !== 200) fail('GET /workflows/:id/page/run-statuses')
+    }
   }
 
   const connections = await call('GET', `/api/connections?org=${encodeURIComponent(org)}`)
