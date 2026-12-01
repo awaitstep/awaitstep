@@ -582,27 +582,6 @@ variables inside are still edited and deleted as their own permissions allow.
 Response: `{ "lock": { "setBy": { "id": "usr_...", "name": "Ama Mensah" }, "setAt": "2026-10-29T10:00:00.000Z" } }`,
 or `{ "lock": null }` when off.
 
-### `GET /projects/:id/setup`
-
-Session only (an API key answers `403`). What the project has set up, for its
-empty pages: one statement.
-
-| Param | In   | Required | Description |
-| ----- | ---- | -------- | ----------- |
-| `id`  | path | yes      | Project ID  |
-
-```json
-{ "cloudflareConnected": true, "orgVariables": 2, "projectVariables": 1, "projectKeys": 0 }
-```
-
-- `cloudflareConnected`: a Cloudflare connection serves the project (every
-  project, or it is on the list) and its token isn't `invalid` or past its expiry.
-- `orgVariables`: organization variables the project inherits — those it doesn't
-  set itself. `projectVariables`: variables set at the project.
-- `projectKeys`: project-level keys not revoked and not expired.
-
-A project the caller can't open answers `404`.
-
 ### `GET /projects/:id/shared`
 
 Session only (an API key answers `403`). The project's Workflows & functions page:
@@ -802,12 +781,12 @@ Response: `{ "moved": ["wf_..."] }`
 ### `GET /scope`
 
 Session only. What the dashboard URL `/{org}/{project}/{workspace}` names:
-`{ found: true, org, project?, workspace? }`, each level with its record,
-the caller's role there and `viewerCan`; or `{ found: false, notFound: {
+`{ found: true, org, project?, workspace? }`, each level with its id, slug,
+name, lock (a workspace its colour, an org its logo), the caller's role there
+and `viewerCan`; or `{ found: false, notFound: {
 kind, slug, parent } }` naming the first level that did not match. A slug the
-caller may not open reads as not found. The workspace record also carries
-`runsByHour`: its runs in each of the 24 hours up to now, oldest first, as
-`{ runs, complete, failed }`.
+caller may not open reads as not found. It carries no people, counts or runs:
+each page section reads its own.
 
 | Param       | In    | Required | Description                      |
 | ----------- | ----- | -------- | -------------------------------- |
@@ -832,9 +811,17 @@ slug, name }, workspace: { slug, name, colour }, at }`, `version` set on a
 - `GET /projects/:id/summary?org=` — `{ admins: { count, people[≤5] },
 projectKeys, variables: { total, own, inherited, first[≤2] }, shared: {
 count, first[≤2] } }` for the workspaces page's Project-wide cards.
-- `GET /workspaces/:id/overview` — `{ counts, needsAttention, recent[≤4],
-shared: { out, in } }` for a workspace's Overview. People come from
-  `/scope`; an empty workspace asks for nothing else.
+- `GET /workspaces/:id/overview` — `{ description, firstInProject, counts,
+people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
+  workspace's Overview; an empty workspace asks for nothing else.
+  `runsByHour` is its runs in each of the 24 hours up to now, oldest first, as
+  `{ runs, complete, failed }`.
+- `GET /projects/:id/page/…` and `GET /workspaces/:id/page/…` — a project's and
+  a workspace's own pages, one endpoint per section (session only; the shapes
+  follow the page). Project: `general`, `general/removal` (read when Delete
+  opens), `welcome`, `new-workspace`. Workspace: `general`, `members`,
+  `welcome`, `items?kind=&filter=` (a page of rows, with each filter's count on
+  the first), and, read when Move opens, `move` and `move/items`.
 - `GET /workspaces/:id/settings-counts` — `{ members, keys, variables }` for
   Workspace Settings' tab pills; a tab's list loads when it opens.
 - `GET /projects/:id/connections/summary` — `{ default }` for Project Settings'

@@ -17,6 +17,18 @@ import type {
   ItemVersionFields,
 } from '../item-page-types.js'
 import type {
+  NewWorkspaceRow,
+  ProjectGeneralRow,
+  ProjectWelcomeRow,
+  WorkspaceGeneralRow,
+  WorkspaceItemFilter,
+  MoveItemsPage,
+  MoveTargetsRow,
+  WorkspaceItemsPage,
+  WorkspaceMembersRow,
+  WorkspaceWelcomeRow,
+} from '../place-page-types.js'
+import type {
   CreateLibraryItemData,
   DeploymentLibraryVersion,
   LibraryBundle,
@@ -96,7 +108,6 @@ import type {
   CallTargetsOutOfReach,
   WorkspaceConnectionChange,
   NodeUsage,
-  ProjectSetupCounts,
   RunsByWorkflowFilter,
   WorkflowRun,
   RunStepsResult,
@@ -220,6 +231,7 @@ import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
+import { PlacePagesAdapter } from './place-pages.js'
 import { ItemNodesAdapter } from './item-nodes.js'
 import { ItemPageAdapter } from './item-page.js'
 import { SummaryAdapter } from './summaries.js'
@@ -358,6 +370,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _summaries: SummaryAdapter
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
+  private _placePages: PlacePagesAdapter
   private _itemNodes: ItemNodesAdapter
   private _access: AccessAdapter
   private _invitations: InvitationsAdapter
@@ -422,6 +435,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         ...itemTables,
         workspaceConnections: schema.workspaceConnections,
         deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+    )
+    this._placePages = new PlacePagesAdapter(
+      db,
+      {
+        ...itemTables,
+        envVars: schema.envVars,
+        envVarProjects: schema.envVarProjects,
+        envVarWorkspaces: schema.envVarWorkspaces,
+        apiKeys: schema.apiKeys,
+        apiKeyProjects: schema.apiKeyProjects,
       },
       this._dialect,
     )
@@ -501,10 +526,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         member: schema.member,
         user: schema.user,
         notifications: schema.notifications,
-        envVars: schema.envVars,
-        envVarProjects: schema.envVarProjects,
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
       },
       this._dialect,
       options?.tokenCrypto,
@@ -707,8 +728,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listOrganizationsForMember(userId: string): Promise<OrgListing[]> {
     return this._scope.listOrganizationsForMember(userId)
   }
-  getScopeBySlugs(userId: string, slugs: ScopeSlugs, now?: Date): Promise<ScopeRows | null> {
-    return this._scope.getScopeBySlugs(userId, slugs, now)
+  getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null> {
+    return this._scope.getScopeBySlugs(userId, slugs)
   }
 
   // Projects
@@ -903,6 +924,48 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     runIds: string[],
   ): Promise<{ id: string; status: string }[]> {
     return this._itemPage.runStatuses(workflowId, runIds)
+  }
+  getProjectGeneral(projectId: string, viewerId: string): Promise<ProjectGeneralRow | null> {
+    return this._placePages.projectGeneral(projectId, viewerId)
+  }
+  listProjectRemoval(projectId: string, viewerId: string): Promise<string[]> {
+    return this._placePages.projectRemoval(projectId, viewerId)
+  }
+  getProjectWelcome(
+    projectId: string,
+    viewerId: string,
+    now: string,
+  ): Promise<ProjectWelcomeRow | null> {
+    return this._placePages.projectWelcome(projectId, viewerId, now)
+  }
+  getNewWorkspace(projectId: string, now: string): Promise<NewWorkspaceRow | null> {
+    return this._placePages.newWorkspace(projectId, now)
+  }
+  getWorkspaceGeneral(workspaceId: string): Promise<WorkspaceGeneralRow | null> {
+    return this._placePages.workspaceGeneral(workspaceId)
+  }
+  getWorkspaceWelcome(workspaceId: string, now: string): Promise<WorkspaceWelcomeRow | null> {
+    return this._placePages.workspaceWelcome(workspaceId, now)
+  }
+  listWorkspaceItems(
+    workspaceId: string,
+    kind: 'workflow' | 'script',
+    filter: WorkspaceItemFilter,
+    pagination?: PaginationParams,
+  ): Promise<WorkspaceItemsPage | null> {
+    return this._placePages.workspaceItems(workspaceId, kind, filter, pagination)
+  }
+  getWorkspaceMembersPage(
+    workspaceId: string,
+    viewerId: string,
+  ): Promise<WorkspaceMembersRow | null> {
+    return this._placePages.workspaceMembers(workspaceId, viewerId)
+  }
+  getMoveTargets(workspaceId: string, viewerId: string): Promise<MoveTargetsRow | null> {
+    return this._placePages.moveTargets(workspaceId, viewerId)
+  }
+  listMoveItems(workspaceId: string, pagination?: PaginationParams): Promise<MoveItemsPage | null> {
+    return this._placePages.moveItems(workspaceId, pagination)
   }
   listItemDeployments(
     workflowId: string,
@@ -1520,13 +1583,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
-  }
-  getProjectSetup(
-    organizationId: string,
-    projectId: string,
-    now: string,
-  ): Promise<ProjectSetupCounts | null> {
-    return this._connections.projectSetup(organizationId, projectId, now)
   }
   deleteConnection(id: string): Promise<boolean> {
     return this._connections.delete(id)

@@ -5,6 +5,7 @@ import type {
   OrgHomeSummary,
   ProjectSummary,
   ResourceCounts,
+  RunHour,
   SharedSummaryItem,
   SummaryPerson,
   WorkflowDeploySummary,
@@ -201,8 +202,6 @@ export class SummaryAdapter {
     now: string,
   ): Promise<ProjectSummary | null> {
     const p = aliasedTable(this.t.projects, 'psp')
-    const m = aliasedTable(this.t.member, 'psm')
-    const u = aliasedTable(this.t.user, 'psu')
     const k = aliasedTable(this.t.apiKeys, 'psk')
     const akp = aliasedTable(this.t.apiKeyProjects, 'psakp')
     const v = aliasedTable(this.t.envVars, 'psv')
@@ -211,17 +210,7 @@ export class SummaryAdapter {
     const wf = aliasedTable(this.t.workflows, 'pswf')
     const w = aliasedTable(this.t.workspaces, 'psw')
 
-    const adminInner = sql`select ${u.id} as id, ${u.name} as name, ${u.image} as image from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${p.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.fields.roles.projectGrantOf(u.id, p.id)} = 'admin') order by ${u.name}, ${u.id} limit 5`
-    const adminCount = sql`(select count(*) from ${aliasedFrom(m)} where ${m.organizationId} = ${p.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.fields.roles.projectGrantOf(m.userId, p.id)} = 'admin'))`
-    const admins = this.jsonList(
-      [
-        ['id', sql`x.id`],
-        ['name', sql`x.name`],
-        ['image', sql`x.image`],
-      ],
-      adminInner,
-      sql`x.name, x.id`,
-    )
+    const admins = this.fields.projectAdmins(p.id, p.organizationId, 5)
     const projectKeys = sql`(select count(*) from ${aliasedFrom(k)} where ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))`
     const resolvedNames = sql`select ${v.name} as name from ${aliasedFrom(v)} where ${v.organizationId} = ${p.organizationId} and ${v.workspaceId} is null and (${v.projectId} = ${p.id} or (${v.projectId} is null and ${reachesProject(this.dialect, this.t, v, p.id)} and not exists (select 1 from ${aliasedFrom(shadow)} where ${shadow.projectId} = ${p.id} and ${shadow.workspaceId} is null and ${shadow.name} = ${v.name})))`
     const total = sql`(select count(*) from (${resolvedNames}) rn)`
@@ -245,8 +234,8 @@ export class SummaryAdapter {
 
     const rows = await this.db
       .select({
-        adminCount: fieldOf(adminCount),
-        admins,
+        adminCount: fieldOf(admins.count),
+        admins: fieldOf(admins.people),
         projectKeys: fieldOf(projectKeys),
         total,
         own: fieldOf(own),
@@ -312,9 +301,11 @@ export class SummaryAdapter {
     }
   }
 
-  /** A workspace's Overview: counts, the failing items, recent runs and shares. */
+  /** A workspace's Overview: counts, its day's runs, people, the failing items, recent runs and shares. */
   async workspaceOverview(workspaceId: string, now: Date): Promise<WorkspacePageOverview | null> {
     const w = aliasedTable(this.t.workspaces, 'wso')
+    const p = aliasedTable(this.t.projects, 'wsop')
+    const older = aliasedTable(this.t.workspaces, 'wsoo')
     const wf = aliasedTable(this.t.workflows, 'wsw')
     const r = aliasedTable(this.t.workflowRuns, 'wsr')
     const rl = aliasedTable(this.t.workflowRuns, 'wsrl')
@@ -401,18 +392,27 @@ export class SummaryAdapter {
           runs24h: fieldOf(counts.runs24h),
           lastRunAt: fieldOf(counts.lastRunAt),
         },
+        description: w.description,
+        olderSiblings: sql<number>`(select count(*) from ${aliasedFrom(older)} where ${older.projectId} = ${w.projectId} and (${older.createdAt} < ${w.createdAt} or (${older.createdAt} = ${w.createdAt} and ${older.id} < ${w.id})))`,
+        runsByHour: this.fields.runsByHour(w.id, now),
+        people: this.fields.workspacePeople(w.id, p.id, p.organizationId, { activity: false }),
         needsAttention: attention,
         recent,
         out,
         incoming,
       })
       .from(w)
+      .innerJoin(p, eq(p.id, w.projectId))
       .where(eq(w.id, workspaceId))
       .limit(1)
     const row = rows[0]
     if (!row) return null
     return {
+      description: row.description,
+      firstInProject: Number(row.olderSiblings) === 0,
       counts: row.counts,
+      runsByHour: readJsonArray<RunHour>(row.runsByHour),
+      people: readJsonArray<WorkspacePageOverview['people'][number]>(row.people),
       needsAttention: readJsonArray<WorkspaceAttentionItem>(row.needsAttention),
       recent: readJsonArray<WorkspaceRecentRun>(row.recent),
       shared: {

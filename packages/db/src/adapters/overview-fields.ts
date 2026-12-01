@@ -61,27 +61,41 @@ export class OverviewFields {
    * those workspaces — with their org role, by name.
    */
   projectPeople(projectId: SQL | unknown, viewer: Viewer): SQL {
-    const m = aliasedTable(this.t.member, 'pm_m')
-    const u = aliasedTable(this.t.user, 'pm_u')
-    const wm = aliasedTable(this.t.workspaceMembers, 'pm_wm')
-    const w = aliasedTable(this.t.workspaces, 'pm_w')
+    const { u, m, from } = this.inProject(projectId, viewer)
     const list = jsonArrayOf(
       this.dialect,
       { id: u.id, name: u.name, email: u.email, image: u.image, role: m.role },
       sql`${u.name}, ${u.id}`,
     )
+    return sql`(select ${list} ${from})`
+  }
+
+  /** Whether anyone but the viewer is among `projectPeople`. */
+  hasOtherPeople(projectId: SQL | unknown, viewer: Viewer): SQL {
+    const { u, from } = this.inProject(projectId, viewer)
+    return sql`exists (select 1 ${from} and ${u.id} <> ${viewer.userId})`
+  }
+
+  private inProject(projectId: SQL | unknown, viewer: Viewer) {
+    const m = aliasedTable(this.t.member, 'pm_m')
+    const u = aliasedTable(this.t.user, 'pm_u')
+    const wm = aliasedTable(this.t.workspaceMembers, 'pm_wm')
+    const w = aliasedTable(this.t.workspaces, 'pm_w')
     const inVisibleWorkspace = sql`exists (select 1 from ${aliasedFrom(wm)} inner join ${aliasedFrom(w)} on ${w.id} = ${wm.workspaceId} where ${w.projectId} = ${projectId} and ${wm.userId} = ${u.id} and ${this.roles.workspaceRoleOf(viewer.userId, { organizationId: viewer.organizationId, projectId, workspaceId: w.id })} is not null)`
-    return sql`(select ${list} from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${viewer.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.roles.projectGrantOf(u.id, projectId)} is not null or ${inVisibleWorkspace}))`
+    const from = sql`from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${viewer.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.roles.projectGrantOf(u.id, projectId)} is not null or ${inVisibleWorkspace})`
+    return { m, u, from }
   }
 
   /**
-   * Everyone who can open the workspace, with the rows their role comes from
-   * and when they were last active, by name.
+   * Everyone who can open the workspace, with the rows their role comes from,
+   * by name. `activity` adds when they were last active, a read of its own per
+   * person: only the Members list draws it.
    */
   workspacePeople(
     workspaceId: SQL | unknown,
     projectId: SQL | unknown,
     organizationId: SQL | unknown,
+    { activity = true }: { activity?: boolean } = {},
   ): SQL {
     const m = aliasedTable(this.t.member, 'wp_m')
     const u = aliasedTable(this.t.user, 'wp_u')
@@ -98,11 +112,33 @@ export class OverviewFields {
         orgRole: m.role,
         projectGrant,
         workspaceGrant,
-        lastActiveAt: sql`(select max(${s.updatedAt}) from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
+        ...(activity && {
+          lastActiveAt: sql`(select max(${s.updatedAt}) from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
+        }),
       },
       sql`${u.name}, ${u.id}`,
     )
     return sql`(select ${list} from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${organizationId} and (${m.role} in ${ORG_ADMINS} or ${projectGrant} is not null or ${workspaceGrant} is not null))`
+  }
+
+  /** The people who run the project — org owners and admins, and its own admins — the first few by name, and how many. */
+  projectAdmins(
+    projectId: SQL | unknown,
+    organizationId: SQL | unknown,
+    first: number,
+  ): { count: SQL<number>; people: SQL } {
+    const m = aliasedTable(this.t.member, 'pa_m')
+    const u = aliasedTable(this.t.user, 'pa_u')
+    const runs = sql`${m.organizationId} = ${organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.roles.projectGrantOf(m.userId, projectId)} = 'admin')`
+    const list = jsonArrayOf(
+      this.dialect,
+      { id: sql`x.id`, name: sql`x.name`, image: sql`x.image` },
+      sql`x.name, x.id`,
+    )
+    return {
+      count: sql<number>`(select count(*) from ${aliasedFrom(m)} where ${runs})`.mapWith(Number),
+      people: sql`(select ${list} from (select ${u.id} as id, ${u.name} as name, ${u.image} as image from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${runs} order by ${u.name}, ${u.id} limit ${sql.raw(String(first))}) x)`,
+    }
   }
 
   projectCount(organizationId: SQL | unknown): SQL<number> {

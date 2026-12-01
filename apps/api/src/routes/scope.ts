@@ -22,7 +22,7 @@ scope.get('/scope', zValidator('query', scopeQuerySchema), async (c) => {
     return c.json({ error: 'A workspace needs its project' }, 400)
   }
   const rows = await c.get('db').getScopeBySlugs(c.get('userId'), slugs)
-  return c.json(toScopeResponse(rows, slugs, c.get('userId')))
+  return c.json(toScopeResponse(rows, slugs))
 })
 
 scope.get('/orgs', async (c) => {

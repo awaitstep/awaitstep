@@ -405,7 +405,6 @@ export {
   type ConnectionAccount,
   type ConnectionSummary,
   type ConnectionTokenStatus,
-  type ProjectSetup,
   PROJECT_CONNECTION_REASONS,
   type AvailableConnection,
   type AvailableConnectionState,
@@ -551,3 +550,16 @@ export type {
   ItemVersionRow,
   ItemVersions,
 } from './item-page.js'
+export type {
+  MoveItem,
+  MoveItemList,
+  MoveTargets,
+  NewWorkspaceInherits,
+  ProjectGeneral,
+  ProjectRemoval,
+  ProjectWelcome,
+  WorkspaceGeneral,
+  WorkspaceItemList,
+  WorkspaceItemListRow,
+  WorkspaceWelcome,
+} from './place-pages.js'

@@ -539,11 +539,8 @@ const mockDb: DatabaseAdapter = {
       slug: TEST_ORG_SLUG,
       name: 'Test Org',
       logo: null,
-      createdAt: now(),
       viewerRole: testOrgRole,
       projectCount: store.projects.size,
-      memberCount: 1,
-      members: [{ ...TEST_MEMBER, role: testOrgRole }],
     }
     const project =
       slugs.project === undefined
@@ -556,12 +553,7 @@ const mockDb: DatabaseAdapter = {
     return {
       org,
       project: project && projectOverview(project),
-      workspace: workspace && {
-        ...workspaceOverview(workspace),
-        runsByHour: Array.from({ length: 24 }, (_, i) =>
-          i === 23 ? { runs: 2, complete: 1, failed: 1 } : { runs: 0, complete: 0, failed: 0 },
-        ),
-      },
+      workspace: workspace && workspaceOverview(workspace),
     }
   },
 
@@ -1374,8 +1366,35 @@ const mockDb: DatabaseAdapter = {
   async notifyExpiringConnections() {
     return 0
   },
-  async getProjectSetup() {
-    return notMocked('getProjectSetup')
+  async getProjectGeneral() {
+    return notMocked('getProjectGeneral')
+  },
+  async listProjectRemoval() {
+    return notMocked('listProjectRemoval')
+  },
+  async getProjectWelcome() {
+    return notMocked('getProjectWelcome')
+  },
+  async getNewWorkspace() {
+    return notMocked('getNewWorkspace')
+  },
+  async getWorkspaceGeneral() {
+    return notMocked('getWorkspaceGeneral')
+  },
+  async getWorkspaceMembersPage() {
+    return notMocked('getWorkspaceMembersPage')
+  },
+  async getMoveTargets() {
+    return notMocked('getMoveTargets')
+  },
+  async listMoveItems() {
+    return notMocked('listMoveItems')
+  },
+  async getWorkspaceWelcome() {
+    return notMocked('getWorkspaceWelcome')
+  },
+  async listWorkspaceItems() {
+    return notMocked('listWorkspaceItems')
   },
   async deleteConnection(id) {
     return store.connections.delete(id)

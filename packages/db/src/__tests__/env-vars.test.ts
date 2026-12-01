@@ -549,7 +549,7 @@ describe.each([
       expect(await h.adapter.findEnvVarsByNames('org-acme', ['REGION'])).toEqual([])
       const shown = await h.adapter.listResolvedVariablesForProject('org-acme', 'p-202', 'u-ama')
       expect(shown.map((v) => v.name)).not.toContain('REGION')
-      expect((await h.adapter.getProjectSetup('org-acme', 'p-202', T0))!.orgVariables).toBe(0)
+      expect((await h.adapter.getProjectWelcome('p-202', 'u-ama', T0))!.orgVariables).toBe(0)
     })
 
     it('leaves out a place with its own value and blocks it in the list', async () => {

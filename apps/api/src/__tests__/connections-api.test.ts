@@ -566,9 +566,9 @@ describe('connections on the API', () => {
     })
   })
 
-  describe('project setup', () => {
+  describe('a project’s welcome', () => {
     it('says connected once the project has a working account that serves it', async () => {
-      const setup = async () => (await call('u-ama', '/projects/p-101/setup')).json()
+      const setup = async () => (await call('u-ama', '/projects/p-101/page/welcome')).json()
       expect(await setup()).toMatchObject({ cloudflareConnected: false })
       const { id } = await connected({ projectIds: ['p-202'] })
       expect(await setup()).toMatchObject({ cloudflareConnected: false })
@@ -576,24 +576,19 @@ describe('connections on the API', () => {
       // Serving it isn't enough: the project adds the account (23b).
       expect(await setup()).toMatchObject({ cloudflareConnected: false })
       await send('u-ama', '/projects/p-101/connections', { connectionIds: [id] })
-      expect(await setup()).toEqual({
-        cloudflareConnected: true,
-        orgVariables: 0,
-        projectVariables: 0,
-        projectKeys: 0,
-      })
+      expect(await setup()).toMatchObject({ cloudflareConnected: true })
     })
 
     it('hides a project the caller can’t see, and refuses keys', async () => {
       // Fay has no grant in Project 101.
-      expect((await call('u-fay', '/projects/p-101/setup')).status).toBe(404)
+      expect((await call('u-fay', '/projects/p-101/page/welcome')).status).toBe(404)
       const key = await h.seed.key(
         'k-p',
         'u-ama',
         { level: 'project', projectId: 'p-101' },
         presetPermissions('project', 'full'),
       )
-      expect((await h.app.request('/api/projects/p-101/setup', key)).status).toBe(403)
+      expect((await h.app.request('/api/projects/p-101/page/welcome', key)).status).toBe(403)
     })
   })
 })

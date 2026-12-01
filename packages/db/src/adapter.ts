@@ -1,4 +1,5 @@
 import type { ItemPageReads } from './item-page-types.js'
+import type { PlacePageReads } from './place-page-types.js'
 import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
@@ -76,7 +77,6 @@ import type {
   CallTargetsOutOfReach,
   WorkspaceConnectionChange,
   NodeUsage,
-  ProjectSetupCounts,
   RunsByWorkflowFilter,
   WorkflowRun,
   RunStepsResult,
@@ -218,7 +218,7 @@ export interface ResolvedEnvVar {
   isSecret: boolean
 }
 
-export interface DatabaseAdapter extends ItemPageReads {
+export interface DatabaseAdapter extends ItemPageReads, PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
   isOrgMember(userId: string, organizationId: string): Promise<boolean>
@@ -241,9 +241,8 @@ export interface DatabaseAdapter extends ItemPageReads {
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null>
   listOrganizationsForMember(userId: string): Promise<OrgListing[]>
-  /** What `/{org}/{project}/{workspace}` names, with each level's counts and lists. */
-  /** `now` is the clock for the 24-hour run counts. */
-  getScopeBySlugs(userId: string, slugs: ScopeSlugs, now?: Date): Promise<ScopeRows | null>
+  /** What `/{org}/{project}/{workspace}` names, with the rows the caller's roles come from. */
+  getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null>
 
   // Projects
   /** Creates the project and its Default workspace together: both rows, or neither. */
@@ -808,12 +807,6 @@ export interface DatabaseAdapter extends ItemPageReads {
   ): Promise<{ organizationId: string } | null>
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
-  /** A project's setup counts, or null when it isn't the organization's. */
-  getProjectSetup(
-    organizationId: string,
-    projectId: string,
-    now: string,
-  ): Promise<ProjectSetupCounts | null>
   /** Whether a row went: false when it was already gone. */
   deleteConnection(id: string): Promise<boolean>
   /** The project's own account (never a shared one). */

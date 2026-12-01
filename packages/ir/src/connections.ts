@@ -76,18 +76,6 @@ export function tokenUsable(
   return expiresAt === null || new Date(expiresAt).getTime() > now.getTime()
 }
 
-/** What a project has set up, for its empty pages (`GET /projects/:project/setup`). */
-export interface ProjectSetup {
-  /** A Cloudflare account this project may deploy with, whose token works and hasn't expired. */
-  cloudflareConnected: boolean
-  /** Org variables the project inherits: those it doesn't set itself. */
-  orgVariables: number
-  /** Variables the project sets itself. */
-  projectVariables: number
-  /** Live keys scoped to the project, which reach every workspace in it. */
-  projectKeys: number
-}
-
 /** Who a project's account belongs to: shared by the organization, or the project's own. */
 export type ProjectConnectionScope = 'shared' | 'project'
 

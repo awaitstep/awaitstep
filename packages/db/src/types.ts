@@ -289,14 +289,6 @@ export interface NodeUsage {
   usage: number
 }
 
-/** What a project has set up, for its empty pages. */
-export interface ProjectSetupCounts {
-  cloudflareConnected: boolean
-  orgVariables: number
-  projectVariables: number
-  projectKeys: number
-}
-
 /** A token check as stored on a connection. */
 export interface ConnectionTokenCheck {
   status: 'active' | 'invalid' | 'unchecked'
@@ -1071,8 +1063,6 @@ export interface RunHour {
 
 export interface WorkspaceOverview extends Workspace {
   counts: WorkspaceCounts
-  /** The last 24 hours, oldest first. Only the scope lookup reads it. */
-  runsByHour?: RunHour[]
   createdByName: string | null
   lockedByName: string | null
   projectName: string
@@ -1086,11 +1076,27 @@ export interface WorkspaceOverview extends Workspace {
   viewer: GrantRows
 }
 
+/** A project as the scope names it: what the rules need, none of what its pages draw. */
+export type ScopeProjectRow = Pick<
+  Project,
+  'id' | 'organizationId' | 'slug' | 'name' | 'lockedBy' | 'lockedAt'
+> &
+  Pick<ProjectOverview, 'lockedByName' | 'lockedWorkspaces' | 'viewer'>
+
+export type ScopeWorkspaceRow = Pick<
+  Workspace,
+  'id' | 'projectId' | 'slug' | 'name' | 'colour' | 'lockedBy' | 'lockedAt'
+> &
+  Pick<
+    WorkspaceOverview,
+    'lockedByName' | 'projectName' | 'projectLockedAt' | 'siblings' | 'viewer'
+  >
+
 export interface ScopeRows {
-  org: OrgOverview
+  org: Pick<OrgOverview, 'id' | 'slug' | 'name' | 'logo' | 'viewerRole' | 'projectCount'>
   /** Null when no project slug was asked for, or none matched. */
-  project: ProjectOverview | null
-  workspace: WorkspaceOverview | null
+  project: ScopeProjectRow | null
+  workspace: ScopeWorkspaceRow | null
 }
 
 export interface WorkspaceIds {
@@ -1224,7 +1230,14 @@ export interface WorkspaceRecentRun {
 
 /** What a workspace's Overview shows, built in one statement. */
 export interface WorkspacePageOverview {
+  description: string | null
+  /** The project's first workspace, the one it was made with. */
+  firstInProject: boolean
   counts: WorkspaceCounts
+  /** The last 24 hours, oldest first. */
+  runsByHour: RunHour[]
+  /** Everyone who can open it, by name, with the rows their role comes from. */
+  people: Omit<WorkspacePersonRow, 'lastActiveAt'>[]
   needsAttention: WorkspaceAttentionItem[]
   recent: WorkspaceRecentRun[]
   shared: {

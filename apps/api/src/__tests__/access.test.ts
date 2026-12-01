@@ -88,7 +88,6 @@ describe('hidden workspaces and projects', () => {
   it('answers Not found for everything in a project a member has no row in', async () => {
     const scope = await (await h.app.request('/api/scope?org=acme', h.as('u-fay'))).json()
     expect(scope.found).toBe(true)
-    expect(scope.org.projectCount).toBe(0)
     const project = await (
       await h.app.request('/api/scope?org=acme&project=project-101', h.as('u-fay'))
     ).json()
@@ -118,7 +117,6 @@ describe('hidden workspaces and projects', () => {
     ).json()
     expect(sales.found).toBe(true)
     expect(sales.project.viewerRole).toBeNull()
-    expect(sales.project.workspaces.map((w: { slug: string }) => w.slug)).toEqual(['sales'])
     expect(sales.workspace.viewerRole).toBe('viewer')
     expect(sales.workspace.viewerCan.edit).toEqual({
       allowed: false,
@@ -308,7 +306,10 @@ describe('what each role is refused', () => {
     ).json()
     expect(raised.workspace.viewerRole).toBe('admin')
     expect(raised.workspace.viewerCan.manageMembers.allowed).toBe(true)
-    const people = raised.workspace.members as {
+    const listed = await (
+      await h.app.request('/api/workspaces/ws-sales/members?org=acme', h.as('u-ama'))
+    ).json()
+    const people = listed.data as {
       id: string
       role: string
       inherited: boolean

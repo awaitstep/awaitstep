@@ -91,7 +91,25 @@ describe('page summaries', () => {
     const res = await h.app.request('/api/workspaces/ws-sales/overview', h.as('u-ama'))
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(keys(body)).toEqual(['counts', 'needsAttention', 'recent', 'shared'])
+    expect(keys(body)).toEqual([
+      'counts',
+      'description',
+      'firstInProject',
+      'needsAttention',
+      'people',
+      'recent',
+      'runsByHour',
+      'shared',
+    ])
+    expect(body.runsByHour).toHaveLength(24)
+    expect(body.people[0]).toEqual({
+      id: 'u-ama',
+      name: 'Ama Mensah',
+      email: 'ama@acme.test',
+      image: null,
+      role: 'admin',
+      inherited: true,
+    })
     expect(keys(body.counts)).toEqual([
       'deployed',
       'failing',

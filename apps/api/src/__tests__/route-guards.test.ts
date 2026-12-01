@@ -96,10 +96,8 @@ function sessionOnly(method: string, path: string): boolean {
   if (path === '/api/projects/:id/lock' || path === '/api/workspaces/:id/lock') return true
   // Under a project item (project keys refused) and no organization key holds workflows (B6).
   if (path === '/api/projects/:id/shared') return true
-  // The empty-project page's counts are a person's dashboard read (B9).
-  if (path === '/api/projects/:id/setup') return true
-  // A workflow's own page: its sections change with the screen.
-  if (path.startsWith('/api/workflows/:workflowId/page/')) return true
+  // A page's own sections change with the screen.
+  if (/^\/api\/(workflows\/:workflowId|(projects|workspaces)\/:id)\/page\//.test(path)) return true
   // Page summaries are dashboard reads; the workflow one is the only key-mapped summary.
   if (
     path === '/api/projects/:id/summary' ||

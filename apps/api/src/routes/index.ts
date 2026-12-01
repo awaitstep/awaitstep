@@ -67,6 +67,7 @@ import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
+import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
@@ -224,6 +225,9 @@ export function createRouter(
   router.use('/scope', requireSessionAuth)
   // A workflow's own page: its sections' reads (`routes/item-page.ts`).
   router.use('/workflows/:workflowId/page/*', requireSessionAuth)
+  // A project's and a workspace's (`routes/place-pages.ts`).
+  router.use('/projects/:id/page/*', requireSessionAuth)
+  router.use('/workspaces/:id/page/*', requireSessionAuth)
   // The org list, and an org's logo (`/orgs/:orgId/logo`).
   router.use('/orgs/*', requireSessionAuth)
   // Your account (B10) is the person's alone: no key reads or changes it.
@@ -411,8 +415,6 @@ export function createRouter(
   // there) and organization keys never touch workflows: the project's shared
   // library is a person's read. A workspace's "Shared with" list is a key's.
   router.get('/projects/:id/shared', requireSessionAuth)
-  // The empty-project page's counts: a person's dashboard read (B9).
-  router.get('/projects/:id/setup', requireSessionAuth)
   // A project's accounts: an organization key with the connections cells.
   router.get('/projects/:id/connections', key('connections', 'read'))
   router.get('/projects/:id/connections/available', key('connections', 'read'))
@@ -810,7 +812,9 @@ export function createRouter(
   router.route('/api-keys', apiKeys)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
+  router.route('/projects', projectPages)
   router.route('/workspaces', workspaces)
+  router.route('/workspaces', workspacePages)
   router.route('/workspaces/:id/members', workspaceMembers)
   router.route('/workspaces/:id/invitations', workspaceInvitations)
   router.route('/projects/:id', projectPeople)

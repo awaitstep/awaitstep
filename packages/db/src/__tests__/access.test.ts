@@ -249,10 +249,13 @@ describe.each([
         workspace: 'ops',
       })
       expect(scope!.org.projectCount).toBe(1)
-      expect(scope!.project!.workspaces.map((w) => w.slug)).toEqual(['sales'])
-      expect(scope!.project!.health.workflows).toBe(1)
-      // Gus is only in Ops, which Eve cannot see; he is not on the card.
-      expect(scope!.project!.members.map((m) => m.id)).toEqual(['u-ama', 'u-ben', 'u-dan', 'u-eve'])
+      expect(scope!.project!.id).toBe('p-101')
+      expect(await h.adapter.getProjectGeneral('p-101', 'u-eve')).toMatchObject({
+        workspaces: 1,
+        workflows: 1,
+      })
+      expect(await h.adapter.listProjectRemoval('p-101', 'u-eve')).toEqual(['Sales'])
+      expect(await h.adapter.listProjectRemoval('p-101', 'u-dan')).toEqual(['Sales', 'Ops'])
       expect(scope!.workspace).toBeNull()
 
       const projects = await h.adapter.listProjectsByOrganization('org-acme', 'u-eve')
