@@ -11,10 +11,8 @@ import type {
   WorkspaceItemFilter,
   WorkspaceItemRow,
   WorkspaceItemsPage,
-  WorkspaceMembersRow,
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
-import type { WorkspacePersonRow } from '../types.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -34,7 +32,6 @@ import {
   TERMINAL_RUN_STATUSES,
   type OverviewTables,
 } from './overview-fields.js'
-import { readPeople } from './people.js'
 import { SetupFields, type SetupTables } from './setup-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -273,27 +270,17 @@ export class PlacePagesAdapter {
     }
   }
 
-  async workspaceMembers(
-    workspaceId: string,
-    viewerId: string,
-  ): Promise<WorkspaceMembersRow | null> {
+  /** Whether the viewer can open another workspace of the project; null when there is no such workspace. */
+  async opensAnotherWorkspace(workspaceId: string, viewerId: string): Promise<boolean | null> {
     const w = aliasedTable(this.t.workspaces, 'wmw')
     const p = aliasedTable(this.t.projects, 'wmp')
     const rows = await this.db
-      .select({
-        people: this.fields.workspacePeople(w.id, p.id, p.organizationId),
-        others: this.flag(this.otherWorkspace(viewerId, p, w)),
-      })
+      .select({ others: this.flag(this.otherWorkspace(viewerId, p, w)) })
       .from(w)
       .innerJoin(p, eq(p.id, w.projectId))
       .where(eq(w.id, workspaceId))
       .limit(1)
-    const row = rows[0]
-    if (!row) return null
-    return {
-      people: readPeople<WorkspacePersonRow>(row.people, this.dialect),
-      hasOtherWorkspaces: row.others === 1,
-    }
+    return rows[0] ? rows[0].others === 1 : null
   }
 
   async moveTargets(workspaceId: string, viewerId: string): Promise<MoveTargetsRow | null> {

@@ -1,5 +1,6 @@
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
+import type { MemberListReads } from './member-list-types.js'
 import type { OrgHomeReads } from './org-home-types.js'
 import type { PickerReads } from './picker-types.js'
 import type { PlacePageReads } from './place-page-types.js'
@@ -222,7 +223,7 @@ export interface ResolvedEnvVar {
 }
 
 export interface DatabaseAdapter
-  extends ItemPageReads, KeyListReads, OrgHomeReads, PickerReads, PlacePageReads {
+  extends ItemPageReads, KeyListReads, MemberListReads, OrgHomeReads, PickerReads, PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
   isOrgMember(userId: string, organizationId: string): Promise<boolean>

@@ -207,6 +207,10 @@ export {
   encodeCursor,
   decodeCursor,
   isCursor,
+  encodeNameCursor,
+  decodeNameCursor,
+  isNameCursor,
+  paginateByName,
   clampLimit,
   paginateResults,
   DEFAULT_LIMIT,
@@ -310,7 +314,6 @@ export {
   type WorkspaceItemFilter,
   type WorkspaceItemRow,
   type WorkspaceItemsPage,
-  type WorkspaceMembersRow,
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
 export type {
@@ -320,6 +323,14 @@ export type {
   KeyListReads,
   KeyListRow,
 } from './key-list-types.js'
+export type {
+  MemberListReads,
+  OrgMemberListRow,
+  PersonRow,
+  ProjectWideRow,
+  ProjectWorkspaceRow,
+  WorkspaceMemberRow,
+} from './member-list-types.js'
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,

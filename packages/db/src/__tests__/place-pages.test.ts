@@ -236,12 +236,9 @@ describe.each([
     ])
   })
 
-  it('lists a workspace’s members and says whether the viewer has another one', async () => {
-    const page = await h.adapter.getWorkspaceMembersPage('ws-sales', 'u-ama')
-    expect(page!.people.map((person) => person.id)).toEqual(['u-ama', 'u-ben'])
-    expect(page!.hasOtherWorkspaces).toBe(true)
-    expect(await h.adapter.getWorkspaceMembersPage('ws-202', 'u-ama')).toMatchObject({
-      hasOtherWorkspaces: false,
-    })
+  it('says whether the viewer has another workspace of the project', async () => {
+    expect(await h.adapter.opensAnotherWorkspace('ws-sales', 'u-ama')).toBe(true)
+    expect(await h.adapter.opensAnotherWorkspace('ws-202', 'u-ama')).toBe(false)
+    expect(await h.adapter.opensAnotherWorkspace('ws-gone', 'u-ama')).toBeNull()
   })
 })

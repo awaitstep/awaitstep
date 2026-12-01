@@ -568,6 +568,17 @@ export type {
 } from './place-pages.js'
 export type { KeyTablePage, KeyTableRow } from './key-pages.js'
 export type {
+  InvitationItem,
+  MemberPerson,
+  MemberPlace,
+  OrgMemberItem,
+  ProjectWideMember,
+  ProjectWideRole,
+  ProjectWorkspaceMember,
+  WorkspaceInheritedMember,
+  WorkspaceOwnMember,
+} from './member-pages.js'
+export type {
   Faces,
   HomeProject,
   InvitePlace,

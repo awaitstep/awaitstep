@@ -1,5 +1,5 @@
 import type { PaginationParams } from './pagination.js'
-import type { WorkspaceChip, WorkspacePersonRow } from './types.js'
+import type { WorkspaceChip } from './types.js'
 
 // A project's and a workspace's own pages, one shape per section: what each
 // statement in `adapters/place-pages.ts` answers.
@@ -69,13 +69,6 @@ export interface WorkspaceItemsPage {
   empty: boolean
 }
 
-/** Workspace settings → Members: the list, and whether leaving has somewhere else to land. */
-export interface WorkspaceMembersRow {
-  people: WorkspacePersonRow[]
-  /** The viewer can open another workspace of the project. */
-  hasOtherWorkspaces: boolean
-}
-
 /** Where a workflow here can be moved: the project's other workspaces the viewer may edit. */
 export interface MoveTargetsRow {
   targets: { id: string; slug: string; name: string }[]
@@ -118,10 +111,7 @@ export interface PlacePageReads {
     filter: WorkspaceItemFilter,
     pagination?: PaginationParams,
   ): Promise<WorkspaceItemsPage | null>
-  getWorkspaceMembersPage(
-    workspaceId: string,
-    viewerId: string,
-  ): Promise<WorkspaceMembersRow | null>
+  opensAnotherWorkspace(workspaceId: string, viewerId: string): Promise<boolean | null>
   getMoveTargets(workspaceId: string, viewerId: string): Promise<MoveTargetsRow | null>
   listMoveItems(workspaceId: string, pagination?: PaginationParams): Promise<MoveItemsPage | null>
 }

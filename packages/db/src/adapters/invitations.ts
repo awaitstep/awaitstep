@@ -1,4 +1,18 @@
-import { and, asc, eq, gt, inArray, isNull, lte, sql, aliasedTable, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  aliasedTable,
+  type SQL,
+} from 'drizzle-orm'
 import type {
   AcceptInvitationData,
   CreateInvitationData,
@@ -9,6 +23,13 @@ import type {
   InvitationView,
   PendingInvitationRow,
 } from '../types.js'
+import {
+  clampLimit,
+  decodeCursor,
+  paginateResults,
+  type PaginatedResult,
+  type PaginationParams,
+} from '../pagination.js'
 import { chunked } from './statement-params.js'
 import { atomically } from './atomic.js'
 import { boundFields } from './insert-where.js'
@@ -26,6 +47,22 @@ import { OverviewFields, type OverviewTables } from './overview-fields.js'
 export interface InvitationTables extends OverviewTables {
   invitation: unknown
   invitationPlaces: unknown
+}
+
+type PendingRow = Omit<InvitationRow, 'role' | 'inviter' | 'places'> & {
+  role: string | null
+  inviterId: string
+  inviterName: string
+  places: unknown
+}
+
+function invitationRow({ inviterId, inviterName, ...row }: PendingRow): InvitationRow {
+  return {
+    ...row,
+    role: row.role ?? 'member',
+    inviter: { id: inviterId, name: inviterName },
+    places: readJsonArray<InvitationPlaceRow>(row.places),
+  }
 }
 
 /**
@@ -197,10 +234,54 @@ export class InvitationsAdapter {
     viewerId: string,
     now: string,
   ): Promise<InvitationRow[]> {
+    const { i, u, fields, pending } = this.pending(organizationId, viewerId, now)
+    const rows: PendingRow[] = await this.db
+      .select(fields)
+      .from(i)
+      .innerJoin(u, eq(u.id, i.inviterId))
+      .where(pending)
+      .orderBy(desc(i.createdAt), asc(i.id))
+    return rows.map(invitationRow)
+  }
+
+  /** A page of them, newest first. */
+  async pageByOrganization(
+    organizationId: string,
+    viewerId: string,
+    now: string,
+    page: PaginationParams = {},
+  ): Promise<PaginatedResult<InvitationRow>> {
+    const { i, u, fields, pending } = this.pending(organizationId, viewerId, now)
+    const limit = clampLimit(page.limit)
+    const after = page.cursor ? decodeCursor(page.cursor) : null
+    const rows: PendingRow[] = await this.db
+      .select(fields)
+      .from(i)
+      .innerJoin(u, eq(u.id, i.inviterId))
+      .where(
+        and(
+          pending,
+          after
+            ? or(
+                lt(i.createdAt, after.timestamp),
+                and(eq(i.createdAt, after.timestamp), gt(i.id, after.id)),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(i.createdAt), asc(i.id))
+      .limit(limit + 1)
+    return paginateResults(rows.map(invitationRow), limit, (row) => row.createdAt)
+  }
+
+  /** What a list of the organization's open invitations reads, and its condition. */
+  private pending(organizationId: string, viewerId: string, now: string) {
     const i = aliasedTable(this.inv, 'i')
     const u = aliasedTable(this.t.user, 'u')
-    const rows = await this.db
-      .select({
+    return {
+      i,
+      u,
+      fields: {
         id: i.id,
         email: i.email,
         role: i.role,
@@ -211,37 +292,13 @@ export class InvitationsAdapter {
         inviterId: u.id,
         inviterName: u.name,
         places: this.places(i.id, viewerId),
-      })
-      .from(i)
-      .innerJoin(u, eq(u.id, i.inviterId))
-      .where(
-        and(eq(i.organizationId, organizationId), eq(i.status, 'pending'), gt(i.expiresAt, now)),
-      )
-      .orderBy(sql`${i.createdAt} desc`, asc(i.id))
-    return rows.map(
-      (row: {
-        id: string
-        email: string
-        role: string | null
-        status: string
-        expiresAt: string
-        createdAt: string
-        askedForNewAt: string | null
-        inviterId: string
-        inviterName: string
-        places: unknown
-      }) => ({
-        id: row.id,
-        email: row.email,
-        role: row.role ?? 'member',
-        status: row.status,
-        expiresAt: row.expiresAt,
-        createdAt: row.createdAt,
-        askedForNewAt: row.askedForNewAt,
-        inviter: { id: row.inviterId, name: row.inviterName },
-        places: readJsonArray<InvitationPlaceRow>(row.places),
-      }),
-    )
+      },
+      pending: and(
+        eq(i.organizationId, organizationId),
+        eq(i.status, 'pending'),
+        gt(i.expiresAt, now),
+      ),
+    }
   }
 
   /** The invitation with its organization, inviter and every place; null when unknown. */

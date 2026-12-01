@@ -56,3 +56,42 @@ export function paginateResults<T extends { id: string }>(
       : null
   return { data, nextCursor }
 }
+
+/** Where a list ordered by name stopped: the last row's name and id. */
+export interface NameCursor {
+  name: string
+  id: string
+}
+
+export function encodeNameCursor({ name, id }: NameCursor): string {
+  return JSON.stringify([name, id])
+}
+
+function parseNameCursor(cursor: string): NameCursor | null {
+  try {
+    const value: unknown = JSON.parse(cursor)
+    if (!Array.isArray(value) || value.length !== 2) return null
+    const [name, id] = value as unknown[]
+    if (typeof name !== 'string' || typeof id !== 'string') return null
+    // Postgres fails the query on a NUL.
+    return `${name}${id}`.includes('\0') ? null : { name, id }
+  } catch {
+    return null
+  }
+}
+
+export function isNameCursor(cursor: string): boolean {
+  return parseNameCursor(cursor) !== null
+}
+
+export function decodeNameCursor(cursor: string): NameCursor {
+  const decoded = parseNameCursor(cursor)
+  if (!decoded) throw new Error('Invalid cursor')
+  return decoded
+}
+
+export function paginateByName<T extends NameCursor>(rows: T[], limit: number): PaginatedResult<T> {
+  const data = rows.slice(0, limit)
+  const last = data.at(-1)
+  return { data, nextCursor: rows.length > limit && last ? encodeNameCursor(last) : null }
+}

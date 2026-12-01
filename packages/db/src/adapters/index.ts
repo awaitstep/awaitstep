@@ -25,7 +25,6 @@ import type {
   MoveItemsPage,
   MoveTargetsRow,
   WorkspaceItemsPage,
-  WorkspaceMembersRow,
   WorkspaceWelcomeRow,
 } from '../place-page-types.js'
 import type {
@@ -246,7 +245,9 @@ import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
 import { OrgHomeAdapter } from './org-home.js'
+import { MemberListsAdapter } from './member-lists.js'
 import { KeyListsAdapter } from './key-lists.js'
+import type { MemberListReads } from '../member-list-types.js'
 import type { KeyListOf, KeyListPage, KeyListQuery } from '../key-list-types.js'
 import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
 import { PickersAdapter } from './pickers.js'
@@ -391,6 +392,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
   private _keyLists: KeyListsAdapter
+  private _memberLists: MemberListsAdapter
   private _pickers: PickersAdapter
   private _placePages: PlacePagesAdapter
   private _itemNodes: ItemNodesAdapter
@@ -615,6 +617,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }
     this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
     this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
+    this._memberLists = new MemberListsAdapter(db, tables, this._dialect)
     this._envVars = new EnvVarsAdapter(
       db,
       {
@@ -1050,11 +1053,23 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<WorkspaceItemsPage | null> {
     return this._placePages.workspaceItems(workspaceId, kind, filter, pagination)
   }
-  getWorkspaceMembersPage(
-    workspaceId: string,
-    viewerId: string,
-  ): Promise<WorkspaceMembersRow | null> {
-    return this._placePages.workspaceMembers(workspaceId, viewerId)
+  opensAnotherWorkspace(workspaceId: string, viewerId: string): Promise<boolean | null> {
+    return this._placePages.opensAnotherWorkspace(workspaceId, viewerId)
+  }
+  pageOrgMembers(...args: Parameters<MemberListReads['pageOrgMembers']>) {
+    return this._memberLists.orgMembers(...args)
+  }
+  pageProjectWide(...args: Parameters<MemberListReads['pageProjectWide']>) {
+    return this._memberLists.projectWide(...args)
+  }
+  pageProjectWorkspaceOnly(...args: Parameters<MemberListReads['pageProjectWorkspaceOnly']>) {
+    return this._memberLists.projectWorkspaceOnly(...args)
+  }
+  pageWorkspaceMembers(...args: Parameters<MemberListReads['pageWorkspaceMembers']>) {
+    return this._memberLists.workspaceMembers(...args)
+  }
+  pageInvitations(...args: Parameters<MemberListReads['pageInvitations']>) {
+    return this._invitations.pageByOrganization(...args)
   }
   getMoveTargets(workspaceId: string, viewerId: string): Promise<MoveTargetsRow | null> {
     return this._placePages.moveTargets(workspaceId, viewerId)
