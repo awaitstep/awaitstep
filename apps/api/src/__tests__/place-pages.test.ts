@@ -14,6 +14,9 @@ const PROJECT: [string, string[]][] = [
     ['cloudflareConnected', 'createdAt', 'hasTeammates', 'orgVariables', 'projectVariables'],
   ],
   ['new-workspace', ['admins', 'projectKeys', 'variables']],
+  ['keys/own', ['counts', 'data', 'nextCursor']],
+  ['keys/reaching', ['counts', 'data', 'nextCursor']],
+  ['keys/workspaces', ['data']],
 ]
 const WORKSPACE: [string, string[]][] = [
   ['general', ['description', 'functions', 'workflows']],
@@ -22,6 +25,9 @@ const WORKSPACE: [string, string[]][] = [
   ['move', ['onlyWorkspace', 'targets']],
   ['move/items', ['data', 'nextCursor', 'total']],
   ['shared', ['data', 'nextCursor']],
+  ['keys/own', ['counts', 'data', 'nextCursor']],
+  ['keys/shared', ['counts', 'data', 'nextCursor']],
+  ['keys/project', ['counts', 'data', 'nextCursor']],
   ['items?kind=workflow', ['counts', 'data', 'empty', 'nextCursor']],
 ]
 const SECTIONS = [

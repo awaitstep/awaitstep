@@ -1,5 +1,4 @@
-import { orgKeys, projectKeys, workspaceKeys } from '../../fixtures/api/keys'
-import { workspaceBySlugs } from '../../fixtures/api/workflows'
+import { orgKeys, projectKeys, workspaceKeyCounts, workspaceKeys } from '../../fixtures/api/keys'
 import { apiError } from '../responses'
 import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 
@@ -32,19 +31,22 @@ export function keyRoutes(api: FakeApiContext): RouteTable {
         key: `ask_${'Nw8kTq2zLm5xRb7cVd9fHj3kPq6sTu1wXy4zAb8c'}`,
       }
     },
-    'GET /api-keys': (req: FakeRequest) => {
-      const { org: orgSlug, project: projectSlug, workspace } = req.query
-      const org = seed().orgs.find((o) => o.slug === orgSlug)
-      if (!org) return apiError(404, 'Not found')
-      if (workspace) {
-        const ws = workspaceBySlugs(seed(), req.query)
-        return ws ? workspaceKeys(seed(), ws.id, api.now) : apiError(404, 'Not found')
-      }
-      if (projectSlug) {
-        const project = seed().projects.find((p) => p.orgId === org.id && p.slug === projectSlug)
-        return project ? projectKeys(seed(), project.id, api.now) : apiError(404, 'Not found')
-      }
-      return orgKeys(seed(), org.id)
+    'GET /org-page/keys': (req: FakeRequest) => {
+      const org = seed().orgs.find((o) => o.slug === req.query.org)
+      return org ? orgKeys(seed(), org.id, api.now) : apiError(404, 'Not found')
     },
+    'GET /projects/:id/page/keys/own': (req: FakeRequest) =>
+      projectKeys(seed(), req.params.id!, 'own', api.now),
+    'GET /projects/:id/page/keys/reaching': (req: FakeRequest) =>
+      projectKeys(seed(), req.params.id!, 'reaching', api.now),
+    'GET /projects/:id/page/keys/workspaces': (req: FakeRequest) => ({
+      data: workspaceKeyCounts(seed(), req.params.id!),
+    }),
+    'GET /workspaces/:id/page/keys/own': (req: FakeRequest) =>
+      workspaceKeys(seed(), req.params.id!, 'own', api.now),
+    'GET /workspaces/:id/page/keys/shared': (req: FakeRequest) =>
+      workspaceKeys(seed(), req.params.id!, 'shared', api.now),
+    'GET /workspaces/:id/page/keys/project': (req: FakeRequest) =>
+      workspaceKeys(seed(), req.params.id!, 'project', api.now),
   }
 }

@@ -61,10 +61,11 @@ export function workspaceRoutes(api: FakeApiContext): RouteTable {
       const seed = api.data.seed
       const id = req.params.id!
       if (!seed.workspaces.some((w) => w.id === id)) return apiError(404, 'Not found')
-      const keys = workspaceKeys(seed, id, api.now)
+      const keysOf = (table: 'own' | 'shared' | 'project') =>
+        workspaceKeys(seed, id, table, api.now).data.length
       return {
         members: workspacePeople(seed, id).length,
-        keys: keys.own.length + keys.reaching.length,
+        keys: keysOf('own') + keysOf('shared') + keysOf('project'),
         variables: workspaceVariables(seed, id, api.now).length,
       }
     },

@@ -25,23 +25,13 @@ import {
 } from './json-array.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
+import { KeyFields, type ApiKeyTables } from './key-fields.js'
 import type { RoleFields } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
-/** The tables keys are written and read with; the access ones are absent in app-only test schemas. */
-export interface ApiKeyTables {
-  apiKeys: AnyTable
-  apiKeyProjects: AnyTable
-  apiKeyWorkspaces: AnyTable
-  projects: AnyTable
-  workspaces?: AnyTable
-  user?: AnyTable
-  member?: AnyTable
-  projectMembers?: AnyTable
-  workspaceMembers?: AnyTable
-}
+export type { ApiKeyTables }
 
 /** A scope-set row as the JSON aggregate carries it back. */
 interface ProjectScopeRow {
@@ -96,6 +86,7 @@ interface ScopeRestriction {
  */
 export class ApiKeysAdapter {
   private table: AnyTable
+  private keys: KeyFields
 
   constructor(
     private db: AnyTable,
@@ -104,58 +95,10 @@ export class ApiKeysAdapter {
     private roles?: RoleFields,
   ) {
     this.table = t.apiKeys
+    this.keys = new KeyFields(t)
   }
 
   // ---- scope-set SQL fragments --------------------------------------------
-
-  /** EXISTS a live (unrevoked) project slice of key `kId` for `projectId`. */
-  private liveProjectSlice(kId: SQL | unknown, projectId: SQL | unknown): SQL {
-    const a = aliasedTable(this.t.apiKeyProjects, 'lps')
-    return sql`exists (select 1 from ${aliasedFrom(a)} where ${a.keyId} = ${kId} and ${a.projectId} = ${projectId} and ${a.revokedAt} is null)`
-  }
-
-  /** EXISTS a live workspace slice of key `kId` for `workspaceId`. */
-  private liveWorkspaceSlice(kId: SQL | unknown, workspaceId: SQL | unknown): SQL {
-    const a = aliasedTable(this.t.apiKeyWorkspaces, 'lws')
-    return sql`exists (select 1 from ${aliasedFrom(a)} where ${a.keyId} = ${kId} and ${a.workspaceId} = ${workspaceId} and ${a.revokedAt} is null)`
-  }
-
-  /** How many project rows key `kId` has in all (revoked included): its home turns on >1. */
-  private totalProjectCount(kId: SQL | unknown): SQL<number> {
-    const a = aliasedTable(this.t.apiKeyProjects, 'tpc')
-    return sql<number>`(select count(*) from ${aliasedFrom(a)} where ${a.keyId} = ${kId})`.mapWith(
-      Number,
-    )
-  }
-
-  private totalWorkspaceCount(kId: SQL | unknown): SQL<number> {
-    const a = aliasedTable(this.t.apiKeyWorkspaces, 'twc')
-    return sql<number>`(select count(*) from ${aliasedFrom(a)} where ${a.keyId} = ${kId})`.mapWith(
-      Number,
-    )
-  }
-
-  /** The single project of a one-project key, as a scalar — for home-at-project checks. */
-  private soleProjectId(kId: SQL | unknown): SQL {
-    const a = aliasedTable(this.t.apiKeyProjects, 'spi')
-    return sql`(select ${a.projectId} from ${aliasedFrom(a)} where ${a.keyId} = ${kId} limit 1)`
-  }
-
-  private soleWorkspaceId(kId: SQL | unknown): SQL {
-    const a = aliasedTable(this.t.apiKeyWorkspaces, 'swi')
-    return sql`(select ${a.workspaceId} from ${aliasedFrom(a)} where ${a.keyId} = ${kId} limit 1)`
-  }
-
-  /**
-   * Whether workspace-level key `kId` belongs to project `projectId` — its
-   * workspaces are all of one project, so a multi-workspace key's home is that
-   * project. One matching workspace is enough.
-   */
-  private workspaceKeyInProject(kId: SQL | unknown, projectId: SQL | unknown): SQL {
-    const a = aliasedTable(this.t.apiKeyWorkspaces, 'wkp')
-    const w = aliasedTable(this.t.workspaces, 'wkpw')
-    return sql`exists (select 1 from ${aliasedFrom(a)} inner join ${aliasedFrom(w)} on ${w.id} = ${a.workspaceId} where ${a.keyId} = ${kId} and ${w.projectId} = ${projectId})`
-  }
 
   /**
    * The project a workspace-level key belongs to (its workspaces are all of
@@ -432,8 +375,8 @@ export class ApiKeysAdapter {
       // drizzle would leave `k.id` bare inside these subqueries.
       projectScopes: fieldOf(this.projectScopeSetJson(k.id, restrict?.projectId)),
       workspaceScopes: fieldOf(this.workspaceScopeSetJson(k.id, restrict?.workspaceId)),
-      projectCount: fieldOf(this.totalProjectCount(k.id)),
-      workspaceCount: fieldOf(this.totalWorkspaceCount(k.id)),
+      projectCount: fieldOf(this.keys.totalProjectCount(k.id)),
+      workspaceCount: fieldOf(this.keys.totalWorkspaceCount(k.id)),
     }
   }
 
@@ -492,10 +435,7 @@ export class ApiKeysAdapter {
         and(
           eq(k.organizationId, organizationId),
           isNull(k.revokedAt),
-          or(
-            eq(k.level, 'organization'),
-            and(eq(k.level, 'project'), sql`${this.totalProjectCount(k.id)} > 1`),
-          ),
+          this.keys.homedAtOrganization(k),
           this.cursorCondition(pagination),
         ),
       )
@@ -533,25 +473,11 @@ export class ApiKeysAdapter {
 
     // Own = single-project keys for this project, plus multi-workspace keys
     // of this project (their home is the project, >1 workspaces).
-    const isOwnProject = and(
-      eq(k.level, 'project'),
-      sql`${this.totalProjectCount(k.id)} = 1`,
-      sql`${this.soleProjectId(k.id)} = ${projectId}`,
-    )
-    const isOwnWorkspaceKey = and(
-      eq(k.level, 'workspace'),
-      sql`${this.totalWorkspaceCount(k.id)} > 1`,
-      this.workspaceKeyInProject(k.id, projectId),
-    )
+    const isOwn = this.keys.homedAtProject(k, projectId)
     // Reaching = multi-project keys with a live slice here (the project may
     // revoke that slice). Organization keys live at the org, shown there. An
     // expired bundle no longer reaches anything, as on the workspace page.
-    const isReaching = and(
-      eq(k.level, 'project'),
-      sql`${this.totalProjectCount(k.id)} > 1`,
-      this.liveProjectSlice(k.id, projectId),
-      unexpired,
-    )
+    const isReaching = and(this.keys.reachingProject(k, projectId), unexpired)
     // A non-admin consumer sees only this project's slice of a reaching bundle.
     const restrict = fullReach ? undefined : { projectId }
     const rows: ListedRow[] = await this.listedFrom(restrict)
@@ -559,7 +485,7 @@ export class ApiKeysAdapter {
         and(
           eq(k.organizationId, organizationId),
           isNull(k.revokedAt),
-          or(isOwnProject, isOwnWorkspaceKey, isReaching),
+          or(isOwn, isReaching),
           visible,
         ),
       )
@@ -637,25 +563,12 @@ export class ApiKeysAdapter {
     const projectOf = sql`(select ${own.projectId} from ${aliasedFrom(own)} where ${own.id} = ${workspaceId})`
     const unexpired = or(isNull(k.expiresAt), gt(k.expiresAt, now))
 
-    const isOwn = and(
-      eq(k.level, 'workspace'),
-      sql`${this.totalWorkspaceCount(k.id)} = 1`,
-      sql`${this.soleWorkspaceId(k.id)} = ${workspaceId}`,
-    )
-    const reachesAsWorkspace = and(
-      eq(k.level, 'workspace'),
-      sql`${this.totalWorkspaceCount(k.id)} > 1`,
-      this.liveWorkspaceSlice(k.id, workspaceId),
-      unexpired,
-    )
+    const isOwn = this.keys.homedAtWorkspace(k, workspaceId)
+    const reachesAsWorkspace = and(this.keys.sharedWithWorkspace(k, workspaceId), unexpired)
     // Reaching = multi-workspace keys with a live slice here, and the project
     // keys that reach its project (read-only). Organization keys live at the
     // org and are shown there, not on every workspace page.
-    const reachesAsProject = and(
-      eq(k.level, 'project'),
-      unexpired,
-      sql`${this.liveProjectSlice(k.id, projectOf)}`,
-    )
+    const reachesAsProject = and(this.keys.worksInProject(k, projectOf), unexpired)
 
     // A non-admin consumer sees only this workspace's slice of a reaching
     // workspace bundle, and only this project's slice of a reaching project key.
@@ -696,32 +609,10 @@ export class ApiKeysAdapter {
     const k = this.table
     const at =
       target.level === 'organization'
-        ? and(
-            eq(k.organizationId, target.organizationId),
-            or(
-              eq(k.level, 'organization'),
-              and(eq(k.level, 'project'), sql`${this.totalProjectCount(k.id)} > 1`),
-            ),
-          )
+        ? and(eq(k.organizationId, target.organizationId), this.keys.homedAtOrganization(k))
         : target.level === 'project'
-          ? // The project home: its single-project keys, and its multi-workspace keys.
-            or(
-              and(
-                eq(k.level, 'project'),
-                sql`${this.totalProjectCount(k.id)} = 1`,
-                sql`${this.soleProjectId(k.id)} = ${target.projectId}`,
-              ),
-              and(
-                eq(k.level, 'workspace'),
-                sql`${this.totalWorkspaceCount(k.id)} > 1`,
-                this.workspaceKeyInProject(k.id, target.projectId),
-              ),
-            )
-          : and(
-              eq(k.level, 'workspace'),
-              sql`${this.totalWorkspaceCount(k.id)} = 1`,
-              sql`${this.soleWorkspaceId(k.id)} = ${target.workspaceId}`,
-            )
+          ? this.keys.homedAtProject(k, target.projectId)
+          : this.keys.homedAtWorkspace(k, target.workspaceId)
     const rows = await this.db
       .update(k)
       .set({ revokedAt: new Date().toISOString() })

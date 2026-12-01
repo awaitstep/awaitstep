@@ -46,6 +46,7 @@ import type {
   AccountExport,
   AccountSession,
   ApiAccount,
+  KeyTablePage,
   RunHour,
 } from '@awaitstep/ir'
 import type { ProjectAccessChoice } from '../types/dashboard/access'
@@ -492,55 +493,17 @@ export interface ApiConnectionProjects {
 }
 
 /** A key as `/api-keys` lists it (B3): its level, grid and where it reaches; never the secret. */
-export interface ApiKeyProjectScope {
-  projectId: string
-  projectName: string | null
-  projectSlug: string | null
-  revokedAt: string | null
-}
-
-export interface ApiKeyWorkspaceScope {
-  workspace: { id: string; slug: string; name: string; colour: string }
-  revokedAt: string | null
-}
-
-export interface ApiKeyRow {
-  id: string
-  level: KeyLevel
+/** What the create dialog shows of the key `POST /api-keys` made; `key` is the secret, once. */
+export interface ApiCreatedKey {
   name: string
-  keyPrefix: string
-  keySuffix: string | null
+  level: KeyLevel
   permissions: KeyPermissions
-  createdBy: string
-  createdByName: string | null
-  createdAt: string
-  lastUsedAt: string | null
-  expiresAt: string | null
-  /** The project scope set (project-level keys); empty otherwise. */
-  projects: ApiKeyProjectScope[]
-  /** The workspace scope set (workspace-level keys); empty otherwise. */
-  workspaces: ApiKeyWorkspaceScope[]
+  key: string
 }
 
-/** The organization's keys list; `nextCursor` until the last page. */
-export interface ApiKeyPage {
-  data: ApiKeyRow[]
-  nextCursor: string | null
-}
-
-/** A project's keys page: its own keys, the keys reaching it, and a count per workspace. */
-export interface ApiProjectKeys {
-  own: ApiKeyRow[]
-  reaching: ApiKeyRow[]
-  workspaceCounts: {
-    workspace: { id: string; slug: string; name: string; colour: string }
-    count: number
-  }[]
-}
-
-export interface ApiWorkspaceKeys {
-  own: ApiKeyRow[]
-  reaching: ApiKeyRow[]
+export interface ApiWorkspaceKeyCount {
+  workspace: { id: string; slug: string; name: string; colour: string }
+  count: number
 }
 
 /** A variable as `/env-vars` lists it (B4): its level read off its columns, a secret's value masked. */
@@ -833,16 +796,31 @@ export const dashboardApi = {
     return request(apiPath`/invitations/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  listOrgKeys(org: string, cursor?: string): Promise<ApiKeyPage> {
-    return request(apiPath`/api-keys` + query({ org, cursor }))
+  listOrgKeys(org: string, cursor?: string): Promise<KeyTablePage> {
+    return request('/org-page/keys' + query({ org, cursor }))
   },
 
-  listProjectKeys(slugs: ProjectSlugs): Promise<ApiProjectKeys> {
-    return request(apiPath`/api-keys` + query(slugs))
+  /** The project's own keys, or the multi-project keys reaching it. */
+  listProjectKeys(
+    org: string,
+    projectId: string,
+    table: 'own' | 'reaching',
+    cursor?: string,
+  ): Promise<KeyTablePage> {
+    return request(apiPath`/projects/${projectId}/page/keys/${table}` + query({ org, cursor }))
   },
 
-  listWorkspaceKeys(slugs: WorkspaceSlugs): Promise<ApiWorkspaceKeys> {
-    return request(apiPath`/api-keys` + query(slugs))
+  countKeysByWorkspace(org: string, projectId: string): Promise<{ data: ApiWorkspaceKeyCount[] }> {
+    return request(apiPath`/projects/${projectId}/page/keys/workspaces` + query({ org }))
+  },
+
+  /** The workspace's own keys, the multi-workspace keys reaching it, or the project's. */
+  listWorkspaceKeys(
+    workspaceId: string,
+    table: 'own' | 'shared' | 'project',
+    cursor?: string,
+  ): Promise<KeyTablePage> {
+    return request(apiPath`/workspaces/${workspaceId}/page/keys/${table}` + query({ cursor }))
   },
 
   /** The secret comes back once, as `key`. A project/workspace key may carry a scope set. */
@@ -856,7 +834,7 @@ export const dashboardApi = {
       projectIds?: string[]
       workspaceIds?: string[]
     },
-  ): Promise<ApiKeyRow & { key: string }> {
+  ): Promise<ApiCreatedKey> {
     return request(apiPath`/api-keys` + query(slugs), {
       method: 'POST',
       body: JSON.stringify(data),
@@ -864,12 +842,12 @@ export const dashboardApi = {
   },
 
   /** The whole-key kill-switch, from the key's home level. */
-  revokeKey(slugs: KeySlugs, id: string): Promise<ApiKeyRow> {
+  revokeKey(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}` + query(slugs), { method: 'DELETE' })
   },
 
   /** Per-consumer revoke: the addressed project or workspace drops its own slice of a shared key. */
-  revokeKeyScope(slugs: KeySlugs, id: string): Promise<ApiKeyRow> {
+  revokeKeyScope(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}/scope` + query(slugs), { method: 'DELETE' })
   },
 

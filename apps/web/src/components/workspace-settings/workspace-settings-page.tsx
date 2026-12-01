@@ -1,4 +1,3 @@
-import { useWorkspaceKeys } from '../../data/dashboard/api-keys'
 import { useWorkspaceGeneral } from '../../data/dashboard/setup'
 import { useWorkspaceVariables } from '../../data/dashboard/variables'
 import {
@@ -57,7 +56,6 @@ export function WorkspaceSettingsPage({
   const counts = useWorkspaceSettingsCounts(slugs)
   const general = useWorkspaceGeneral(slugs, { enabled: tab === 'general' })
   const members = useWorkspaceMembersPage(slugs, { enabled: tab === 'members' })
-  const keys = useWorkspaceKeys(slugs, { enabled: tab === 'keys' })
   const variables = useWorkspaceVariables(slugs, { enabled: tab === 'variables' })
 
   if (!scope) return null
@@ -128,19 +126,14 @@ export function WorkspaceSettingsPage({
           </LoadedQuery>
         </TabsContent>
         <TabsContent value="keys" className="flex flex-col gap-4 pt-0">
-          <LoadedQuery query={keys} what="API keys">
-            {(data) => (
-              <KeysTab
-                slugs={slugs}
-                scope={scope.workspace}
-                orgName={org.name}
-                projectName={projectName}
-                keys={data}
-                createOpen={dialog === 'key'}
-                onCloseCreate={onCloseDialog}
-              />
-            )}
-          </LoadedQuery>
+          <KeysTab
+            slugs={slugs}
+            scope={scope.workspace}
+            orgName={org.name}
+            projectName={projectName}
+            createOpen={dialog === 'key'}
+            onCloseCreate={onCloseDialog}
+          />
         </TabsContent>
         <TabsContent value="variables" className="flex flex-col gap-4 pt-0">
           <LoadedQuery query={variables} what="variables">

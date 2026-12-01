@@ -566,6 +566,7 @@ export type {
   WorkspaceItemListRow,
   WorkspaceWelcome,
 } from './place-pages.js'
+export type { KeyTablePage, KeyTableRow } from './key-pages.js'
 export type {
   Faces,
   HomeProject,

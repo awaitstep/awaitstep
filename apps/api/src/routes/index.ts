@@ -67,6 +67,7 @@ import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
+import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
 import { orgPages } from './org-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
@@ -282,6 +283,7 @@ export function createRouter(
   // Dialogs that write ask the same of who opens them.
   router.get('/org-page/people-options', requireOrgCan('manageSettings'))
   router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
+  router.get('/org-page/keys', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
   router.get('/projects/:id/page/new-workspace/people', requireProjectCan('createWorkspace'))
@@ -826,6 +828,9 @@ export function createRouter(
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
   router.route('/org-page', orgPages)
+  router.route('/org-page', orgKeyPages)
+  router.route('/projects', projectKeyPages)
+  router.route('/workspaces', workspaceKeyPages)
   router.route('/projects', projectPages)
   router.route('/workspaces', workspaces)
   router.route('/workspaces', workspacePages)

@@ -1,29 +1,59 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { dashboardApi } from '../../lib/dashboard-api'
-import type {
-  ApiKey,
-  CreatedKey,
-  NewKeyInput,
-  ProjectKeys,
-  WorkspaceKeys,
-} from '../../types/dashboard/api-keys'
-import type { ScopeSlugs } from '../../types/dashboard/scope'
 import {
-  toApiKey,
-  toCreateKeyRequest,
-  toCreatedKey,
-  toProjectKeys,
-  toWorkspaceKeys,
-} from './api/keys'
-import { allPages } from './api/pages'
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
+import type { KeyTablePage } from '@awaitstep/ir'
+import { dashboardApi } from '../../lib/dashboard-api'
+import type { CreatedKey, NewKeyInput } from '../../types/dashboard/api-keys'
+import type { ScopeSlugs } from '../../types/dashboard/scope'
+import { toCreateKeyRequest, toCreatedKey, toKeyTable, toWorkspaceKeyCount } from './api/keys'
 import { dashKeys, invalidateAll } from './keys'
+import { useProjectId } from './projects'
+import { useWorkspaceId } from './workspaces'
+/** A keys table, a page at a time. */
+function keyTable(
+  queryKey: QueryKey,
+  fetchPage: (cursor?: string) => Promise<KeyTablePage>,
+  enabled: boolean,
+) {
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }) => fetchPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
+    select: (data) => toKeyTable(data.pages),
+  })
+}
 
-/** Project settings → API keys: the project's keys and a key count per workspace. */
-export function useProjectKeys(org: string, project: string) {
+export type KeyTableQuery = ReturnType<typeof useOrgKeys>
+
+/** Project → API keys: the project's own keys, or the organization's that reach it. */
+export function useProjectKeys(org: string, project: string, table: 'own' | 'reaching') {
+  const projectId = useProjectId(org, project)
+  return useInfiniteQuery(
+    keyTable(
+      dashKeys.projectKeys(org, project, table),
+      (cursor) => dashboardApi.listProjectKeys(org, projectId!, table, cursor),
+      projectId !== null,
+    ),
+  )
+}
+
+/** Project → API keys: how many keys each workspace has. */
+export function useWorkspaceKeyCounts(org: string, project: string) {
+  const projectId = useProjectId(org, project)
   return useQuery({
-    queryKey: dashKeys.projectKeys(org, project),
-    queryFn: (): Promise<ProjectKeys> =>
-      dashboardApi.listProjectKeys({ org, project }).then(toProjectKeys),
+    queryKey: dashKeys.projectWorkspaceKeys(org, project),
+    queryFn: () =>
+      dashboardApi
+        .countKeysByWorkspace(org, projectId!)
+        .then((res) => res.data.map(toWorkspaceKeyCount)),
+    enabled: projectId !== null,
   })
 }
 
@@ -66,17 +96,16 @@ export function useRevokeProjectKeyScope(org: string, project: string) {
   })
 }
 
-/** Workspace settings → API keys: its own keys and the project keys that reach it. */
-export function useWorkspaceKeys(
-  slugs: Required<ScopeSlugs>,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
-  return useQuery({
-    queryKey: dashKeys.workspaceKeys(slugs),
-    queryFn: (): Promise<WorkspaceKeys> =>
-      dashboardApi.listWorkspaceKeys(slugs).then(toWorkspaceKeys),
-    enabled,
-  })
+/** Workspace settings → API keys: its own, those shared with it, or the project's. */
+export function useWorkspaceKeys(slugs: Required<ScopeSlugs>, table: 'own' | 'shared' | 'project') {
+  const workspaceId = useWorkspaceId(slugs)
+  return useInfiniteQuery(
+    keyTable(
+      dashKeys.workspaceKeys(slugs, table),
+      (cursor) => dashboardApi.listWorkspaceKeys(workspaceId!, table, cursor),
+      workspaceId !== null,
+    ),
+  )
 }
 
 /** Revokes a workspace key whole (the kill-switch, for keys homed here); the counts follow. */
@@ -113,17 +142,14 @@ export function useRevokeWorkspaceKeyScope(slugs: Required<ScopeSlugs>) {
   })
 }
 
-/** Org Settings → API keys (owners and admins). */
-/** `enabled: false` for someone who may not see them: the API refuses them (403). */
+/**
+ * The organization's API keys (owners and admins). `enabled: false` for
+ * someone who may not see them: the API refuses them (403).
+ */
 export function useOrgKeys(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    enabled,
-    queryKey: dashKeys.orgKeys(org),
-    queryFn: (): Promise<ApiKey[]> =>
-      allPages((cursor) => dashboardApi.listOrgKeys(org, cursor)).then((res) =>
-        res.data.map(toApiKey),
-      ),
-  })
+  return useInfiniteQuery(
+    keyTable(dashKeys.orgKeys(org), (cursor) => dashboardApi.listOrgKeys(org, cursor), enabled),
+  )
 }
 
 export function useRevokeOrgKey(org: string) {

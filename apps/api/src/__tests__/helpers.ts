@@ -1390,6 +1390,9 @@ const mockDb: DatabaseAdapter = {
   async listHomeProjects() {
     return notMocked('listHomeProjects')
   },
+  async listKeyRows() {
+    return notMocked('listKeyRows')
+  },
   async listSwitcherProjects() {
     return notMocked('listSwitcherProjects')
   },

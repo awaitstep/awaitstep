@@ -246,6 +246,8 @@ import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
 import { OrgHomeAdapter } from './org-home.js'
+import { KeyListsAdapter } from './key-lists.js'
+import type { KeyListOf, KeyListPage, KeyListQuery } from '../key-list-types.js'
 import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
 import { PickersAdapter } from './pickers.js'
 import { PlacePagesAdapter } from './place-pages.js'
@@ -388,6 +390,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
+  private _keyLists: KeyListsAdapter
   private _pickers: PickersAdapter
   private _placePages: PlacePagesAdapter
   private _itemNodes: ItemNodesAdapter
@@ -599,22 +602,19 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.projects,
       schema.deploymentLibraryVersions,
     )
-    this._apiKeys = new ApiKeysAdapter(
-      db,
-      {
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
-        apiKeyWorkspaces: schema.apiKeyWorkspaces,
-        projects: schema.projects,
-        workspaces: schema.workspaces,
-        user: schema.user,
-        member: schema.member,
-        projectMembers: schema.projectMembers,
-        workspaceMembers: schema.workspaceMembers,
-      },
-      this._dialect,
-      roles,
-    )
+    const keyTables = {
+      apiKeys: schema.apiKeys,
+      apiKeyProjects: schema.apiKeyProjects,
+      apiKeyWorkspaces: schema.apiKeyWorkspaces,
+      projects: schema.projects,
+      workspaces: schema.workspaces,
+      user: schema.user,
+      member: schema.member,
+      projectMembers: schema.projectMembers,
+      workspaceMembers: schema.workspaceMembers,
+    }
+    this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
+    this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
     this._envVars = new EnvVarsAdapter(
       db,
       {
@@ -958,6 +958,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     query: HomeProjectsQuery,
   ): Promise<PaginatedResult<HomeProjectRow>> {
     return this._orgHome.projects(organizationId, viewerId, query)
+  }
+  listKeyRows(of: KeyListOf, query: KeyListQuery): Promise<KeyListPage> {
+    return this._keyLists.list(of, query)
   }
   listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
     return this._pickers.switcherProjects(organizationId, viewerId)

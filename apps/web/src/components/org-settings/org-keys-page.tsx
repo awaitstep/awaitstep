@@ -9,14 +9,12 @@ import { Banner } from '../ui/banner'
 import { buttonVariants } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { ShellLink } from '../ui/shell-link'
-import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { recentProjects } from '../navigation/scope-memory'
 import { TopBarContent } from '../navigation/top-bar-slot'
-import { isExpired, lastUsedLabel } from '../keys/parts/key-format'
+import { lastUsedLabel } from '../keys/parts/key-format'
+import { KeySection } from '../keys/key-section'
 import { KeyLevelCards } from '../keys/parts/key-level-cards'
-import { KeyTable } from '../keys/parts/key-table'
-import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useOrgScope } from './use-org-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
@@ -57,10 +55,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     revoke.mutate(revoking.id, { onSuccess: () => setRevoking(null) })
   }
 
-  function handleRetry() {
-    void keys.refetch()
-  }
-
   const onRevoke = canManage ? handleRevoke : undefined
   const links = project
     ? {
@@ -75,9 +69,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     (revoke.error?.message ??
       `Anything using ${revoking.prefix} stops working immediately (last used: ${lastUsedLabel(revoking.lastUsedAt).toLowerCase()}). This can’t be undone.`)
 
-  const active = keys.data?.filter((key) => !isExpired(key.expiresAt)).length ?? 0
-  const activeCaption = `${active} active`
-
   let body
   if (!canManage) {
     body = (
@@ -90,32 +81,20 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
         backHref={orgPath(org)}
       />
     )
-  } else if (keys.isError) {
-    body = (
-      <WorkspaceLoadError
-        what="API keys"
-        error={keys.error}
-        onRetry={handleRetry}
-        retrying={keys.isFetching}
-      />
-    )
-  } else if (!keys.data) {
-    body = (
-      <LoadingRegion label="Loading API keys">
-        <ListCardSkeleton rows={2} trailing={4} />
-      </LoadingRegion>
-    )
   } else {
     body = (
-      <OverviewCard title="Org keys" caption={activeCaption}>
-        <KeyTable
-          caption={`Org keys for ${scope.org.name}`}
-          keys={keys.data}
-          onRevoke={onRevoke}
-          empty={`No org keys in ${scope.org.name} yet.`}
-          framed={false}
-        />
-      </OverviewCard>
+      <KeySection
+        query={keys}
+        caption={`Org keys for ${scope.org.name}`}
+        onRevoke={onRevoke}
+        empty={`No org keys in ${scope.org.name} yet.`}
+      >
+        {(table, { active }) => (
+          <OverviewCard title="Org keys" caption={`${active} active`}>
+            {table}
+          </OverviewCard>
+        )}
+      </KeySection>
     )
   }
 

@@ -313,6 +313,13 @@ export {
   type WorkspaceMembersRow,
   type WorkspaceWelcomeRow,
 } from './place-page-types.js'
+export type {
+  KeyListOf,
+  KeyListPage,
+  KeyListQuery,
+  KeyListReads,
+  KeyListRow,
+} from './key-list-types.js'
 export type { HomeProjectRow, HomeProjectsQuery, OrgHomeReads } from './org-home-types.js'
 export type {
   FacesRow,

@@ -97,7 +97,10 @@ export const dashKeys = {
     ['dash', 'workspaces', s.org, s.project, s.workspace, 'overview'] as const,
   workspaceSettingsCounts: (s: WorkspaceSlugs) =>
     ['dash', 'settings-counts', s.org, s.project, s.workspace] as const,
-  projectKeys: (org: string, project: string) => ['dash', 'keys', org, project, null] as const,
+  projectKeys: (org: string, project: string, table: 'own' | 'reaching') =>
+    ['dash', 'keys', org, project, null, table] as const,
+  projectWorkspaceKeys: (org: string, project: string) =>
+    ['dash', 'keys', org, project, null, 'workspaces'] as const,
   projectVariables: (org: string, project: string) =>
     ['dash', 'variables', org, project, null] as const,
   projectMembers: (org: string, project: string) =>
@@ -144,7 +147,8 @@ export const dashKeys = {
   orgVariables: (org: string) => ['dash', 'variables', org, null, null] as const,
   /** Every query of a domain across the org's projects and workspaces. */
   inOrg: (domain: ScopedDomain, org: string) => ['dash', domain, org] as const,
-  workspaceKeys: (s: WorkspaceSlugs) => ['dash', 'keys', s.org, s.project, s.workspace] as const,
+  workspaceKeys: (s: WorkspaceSlugs, table: 'own' | 'shared' | 'project') =>
+    ['dash', 'keys', s.org, s.project, s.workspace, table] as const,
   workspaceVariables: (s: WorkspaceSlugs) =>
     ['dash', 'variables', s.org, s.project, s.workspace] as const,
 }
