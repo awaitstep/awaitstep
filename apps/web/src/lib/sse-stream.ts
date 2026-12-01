@@ -12,6 +12,8 @@ export async function readSseStream(
   response: Response,
   onEvent: (event: SseEvent) => void | boolean,
   signal?: AbortSignal,
+  /** Told of anything that arrives, comments included. */
+  onData?: () => void,
 ): Promise<void> {
   const reader = response.body?.getReader()
   if (!reader) return
@@ -22,6 +24,7 @@ export async function readSseStream(
     while (!signal?.aborted) {
       const { done, value } = await reader.read()
       if (done) return
+      onData?.()
       const parsed = parseSseChunk(buffer, decoder.decode(value, { stream: true }))
       buffer = parsed.buffer
       for (const event of parsed.events) {
