@@ -3,7 +3,11 @@ import type {
   ItemDeploymentDetailRow,
   ItemDeploymentsPage,
   ItemDeployRow,
+  ItemCodeChangesRow,
   ItemEnvVarsRow,
+  ItemNodeTemplateRows,
+  ItemNodesRow,
+  ItemPlacedNodesRow,
   ItemHeadRow,
   ItemLiveAccountRow,
   ItemOverviewRow,
@@ -216,6 +220,7 @@ import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
+import { ItemNodesAdapter } from './item-nodes.js'
 import { ItemPageAdapter } from './item-page.js'
 import { SummaryAdapter } from './summaries.js'
 import { AccessAdapter } from './access.js'
@@ -353,6 +358,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _summaries: SummaryAdapter
   private _itemPage: ItemPageAdapter
   private _itemDeploy: ItemDeployAdapter
+  private _itemNodes: ItemNodesAdapter
   private _access: AccessAdapter
   private _invitations: InvitationsAdapter
   private _accessRequests: AccessRequestsAdapter
@@ -628,6 +634,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     this._libraryBundle = new LibraryBundleAdapter(db, this._dialect)
     this._libraryCustomNodes = new LibraryCustomNodesAdapter(db, this._dialect)
+    this._itemNodes = new ItemNodesAdapter(db, this._dialect, this._libraryCustomNodes)
     this._libraryItems = new LibraryItemsAdapter(
       db,
       { ...libraryTables, ...tables },
@@ -850,6 +857,29 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getItemEnvVars(workflowId: string): Promise<ItemEnvVarsRow | null> {
     return this._itemDeploy.envVars(workflowId)
+  }
+  getItemPlacedNodes(
+    workflowId: string,
+    versionId: string | null,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemPlacedNodesRow> {
+    return this._itemNodes.placed(workflowId, versionId, reach)
+  }
+  getItemNodes(workflowId: string, reach: WorkflowCustomNodeReach): Promise<ItemNodesRow> {
+    return this._itemNodes.all(workflowId, reach)
+  }
+  getItemNodeTemplates(
+    workflowId: string,
+    named: { nodeIds: string[]; itemIds: string[] },
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemNodeTemplateRows> {
+    return this._itemNodes.templates(workflowId, named, reach)
+  }
+  getItemCodeChanges(workflowId: string, known: string | null): Promise<ItemCodeChangesRow> {
+    return this._itemNodes.codeChanges(workflowId, known)
+  }
+  getItemGraph(workflowId: string, versionId: string): Promise<string | null> {
+    return this._itemNodes.graph(workflowId, versionId)
   }
   getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null> {
     return this._itemPage.overview(workflowId, now)

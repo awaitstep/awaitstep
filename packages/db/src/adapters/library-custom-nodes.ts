@@ -28,9 +28,14 @@ export class LibraryCustomNodesAdapter {
     workflowId: string,
     reach: WorkflowCustomNodeReach,
   ): Promise<WorkflowCustomNode[]> {
+    return this.list<WorkflowCustomNode>(this.definitions(workflowId, reach))
+  }
+
+  /** The listing as a subquery of a wider statement; `only` narrows `n`, the items. */
+  definitions(workflowId: string, reach: WorkflowCustomNodeReach, only?: SQL): SQL {
     const fn = this.fn()
     const item = sql`${fn}('itemId', n.id, 'owner', case when n.workspace_id is null then 'project' else 'workspace' end, 'version', v.version, 'manifest', ${this.file('node.json')}, 'icon', ${this.file('icon.svg')})`
-    return this.list<WorkflowCustomNode>(workflowId, item, reach)
+    return this.statement(workflowId, item, reach, only)
   }
 
   /** Only the nodes named: the preview asks for the ones the graph places. */
@@ -40,13 +45,18 @@ export class LibraryCustomNodesAdapter {
     reach: WorkflowCustomNodeReach,
   ): Promise<WorkflowCustomNodeTemplate[]> {
     if (itemIds.length === 0) return []
+    return this.list<WorkflowCustomNodeTemplate>(this.templates(workflowId, itemIds, reach))
+  }
+
+  /** The named nodes' templates as a subquery of a wider statement. */
+  templates(workflowId: string, itemIds: string[], reach: WorkflowCustomNodeReach): SQL {
     // The manifest rides along so the caller drops what the listing drops.
     const item = sql`${this.fn()}('itemId', n.id, 'version', v.version, 'manifest', ${this.file('node.json')}, 'template', ${this.file('template.ts')})`
-    return this.list<WorkflowCustomNodeTemplate>(
+    return this.statement(
       workflowId,
       item,
       reach,
-      sql` and n.id in ${idList(this.dialect, [...new Set(itemIds)])}`,
+      sql`n.id in ${idList(this.dialect, [...new Set(itemIds)])}`,
     )
   }
 
@@ -61,12 +71,17 @@ export class LibraryCustomNodesAdapter {
       : sql`(select json_extract(f.value, '$.source') from json_each(v.files) as f where json_extract(f.value, '$.path') = ${path} limit 1)`
   }
 
-  private async list<T>(
+  private async list<T>(statement: SQL): Promise<T[]> {
+    const rows = await this.db.select({ items: statement }).from(sql`(select 1) as one`)
+    return readJsonArray<T>(rows[0]?.items)
+  }
+
+  private statement(
     workflowId: string,
     item: SQL,
     reach: WorkflowCustomNodeReach,
-    only: SQL = sql``,
-  ): Promise<T[]> {
+    only?: SQL,
+  ): SQL {
     // A workspace key reaches its workspaces' own items only (L1): the
     // project's nodes stay out, as on every other Library route.
     const owners =
@@ -78,8 +93,6 @@ export class LibraryCustomNodesAdapter {
       this.dialect === 'pg'
         ? sql`coalesce(json_agg(${item} order by ${order}), '[]'::json)`
         : sql`json_group_array(json(${item}) order by ${order})`
-    const statement = sql`(select ${items} from workflows w inner join library_items n on n.project_id = w.project_id and n.kind = 'node' and ${owners} inner join library_versions v on v.item_id = n.id and v.seq = (select max(v2.seq) from library_versions v2 where v2.item_id = n.id) where w.id = ${workflowId}${only})`
-    const rows = await this.db.select({ items: statement }).from(sql`(select 1) as one`)
-    return readJsonArray<T>(rows[0]?.items)
+    return sql`(select ${items} from workflows w inner join library_items n on n.project_id = w.project_id and n.kind = 'node' and ${owners} inner join library_versions v on v.item_id = n.id and v.seq = (select max(v2.seq) from library_versions v2 where v2.item_id = n.id) where w.id = ${workflowId}${only ? sql` and ${only}` : sql``})`
   }
 }

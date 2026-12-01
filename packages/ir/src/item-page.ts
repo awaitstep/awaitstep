@@ -1,6 +1,7 @@
 // What a workflow's or function's own page reads (`/workflows/:id/page/…`):
 // one shape per section, each for that section alone.
 
+import type { NodeDefinition } from './node-definition.js'
 import type { DeployConnections } from './connections.js'
 
 /** The page's head and tabs, on screen whichever tab is open. */
@@ -234,6 +235,37 @@ export interface ItemEnvVars {
   envVars: string | null
   /** Names the latest save declares, while nothing is stored. */
   declared: { name: string; secret: boolean }[]
+}
+
+/** A published Library node the item's graph may place. */
+export interface ItemCustomNode {
+  itemId: string
+  owner: 'workspace' | 'project'
+  version: string
+  definition: NodeDefinition
+}
+
+/** The nodes an editor offers, beyond the built-in ones it carries itself. */
+export interface ItemNodes {
+  nodes: NodeDefinition[]
+  custom: ItemCustomNode[]
+}
+
+/** The nodes a version places; a type in `types` with no definition is one that no longer exists. */
+export interface ItemPlacedNodes extends ItemNodes {
+  types: string[]
+}
+
+/** What an open Code editor compares itself with, every few seconds. */
+export interface ItemCodeChanges {
+  files: { path: string; hash: string }[]
+  version: {
+    id: string
+    /** Moves with every save of the version. */
+    stamp: string
+    /** Null when `stamp` is the one the caller named. */
+    graphHash: string | null
+  } | null
 }
 
 /** What Delete takes with it. */

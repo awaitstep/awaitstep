@@ -1,3 +1,8 @@
+import type {
+  WorkflowCustomNode,
+  WorkflowCustomNodeReach,
+  WorkflowCustomNodeTemplate,
+} from './library-types.js'
 import type { PaginatedResult, PaginationParams } from './pagination.js'
 import type { RunHour, RunsByWorkflowFilter, WorkflowLibraryUpdate } from './types.js'
 
@@ -152,6 +157,30 @@ export interface ItemEnvVarsRow {
   ir: string | null
 }
 
+/** The nodes an editor may draw beyond the instance's own. */
+export interface ItemNodesRow {
+  /** The definitions the organization installed, as their bundles hold them. */
+  installed: Record<string, unknown>[]
+  custom: WorkflowCustomNode[]
+}
+
+/** The nodes a version's graph places. */
+export interface ItemPlacedNodesRow extends ItemNodesRow {
+  types: string[]
+}
+
+export interface ItemNodeTemplateRows {
+  installed: { nodeId: string; templates: Record<string, string | null> }[]
+  custom: WorkflowCustomNodeTemplate[]
+}
+
+/** What an open Code editor compares itself with. */
+export interface ItemCodeChangesRow {
+  files: { path: string; hash: string }[]
+  /** The latest version; its graph only when `stamp` is not the one already known. */
+  version: { id: string; stamp: string; ir: string | null } | null
+}
+
 /** The reads behind a workflow's or function's own page, one statement each. */
 export interface ItemPageReads {
   getItemHead(workflowId: string): Promise<ItemHeadRow | null>
@@ -170,6 +199,23 @@ export interface ItemPageReads {
     pick: { asked: string | null } | { any: true },
   ): Promise<ItemDeployAccountRow | null>
   getItemEnvVars(workflowId: string): Promise<ItemEnvVarsRow | null>
+  /** The nodes the version places (else the latest save), and what each is. */
+  getItemPlacedNodes(
+    workflowId: string,
+    versionId: string | null,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemPlacedNodesRow>
+  /** Every installed and Library node the item may place. */
+  getItemNodes(workflowId: string, reach: WorkflowCustomNodeReach): Promise<ItemNodesRow>
+  getItemNodeTemplates(
+    workflowId: string,
+    named: { nodeIds: string[]; itemIds: string[] },
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemNodeTemplateRows>
+  /** `known`: the stamp of the version the caller has, whose graph is not read again. */
+  getItemCodeChanges(workflowId: string, known: string | null): Promise<ItemCodeChangesRow>
+  /** One version's graph, as stored; null when the workflow has no such version. */
+  getItemGraph(workflowId: string, versionId: string): Promise<string | null>
   getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null>
   listItemVersions(
     workflowId: string,
