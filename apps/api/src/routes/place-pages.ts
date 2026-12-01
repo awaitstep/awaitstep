@@ -20,7 +20,7 @@ import type {
 } from '@awaitstep/ir'
 import { WORKSPACE_ITEM_FILTERS } from '@awaitstep/db'
 import { paginationQuerySchema } from '../lib/pagination.js'
-import { forSession, workspacePersonRecord } from '../lib/scope-records.js'
+import { forSession } from '../lib/scope-records.js'
 import { personOption, projectCandidate, workspaceCandidate } from '../lib/picker-records.js'
 import { slugQuerySchema } from './org-pages.js'
 import { zValidator } from '../lib/validation.js'
@@ -184,16 +184,6 @@ workspacePages.get('/:id/page/shared', zValidator('query', paginationQuerySchema
     canOpen: row.viewerRole !== null,
   }))
   return c.json({ data, nextCursor: page.nextCursor })
-})
-
-workspacePages.get('/:id/page/members', async (c) => {
-  const page = await c.get('db').getWorkspaceMembersPage(c.get('workspaceId')!, c.get('userId'))
-  if (!page) return c.json(NOT_FOUND, 404)
-  const audience = forSession(c.get('userId'), c.get('orgRole'))
-  return c.json({
-    people: page.people.map((row) => workspacePersonRecord(row, audience)),
-    hasOtherWorkspaces: page.hasOtherWorkspaces,
-  })
 })
 
 workspacePages.get('/:id/page/move', async (c) => {

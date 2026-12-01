@@ -68,6 +68,7 @@ import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
 import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
+import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
 import { orgPages } from './org-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
@@ -284,6 +285,8 @@ export function createRouter(
   router.get('/org-page/people-options', requireOrgCan('manageSettings'))
   router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
   router.get('/org-page/keys', requireOrgCan('manageSettings'))
+  // An invitation's id is its link: listed to those who may act on it.
+  router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
   router.get('/projects/:id/page/new-workspace/people', requireProjectCan('createWorkspace'))
@@ -829,6 +832,9 @@ export function createRouter(
   router.route('/projects', projects)
   router.route('/org-page', orgPages)
   router.route('/org-page', orgKeyPages)
+  router.route('/org-page', orgMemberPages)
+  router.route('/projects', projectMemberPages)
+  router.route('/workspaces', workspaceMemberPages)
   router.route('/projects', projectKeyPages)
   router.route('/workspaces', workspaceKeyPages)
   router.route('/projects', projectPages)

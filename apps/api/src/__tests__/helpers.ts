@@ -1435,8 +1435,23 @@ const mockDb: DatabaseAdapter = {
   async listMoveOrgs() {
     return notMocked('listMoveOrgs')
   },
-  async getWorkspaceMembersPage() {
-    return notMocked('getWorkspaceMembersPage')
+  async opensAnotherWorkspace() {
+    return notMocked('opensAnotherWorkspace')
+  },
+  async pageOrgMembers() {
+    return notMocked('pageOrgMembers')
+  },
+  async pageProjectWide() {
+    return notMocked('pageProjectWide')
+  },
+  async pageProjectWorkspaceOnly() {
+    return notMocked('pageProjectWorkspaceOnly')
+  },
+  async pageWorkspaceMembers() {
+    return notMocked('pageWorkspaceMembers')
+  },
+  async pageInvitations() {
+    return notMocked('pageInvitations')
   },
   async getMoveTargets() {
     return notMocked('getMoveTargets')
