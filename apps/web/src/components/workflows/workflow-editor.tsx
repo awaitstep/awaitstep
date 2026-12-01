@@ -18,7 +18,7 @@ interface WorkflowEditorProps {
 export function WorkflowEditor({ workflowId, search }: WorkflowEditorProps) {
   const { view, version, file, node, template, kind, open } = search
   return (
-    <NodeRegistryProvider workflowId={workflowId}>
+    <NodeRegistryProvider workflowId={workflowId} versionParam={version} placedOnly>
       {view === 'ide' ? (
         <ClientOnly fallback={<IdeSkeleton />}>
           <Suspense fallback={<IdeSkeleton />}>

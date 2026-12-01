@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import type { NodeDefinition } from '@awaitstep/ir'
-import { useNodeRegistry } from '../../contexts/node-registry-context'
+import { useNodeCatalogue, useNodeRegistry } from '../../contexts/node-registry-context'
 import { filterNodes, templateNodeGroups } from '../../lib/node-categories'
 import { PaletteRow } from '../canvas/node-palette-row'
 import { Input } from '../ui/input'
@@ -20,6 +20,7 @@ interface AddNodeListProps {
  */
 export function AddNodeList({ onPick, error }: AddNodeListProps) {
   const { registry, customNodes } = useNodeRegistry()
+  const { isLoading } = useNodeCatalogue()
   const [search, setSearch] = useState('')
   // getAll copies the list on each call: read it once per registry.
   const definitions = useMemo(() => registry.getAll(), [registry])
@@ -79,7 +80,7 @@ export function AddNodeList({ onPick, error }: AddNodeListProps) {
             ))}
           </section>
         ))}
-        {groups.length === 0 && (
+        {groups.length === 0 && !isLoading && (
           <p className="py-6 text-center text-xs text-muted-foreground">
             {search
               ? 'No nodes match your search.'

@@ -9,7 +9,10 @@ import type {
   ItemDeployAccounts,
   ItemDeploymentDetail,
   ItemDeployments,
+  ItemCodeChanges,
   ItemEnvVars,
+  ItemNodes,
+  ItemPlacedNodes,
   ItemHead,
   ItemLiveAccount,
   ItemOverview,
@@ -20,7 +23,6 @@ import type {
   ItemRunStatus,
   ItemVersions,
   LiveDeployment,
-  NodeDefinition,
 } from '@awaitstep/ir'
 import type {
   ItemDeploySettings,
@@ -402,15 +404,6 @@ export interface EditorLibraryModules {
   diagnostics: SourceDiagnostic[]
 }
 
-/** A published custom node a workflow can place: its registry definition and where it comes from. */
-export interface WorkflowCustomNode {
-  itemId: string
-  owner: 'workspace' | 'project'
-  version: string
-  /** `id` is `custom:<itemId>`; `icon` is a data URL when the node has one. */
-  definition: NodeDefinition
-}
-
 /**
  * A bundle file as `GET /source` returns it. Project-owned files carry the
  * content hash the file routes serve as ETag, taken from the same read as
@@ -431,12 +424,6 @@ export interface ProjectFileSummary {
 
 export interface ProjectFileContent extends ProjectFileSummary {
   source: string
-}
-
-/** `GET /project`: the stored files with their hashes and the latest version, no text. */
-export interface ProjectListing {
-  files: ProjectFileSummary[]
-  version: VersionRef | null
 }
 
 /**
@@ -859,17 +846,37 @@ export function createApiClient(scope: () => ApiScope) {
       return request('/providers')
     },
 
-    listWorkflowCustomNodes(id: string): Promise<WorkflowCustomNode[]> {
-      return request(withProject(`/workflows/${pathSegment(id)}/custom-nodes`))
+    /** The nodes the version places (else the latest save). */
+    getItemPlacedNodes(id: string, versionId?: string): Promise<ItemPlacedNodes> {
+      const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes/placed${query}`))
     },
 
-    /** The templates of the named `custom:<itemId>` types, by type. */
-    getWorkflowCustomNodeTemplates(
+    /** Every node the item may add. */
+    getItemNodes(id: string): Promise<ItemNodes> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes`))
+    },
+
+    /** The templates of the types named, by type and provider. */
+    getItemNodeTemplates(
       id: string,
       types: readonly string[],
     ): Promise<Record<string, Record<string, string>>> {
       const query = `?types=${encodeURIComponent(types.join(','))}`
-      return request(withProject(`/workflows/${pathSegment(id)}/custom-nodes/templates${query}`))
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes/templates${query}`))
+    },
+
+    /** `known`: the stamp of the version already held, whose graph hash is not sent again. */
+    getItemCodeChanges(id: string, known?: string): Promise<ItemCodeChanges> {
+      const query = known ? `?known=${encodeURIComponent(known)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/code/changes${query}`))
+    },
+
+    /** One version's graph. */
+    getItemGraph(id: string, versionId: string): Promise<unknown> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/page/code/graph/${pathSegment(versionId)}`),
+      )
     },
 
     getWorkflowSource(id: string, versionId?: string): Promise<WorkflowSource> {
@@ -880,23 +887,6 @@ export function createApiClient(scope: () => ApiScope) {
     getWorkflowLibraryModules(id: string, slugs: readonly string[]): Promise<EditorLibraryModules> {
       const query = `?slugs=${slugs.map(encodeURIComponent).join(',')}`
       return request(withProject(`/workflows/${pathSegment(id)}/source/modules${query}`))
-    },
-
-    /**
-     * The stored files with their hashes and the latest version's identity
-     * (no text): what the IDE polls to notice outside changes, from an agent's
-     * file write to a canvas save.
-     */
-    getProjectListing(id: string): Promise<ProjectListing> {
-      return request(withProject(`/workflows/${pathSegment(id)}/project`))
-    },
-
-    /** The files half of the listing. */
-    async getProjectFiles(id: string): Promise<ProjectFileSummary[]> {
-      const listing = await request<ProjectListing>(
-        withProject(`/workflows/${pathSegment(id)}/project`),
-      )
-      return listing.files
     },
 
     getProjectFile(id: string, path: string): Promise<ProjectFileContent> {

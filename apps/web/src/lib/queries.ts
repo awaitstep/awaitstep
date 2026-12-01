@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api, type ApiClient } from './api-client'
+import { editorNodeKeys } from './workflows/editor-node-keys'
 import { itemPageKeys, refreshMovedHead } from './workflows/item-page-cache'
 
 const infiniteDefaults = {
@@ -22,23 +23,6 @@ export function createQueries(client: ApiClient) {
           queryKey: ['workflow-full', workflowId, versionId] as const,
           queryFn: () => client.getWorkflowFull(workflowId, versionId),
           retry: false,
-        }),
-      // Always stale, so coming back to the tab refetches: a node published in
-      // the Library tab shows up (the 30s default would hide it).
-      customNodes: (workflowId: string) =>
-        queryOptions({
-          queryKey: ['workflow-custom-nodes', workflowId] as const,
-          queryFn: () => client.listWorkflowCustomNodes(workflowId),
-          staleTime: 0,
-          refetchOnWindowFocus: true,
-        }),
-      /** `types`: the `custom:<itemId>` types the graph places, sorted. */
-      customNodeTemplates: (workflowId: string, types: readonly string[]) =>
-        queryOptions({
-          queryKey: ['workflow-custom-node-templates', workflowId, types] as const,
-          queryFn: () => client.getWorkflowCustomNodeTemplates(workflowId, types),
-          staleTime: 0,
-          refetchOnWindowFocus: true,
         }),
       source: (workflowId: string, versionId?: string) =>
         queryOptions({
@@ -175,6 +159,31 @@ export function createQueries(client: ApiClient) {
         queryOptions({
           queryKey: itemPageKeys.envVars(workflowId),
           queryFn: () => client.getItemEnvVars(workflowId),
+        }),
+      // The editor's nodes are always stale, so coming back to the tab reads them
+      // again: one published or installed in another tab shows.
+      placedNodes: (workflowId: string, versionId?: string) =>
+        queryOptions({
+          queryKey: editorNodeKeys.placed(workflowId, versionId),
+          queryFn: () => client.getItemPlacedNodes(workflowId, versionId),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
+        }),
+      /** All the palette and the add lists offer. */
+      nodes: (workflowId: string) =>
+        queryOptions({
+          queryKey: editorNodeKeys.offered(workflowId),
+          queryFn: () => client.getItemNodes(workflowId),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
+        }),
+      /** `types`: the node types the graph places, sorted. */
+      nodeTemplates: (workflowId: string, types: readonly string[]) =>
+        queryOptions({
+          queryKey: editorNodeKeys.templates(workflowId, types),
+          queryFn: () => client.getItemNodeTemplates(workflowId, types),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
         }),
       // Both are read as their dialog opens, to act on: never a cached answer.
       live: (workflowId: string) =>

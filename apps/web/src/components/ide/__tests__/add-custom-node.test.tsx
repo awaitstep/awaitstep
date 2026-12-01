@@ -34,7 +34,10 @@ vi.mock('../../resources/marketplace-dialog', () => ({
 }))
 vi.mock('../../../contexts/node-registry-context', async () => {
   const { templateRegistry } = await import('./fixtures/template-nodes')
-  return { useNodeRegistry: () => templateRegistry() }
+  return {
+    useNodeRegistry: () => templateRegistry(),
+    useNodeCatalogue: () => ({ isLoading: false }),
+  }
 })
 
 function setup(canEdit = true, onCreateStep = created()) {

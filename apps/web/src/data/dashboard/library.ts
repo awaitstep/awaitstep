@@ -10,6 +10,7 @@ import {
   type LibraryPlace,
 } from '../../lib/library-api'
 import { dashKeys, invalidateAll } from './keys'
+import { EDITOR_NODES_KEY } from '../../lib/workflows/editor-node-keys'
 import { isItemOverview } from '../../lib/workflows/item-page-cache'
 
 // Each Library write runs from a dialog that shows the API's reason itself,
@@ -201,12 +202,7 @@ export function usePublishLibraryItem(place: LibraryPlace) {
  * prefix, since any workflow in reach may use the item.
  */
 export function invalidateWorkflowLibraryReads(client: QueryClient): Promise<unknown> {
-  const prefixes = new Set([
-    'workflow-custom-nodes',
-    'workflow-custom-node-templates',
-    'workflow-source',
-    'workflow-library-modules',
-  ])
+  const prefixes = new Set([EDITOR_NODES_KEY, 'workflow-source', 'workflow-library-modules'])
   return client.invalidateQueries({
     predicate: (query) => {
       const [first] = query.queryKey

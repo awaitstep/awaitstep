@@ -8,7 +8,7 @@ describe('invalidateWorkflowLibraryReads', () => {
     const keys = [
       ['workflow-source', 'wf'],
       ['workflow-library-modules', 'wf', ['solo']],
-      ['workflow-custom-nodes', 'wf'],
+      ['editor-nodes', 'wf', 'placed', null],
       ['dash', 'item', 'wf', 'overview'],
       ['workflow-full', 'wf'],
       ['dash', 'item', 'wf', 'runs', 'all'],

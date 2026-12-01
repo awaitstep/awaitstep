@@ -17,9 +17,9 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
   const setOpen = useCanvasLayoutStore((s) => s.setPaletteOpen)
   const [searchTerm, setSearchTerm] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
-  // Installs from the marketplace dialog refresh the registry on close; the
-  // registry's window-focus refresh covers installs made in another tab.
-  const { groups: filteredGrouped, customNodes } = usePaletteGroups(searchTerm)
+  // Installs from the marketplace dialog refresh the list on close; a return
+  // to the window reads it again, for installs made in another tab.
+  const { groups: filteredGrouped, customNodes } = usePaletteGroups(searchTerm, open)
 
   // A: straight to the search, bringing the palette back if it was hidden.
   useEffect(() => {

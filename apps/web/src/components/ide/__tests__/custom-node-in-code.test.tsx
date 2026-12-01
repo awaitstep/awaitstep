@@ -15,7 +15,10 @@ const switchView = vi.fn()
 vi.mock('../../../hooks/use-switch-view', () => ({ useSwitchView: () => switchView }))
 vi.mock('../../../contexts/node-registry-context', async () => {
   const { templateRegistry } = await import('./fixtures/template-nodes')
-  return { useNodeRegistry: () => templateRegistry() }
+  return {
+    useNodeRegistry: () => templateRegistry(),
+    useNodeCatalogue: () => ({ isLoading: false }),
+  }
 })
 vi.mock('../../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiClient>()
