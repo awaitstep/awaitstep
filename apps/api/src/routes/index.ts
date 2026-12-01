@@ -66,6 +66,7 @@ import { releases } from './releases.js'
 import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
+import { itemDeploy } from './item-deploy.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
@@ -792,6 +793,7 @@ export function createRouter(
   }
   router.route('/workflows', workflows)
   router.route('/workflows', itemPage)
+  router.route('/workflows', itemDeploy)
   router.route('/workflows', versions)
   router.route('/workflows', source)
   router.route('/workflows', projectFiles)

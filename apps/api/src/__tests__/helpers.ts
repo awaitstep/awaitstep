@@ -756,6 +756,21 @@ const mockDb: DatabaseAdapter = {
   async getItemHead() {
     return null
   },
+  async getItemPlace() {
+    return null
+  },
+  async getItemDeploy() {
+    return null
+  },
+  async listItemRunTargets() {
+    return []
+  },
+  async getItemDeployAccount() {
+    return null
+  },
+  async getItemEnvVars() {
+    return null
+  },
   async getItemOverview() {
     return null
   },

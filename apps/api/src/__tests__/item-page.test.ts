@@ -17,6 +17,14 @@ const SECTIONS = [
   'deployments/d-fn',
   'live',
   'removal',
+  'place',
+  'deploy',
+  'deploy/accounts',
+  'deploy/settings',
+  'run-targets',
+  'call-targets',
+  'bindings',
+  'env-vars',
 ]
 
 describe('an item page', () => {
@@ -173,5 +181,69 @@ describe('an item page', () => {
     })
     expect((await read('deployments/d-fn', 'u-ama', 'wf-sales')).status).toBe(404)
     expect((await read('deployments/%00')).status).toBe(404)
+  })
+
+  describe('Deploy and the editor’s dialogs', () => {
+    beforeEach(async () => {
+      await h.db
+        .insert(h.schema.projectConnections)
+        .values({ projectId: 'p-101', connectionId: 'c-acme', isDefault: true, createdAt: AT })
+    })
+
+    it('offers the project’s accounts by the last characters, never the token', async () => {
+      const text = await (await read('deploy/accounts')).text()
+      expect(text).not.toContain('secret-token')
+      expect(JSON.parse(text)).toMatchObject({
+        defaultId: 'c-acme',
+        connections: [{ id: 'c-acme', name: 'Acme production', accountSuffix: 'a' }],
+      })
+    })
+
+    it('answers the settings of the account asked for, else the default’s', async () => {
+      const settings = await (await read('deploy/settings?account=c-other')).json()
+      expect(keys(settings)).toEqual([
+        'accountId',
+        'config',
+        'defaults',
+        'previewFilename',
+        'uiSchema',
+      ])
+      expect(settings.accountId).toBe('c-acme')
+    })
+
+    it('answers nothing to set while no account is chosen', async () => {
+      await h.db.update(h.schema.projectConnections).set({ isDefault: false })
+      expect(await (await read('deploy/settings')).json()).toBeNull()
+    })
+
+    it('says a live function can be called, without its URL', async () => {
+      const target = { accountId: 'c-acme', account: 'Acme production', version: 3 }
+      expect(await (await read('run-targets')).json()).toEqual([target])
+      expect(await (await read('call-targets')).json()).toEqual([{ ...target, callable: true }])
+    })
+
+    it('names the account bindings are set on', async () => {
+      expect(await (await read('bindings')).json()).toMatchObject({
+        account: { id: 'c-acme', name: 'Acme production' },
+        consumedQueues: [],
+        handlerModules: false,
+      })
+    })
+
+    it('masks every secret variable', async () => {
+      await h.db.update(h.schema.workflows).set({
+        envVars: JSON.stringify([
+          { name: 'SECRET_KEY', value: 'in-the-clear' },
+          { name: 'REGION', value: 'eu' },
+        ]),
+      })
+      const text = await (await read('env-vars')).text()
+      expect(text).not.toContain('in-the-clear')
+      expect(text).toContain('REGION')
+    })
+
+    it.each(['deploy?version=%00', 'deploy/settings?account=%00'])('refuses %s', async (bad) => {
+      expect((await read(bad)).status).toBe(422)
+    })
   })
 })
