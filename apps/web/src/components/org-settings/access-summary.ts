@@ -1,4 +1,5 @@
-import type { AccessPlace, Invitation } from '../../types/dashboard/org-settings'
+import type { MemberPlace } from '@awaitstep/ir'
+import type { Invitation } from '../../types/dashboard/org-settings'
 import type { ProjectRole } from '../../types/dashboard/projects'
 import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import {
@@ -11,7 +12,7 @@ import {
  * One "Has access to" line (`OrgMembers`): "Project 101 · all workspaces",
  * "Internal Tools" (a one-workspace project), "Project 101 · Sales (Editor)".
  */
-export function placeLabel(place: AccessPlace): string {
+export function placeLabel(place: MemberPlace): string {
   if (place.workspace) {
     return `${place.project.name} · ${place.workspace.name} (${WORKSPACE_ROLE_LABEL[place.role as WorkspaceRole]})`
   }
@@ -21,9 +22,9 @@ export function placeLabel(place: AccessPlace): string {
 }
 
 /** "Member, invited to Project 101 · IT", under a pending invitation. */
-export function invitationLabel(invitation: Invitation): string {
+export function invitationLabel(invitation: Pick<Invitation, 'role' | 'places'>): string {
   const places = invitation.places.map((place) =>
-    place.kind === 'workspace'
+    place.workspace !== null
       ? `${place.project} · ${place.workspace}`
       : `${place.project} (${PROJECT_ROLE_LABEL[place.role as ProjectRole]})`,
   )

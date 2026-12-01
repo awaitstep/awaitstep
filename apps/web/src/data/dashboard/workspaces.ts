@@ -8,7 +8,6 @@ import type {
   WorkspaceOverviewData,
   WorkspaceUpdate,
 } from '../../types/dashboard/workspaces'
-import { toWorkspacePerson } from './api/access'
 import { toScopeLookup, workspaceFromRow } from './api/records'
 import { toWorkspaceOverview } from './api/workspace-overview'
 import { dashKeys, invalidateAll } from './keys'
@@ -31,24 +30,6 @@ export function apiScopeQuery(slugs: ScopeSlugs) {
 
 export function useScope(slugs: ScopeSlugs) {
   return useQuery(apiScopeQuery(slugs))
-}
-
-/** Workspace settings → Members. */
-export function useWorkspaceMembersPage(
-  slugs: Required<ScopeSlugs>,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
-  const workspaceId = useWorkspaceId(slugs)
-  return useQuery({
-    queryKey: dashKeys.workspacePeople(slugs),
-    queryFn: () =>
-      dashboardApi.getWorkspaceMembersPage(workspaceId!).then((page) => ({
-        people: page.people.map(toWorkspacePerson),
-        hasOtherWorkspaces: page.hasOtherWorkspaces,
-      })),
-    // People are read by the workspace's id, which the scope read gives.
-    enabled: enabled && workspaceId !== null,
-  })
 }
 
 /** Workspace Settings' three tab pills, without opening a tab. */

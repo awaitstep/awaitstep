@@ -8,19 +8,24 @@ import type { RunHour, WorkspaceRole } from '@awaitstep/ir'
 
 export type { RunHour, WorkspaceRole } from '@awaitstep/ir'
 
-/** Someone who can open a workspace, with their effective role there. */
-export interface WorkspacePerson {
+/** Someone with a role in the workspace itself. */
+export interface OwnWorkspacePerson {
   person: Person
   role: WorkspaceRole
-  /** The role comes from the project or org ("Project admin"), not the workspace itself. */
-  inherited: boolean
-  /** When they last opened the org: "Active 2h ago". */
+  /** When they last opened AwaitStep: "Active 2h ago". */
   lastActiveAt: string | null
   /**
    * The role the project alone gives them (project admin → admin, member →
    * editor). A grant here only counts above it, and removing the grant leaves it.
    */
   projectRole: WorkspaceRole | null
+}
+
+/** Someone who opens it through the project or the organization. */
+export interface InheritedWorkspacePerson {
+  person: Person
+  role: WorkspaceRole
+  lastActiveAt: string | null
   /** Org owners and admins open every workspace through the org, not the project. */
   orgRole: 'owner' | 'admin' | null
 }
@@ -34,7 +39,12 @@ export interface WorkspaceAttention {
 }
 
 /** Someone who can open a workspace, as the Overview lists them. */
-export type WorkspaceFace = Pick<WorkspacePerson, 'person' | 'role' | 'inherited'>
+export interface WorkspaceFace {
+  person: Person
+  role: WorkspaceRole
+  /** The role comes from the project or org ("Project admin"), not the workspace itself. */
+  inherited: boolean
+}
 
 /** Everything a workspace's Overview renders, in one answer. */
 export interface WorkspaceOverviewData {

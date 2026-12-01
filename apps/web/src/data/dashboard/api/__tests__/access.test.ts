@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  ApiInviteDetails,
-  ApiInvitation,
-  ApiOrgMember,
-  ApiPersonAccess,
-  ApiProjectMembers,
-} from '../../../../lib/dashboard-api'
+import type { ApiInviteDetails, ApiPersonAccess } from '../../../../lib/dashboard-api'
+import type { OrgMemberItem } from '@awaitstep/ir'
 import {
   toEditRequest,
-  toInvitation,
+  toInheritedWorkspacePerson,
   toInviteView,
   toOrgMember,
   toPendingInvite,
+  toOwnWorkspacePerson,
   toPersonAccess,
-  toProjectMembers,
+  toProjectPerson,
+  toWorkspacesPerson,
 } from '../access'
 
 const ama = { id: 'u-1', name: 'Ama Mensah', email: 'ama@acme.test', image: null }
@@ -21,10 +18,9 @@ const dan = { id: 'u-2', name: 'Dan Kim', email: 'dan@acme.test', image: null }
 
 describe('toOrgMember', () => {
   it('nests the person with initials and keeps the places as the API shaped them', () => {
-    const row: ApiOrgMember = {
+    const row: OrgMemberItem = {
       ...dan,
       role: 'member',
-      joinedAt: '2026-10-20T00:00:00.000Z',
       places: [
         {
           project: { id: 'p-1', name: 'Project 101', workspaceCount: 2 },
@@ -69,57 +65,30 @@ describe('toPersonAccess', () => {
   })
 })
 
-describe('toProjectMembers', () => {
-  it('keeps the two groups, with persons nested', () => {
-    const row: ApiProjectMembers = {
-      wholeProject: [{ person: ama, role: 'owner' }],
-      workspacesOnly: [
-        {
-          person: dan,
-          workspaces: [
-            {
-              workspace: { id: 'ws-1', slug: 'sales', name: 'Sales', colour: 'blue' },
-              role: 'viewer',
-            },
-          ],
-        },
-      ],
-    }
-    const members = toProjectMembers(row)
-    expect(members.wholeProject[0]).toEqual({ person: { ...ama, initials: 'AM' }, role: 'owner' })
-    expect(members.workspacesOnly[0]!.workspaces[0]).toEqual({
-      workspace: { id: 'ws-1', slug: 'sales', name: 'Sales', colour: 'blue' },
-      role: 'viewer',
-    })
-  })
-})
+describe('the members pages’ rows', () => {
+  const who = { ...dan, initials: 'DK' }
+  const at = '2026-10-28T00:00:00.000Z'
 
-describe('toInvitation', () => {
-  it('shapes places by kind, with no workspace on a project-wide one', () => {
-    const row: ApiInvitation = {
-      id: 'inv-1',
-      email: 'hal@example.test',
-      role: 'member',
-      places: [
-        { kind: 'workspace', project: 'Project 101', workspace: 'Sales', role: 'editor' },
-        { kind: 'project', project: 'Project 202', workspace: null, role: 'member' },
-      ],
-      sentAt: '2026-10-28T00:00:00.000Z',
-      expiresAt: '2026-11-04T00:00:00.000Z',
-      invitedBy: { id: 'u-1', name: 'Ama Mensah' },
-      askedForNewAt: null,
-    }
-    expect(toInvitation(row)).toEqual({
-      id: 'inv-1',
-      email: 'hal@example.test',
-      role: 'member',
-      places: [
-        { kind: 'workspace', project: 'Project 101', workspace: 'Sales', role: 'editor' },
-        { kind: 'project', project: 'Project 202', workspace: null, role: 'member' },
-      ],
-      sentAt: '2026-10-28T00:00:00.000Z',
-      invitedBy: { id: 'u-1', name: 'Ama Mensah' },
+  it('nest the person and keep what each list draws', () => {
+    const workspaces = [
+      { id: 'ws-1', name: 'Sales', colour: 'blue' as const, role: 'viewer' as const },
+    ]
+    expect(toProjectPerson({ ...ama, role: 'owner' })).toEqual({
+      person: { ...ama, initials: 'AM' },
+      role: 'owner',
     })
+    expect(toWorkspacesPerson({ ...dan, workspaces })).toEqual({ person: who, workspaces })
+    expect(
+      toOwnWorkspacePerson({ ...dan, role: 'admin', projectRole: 'editor', lastActiveAt: at }),
+    ).toEqual({ person: who, role: 'admin', projectRole: 'editor', lastActiveAt: at })
+    expect(
+      toInheritedWorkspacePerson({ ...dan, role: 'admin', orgRole: 'owner', lastActiveAt: null }),
+    ).toEqual({ person: who, role: 'admin', orgRole: 'owner', lastActiveAt: null })
+  })
+
+  it('leave the email blank when the API kept it', () => {
+    const { email: _email, ...hidden } = dan
+    expect(toProjectPerson({ ...hidden, role: 'project-member' }).person.email).toBe('')
   })
 })
 

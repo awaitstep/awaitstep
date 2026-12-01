@@ -54,8 +54,9 @@ export const dashKeys = {
     ['dash', 'workspaces', org, project, null, 'options'] as const,
   workspaceSlug: (org: string, project: string, name: string) =>
     ['dash', 'workspaces', org, project, null, 'slug', name] as const,
-  workspacePeople: (s: WorkspaceSlugs) =>
-    ['dash', 'workspaces', s.org, s.project, s.workspace, 'people'] as const,
+  /** Workspace settings → Members, all under `workspaces`. */
+  workspacePeople: (s: WorkspaceSlugs, part: 'own' | 'inherited' | 'leaving') =>
+    ['dash', 'workspaces', s.org, s.project, s.workspace, 'people', part] as const,
   items: (org: string, project: string) => ['dash', 'items', org, project] as const,
   itemsOf: (s: WorkspaceSlugs, kind: ItemKind, filter: ItemFilter) =>
     ['dash', 'items', s.org, s.project, s.workspace, kind, filter] as const,
@@ -103,8 +104,8 @@ export const dashKeys = {
     ['dash', 'keys', org, project, null, 'workspaces'] as const,
   projectVariables: (org: string, project: string) =>
     ['dash', 'variables', org, project, null] as const,
-  projectMembers: (org: string, project: string) =>
-    ['dash', 'members', org, project, null] as const,
+  projectMembers: (org: string, project: string, part: 'whole' | 'workspaces') =>
+    ['dash', 'members', org, project, null, part] as const,
   newWorkspacePeople: (org: string, project: string) =>
     ['dash', 'members', org, project, null, 'new-workspace'] as const,
   projectCandidates: (org: string, project: string) =>
@@ -112,6 +113,7 @@ export const dashKeys = {
   workspaceCandidates: (s: WorkspaceSlugs) =>
     ['dash', 'members', s.org, s.project, s.workspace, 'add-people'] as const,
   orgPeople: (org: string) => ['dash', 'members', org, null, null] as const,
+  /** The access editor's reads sit under it: a saved grant refreshes both. */
   orgMembers: (org: string) => ['dash', 'orgMembers', org] as const,
   orgAdmins: (org: string) => ['dash', 'orgMembers', org, 'admins'] as const,
   personAccess: (org: string, userId: string, addToProject?: string) =>

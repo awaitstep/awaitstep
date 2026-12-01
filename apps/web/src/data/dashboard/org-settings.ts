@@ -8,15 +8,13 @@ import { dashboardApi } from '../../lib/dashboard-api'
 import type { AccessGrant } from '../../types/dashboard/access'
 import type {
   Connection,
-  Invitation,
   NewConnectionInput,
   NewInvitesInput,
-  OrgMember,
   OrgUpdate,
   PersonAccess,
 } from '../../types/dashboard/org-settings'
 import type { ScopeOrg } from '../../types/dashboard/scope'
-import { toInvitation, toOrgMember, toPersonAccess } from './api/access'
+import { toPersonAccess } from './api/access'
 import {
   oauthStartBody,
   toConnection,
@@ -28,16 +26,6 @@ import { DEPLOY_CONNECTIONS } from './project-connections'
 import { dashKeys, invalidateAll } from './keys'
 import { useScope } from './workspaces'
 import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
-
-/** Org Settings → Members. */
-export function useOrgMembers(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    enabled,
-    queryKey: dashKeys.orgMembers(org),
-    queryFn: (): Promise<OrgMember[]> =>
-      dashboardApi.listOrgMembers(org).then((res) => res.data.map(toOrgMember)),
-  })
-}
 
 /** The access editor's data for one person; waits for a person. */
 /** `addToProject`: the project's slug the editor was opened to add them to. */
@@ -87,16 +75,6 @@ export function useRemoveFromOrg(org: string) {
       await dashboardApi.removeFromOrg(org, userId)
     },
     onSuccess: () => invalidateAll(client, accessKeys(org)),
-  })
-}
-
-/** Pending invitations, for owners and admins: `enabled: false` keeps a member's page from asking. */
-export function useInvitations(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: dashKeys.invitations(org),
-    queryFn: (): Promise<Invitation[]> =>
-      dashboardApi.listInvitations(org).then((res) => res.data.map(toInvitation)),
-    enabled,
   })
 }
 

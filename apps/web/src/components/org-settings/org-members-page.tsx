@@ -1,32 +1,22 @@
-import { useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { useViewer } from '../../data/dashboard/session'
-import {
-  useCancelInvite,
-  useInvitations,
-  useOrgMembers,
-  useResendInvite,
-} from '../../data/dashboard/org-settings'
+import { useOrgMembers } from '../../data/dashboard/members'
 import { accessEditorPath } from '../../lib/dashboard-paths'
-import { timeAgoOrDay } from '../../lib/time'
-import type { Invitation, OrgMember } from '../../types/dashboard/org-settings'
-import { PersonAvatar } from '../ui/avatar-stack'
+import type { OrgMember } from '../../types/dashboard/org-settings'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { ConfirmDialog } from '../ui/confirm-dialog'
 import { DataTable, type DataColumn } from '../ui/data-table'
-import { ListCard, ListRow } from '../ui/list-card'
 import { ShellLink } from '../ui/shell-link'
-import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { PageBody } from '../shell/page-intro'
 import { OrgSettingsIntro } from './org-settings-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { ORG_ROLE_LABEL } from '../access/parts/access-draft'
-import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
-import { OverviewCard } from '../workspaces/parts/overview-card'
+import { PersonCell } from '../access/parts/person-cell'
+import { PagedSection } from '../workspaces/parts/paged-section'
 import { AccessEditorPanel } from './access-editor-panel'
-import { invitationLabel, placeLabel } from './access-summary'
+import { placeLabel } from './access-summary'
 import { InvitePeopleDialog } from './invite-people-dialog'
+import { PendingInvitations } from './pending-invitations'
 import { useOrgScope } from './use-org-scope'
 
 /** "All projects" for owners and admins; one line per place for members. */
@@ -60,11 +50,7 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
   const members = useOrgMembers(org)
   // Pending invites are listed to those who may act on them: an invite's id is its link.
   const canManage = scope?.viewerCan.manageSettings.allowed ?? false
-  const invitations = useInvitations(org, { enabled: canManage })
   const viewer = useViewer()
-  const resend = useResendInvite(org)
-  const cancel = useCancelInvite(org)
-  const [cancelling, setCancelling] = useState<Invitation | null>(null)
 
   if (!scope) return null
   const orgInfo = { slug: org, name: scope.org.name }
@@ -76,30 +62,6 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
 
   function handleCloseOverlay() {
     onOverlayChange(null)
-  }
-
-  function handleResend(invitation: Invitation) {
-    resend.mutate(invitation.id)
-  }
-
-  function handleAskCancel(invitation: Invitation) {
-    cancel.reset()
-    setCancelling(invitation)
-  }
-
-  function handleCancelOpenChange(open: boolean) {
-    if (!open) setCancelling(null)
-  }
-
-  function handleCancel() {
-    if (!cancelling) return
-    cancel.mutate(cancelling.id, { onSuccess: () => setCancelling(null) })
-  }
-
-  function handleRetry() {
-    for (const query of [members, invitations]) {
-      if (query.isError) void query.refetch()
-    }
   }
 
   // Owners and admins reach everything through their org role; nothing to edit per project.
@@ -121,18 +83,7 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
     {
       id: 'person',
       header: 'Person',
-      cell: (m) => (
-        <span className="flex min-w-0 items-center gap-3">
-          <PersonAvatar person={m.person} />
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-sm font-semibold text-foreground">
-              {m.person.name}
-              {m.person.id === viewerId && ' (you)'}
-            </span>
-            <span className="truncate text-2xs text-muted-foreground">{m.person.email}</span>
-          </span>
-        </span>
-      ),
+      cell: (m) => <PersonCell person={m.person} you={m.person.id === viewerId} />,
     },
     {
       id: 'role',
@@ -148,83 +99,6 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
     { id: 'actions', header: 'Actions', width: '120px', cell: accessAction },
   ]
 
-  const failed = [members, invitations].find((query) => query.isError)
-  let body
-  if (failed) {
-    body = (
-      <WorkspaceLoadError
-        what="members"
-        error={failed.error}
-        onRetry={handleRetry}
-        retrying={members.isFetching || invitations.isFetching}
-      />
-    )
-  } else if (!members.data || (canManage && !invitations.data)) {
-    body = (
-      <LoadingRegion label="Loading members">
-        <ListCardSkeleton rows={5} trailing={3} />
-      </LoadingRegion>
-    )
-  } else {
-    body = (
-      <>
-        <DataTable
-          caption={`Members of ${scope.org.name}`}
-          columns={columns}
-          rows={members.data}
-          getRowKey={(m) => m.person.id}
-          minWidth="820px"
-        />
-        {canManage && invitations.data && invitations.data.length > 0 && (
-          <OverviewCard title="Pending invitations">
-            <ListCard framed={false} label="Pending invitations">
-              {invitations.data.map((invitation) => (
-                <ListRow
-                  key={invitation.id}
-                  title={invitation.email}
-                  description={invitationLabel(invitation)}
-                  trailing={
-                    <>
-                      <span className="text-2xs text-muted-foreground">
-                        Sent {timeAgoOrDay(invitation.sentAt)}
-                      </span>
-                      {canManage && (
-                        // On a phone the buttons end the line, opposite when it was sent.
-                        <span className="ml-auto flex gap-2 sm:ml-0">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleResend(invitation)}
-                          >
-                            Resend
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleAskCancel(invitation)}
-                          >
-                            Cancel invite
-                          </Button>
-                        </span>
-                      )}
-                    </>
-                  }
-                />
-              ))}
-            </ListCard>
-          </OverviewCard>
-        )}
-      </>
-    )
-  }
-
-  const cancelBody =
-    cancelling &&
-    (cancel.error?.message ??
-      `The link in their email stops working. Their access is never granted. You can invite them again later.`)
-
   return (
     <>
       {canManage && (
@@ -237,7 +111,21 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
       )}
       <PageBody>
         <OrgSettingsIntro org={orgInfo} section="members" />
-        {body}
+        <PagedSection query={members} what="members" skeleton={{ rows: 5, trailing: 3 }}>
+          {(rows, more) => (
+            <div className="flex flex-col gap-4">
+              <DataTable
+                caption={`Members of ${scope.org.name}`}
+                columns={columns}
+                rows={rows}
+                getRowKey={(m) => m.person.id}
+                minWidth="820px"
+              />
+              {more}
+            </div>
+          )}
+        </PagedSection>
+        {canManage && <PendingInvitations org={org} />}
       </PageBody>
       {canManage && overlay?.kind === 'access' && (
         <AccessEditorPanel
@@ -252,18 +140,6 @@ export function OrgMembersPage({ org, overlay, onOverlayChange }: OrgMembersPage
       )}
       {canManage && overlay?.kind === 'invite' && (
         <InvitePeopleDialog org={orgInfo} onClose={handleCloseOverlay} />
-      )}
-      {cancelling && (
-        <ConfirmDialog
-          open
-          onOpenChange={handleCancelOpenChange}
-          title={`Cancel the invite to ${cancelling.email}?`}
-          description={cancelBody}
-          confirmLabel="Cancel invite"
-          cancelLabel="Keep invite"
-          onConfirm={handleCancel}
-          loading={cancel.isPending}
-        />
       )}
     </>
   )

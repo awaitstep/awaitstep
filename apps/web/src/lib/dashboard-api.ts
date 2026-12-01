@@ -18,6 +18,7 @@ import type {
   ConnectionAccount,
   ConnectionSummary,
   HomeProject,
+  InvitationItem,
   InvitePlace,
   MenuWorkspace,
   MoveItemList,
@@ -25,6 +26,11 @@ import type {
   MoveTargets,
   NewWorkspaceInherits,
   OrgAdminOption,
+  OrgMemberItem,
+  ProjectWideMember,
+  ProjectWorkspaceMember,
+  WorkspaceInheritedMember,
+  WorkspaceOwnMember,
   PersonOption,
   PlaceOption,
   ProjectCandidate,
@@ -49,6 +55,7 @@ import type {
   KeyTablePage,
   RunHour,
 } from '@awaitstep/ir'
+import type { ListPage } from '../data/dashboard/paged-list'
 import type { ProjectAccessChoice } from '../types/dashboard/access'
 import {
   request,
@@ -98,17 +105,6 @@ export interface ApiWorkspacePerson {
   lastActiveAt: string | null
 }
 
-export interface ApiAccessPlace {
-  project: { id: string; name: string; workspaceCount: number }
-  workspace: { id: string; name: string } | null
-  role: ProjectRole | WorkspaceRole
-}
-
-export interface ApiOrgMember extends ApiMember {
-  joinedAt: string
-  places: ApiAccessPlace[]
-}
-
 export interface ApiPersonAccess {
   person: { id: string; name: string; email?: string; image: string | null }
   joinedAt: string
@@ -119,36 +115,10 @@ export interface ApiPersonAccess {
   workspaceRoles: Record<string, WorkspaceRole>
 }
 
-export type ApiProjectWideRole = 'owner' | 'org-admin' | 'project-admin' | 'project-member'
-
-export interface ApiProjectMembers {
-  wholeProject: { person: ApiPersonAccess['person']; role: ApiProjectWideRole }[]
-  workspacesOnly: {
-    person: ApiPersonAccess['person']
-    workspaces: { workspace: ApiWorkspaceChip; role: WorkspaceRole }[]
-  }[]
-}
-
 export interface ApiAccessGrant {
   orgRole: OrgRole
   projects: { projectId: string; role: ProjectRole }[]
   workspaces: { workspaceId: string; role: WorkspaceRole }[]
-}
-
-export interface ApiInvitation {
-  id: string
-  email: string
-  role: OrgRole
-  places: {
-    kind: 'project' | 'workspace'
-    project: string
-    workspace: string | null
-    role: ProjectRole | WorkspaceRole
-  }[]
-  sentAt: string
-  expiresAt: string
-  invitedBy: { id: string; name: string }
-  askedForNewAt: string | null
 }
 
 export interface ApiInviteDetails {
@@ -686,12 +656,39 @@ export const dashboardApi = {
   },
 
   // People and access (session only)
-  listOrgMembers(org: string): Promise<{ data: ApiOrgMember[] }> {
-    return request(apiPath`/members` + query({ org }))
+  listOrgMembers(org: string, cursor?: string): Promise<ListPage<OrgMemberItem>> {
+    return request('/org-page/members' + query({ org, cursor }))
   },
 
-  listProjectMembers(slugs: ProjectSlugs): Promise<ApiProjectMembers> {
-    return request(apiPath`/members` + query(slugs))
+  /** Who opens every workspace of the project. */
+  listProjectWide(projectId: string, cursor?: string): Promise<ListPage<ProjectWideMember>> {
+    return request(apiPath`/projects/${projectId}/page/members/whole` + query({ cursor }))
+  },
+
+  /** Who opens only some of its workspaces. */
+  listProjectWorkspaceOnly(
+    projectId: string,
+    cursor?: string,
+  ): Promise<ListPage<ProjectWorkspaceMember>> {
+    return request(apiPath`/projects/${projectId}/page/members/workspaces` + query({ cursor }))
+  },
+
+  listWorkspaceOwnMembers(
+    workspaceId: string,
+    cursor?: string,
+  ): Promise<ListPage<WorkspaceOwnMember>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/own` + query({ cursor }))
+  },
+
+  listWorkspaceInheritedMembers(
+    workspaceId: string,
+    cursor?: string,
+  ): Promise<ListPage<WorkspaceInheritedMember>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/inherited` + query({ cursor }))
+  },
+
+  getWorkspaceLeaving(workspaceId: string): Promise<{ opensAnother: boolean }> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/leaving`)
   },
 
   getPersonAccess(org: string, userId: string, add?: string): Promise<ApiPersonAccess> {
@@ -770,8 +767,8 @@ export const dashboardApi = {
   },
 
   // Invitations (session only)
-  listInvitations(org: string): Promise<{ data: ApiInvitation[] }> {
-    return request(apiPath`/invitations` + query({ org }))
+  listInvitations(org: string, cursor?: string): Promise<ListPage<InvitationItem>> {
+    return request('/org-page/invitations' + query({ org, cursor }))
   },
 
   sendInvites(
@@ -1108,12 +1105,6 @@ export const dashboardApi = {
 
   getWorkspaceWelcome(workspaceId: string): Promise<WorkspaceWelcome> {
     return request(apiPath`/workspaces/${workspaceId}/page/welcome`)
-  },
-
-  getWorkspaceMembersPage(
-    workspaceId: string,
-  ): Promise<{ people: ApiWorkspacePerson[]; hasOtherWorkspaces: boolean }> {
-    return request(apiPath`/workspaces/${workspaceId}/page/members`)
   },
 
   listWorkspaceItems(

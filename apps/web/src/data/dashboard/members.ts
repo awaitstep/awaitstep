@@ -1,23 +1,106 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
-import type { ProjectMembers } from '../../types/dashboard/access'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
 import type { WorkspaceRole } from '../../types/dashboard/workspaces'
-import { toProjectMembers } from './api/access'
+import {
+  toInheritedWorkspacePerson,
+  toInvitation,
+  toOrgMember,
+  toOwnWorkspacePerson,
+  toProjectPerson,
+  toWorkspacesPerson,
+} from './api/access'
 import { dashKeys, invalidateAll } from './keys'
+import { pagedList } from './paged-list'
+import { useProjectId } from './projects'
 import { useWorkspaceId } from './workspaces'
 
-/** Project settings → Members: whole-project people and workspace-only people. */
-export function useProjectMembers(org: string, project: string) {
-  return useQuery({
-    queryKey: dashKeys.projectMembers(org, project),
-    queryFn: (): Promise<ProjectMembers> =>
-      dashboardApi.listProjectMembers({ org, project }).then(toProjectMembers),
-  })
+type WorkspaceSlugs = Required<ScopeSlugs>
+
+/** Org Settings → Members. */
+export function useOrgMembers(org: string) {
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.orgMembers(org),
+      fetchPage: (cursor) => dashboardApi.listOrgMembers(org, cursor),
+      toItem: toOrgMember,
+    }),
+  )
 }
 
-type WorkspaceSlugs = Required<ScopeSlugs>
+/** Pending invitations, for owners and admins. */
+export function useInvitations(org: string) {
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.invitations(org),
+      fetchPage: (cursor) => dashboardApi.listInvitations(org, cursor),
+      toItem: toInvitation,
+    }),
+  )
+}
+
+/** Project settings → Members: who opens every workspace. */
+export function useProjectWide(org: string, project: string) {
+  const projectId = useProjectId(org, project)
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.projectMembers(org, project, 'whole'),
+      fetchPage: (cursor) => dashboardApi.listProjectWide(projectId!, cursor),
+      toItem: toProjectPerson,
+      enabled: projectId !== null,
+    }),
+  )
+}
+
+/** Project settings → Members: who opens only some workspaces. */
+export function useProjectWorkspaceOnly(org: string, project: string) {
+  const projectId = useProjectId(org, project)
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.projectMembers(org, project, 'workspaces'),
+      fetchPage: (cursor) => dashboardApi.listProjectWorkspaceOnly(projectId!, cursor),
+      toItem: toWorkspacesPerson,
+      enabled: projectId !== null,
+    }),
+  )
+}
+
+/** Workspace settings → Members: roles in the workspace itself. */
+export function useWorkspaceOwnMembers(slugs: WorkspaceSlugs) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.workspacePeople(slugs, 'own'),
+      fetchPage: (cursor) => dashboardApi.listWorkspaceOwnMembers(workspaceId!, cursor),
+      toItem: toOwnWorkspacePerson,
+      enabled: workspaceId !== null,
+    }),
+  )
+}
+
+/** Workspace settings → Members: those who open it through the project or org. */
+export function useWorkspaceInheritedMembers(slugs: WorkspaceSlugs) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.workspacePeople(slugs, 'inherited'),
+      fetchPage: (cursor) => dashboardApi.listWorkspaceInheritedMembers(workspaceId!, cursor),
+      toItem: toInheritedWorkspacePerson,
+      enabled: workspaceId !== null,
+    }),
+  )
+}
+
+/** Leaving the workspace: whether the project has another one to land in. */
+export function useWorkspaceLeaving(slugs: WorkspaceSlugs, { enabled }: { enabled: boolean }) {
+  const workspaceId = useWorkspaceId(slugs)
+  return useQuery({
+    queryKey: dashKeys.workspacePeople(slugs, 'leaving'),
+    queryFn: () => dashboardApi.getWorkspaceLeaving(workspaceId!),
+    enabled: enabled && workspaceId !== null,
+  })
+}
 
 /** Who can open the workspace changes its people, the project's Members page and the scope. */
 function memberKeys(slugs: WorkspaceSlugs) {

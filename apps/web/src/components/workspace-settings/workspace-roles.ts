@@ -1,4 +1,4 @@
-import type { WorkspacePerson, WorkspaceRole } from '../../types/dashboard/workspaces'
+import type { InheritedWorkspacePerson, WorkspaceRole } from '../../types/dashboard/workspaces'
 
 /** A workspace role as Workspace settings names it. */
 export const WORKSPACE_ROLE_LABEL: Record<WorkspaceRole, string> = {
@@ -20,7 +20,7 @@ export const WORKSPACE_ROLE_OPTIONS = WORKSPACE_ROLES.map((role) => ({
  * "Admin · whole org" (managed in org settings), "Project admin", "Project member".
  */
 export function inheritedRoleLabel(
-  person: Pick<WorkspacePerson, 'orgRole'> & { role: WorkspaceRole },
+  person: Pick<InheritedWorkspacePerson, 'orgRole'> & { role: WorkspaceRole },
 ): string {
   if (person.orgRole === 'owner') return 'Owner · whole org'
   if (person.orgRole === 'admin') return 'Admin · whole org'

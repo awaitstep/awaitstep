@@ -1,9 +1,6 @@
 import { useWorkspaceGeneral } from '../../data/dashboard/setup'
 import { useWorkspaceVariables } from '../../data/dashboard/variables'
-import {
-  useWorkspaceMembersPage,
-  useWorkspaceSettingsCounts,
-} from '../../data/dashboard/workspaces'
+import { useWorkspaceSettingsCounts } from '../../data/dashboard/workspaces'
 import {
   WORKSPACE_SETTINGS_TABS,
   type WorkspaceSettingsTab,
@@ -55,7 +52,6 @@ export function WorkspaceSettingsPage({
   // Each pill's count comes from the page's own summary; a tab's list opens with it.
   const counts = useWorkspaceSettingsCounts(slugs)
   const general = useWorkspaceGeneral(slugs, { enabled: tab === 'general' })
-  const members = useWorkspaceMembersPage(slugs, { enabled: tab === 'members' })
   const variables = useWorkspaceVariables(slugs, { enabled: tab === 'variables' })
 
   if (!scope) return null
@@ -112,18 +108,7 @@ export function WorkspaceSettingsPage({
           </LoadedQuery>
         </TabsContent>
         <TabsContent value="members" className="flex flex-col gap-4 pt-0">
-          <LoadedQuery query={members} what="members">
-            {(data) => (
-              <MembersTab
-                slugs={slugs}
-                scope={scope.workspace}
-                org={org}
-                projectName={projectName}
-                hasOtherWorkspaces={data.hasOtherWorkspaces}
-                people={data.people}
-              />
-            )}
-          </LoadedQuery>
+          <MembersTab slugs={slugs} scope={scope.workspace} org={org} projectName={projectName} />
         </TabsContent>
         <TabsContent value="keys" className="flex flex-col gap-4 pt-0">
           <KeysTab

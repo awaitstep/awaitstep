@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
-import { useRemoveWorkspaceMember, useSetWorkspaceRole } from '../../data/dashboard/members'
+import {
+  useRemoveWorkspaceMember,
+  useSetWorkspaceRole,
+  useWorkspaceInheritedMembers,
+  useWorkspaceLeaving,
+  useWorkspaceOwnMembers,
+} from '../../data/dashboard/members'
 import { useViewer } from '../../data/dashboard/session'
 import {
   orgPath,
@@ -9,8 +15,9 @@ import {
   type WorkspaceSlugs,
 } from '../../lib/dashboard-paths'
 import { timeAgoOrDay } from '../../lib/time'
+import type { Person } from '../../types/dashboard/session'
 import type { WorkspaceScope } from '../../types/dashboard/scope'
-import type { WorkspacePerson, WorkspaceRole } from '../../types/dashboard/workspaces'
+import type { OwnWorkspacePerson, WorkspaceRole } from '../../types/dashboard/workspaces'
 import { PersonAvatar } from '../ui/avatar-stack'
 import { Badge } from '../ui/badge'
 import { Banner } from '../ui/banner'
@@ -24,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { ListCard, ListRow } from '../ui/list-card'
+import { PagedSection } from '../workspaces/parts/paged-section'
 import { ScopedSection } from '../ui/scoped-section'
 import { useGoTo } from '../navigation/router-shell-link'
 import { TopBarContent } from '../navigation/top-bar-slot'
@@ -34,11 +42,8 @@ import { WORKSPACE_ROLES, WORKSPACE_ROLE_LABEL, inheritedRoleLabel } from './wor
 interface MembersTabProps {
   slugs: WorkspaceSlugs
   scope: WorkspaceScope
-  /** The project has a workspace other than this one: leaving still has somewhere to land. */
-  hasOtherWorkspaces: boolean
   org: { slug: string; name: string }
   projectName: string
-  people: WorkspacePerson[]
 }
 
 function activeLabel(at: string | null): string {
@@ -46,25 +51,21 @@ function activeLabel(at: string | null): string {
 }
 
 /** Workspace settings → Members (`Access`): who only this workspace has, and who comes from the project. */
-export function MembersTab({
-  slugs,
-  scope,
-  hasOtherWorkspaces,
-  org,
-  projectName,
-  people,
-}: MembersTabProps) {
+export function MembersTab({ slugs, scope, org, projectName }: MembersTabProps) {
   const viewer = useViewer()
   const goTo = useGoTo()
   const setRole = useSetWorkspaceRole(slugs)
   const remove = useRemoveWorkspaceMember(slugs)
   const [adding, setAdding] = useState(false)
-  const [removing, setRemoving] = useState<WorkspacePerson | null>(null)
+  const [removing, setRemoving] = useState<OwnWorkspacePerson | null>(null)
   const workspace = scope.workspace
   const canManage = scope.viewerCan.manageMembers.allowed
-  const own = people.filter((p) => !p.inherited)
-  const inherited = people.filter((p) => p.inherited)
+  const own = useWorkspaceOwnMembers(slugs)
+  const inherited = useWorkspaceInheritedMembers(slugs)
   const viewerId = viewer.data?.id
+  // Removing your own only way in leaves nothing to show here.
+  const leaving = removing?.person.id === viewerId && removing?.projectRole === null
+  const elsewhere = useWorkspaceLeaving(slugs, { enabled: leaving })
 
   function handleAdd() {
     setRole.reset()
@@ -75,11 +76,11 @@ export function MembersTab({
     setAdding(false)
   }
 
-  function handleRole(person: WorkspacePerson, role: WorkspaceRole) {
+  function handleRole(person: OwnWorkspacePerson, role: WorkspaceRole) {
     setRole.mutate({ userId: person.person.id, role })
   }
 
-  function handleAskRemove(person: WorkspacePerson) {
+  function handleAskRemove(person: OwnWorkspacePerson) {
     setRole.reset()
     remove.reset()
     setRemoving(person)
@@ -91,11 +92,8 @@ export function MembersTab({
 
   function handleRemove() {
     if (!removing) return
-    // Removing your own only way in leaves nothing to show here: go to the
-    // project if you can still open another workspace in it, else the org.
-    const leaving = removing.person.id === viewerId && removing.projectRole === null
-    const elsewhere = hasOtherWorkspaces
-    const landing = elsewhere ? projectPath(slugs) : orgPath(slugs.org)
+    // To the project if another workspace in it still opens, else the org.
+    const landing = elsewhere.data?.opensAnother ? projectPath(slugs) : orgPath(slugs.org)
     remove.mutate(
       { userId: removing.person.id, leaving },
       {
@@ -108,7 +106,7 @@ export function MembersTab({
   }
 
   // What removing the grant leaves them: the project's role, or nothing here.
-  function removeText(person: WorkspacePerson): string {
+  function removeText(person: OwnWorkspacePerson): string {
     const you = person.person.id === viewerId
     if (person.projectRole) {
       const keeps = `${inheritedRoleLabel({ role: person.projectRole, orgRole: null })} access through ${projectName}`
@@ -119,11 +117,11 @@ export function MembersTab({
       : `They lose access to ${workspace.name} right away. Their work stays.`
   }
 
-  function nameOf(person: WorkspacePerson): string {
+  function nameOf(person: { person: Person }): string {
     return person.person.id === viewerId ? `${person.person.name} (you)` : person.person.name
   }
 
-  function rowMenu(person: WorkspacePerson) {
+  function rowMenu(person: OwnWorkspacePerson) {
     if (!canManage) return null
     return (
       <DropdownMenu>
@@ -174,66 +172,76 @@ export function MembersTab({
         </TopBarContent>
       )}
       {setRole.error && <Banner tone="warn">{setRole.error.message}</Banner>}
-      <ScopedSection
-        kind="own"
-        scopeLabel={`Only in ${workspace.name}`}
-        colour={workspace.colour}
-        hint="Access granted in this workspace"
-      >
-        <ListCard framed={false} label={`Only in ${workspace.name}`} empty="Nobody yet.">
-          {own.map((person) => (
-            <ListRow
-              key={person.person.id}
-              leading={<PersonAvatar person={person.person} />}
-              title={nameOf(person)}
-              description={person.person.email}
-              trailing={
-                <>
-                  <Badge className="font-normal">{WORKSPACE_ROLE_LABEL[person.role]}</Badge>
-                  {person.projectRole && (
-                    <span className="text-2xs text-muted-foreground">
-                      {inheritedRoleLabel({ role: person.projectRole, orgRole: null })} in every
-                      workspace
-                    </span>
-                  )}
-                  <span className="text-2xs text-muted-foreground">
-                    {activeLabel(person.lastActiveAt)}
-                  </span>
-                  {rowMenu(person)}
-                </>
-              }
-            />
-          ))}
-        </ListCard>
-      </ScopedSection>
-      <ScopedSection
-        kind="inherited"
-        scopeLabel={`From ${projectName}`}
-        hint="Project members can open every workspace"
-        manage={{
-          label: 'Manage in the project',
-          href: projectPagePath(slugs, 'members'),
-        }}
-      >
-        <ListCard framed={false} label={`From ${projectName}`} empty="Nobody from the project.">
-          {inherited.map((person) => (
-            <ListRow
-              key={person.person.id}
-              leading={<PersonAvatar person={person.person} />}
-              title={nameOf(person)}
-              description={person.person.email}
-              trailing={
-                <>
-                  <Badge className="font-normal">{inheritedRoleLabel(person)}</Badge>
-                  <span className="text-2xs text-muted-foreground">
-                    {activeLabel(person.lastActiveAt)}
-                  </span>
-                </>
-              }
-            />
-          ))}
-        </ListCard>
-      </ScopedSection>
+      <PagedSection query={own} what="members">
+        {(rows, more) => (
+          <ScopedSection
+            kind="own"
+            scopeLabel={`Only in ${workspace.name}`}
+            colour={workspace.colour}
+            hint="Access granted in this workspace"
+          >
+            <ListCard framed={false} label={`Only in ${workspace.name}`} empty="Nobody yet.">
+              {rows.map((person) => (
+                <ListRow
+                  key={person.person.id}
+                  leading={<PersonAvatar person={person.person} />}
+                  title={nameOf(person)}
+                  description={person.person.email}
+                  trailing={
+                    <>
+                      <Badge className="font-normal">{WORKSPACE_ROLE_LABEL[person.role]}</Badge>
+                      {person.projectRole && (
+                        <span className="text-2xs text-muted-foreground">
+                          {inheritedRoleLabel({ role: person.projectRole, orgRole: null })} in every
+                          workspace
+                        </span>
+                      )}
+                      <span className="text-2xs text-muted-foreground">
+                        {activeLabel(person.lastActiveAt)}
+                      </span>
+                      {rowMenu(person)}
+                    </>
+                  }
+                />
+              ))}
+            </ListCard>
+            {more}
+          </ScopedSection>
+        )}
+      </PagedSection>
+      <PagedSection query={inherited} what="members">
+        {(rows, more) => (
+          <ScopedSection
+            kind="inherited"
+            scopeLabel={`From ${projectName}`}
+            hint="Project members can open every workspace"
+            manage={{
+              label: 'Manage in the project',
+              href: projectPagePath(slugs, 'members'),
+            }}
+          >
+            <ListCard framed={false} label={`From ${projectName}`} empty="Nobody from the project.">
+              {rows.map((person) => (
+                <ListRow
+                  key={person.person.id}
+                  leading={<PersonAvatar person={person.person} />}
+                  title={nameOf(person)}
+                  description={person.person.email}
+                  trailing={
+                    <>
+                      <Badge className="font-normal">{inheritedRoleLabel(person)}</Badge>
+                      <span className="text-2xs text-muted-foreground">
+                        {activeLabel(person.lastActiveAt)}
+                      </span>
+                    </>
+                  }
+                />
+              ))}
+            </ListCard>
+            {more}
+          </ScopedSection>
+        )}
+      </PagedSection>
       {adding && (
         <AddWorkspacePeopleDialog
           slugs={slugs}
@@ -251,7 +259,7 @@ export function MembersTab({
           description={removeBody}
           confirmLabel="Remove"
           onConfirm={handleRemove}
-          loading={remove.isPending}
+          loading={remove.isPending || elsewhere.isLoading}
         />
       )}
     </>

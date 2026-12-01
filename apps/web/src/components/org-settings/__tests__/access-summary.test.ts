@@ -22,12 +22,8 @@ describe('invitationLabel', () => {
   it('names the role and where they’ll work', () => {
     expect(
       invitationLabel({
-        id: 'i',
-        email: 'sam@acme.test',
         role: 'member',
-        places: [{ kind: 'workspace', project: 'Project 101', workspace: 'IT', role: 'editor' }],
-        sentAt: '',
-        invitedBy: { id: 'a', name: 'Ama' },
+        places: [{ project: 'Project 101', workspace: 'IT', role: 'editor' }],
       }),
     ).toBe('Member, invited to Project 101 · IT')
   })
@@ -35,15 +31,11 @@ describe('invitationLabel', () => {
   it('keeps the org role apart from the places, and the places apart from each other', () => {
     expect(
       invitationLabel({
-        id: 'i',
-        email: 'sam@acme.test',
         role: 'member',
         places: [
-          { kind: 'workspace', project: 'Project 101', workspace: 'IT', role: 'editor' },
-          { kind: 'project', project: 'Project 102', workspace: null, role: 'member' },
+          { project: 'Project 101', workspace: 'IT', role: 'editor' },
+          { project: 'Project 102', workspace: null, role: 'member' },
         ],
-        sentAt: '',
-        invitedBy: { id: 'a', name: 'Ama' },
       }),
     ).toMatch(/^Member, invited to Project 101 · IT; Project 102 \(/)
   })
