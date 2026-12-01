@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { MailPlus } from 'lucide-react'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useSendInvites } from '../../data/dashboard/org-settings'
-import { useProjects } from '../../data/dashboard/projects'
+import { useInvitePlaces } from '../../data/dashboard/pickers'
 import { Button } from '../ui/button'
 import { ChipInput } from '../ui/chip-input'
 import { FormField } from '../ui/form-field'
@@ -38,7 +38,7 @@ interface InvitePeopleDialogProps {
 /** "Invite people to Acme Inc" (`InvitePeople`): emails, org role, and where members can work. */
 export function InvitePeopleDialog({ org, onClose }: InvitePeopleDialogProps) {
   const send = useSendInvites(org.slug)
-  const projects = useProjects(org.slug)
+  const projects = useInvitePlaces(org.slug)
   const [emails, setEmails] = useState<string[]>([])
   const [draft, setDraft] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
@@ -49,7 +49,7 @@ export function InvitePeopleDialog({ org, onClose }: InvitePeopleDialogProps) {
     id: p.id,
     name: p.name,
     meta: `${p.workspaces.length} workspace${p.workspaces.length === 1 ? '' : 's'}`,
-    workspaces: p.workspaces.map((w) => ({ id: w.id, name: w.name })),
+    workspaces: p.workspaces,
   }))
   const options = scopeOptions(pickerProjects)
   const picked: PickedScope[] = picks.flatMap((id) => {

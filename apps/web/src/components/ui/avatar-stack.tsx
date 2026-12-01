@@ -13,13 +13,15 @@ interface Person {
 
 interface AvatarStackProps {
   people: Person[]
+  /** How many there are, when `people` holds only the first. */
+  total?: number
   /** Avatars shown before the rest fold into "+N". */
   max?: number
 }
 
-function describePeople(people: Person[], shown: number): string {
+function describePeople(people: Person[], shown: number, total: number): string {
   const names = people.slice(0, shown).map((person) => person.name)
-  const rest = people.length - shown
+  const rest = total - shown
   if (rest > 0) return `${names.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
   return listNames(names)
 }
@@ -36,11 +38,11 @@ export function avatarColour(id: string): WorkspaceColour {
 const CIRCLE = 'size-[30px] border-2 border-card text-2xs font-semibold'
 
 /** Overlapping avatars for who is in a project or workspace. */
-export function AvatarStack({ people, max = 3 }: AvatarStackProps) {
+export function AvatarStack({ people, total = people.length, max = 3 }: AvatarStackProps) {
   const shown = Math.min(max, people.length)
-  const rest = people.length - shown
+  const rest = total - shown
   return (
-    <span role="img" aria-label={describePeople(people, shown)} className="flex">
+    <span role="img" aria-label={describePeople(people, shown, total)} className="flex">
       {people.slice(0, shown).map((person, i) => (
         <span key={person.id} aria-hidden="true" className={i > 0 ? '-ml-2' : undefined}>
           <Avatar

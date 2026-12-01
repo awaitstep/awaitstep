@@ -1,11 +1,10 @@
 import { useId, useMemo, useState } from 'react'
 import { useAddProjectPeople } from '../../data/dashboard/add-people'
-import { useOrgPeople } from '../../data/dashboard/members'
-import { useWorkspaces } from '../../data/dashboard/workspaces'
+import { useProjectCandidates, useWorkspaceOptions } from '../../data/dashboard/pickers'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
 import { cn } from '../../lib/utils'
-import type { ProjectAccessChoice, ProjectMembers } from '../../types/dashboard/access'
-import type { WorkspaceChip } from '../../types/dashboard/projects'
+import type { PlaceOption } from '@awaitstep/ir'
+import type { ProjectAccessChoice } from '../../types/dashboard/access'
 import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import { SegmentedChoice } from '../ui/segmented-choice'
 import { AddPeopleDialog } from '../access/parts/add-people-dialog'
@@ -27,7 +26,7 @@ const PROJECT_ROLES: { value: ProjectWideChoice; label: string }[] = [
 ]
 
 interface WorkspaceTogglesProps {
-  workspaces: WorkspaceChip[]
+  workspaces: PlaceOption[]
   picked: string[]
   onToggle: (id: string) => void
 }
@@ -121,19 +120,18 @@ function ScopeChoice({ value, projectName, onChange }: ScopeChoiceProps) {
 }
 
 /** "Sales and IT", or "no workspace yet". */
-function workspaceList(workspaces: WorkspaceChip[], ids: string[]): string {
+function workspaceList(workspaces: PlaceOption[], ids: string[]): string {
   const names = workspaces.filter((w) => ids.includes(w.id)).map((w) => w.name)
   if (names.length === 0) return 'no workspace yet'
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-const NO_WORKSPACES: WorkspaceChip[] = []
+const NO_WORKSPACES: PlaceOption[] = []
 
 interface AddProjectPeopleDialogProps {
   slugs: ProjectSlugs
   orgName: string
   projectName: string
-  members: ProjectMembers
   /** Whether the viewer may invite new addresses from here (the project's admins may). */
   canInvite: boolean
   onClose: () => void
@@ -147,14 +145,13 @@ export function AddProjectPeopleDialog({
   slugs,
   orgName,
   projectName,
-  members,
   canInvite,
   onClose,
 }: AddProjectPeopleDialogProps) {
-  const orgPeople = useOrgPeople(slugs.org)
+  const candidates = useProjectCandidates(slugs.org, slugs.project)
   const add = useAddProjectPeople(slugs.org, slugs.project)
   const [scope, setScope] = useState<Scope>('workspaces')
-  const workspaces = useWorkspaces(slugs.org, slugs.project).data ?? NO_WORKSPACES
+  const workspaces = useWorkspaceOptions(slugs.org, slugs.project).data ?? NO_WORKSPACES
   // The first workspace until the person picks.
   const [chosen, setChosen] = useState<string[] | null>(null)
   const picked = chosen ?? workspaces.slice(0, 1).map((w) => w.id)
@@ -162,18 +159,15 @@ export function AddProjectPeopleDialog({
   // Admin rights are always a deliberate pick: each choice starts on its plainest role.
   const [projectRole, setProjectRole] = useState<ProjectWideChoice>('member')
 
-  const pool = useMemo(
-    () => (orgPeople.data ? projectPool({ orgPeople: orgPeople.data, members }) : []),
-    [orgPeople.data, members],
-  )
+  const pool = useMemo(() => projectPool(candidates.data ?? []), [candidates.data])
 
   function handleRetryPool() {
-    void orgPeople.refetch()
+    void candidates.refetch()
   }
 
   let poolState: { status: 'loading' } | { status: 'error'; onRetry: () => void } | undefined
-  if (orgPeople.isError) poolState = { status: 'error', onRetry: handleRetryPool }
-  else if (!orgPeople.data) poolState = { status: 'loading' }
+  if (candidates.isError) poolState = { status: 'error', onRetry: handleRetryPool }
+  else if (!candidates.data) poolState = { status: 'loading' }
 
   const whole = scope === 'project'
   const roleLabel = whole

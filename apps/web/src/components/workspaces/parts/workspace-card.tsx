@@ -6,12 +6,12 @@ import { Badge } from '../../ui/badge'
 import { HealthLine } from '../../ui/health-line'
 import { ShellLink } from '../../ui/shell-link'
 import { WORKSPACE_TILE_CLASS, WORKSPACE_TINT_CLASS } from '../../ui/workspace-colour'
-import type { Workspace, WorkspaceCounts } from '../../../types/dashboard/workspaces'
+import type { WorkspaceCardRow } from '../../../data/dashboard/api/pickers'
 import { plural } from '../../../lib/plural'
 import { format } from 'date-fns'
 
 interface WorkspaceCardProps {
-  workspace: Workspace
+  workspace: WorkspaceCardRow
   href: string
   /** The workspace the viewer is in. */
   current?: boolean
@@ -21,7 +21,7 @@ interface WorkspaceCardProps {
   now?: Date
 }
 
-function countChips(counts: WorkspaceCounts): string[] {
+function countChips(counts: WorkspaceCardRow['counts']): string[] {
   if (counts.workflows === 0 && counts.functions === 0) return ['Nothing built yet']
   return [
     plural(counts.workflows, 'workflow', 'workflows'),
@@ -31,10 +31,10 @@ function countChips(counts: WorkspaceCounts): string[] {
 }
 
 /** "Created today by Ama Mensah", for a workspace with no description. */
-function createdLine(workspace: Workspace, now: Date): string {
+function createdLine(workspace: WorkspaceCardRow, now: Date): string {
   const created = new Date(workspace.createdAt)
   const day = created.toDateString() === now.toDateString() ? 'today' : format(created, 'd MMM')
-  return workspace.createdBy ? `Created ${day} by ${workspace.createdBy.name}` : `Created ${day}`
+  return workspace.createdByName ? `Created ${day} by ${workspace.createdByName}` : `Created ${day}`
 }
 
 /** A workspace on the project's Workspaces page. One link, to the workspace. */
@@ -100,7 +100,7 @@ export function WorkspaceCard({
             ))}
           </span>
           <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <AvatarStack people={workspace.people} />
+            <AvatarStack people={workspace.people.first} total={workspace.people.count} />
             <HealthLine failing={workspace.counts.failing} lastRunAt={workspace.counts.lastRunAt} />
           </span>
         </span>

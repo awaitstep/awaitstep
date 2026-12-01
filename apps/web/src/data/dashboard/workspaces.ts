@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { availableSlug, slugify } from '@awaitstep/ir'
 import { ApiError } from '../../lib/api-client'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
@@ -10,7 +9,7 @@ import type {
   WorkspaceUpdate,
 } from '../../types/dashboard/workspaces'
 import { toWorkspacePerson } from './api/access'
-import { toScopeLookup, toWorkspace, workspaceFromRow } from './api/records'
+import { toScopeLookup, workspaceFromRow } from './api/records'
 import { toWorkspaceOverview } from './api/workspace-overview'
 import { dashKeys, invalidateAll } from './keys'
 
@@ -88,24 +87,6 @@ export function useWorkspaceOverview(
   })
 }
 
-/** `enabled: false` holds the request back, e.g. until a dialog that needs it opens. */
-export function useWorkspaces(
-  org: string,
-  project: string,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
-  return useQuery({ ...useWorkspacesQuery(org, project), enabled })
-}
-
-/** The list's key and fetcher, for the hooks that read it from the cache before a write. */
-function useWorkspacesQuery(org: string, project: string) {
-  return {
-    queryKey: dashKeys.workspaces(org, project),
-    queryFn: (): Promise<Workspace[]> =>
-      dashboardApi.listWorkspaces({ org, project }).then((res) => res.data.map(toWorkspace)),
-  }
-}
-
 /** The workspace's id from the scope the page already resolved; a page edits what it is on. */
 export function useWorkspaceId(slugs: Required<ScopeSlugs>): string | null {
   const scope = useScope(slugs)
@@ -132,30 +113,34 @@ const workspaceKeys = (org: string, project: string) => [
 ]
 
 /**
- * Creates the workspace. The slug comes from the name, stepped past the
- * project's existing ones ("Ops" twice gives `ops-2`), as the dummy server
- * does. "Who can get in → choose people" is written with it, as one unit.
+ * Creates the workspace. The API gives its slug: the name's, stepped past the
+ * project's existing ones ("Ops" twice gives `ops-2`). "Who can get in →
+ * choose people" is written with it, as one unit.
  */
 export function useCreateWorkspace(org: string, project: string) {
   const client = useQueryClient()
-  const siblings = useWorkspacesQuery(org, project)
+  const scope = useScope({ org, project })
+  const projectId = scope.data?.found ? (scope.data.project?.project.id ?? null) : null
   return useMutation({
     meta: { toast: { success: 'Workspace created', error: 'Couldn’t create the workspace' } },
     mutationFn: async (input: NewWorkspaceInput): Promise<Workspace> => {
+      if (!projectId) throw new Error('The project has not loaded yet')
       const name = input.name.trim()
-      const base = slugify(name)
-      if (!base) {
+      const { slug } = await client.fetchQuery({
+        queryKey: dashKeys.workspaceSlug(org, project, name),
+        queryFn: () => dashboardApi.getWorkspaceSlug(projectId, name),
+        staleTime: 0,
+      })
+      if (!slug) {
         throw new ApiError('The workspace name needs at least one letter or number', 422, {
           field: 'name',
         })
       }
-      // The list the page already holds, else one read: the slug steps past the siblings.
-      const taken = new Set((await client.ensureQueryData(siblings)).map((w) => w.slug))
       const row = await dashboardApi.createWorkspace(
         { org, project },
         {
           name,
-          slug: availableSlug('workspace', base, (slug) => taken.has(slug)),
+          slug,
           colour: input.colour,
           description: input.description?.trim() || undefined,
           members: input.access.kind === 'pick' ? input.access.people : undefined,

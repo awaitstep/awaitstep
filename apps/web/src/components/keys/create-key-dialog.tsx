@@ -2,8 +2,8 @@ import { useId, useState, type SubmitEvent } from 'react'
 import { KeyRound } from 'lucide-react'
 import { useCreateKey } from '../../data/dashboard/api-keys'
 import { errorFieldOf } from '../../data/dashboard/errors'
-import { useProjects } from '../../data/dashboard/projects'
-import { useScope, useWorkspaces } from '../../data/dashboard/workspaces'
+import { useProjectOptions, useWorkspaceOptions } from '../../data/dashboard/pickers'
+import { useScope } from '../../data/dashboard/workspaces'
 import { cn } from '../../lib/utils'
 import type {
   CreatedKey,
@@ -86,9 +86,11 @@ export function CreateKeyDialog({
   const [confirmClose, setConfirmClose] = useState(false)
 
   // Loaded lazily, only for the pickers each level offers.
-  const projectList = useProjects(org.slug, { enabled: start === 'organization' })
+  const projectList = useProjectOptions(org.slug, { enabled: start === 'organization' })
   const projects = projectList.data ?? []
-  const workspaceList = useWorkspaces(org.slug, project?.slug ?? '', { enabled: !!project })
+  const workspaceList = useWorkspaceOptions(org.slug, project?.slug ?? '', {
+    enabled: start === 'project',
+  })
   const workspaces = workspaceList.data ?? []
 
   const orgScope = useScope({ org: org.slug }).data

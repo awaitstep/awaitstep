@@ -1,20 +1,27 @@
-import { useState } from 'react'
-import { useOrgPeople } from '../../data/dashboard/members'
 import type { Person } from '../../types/dashboard/session'
 import { ScopeSwitcher } from '../shell/scope-switcher'
 
 interface PersonPickerProps {
-  org: { slug: string; name: string }
+  org: { name: string }
   /** People who can't be picked: already picked, or already in every workspace. */
   exclude: Set<string>
   onPick: (person: Person) => void
+  /** The list, asked for when the picker opens. */
+  people: Person[] | undefined
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
-/** "+ Add person": search the org's people and pick one. */
-export function PersonPicker({ org, exclude, onPick }: PersonPickerProps) {
-  const [open, setOpen] = useState(false)
-  const people = useOrgPeople(org.slug, { enabled: open })
-  const candidates = (people.data ?? []).filter((person) => !exclude.has(person.id))
+/** "+ Add person": search the people and pick one. */
+export function PersonPicker({
+  org,
+  exclude,
+  onPick,
+  people,
+  open,
+  onOpenChange,
+}: PersonPickerProps) {
+  const candidates = (people ?? []).filter((person) => !exclude.has(person.id))
 
   function handleSelect(id: string) {
     const person = candidates.find((p) => p.id === id)
@@ -22,14 +29,14 @@ export function PersonPicker({ org, exclude, onPick }: PersonPickerProps) {
   }
 
   function emptyText(query: string): string {
-    if (people.isPending) return 'Loading people…'
+    if (!people) return 'Loading people…'
     return query ? `Nothing matches “${query}”` : `Everyone in ${org.name} is already in`
   }
 
   return (
     <ScopeSwitcher
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       trigger={
         <button
           type="button"

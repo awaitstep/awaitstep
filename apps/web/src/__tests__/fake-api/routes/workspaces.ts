@@ -16,6 +16,19 @@ export function workspaceRoutes(api: FakeApiContext): RouteTable {
         .map(([, project]) => project)
       return { data, nextCursor: null }
     },
+    'GET /org-page/project-options': (req: FakeRequest) => {
+      const prefix = `${req.query.org}/`
+      const data = Object.entries(api.data.projects)
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([, { id, name }]) => ({ id, name }))
+      return { data }
+    },
+    'GET /projects/:id/page/workspace-options': (req: FakeRequest) => {
+      const data = Object.values(api.data.workspaces)
+        .filter((workspace) => workspace.projectId === req.params.id)
+        .map(({ id, name }) => ({ id, name }))
+      return { data }
+    },
     'GET /projects/:id/summary': (req: FakeRequest) => {
       const project = api.data.seed.projects.find((p) => p.id === req.params.id)
       return project ? projectSummary(api.data.seed, project, api.now) : apiError(404, 'Not found')

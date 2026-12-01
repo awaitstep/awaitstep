@@ -1,4 +1,5 @@
-import { useScope, useWorkspaces } from '../../data/dashboard/workspaces'
+import { useWorkspaceOptions } from '../../data/dashboard/pickers'
+import { useScope } from '../../data/dashboard/workspaces'
 import { VariableDialog, type VariableDialogMode } from './variable-dialog'
 import type { PlaceChoices } from './parts/reach-picker'
 import { projectVariableTarget, workspaceVariableTarget } from './variable-targets'
@@ -29,7 +30,7 @@ export function VariableDialogHost({
   const projectScope = useScope({ org, project: project.slug }).data
   // On a workspace page also its own scope: a workspace admin may set its variables.
   const workspaceScope = useScope({ org, project: project.slug, workspace: workspace?.slug }).data
-  const list = useWorkspaces(org, project.slug, { enabled: workspace === undefined })
+  const list = useWorkspaceOptions(org, project.slug, { enabled: workspace === undefined })
 
   const found = projectScope?.found ? projectScope : null
   const projectManages = found?.project?.viewerCan.manageVariables.allowed ?? false
@@ -47,10 +48,7 @@ export function VariableDialogHost({
       : null
   const places: PlaceChoices | undefined = workspace
     ? undefined
-    : {
-        noun: 'workspace',
-        options: (list.data ?? []).map((w) => ({ id: w.id, slug: w.slug, name: w.name })),
-      }
+    : { noun: 'workspace', options: list.data ?? [] }
 
   return <VariableDialog org={org} mode={mode} target={target} places={places} onClose={onClose} />
 }

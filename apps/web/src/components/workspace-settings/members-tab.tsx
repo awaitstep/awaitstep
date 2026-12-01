@@ -240,7 +240,6 @@ export function MembersTab({
           org={org}
           projectName={projectName}
           workspaceName={workspace.name}
-          people={people}
           onClose={handleCloseAdd}
         />
       )}

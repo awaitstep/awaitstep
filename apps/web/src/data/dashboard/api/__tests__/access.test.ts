@@ -47,6 +47,7 @@ describe('toPersonAccess', () => {
       person: dan,
       joinedAt: '2026-10-20T00:00:00.000Z',
       orgRole: 'member',
+      addToProjectId: null,
       projects: [
         {
           id: 'p-1',

@@ -17,12 +17,24 @@ import type {
   ReleaseList,
   ConnectionAccount,
   ConnectionSummary,
+  InvitePlace,
+  MenuWorkspace,
   MoveItemList,
+  MoveOrgOption,
   MoveTargets,
   NewWorkspaceInherits,
+  OrgAdminOption,
+  PersonOption,
+  PlaceOption,
+  ProjectCandidate,
   ProjectGeneral,
   ProjectRemoval,
   ProjectWelcome,
+  SwitcherOrg,
+  SwitcherProject,
+  SwitcherWorkspace,
+  WorkspaceCandidate,
+  WorkspaceCardData,
   WorkspaceGeneral,
   WorkspaceItemList,
   WorkspaceWelcome,
@@ -98,6 +110,7 @@ export interface ApiPersonAccess {
   person: { id: string; name: string; email?: string; image: string | null }
   joinedAt: string
   orgRole: OrgRole
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: ApiWorkspaceChip[] }[]
   projectRoles: Record<string, ProjectRole>
   workspaceRoles: Record<string, WorkspaceRole>
@@ -714,8 +727,8 @@ export const dashboardApi = {
     return request(apiPath`/members` + query(slugs))
   },
 
-  getPersonAccess(org: string, userId: string): Promise<ApiPersonAccess> {
-    return request(apiPath`/members/${userId}/access` + query({ org }))
+  getPersonAccess(org: string, userId: string, add?: string): Promise<ApiPersonAccess> {
+    return request(apiPath`/members/${userId}/access` + query({ org, add }))
   },
 
   saveAccess(org: string, userId: string, grant: ApiAccessGrant): Promise<{ ok: true }> {
@@ -1134,6 +1147,76 @@ export const dashboardApi = {
 
   listMoveItems(workspaceId: string, page: { cursor?: string }): Promise<MoveItemList> {
     return request(apiPath`/workspaces/${workspaceId}/page/move/items` + query(page))
+  },
+
+  // The switchers, pickers and dialogs, one request per control (session only)
+
+  listSwitcherOrgs(): Promise<{ data: SwitcherOrg[] }> {
+    return request('/orgs/switcher')
+  },
+
+  listSwitcherProjects(org: string): Promise<{ data: SwitcherProject[] }> {
+    return request('/org-page/project-switcher' + query({ org }))
+  },
+
+  listProjectOptions(org: string): Promise<{ data: PlaceOption[] }> {
+    return request('/org-page/project-options' + query({ org }))
+  },
+
+  listInvitePlaces(org: string): Promise<{ data: InvitePlace[] }> {
+    return request('/org-page/invite-places' + query({ org }))
+  },
+
+  getLandingProject(org: string, recent: string[]): Promise<{ slug: string | null }> {
+    return request('/org-page/landing-project' + query({ org, recent: recent.join(',') }))
+  },
+
+  getProjectSlug(org: string, name: string): Promise<{ slug: string }> {
+    return request('/org-page/project-slug' + query({ org, name }))
+  },
+
+  listPeopleOptions(org: string): Promise<{ data: PersonOption[] }> {
+    return request('/org-page/people-options' + query({ org }))
+  },
+
+  listOrgAdmins(org: string): Promise<{ data: OrgAdminOption[] }> {
+    return request('/org-page/admins' + query({ org }))
+  },
+
+  listWorkspaceCards(projectId: string): Promise<{ data: WorkspaceCardData[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspaces`)
+  },
+
+  listSwitcherWorkspaces(projectId: string): Promise<{ data: SwitcherWorkspace[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-switcher`)
+  },
+
+  listMenuWorkspaces(projectId: string): Promise<{ data: MenuWorkspace[] }> {
+    return request(apiPath`/projects/${projectId}/page/menu`)
+  },
+
+  listWorkspaceOptions(projectId: string): Promise<{ data: PlaceOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-options`)
+  },
+
+  getWorkspaceSlug(projectId: string, name: string): Promise<{ slug: string | null }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-slug` + query({ name }))
+  },
+
+  listNewWorkspacePeople(projectId: string): Promise<{ data: PersonOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/new-workspace/people`)
+  },
+
+  listProjectCandidates(projectId: string): Promise<{ data: ProjectCandidate[] }> {
+    return request(apiPath`/projects/${projectId}/page/add-people`)
+  },
+
+  listMoveOrgs(projectId: string): Promise<{ data: MoveOrgOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/move-orgs`)
+  },
+
+  listWorkspaceCandidates(workspaceId: string): Promise<{ data: WorkspaceCandidate[] }> {
+    return request(apiPath`/workspaces/${workspaceId}/page/add-people`)
   },
 
   getInvite(token: string): Promise<ApiInviteView> {

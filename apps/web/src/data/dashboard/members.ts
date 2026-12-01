@@ -3,10 +3,8 @@ import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { ProjectMembers } from '../../types/dashboard/access'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import type { Person } from '../../types/dashboard/session'
 import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import { toProjectMembers } from './api/access'
-import { toPerson } from './api/records'
 import { dashKeys, invalidateAll } from './keys'
 import { useWorkspaceId } from './workspaces'
 
@@ -16,16 +14,6 @@ export function useProjectMembers(org: string, project: string) {
     queryKey: dashKeys.projectMembers(org, project),
     queryFn: (): Promise<ProjectMembers> =>
       dashboardApi.listProjectMembers({ org, project }).then(toProjectMembers),
-  })
-}
-
-/** Everyone in the org; `enabled: false` waits until a picker opens. */
-export function useOrgPeople(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: dashKeys.orgPeople(org),
-    queryFn: (): Promise<Person[]> =>
-      dashboardApi.listOrgMembers(org).then((res) => res.data.map(toPerson)),
-    enabled,
   })
 }
 

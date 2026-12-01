@@ -1,10 +1,8 @@
-import type { ProjectMembers, ProjectWideRole } from '../../../types/dashboard/access'
+import type { ProjectCandidate, WorkspaceCandidate } from '@awaitstep/ir'
+import { toPerson } from '../../../data/dashboard/api/records'
 import type { Person } from '../../../types/dashboard/session'
-import type { WorkspacePerson } from '../../../types/dashboard/workspaces'
 
-// Who the Add people picker (21a, 21b) offers, and what it says about each:
-// from the org's people, the project's members and the workspace's people,
-// all lists the page already reads.
+// What the Add people picker (21a, 21b) says about each person it offers.
 
 /** `has`: already where they'd be added (shown, not pickable); `project`: in the project; `org`: only in the org. */
 export type PoolTier = 'has' | 'project' | 'org'
@@ -18,61 +16,39 @@ export interface PoolPerson {
   joins: boolean
 }
 
-const WIDE_LABEL: Record<ProjectWideRole, string> = {
-  owner: 'Org owner',
-  'org-admin': 'Org admin',
-  'project-admin': 'Project admin',
-  'project-member': 'Member',
-}
-
 const WORKSPACE_ROLE_LABEL = { admin: 'Workspace admin', editor: 'Editor', viewer: 'Viewer' }
 
-function workspacesOf(members: ProjectMembers): Map<string, string[]> {
-  return new Map(
-    members.workspacesOnly.map((m) => [m.person.id, m.workspaces.map((w) => w.workspace.name)]),
-  )
+function wideLabel(wide: NonNullable<ProjectCandidate['wide']>): string {
+  if (wide.orgRole === 'owner') return 'Org owner'
+  if (wide.orgRole === 'admin') return 'Org admin'
+  return wide.projectRole === 'admin' ? 'Project admin' : 'Member'
 }
 
 /** 21b's people: who already opens the workspace, who's in the project, who's only in the org. */
-export function workspacePool(input: {
-  orgPeople: Person[]
-  members: ProjectMembers
-  workspacePeople: WorkspacePerson[]
-  orgName: string
-  projectName: string
-}): PoolPerson[] {
-  const here = new Map(input.workspacePeople.map((p) => [p.person.id, p]))
-  const wide = new Set(input.members.wholeProject.map((m) => m.person.id))
-  const elsewhere = workspacesOf(input.members)
-  return input.orgPeople.map((person): PoolPerson => {
-    const has = here.get(person.id)
-    if (has) {
-      const how = has.inherited ? 'whole project' : WORKSPACE_ROLE_LABEL[has.role]
+export function workspacePool(
+  candidates: WorkspaceCandidate[],
+  { orgName, projectName }: { orgName: string; projectName: string },
+): PoolPerson[] {
+  return candidates.map((row): PoolPerson => {
+    const person = toPerson(row)
+    if (row.here) {
+      const how = row.here.inherited ? 'whole project' : WORKSPACE_ROLE_LABEL[row.here.role]
       return { person, tier: 'has', note: `Already has access · ${how}`, joins: false }
     }
-    const spaces = elsewhere.get(person.id)
-    if (wide.has(person.id) || spaces) {
-      const where = spaces?.length ? ` · ${spaces.join(', ')}` : ''
-      return { person, tier: 'project', note: `In ${input.projectName}${where}`, joins: false }
+    if (row.inProject) {
+      const where = row.workspaces.length > 0 ? ` · ${row.workspaces.join(', ')}` : ''
+      return { person, tier: 'project', note: `In ${projectName}${where}`, joins: false }
     }
-    return {
-      person,
-      tier: 'org',
-      note: `In ${input.orgName}, not in ${input.projectName}`,
-      joins: true,
-    }
+    return { person, tier: 'org', note: `In ${orgName}, not in ${projectName}`, joins: true }
   })
 }
 
 /** 21a's people: who's already in the project (and how), and everyone else in the org. */
-export function projectPool(input: { orgPeople: Person[]; members: ProjectMembers }): PoolPerson[] {
-  const wide = new Map(input.members.wholeProject.map((m) => [m.person.id, m.role]))
-  const spaces = workspacesOf(input.members)
-  return input.orgPeople.map((person): PoolPerson => {
-    const role = wide.get(person.id)
-    const names = spaces.get(person.id)
-    if (role || names) {
-      const how = role ? WIDE_LABEL[role] : names!.join(', ')
+export function projectPool(candidates: ProjectCandidate[]): PoolPerson[] {
+  return candidates.map((row): PoolPerson => {
+    const person = toPerson(row)
+    if (row.wide || row.workspaces.length > 0) {
+      const how = row.wide ? wideLabel(row.wide) : row.workspaces.join(', ')
       return { person, tier: 'has', note: `Already in this project · ${how}`, joins: false }
     }
     return { person, tier: 'org', note: person.email, joins: false }

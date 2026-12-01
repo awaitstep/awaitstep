@@ -27,6 +27,8 @@ export interface OrgMember {
 export interface PersonAccess {
   person: Person
   joinedAt: string
+  /** The project they are being added to, named by the URL. */
+  addToProjectId: string | null
   projects: AccessProject[]
   draft: AccessDraft
 }

@@ -23,7 +23,17 @@ export const dashKeys = {
   signInMethods: () => ['dash', 'signInMethods'] as const,
   sessions: () => ['dash', 'sessions'] as const,
   orgs: () => ['dash', 'orgs'] as const,
+  /** Under `orgs`, so a change to any organization refreshes it. */
+  switcherOrgs: () => ['dash', 'orgs', 'switcher'] as const,
+  moveOrgs: (org: string, project: string) => ['dash', 'orgs', 'move', org, project] as const,
   projects: (org: string) => ['dash', 'projects', org] as const,
+  /** The org's project pickers, all under `projects`. */
+  switcherProjects: (org: string) => ['dash', 'projects', org, 'switcher'] as const,
+  projectOptions: (org: string) => ['dash', 'projects', org, 'options'] as const,
+  invitePlaces: (org: string) => ['dash', 'projects', org, 'invite-places'] as const,
+  landingProject: (org: string, recent: string[]) =>
+    ['dash', 'projects', org, 'landing', recent] as const,
+  projectSlug: (org: string, name: string) => ['dash', 'projects', org, 'slug', name] as const,
   failing: (org: string) => ['dash', 'failing', org] as const,
   /** The org home's Failing now tile and Recent activity: one request. */
   homeSummary: (org: string) => ['dash', 'home-summary', org] as const,
@@ -31,6 +41,17 @@ export const dashKeys = {
   scopeOf: (slugs: ScopeSlugs) =>
     ['dash', 'scope', slugs.org, slugs.project ?? null, slugs.workspace ?? null] as const,
   workspaces: (org: string, project: string) => ['dash', 'workspaces', org, project, null] as const,
+  /** The project's workspace pickers, all under `workspaces`. */
+  workspaceCards: (org: string, project: string) =>
+    ['dash', 'workspaces', org, project, null, 'cards'] as const,
+  switcherWorkspaces: (org: string, project: string) =>
+    ['dash', 'workspaces', org, project, null, 'switcher'] as const,
+  menuWorkspaces: (org: string, project: string) =>
+    ['dash', 'workspaces', org, project, null, 'menu'] as const,
+  workspaceOptions: (org: string, project: string) =>
+    ['dash', 'workspaces', org, project, null, 'options'] as const,
+  workspaceSlug: (org: string, project: string, name: string) =>
+    ['dash', 'workspaces', org, project, null, 'slug', name] as const,
   workspacePeople: (s: WorkspaceSlugs) =>
     ['dash', 'workspaces', s.org, s.project, s.workspace, 'people'] as const,
   items: (org: string, project: string) => ['dash', 'items', org, project] as const,
@@ -80,9 +101,17 @@ export const dashKeys = {
     ['dash', 'variables', org, project, null] as const,
   projectMembers: (org: string, project: string) =>
     ['dash', 'members', org, project, null] as const,
+  newWorkspacePeople: (org: string, project: string) =>
+    ['dash', 'members', org, project, null, 'new-workspace'] as const,
+  projectCandidates: (org: string, project: string) =>
+    ['dash', 'members', org, project, null, 'add-people'] as const,
+  workspaceCandidates: (s: WorkspaceSlugs) =>
+    ['dash', 'members', s.org, s.project, s.workspace, 'add-people'] as const,
   orgPeople: (org: string) => ['dash', 'members', org, null, null] as const,
   orgMembers: (org: string) => ['dash', 'orgMembers', org] as const,
-  personAccess: (org: string, userId: string) => ['dash', 'orgMembers', org, userId] as const,
+  orgAdmins: (org: string) => ['dash', 'orgMembers', org, 'admins'] as const,
+  personAccess: (org: string, userId: string, addToProject?: string) =>
+    ['dash', 'orgMembers', org, userId, addToProject ?? null] as const,
   invitations: (org: string) => ['dash', 'invitations', org] as const,
   connections: (org: string) => ['dash', 'connections', org] as const,
   /** The org's own accounts (`/connections/accounts`); under `connections(org)`, never a project slug. */

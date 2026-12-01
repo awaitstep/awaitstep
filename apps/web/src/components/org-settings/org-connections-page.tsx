@@ -7,7 +7,7 @@ import {
   useStartCloudflareOAuth,
   useUpdateConnection,
 } from '../../data/dashboard/org-settings'
-import { useProjects } from '../../data/dashboard/projects'
+import { useProjectOptions } from '../../data/dashboard/pickers'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { Connection } from '../../types/dashboard/org-settings'
 import { Button } from '../ui/button'
@@ -39,7 +39,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const connections = useConnections(org)
   // The picker's list is fetched when a card's project picker opens.
   const [projectsOpen, setProjectsOpen] = useState(false)
-  const projects = useProjects(org, { enabled: projectsOpen })
+  const projects = useProjectOptions(org, { enabled: projectsOpen })
   const update = useUpdateConnection(org)
   const replace = useReplaceToken(org)
   const remove = useRemoveConnection(org)
@@ -102,9 +102,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
 
   function addableFor(connection: Connection) {
     const taken = new Set(projectIds(connection))
-    return (projects.data ?? [])
-      .filter((p) => !taken.has(p.id))
-      .map((p) => ({ id: p.id, name: p.name }))
+    return (projects.data ?? []).filter((p) => !taken.has(p.id))
   }
 
   function handleRename(name: string) {

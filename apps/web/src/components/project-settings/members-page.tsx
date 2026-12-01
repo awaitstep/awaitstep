@@ -214,12 +214,11 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
         />
         {body}
       </PageBody>
-      {canAdd && adding && members.data && (
+      {canAdd && adding && (
         <AddProjectPeopleDialog
           slugs={slugs}
           orgName={scope.org.org.name}
           projectName={project.name}
-          members={members.data}
           canInvite={canAdd}
           onClose={handleCloseAdd}
         />

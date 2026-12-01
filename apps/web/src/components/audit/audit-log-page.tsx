@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Download } from 'lucide-react'
 import { useAuditExport, useAuditLog } from '../../data/dashboard/audit'
-import { useOrgMembers } from '../../data/dashboard/org-settings'
+import { useOrgAdmins } from '../../data/dashboard/pickers'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import { orgPath } from '../../lib/dashboard-paths'
 import { EXPORT_FAILED_COPY } from '../../lib/csv'
@@ -76,7 +76,7 @@ function AuditLog({ org }: AuditLogPageProps) {
   const events = useAuditLog(org, { ...filter, cursor: cursors.at(-1) }, canSee)
   const exportEvents = useAuditExport(org)
   // Only for the no-access panel: who can give access, by name.
-  const members = useOrgMembers(org, { enabled: scope !== null && !canSee })
+  const admins = useOrgAdmins(org, { enabled: scope !== null && !canSee })
   const periodId = useId()
   const notices = auditNotices(useEnabledExtensions())
 
@@ -131,7 +131,6 @@ function AuditLog({ org }: AuditLogPageProps) {
   const intro = <PageIntro title="Audit log" description="Every change in the last 90 days." />
 
   if (!canSee) {
-    const givers = members.data?.filter((m) => m.role === 'owner' || m.role === 'admin')
     return (
       <PageBody>
         {intro}
@@ -140,7 +139,7 @@ function AuditLog({ org }: AuditLogPageProps) {
           why={`It lists sign-ins, API keys and access changes for everyone in ${orgName}, so it’s kept to owners and admins.`}
           orgName={orgName}
           viewerRole={scope.viewerRole}
-          givers={givers}
+          givers={admins.data}
           backHref={orgPath(org)}
         />
       </PageBody>

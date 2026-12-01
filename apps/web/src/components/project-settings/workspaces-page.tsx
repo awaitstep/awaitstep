@@ -1,11 +1,12 @@
 import { Braces, Plus, Share2, Users } from 'lucide-react'
 import { useProjectSummary } from '../../data/dashboard/projects'
-import { useScope, useWorkspaces } from '../../data/dashboard/workspaces'
+import { useWorkspaceCards } from '../../data/dashboard/pickers'
+import { useScope } from '../../data/dashboard/workspaces'
 import { projectPagePath, workspacePath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { plural, pluralNoun } from '../../lib/plural'
 import { currentFirst } from '../../lib/current-first'
 import { isNew } from '../../lib/time'
-import type { Workspace } from '../../types/dashboard/workspaces'
+import type { WorkspaceCardRow } from '../../data/dashboard/api/pickers'
 import { ActionCard } from '../ui/action-card'
 import { AvatarStack } from '../ui/avatar-stack'
 import { Badge } from '../ui/badge'
@@ -59,7 +60,7 @@ function MoreChip({ count }: { count: number }) {
 }
 
 /** A project nothing has been built in yet: its one workspace, with no workflows or functions. */
-export function isNewProject(workspaces: Workspace[]): boolean {
+export function isNewProject(workspaces: Pick<WorkspaceCardRow, 'counts'>[]): boolean {
   if (workspaces.length !== 1) return false
   const { workflows, functions } = workspaces[0]!.counts
   return workflows === 0 && functions === 0
@@ -74,7 +75,7 @@ export function isNewProject(workspaces: Workspace[]): boolean {
  */
 export function WorkspacesPage({ slugs, dialogOpen, onDialogChange }: WorkspacesPageProps) {
   const scope = useProjectScope(slugs)
-  const workspaces = useWorkspaces(slugs.org, slugs.project)
+  const workspaces = useWorkspaceCards(slugs.org, slugs.project)
   const runsProject = scope?.project.viewerCan.createWorkspace.allowed ?? false
   const only =
     runsProject && workspaces.data && isNewProject(workspaces.data) ? workspaces.data[0]! : null

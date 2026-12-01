@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useAddWorkspacePeople } from '../../data/dashboard/add-people'
-import { useOrgPeople, useProjectMembers } from '../../data/dashboard/members'
+import { useWorkspaceCandidates } from '../../data/dashboard/pickers'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
-import type { WorkspacePerson, WorkspaceRole } from '../../types/dashboard/workspaces'
+import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import { SegmentedChoice } from '../ui/segmented-choice'
 import { AddPeopleDialog } from '../access/parts/add-people-dialog'
 import type { Pick } from '../access/parts/add-people-copy'
@@ -20,8 +20,6 @@ interface AddWorkspacePeopleDialogProps {
   org: { slug: string; name: string }
   projectName: string
   workspaceName: string
-  /** Everyone who can open the workspace now. */
-  people: WorkspacePerson[]
   onClose: () => void
 }
 
@@ -35,36 +33,24 @@ export function AddWorkspacePeopleDialog({
   org,
   projectName,
   workspaceName,
-  people,
   onClose,
 }: AddWorkspacePeopleDialogProps) {
-  const orgPeople = useOrgPeople(slugs.org)
-  const members = useProjectMembers(slugs.org, slugs.project)
+  const candidates = useWorkspaceCandidates(slugs)
   const add = useAddWorkspacePeople(slugs)
   const [role, setRole] = useState<WorkspaceRole>('editor')
 
   const pool = useMemo(
-    () =>
-      orgPeople.data && members.data
-        ? workspacePool({
-            orgPeople: orgPeople.data,
-            members: members.data,
-            workspacePeople: people,
-            orgName: org.name,
-            projectName,
-          })
-        : [],
-    [orgPeople.data, members.data, people, org.name, projectName],
+    () => workspacePool(candidates.data ?? [], { orgName: org.name, projectName }),
+    [candidates.data, org.name, projectName],
   )
-  const lists = [orgPeople, members]
 
   function handleRetryPool() {
-    for (const list of lists) if (list.isError) void list.refetch()
+    void candidates.refetch()
   }
 
   let poolState: { status: 'loading' } | { status: 'error'; onRetry: () => void } | undefined
-  if (lists.some((list) => list.isError)) poolState = { status: 'error', onRetry: handleRetryPool }
-  else if (!orgPeople.data || !members.data) poolState = { status: 'loading' }
+  if (candidates.isError) poolState = { status: 'error', onRetry: handleRetryPool }
+  else if (!candidates.data) poolState = { status: 'loading' }
 
   const roleLabel = ROLE_OPTIONS.find((option) => option.value === role)!.label
 

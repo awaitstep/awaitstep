@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectMembers } from '../../../../types/dashboard/access'
+import type { ProjectCandidate, WorkspaceCandidate } from '@awaitstep/ir'
 import type { Person } from '../../../../types/dashboard/session'
-import type { WorkspacePerson } from '../../../../types/dashboard/workspaces'
 import {
   doneCopy,
   doneLine,
@@ -22,50 +21,32 @@ const sam = person('sam', 'Sam Hall')
 const tom = person('tom', 'Tom Becker')
 const daniel = person('daniel', 'Daniel Kim')
 
-const it_ = { id: 'ws-it', slug: 'it', name: 'IT', colour: 'blue' as const }
-const sales = { id: 'ws-sales', slug: 'sales', name: 'Sales', colour: 'green' as const }
+const row = (p: Person) => ({ id: p.id, name: p.name, email: p.email, image: null })
 
-const members: ProjectMembers = {
-  wholeProject: [
-    { person: tom, role: 'project-admin' },
-    { person: priya, role: 'project-member' },
-  ],
-  workspacesOnly: [
-    { person: lena, workspaces: [{ workspace: it_, role: 'editor' }] },
-    { person: daniel, workspaces: [{ workspace: sales, role: 'editor' }] },
-  ],
-}
-
-const inSales: WorkspacePerson[] = [
+const forSales: WorkspaceCandidate[] = [
+  { ...row(lena), here: null, inProject: true, workspaces: ['IT'] },
+  { ...row(priya), here: null, inProject: true, workspaces: [] },
+  { ...row(sam), here: null, inProject: false, workspaces: [] },
+  { ...row(tom), here: { role: 'admin', inherited: true }, inProject: true, workspaces: [] },
   {
-    person: tom,
-    role: 'admin',
-    inherited: true,
-    lastActiveAt: null,
-    projectRole: 'admin',
-    orgRole: null,
-  },
-  {
-    person: daniel,
-    role: 'editor',
-    inherited: false,
-    lastActiveAt: null,
-    projectRole: null,
-    orgRole: null,
+    ...row(daniel),
+    here: { role: 'editor', inherited: false },
+    inProject: true,
+    workspaces: ['Sales'],
   },
 ]
 
-const org = [lena, priya, sam, tom, daniel]
+const forProject: ProjectCandidate[] = [
+  { ...row(lena), wide: null, workspaces: ['IT'] },
+  { ...row(priya), wide: { orgRole: 'member', projectRole: 'member' }, workspaces: [] },
+  { ...row(sam), wide: null, workspaces: [] },
+  { ...row(tom), wide: { orgRole: 'member', projectRole: 'admin' }, workspaces: [] },
+  { ...row(daniel), wide: null, workspaces: ['Sales'] },
+]
 
 describe('workspacePool (21b)', () => {
   it('marks who has access, who is in the project, and who joins it too', () => {
-    const pool = workspacePool({
-      orgPeople: org,
-      members,
-      workspacePeople: inSales,
-      orgName: 'Acme Inc',
-      projectName: 'Project 101',
-    })
+    const pool = workspacePool(forSales, { orgName: 'Acme Inc', projectName: 'Project 101' })
     expect(pool.map((p) => [p.person.name, p.tier, p.note, p.joins])).toEqual([
       ['Lena Ortiz', 'project', 'In Project 101 · IT', false],
       ['Priya Shah', 'project', 'In Project 101', false],
@@ -77,8 +58,19 @@ describe('workspacePool (21b)', () => {
 })
 
 describe('projectPool (21a)', () => {
+  it('names an org owner or admin before any role they hold in the project', () => {
+    const pool = projectPool([
+      { ...row(sam), wide: { orgRole: 'owner', projectRole: null }, workspaces: [] },
+      { ...row(tom), wide: { orgRole: 'admin', projectRole: 'member' }, workspaces: ['IT'] },
+    ])
+    expect(pool.map((p) => p.note)).toEqual([
+      'Already in this project · Org owner',
+      'Already in this project · Org admin',
+    ])
+  })
+
   it('marks who is already in the project and how, and shows the rest by email', () => {
-    const pool = projectPool({ orgPeople: org, members })
+    const pool = projectPool(forProject)
     expect(pool.map((p) => [p.person.name, p.tier, p.note])).toEqual([
       ['Lena Ortiz', 'has', 'Already in this project · IT'],
       ['Priya Shah', 'has', 'Already in this project · Member'],
@@ -90,7 +82,7 @@ describe('projectPool (21a)', () => {
 })
 
 describe('matchPool and inviteCandidate', () => {
-  const pool = projectPool({ orgPeople: org, members })
+  const pool = projectPool(forProject)
 
   it('filters by name or email', () => {
     expect(matchPool(pool, 'SAM').map((p) => p.person.id)).toEqual(['sam'])

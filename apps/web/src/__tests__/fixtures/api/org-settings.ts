@@ -15,6 +15,7 @@ export function personAccess(seed: SeedDb, orgId: string, userId: string): ApiPe
     person: { id: person.id, name: person.name, email: person.email, image: person.image ?? null },
     joinedAt: membership.joinedAt,
     orgRole: membership.role,
+    addToProjectId: null,
     projects: projects.map((p) => ({
       id: p.id,
       name: p.name,

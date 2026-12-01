@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useOrgKeys, useRevokeOrgKey } from '../../data/dashboard/api-keys'
-import { useOrgMembers } from '../../data/dashboard/org-settings'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
-import { useProjects } from '../../data/dashboard/projects'
+import { useLandingProject, useOrgAdmins } from '../../data/dashboard/pickers'
 import { orgPath, projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
 import type { ApiKey } from '../../types/dashboard/api-keys'
 import { Banner } from '../ui/banner'
@@ -35,17 +34,14 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   // Org keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
   const canSee = scope?.viewerCan.manageSettings.allowed ?? false
   const keys = useOrgKeys(org, { enabled: canSee })
-  const members = useOrgMembers(org, { enabled: scope !== null && !canSee })
-  // Only the Create dialog needs the project list: it loads when that opens.
-  const projects = useProjects(org, { enabled: createOpen })
+  const admins = useOrgAdmins(org, { enabled: scope !== null && !canSee })
+  // Project and workspace keys are made at their project: the last one opened.
+  const project = useLandingProject(org, recentProjects(org), { enabled: canSee }).data
   const revoke = useRevokeOrgKey(org)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
 
   if (!scope) return null
   const canManage = scope.viewerCan.manageSettings.allowed
-  const project =
-    recentProjects(org).find((slug) => projects.data?.some((p) => p.slug === slug)) ??
-    projects.data?.[0]?.slug
 
   function handleRevoke(key: ApiKey) {
     revoke.reset()
@@ -66,9 +62,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   }
 
   const onRevoke = canManage ? handleRevoke : undefined
-  // Project and workspace keys can be made from here too, for the last project you opened.
-  const projectRow = projects.data?.find((p) => p.slug === project)
-  const projectRef = projectRow && { slug: projectRow.slug, name: projectRow.name }
   const links = project
     ? {
         project: {
@@ -93,7 +86,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
         why={`They can change ${scope.org.name}’s projects, members and connections, so they’re kept to owners and admins. Project and workspace keys are made from their own settings.`}
         orgName={scope.org.name}
         viewerRole={scope.viewerRole}
-        givers={members.data?.filter((m) => m.role === 'owner' || m.role === 'admin')}
+        givers={admins.data}
         backHref={orgPath(org)}
       />
     )
@@ -152,7 +145,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
         <CreateKeyDialog
           org={{ slug: org, name: scope.org.name }}
           start="organization"
-          project={projectRef}
           onClose={onCloseCreate}
         />
       )}

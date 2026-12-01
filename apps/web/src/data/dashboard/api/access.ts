@@ -60,6 +60,7 @@ export function toPersonAccess(row: ApiPersonAccess): PersonAccess {
   return {
     person: person(row.person),
     joinedAt: row.joinedAt,
+    addToProjectId: row.addToProjectId,
     projects: row.projects.map((project) => ({
       id: project.id,
       name: project.name,

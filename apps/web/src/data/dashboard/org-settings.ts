@@ -40,11 +40,12 @@ export function useOrgMembers(org: string, { enabled = true }: { enabled?: boole
 }
 
 /** The access editor's data for one person; waits for a person. */
-export function usePersonAccess(org: string, userId: string | null) {
+/** `addToProject`: the project's slug the editor was opened to add them to. */
+export function usePersonAccess(org: string, userId: string | null, addToProject?: string) {
   return useQuery({
-    queryKey: dashKeys.personAccess(org, userId ?? ''),
+    queryKey: dashKeys.personAccess(org, userId ?? '', addToProject),
     queryFn: (): Promise<PersonAccess> =>
-      dashboardApi.getPersonAccess(org, userId!).then(toPersonAccess),
+      dashboardApi.getPersonAccess(org, userId!, addToProject).then(toPersonAccess),
     enabled: userId !== null,
   })
 }

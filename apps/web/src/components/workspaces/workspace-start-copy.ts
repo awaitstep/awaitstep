@@ -1,6 +1,6 @@
 import { plural } from '../../lib/plural'
 import type { SharedItem } from '../../types/dashboard/items'
-import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
+import type { ProjectConnectionSummary } from '@awaitstep/ir'
 import type { Person } from '../../types/dashboard/session'
 
 // The sentences on a new workspace's Overview (`WsOverview`, New state).
@@ -32,7 +32,7 @@ export function peopleSentence(
  * workspace"; null when the workspace has nowhere to deploy yet.
  */
 export function deploysSentence(
-  row: ProjectWorkspaceConnection | undefined,
+  row: ProjectConnectionSummary['workspace'],
   projectName: string,
 ): string | null {
   if (!row?.connectionName || row.source === 'none') return null
