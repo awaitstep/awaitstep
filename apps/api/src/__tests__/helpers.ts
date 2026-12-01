@@ -771,6 +771,21 @@ const mockDb: DatabaseAdapter = {
   async getItemEnvVars() {
     return null
   },
+  async getItemPlacedNodes() {
+    return { types: [], installed: [], custom: [] }
+  },
+  async getItemNodes() {
+    return { installed: [], custom: [] }
+  },
+  async getItemNodeTemplates() {
+    return { installed: [], custom: [] }
+  },
+  async getItemCodeChanges() {
+    return { files: [], version: null }
+  },
+  async getItemGraph() {
+    return null
+  },
   async getItemOverview() {
     return null
   },

@@ -25,6 +25,11 @@ const SECTIONS = [
   'call-targets',
   'bindings',
   'env-vars',
+  'nodes/placed',
+  'nodes',
+  'nodes/templates?types=step',
+  'code/changes',
+  'code/graph/ver-fn',
 ]
 
 describe('an item page', () => {
@@ -52,6 +57,13 @@ describe('an item page', () => {
       kind: 'script',
       createdAt: AT,
       updatedAt: AT,
+    })
+    await h.db.insert(h.schema.workflowVersions).values({
+      id: 'ver-fn',
+      workflowId: 'wf-fn',
+      version: 3,
+      ir: '{"nodes":[{"id":"n","type":"stripe"}],"edges":[]}',
+      createdAt: AT,
     })
     await h.db.insert(h.schema.deployments).values({
       id: 'd-fn',
@@ -242,7 +254,59 @@ describe('an item page', () => {
       expect(text).toContain('REGION')
     })
 
-    it.each(['deploy?version=%00', 'deploy/settings?account=%00'])('refuses %s', async (bad) => {
+    it('answers the editor the nodes its graph places, then all it may add', async () => {
+      const install = (id: string, organizationId = 'org-acme') =>
+        h.db.insert(h.schema.installedNodes).values({
+          id: `i-${id}`,
+          organizationId,
+          nodeId: id,
+          version: '1.0.0',
+          bundle: JSON.stringify({
+            definition: { id, name: id },
+            templates: { cloudflare: `code of ${id}`, other: null },
+          }),
+          installedBy: 'u-ama',
+          installedAt: AT,
+          updatedAt: AT,
+        })
+      await install('stripe')
+      await install('slack')
+      await install('theirs', 'org-globex')
+      expect(await (await read('nodes/placed')).json()).toEqual({
+        types: ['stripe'],
+        nodes: [{ id: 'stripe', name: 'stripe' }],
+        custom: [],
+      })
+      const all = (await (await read('nodes')).json()) as { nodes: { id: string }[] }
+      expect(all.nodes.map((node) => node.id).sort()).toEqual(['slack', 'stripe'])
+      expect(await (await read('nodes/templates?types=stripe,theirs')).json()).toEqual({
+        stripe: { cloudflare: 'code of stripe' },
+      })
+    })
+
+    it('sends a version’s graph hash only while the editor does not have it', async () => {
+      const first = (await (await read('code/changes')).json()) as {
+        version: { stamp: string; graphHash: string | null }
+      }
+      expect(first.version.graphHash).toEqual(expect.any(String))
+      const again = await read(`code/changes?known=${encodeURIComponent(first.version.stamp)}`)
+      expect(await again.json()).toEqual({
+        files: [],
+        version: { ...first.version, graphHash: null },
+      })
+    })
+
+    it('answers a graph of its own workflow only', async () => {
+      expect((await read('code/graph/ver-fn')).status).toBe(200)
+      expect((await read('code/graph/v-elsewhere')).status).toBe(404)
+    })
+
+    it.each([
+      'deploy?version=%00',
+      'nodes/placed?version=%00',
+      'code/changes?known=%00',
+      'deploy/settings?account=%00',
+    ])('refuses %s', async (bad) => {
       expect((await read(bad)).status).toBe(422)
     })
   })
