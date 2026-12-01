@@ -75,7 +75,7 @@ function sweepApp() {
 function sessionOnly(method: string, path: string): boolean {
   if (/^\/api\/(members\/:userId|invitations|me\/|access-requests|api-keys)/.test(path)) return true
   // A person's Inbox and What's new visit (B8).
-  if (/^\/api\/(notifications|releases)/.test(path)) return true
+  if (/^\/api\/(notifications|rail|releases)/.test(path)) return true
   // Your account: the person's own rows (B10).
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
@@ -307,6 +307,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/access-requests') &&
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/releases') &&
+      !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&
       !path.startsWith('/api/ext/') &&
       !path.startsWith('/api/orgs/') &&

@@ -733,8 +733,8 @@ const mockDb: DatabaseAdapter = {
       : undefined
     return { data, nextCursor: null, counts, ...(byHour && { byHour }) }
   },
-  async countUnreadNotifications() {
-    return 0
+  async getRailMarkers() {
+    return { unread: 0, whatsNew: false }
   },
   async orgHomeSummary() {
     return { failing: { count: 0, first: null }, activity: [] }

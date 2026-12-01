@@ -1664,6 +1664,12 @@ export interface NotificationList {
   counts: { all: number; unread: number; action: number }
 }
 
+/** The rail's markers: the Inbox's unread count, and whether What's new has an unseen note. */
+export interface RailMarkersRow {
+  unread: number
+  whatsNew: boolean
+}
+
 /** When someone last closed What's new, and the notes it showed them. */
 export interface ReleaseVisitRow {
   seenAt: string

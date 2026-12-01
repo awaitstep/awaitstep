@@ -738,12 +738,6 @@ Marks all your unread rows in the organization read: `{ "updated": 3 }`.
 
 ---
 
-### <span class="api-method get">GET</span> <span class="api-endpoint">/releases/visit</span>
-
-When you last closed What's new and the notes it showed: `{ "lastVisit": "…", "seen": ["rel_…"] }` (`null` and `[]` if never). `PUT` with `{ "seen": [ids] }` records now and those ids; a note stays "New to you" until its id is seen.
-
----
-
 ## Your account <span class="api-scope">session only</span>
 
 The person's own rows, the same in every organization: no `?org=`, and no key reads or changes them.

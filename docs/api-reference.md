@@ -4260,10 +4260,10 @@ cross-site page can't write audit rows (see "Calling from a browser").
   `/account-info` (they hand out the person's GitHub or Google tokens) and
   `/delete-user/callback`. `/get-session` answers without the session's `token`.
 
-### Inbox and What's new
+### Inbox
 
-A person's own (B8): no key reads or marks them. The Inbox is per
-organization (`?org=`); the What's new visit is per person.
+A person's own (B8): no key reads or marks them. It is per
+organization (`?org=`).
 
 #### `GET /notifications`
 
@@ -4330,16 +4330,6 @@ reads as read. `link.to` names where the row leads by slug — `workspace`
 }
 ```
 
-#### `GET /notifications/count`
-
-The shell's unread badge, and nothing else: one `COUNT` over the same rows
-`GET /notifications` would show unread, for the caller in `?org=`. The list
-itself is fetched when the Inbox opens.
-
-```json
-{ "unread": 3 }
-```
-
 #### `POST /notifications/:id/read`
 
 Marks one of the caller's rows in the organization read: `{ "ok": true }`;
@@ -4350,12 +4340,3 @@ someone else's id, or one in another organization, is `404`.
 Marks every unread row of the caller's in the organization read:
 `{ "updated": 3 }`. `updated` counts the rows marked now, which can include
 answered requests the list already showed as read.
-
-#### `GET /releases/visit` · `PUT /releases/visit`
-
-When the caller last closed What's new and which notes it showed them —
-`{ "lastVisit": "2026-10-29T12:00:00.000Z", "seen": ["rel_audit", …] }`, or
-`{ "lastVisit": null, "seen": [] }` if never. `PUT` with `{ "seen": [ids] }`
-(at most 500, each ≤ 100 characters; `422` otherwise) records now and those
-ids. A note is "New to you" until its id is seen, whatever its date: notes
-ship with the web app, and reach people when their build does.

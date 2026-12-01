@@ -175,6 +175,7 @@ import type {
   NotificationInsert,
   NotificationList,
   NotifiedRecipient,
+  RailMarkersRow,
   ReleaseVisitRow,
   FailureCount,
   ImageInsert,
@@ -664,8 +665,16 @@ export interface DatabaseAdapter {
     userId: string,
     limit: number,
   ): Promise<NotificationList>
-  /** The shell badge's count: unread rows the person can see in the organization. */
-  countUnreadNotifications(organizationId: string, userId: string): Promise<number>
+  /**
+   * The rail's markers in one statement: the person's unread count, and
+   * whether they have not seen one of `noteIds`. Null when they are not in
+   * the organization.
+   */
+  getRailMarkers(
+    userId: string,
+    org: { id: string } | { slug: string },
+    noteIds: string[],
+  ): Promise<RailMarkersRow | null>
   /** False when the row isn't the person's in this organization. */
   markNotificationRead(
     organizationId: string,

@@ -74,9 +74,18 @@ async function main() {
   if (scope.status !== 200) fail('GET /scope')
   if (scope.body?.found) forbidKeys(scope.body.org, ['members'], 'scope.org')
 
-  const count = await call('GET', `/api/notifications/count?org=${encodeURIComponent(org)}`)
-  if (count.status !== 200) fail('GET /notifications/count')
-  expectKeys(count.body, ['unread'], 'notifications/count')
+  const rail = await call('GET', `/api/rail?org=${encodeURIComponent(org)}`)
+  if (rail.status !== 200) fail('GET /rail')
+  if (
+    Object.keys(rail.body ?? {})
+      .sort()
+      .join() !== 'unread,whatsNew'
+  )
+    fail('rail: answers more or less than unread and whatsNew')
+
+  const releases = await call('GET', '/api/releases')
+  if (releases.status !== 200) fail('GET /releases')
+  expectKeys(releases.body, ['lastVisit', 'releases'], 'releases')
 
   const members = await call('GET', `/api/members?org=${encodeURIComponent(org)}`)
   if (members.status !== 200) fail('GET /members?org')

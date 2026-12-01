@@ -5,6 +5,7 @@
 
 import type { DatabaseAdapter } from '@awaitstep/db'
 import { InstanceStore } from '@awaitstep/db/self-host'
+import { SELF_HOST_RELEASE_NOTES } from '@awaitstep/release-notes/self-host'
 import type { AppExtension } from '../types.js'
 import { createInstanceRules, parseOwnerEmails } from './rules.js'
 import { instanceRoutes } from './routes.js'
@@ -37,6 +38,7 @@ export function createSelfHostExtension(options: SelfHostOptions): AppExtension 
   })
   return {
     id: INSTANCE_EXTENSION_ID,
+    releaseNotes: SELF_HOST_RELEASE_NOTES,
     access: rules.access,
     settings: rules.settings,
     routes: instanceRoutes(store, rules),

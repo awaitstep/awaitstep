@@ -531,4 +531,50 @@ describe.each([
     })
     expect(await h.adapter.getReleaseVisit('u-ben')).toBeNull()
   })
+
+  it('answers the rail’s markers: their own unread rows they can see, and unseen notes', async () => {
+    const markers = (userId: string, ids: string[]) =>
+      h.adapter.getRailMarkers(userId, { slug: 'acme' }, ids)
+    await h.adapter.notify(entry({ idPrefix: 'a', groupKey: 'ga' }))
+    await h.adapter.notify(entry({ idPrefix: 'b', groupKey: 'gb' }))
+    await h.adapter.notify(
+      entry({ idPrefix: 'c', groupKey: 'gc', recipients: { users: ['u-dan'] } }),
+    )
+    expect(await markers('u-ama', ['rel_a'])).toEqual({ unread: 2, whatsNew: true })
+    await h.adapter.markNotificationRead('org-acme', 'u-ama', 'a_u-ama', LATER)
+    await h.adapter.setReleaseVisit('u-ama', NOW, ['rel_a', 'rel_old'])
+    expect(await markers('u-ama', ['rel_a'])).toEqual({ unread: 1, whatsNew: false })
+    expect(await markers('u-ama', ['rel_a', 'rel_b'])).toEqual({ unread: 1, whatsNew: true })
+    expect(await markers('u-ama', [])).toEqual({ unread: 1, whatsNew: false })
+    // An id is seen whole, and one Postgres can't unpack doesn't fail the read.
+    await h.adapter.setReleaseVisit('u-ama', NOW, ['rel_a_b', 'x\u0000', '\ud800', 'a"rel_c"b'])
+    expect((await markers('u-ama', ['rel_a_b']))!.whatsNew).toBe(false)
+    expect((await markers('u-ama', ['rel_a']))!.whatsNew).toBe(true)
+    expect((await markers('u-ama', ['rel_c']))!.whatsNew).toBe(true)
+    // Told, then lost the workspace: the row is out of the count, as out of the list.
+    expect((await markers('u-dan', []))!.unread).toBe(1)
+    await h.db
+      .delete(h.schema.workspaceMembers)
+      .where(eq(h.schema.workspaceMembers.userId, 'u-dan'))
+    expect((await markers('u-dan', []))!.unread).toBe(0)
+    expect((await h.adapter.listNotifications('org-acme', 'u-dan', 10)).counts.unread).toBe(0)
+    // Another's visit is not theirs, and an outsider gets nothing.
+    expect((await markers('u-dan', ['rel_a']))!.whatsNew).toBe(true)
+    expect(await h.adapter.getRailMarkers('u-ama', { id: 'org-acme' }, [])).not.toBeNull()
+    expect(await markers('u-nobody', ['rel_a'])).toBeNull()
+    // By its id or its slug, the count the Inbox's list shows.
+    for (const user of ['u-ama', 'u-ben', 'u-dan', 'u-eve', 'u-fay']) {
+      const { unread } = (await h.adapter.listNotifications('org-acme', user, 10)).counts
+      for (const org of [{ id: 'org-acme' }, { slug: 'acme' }])
+        expect((await h.adapter.getRailMarkers(user, org, []))!.unread).toBe(unread)
+    }
+    // One statement, whose count reads the person's role once: naming the outer
+    // row's organization inside it would read the role again for every row.
+    if (h.queries) {
+      h.queries.length = 0
+      await markers('u-ama', ['rel_a'])
+      expect(h.queries).toHaveLength(1)
+      expect(h.queries[0]!.split('from "organization" "rail_o"')[0]).not.toContain('"rail_o"')
+    }
+  })
 })

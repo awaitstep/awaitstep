@@ -15,8 +15,14 @@ import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
-import { checkDisabledFeatures, type AccountProviders, type OssFeature } from '@awaitstep/ir'
+import {
+  checkDisabledFeatures,
+  type AccountProviders,
+  type OssFeature,
+  type ReleaseNote,
+} from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
+import { newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -133,6 +139,8 @@ export interface AppDeps {
    * it is an http(s) URL.
    */
   publicRunUrl?: string
+  /** What's new's notes; the app's own when absent. The extensions' join them. */
+  releaseNotes?: readonly ReleaseNote[]
 }
 
 export function createApp(deps: AppDeps) {
@@ -155,6 +163,10 @@ export function createApp(deps: AppDeps) {
   const runUrl = deps.publicRunUrl === undefined ? undefined : checkPublicRunUrl(deps.publicRunUrl)
   const acceptedAuth = deps.acceptedAuth ?? 'both'
   const policy = appPolicyOf(extensions)
+  const releaseNotes = newestReleaseNotes([
+    deps.releaseNotes ?? RELEASE_NOTES,
+    ...extensions.map((extension) => extension.releaseNotes ?? []),
+  ])
   const features = extensions.map((extension) => extension.id)
   const informing = extensions.filter((extension) => extension.settings?.publicInfo)
   // Startup's switches, plus what an extension turned off since: one set per
@@ -288,6 +300,7 @@ export function createApp(deps: AppDeps) {
   // DB + node registry + app config context
   app.use('/api/*', async (c, next) => {
     c.set('db', deps.db)
+    c.set('releaseNotes', releaseNotes)
     c.set('disabledFeatures', await disabledNow())
     c.set('startupDisabledFeatures', disabledFeatures)
     c.set('policy', policy)

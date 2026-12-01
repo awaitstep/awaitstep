@@ -140,6 +140,7 @@ import type {
   NotificationInsert,
   NotificationList,
   NotifiedRecipient,
+  RailMarkersRow,
   ReleaseVisitRow,
   FailureCount,
   ProjectRef,
@@ -1247,8 +1248,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<NotificationList> {
     return this._notifications.list(organizationId, userId, limit)
   }
-  countUnreadNotifications(organizationId: string, userId: string): Promise<number> {
-    return this._notifications.countUnread(organizationId, userId)
+  getRailMarkers(
+    userId: string,
+    org: { id: string } | { slug: string },
+    noteIds: string[],
+  ): Promise<RailMarkersRow | null> {
+    return this._notifications.railMarkers(userId, org, noteIds)
   }
   markNotificationRead(
     organizationId: string,

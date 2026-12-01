@@ -61,6 +61,7 @@ import type { CloudflareOAuthRuntime } from '../lib/cloudflare-oauth-config.js'
 import { projectConnectionRoutes } from './project-connections.js'
 import { audit } from './audit.js'
 import { notifications } from './notifications.js'
+import { rail } from './rail.js'
 import { releases } from './releases.js'
 import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
@@ -173,6 +174,7 @@ export function createRouter(
   router.use('/notifications/*', requireSessionAuth)
   router.use('/notifications/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
+  router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
   router.post('/workspaces/:id/members', requireSessionAuth)
   router.post('/workspaces/:id/invitations', requireSessionAuth)
@@ -819,6 +821,7 @@ export function createRouter(
   router.route('/marketplace', marketplace)
   router.route('/audit-events', audit)
   router.route('/notifications', notifications)
+  router.route('/rail', rail)
   router.route('/releases', releases)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)

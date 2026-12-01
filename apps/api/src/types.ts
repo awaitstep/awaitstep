@@ -1,7 +1,7 @@
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
-import type { OssFeature } from '@awaitstep/ir'
+import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
   Workflow,
@@ -188,6 +188,8 @@ export interface AppEnv {
     workflow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined
+    /** What's new, newest first: the app's notes and the extensions'. */
+    releaseNotes: readonly ReleaseNote[]
     /** The open-source features switched off: at startup (`AppDeps.disabledFeatures`) or since, by an extension. */
     disabledFeatures: ReadonlySet<OssFeature>
     /** The ones switched off at startup alone: nothing turns these back on while running. */
@@ -290,6 +292,11 @@ export interface AppExtension {
    * one extension sets it; the entry passes the same one to `createAuth`.
    */
   signInChallenge?: SignInChallenge
+  /**
+   * What's new notes about the extension, beside the app's own: an app
+   * without the extension never has them. Ids are never reused or renamed.
+   */
+  releaseNotes?: readonly ReleaseNote[]
   /** What the extension changes while the app runs; see {@link ExtensionSettings}. */
   settings?: ExtensionSettings
 }

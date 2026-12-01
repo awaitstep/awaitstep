@@ -256,7 +256,8 @@ describe('the Inbox', () => {
       ['GET', '/api/notifications?org=acme'],
       ['POST', '/api/notifications/read-all?org=acme'],
       ['POST', '/api/notifications/x/read?org=acme'],
-      ['GET', '/api/releases/visit'],
+      ['GET', '/api/rail?org=acme'],
+      ['GET', '/api/releases'],
       ['PUT', '/api/releases/visit'],
     ] as const) {
       expect((await h.app.request(path, { ...orgKey, method })).status).toBe(403)
@@ -448,23 +449,5 @@ describe('the Inbox', () => {
       expect((await inbox('u-ama')).data).toEqual([])
       expect((await inbox('u-eve')).data).toEqual([])
     })
-  })
-})
-
-describe('What’s new visits', () => {
-  it('start empty and follow the person, with the notes they saw', async () => {
-    const h = createSqliteApp()
-    await seedAcme(h)
-    const visit = (as: string, init: RequestInit = {}) =>
-      h.app.request('/api/releases/visit', h.as(as, init))
-    expect(await (await visit('u-ama')).json()).toEqual({ lastVisit: null, seen: [] })
-    const put = await (
-      await visit('u-ama', h.json({ seen: ['rel_a', 'rel_b', 'rel_a'] }, 'PUT'))
-    ).json()
-    expect(put.seen).toEqual(['rel_a', 'rel_b'])
-    expect(typeof put.lastVisit).toBe('string')
-    expect(await (await visit('u-ama')).json()).toEqual(put)
-    expect(await (await visit('u-ben')).json()).toEqual({ lastVisit: null, seen: [] })
-    expect((await visit('u-ama', h.json({ seen: 'rel_a' }, 'PUT'))).status).toBe(422)
   })
 })
