@@ -6,14 +6,12 @@ import { HealthLine } from '../../ui/health-line'
 import { ShellLink } from '../../ui/shell-link'
 import { WORKSPACE_TINT_CLASS } from '../../ui/workspace-colour'
 import { ScopeChip } from '../../ui/workspace-dot'
-import type { Project } from '../../../types/dashboard/projects'
+import type { HomeProjectCard } from '../../../data/dashboard/api/pickers'
 
 interface ProjectCardProps {
-  project: Project
+  project: HomeProjectCard
   /** Where the card opens: the project's last-used workspace. */
   href: string
-  /** The project the viewer was last in. */
-  current?: boolean
 }
 
 function workflowCount(count: number): string {
@@ -25,7 +23,7 @@ function workflowCount(count: number): string {
  * doing. One link. The header takes its first workspace's colour; the
  * current project has a primary border.
  */
-export function ProjectCard({ project, href, current }: ProjectCardProps) {
+export function ProjectCard({ project, href }: ProjectCardProps) {
   const nameId = useId()
   const detailId = useId()
   const tint = project.workspaces[0]?.colour
@@ -36,7 +34,7 @@ export function ProjectCard({ project, href, current }: ProjectCardProps) {
       aria-describedby={detailId}
       className={cn(
         'flex flex-col overflow-hidden rounded border bg-card shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        current ? 'border-primary-ink' : 'border-border hover:border-foreground/20',
+        project.current ? 'border-primary-ink' : 'border-border hover:border-foreground/20',
       )}
     >
       <span
@@ -59,7 +57,7 @@ export function ProjectCard({ project, href, current }: ProjectCardProps) {
             <span className="truncate text-xs text-muted-foreground">{project.description}</span>
           )}
         </span>
-        {current && <Badge variant="success">Current</Badge>}
+        {project.current && <Badge variant="success">Current</Badge>}
       </span>
       <span id={detailId} className="flex flex-1 flex-col gap-4 px-5 pb-5 pt-4">
         <span className="flex flex-wrap items-center gap-1.5">
@@ -69,12 +67,12 @@ export function ProjectCard({ project, href, current }: ProjectCardProps) {
             </ScopeChip>
           ))}
           <Badge variant="neutral" className="px-2.5 py-1 font-normal">
-            {workflowCount(project.health.workflows)}
+            {workflowCount(project.workflows)}
           </Badge>
         </span>
         <span className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <AvatarStack people={project.people} />
-          <HealthLine failing={project.health.failing} lastRunAt={project.health.lastRunAt} />
+          <AvatarStack people={project.people.first} total={project.people.count} />
+          <HealthLine failing={project.failing} lastRunAt={project.lastRunAt} />
         </span>
       </span>
     </ShellLink>

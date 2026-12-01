@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>
 export const OrgHome: Story = {
   render: () => (
     <>
-      <ProjectCard project={PROJECT_101} href="#project-101" current />
+      <ProjectCard project={PROJECT_101} href="#project-101" />
       <ProjectCard project={MARKETING_SITE} href="#marketing-site" />
       <ProjectCard project={NEW_PROJECT} href="#billing" />
       <ActionCard
@@ -39,7 +39,7 @@ export const OrgHome: Story = {
 }
 
 export const CurrentWithAFailure: Story = {
-  render: () => <ProjectCard project={PROJECT_101} href="#project-101" current />,
+  render: () => <ProjectCard project={PROJECT_101} href="#project-101" />,
 }
 
 export const AllPassing: Story = {

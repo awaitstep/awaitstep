@@ -28,6 +28,8 @@ export const dashKeys = {
   moveOrgs: (org: string, project: string) => ['dash', 'orgs', 'move', org, project] as const,
   projects: (org: string) => ['dash', 'projects', org] as const,
   /** The org's project pickers, all under `projects`. */
+  homeProjects: (org: string, search: string, recent: string[]) =>
+    ['dash', 'projects', org, 'home', search, recent] as const,
   switcherProjects: (org: string) => ['dash', 'projects', org, 'switcher'] as const,
   projectOptions: (org: string) => ['dash', 'projects', org, 'options'] as const,
   invitePlaces: (org: string) => ['dash', 'projects', org, 'invite-places'] as const,

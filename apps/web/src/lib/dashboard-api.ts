@@ -17,6 +17,7 @@ import type {
   ReleaseList,
   ConnectionAccount,
   ConnectionSummary,
+  HomeProject,
   InvitePlace,
   MenuWorkspace,
   MoveItemList,
@@ -364,6 +365,8 @@ export interface ApiFailing {
 }
 
 export interface ApiOrgHomeSummary {
+  projects: number
+  deployed: number
   failing: { count: number; first: ApiFailing | null }
   /** Recent activity: up to five deploys, failures and shares, newest first. */
   activity: ActivityItem[]
@@ -1157,6 +1160,21 @@ export const dashboardApi = {
 
   listSwitcherProjects(org: string): Promise<{ data: SwitcherProject[] }> {
     return request('/org-page/project-switcher' + query({ org }))
+  },
+
+  listHomeProjects(
+    org: string,
+    params: { search: string; recent: string[]; cursor?: string },
+  ): Promise<{ data: HomeProject[]; nextCursor: string | null }> {
+    return request(
+      '/org-page/home-projects' +
+        query({
+          org,
+          search: params.search || undefined,
+          recent: params.recent.join(',') || undefined,
+          cursor: params.cursor,
+        }),
+    )
   },
 
   listProjectOptions(org: string): Promise<{ data: PlaceOption[] }> {
