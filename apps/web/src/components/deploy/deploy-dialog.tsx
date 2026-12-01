@@ -36,12 +36,7 @@ function DeployDialogContent({ workflowId }: { workflowId: string }) {
       />
       <OverlayBody>
         {full.data ? (
-          <DeployBody
-            workflow={full.data.workflow}
-            live={full.data.liveDeployments}
-            versionId={undefined}
-            showHeader={false}
-          />
+          <DeployBody workflow={full.data.workflow} versionId={undefined} showHeader={false} />
         ) : full.isError ? (
           <p role="alert" className="text-sm text-muted-foreground">
             {full.error.message}

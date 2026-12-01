@@ -72,11 +72,12 @@ import { Route as AuthedOrgProjectWorkspaceExtSplatRouteImport } from './routes/
 import { Route as AuthedOrgProjectWorkspaceScriptsNodesCodeRouteImport } from './routes/_authed/$org.$project.$workspace.scripts-nodes_.code'
 import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id'
 import { Route as AuthedOrgProjectWorkspaceWorkflowsIdIndexRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.index'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id._tabs'
 import { Route as AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.deploy'
-import { Route as AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.deployments'
-import { Route as AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.overview'
-import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.runs.index'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id._tabs.deployments'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id._tabs.overview'
 import { Route as AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id.runs.$runId'
+import { Route as AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRouteImport } from './routes/_authed/$org.$project.$workspace.workflows_.$id._tabs.runs.index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -425,35 +426,40 @@ const AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
   } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteImport.update({
+    id: '/_tabs',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
 const AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute =
   AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport.update({
     id: '/deploy',
     path: '/deploy',
     getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
   } as any)
-const AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute =
-  AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport.update({
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRouteImport.update({
     id: '/deployments',
     path: '/deployments',
-    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute,
   } as any)
-const AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute =
-  AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport.update({
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRouteImport.update({
     id: '/overview',
     path: '/overview',
-    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
-  } as any)
-const AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute =
-  AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport.update({
-    id: '/runs/',
-    path: '/runs/',
-    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute,
   } as any)
 const AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute =
   AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport.update({
     id: '/runs/$runId',
     path: '/runs/$runId',
     getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdRoute,
+  } as any)
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute =
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRouteImport.update({
+    id: '/runs/',
+    path: '/runs/',
+    getParentRoute: () => AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -518,11 +524,11 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$workspace/scripts-nodes/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
   '/$org/$project/$workspace/workflows/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren
   '/$org/$project/$workspace/workflows/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
-  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
-  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
   '/$org/$project/$workspace/workflows/$id/': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute
+  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute
   '/$org/$project/$workspace/workflows/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
-  '/$org/$project/$workspace/workflows/$id/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
+  '/$org/$project/$workspace/workflows/$id/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -581,12 +587,12 @@ export interface FileRoutesByTo {
   '/$org/$project/settings': typeof AuthedOrgProjectSettingsIndexRoute
   '/$org/$project/$workspace/ext/$': typeof AuthedOrgProjectWorkspaceExtSplatRoute
   '/$org/$project/$workspace/scripts-nodes/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
-  '/$org/$project/$workspace/workflows/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
-  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
-  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
   '/$org/$project/$workspace/workflows/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/$org/$project/$workspace/workflows/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
+  '/$org/$project/$workspace/workflows/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute
+  '/$org/$project/$workspace/workflows/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute
   '/$org/$project/$workspace/workflows/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
-  '/$org/$project/$workspace/workflows/$id/runs': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
+  '/$org/$project/$workspace/workflows/$id/runs': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -652,12 +658,13 @@ export interface FileRoutesById {
   '/_authed/$org/$project/$workspace/ext/$': typeof AuthedOrgProjectWorkspaceExtSplatRoute
   '/_authed/$org/$project/$workspace/scripts-nodes_/code': typeof AuthedOrgProjectWorkspaceScriptsNodesCodeRoute
   '/_authed/$org/$project/$workspace/workflows_/$id': typeof AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren
+  '/_authed/$org/$project/$workspace/workflows_/$id/_tabs': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteWithChildren
   '/_authed/$org/$project/$workspace/workflows_/$id/deploy': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
-  '/_authed/$org/$project/$workspace/workflows_/$id/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
-  '/_authed/$org/$project/$workspace/workflows_/$id/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
   '/_authed/$org/$project/$workspace/workflows_/$id/': typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/deployments': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/overview': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute
   '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
-  '/_authed/$org/$project/$workspace/workflows_/$id/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
+  '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/runs/': typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -723,9 +730,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$workspace/scripts-nodes/code'
     | '/$org/$project/$workspace/workflows/$id'
     | '/$org/$project/$workspace/workflows/$id/deploy'
+    | '/$org/$project/$workspace/workflows/$id/'
     | '/$org/$project/$workspace/workflows/$id/deployments'
     | '/$org/$project/$workspace/workflows/$id/overview'
-    | '/$org/$project/$workspace/workflows/$id/'
     | '/$org/$project/$workspace/workflows/$id/runs/$runId'
     | '/$org/$project/$workspace/workflows/$id/runs/'
   fileRoutesByTo: FileRoutesByTo
@@ -786,10 +793,10 @@ export interface FileRouteTypes {
     | '/$org/$project/settings'
     | '/$org/$project/$workspace/ext/$'
     | '/$org/$project/$workspace/scripts-nodes/code'
+    | '/$org/$project/$workspace/workflows/$id'
     | '/$org/$project/$workspace/workflows/$id/deploy'
     | '/$org/$project/$workspace/workflows/$id/deployments'
     | '/$org/$project/$workspace/workflows/$id/overview'
-    | '/$org/$project/$workspace/workflows/$id'
     | '/$org/$project/$workspace/workflows/$id/runs/$runId'
     | '/$org/$project/$workspace/workflows/$id/runs'
   id:
@@ -856,12 +863,13 @@ export interface FileRouteTypes {
     | '/_authed/$org/$project/$workspace/ext/$'
     | '/_authed/$org/$project/$workspace/scripts-nodes_/code'
     | '/_authed/$org/$project/$workspace/workflows_/$id'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/_tabs'
     | '/_authed/$org/$project/$workspace/workflows_/$id/deploy'
-    | '/_authed/$org/$project/$workspace/workflows_/$id/deployments'
-    | '/_authed/$org/$project/$workspace/workflows_/$id/overview'
     | '/_authed/$org/$project/$workspace/workflows_/$id/'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/deployments'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/overview'
     | '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId'
-    | '/_authed/$org/$project/$workspace/workflows_/$id/runs/'
+    | '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/runs/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1315,6 +1323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRouteImport
       parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
+    '/_authed/$org/$project/$workspace/workflows_/$id/_tabs': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/_tabs'
+      path: ''
+      fullPath: '/$org/$project/$workspace/workflows/$id'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
+    }
     '/_authed/$org/$project/$workspace/workflows_/$id/deploy': {
       id: '/_authed/$org/$project/$workspace/workflows_/$id/deploy'
       path: '/deploy'
@@ -1322,26 +1337,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRouteImport
       parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
-    '/_authed/$org/$project/$workspace/workflows_/$id/deployments': {
-      id: '/_authed/$org/$project/$workspace/workflows_/$id/deployments'
+    '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/deployments': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/deployments'
       path: '/deployments'
       fullPath: '/$org/$project/$workspace/workflows/$id/deployments'
-      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRouteImport
-      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute
     }
-    '/_authed/$org/$project/$workspace/workflows_/$id/overview': {
-      id: '/_authed/$org/$project/$workspace/workflows_/$id/overview'
+    '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/overview': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/overview'
       path: '/overview'
       fullPath: '/$org/$project/$workspace/workflows/$id/overview'
-      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRouteImport
-      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
-    }
-    '/_authed/$org/$project/$workspace/workflows_/$id/runs/': {
-      id: '/_authed/$org/$project/$workspace/workflows_/$id/runs/'
-      path: '/runs'
-      fullPath: '/$org/$project/$workspace/workflows/$id/runs/'
-      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRouteImport
-      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute
     }
     '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId': {
       id: '/_authed/$org/$project/$workspace/workflows_/$id/runs/$runId'
@@ -1350,32 +1358,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRouteImport
       parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRoute
     }
+    '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/runs/': {
+      id: '/_authed/$org/$project/$workspace/workflows_/$id/_tabs/runs/'
+      path: '/runs'
+      fullPath: '/$org/$project/$workspace/workflows/$id/runs/'
+      preLoaderRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRouteImport
+      parentRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute
+    }
   }
 }
 
+interface AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteChildren {
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute
+}
+
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteChildren: AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteChildren =
+  {
+    AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdTabsDeploymentsRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdTabsOverviewRoute,
+    AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdTabsRunsIndexRoute,
+  }
+
+const AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteWithChildren =
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute._addFileChildren(
+    AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteChildren,
+  )
+
 interface AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren {
+  AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteWithChildren
   AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute
-  AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute
-  AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute
   AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute
   AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute
-  AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute: typeof AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute
 }
 
 const AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren: AuthedOrgProjectWorkspaceWorkflowsIdRouteChildren =
   {
+    AuthedOrgProjectWorkspaceWorkflowsIdTabsRoute:
+      AuthedOrgProjectWorkspaceWorkflowsIdTabsRouteWithChildren,
     AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute:
       AuthedOrgProjectWorkspaceWorkflowsIdDeployRoute,
-    AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute:
-      AuthedOrgProjectWorkspaceWorkflowsIdDeploymentsRoute,
-    AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute:
-      AuthedOrgProjectWorkspaceWorkflowsIdOverviewRoute,
     AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute:
       AuthedOrgProjectWorkspaceWorkflowsIdIndexRoute,
     AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute:
       AuthedOrgProjectWorkspaceWorkflowsIdRunsRunIdRoute,
-    AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute:
-      AuthedOrgProjectWorkspaceWorkflowsIdRunsIndexRoute,
   }
 
 const AuthedOrgProjectWorkspaceWorkflowsIdRouteWithChildren =

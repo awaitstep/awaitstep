@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { actionToast, LONG_TOAST_MS, failureLine } from '../../lib/action-toast'
 import {
   Database,
@@ -321,6 +322,7 @@ export function BindingsPanel() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
         queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
+        queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
       ])
       actionToast.success(`Consumer for ${queue} added in ${created}`, {
         ...(notices.length > 0 && { description: notices.join(' ') }),
@@ -338,6 +340,7 @@ export function BindingsPanel() {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
           queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
+          queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
           queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] }),
         ])
       }

@@ -352,49 +352,6 @@ export interface ApiProjectSummary {
   }
 }
 
-export interface ApiWorkflowDeploySummary {
-  id: string
-  connectionId: string | null
-  connectionName: string | null
-  versionId: string | null
-  versionNumber: number | null
-  versionLocked: number | null
-  status: string
-  error: string | null
-  createdAt: string
-}
-
-export interface ApiWorkflowPageSummary {
-  currentVersion: { id: string; version: number; locked: number; createdAt: string } | null
-  versionCount: number
-  lastSuccessfulDeploy: ApiWorkflowDeploySummary | null
-  latestDeploy: ApiWorkflowDeploySummary | null
-  deployCount: number
-  runs: {
-    counts: { all: number; succeeded: number; failed: number; running: number }
-    total: number
-    byHour: RunHour[]
-    /**
-     * How long the day's runs that finished well took: the median and the
-     * slowest 5%, in ms; null with none.
-     */
-    took: { p50Ms: number | null; p95Ms: number | null }
-  }
-  /** Library items an account runs behind their latest published version. */
-  libraryUpdates: ApiWorkflowLibraryUpdate[]
-}
-
-/** One "redeploy to pick it up" line: a module by its slug, a node by its name. */
-export interface ApiWorkflowLibraryUpdate {
-  itemId: string
-  name: string
-  kind: 'module' | 'node'
-  latest: string
-  runs: string
-  accountId: string
-  accountName: string
-}
-
 export interface ApiWorkspaceOverview {
   counts: ApiWorkspace['counts']
   needsAttention: {

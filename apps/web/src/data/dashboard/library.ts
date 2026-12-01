@@ -10,6 +10,7 @@ import {
   type LibraryPlace,
 } from '../../lib/library-api'
 import { dashKeys, invalidateAll } from './keys'
+import { isItemOverview } from '../../lib/workflows/item-page-cache'
 
 // Each Library write runs from a dialog that shows the API's reason itself,
 // so a failure says nothing more as a toast.
@@ -208,11 +209,8 @@ export function invalidateWorkflowLibraryReads(client: QueryClient): Promise<unk
   ])
   return client.invalidateQueries({
     predicate: (query) => {
-      const [first, second] = query.queryKey
-      return (
-        (typeof first === 'string' && prefixes.has(first)) ||
-        (first === 'dash' && second === 'workflow-summary')
-      )
+      const [first] = query.queryKey
+      return (typeof first === 'string' && prefixes.has(first)) || isItemOverview(query.queryKey)
     },
   })
 }

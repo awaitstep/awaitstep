@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api, type ApiClient } from './api-client'
+import { itemPageKeys, refreshMovedHead } from './workflows/item-page-cache'
 
 const infiniteDefaults = {
   initialPageParam: undefined as string | undefined,
@@ -93,40 +94,65 @@ export function createQueries(client: ApiClient) {
         }),
     },
 
-    runs: {
-      byWorkflow: (workflowId: string, opts?: { limit?: number; failed?: boolean }) =>
+    /** A workflow's or function's own page, one read per section. */
+    itemPage: {
+      head: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.head(workflowId),
+          queryFn: () => client.getItemHead(workflowId),
+        }),
+      overview: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.overview(workflowId),
+          queryFn: async ({ client: cache }) => {
+            const overview = await client.getItemOverview(workflowId)
+            refreshMovedHead(cache, workflowId, overview.headStamp)
+            return overview
+          },
+        }),
+      versions: (workflowId: string) =>
         infiniteQueryOptions({
-          queryKey: [
-            'workflow-runs',
-            workflowId,
-            opts?.limit ?? null,
-            opts?.failed ?? false,
-          ] as const,
-          queryFn: ({ pageParam }) =>
-            client.listWorkflowRuns(workflowId, {
-              cursor: pageParam,
-              limit: opts?.limit,
-              failed: opts?.failed,
-            }),
+          queryKey: itemPageKeys.versions(workflowId),
+          queryFn: ({ pageParam }) => client.listItemVersions(workflowId, { cursor: pageParam }),
           ...infiniteDefaults,
         }),
-    },
-
-    deployments: {
-      byWorkflow: (workflowId: string) =>
+      runs: (workflowId: string, failed = false) =>
         infiniteQueryOptions({
-          queryKey: ['deployments', workflowId] as const,
-          queryFn: ({ pageParam }) => client.listDeployments(workflowId, { cursor: pageParam }),
+          queryKey: [...itemPageKeys.runs(workflowId), failed ? 'failed' : 'all'] as const,
+          queryFn: async ({ client: cache, pageParam }) => {
+            const page = await client.listItemRuns(workflowId, { cursor: pageParam, failed })
+            if (page.first) refreshMovedHead(cache, workflowId, page.first.headStamp)
+            return page
+          },
           ...infiniteDefaults,
         }),
-    },
-
-    versions: {
-      byWorkflow: (workflowId: string) =>
+      deployments: (workflowId: string) =>
         infiniteQueryOptions({
-          queryKey: ['versions', workflowId] as const,
-          queryFn: ({ pageParam }) => client.listVersions(workflowId, { cursor: pageParam }),
+          queryKey: itemPageKeys.deployments(workflowId),
+          queryFn: async ({ client: cache, pageParam }) => {
+            const page = await client.listItemDeployments(workflowId, { cursor: pageParam })
+            if (page.first) refreshMovedHead(cache, workflowId, page.first.headStamp)
+            return page
+          },
           ...infiniteDefaults,
+        }),
+      deployment: (workflowId: string, deployment: { id: string; status: string }) =>
+        queryOptions({
+          queryKey: itemPageKeys.deployment(workflowId, deployment.id, deployment.status),
+          queryFn: () => client.getItemDeployment(workflowId, deployment.id),
+        }),
+      // Both are read as their dialog opens, to act on: never a cached answer.
+      live: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.live(workflowId),
+          queryFn: () => client.listItemLive(workflowId),
+          staleTime: 0,
+        }),
+      removal: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.removal(workflowId),
+          queryFn: () => client.getItemRemoval(workflowId),
+          staleTime: 0,
         }),
     },
 

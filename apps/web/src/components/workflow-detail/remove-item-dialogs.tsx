@@ -1,23 +1,23 @@
 import { useState } from 'react'
 import { EyeOff, Trash2 } from 'lucide-react'
-import type { LiveDeployment } from '@awaitstep/ir'
-import type { WorkflowSummary } from '../../lib/api-client'
+import { useQuery } from '@tanstack/react-query'
+import type { ItemHead, ItemRemoval } from '@awaitstep/ir'
+import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
+import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
 import type { useWorkflowActions } from '../dashboard/use-workflow-actions'
 import { Button } from '../ui/button'
 import { RadioCardGroup } from '../ui/choice-card'
 import { ModalDialog } from '../ui/modal-dialog'
+import { Bone } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
 import { FailureLine } from './failure-line'
-import type { WorkflowOverview } from './use-workflow-overview'
 
 type Actions = ReturnType<typeof useWorkflowActions>
 
 interface TakeDownDialogProps {
-  workflow: WorkflowSummary
-  /** What is live on each account, newest first. */
-  live: LiveDeployment[]
+  item: Pick<ItemHead, 'id' | 'name'>
   takedown: Actions['takedown']
   onClose: () => void
 }
@@ -26,26 +26,32 @@ interface TakeDownDialogProps {
  * Take down (board `WorkflowActions`): the worker stops on one account; the
  * item stays. Live on more than one, it asks which.
  */
-export function TakeDownDialog({ workflow, live, takedown, onClose }: TakeDownDialogProps) {
-  const [picked, setPicked] = useState(live[0]?.id ?? '')
-  const target = live.find((l) => l.id === picked)
-  const choosing = live.length > 1
+export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps) {
+  const queries = useQueries()
+  // What is live on each account, newest first, as of opening.
+  const query = useQuery(queries.itemPage.live(item.id))
+  // A read that failed leaves an earlier opening's answer behind: not one to act on.
+  const live = query.isFetchedAfterMount && !query.isError ? (query.data ?? []) : []
+  const [choice, setChoice] = useState<string | null>(null)
+  // The newest as of opening, until another is picked.
+  if (choice === null && live[0]) setChoice(live[0].accountId)
+  const { target, choosing } = takeDownChoice(live, choice)
   const options = live.map((l) => ({
-    value: l.id,
-    title: l.name,
+    value: l.accountId,
+    title: l.account,
     description:
       l.version !== null ? `v${l.version} · ${timeAgo(l.deployedAt)}` : timeAgo(l.deployedAt),
   }))
 
   function handleConfirm() {
-    if (target) takedown.mutate(target.id, { onSuccess: onClose })
+    if (target) takedown.mutate(target.accountId, { onSuccess: onClose })
   }
 
   function handleOpenChange(open: boolean) {
     if (!open && !takedown.isPending) onClose()
   }
 
-  let title = `Take down ${workflow.name}?`
+  let title = `Take down ${item.name}?`
   if (!choosing && target?.version != null) title = `Take down v${target.version}?`
 
   return (
@@ -77,18 +83,20 @@ export function TakeDownDialog({ workflow, live, takedown, onClose }: TakeDownDi
       }
     >
       <div className="flex flex-col gap-3">
+        {query.isFetching && live.length === 0 && <Bone className="h-4 w-48" />}
         {choosing && (
           <RadioCardGroup
             legend="Take it down from"
-            value={picked}
-            onChange={setPicked}
+            value={target?.accountId ?? ''}
+            onChange={setChoice}
             options={options}
           />
         )}
         <p className="text-sm text-muted-foreground">
-          The worker stops answering{target ? ` on ${target.name}` : ''}. Runs already going finish.
-          You can deploy it again any time.
+          The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
+          finish. You can deploy it again any time.
         </p>
+        <FailureLine error={query.error} general="Couldn’t read where it’s live" />
         <FailureLine error={takedown.error} general="Couldn’t take it down" />
       </div>
     </ModalDialog>
@@ -96,42 +104,28 @@ export function TakeDownDialog({ workflow, live, takedown, onClose }: TakeDownDi
 }
 
 interface DeleteItemDialogProps {
-  workflow: WorkflowSummary
-  overview: WorkflowOverview
-  /** All its runs, when known. */
-  runCount?: number
+  item: Pick<ItemHead, 'id' | 'name' | 'kind'>
   remove: Actions['remove']
   onClose: () => void
 }
 
-/** "Its 12 versions and 128 runs go with it", from what is loaded; vaguer while it isn't. */
-export function deleteLine(
-  kind: WorkflowSummary['kind'],
-  versions: { count: number; more: boolean },
-  runCount: number | undefined,
-): string {
-  const versionPart =
-    versions.more || versions.count === 0
-      ? 'Its versions'
-      : `Its ${plural(versions.count, 'version')}`
+/** "Its 12 versions and 128 runs go with it"; vaguer until they are counted. */
+function deleteLine(kind: ItemHead['kind'], removal: ItemRemoval | undefined): string {
+  const isFunction = kind === 'script'
+  const versions = removal?.versions ? `Its ${plural(removal.versions, 'version')}` : 'Its versions'
   let goes: string
-  if (kind === 'script') {
-    const one = !versions.more && versions.count === 1
-    goes = `${versionPart} ${one ? 'goes' : 'go'} with it.`
-  } else if (runCount === undefined) goes = `${versionPart} and runs go with it.`
-  else goes = `${versionPart} and ${plural(runCount, 'run')} go with it.`
+  if (isFunction) goes = `${versions} ${removal?.versions === 1 ? 'goes' : 'go'} with it.`
+  else if (!removal) goes = `${versions} and runs go with it.`
+  else goes = `${versions} and ${plural(removal.runs, 'run')} go with it.`
   return `${goes} Take it down first if you want the worker gone from Cloudflare.`
 }
 
 /** Delete (board `WorkflowActions`): what goes with it, and that the worker stays. */
-export function DeleteItemDialog({
-  workflow,
-  overview,
-  runCount,
-  remove,
-  onClose,
-}: DeleteItemDialogProps) {
-  const word = workflow.kind === 'script' ? 'function' : 'workflow'
+export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProps) {
+  const queries = useQueries()
+  // Counted as of opening; without it the line says less, and Delete still works.
+  const removal = useQuery(queries.itemPage.removal(item.id))
+  const word = item.kind === 'script' ? 'function' : 'workflow'
 
   function handleConfirm() {
     remove.mutate()
@@ -151,7 +145,7 @@ export function DeleteItemDialog({
           <Trash2 />
         </Tile>
       }
-      title={`Delete ${workflow.name}?`}
+      title={`Delete ${item.name}?`}
       actions={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={remove.isPending}>
@@ -169,9 +163,7 @@ export function DeleteItemDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">
-          {deleteLine(workflow.kind, { count: overview.versionCount, more: false }, runCount)}
-        </p>
+        <p className="text-sm text-muted-foreground">{deleteLine(item.kind, removal.data)}</p>
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>

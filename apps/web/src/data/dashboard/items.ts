@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { parseImportFile } from '../../lib/workflows/import-file'
 import type {
   ImportItemInput,
@@ -10,7 +11,6 @@ import type {
   WorkspaceItem,
 } from '../../types/dashboard/items'
 import type { Allowed, ScopeSlugs } from '../../types/dashboard/scope'
-import { useApi } from '../../contexts/api-client-context'
 import { toWorkspaceItem } from './api/runs'
 import { toSharedItem } from './api/sharing'
 import { collectPages } from './export-pages'
@@ -45,17 +45,6 @@ export function useWorkspaceItems(slugs: WorkspaceSlugs, kind: ItemKind) {
       ).then((rows) => rows.map((row) => toWorkspaceItem(row, SHARE_PENDING))),
     // The API's rows carry no capability: the switch's state is the scope's.
     select: (items: WorkspaceItem[]) => items.map((item) => ({ ...item, shareToggle: share })),
-  })
-}
-
-/** A workflow page's current version, deploys and runs, in one request. */
-export function useWorkflowPageSummary(workflowId: string, ready: boolean) {
-  const api = useApi()
-  return useQuery({
-    queryKey: dashKeys.workflowSummary(workflowId),
-    queryFn: () => api.getWorkflowPageSummary(workflowId),
-    enabled: ready,
-    staleTime: 30_000,
   })
 }
 
@@ -165,7 +154,14 @@ export function useMoveWorkflows(slugs: WorkspaceSlugs) {
       })
       return { moved: result.moved.length }
     },
-    onSuccess: () => invalidateAll(client, itemKeys(slugs)),
+    onSuccess: (_, input) => {
+      // Marked only: an open item page goes to its new address before reading again.
+      for (const id of input.itemIds) {
+        void client.invalidateQueries({ queryKey: ['workflow', id], refetchType: 'none' })
+        void client.invalidateQueries({ queryKey: itemPageKey(id), refetchType: 'none' })
+      }
+      return invalidateAll(client, itemKeys(slugs))
+    },
   })
 }
 

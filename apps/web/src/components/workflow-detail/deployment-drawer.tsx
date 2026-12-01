@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import type { DeploymentSummary } from '../../lib/api-client'
+import type { ItemDeploymentRow } from '@awaitstep/ir'
+import { useQueries } from '../../contexts/api-client-context'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
+import { Bone } from '../ui/skeletons'
 import { SidePanel } from '../ui/side-panel'
 import { CopyValueButton } from '../ui/copy-value-button'
 import { DeployLink } from './parts/deploy-link'
 import type { DeploymentState, RollBack } from './deployment-rollback'
+import { FailureLine } from './failure-line'
 
 interface DeploymentDrawerProps {
+  workflowId: string
   open: boolean
   /** The row it shows; kept while it closes, so it doesn't empty mid-slide. */
-  deployment: DeploymentSummary | null
+  deployment: ItemDeploymentRow | null
   state: DeploymentState | null
-  /** The account's name, when the row no longer carries it. */
-  accountName: string | null
   /** Roll back to this, when the row could; null hides it. */
   rollBack: RollBack | null
   onClose: () => void
@@ -43,10 +46,10 @@ const ROLL_BACK_LABEL = { rollback: 'Roll back to this', redeploy: 'Redeploy thi
  * when and by whom, its IDs, and why it failed; Roll back to this.
  */
 export function DeploymentDrawer({
+  workflowId,
   open,
   deployment: d,
   state,
-  accountName,
   rollBack,
   onClose,
 }: DeploymentDrawerProps) {
@@ -54,14 +57,11 @@ export function DeploymentDrawer({
     if (!open) onClose()
   }
 
-  const version = d?.version != null ? `v${d.version}` : 'A deleted version'
-  const account = d?.connectionName ?? accountName ?? 'a removed account'
+  const version = d != null && d.version !== null ? `v${d.version}` : 'A deleted version'
+  const account = d?.account ?? 'a removed account'
   const badge = state ? STATE_BADGE[state] : null
   const title = d ? `${version} on ${account}` : ''
   const description = badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null
-  const started = state !== null && NOT_DEPLOYED.has(state)
-  const whenLabel = started ? 'Started' : 'Deployed'
-  const whenAt = started ? d?.startedAt : d?.createdAt
   const actions = rollBack ? (
     <DeployLink
       href={rollBack.href}
@@ -83,45 +83,87 @@ export function DeploymentDrawer({
       description={description}
       actions={actions}
     >
-      {d && (
-        <div className="flex flex-col gap-4">
-          {d.status === 'failed' && d.error && (
-            <pre className="m-0 whitespace-pre-wrap break-words rounded-lg border border-status-error/30 bg-background px-3 py-2.5 font-mono text-sm leading-relaxed text-status-error">
-              {d.error}
-            </pre>
-          )}
-          <DetailCard>
-            <Detail label="Where it runs">{account}</Detail>
-            {d.serviceName && (
-              <Detail label="Worker" copy={d.serviceName} mono>
-                {d.serviceName}
-              </Detail>
-            )}
-          </DetailCard>
-          <DetailCard>
-            <Detail label="Version">{version}</Detail>
-            <Detail label={whenLabel}>
-              {format(new Date(whenAt ?? d.createdAt), 'd MMM yyyy, HH:mm')}
-              {d.createdByName ? ` by ${d.createdByName}` : ''}
-            </Detail>
-            {d.status === 'cancelled' && (
-              <Detail label="Cancelled">
-                {format(new Date(d.createdAt), 'd MMM yyyy, HH:mm')}
-                {d.cancelledByName ? ` by ${d.cancelledByName}` : ''}
-              </Detail>
-            )}
-            {d.versionId && (
-              <Detail label="Version ID" copy={d.versionId} mono>
-                {d.versionId}
-              </Detail>
-            )}
-            <Detail label="Deployment ID" copy={d.id} mono>
-              {d.id}
-            </Detail>
-          </DetailCard>
-        </div>
+      {d && state && (
+        <DeploymentDetails
+          workflowId={workflowId}
+          deployment={d}
+          state={state}
+          version={version}
+          account={account}
+        />
       )}
     </SidePanel>
+  )
+}
+
+interface DeploymentDetailsProps {
+  workflowId: string
+  deployment: ItemDeploymentRow
+  state: DeploymentState
+  version: string
+  account: string
+}
+
+/** What only the open row shows (its worker, why it failed, who cancelled it) is read here. */
+function DeploymentDetails({
+  workflowId,
+  deployment: d,
+  state,
+  version,
+  account,
+}: DeploymentDetailsProps) {
+  const queries = useQueries()
+  const query = useQuery(queries.itemPage.deployment(workflowId, d))
+  const detail = query.data
+  const started = NOT_DEPLOYED.has(state)
+  const whenAt = started ? detail?.startedAt : null
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FailureLine error={query.error} general="Couldn’t load the rest of its details" />
+      {d.status === 'failed' && detail?.error && (
+        <pre className="m-0 whitespace-pre-wrap break-words rounded-lg border border-status-error/30 bg-background px-3 py-2.5 font-mono text-sm leading-relaxed text-status-error">
+          {detail.error}
+        </pre>
+      )}
+      <DetailCard>
+        <Detail label="Where it runs">{account}</Detail>
+        {query.isPending && (
+          <Detail label="Worker">
+            <Bone className="h-4 w-40" />
+          </Detail>
+        )}
+        {detail?.serviceName && (
+          <Detail label="Worker" copy={detail.serviceName} mono>
+            {detail.serviceName}
+          </Detail>
+        )}
+      </DetailCard>
+      <DetailCard>
+        <Detail label="Version">{version}</Detail>
+        <Detail label={started ? 'Started' : 'Deployed'}>
+          {started && query.isPending ? (
+            <Bone className="h-4 w-40" />
+          ) : (
+            `${format(new Date(whenAt ?? d.createdAt), 'd MMM yyyy, HH:mm')}${d.createdByName ? ` by ${d.createdByName}` : ''}`
+          )}
+        </Detail>
+        {d.status === 'cancelled' && (
+          <Detail label="Cancelled">
+            {format(new Date(d.createdAt), 'd MMM yyyy, HH:mm')}
+            {detail?.cancelledByName ? ` by ${detail.cancelledByName}` : ''}
+          </Detail>
+        )}
+        {d.versionId && (
+          <Detail label="Version ID" copy={d.versionId} mono>
+            {d.versionId}
+          </Detail>
+        )}
+        <Detail label="Deployment ID" copy={d.id} mono>
+          {d.id}
+        </Detail>
+      </DetailCard>
+    </div>
   )
 }
 

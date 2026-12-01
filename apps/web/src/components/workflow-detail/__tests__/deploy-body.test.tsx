@@ -7,11 +7,11 @@ import { ApiError } from '../../../lib/api-client'
 import { DeployBody } from '../deploy-body'
 import { BASE, VIEWER, renderWithPages } from './fixtures/workspace-pages'
 
-const calls = vi.hoisted(() => ({ getVersion: vi.fn() }))
+const calls = vi.hoisted(() => ({ getVersion: vi.fn(), getDeployConnections: vi.fn() }))
 
 vi.mock('../../../lib/api-client', async (actual) => ({
   ...(await actual<typeof ApiClient>()),
-  api: { getVersion: calls.getVersion },
+  api: calls,
 }))
 vi.mock('../../deploy/deploy-page', () => ({
   DeployPage: ({ versionId }: { versionId?: string }) => (
@@ -31,14 +31,21 @@ const WORKFLOW = {
   createdAt: '',
   updatedAt: '',
 }
-const HEAD = { live: [] }
 
-beforeEach(() => vi.clearAllMocks())
+function liveOn(...versionIds: string[]) {
+  const deployedWith = versionIds.map((versionId) => ({ versionId }))
+  calls.getDeployConnections.mockResolvedValue({ connections: [], deployedWith })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  liveOn()
+})
 
 describe('DeployBody', () => {
   it('names the version a link asks for, however far back it is, and hands it to the form', async () => {
     calls.getVersion.mockResolvedValue({ id: 'v-old', version: 4 })
-    renderWithPages(<DeployBody workflow={WORKFLOW} {...HEAD} versionId="v-old" />, {})
+    renderWithPages(<DeployBody workflow={WORKFLOW} versionId="v-old" />, {})
     expect(await screen.findByText('v4 · not the latest')).toBeVisible()
     expect(screen.getByText('deploy form for v-old')).toBeVisible()
     expect(calls.getVersion).toHaveBeenCalledWith('wf_1', 'v-old')
@@ -46,7 +53,7 @@ describe('DeployBody', () => {
 
   it('says a version that isn’t this workflow’s isn’t, and shows no form', async () => {
     calls.getVersion.mockRejectedValue(new ApiError('Not found', 404))
-    renderWithPages(<DeployBody workflow={WORKFLOW} {...HEAD} versionId="v-other" />, {})
+    renderWithPages(<DeployBody workflow={WORKFLOW} versionId="v-other" />, {})
     expect(await screen.findByRole('link', { name: 'Deploy the latest instead' })).toHaveAttribute(
       'href',
       `${BASE}/deploy`,
@@ -58,7 +65,7 @@ describe('DeployBody', () => {
   })
 
   it('tells a Viewer they can’t deploy, instead of showing the form', () => {
-    renderWithPages(<DeployBody workflow={WORKFLOW} {...HEAD} versionId="v-old" />, {}, VIEWER)
+    renderWithPages(<DeployBody workflow={WORKFLOW} versionId="v-old" />, {}, VIEWER)
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Building, deploying and sharing need an Editor',
     )
@@ -68,7 +75,7 @@ describe('DeployBody', () => {
 
   it('deploys the current version without waiting for its number, when the link names none', () => {
     calls.getVersion.mockReturnValue(new Promise(() => {}))
-    renderWithPages(<DeployBody workflow={WORKFLOW} {...HEAD} versionId={undefined} />, {})
+    renderWithPages(<DeployBody workflow={WORKFLOW} versionId={undefined} />, {})
     expect(screen.getByText('deploy form for current')).toBeVisible()
     expect(calls.getVersion).toHaveBeenCalledWith('wf_1', 'v-13')
   })
@@ -76,16 +83,14 @@ describe('DeployBody', () => {
   it('heads the page with the version going out: a draft until it is live somewhere', async () => {
     calls.getVersion.mockResolvedValue({ id: 'v-13', version: 13 })
     const { unmount } = renderWithPages(
-      <DeployBody workflow={WORKFLOW} {...HEAD} versionId={undefined} />,
+      <DeployBody workflow={WORKFLOW} versionId={undefined} />,
       {},
     )
     expect(screen.getByRole('heading', { name: 'Deploy' })).toBeVisible()
     expect(await screen.findByText('v13 · draft')).toBeVisible()
     unmount()
-    renderWithPages(
-      <DeployBody workflow={WORKFLOW} live={[{ versionId: 'v-13' }]} versionId={undefined} />,
-      {},
-    )
+    liveOn('v-13')
+    renderWithPages(<DeployBody workflow={WORKFLOW} versionId={undefined} />, {})
     expect(await screen.findByText('v13')).toBeVisible()
   })
 })

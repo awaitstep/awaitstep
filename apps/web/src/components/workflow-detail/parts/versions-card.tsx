@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react'
-import type { VersionSummary } from '../../../lib/api-client'
+import type { ItemVersionRow } from '@awaitstep/ir'
 import { timeAgo } from '../../../lib/time'
 import { Badge } from '../../ui/badge'
 import { LoadMoreButton } from '../../ui/load-more-button'
@@ -12,16 +12,11 @@ interface VersionsCardProps {
   versionHref: (versionId: string) => string
   /** Deploy, set to that version; left out for someone who can't deploy. */
   deployHref?: (versionId: string) => string
-  versions: VersionSummary[]
-  /** The ones live on some account: tagged "deployed", with nothing to deploy. */
-  liveVersionIds: ReadonlySet<string>
-  /** The deployed version is locked: no other can go out. */
-  deployBlocked: boolean
+  /** Ones live on some account are tagged "deployed", with nothing to deploy. */
+  versions: ItemVersionRow[]
   hasMore: boolean
   loadingMore: boolean
   onLoadMore: () => void
-  /** Never deployed: "1 so far" rather than "1 version in all" (24f). */
-  draft?: boolean
 }
 
 /** Versions (`WorkflowDetail`): newest first, who saved each, Deploy on the ones not live. */
@@ -29,8 +24,6 @@ export function VersionsCard({
   versionHref,
   deployHref,
   versions,
-  liveVersionIds,
-  deployBlocked,
   hasMore,
   loadingMore,
   onLoadMore,
@@ -44,7 +37,7 @@ export function VersionsCard({
       ) : (
         <ul className="divide-y divide-border">
           {versions.map((v) => {
-            const live = liveVersionIds.has(v.id)
+            const live = v.live
             return (
               <li key={v.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <ShellLink
@@ -55,7 +48,7 @@ export function VersionsCard({
                   v{v.version}
                 </ShellLink>
                 {live && <Badge variant="success">Deployed</Badge>}
-                {v.locked === 1 && (
+                {v.locked && (
                   <Badge variant="warning">
                     <Lock aria-hidden="true" className="size-3" />
                     locked
@@ -69,7 +62,7 @@ export function VersionsCard({
                   <DeployLink
                     href={deployHref(v.id)}
                     label="Deploy"
-                    blockedReason={deployBlockedReason(v.locked === 1, deployBlocked)}
+                    blockedReason={deployBlockedReason(v.locked, v.deployBlocked)}
                   />
                 )}
               </li>

@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
+import type { ItemRunListRow } from '@awaitstep/ir'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useActiveRunSync } from '../../hooks/use-active-run-sync'
+import { useRunningRows } from '../../hooks/use-running-rows'
 import { CircleCheck, Play } from 'lucide-react'
-import type { RunSummary, WorkflowSummary } from '../../lib/api-client'
 import { CardEmpty } from './parts/card-empty'
 import { DeployFor } from './deploy-for'
 import { flatPages } from '../../lib/queries'
 import { timeAgo } from '../../lib/time'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
+import { useItemScopeReady } from '../../lib/workflows/route-scope'
 import { RouterShellLink } from '../navigation/router-shell-link'
 import { tookLabel } from '../runs/run-format'
 import { DataTable, type DataColumn } from '../ui/data-table'
@@ -20,32 +21,45 @@ import {
   SegmentedTabs,
 } from '../ui/segmented-tabs'
 import { StatusPill } from '../ui/status-pill'
+import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
+import { neverDeployed, useItemTabs } from './item-head-context'
 import { runDurationMs, runResult } from './run-result'
 import { useQueries } from '../../contexts/api-client-context'
-
-interface RunsTabProps {
-  workflow: WorkflowSummary
-  /** Never deployed: the empty state offers Deploy (24f). */
-  neverDeployed: boolean
-  /** Runs in the last 24 hours, by result, when known. */
-  runs24h?: { all: number; failed: number }
-}
 
 /**
  * A workflow's Runs tab (`WorkflowDetail`): All or Failed, each Result · Run ·
  * Version · Took · Started, newest first.
  */
-export function RunsTab({ workflow, neverDeployed, runs24h }: RunsTabProps) {
+export function RunsTab() {
   const queries = useQueries()
+  const { workflowId, head } = useItemTabs()
+  const ready = useItemScopeReady()
   // Whether it ever ran; the All list reads the same, so it is one request.
-  const query = useInfiniteQuery(queries.runs.byWorkflow(workflow.id))
+  const query = useInfiniteQuery({ ...queries.itemPage.runs(workflowId), enabled: ready })
   const runs = flatPages(query.data)
+  const day = query.data?.pages[0]?.first?.day
 
-  if (query.isPending) {
+  function handleRetry() {
+    void query.refetch()
+  }
+
+  // Until the head says the item is this workspace's, nothing of it is drawn.
+  if (query.isPending || !head) {
     return (
       <LoadingRegion label="Loading runs">
         <ListCardSkeleton rows={6} trailing={4} tile={false} />
       </LoadingRegion>
+    )
+  }
+
+  if (!query.data) {
+    return (
+      <WorkspaceLoadError
+        what="its runs"
+        error={query.error}
+        onRetry={handleRetry}
+        retrying={query.isFetching}
+      />
     )
   }
 
@@ -62,7 +76,7 @@ export function RunsTab({ workflow, neverDeployed, runs24h }: RunsTabProps) {
             icon={<Play />}
             title="No runs yet"
             body="A run shows up here when it’s started from AwaitStep or the API."
-            action={neverDeployed ? <DeployFor workflow={workflow} /> : undefined}
+            action={neverDeployed(head) ? <DeployFor /> : undefined}
           />
         </div>
       </section>
@@ -73,9 +87,9 @@ export function RunsTab({ workflow, neverDeployed, runs24h }: RunsTabProps) {
     <section className="flex flex-col gap-3">
       <div className="flex items-baseline gap-2.5">
         <h2 className="text-sm font-semibold text-foreground">Runs</h2>
-        {runs24h && (
+        {day && (
           <span className="text-xs text-muted-foreground">
-            {runs24h.all} in the last 24h · {runs24h.failed} failed
+            {day.all} in the last 24h · {day.failed} failed
           </span>
         )}
       </div>
@@ -86,10 +100,10 @@ export function RunsTab({ workflow, neverDeployed, runs24h }: RunsTabProps) {
         </SegmentedTabList>
         {/* An inactive panel is not drawn: Failed is read when it opens. */}
         <SegmentedTabPanel value="all">
-          <RunsTable workflowId={workflow.id} />
+          <RunsTable workflowId={workflowId} />
         </SegmentedTabPanel>
         <SegmentedTabPanel value="failed">
-          <RunsTable workflowId={workflow.id} failed />
+          <RunsTable workflowId={workflowId} failed />
         </SegmentedTabPanel>
       </SegmentedTabs>
     </section>
@@ -100,27 +114,33 @@ export function RunsTab({ workflow, neverDeployed, runs24h }: RunsTabProps) {
 function RunsTable({ workflowId, failed }: { workflowId: string; failed?: boolean }) {
   const queries = useQueries()
   const links = useWorkflowLinks(workflowId)
-  const query = useInfiniteQuery(
-    queries.runs.byWorkflow(workflowId, failed ? { failed } : undefined),
-  )
+  const query = useInfiniteQuery(queries.itemPage.runs(workflowId, failed))
   const runs = flatPages(query.data)
-  // Each run's version; the list is this tab's own read.
-  const versionsQuery = useInfiniteQuery(queries.versions.byWorkflow(workflowId))
-  const versions = flatPages(versionsQuery.data)
-  const versionNumbers = useMemo(() => new Map(versions.map((v) => [v.id, v.version])), [versions])
-  const columns = useMemo(() => runColumns(links.run, versionNumbers), [links, versionNumbers])
+  const columns = useMemo(() => runColumns(links.run), [links])
 
   // Running rows follow their run until it ends.
-  useActiveRunSync(
-    runs.map((r) => ({ id: r.id, workflowId: r.workflowId ?? workflowId, status: r.status })),
-    ['workflow-runs', workflowId],
-  )
+  useRunningRows(workflowId, runs)
+
+  function handleRetry() {
+    void query.refetch()
+  }
 
   if (query.isPending) {
     return (
       <LoadingRegion label={failed ? 'Loading failed runs' : 'Loading runs'}>
         <ListCardSkeleton rows={6} trailing={4} tile={false} />
       </LoadingRegion>
+    )
+  }
+
+  if (!query.data) {
+    return (
+      <WorkspaceLoadError
+        what={failed ? 'its failed runs' : 'its runs'}
+        error={query.error}
+        onRetry={handleRetry}
+        retrying={query.isFetching}
+      />
     )
   }
 
@@ -157,10 +177,7 @@ function RunsTable({ workflowId, failed }: { workflowId: string; failed?: boolea
   )
 }
 
-function runColumns(
-  runHref: (runId: string) => string,
-  versionNumbers: Map<string, number>,
-): DataColumn<RunSummary>[] {
+function runColumns(runHref: (runId: string) => string): DataColumn<ItemRunListRow>[] {
   return [
     {
       id: 'result',
@@ -184,11 +201,9 @@ function runColumns(
       id: 'version',
       header: 'Version',
       width: '100px',
-      cell: (run) => {
-        // The run keeps its number once the version is deleted.
-        const version = run.versionNumber ?? (run.versionId && versionNumbers.get(run.versionId))
-        return <span className="text-muted-foreground">{version ? `v${version}` : '—'}</span>
-      },
+      cell: (run) => (
+        <span className="text-muted-foreground">{run.version ? `v${run.version}` : '—'}</span>
+      ),
     },
     {
       id: 'took',

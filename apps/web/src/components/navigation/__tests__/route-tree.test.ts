@@ -142,8 +142,10 @@ describe('dashboard route tree', () => {
   it('puts a workflow’s own pages and its runs beside its editor, under one layout', () => {
     const base = '/acme/project-101/sales/workflows/wf_1'
     const layout = '/_authed/$org/$project/$workspace/workflows_/$id'
+    // The tabs share a layout that keeps their head while the tab changes; Deploy heads itself.
     for (const page of ITEM_PAGES) {
-      expect(leafRoute(`${base}/${page}`)).toBe(`${layout}/${page}${page === 'runs' ? '/' : ''}`)
+      const under = page === 'deploy' ? layout : `${layout}/_tabs`
+      expect(leafRoute(`${base}/${page}`)).toBe(`${under}/${page}${page === 'runs' ? '/' : ''}`)
     }
     expect(leafRoute(`${base}/runs/run_9`)).toBe(`${layout}/runs/$runId`)
     // Every one of them is under the layout that keeps API calls on the URL's project.

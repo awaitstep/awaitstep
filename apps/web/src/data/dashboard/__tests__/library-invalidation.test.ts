@@ -9,11 +9,13 @@ describe('invalidateWorkflowLibraryReads', () => {
       ['workflow-source', 'wf'],
       ['workflow-library-modules', 'wf', ['solo']],
       ['workflow-custom-nodes', 'wf'],
+      ['dash', 'item', 'wf', 'overview'],
       ['workflow-full', 'wf'],
+      ['dash', 'item', 'wf', 'runs', 'all'],
     ]
     for (const key of keys) client.setQueryData(key, {})
     await invalidateWorkflowLibraryReads(client)
     const stale = keys.map((key) => client.getQueryState(key)?.isInvalidated)
-    expect(stale).toEqual([true, true, true, false])
+    expect(stale).toEqual([true, true, true, true, false, false])
   })
 })

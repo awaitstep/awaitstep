@@ -15,6 +15,7 @@ import { Select } from '../ui/select'
 import { Textarea } from '../ui/textarea'
 import { Tile } from '../ui/tile'
 import { jsonProblem, NOT_CALLABLE, prettyBody } from './function-call'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 interface FunctionCallDialogProps {
   workflowId: string
@@ -83,9 +84,7 @@ export function FunctionCallDialog({ workflowId, runHref, onClose }: FunctionCal
       const response = await api.callFunction(workflowId, { connectionId, body })
       setAnswer({ connectionId, response })
       // It is one of the function's runs now: its list and counts move.
-      void queryClient.invalidateQueries({ queryKey: ['workflow-runs', workflowId] })
-      void queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-run-counts'] })
-      void queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-summary', workflowId] })
+      void queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     } catch (err) {
       setAnswer(null)
       setError(failureLine(err, 'Couldn’t call the function'))

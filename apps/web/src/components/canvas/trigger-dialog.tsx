@@ -15,6 +15,7 @@ import { runAction, failureLine } from '../../lib/action-toast'
 import { isCallRun } from '../../lib/run-call'
 import { runCurl } from '../../lib/workflows/run-endpoint'
 import { useApi, useQueries } from '../../contexts/api-client-context'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 interface WorkflowOption {
   id: string
@@ -95,9 +96,8 @@ export function TriggerDialog({
         onClose()
         return
       }
-      queryClient.invalidateQueries({ queryKey: ['workflow-runs', selectedWorkflowId] })
-      // The workflow page's run counts (its tab and the day's card).
-      queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-run-counts'] })
+      // Its page's runs and counts.
+      queryClient.invalidateQueries({ queryKey: itemPageKey(selectedWorkflowId) })
       onClose()
       // The run just started opens.
       goTo(workflowLinks(scope, selectedWorkflowId).run(run.id))

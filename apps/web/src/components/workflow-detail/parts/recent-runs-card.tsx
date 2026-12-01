@@ -1,4 +1,4 @@
-import type { RunSummary } from '../../../lib/api-client'
+import type { ItemRunRow } from '@awaitstep/ir'
 import { timeAgo } from '../../../lib/time'
 import { cn } from '../../../lib/utils'
 import { RESULT_DOT_CLASS, RESULT_LABEL, tookLabel } from '../../runs/run-format'
@@ -8,10 +8,8 @@ import { Play } from 'lucide-react'
 import { CardEmpty } from './card-empty'
 import { runDurationMs, runResult } from '../run-result'
 
-const SHOWN = 6
-
 interface RecentRunsCardProps {
-  runs: RunSummary[]
+  runs: ItemRunRow[]
   /** Never deployed: the empty state says what comes first (24f). */
   neverDeployed?: boolean
   /** The Runs tab. */
@@ -19,7 +17,7 @@ interface RecentRunsCardProps {
   runHref: (runId: string) => string
 }
 
-/** Recent runs (`WorkflowDetail`): the latest five, each opening its run; All runs → the Runs tab. */
+/** Recent runs (`WorkflowDetail`): the latest few, each opening its run; All runs → the Runs tab. */
 export function RecentRunsCard({ runs, neverDeployed, runsHref, runHref }: RecentRunsCardProps) {
   const action = (
     <ShellLink href={runsHref} className="text-xs font-medium text-status-success">
@@ -41,7 +39,7 @@ export function RecentRunsCard({ runs, neverDeployed, runsHref, runHref }: Recen
         />
       ) : (
         <ul className="divide-y divide-border">
-          {runs.slice(0, SHOWN).map((run) => {
+          {runs.map((run) => {
             const result = runResult(run.status)
             return (
               <li key={run.id}>

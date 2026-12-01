@@ -1,9 +1,9 @@
-import type { ApiWorkflowLibraryUpdate } from '../../../lib/dashboard-api'
+import type { ItemLibraryUpdate } from '@awaitstep/ir'
 import { cn } from '../../../lib/utils'
 import { ShellLink } from '../../ui/shell-link'
 
 interface LibraryUpdatesProps {
-  updates: ApiWorkflowLibraryUpdate[]
+  updates: ItemLibraryUpdate[]
   /** Where Redeploy goes for that account; none for someone who can't deploy, or where a deploy is refused. */
   redeployHref?: (accountId: string) => string | undefined
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { HandlerTarget } from '@awaitstep/codegen'
+import { itemPageKey } from '../lib/workflows/item-page-cache'
 import { actionToast, failureLine } from '../lib/action-toast'
 import type { SourceFile, WorkflowFull } from '../lib/api-client'
 import type { StepPlacement } from '@awaitstep/codegen'
@@ -118,6 +119,8 @@ export function useProjectFiles({
       queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] }),
       queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] }),
       queryClient.invalidateQueries({ queryKey: ['project-file', workflowId] }),
+      // Its own page lists its versions, and deploys the newest.
+      queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
     ])
   }, [queryClient, workflowId])
 

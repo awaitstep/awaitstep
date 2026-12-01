@@ -9,6 +9,7 @@ import type {
 } from '../../types/dashboard/project-connections'
 import { dashKeys, invalidateAll } from './keys'
 import { useProjectId } from './projects'
+import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
 
 // A project's Cloudflare accounts (23a–23c). On the API they're read and
 // changed by the project's id, which the scope read gives.
@@ -16,13 +17,14 @@ import { useProjectId } from './projects'
 /**
  * What a change to a project's accounts reaches: its page and Add connection
  * (under the org's connections key), the "Cloudflare connected" setup step,
- * Deploy's account list, and the old pages' connection list.
+ * Deploy's account list, items' own pages (what is live where), and the old pages' connection list.
  */
 function projectConnectionKeys(org: string, project: string) {
   return [
     dashKeys.connections(org),
     dashKeys.setup(org, project),
     DEPLOY_CONNECTIONS,
+    ITEM_PAGES_KEY,
     LEGACY_CONNECTIONS,
   ]
 }

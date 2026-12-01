@@ -12,10 +12,11 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Select } from '../ui/select'
 import { Tile } from '../ui/tile'
 import { FailureLine } from './failure-line'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { moveTargets } from '../../lib/workflows/move-targets'
 
 interface MoveItemDialogProps {
-  workflow: WorkflowSummary
+  workflow: Pick<WorkflowSummary, 'id' | 'name'>
   slugs: WorkspaceSlugs
   word: string
   onClose: () => void
@@ -49,7 +50,10 @@ export function MoveItemDialog({ workflow, slugs, word, onClose }: MoveItemDialo
     // waits for the fresh read below rather than judging the cached one, which still
     // names the old workspace.
     goTo(itemPagePath({ ...slugs, workspace: to }, workflow, 'overview'), { replace: true })
-    await queryClient.invalidateQueries({ queryKey: ['workflow', workflow.id] })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['workflow', workflow.id] }),
+      queryClient.invalidateQueries({ queryKey: itemPageKey(workflow.id) }),
+    ])
   }
 
   function handleOpenChange(open: boolean) {

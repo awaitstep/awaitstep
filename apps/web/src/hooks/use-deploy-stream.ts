@@ -8,6 +8,7 @@ import { useApi } from '../contexts/api-client-context'
 import { pathSegment } from '../lib/api-path'
 import { isPlaceStage } from '../components/deploy/deploy-phases'
 import { useCancelDeploy } from './use-cancel-deploy'
+import { itemPageKey } from '../lib/workflows/item-page-cache'
 
 export interface DeployProgress {
   stage: string
@@ -64,12 +65,11 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
   function invalidateDeployQueries() {
     queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })
     queryClient.invalidateQueries({ queryKey: ['workflows'] })
-    queryClient.invalidateQueries({ queryKey: ['deployments', workflowId] })
     queryClient.invalidateQueries({ queryKey: ['all-deployments'] })
     // What is live on each account: the overview's and the editor's.
     queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflowId] })
     queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] })
-    queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-summary', workflowId] })
+    queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     // The settings each account stores, saved by a successful deploy: Deploy
     // must start from them, not from what it cached before.
     queryClient.invalidateQueries({ queryKey: ['deploy-config', workflowId] })

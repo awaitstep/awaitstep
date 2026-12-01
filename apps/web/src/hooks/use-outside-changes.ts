@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { itemPageKey } from '../lib/workflows/item-page-cache'
 import type { VersionRef } from '../lib/api-client'
 import { planRefresh } from '../lib/ide/outside-changes'
 import { useApi } from '../contexts/api-client-context'
@@ -122,6 +123,11 @@ export function useOutsideChanges({
         versionSignature !== handledVersion.current &&
         graphMoved(queryClient, workflowId, versionParam, listing.version)
       if (moved) {
+        // Its own page is not open beside the editor: read again when it is.
+        void queryClient.invalidateQueries({
+          queryKey: itemPageKey(workflowId),
+          refetchType: 'none',
+        })
         await queryClient.refetchQueries(
           { queryKey: ['workflow-full', workflowId] },
           { throwOnError: true },

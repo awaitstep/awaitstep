@@ -11,6 +11,7 @@ import { CopyIconButton } from '../ui/copy-icon-button'
 import { isCallRun } from '../../lib/run-call'
 import { RunActions } from './run-actions'
 import { RunStatusBadge } from './run-status-badge'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 // It opens the new run: that says it worked.
 const RUN_AGAIN_TOAST: ActionToast = { success: null, error: 'Couldn’t run it again' }
@@ -37,7 +38,7 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
     meta: { toast: RUN_AGAIN_TOAST },
     mutationFn: () => api.runWorkflowAgain(workflowId, run.id, connectionId ?? ''),
     onSuccess: (next) => {
-      void queryClient.invalidateQueries({ queryKey: ['workflow-runs', workflowId] })
+      void queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
       // A send-event payload sent again without the handler resumes a run: nothing new to open.
       if ('ok' in next && !('runId' in next)) return
       goTo(runPath(slugs, { id: workflowId }, 'runId' in next ? next.runId : next.id))

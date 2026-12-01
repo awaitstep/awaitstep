@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { pageHead, type DashboardPage } from '../../components/navigation/dashboard-page'
 import { DeployBody } from '../../components/workflow-detail/deploy-body'
-import { ItemPage } from '../../components/workflow-detail/item-page'
+import { ItemFrame } from '../../components/workflow-detail/item-frame'
 import { parseDeploySearch } from '../../lib/workflows/deploy-search'
 
 const page: DashboardPage = { kind: 'item', page: 'deploy' }
@@ -19,15 +19,10 @@ function DeployRoute() {
   const { id, ...slugs } = Route.useParams()
   const { version, connection } = Route.useSearch()
   return (
-    <ItemPage slugs={slugs} workflowId={id} page="deploy">
-      {({ workflow, overview }) => (
-        <DeployBody
-          workflow={workflow}
-          live={overview.live}
-          versionId={version}
-          connectionId={connection}
-        />
+    <ItemFrame slugs={slugs} workflowId={id}>
+      {(workflow) => (
+        <DeployBody workflow={workflow} versionId={version} connectionId={connection} />
       )}
-    </ItemPage>
+    </ItemFrame>
   )
 }

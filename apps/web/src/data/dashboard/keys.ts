@@ -25,8 +25,6 @@ export const dashKeys = {
   orgs: () => ['dash', 'orgs'] as const,
   projects: (org: string) => ['dash', 'projects', org] as const,
   failing: (org: string) => ['dash', 'failing', org] as const,
-  workflowRunCounts: (s: WorkspaceSlugs, workflowId: string, period: string) =>
-    ['dash', 'workflow-run-counts', s.org, s.project, s.workspace, workflowId, period] as const,
   /** The org home's Failing now tile and Recent activity: one request. */
   homeSummary: (org: string) => ['dash', 'home-summary', org] as const,
   scope: () => ['dash', 'scope'] as const,
@@ -57,7 +55,6 @@ export const dashKeys = {
     ['dash', 'setup', org, project, null, 'summary'] as const,
   workspaceOverview: (s: WorkspaceSlugs) =>
     ['dash', 'workspace-overview', s.org, s.project, s.workspace] as const,
-  workflowSummary: (workflowId: string) => ['dash', 'workflow-summary', workflowId] as const,
   workspaceSettingsCounts: (s: WorkspaceSlugs) =>
     ['dash', 'settings-counts', s.org, s.project, s.workspace] as const,
   projectKeys: (org: string, project: string) => ['dash', 'keys', org, project, null] as const,

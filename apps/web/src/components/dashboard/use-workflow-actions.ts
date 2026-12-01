@@ -11,7 +11,7 @@ function irFileName(name: string) {
   return `${name.replace(/\s+/g, '-').toLowerCase()}.ir.json`
 }
 
-function kindWord(workflow: WorkflowSummary): string {
+function kindWord(workflow: Pick<WorkflowSummary, 'kind'>): string {
   return workflow.kind === 'script' ? 'function' : 'workflow'
 }
 
@@ -19,11 +19,17 @@ function capitalised(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
+/** What the actions need of the item. */
+export type WorkflowActionsItem = Pick<
+  WorkflowSummary,
+  'id' | 'name' | 'description' | 'kind' | 'currentVersionId' | 'workspaceId'
+>
+
 /**
  * Duplicate, Export IR, Take down and Delete for one workflow, shared by its
  * page's ⋯ menu. Navigation stays in its workspace.
  */
-export function useWorkflowActions(workflow: WorkflowSummary) {
+export function useWorkflowActions(workflow: WorkflowActionsItem) {
   const api = useApi()
   const goTo = useGoTo()
   const scope = useItemSlugs()
@@ -34,7 +40,7 @@ export function useWorkflowActions(workflow: WorkflowSummary) {
   function invalidateLists() {
     void queryClient.invalidateQueries({ queryKey: ['workflows'] })
     void queryClient.invalidateQueries({ queryKey: ['all-deployments'] })
-    // The dashboard's lists live under 'dash'.
+    // The dashboard's lists and the item's own page live under 'dash'.
     void queryClient.invalidateQueries({ queryKey: ['dash'] })
   }
 
@@ -60,7 +66,6 @@ export function useWorkflowActions(workflow: WorkflowSummary) {
     },
     onSuccess: () => {
       invalidateLists()
-      void queryClient.invalidateQueries({ queryKey: ['deployments', workflow.id] })
       void queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflow.id] })
       void queryClient.invalidateQueries({ queryKey: ['workflow', workflow.id] })
       void queryClient.invalidateQueries({ queryKey: ['workflow-full', workflow.id] })

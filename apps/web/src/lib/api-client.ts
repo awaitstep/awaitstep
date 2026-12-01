@@ -3,6 +3,15 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   DeployConnections,
+  ItemDeploymentDetail,
+  ItemDeployments,
+  ItemHead,
+  ItemLiveAccount,
+  ItemOverview,
+  ItemRemoval,
+  ItemRuns,
+  ItemRunStatus,
+  ItemVersions,
   LiveDeployment,
   NodeDefinition,
 } from '@awaitstep/ir'
@@ -14,7 +23,6 @@ import type {
   RuntimeRequirement,
   SourceDiagnostic,
 } from '@awaitstep/codegen'
-import type { ApiWorkflowPageSummary } from './dashboard-api'
 import type {
   GeneratedFile,
   StepManifest,
@@ -688,9 +696,50 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}/full${params}`))
     },
 
-    /** The workflow page's summary, addressed in this client's project. */
-    getWorkflowPageSummary(id: string): Promise<ApiWorkflowPageSummary> {
-      return request(withProject(`/workflows/${pathSegment(id)}/summary`))
+    // ── A workflow's or function's own page, one read per section ──
+
+    getItemHead(id: string): Promise<ItemHead> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/head`))
+    },
+
+    getItemOverview(id: string): Promise<ItemOverview> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/overview`))
+    },
+
+    listItemVersions(id: string, opts?: PaginationOptions): Promise<ItemVersions> {
+      return request(
+        withPagination(withProject(`/workflows/${pathSegment(id)}/page/versions`), opts),
+      )
+    },
+
+    listItemRuns(id: string, opts?: PaginationOptions & { failed?: boolean }): Promise<ItemRuns> {
+      const path = `/workflows/${pathSegment(id)}/page/runs${opts?.failed ? '?result=failed' : ''}`
+      return request(withPagination(withProject(path), opts))
+    },
+
+    listItemRunStatuses(id: string, runIds: readonly string[]): Promise<ItemRunStatus[]> {
+      const ids = runIds.map(encodeURIComponent).join(',')
+      return request(withProject(`/workflows/${pathSegment(id)}/page/run-statuses?ids=${ids}`))
+    },
+
+    listItemDeployments(id: string, opts?: PaginationOptions): Promise<ItemDeployments> {
+      return request(
+        withPagination(withProject(`/workflows/${pathSegment(id)}/page/deployments`), opts),
+      )
+    },
+
+    getItemDeployment(id: string, deploymentId: string): Promise<ItemDeploymentDetail> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/page/deployments/${pathSegment(deploymentId)}`),
+      )
+    },
+
+    listItemLive(id: string): Promise<ItemLiveAccount[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/live`))
+    },
+
+    getItemRemoval(id: string): Promise<ItemRemoval> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/removal`))
     },
 
     // ── Test sessions ──
@@ -897,15 +946,6 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}`), { method: 'DELETE' })
     },
 
-    listVersions(
-      workflowId: string,
-      opts?: PaginationOptions,
-    ): Promise<PaginatedResponse<WorkflowVersion>> {
-      return request(
-        withPagination(withProject(`/workflows/${pathSegment(workflowId)}/versions`), opts),
-      )
-    },
-
     getVersion(workflowId: string, versionId: string): Promise<WorkflowVersion> {
       return request(
         withProject(`/workflows/${pathSegment(workflowId)}/versions/${pathSegment(versionId)}`),
@@ -1013,15 +1053,6 @@ export function createApiClient(scope: () => ApiScope) {
         method: 'POST',
         body: JSON.stringify({ connectionId, config }),
       })
-    },
-
-    listDeployments(
-      workflowId: string,
-      opts?: PaginationOptions,
-    ): Promise<PaginatedResponse<DeploymentSummary>> {
-      return request(
-        withPagination(withProject(`/workflows/${pathSegment(workflowId)}/deployments`), opts),
-      )
     },
 
     listAllDeployments(opts?: PaginationOptions): Promise<PaginatedResponse<DeploymentSummary>> {
