@@ -99,6 +99,7 @@ env:
 #   Optional — advanced:
 #     CF_COMPATIBILITY_DATE         Wrangler compat date
 #     CF_REGISTRY_URL               Custom node registry URL
+#     CF_RUN_REPORT_URL             Where deployed workflows report their runs, if not CF_PUBLIC_URL
 #     CF_CORS_ORIGIN                Allowed origins, comma-separated (default: CF_PUBLIC_URL)
 # ──────────────────────────────────────────────────────────────────
 
@@ -180,6 +181,7 @@ jobs:
           CF_CONTAINER_MAX_INSTANCES: ${{ vars.CF_CONTAINER_MAX_INSTANCES }}
           CF_COMPATIBILITY_DATE: ${{ vars.CF_COMPATIBILITY_DATE }}
           CF_REGISTRY_URL: ${{ vars.CF_REGISTRY_URL }}
+          CF_RUN_REPORT_URL: ${{ vars.CF_RUN_REPORT_URL }}
           CF_SANDBOX_DEPLOY_TIMEOUT: ${{ vars.CF_SANDBOX_DEPLOY_TIMEOUT }}
           CF_SANDBOX_SLEEP_AFTER: ${{ vars.CF_SANDBOX_SLEEP_AFTER }}
         run: node scripts/patch-wrangler-config.mjs
