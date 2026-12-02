@@ -11,6 +11,7 @@ import {
   PROJECT_HANDLERS_PATH,
   hasHandlerModules,
   projectHandlerModules,
+  reservedEnvVarIssue,
 } from '@awaitstep/ir'
 import { inheritedWorkspaceRole, workspaceCapabilities } from '@awaitstep/ir'
 import { unresolvableEnvRefs } from '../lib/env-resolve.js'
@@ -58,10 +59,10 @@ const envVarSchema = z
       .string()
       .min(1)
       .max(255)
-      .regex(
-        envVarNamePattern,
-        'Env var name must be uppercase with underscores (e.g. MY_API_KEY)',
-      ),
+      .regex(envVarNamePattern, 'Env var name must be uppercase with underscores (e.g. MY_API_KEY)')
+      .refine((name) => !reservedEnvVarIssue(name), {
+        error: (issue) => reservedEnvVarIssue(String(issue.input)) ?? undefined,
+      }),
     value: z.string().max(10_000),
     isSecret: z.boolean().optional(),
   })

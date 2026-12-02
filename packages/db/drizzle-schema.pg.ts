@@ -458,6 +458,9 @@ export const workflowRuns = pgTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
+    reported: integer('reported').notNull().default(0),
+    checkAt: timestamp('check_at', { mode: 'string' }),
+    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
@@ -468,7 +471,25 @@ export const workflowRuns = pgTable(
       table.connectionId,
       table.instanceId,
     ),
+    index('idx_workflow_runs_check')
+      .on(table.checkAt)
+      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
+)
+
+export const runReportKeys = pgTable(
+  'run_report_keys',
+  {
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    createdAt: timestamp('created_at', { mode: 'string' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workflowId, table.connectionId] })],
 )
 
 export const workflowRunSteps = pgTable(

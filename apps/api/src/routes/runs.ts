@@ -32,7 +32,7 @@ runs.get('/:workflowId/runs', zValidator('query', workflowRunsQuerySchema), asyn
   return c.json(runPageRecord(result))
 })
 
-// Pure DB read — the background run-sync loop (lib/run-sync.ts) reconciles
+// Pure DB read — the background run-sync loop (lib/run-checks.ts) reconciles
 // status and per-step telemetry from the provider; requests never block on
 // provider round-trips.
 runs.get('/:workflowId/runs/:runId', async (c) => {

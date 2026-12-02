@@ -16,6 +16,7 @@ const TRIGGER_NAME: Record<string, string> = {
   api: 'API key',
   schedule: 'Schedule',
   workflow: 'Another workflow',
+  direct: 'Outside AwaitStep',
 }
 
 interface RunBandProps {

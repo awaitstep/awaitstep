@@ -115,6 +115,7 @@ export {
   GenerateInputError,
   InstanceExistsError,
   ProviderBusyError,
+  ProviderUnreadableError,
   RunGoneError,
   RunRefusedError,
 } from './errors.js'

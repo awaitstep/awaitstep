@@ -1,4 +1,5 @@
 import type { Schedule, WorkflowIR } from '@awaitstep/ir'
+import { runReportHelper } from './run-report.js'
 import { PROJECT_IMPORT_PREFIX, hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
 import type {
   GeneratedBundle,
@@ -177,6 +178,8 @@ export interface GenerateOptions {
   generators?: GeneratorLookup
   /** The schedules the deployment config declares; each one's run is generated. */
   schedules?: readonly Schedule[]
+  /** The workflow says when a run starts and ends, to where its env names (see run-report.ts). */
+  reportRuns?: boolean
 }
 
 /**
@@ -590,12 +593,12 @@ function awaitstepRequestEnv(request: Request, env: Env): Env {
   const entrySource = `${entryImportBlock}
 
 ${requestEnvHelper}${sendEventHelper}${cloudflareHostHelper()}
-${scheduled ? `\n${scheduled.helpers}\n` : ''}
+${opts.reportRuns ? runReportHelper() : ''}${scheduled ? `\n${scheduled.helpers}\n` : ''}
 ${moduleCodeBlock.length > 0 ? moduleCodeBlock + '\n' : ''}
 export class ${className} extends WorkflowEntrypoint<Env> {
   async run(workflowEvent, hostStep) {
     const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env) });
-    return workflow.run(flow);
+    return ${opts.reportRuns ? 'awaitstepReported(this.env, workflowEvent, async () => workflow.run(flow))' : 'workflow.run(flow)'};
   }
 }
 

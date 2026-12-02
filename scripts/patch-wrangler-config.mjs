@@ -154,6 +154,12 @@ function patchApiConfig() {
     config.vars.REGISTRY_URL = registryUrl
   }
 
+  const runReportUrl = env('CF_RUN_REPORT_URL')
+  if (runReportUrl) {
+    config.vars = config.vars || {}
+    config.vars.RUN_REPORT_URL = runReportUrl
+  }
+
   // BETTER_AUTH_URL — the address people open: the web Worker's. The API
   // Worker has no public URL of its own (workers_dev is off); the web Worker
   // reaches it over the service binding and serves /api on its own host.

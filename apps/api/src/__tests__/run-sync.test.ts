@@ -7,7 +7,8 @@ import { hashApiKey } from '../lib/api-key-hash.js'
 import { ACCESS_LOST, READ_FAILED, STREAM_TICK_MS } from '../lib/run-stream.js'
 import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
 import { STREAM_PLACE_MS, STREAMS_PER_USER } from '../lib/stream-places.js'
-import { STEP_OUTPUT_LIMIT, syncActiveRuns, syncRunById } from '../lib/run-sync.js'
+import { syncActiveRuns } from '../lib/run-checks.js'
+import { STEP_OUTPUT_LIMIT, syncRunById } from '../lib/run-sync.js'
 import {
   createTestApp,
   mockDb,
@@ -89,6 +90,25 @@ function stubProvider(detail: Partial<WorkflowRunDetail>): WorkflowProvider {
       }) as WorkflowRunDetail,
   } as unknown as WorkflowProvider
 }
+
+it('stores a failed run’s steps without waiting for its watchers to be told', async () => {
+  resetStore()
+  await seedActiveRun()
+  let told!: () => void
+  vi.spyOn(mockDb, 'notify').mockImplementationOnce(
+    () => new Promise((resolve) => (told = () => resolve([]))),
+  )
+  const step = { name: 'step-1', kind: 'do', index: 0, status: 'errored', attemptCount: 1 }
+  const tick = syncActiveRuns(mockDb, {
+    provider: stubProvider({ status: 'errored', steps: [step] as WorkflowRunDetail['steps'] }),
+  })
+  await vi.waitFor(async () => {
+    expect((await mockDb.listRunSteps('run-1', 'wf-1')).steps).toHaveLength(1)
+    expect(told).toBeDefined()
+  })
+  told()
+  await tick
+})
 
 describe('syncActiveRuns', () => {
   beforeEach(() => {
@@ -292,13 +312,19 @@ describe('syncActiveRuns', () => {
     await seedActiveRun()
     await aged('run-1')
     await syncActiveRuns(mockDb, { provider: goneProvider('instance') })
-    expect(JSON.parse((await storedRun('run-1'))!.error!).message).toMatch(/no longer has this run/)
+    expect(JSON.parse((await storedRun('run-1'))!.error!).message).toMatch(
+      /has no record of this run/,
+    )
   })
 
   it('leaves a run just started alone: the provider may not know it yet', async () => {
     await seedActiveRun()
+    const forward = vi.spyOn(mockDb, 'bringRunChecksForward')
     await syncActiveRuns(mockDb, { provider: goneProvider('workflow') })
     expect((await storedRun('run-1'))!.status).toBe('running')
+    // Looked at again as it turns a minute old.
+    const aMinuteOld = Date.parse(storedRun('run-1')!.createdAt) + 60_000
+    expect(forward).toHaveBeenCalledWith(['run-1'], new Date(aMinuteOld).toISOString())
   })
 
   it('never rewrites a run that ended, when its records are gone', async () => {
@@ -320,9 +346,12 @@ describe('syncActiveRuns', () => {
     // Its account was deleted (or isn't its workflow's organization's any more).
     Object.assign(storedRun('run-1')!, { connectionId: 'conn-deleted' })
     const provider = stubProvider({ status: 'complete' })
+    const forward = vi.spyOn(mockDb, 'bringRunChecksForward')
     await syncActiveRuns(mockDb, { provider })
-    // Just started: left alone.
+    // Just started: left alone, to be looked at as it turns a minute old.
     expect(storedRun('run-1')!.status).toBe('running')
+    const aMinuteOld = Date.parse(storedRun('run-1')!.createdAt) + 60_000
+    expect(forward).toHaveBeenCalledWith(['run-1'], new Date(aMinuteOld).toISOString())
     await aged('run-1')
     await syncActiveRuns(mockDb, { provider })
     const run = storedRun('run-1')!

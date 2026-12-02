@@ -59,6 +59,9 @@ import type {
   RunControlTarget,
   RunDetail,
   CreateRunData,
+  ReportedRun,
+  RunCheckTimes,
+  PostponedRunChecks,
   RunStepExtras,
   RunSyncTarget,
   ActiveRunForSync,
@@ -905,6 +908,14 @@ export interface DatabaseAdapter
   /** The run, or null when that workflow already has one on that instance and account (nothing written). */
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null>
   /**
+   * Records a run its own workflow reported, or marks it reported when it is
+   * recorded already. Null, with nothing written, unless the report's key is
+   * the workflow's own on that account and both are still the organization's.
+   */
+  recordReportedRun(run: ReportedRun): Promise<{ id: string; status: string } | null>
+  /** The workflow's report key on that account: the one it has, else `key`, kept. */
+  getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string>
+  /**
    * One run's sync row with its account (only the organization's), read together.
    * With `forProvider`, an account of a provider it turns down comes back as
    * null, its credentials never opened.
@@ -960,12 +971,23 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     visibleTo?: string,
   ): Promise<PaginatedResult<WorkflowRun>>
-  /** The active runs for the sync loop, each with its account (its workflow's organization's), in one read. */
-  listActiveRunsForSyncWithAccounts(
-    limit?: number,
+  /**
+   * Takes the runs due a look, longest due first, each with its account (its
+   * workflow's organization's), and moves each to its next time: two at once
+   * take no run twice.
+   */
+  claimDueRuns(
+    times: RunCheckTimes,
+    limit: number,
     /** Runs on these providers' accounts are left out. */
     exceptProviders?: readonly string[],
+    /** As are the runs of these accounts: ones still being read. */
+    exceptConnections?: readonly string[],
   ): Promise<RunSyncTarget[]>
+  /** Looks at none of an account's runs for a while; the looks spent on the claimed ones are given back. */
+  postponeRunChecks(connectionId: string, postponed: PostponedRunChecks): Promise<void>
+  /** Brings forward to `at` any of these runs that would be looked at later. */
+  bringRunChecksForward(ids: string[], at: string): Promise<void>
 
   // Run steps (per-step telemetry)
   upsertRunSteps(runId: string, steps: UpsertRunStepData[]): Promise<void>
@@ -1123,7 +1145,8 @@ export interface DatabaseAdapter
   /**
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows
-   * stay as history, and the other accounts' are untouched.
+   * stay as history, and the other accounts' are untouched. With no deploy left there, its
+   * report key goes too; its active runs there become due.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,

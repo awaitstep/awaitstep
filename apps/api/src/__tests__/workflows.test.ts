@@ -383,6 +383,10 @@ describe('workflows in projects and workspaces', () => {
       expect(twice.status).toBe(422)
       const plain = await patch(id, { envVars: [{ name: 'SECRET_X', value: '1' }] })
       expect(plain.status).toBe(422)
+      const reserved = await patch(id, {
+        envVars: [{ name: 'AWAITSTEP_REPORT_TOKEN', value: '1', isSecret: true }],
+      })
+      expect(reserved.status).toBe(422)
       const secret = await patch(id, {
         envVars: [{ name: 'SECRET_X', value: '1', isSecret: true }],
       })

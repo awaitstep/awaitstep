@@ -454,6 +454,9 @@ export const workflowRuns = sqliteTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
+    reported: integer('reported').notNull().default(0),
+    checkAt: text('check_at'),
+    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -464,7 +467,25 @@ export const workflowRuns = sqliteTable(
       table.connectionId,
       table.instanceId,
     ),
+    index('idx_workflow_runs_check')
+      .on(table.checkAt)
+      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
+)
+
+export const runReportKeys = sqliteTable(
+  'run_report_keys',
+  {
+    workflowId: text('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workflowId, table.connectionId] })],
 )
 
 export const workflowRunSteps = sqliteTable(

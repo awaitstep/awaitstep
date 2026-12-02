@@ -172,6 +172,9 @@ export {
   ENV_VAR_NAME,
   globalEnvRefName,
   isEnvVarName,
+  reservedEnvVarIssue,
+  REPORT_TOKEN_VAR,
+  REPORT_URL_VAR,
   isGlobalEnvRef,
   variableLevelOf,
 } from './env-vars.js'

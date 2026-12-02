@@ -2,6 +2,7 @@ import {
   hasHandlerModules,
   isProjectCodePath,
   projectHandlerModules,
+  REPORT_TOKEN_VAR,
   validateArtifact,
 } from '@awaitstep/ir'
 import type {
@@ -35,6 +36,7 @@ import {
   describeProvider,
   importSpecifiers,
   providerFromSpecifier,
+  ProviderUnreadableError,
   RunGoneError,
   withoutComments,
 } from '@awaitstep/codegen'
@@ -70,7 +72,7 @@ import { mapCFStatus } from './status-map.js'
 import { toRunDetail } from './run-detail.js'
 import { watchInstance } from './run-watch.js'
 import { CloudflareAPI } from './api.js'
-import { CloudflareApiError, goneFrom } from './api-error.js'
+import { CloudflareApiError, goneFrom, unreadableSeconds } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
@@ -533,6 +535,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       triggerCode,
       retention,
       schedules,
+      reportRuns: Boolean(config?.envVars?.[REPORT_TOKEN_VAR]),
     })
   }
 
@@ -926,6 +929,8 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     try {
       return toRunDetail(await api.getInstanceStatus(workflowName, instanceId))
     } catch (err) {
+      const seconds = unreadableSeconds(err)
+      if (seconds !== null) throw new ProviderUnreadableError((err as Error).message, seconds)
       throw goneOr(err)
     }
   }

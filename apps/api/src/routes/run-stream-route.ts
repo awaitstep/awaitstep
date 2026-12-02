@@ -4,7 +4,7 @@ import type { RunSyncTarget } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
-import { runWatchFor, streamRun } from '../lib/run-stream.js'
+import { NOT_YET, runWatchFor, streamRun } from '../lib/run-stream.js'
 import { syncRunById } from '../lib/run-sync.js'
 import { runView } from '../lib/run-view-read.js'
 import { streamPlaces } from '../lib/stream-places.js'
@@ -58,11 +58,15 @@ export function runStreamRoute(sends: 'signals' | 'data') {
       let target: RunSyncTarget | undefined
       try {
         await streamRun({
-          read: () =>
-            syncRunById(db, runId, workflow.id, organizationId, {
+          read: async () => {
+            let notYet = false
+            const detail = await syncRunById(db, runId, workflow.id, organizationId, {
               emails,
               onTarget: (found) => (target = found),
-            }),
+              onNotYet: () => (notYet = true),
+            })
+            return notYet ? NOT_YET : detail
+          },
           watch: () => (target ? runWatchFor(target, openSocket) : null),
           send: (event, data) =>
             stream.writeSSE({ id: String(eventId++), event, data: JSON.stringify(data) }),

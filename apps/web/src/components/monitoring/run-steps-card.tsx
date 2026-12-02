@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isTerminalRunStatus } from '../../lib/run-steps'
 import {
   failedOnly,
   flatSteps,
@@ -13,6 +14,8 @@ import { SegmentedFilter } from '../ui/segmented-filter'
 /** Past this many rows the list gets its filter, jump and scroll (26c). */
 const LONG_LIST = 10
 
+const READ_FAILED = 'Couldn’t read this run from Cloudflare. Reload to try again.'
+
 type Filter = 'all' | 'failed'
 
 interface RunStepsCardProps {
@@ -21,6 +24,8 @@ interface RunStepsCardProps {
   loaded: boolean
   /** Said instead of "No steps yet" when the provider gives a reason there are none. */
   notice?: string | undefined
+  /** The run couldn't be read: what is shown is what was last saved. */
+  readFailed?: boolean
   runStatus: string
   selectedId: string | undefined
   onSelect: (id: string) => void
@@ -36,6 +41,7 @@ export function RunStepsCard({
   spanMs,
   loaded,
   notice,
+  readFailed = false,
   runStatus,
   selectedId,
   onSelect,
@@ -109,32 +115,44 @@ export function RunStepsCard({
         <p className="px-4 py-6 text-sm text-muted-foreground">Loading steps…</p>
       ) : all.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
-          {notice ?? 'No steps yet. They appear as Cloudflare reports them.'}
+          {notice ??
+            (readFailed
+              ? READ_FAILED
+              : isTerminalRunStatus(runStatus)
+                ? 'No steps were recorded.'
+                : 'No steps yet. They appear as Cloudflare reports them.')}
         </p>
       ) : (
-        <ul className={long ? 'max-h-[360px] overflow-y-auto' : undefined}>
-          {shown.map((entry) =>
-            entry.kind === 'group' ? (
-              <GroupRow
-                key={entry.id}
-                group={entry}
-                spanMs={spanMs}
-                open={open.has(entry.id)}
-                onToggle={handleToggleGroup}
-                selectedId={selectedId}
-                onSelect={onSelect}
-              />
-            ) : (
-              <StepRow
-                key={entry.id}
-                item={entry}
-                spanMs={spanMs}
-                selected={entry.id === selectedId}
-                onSelect={onSelect}
-              />
-            ),
+        <>
+          {readFailed && (
+            <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+              {READ_FAILED}
+            </p>
           )}
-        </ul>
+          <ul className={long ? 'max-h-[360px] overflow-y-auto' : undefined}>
+            {shown.map((entry) =>
+              entry.kind === 'group' ? (
+                <GroupRow
+                  key={entry.id}
+                  group={entry}
+                  spanMs={spanMs}
+                  open={open.has(entry.id)}
+                  onToggle={handleToggleGroup}
+                  selectedId={selectedId}
+                  onSelect={onSelect}
+                />
+              ) : (
+                <StepRow
+                  key={entry.id}
+                  item={entry}
+                  spanMs={spanMs}
+                  selected={entry.id === selectedId}
+                  onSelect={onSelect}
+                />
+              ),
+            )}
+          </ul>
+        </>
       )}
     </RunCard>
   )

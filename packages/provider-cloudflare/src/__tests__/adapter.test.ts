@@ -230,6 +230,20 @@ describe('CloudflareWorkflowsAdapter', () => {
       lookedUp.fail = null
     })
 
+    it.each([
+      [429, 60],
+      [401, 300],
+      [403, 300],
+    ])('says the account can’t be read on a %i, and for how long', async (status, seconds) => {
+      const config = { ...providerConfig, options: { workflowName: 'Lead enrichment' } }
+      lookedUp.fail = new CloudflareApiError('no', status)
+      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({
+        name: 'ProviderUnreadableError',
+        retryAfterSeconds: seconds,
+      })
+      lookedUp.fail = null
+    })
+
     it('returns error when workflowId is missing', async () => {
       const artifact = adapter.generate(simpleIR)
       const badConfig: ProviderConfig = {

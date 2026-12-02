@@ -127,6 +127,7 @@ Set these under **Variables**:
 | `CF_SANDBOX_SLEEP_AFTER`     | `5m`                          | How long an idle Sandbox stays up                                                                                                                                                |
 | `CF_COMPATIBILITY_DATE`      | the committed one             |                                                                                                                                                                                  |
 | `CF_REGISTRY_URL`            | the public registry           | A custom node registry                                                                                                                                                           |
+| `CF_RUN_REPORT_URL`          | the value of `CF_PUBLIC_URL`  | Where deployed workflows tell AwaitStep that a run started or ended                                                                                                              |
 
 `CF_API_WORKER_URL` is no longer read: the API Worker has no address. Set `CF_PUBLIC_URL` instead.
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowProvider } from '@awaitstep/codegen'
 import { settleRun, tellFunctionsFailed } from '../lib/run-settle.js'
-import { syncActiveRuns } from '../lib/run-sync.js'
+import { syncActiveRuns } from '../lib/run-checks.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import {
   mockDb,

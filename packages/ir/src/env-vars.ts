@@ -12,6 +12,19 @@ export function isEnvVarName(name: string): boolean {
   return ENV_VAR_NAME.test(name)
 }
 
+const RESERVED_PREFIX = 'AWAITSTEP_REPORT_'
+
+/** Where, and with what token, a deploy that reports its runs does so. */
+export const REPORT_URL_VAR = `${RESERVED_PREFIX}URL`
+export const REPORT_TOKEN_VAR = `${RESERVED_PREFIX}TOKEN`
+
+/** Why a name can't be given to a variable, or null: a deploy sets these itself. */
+export function reservedEnvVarIssue(name: string): string | null {
+  return name.startsWith(RESERVED_PREFIX)
+    ? `Names starting with ${RESERVED_PREFIX} are used by AwaitStep`
+    : null
+}
+
 /** A variable's level from its row: a workspace row carries its workspace, a project row its project, an org-wide row neither. */
 export function variableLevelOf(row: {
   projectId: string | null

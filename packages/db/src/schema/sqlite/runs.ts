@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { sqliteTable, integer, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { workflows } from './workflows.js'
 import { workflowVersions } from './versions.js'
@@ -32,6 +33,13 @@ export const workflowRuns = sqliteTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
+    // Its workflow says when it starts and ends, so it is looked at far less often: 1, and 2 once
+    // it said it is over.
+    reported: integer('reported').notNull().default(0),
+    // When the background sync looks at it next; null is never (it ended, or its provider tells).
+    checkAt: text('check_at'),
+    // Looks in a row since it last told anything: a reported run's next one is further off.
+    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -45,5 +53,12 @@ export const workflowRuns = sqliteTable(
       table.connectionId,
       table.instanceId,
     ),
+    // The runs to look at next, longest due first. Ended runs are never in it.
+    index('idx_workflow_runs_checked')
+      .on(table.workflowId)
+      .where(sql`check_at is not null`),
+    index('idx_workflow_runs_check')
+      .on(table.checkAt)
+      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
 )

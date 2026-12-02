@@ -29,6 +29,7 @@ const READ_SCOPE_BY_DESIGN = new Map([
   ['POST /api/library/items/:id/check', 'checks what a publish would do, writes nothing'],
 ])
 
+// A deployed workflow's reports take its own token, and nothing else (run-reports.test.ts).
 // better-auth owns its namespace and its own session rules; the health check,
 // the app's feature list answers everyone, and an uploaded image
 // anyone holding its unguessable id.
@@ -36,7 +37,8 @@ const OUT_OF_SCOPE = (path: string) =>
   path.startsWith('/api/auth/') ||
   path === '/api/health' ||
   path === '/api/instance' ||
-  path.startsWith('/api/images/')
+  path.startsWith('/api/images/') ||
+  path === '/api/run-reports'
 
 // An extension mounted in every sweep, so its routes are probed like the
 // core's: they must stay behind the same gates if the mount order changes.
@@ -46,6 +48,12 @@ const PROBE_EXTENSION: AppExtension = {
     router.get('/item', (c) => c.json({ ok: true }))
     router.post('/item', (c) => c.json({ ok: true }))
   },
+}
+
+const PROBED = {
+  enableLocalDev: true,
+  extensions: [PROBE_EXTENSION],
+  runReports: { url: 'https://api.example.com/api/run-reports', secret: 'probe' },
 }
 
 const READ_KEY = 'ask_route-guards-read'
@@ -59,11 +67,11 @@ const FULL_WORKSPACE_KEY = 'ask_route-guards-workspace-full'
 // more routes than that: a sweep takes a new router before one runs out.
 const SWEEP_CHUNK = 150
 function sweepApp() {
-  let app = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+  let app = createTestApp(PROBED)
   let used = 0
   return () => {
     if (used >= SWEEP_CHUNK) {
-      app = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+      app = createTestApp(PROBED)
       used = 0
     }
     used += 1
@@ -231,7 +239,7 @@ async function seedGuarded() {
 beforeAll(async () => {
   for (const key of KEYS) hashes.set(key.secret, await hashApiKey(key.secret))
   await seedGuarded()
-  app = createTestApp({ enableLocalDev: true, extensions: [PROBE_EXTENSION] })
+  app = createTestApp(PROBED)
 
   const seen = new Set<string>()
   routes = []

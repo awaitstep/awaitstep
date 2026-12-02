@@ -1,4 +1,4 @@
-import { eq, and, asc, sql } from 'drizzle-orm'
+import { eq, and, asc, or, sql } from 'drizzle-orm'
 import type { RunStepExtras, RunStepsResult, UpsertRunStepData } from '../types.js'
 import { latestDeploymentSnapshot } from './deployment-snapshot.js'
 import { atomically } from './atomic.js'
@@ -61,7 +61,29 @@ export class RunStepsAdapter {
               attempts: sql`excluded.attempts`,
               updatedAt: sql`excluded.updated_at`,
             },
+            // A step that says what it said before is not written again.
+            setWhere: this.moved(),
           }),
+      ),
+    )
+  }
+
+  private moved() {
+    const t = this.table
+    const said: [AnyTable, string][] = [
+      [t.nodeId, 'node_id'],
+      [t.status, 'status'],
+      [t.attemptCount, 'attempt_count'],
+      [t.error, 'error'],
+      [t.startedAt, 'started_at'],
+      [t.endedAt, 'ended_at'],
+      [t.output, 'output'],
+      [t.outputTruncated, 'output_truncated'],
+      [t.attempts, 'attempts'],
+    ]
+    return or(
+      ...said.map(
+        ([column, name]) => sql`${column} is distinct from ${sql.raw(`excluded.${name}`)}`,
       ),
     )
   }

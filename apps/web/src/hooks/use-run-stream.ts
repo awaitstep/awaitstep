@@ -14,6 +14,12 @@ import { isTerminalRunStatus } from '../lib/run-steps'
 import { useApi } from '../contexts/api-client-context'
 import { pathSegment } from '../lib/api-path'
 
+/** Once either differs, the run has been read since. */
+export interface HeldAtFailure {
+  updatedAt: string | undefined
+  steps: HeldSteps | undefined
+}
+
 interface UseRunStreamOptions {
   workflowId: string
   runId: string
@@ -21,6 +27,8 @@ interface UseRunStreamOptions {
   enabled: boolean
   /** Told what the stream is sending right now. Keep it stable: a new one reopens the stream. */
   onMode: (mode: StreamMode) => void
+  /** Told that a read failed, with what the page held then; null once one hasn't. Keep it stable. */
+  onReadFailed: (held: HeldAtFailure | null) => void
 }
 
 /** Resolves when the tab is showing (at once if it is), or when the signal aborts. */
@@ -44,7 +52,13 @@ function whenVisible(signal: AbortSignal): Promise<void> {
  * error or a stall ends that. Only the server's own `timeout` reopens it, and
  * only while the page is in view.
  */
-export function useRunStream({ workflowId, runId, enabled, onMode }: UseRunStreamOptions): void {
+export function useRunStream({
+  workflowId,
+  runId,
+  enabled,
+  onMode,
+  onReadFailed,
+}: UseRunStreamOptions): void {
   const api = useApi()
   const queryClient = useQueryClient()
 
@@ -98,7 +112,14 @@ export function useRunStream({ workflowId, runId, enabled, onMode }: UseRunStrea
     const take = async (name: string | undefined, data: string, fail: () => void) => {
       if (signal.aborted) return
       switch (name) {
+        case 'error':
+          onReadFailed({
+            updatedAt: queryClient.getQueryData<RunSummary>(recordKey)?.updatedAt,
+            steps: queryClient.getQueryData<HeldSteps>(stepsKey),
+          })
+          return
         case 'steps': {
+          onReadFailed(null)
           const next = JSON.parse(data) as RunStepsResponse
           stepsSent = true
           return write<HeldSteps>(stepsKey, (shown) => keepShown(shown, next))
@@ -159,6 +180,7 @@ export function useRunStream({ workflowId, runId, enabled, onMode }: UseRunStrea
     return () => {
       controller.abort()
       onMode('off')
+      onReadFailed(null)
     }
-  }, [api, enabled, workflowId, runId, queryClient, onMode])
+  }, [api, enabled, workflowId, runId, queryClient, onMode, onReadFailed])
 }
