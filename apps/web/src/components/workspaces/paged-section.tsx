@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { LoadMoreButton } from '../../ui/load-more-button'
-import { ListCardSkeleton, LoadingRegion } from '../../ui/skeletons'
-import { WorkspaceLoadError } from '../workspace-load-error'
+import { LoadMoreButton } from '../ui/load-more-button'
+import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
+import { WorkspaceLoadError } from './workspace-load-error'
 
 export interface PagedQuery<Data> {
   data: Data | undefined

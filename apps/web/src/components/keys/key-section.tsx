@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { KeyTableQuery } from '../../data/dashboard/api-keys'
 import type { ApiKey } from '../../types/dashboard/api-keys'
-import { PagedSection } from '../workspaces/parts/paged-section'
+import { PagedSection } from '../workspaces/paged-section'
 import { KeyTable } from './parts/key-table'
 
 interface KeySectionProps {

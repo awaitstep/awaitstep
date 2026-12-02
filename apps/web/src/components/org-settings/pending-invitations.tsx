@@ -7,7 +7,7 @@ import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { ListCard, ListRow } from '../ui/list-card'
 import { OverviewCard } from '../workspaces/parts/overview-card'
-import { PagedSection } from '../workspaces/parts/paged-section'
+import { PagedSection } from '../workspaces/paged-section'
 import { invitationLabel } from './access-summary'
 
 /** Pending invitations, under the Members table; nothing while there are none. */

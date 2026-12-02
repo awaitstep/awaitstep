@@ -19,7 +19,7 @@ import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { PersonCell } from '../access/parts/person-cell'
 import { OverviewCard } from '../workspaces/parts/overview-card'
-import { PagedSection } from '../workspaces/parts/paged-section'
+import { PagedSection } from '../workspaces/paged-section'
 import { useProjectScope } from './use-project-scope'
 
 const WIDE_ROLE_LABEL: Record<ProjectWideRole, string> = {

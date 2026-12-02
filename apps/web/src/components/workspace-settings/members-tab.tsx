@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { ListCard, ListRow } from '../ui/list-card'
-import { PagedSection } from '../workspaces/parts/paged-section'
+import { PagedSection } from '../workspaces/paged-section'
 import { ScopedSection } from '../ui/scoped-section'
 import { useGoTo } from '../navigation/router-shell-link'
 import { TopBarContent } from '../navigation/top-bar-slot'

@@ -6,7 +6,7 @@ import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import { SegmentedChoice } from '../ui/segmented-choice'
 import { AddPeopleDialog } from '../access/parts/add-people-dialog'
 import type { Pick } from '../access/parts/add-people-copy'
-import { workspacePool } from '../access/parts/people-pool'
+import { workspacePool } from '../../data/dashboard/api/candidates'
 
 // The board's order and names: Editor first, the admin role spelled out.
 const ROLE_OPTIONS: { value: WorkspaceRole; label: string }[] = [

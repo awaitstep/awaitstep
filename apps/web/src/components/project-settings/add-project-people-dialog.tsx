@@ -9,7 +9,7 @@ import type { WorkspaceRole } from '../../types/dashboard/workspaces'
 import { SegmentedChoice } from '../ui/segmented-choice'
 import { AddPeopleDialog } from '../access/parts/add-people-dialog'
 import type { Pick } from '../access/parts/add-people-copy'
-import { projectPool } from '../access/parts/people-pool'
+import { projectPool } from '../../data/dashboard/api/candidates'
 
 type Scope = ProjectAccessChoice['scope']
 type ProjectWideChoice = Extract<ProjectAccessChoice, { scope: 'project' }>['role']
