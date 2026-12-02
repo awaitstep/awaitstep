@@ -1,5 +1,6 @@
 import { useWorkspaceOptions } from '../../data/dashboard/pickers'
 import { usePlace, useProjectPlace } from '../../data/dashboard/place'
+import { PlaceRecheck } from '../navigation/scope-recheck'
 import { VariableDialog, type VariableDialogMode } from './variable-dialog'
 import type { PlaceChoices } from './parts/reach-picker'
 import { projectVariableTarget, workspaceVariableTarget } from './variable-targets'
@@ -52,5 +53,10 @@ export function VariableDialogHost({
     ? undefined
     : { noun: 'workspace', options: list.data ?? [] }
 
-  return <VariableDialog org={org} mode={mode} target={target} places={places} onClose={onClose} />
+  return (
+    <>
+      <PlaceRecheck />
+      <VariableDialog org={org} mode={mode} target={target} places={places} onClose={onClose} />
+    </>
+  )
 }

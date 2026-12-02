@@ -4,6 +4,7 @@ import { useCreateKey } from '../../data/dashboard/api-keys'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useProjectOptions, useWorkspaceOptions } from '../../data/dashboard/pickers'
 import { usePlace } from '../../data/dashboard/place'
+import { PlaceRecheck } from '../navigation/scope-recheck'
 import { cn } from '../../lib/utils'
 import type {
   CreatedKey,
@@ -283,6 +284,7 @@ export function CreateKeyDialog({
 
   return (
     <>
+      <PlaceRecheck />
       <ModalDialog
         open
         onOpenChange={handleOpenChange}

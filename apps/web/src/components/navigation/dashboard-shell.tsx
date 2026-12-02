@@ -16,6 +16,7 @@ import { useFramedPage } from '../workflow-detail/use-framed-page'
 import { useDisabledFeatures } from '../../lib/feature-switches'
 import { useEnabledExtensions } from '../../extensions/registry'
 import { pageUnavailable, type DashboardPage } from './dashboard-page'
+import { ScopeRecheck } from './scope-recheck'
 import type { DashboardSearch } from './dashboard-providers'
 import { DashboardFrame, type FrameScope } from './dashboard-frame'
 
@@ -97,6 +98,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   if (found && declaredPage?.kind === 'editor')
     return (
       <PlaceContext.Provider value={place}>
+        <ScopeRecheck key={pathname} slugs={slugs} />
         {children}
         <GlobalShortcuts slugs={slugs} overlayBase={orgPath(slugs.org)} />
       </PlaceContext.Provider>
@@ -121,6 +123,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <PlaceContext.Provider value={place}>
+      <ScopeRecheck key={pathname} slugs={slugs} />
       <DashboardFrame
         scope={frameScope(slugs, scope.data)}
         page={found && !switchedOff ? page : null}
