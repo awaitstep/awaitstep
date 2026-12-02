@@ -1,9 +1,9 @@
 import { nanoid } from 'nanoid'
-import { resolveStepNode, RunGoneError } from '@awaitstep/codegen'
+import { TERMINAL_RUN_STATUSES } from '@awaitstep/db'
+import { resolveStepNode, ProviderUnreadableError, RunGoneError } from '@awaitstep/codegen'
 import type { ProviderConfig, WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type {
   ActiveRunForSync,
-  Connection,
   DatabaseAdapter,
   RunSyncTarget,
   UpsertRunStepData,
@@ -11,74 +11,22 @@ import type {
 import type { AppEmails } from '../types.js'
 import { tellRunFailed } from './run-failure.js'
 import { resolveProvider } from './provider-resolver.js'
-import { selfReportingProviders } from './provider-registry.js'
 import { parseStepManifest } from './step-manifest.js'
-import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('run-sync')
 
 export interface RunSyncOptions {
   provider?: WorkflowProvider
-  limit?: number
   /** Emails a failing workflow's watchers; without it the Inbox alone is told. */
   emails?: AppEmails
   /** Handed the run and its account as `syncRunById` read them, before the provider is asked. */
   onTarget?(target: RunSyncTarget): void
-}
-
-/**
- * One reconciliation tick: pull every active run's instance detail from the
- * provider, update run status, and upsert per-step telemetry mapped back to
- * nodes through the deployed version's step manifest. API reads stay pure
- * DB queries; this is the only place run state crosses the provider.
- *
- * Runs are fetched with their workflow name, deploy snapshot and account in
- * a single JOIN; each account's credentials decrypt once for its runs.
- */
-export async function syncActiveRuns(db: DatabaseAdapter, options?: RunSyncOptions): Promise<void> {
-  // The runs and their accounts in one read; each account decrypted once.
-  const active = await db.listActiveRunsForSyncWithAccounts(
-    options?.limit,
-    // With a provider handed in (a test's), every run is its to answer for.
-    options?.provider ? [] : selfReportingProviders(),
-  )
-  const byConnection = new Map<string, { connection: Connection; entries: ActiveRunForSync[] }>()
-  const unreachable: ActiveRunForSync[] = []
-  for (const { entry, connection } of active) {
-    if (!entry.run.instanceId) continue
-    // Its account was deleted, or isn't its workflow's organization's any more (a moved
-    // project): nothing can reach the run again.
-    if (!connection) {
-      unreachable.push(entry)
-      continue
-    }
-    const group = byConnection.get(connection.id) ?? { connection, entries: [] }
-    group.entries.push(entry)
-    byConnection.set(connection.id, group)
-  }
-  // Each close is its own guarded statement; they need not wait on one another.
-  await Promise.all(unreachable.map((entry) => closeRun(db, entry, ACCOUNT_GONE)))
-
-  for (const [connectionId, { connection, entries }] of byConnection) {
-    try {
-      const provider = options?.provider ?? resolveProvider(connection.provider)
-      if (!provider.getRunDetail) continue
-      const credentials = parsedCredentials(connection.credentials)
-      await Promise.all(
-        entries.map((entry) =>
-          syncRun(db, provider, connection.provider, credentials, entry, options?.emails).catch(
-            async (err) => {
-              if (err instanceof RunGoneError) return closeGoneRun(db, entry, err)
-              log.warn('Run sync failed', { runId: entry.run.id, ...errorForLog(err) })
-            },
-          ),
-        ),
-      )
-    } catch (err) {
-      log.warn('Connection sync failed', { connectionId, ...errorForLog(err) })
-    }
-  }
+  /**
+   * Told when the provider doesn't have a run too young to be sure of: it may
+   * have it yet. `null` is returned, and the run left as it is.
+   */
+  onNotYet?(): void
 }
 
 /**
@@ -106,13 +54,37 @@ export async function syncRunById(
   try {
     return await syncRun(db, provider, connection.provider, credentials, entry, options?.emails)
   } catch (err) {
+    // The account, not this run: its other runs needn't each find out.
+    if (err instanceof ProviderUnreadableError && !TERMINAL.has(entry.run.status)) {
+      await postponeAccount(db, connection.id, err.retryAfterSeconds)
+    }
     if (!(err instanceof RunGoneError)) throw err
-    await closeGoneRun(db, entry, err)
+    if (tooYoung(entry.run)) options?.onNotYet?.()
+    else await closeGoneRun(db, entry, err)
     return null
   }
 }
 
-function parsedCredentials(credentials: string): Record<string, string> {
+/** A run whose read failed waits this much longer than the account's others, so it can't keep them from theirs. */
+const FAILED_WAITS_SECONDS = 30
+
+/** Leaves an account's runs alone for a while; the looks that were not had are given back. */
+export async function postponeAccount(
+  db: DatabaseAdapter,
+  connectionId: string,
+  seconds: number,
+  taken: { unread: string[]; failed: string[] } = { unread: [], failed: [] },
+): Promise<void> {
+  log.warn('An account can’t be read; its runs are left for a while', { connectionId, seconds })
+  const after = (wait: number) => new Date(Date.now() + wait * 1_000).toISOString()
+  await db.postponeRunChecks(connectionId, {
+    ...taken,
+    until: after(seconds),
+    failedUntil: after(seconds + FAILED_WAITS_SECONDS),
+  })
+}
+
+export function parsedCredentials(credentials: string): Record<string, string> {
   try {
     return JSON.parse(credentials) as Record<string, string>
   } catch {
@@ -122,7 +94,7 @@ function parsedCredentials(credentials: string): Record<string, string> {
 }
 
 /** Runs that ended already: a gone answer about them changes nothing. */
-const TERMINAL = new Set(['complete', 'errored', 'terminated'])
+const TERMINAL = new Set<string>(TERMINAL_RUN_STATUSES)
 
 /** A run younger than this may not be known to the provider yet: a gone answer waits. */
 const GONE_GRACE_MS = 60_000
@@ -135,7 +107,7 @@ const GONE_GRACE_MS = 60_000
  * provider to have known it; moved only from the status this sync read. No
  * run-failed notice — nothing ran and failed on its own account.
  */
-async function closeGoneRun(
+export async function closeGoneRun(
   db: DatabaseAdapter,
   entry: ActiveRunForSync,
   err: RunGoneError,
@@ -149,6 +121,18 @@ const ACCOUNT_GONE = {
   message: 'The account this run used is no longer available.',
 }
 
+/** Closes a run whose account can't be reached any more. */
+export async function closeUnreachableRun(
+  db: DatabaseAdapter,
+  entry: ActiveRunForSync,
+): Promise<void> {
+  await closeRun(db, entry, ACCOUNT_GONE)
+}
+
+function tooYoung(run: { status: string; createdAt: string }, now = Date.now()): boolean {
+  return !TERMINAL.has(run.status) && now - Date.parse(run.createdAt) < GONE_GRACE_MS
+}
+
 /** Closes a run that can't be followed any more as errored, with why — under the guards above. */
 async function closeRun(
   db: DatabaseAdapter,
@@ -158,7 +142,12 @@ async function closeRun(
 ): Promise<void> {
   const { run } = entry
   if (TERMINAL.has(run.status)) return
-  if (now - Date.parse(run.createdAt) < GONE_GRACE_MS) return
+  if (tooYoung(run, now)) {
+    // Looked at again as soon as it is old enough, not at its next wait.
+    const oldEnough = new Date(Date.parse(run.createdAt) + GONE_GRACE_MS).toISOString()
+    await db.bringRunChecksForward([run.id], oldEnough)
+    return
+  }
   const moved = await db.updateRunFromStatus(run.id, run.status, {
     status: 'errored',
     error: JSON.stringify(reason),
@@ -181,7 +170,8 @@ export function runProviderConfig(
   }
 }
 
-async function syncRun(
+/** Reads one run from its provider, and records what it says. */
+export async function syncRun(
   db: DatabaseAdapter,
   provider: WorkflowProvider,
   providerName: string,
@@ -193,39 +183,66 @@ async function syncRun(
   const config = runProviderConfig(providerName, credentials, entry)
   const detail = await provider.getRunDetail!(run.instanceId, config)
 
-  const updates: { status?: string; output?: string; error?: string; updatedAt?: string } = {}
+  const updates: { status?: string; output?: string; error?: string } = {}
   if (detail.status !== 'unknown' && detail.status !== run.status) updates.status = detail.status
-  if (detail.output !== undefined && detail.output !== null) {
-    updates.output = JSON.stringify(detail.output)
-  }
-  if (detail.error) updates.error = JSON.stringify(detail.error)
-  if (detail.endedAt) updates.updatedAt = detail.endedAt
+  const output =
+    detail.output === undefined || detail.output === null ? null : JSON.stringify(detail.output)
+  const error = detail.error ? JSON.stringify(detail.error) : null
+  if (output !== null && output !== run.output) updates.output = output
+  if (error !== null && error !== run.error) updates.error = error
+  let failed = false
   if (updates.status) {
     // Moved only from the status this sync read: of two syncs seeing the
     // same change (the tick and a live stream), one moves it and tells.
     const moved = await db.updateRunFromStatus(run.id, run.status, {
       ...updates,
       status: updates.status,
+      ...(detail.endedAt && { updatedAt: detail.endedAt }),
     })
-    if (moved && updates.status === 'errored') {
-      await tellRunFailed(
-        db,
-        {
-          place: entry.place,
-          workflowId: entry.run.workflowId,
-          workflowName: entry.workflowName,
-          errorMessage: failedMessage(detail),
-        },
-        failedStep(detail)?.name ?? null,
-        emails,
-      )
-    }
+    failed = moved && updates.status === 'errored'
   } else if (Object.keys(updates).length > 0) {
-    await db.updateRun(run.id, updates)
+    await db.updateRun(run.id, {
+      ...updates,
+      ...(detail.endedAt && { updatedAt: detail.endedAt }),
+    })
   }
 
+  // Neither waits on the other: an ended run isn’t read again, and telling can be slow.
+  const after = await Promise.allSettled([
+    storeSteps(db, provider, entry, detail),
+    failed && tellFailed(db, entry, detail, emails),
+  ])
+  for (const done of after) if (done.status === 'rejected') throw done.reason
+  return detail
+}
+
+function tellFailed(
+  db: DatabaseAdapter,
+  entry: ActiveRunForSync,
+  detail: WorkflowRunDetail,
+  emails?: AppEmails,
+): Promise<void> {
+  return tellRunFailed(
+    db,
+    {
+      place: entry.place,
+      workflowId: entry.run.workflowId,
+      workflowName: entry.workflowName,
+      errorMessage: failedMessage(detail),
+    },
+    failedStep(detail)?.name ?? null,
+    emails,
+  )
+}
+
+async function storeSteps(
+  db: DatabaseAdapter,
+  provider: WorkflowProvider,
+  entry: ActiveRunForSync,
+  detail: WorkflowRunDetail,
+): Promise<void> {
   // Read from the provider each time they are shown: nothing of them is stored.
-  if (provider.liveSteps || detail.steps.length === 0) return detail
+  if (provider.liveSteps || detail.steps.length === 0) return
   const manifest = parseStepManifest(entry.configSnapshot)
   const rows: UpsertRunStepData[] = detail.steps.map((step) => ({
     id: nanoid(),
@@ -241,8 +258,7 @@ async function syncRun(
     ...storedOutput(step.output),
     attempts: step.attempts?.length ? JSON.stringify(step.attempts) : null,
   }))
-  await db.upsertRunSteps(run.id, rows)
-  return detail
+  await db.upsertRunSteps(entry.run.id, rows)
 }
 
 /** A step's output is kept up to this many characters of JSON; past it, cut and flagged. */
@@ -272,29 +288,4 @@ function failedMessage(detail: WorkflowRunDetail): string | undefined {
   return [detail.error?.message, failedStep(detail)?.error?.message].find(
     (message) => typeof message === 'string' && message !== '',
   )
-}
-
-/**
- * Interval driver for long-lived Node processes. Ticks never overlap: a
- * slow provider round-trip skips beats instead of stacking calls.
- */
-export function startRunSyncLoop(
-  db: DatabaseAdapter,
-  intervalMs: number,
-  options?: RunSyncOptions,
-): () => void {
-  let running = false
-  const timer = setInterval(() => {
-    if (running) return
-    running = true
-    syncActiveRuns(db, options)
-      .catch((err) => {
-        log.error('Run sync tick failed', errorForLog(err))
-      })
-      .finally(() => {
-        running = false
-      })
-  }, intervalMs)
-  if (typeof timer.unref === 'function') timer.unref()
-  return () => clearInterval(timer)
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
+import { readReportToken } from '../lib/run-report-token.js'
 import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
 
 /**
@@ -109,6 +110,63 @@ describe('prepareDeploy', () => {
 
     expect(generated).toHaveLength(1)
     expect(prepared.bundle).toBe(generated[0]!.bundle)
+  })
+
+  describe('where its runs are reported', () => {
+    const runReports = { url: 'https://api.example.com/api/run-reports', secret: 'a-test-secret' }
+
+    async function deployOf() {
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        runReports,
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      return prepared
+    }
+
+    it('is given to the deploy, its token as a secret that names this version and no other', async () => {
+      const { envVars } = (await deployOf()).providerConfig
+      expect(envVars!['AWAITSTEP_REPORT_URL']).toEqual({ value: runReports.url, isSecret: false })
+      const token = envVars!['AWAITSTEP_REPORT_TOKEN']!
+      expect(token.isSecret).toBe(true)
+      expect(await readReportToken(runReports.secret, token.value)).toEqual({
+        organizationId: TEST_ORG_ID,
+        workflowId: 'wf-1',
+        connectionId: 'conn-1',
+        versionId: 'v-1',
+        versionNumber: 1,
+        key: expect.stringMatching(/^.{32}$/),
+      })
+    })
+
+    it('is nowhere in what is generated or kept of the deploy', async () => {
+      const prepared = await deployOf()
+      const { value } = prepared.providerConfig.envVars!['AWAITSTEP_REPORT_TOKEN']!
+      const { providerConfig, adapter: _adapter, ...kept } = prepared
+      expect(JSON.stringify(kept)).not.toContain(value)
+      expect(JSON.stringify(providerConfig.options)).not.toContain(value)
+    })
+
+    it('is not given where nothing is reported', async () => {
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const key = vi.spyOn(mockDb, 'getRunReportKey')
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      expect(prepared.providerConfig.envVars ?? {}).toEqual({})
+      expect(JSON.stringify(prepared.bundle)).not.toContain('awaitstepReport')
+      expect(key).not.toHaveBeenCalled()
+    })
   })
 
   it('carries a v2 workflow cron into the deployment config', async () => {

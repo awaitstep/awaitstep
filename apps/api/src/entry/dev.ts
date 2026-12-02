@@ -31,7 +31,8 @@ import { createAppEmails, createEmailService, type EmailService } from '../lib/e
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
-import { startRunSyncLoop } from '../lib/run-sync.js'
+import { runReportsAt } from '../lib/run-report-address.js'
+import { startRunSyncLoop } from '../lib/run-checks.js'
 import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
@@ -226,6 +227,11 @@ async function start() {
   })
 
   const app = createApp({
+    // No public address of its own: a tunnel's, when there is one.
+    runReports: runReportsAt(
+      { override: process.env['RUN_REPORT_URL'], publicUrl: undefined },
+      tokenEncryptionKey,
+    ),
     accountProviders: accountProvidersOf(authOptions),
     db,
     auth,

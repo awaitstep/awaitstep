@@ -32,7 +32,8 @@ import { createAppEmails, createEmailService, type EmailService } from '../lib/e
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
-import { syncActiveRuns } from '../lib/run-sync.js'
+import { runReportsAt } from '../lib/run-report-address.js'
+import { syncActiveRuns } from '../lib/run-checks.js'
 import {
   settleRun,
   tellFunctionsFailed,
@@ -57,6 +58,8 @@ export interface Env extends WorkerDatabaseBindings {
   TOKEN_ENCRYPTION_KEY: string
   BETTER_AUTH_SECRET: string
   BETTER_AUTH_URL?: string
+  /** Where deployed workflows report their runs, when that isn't `BETTER_AUTH_URL`. */
+  RUN_REPORT_URL?: string
   /** The app's origin, or a comma-separated list of them; the first is the dashboard's. */
   CORS_ORIGIN?: string
   /** The web app's origin, for invite links; defaults to CORS_ORIGIN's first, then the API's URL. */
@@ -223,6 +226,7 @@ export async function buildWorkerDeps(
       []),
   ]
   const policy = appPolicyOf(extensions)
+  const runInBackground = await workerWaitUntil()
   const authOptions: AuthOptions = {
     accessPolicy: policy.access,
     signInChallenge: policy.signInChallenge,
@@ -246,7 +250,7 @@ export async function buildWorkerDeps(
       hosts: parseAppOrigins(env.CORS_ORIGIN).map((origin) => new URL(origin).host),
     }),
     sendMagicLink,
-    runInBackground: await workerWaitUntil(),
+    runInBackground,
     github: env.GITHUB_CLIENT_ID
       ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET! }
       : undefined,
@@ -305,6 +309,12 @@ export async function buildWorkerDeps(
     testSessionRunner: testSessionRunnerFor(env, sessionSleepAfter),
     testSessionLimits,
     emails,
+    // The public URL as configured, never the request's own: a token must not follow a Host header.
+    runReports: runReportsAt(
+      { override: env.RUN_REPORT_URL, publicUrl: env.BETTER_AUTH_URL },
+      env.TOKEN_ENCRYPTION_KEY,
+    ),
+    runInBackground,
     imageStore,
   }
   return { deps, database }

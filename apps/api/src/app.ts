@@ -1,3 +1,5 @@
+import { runReportRoutes } from './routes/run-reports.js'
+import { RUN_REPORTS_PATH, type RunInBackground, type RunReports } from './lib/run-reports.js'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
@@ -133,7 +135,13 @@ export interface AppDeps {
    * it is an http(s) URL.
    */
   publicRunUrl?: string
+  /** Deploys report their runs' starts and ends here; absent, they report nothing. */
+  runReports?: RunReports
+  /** Keeps work going past the response it began in; absent, nothing cuts it off (Node). */
+  runInBackground?: RunInBackground
 }
+
+const unheld: RunInBackground = (work) => void work.catch(() => {})
 
 export function createApp(deps: AppDeps) {
   const log = deps.logger ?? createLogger('app')
@@ -300,6 +308,8 @@ export function createApp(deps: AppDeps) {
     if (deps.testSessionRunner) c.set('testSessionRunner', deps.testSessionRunner)
     c.set('testSessionLimits', resolvedTestSessionLimits)
     c.set('emails', deps.emails)
+    c.set('runReports', deps.runReports)
+    c.set('runInBackground', deps.runInBackground ?? unheld)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
     c.set('openSocket', deps.openSocket)
     c.set('imageStore', imageStore)
@@ -308,6 +318,9 @@ export function createApp(deps: AppDeps) {
 
   // Uploaded images, before the router: they are served without a session.
   app.route('/api/images', images)
+
+  // Before the router too: a deployed workflow has a token of its own, not a session or a key.
+  if (deps.runReports) app.route(RUN_REPORTS_PATH, runReportRoutes(deps.runReports))
 
   // The local Cloudflare OAuth stand-in. Development only: `isDev` is false in
   // both deployed entries, and a real client config never sets `stub`.

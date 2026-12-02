@@ -5,6 +5,7 @@ import {
   ACCESS_LOST,
   LAST_WORD_MS,
   READ_FAILED,
+  NOT_YET,
   STREAM_MAX_MS,
   STREAM_BEAT_MS,
   STREAM_TICK_MS,
@@ -71,7 +72,7 @@ function fakeWatch() {
 function harness(
   options: {
     watch?: RunWatch | null
-    first?: WorkflowRunDetail | null
+    first?: WorkflowRunDetail | typeof NOT_YET | null
     mayRead?: () => Promise<boolean>
     /** Waited on as each event is sent: a viewer who is slow to take it. */
     taken?: (event: string) => Promise<void> | undefined
@@ -82,7 +83,7 @@ function harness(
   const fallbacks: string[] = []
   const run = {
     current: (options.first === undefined ? detail('running') : options.first) as
-      WorkflowRunDetail | null | Error,
+      WorkflowRunDetail | typeof NOT_YET | null | Error,
     reads: 0,
     readAt: [] as number[],
   }
@@ -131,6 +132,39 @@ describe('streamRun without a watcher', () => {
     await advance(STREAM_TICK_MS)
     await s.finished
     expect(s.events()).toEqual(['run', 'step', 'run', 'step', 'done'])
+  })
+
+  it('keeps reading a run its provider doesn’t have yet, and watches it only once it does', async () => {
+    const w = fakeWatch()
+    const s = harness({ first: NOT_YET, watch: w.watch })
+    await advance(2 * STREAM_TICK_MS)
+    expect(s.events()).toEqual([])
+    expect([s.run.reads, w.state.opened]).toEqual([3, 0])
+    s.run.current = detail('running')
+    await advance(STREAM_TICK_MS)
+    expect(s.sent).toEqual([['run', { status: 'running' }]])
+    expect(w.state.opened).toBe(1)
+    s.viewer.abort()
+    await s.finished
+  })
+
+  it.each([
+    ['is never had', null, ['done']],
+    ['is found ended', detail('complete'), ['run', 'done']],
+  ])('ends when a run that wasn’t there yet %s', async (_what, then, events) => {
+    const s = harness({ first: NOT_YET })
+    await advance(STREAM_TICK_MS)
+    s.run.current = then
+    await advance(STREAM_TICK_MS)
+    await s.finished
+    expect(s.events()).toEqual(events)
+  })
+
+  it('ends with timeout at the cap, though the run was never there', async () => {
+    const s = harness({ first: NOT_YET })
+    await advance(STREAM_MAX_MS)
+    await s.finished
+    expect(s.events()).toEqual(['timeout'])
   })
 
   it('ends with timeout at the cap', async () => {

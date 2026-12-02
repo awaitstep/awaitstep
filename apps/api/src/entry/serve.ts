@@ -33,7 +33,8 @@ import { DEFAULT_REGISTRY_URL, withDashboardPolicy } from '@awaitstep/storage'
 import { createAppEmails, createEmailService, type EmailService } from '../lib/email.js'
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
-import { startRunSyncLoop } from '../lib/run-sync.js'
+import { runReportsAt } from '../lib/run-report-address.js'
+import { startRunSyncLoop } from '../lib/run-checks.js'
 import {
   NodeWranglerDeployer,
   NodeTestSessionRunner,
@@ -233,6 +234,10 @@ async function start() {
     testSessionRunner: testSessionRunner,
     testSessionLimits: testSessionLimits,
     emails,
+    runReports: runReportsAt(
+      { override: process.env['RUN_REPORT_URL'], publicUrl: baseURL },
+      tokenEncryptionKey,
+    ),
     publicFetch,
     openSocket: openNodeSocket,
     imageStore,

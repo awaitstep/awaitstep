@@ -107,12 +107,14 @@ export interface LiveWorkflow {
 }
 
 /** The run, recorded on the instance it started, with how it was started and its payload. */
-export function recordRun(
+export async function recordRun(
   live: LiveWorkflow,
   instanceId: string,
   payload: RunPayload,
 ): Promise<WorkflowRun> {
-  return live.deps.db.createRun(runOnInstance(live, instanceId, payload))
+  const data = runOnInstance(live, instanceId, payload)
+  // The workflow may have reported it before the provider's answer got here.
+  return (await live.deps.db.createRunForInstance(data)) ?? live.deps.db.createRun(data)
 }
 
 /** A run on that instance, as it is recorded. */
@@ -129,6 +131,7 @@ export function runOnInstance(live: LiveWorkflow, instanceId: string, payload: R
     // Found again under this name, whatever is deployed or renamed later.
     deployedName: live.deployedName,
     trigger: deps.trigger,
+    unchecked: live.adapter.reportsRunEnds === true,
     // Kept so the run page can show it and start the run again (already capped at 100 KB).
     ...keptPayload(payload),
     // The background sync moves a run out of `queued`; it never asks about a
