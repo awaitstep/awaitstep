@@ -41,7 +41,11 @@ export interface OrgListing extends OrgSummary {
   health: { failing: number; lastRunAt: string | null }
 }
 
+/** Your own grants as the card names them: the first two (workspaces first), then how many more. */
 export interface OrgGrants {
-  projects: { name: string; role: ProjectRole }[]
-  workspaces: { name: string; projectName: string; role: WorkspaceRole }[]
+  first: (
+    | { kind: 'workspace'; name: string; role: WorkspaceRole }
+    | { kind: 'project'; name: string; role: ProjectRole }
+  )[]
+  more: number
 }

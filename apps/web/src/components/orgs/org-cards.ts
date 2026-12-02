@@ -7,7 +7,6 @@ import { shortDay } from '../invites/invite-format'
 // the hooks return. Copy only: the API has already decided grants and health.
 
 /** How many grant chips a member's card shows before "+N more". */
-const GRANT_CHIPS = 2
 
 const SHORT_ROLE: Record<string, string> = {
   admin: 'Admin',
@@ -47,7 +46,7 @@ export function filterOrgs(orgs: OrgListing[], query: string): OrgListing[] {
 /**
  * The card's chips. Owners and admins: the project count, then "Just you" or
  * the people count. Members: the projects they can open, then their own
- * grants ("Sales · Editor"), two at most, then "+N more".
+ * grants ("Sales · Editor"), the two the API sends, then "+N more".
  */
 export function orgChips(org: OrgListing): string[] {
   if (isOrgAdmin(org.role)) {
@@ -60,12 +59,9 @@ export function orgChips(org: OrgListing): string[] {
     org.projectCount === 0
       ? 'No projects you can open yet'
       : `${plural(org.projectCount, 'project', 'projects')} you can open`
-  const grants = [
-    ...org.grants.workspaces.map((grant) => `${grant.name} · ${SHORT_ROLE[grant.role]}`),
-    ...org.grants.projects.map((grant) => `${grant.name} · ${SHORT_ROLE[grant.role]}`),
-  ]
-  const extra = grants.length - GRANT_CHIPS
-  return [projects, ...grants.slice(0, GRANT_CHIPS), ...(extra > 0 ? [`+${extra} more`] : [])]
+  const grants = org.grants.first.map((grant) => `${grant.name} · ${SHORT_ROLE[grant.role]}`)
+  const { more } = org.grants
+  return [projects, ...grants, ...(more > 0 ? [`+${more} more`] : [])]
 }
 
 /** "Member, Platform workspace, expires 4 Nov" under an invite waiting for you. */

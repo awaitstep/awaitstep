@@ -142,8 +142,8 @@ describe('toOrgSummary', () => {
 describe('toOrgListing', () => {
   it('keeps the grants and health and takes the time this browser opened it', () => {
     const grants = {
-      projects: [],
-      workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'editor' as const }],
+      first: [{ kind: 'workspace' as const, name: 'Sales', role: 'editor' as const }],
+      more: 0,
     }
     const health = { failing: 1, lastRunAt: '2026-10-31T10:00:00.000Z' }
     expect(toOrgListing({ ...org, grants, health }, '2026-10-31T09:00:00.000Z')).toMatchObject({

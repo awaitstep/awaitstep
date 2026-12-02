@@ -49,7 +49,7 @@ export function amaOrgs(now: Date): Record<string, ApiOrg> {
 /** `GET /orgs` for Ama: an owner and an admin see everything, so no grants. */
 export function amaOrgListings(now: Date): ApiOrgListing[] {
   const orgs = amaOrgs(now)
-  const none = { projects: [], workspaces: [] }
+  const none = { first: [], more: 0 }
   return [
     { ...orgs.acme!, grants: none, health: { failing: 1, lastRunAt: minutesAgo(now, 5) } },
     { ...orgs['bolt-labs']!, grants: none, health: { failing: 0, lastRunAt: null } },

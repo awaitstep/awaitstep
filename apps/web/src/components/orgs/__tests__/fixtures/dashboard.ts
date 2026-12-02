@@ -24,10 +24,7 @@ export function orgListing(overrides: Partial<OrgListing> = {}): OrgListing {
     projectCount: 1,
     memberCount: 6,
     lastOpenedAt: '2026-10-31T10:00:00.000Z',
-    grants: {
-      projects: [],
-      workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'editor' }],
-    },
+    grants: { first: [{ kind: 'workspace', name: 'Sales', role: 'editor' }], more: 0 },
     health: { failing: 1, lastRunAt: '2026-10-31T11:55:00.000Z' },
     ...overrides,
   }
@@ -44,7 +41,7 @@ export const SANDBOX = orgListing({
   projectCount: 2,
   memberCount: 1,
   lastOpenedAt: '2026-10-28T12:00:00.000Z',
-  grants: { projects: [], workspaces: [] },
+  grants: { first: [], more: 0 },
   health: { failing: 0, lastRunAt: '2026-10-30T12:00:00.000Z' },
 })
 

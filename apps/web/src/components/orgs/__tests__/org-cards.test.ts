@@ -36,15 +36,15 @@ describe('orgChips', () => {
     ])
   })
 
-  it('caps a member’s grants at two, then "+N more", workspaces before projects', () => {
+  it('names the grants the API sends, then "+N more"', () => {
     const many = orgListing({
       projectCount: 0,
       grants: {
-        projects: [{ name: 'Project 202', role: 'admin' }],
-        workspaces: [
-          { name: 'Sales', projectName: 'Project 101', role: 'editor' },
-          { name: 'IT', projectName: 'Project 101', role: 'viewer' },
+        first: [
+          { kind: 'workspace', name: 'Sales', role: 'editor' },
+          { kind: 'workspace', name: 'IT', role: 'viewer' },
         ],
+        more: 1,
       },
     })
     expect(orgChips(many)).toEqual([

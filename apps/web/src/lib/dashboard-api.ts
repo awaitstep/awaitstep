@@ -186,9 +186,13 @@ export interface ApiOrg {
 
 /** One org on the session's list (`GET /orgs`): its own grants and health beside the record. */
 export interface ApiOrgListing extends ApiOrg {
+  /** The first two of the caller's own grants, then how many more; none for an owner or admin. */
   grants: {
-    projects: { name: string; role: ProjectRole }[]
-    workspaces: { name: string; projectName: string; role: WorkspaceRole }[]
+    first: (
+      | { kind: 'workspace'; name: string; role: WorkspaceRole }
+      | { kind: 'project'; name: string; role: ProjectRole }
+    )[]
+    more: number
   }
   health: { failing: number; lastRunAt: string | null }
 }

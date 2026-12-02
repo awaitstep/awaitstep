@@ -139,7 +139,7 @@ export const OrgCards: Story = {
             initial: 'B',
             projectCount: 0,
             lastOpenedAt: null,
-            grants: { projects: [], workspaces: [] },
+            grants: { first: [], more: 0 },
             health: { failing: 0, lastRunAt: null },
           })}
           lastUsed={false}
@@ -154,11 +154,11 @@ export const OrgCards: Story = {
             initial: 'I',
             projectCount: 3,
             grants: {
-              projects: [{ name: 'Billing', role: 'admin' }],
-              workspaces: [
-                { name: 'Sales', projectName: 'Project 101', role: 'editor' },
-                { name: 'IT', projectName: 'Project 101', role: 'viewer' },
+              first: [
+                { kind: 'workspace', name: 'Sales', role: 'editor' },
+                { kind: 'workspace', name: 'IT', role: 'viewer' },
               ],
+              more: 1,
             },
           })}
           lastUsed={false}
