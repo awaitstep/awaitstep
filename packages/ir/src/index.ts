@@ -604,3 +604,4 @@ export type {
   WorkspaceCandidate,
   WorkspaceCardData,
 } from './pickers.js'
+export type { MarketplaceCard, MarketplaceFilters } from './marketplace-pages.js'

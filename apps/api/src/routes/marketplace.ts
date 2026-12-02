@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
@@ -6,9 +6,35 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import { recordAudit } from '../lib/audit.js'
 import { createLogger } from '../lib/logger.js'
 import { RegistryBundleError } from '../lib/remote-node-registry.js'
+import { joinCatalog, type CatalogEntry } from '../lib/marketplace-catalog.js'
 import type { AppEnv } from '../types.js'
 
 const log = createLogger('marketplace')
+
+/**
+ * The registry's nodes joined with the org's installs (and how many workflows
+ * use each, from one statement), and the registry chosen while running. A
+ * registry it can't reach is a 503 the pages read as "can't reach the
+ * registry"; installed nodes keep working.
+ */
+export async function readCatalog(
+  c: Context<AppEnv>,
+): Promise<
+  { catalog: CatalogEntry[]; chosenRegistry: string | null } | { error: string; status: 503 }
+> {
+  const remoteRegistry = c.get('remoteNodeRegistry')
+  if (!remoteRegistry) return { error: 'Node registry not configured', status: 503 }
+  const [fetched, installed, chosen] = await Promise.all([
+    fromRegistry(() => remoteRegistry.getIndex()),
+    c.get('db').listNodeUsage(c.get('organizationId')),
+    c.get('policy').registryUrl(),
+  ])
+  if ('refusal' in fetched) return { error: fetched.refusal, status: 503 }
+  // A registry chosen while running (over the configured one) is named on the
+  // page: its code reaches every organization that installs from it.
+  const chosenRegistry = chosen ? chosen.replace(/^https:\/\//, '') : null
+  return { catalog: joinCatalog(fetched.value, installed), chosenRegistry }
+}
 
 /**
  * What the registry answered, or the sentence to answer with when it couldn't
@@ -73,60 +99,17 @@ marketplace.get('/installed', zValidator('query', paginationQuerySchema), async 
 })
 
 marketplace.get('/', async (c) => {
-  const remoteRegistry = c.get('remoteNodeRegistry')
-  if (!remoteRegistry) return c.json({ error: 'Node registry not configured' }, 503)
-
-  const organizationId = c.get('organizationId')
-  const db = c.get('db')
-
-  // The org's installs and how many workflows use each come from one statement.
-  const [fetched, installed, chosen] = await Promise.all([
-    fromRegistry(() => remoteRegistry.getIndex()),
-    db.listNodeUsage(organizationId),
-    c.get('policy').registryUrl(),
-  ])
-  // The page reads 503 as "can't reach the registry"; installed nodes keep working.
-  if ('refusal' in fetched) return c.json({ error: fetched.refusal }, 503)
-  const index = fetched.value
-  const installedById = new Map(installed.map((n) => [n.nodeId, n]))
-
-  const nodes = index.nodes.map((node) => {
-    const own = installedById.get(node.id)
-    return {
-      ...node,
-      installed: own !== undefined,
-      installedVersion: own?.version ?? null,
-      // Workflows using it in their current version; null when not installed.
-      usage: own?.usage ?? null,
-      inRegistry: true,
-    }
-  })
-
-  // Installed but no longer in the registry: listed from its bundle so it can still be removed.
-  const listed = new Set(index.nodes.map((node) => node.id))
-  const orphans = installed
-    .filter((own) => !listed.has(own.nodeId))
-    .map((own) => ({
-      id: own.nodeId,
-      name: own.name ?? own.nodeId,
-      description: own.description ?? '',
-      category: own.category ?? 'Other',
-      tags: [],
-      author: '',
-      license: '',
-      providers: [],
-      latest: own.version,
-      versions: [],
-      installed: true,
-      installedVersion: own.version,
-      usage: own.usage,
-      inRegistry: false,
-    }))
-
-  // A registry chosen while running (over the configured one) is named on the
-  // page: its code reaches every organization that installs from it.
-  const chosenRegistry = chosen ? chosen.replace(/^https:\/\//, '') : null
-  return c.json({ nodes: [...nodes, ...orphans], chosenRegistry })
+  const read = await readCatalog(c)
+  if ('error' in read) return c.json({ error: read.error }, read.status)
+  const nodes = read.catalog.map(({ node, own, inRegistry }) => ({
+    ...node,
+    installed: own !== undefined,
+    installedVersion: own?.version ?? null,
+    // Workflows using it in their current version; null when not installed.
+    usage: own?.usage ?? null,
+    inRegistry,
+  }))
+  return c.json({ nodes, chosenRegistry: read.chosenRegistry })
 })
 
 marketplace.get('/:nodeId', async (c) => {

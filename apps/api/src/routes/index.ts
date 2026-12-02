@@ -71,6 +71,7 @@ import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
 import { orgAccountPages, projectAccountPages, workspaceAccountPages } from './account-pages.js'
 import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
 import { orgPages } from './org-pages.js'
+import { orgMarketplacePages } from './marketplace-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
 import { itemPage } from './item-page.js'
@@ -843,6 +844,7 @@ export function createRouter(
   router.route('/org-page', orgKeyPages)
   router.route('/org-page', orgMemberPages)
   router.route('/org-page', orgAccountPages)
+  router.route('/org-page', orgMarketplacePages)
   router.route('/projects', projectAccountPages)
   router.route('/workspaces', workspaceAccountPages)
   router.route('/projects', projectMemberPages)
