@@ -1438,6 +1438,21 @@ const mockDb: DatabaseAdapter = {
   async opensAnotherWorkspace() {
     return notMocked('opensAnotherWorkspace')
   },
+  async pageProjectAccounts() {
+    return notMocked('pageProjectAccounts')
+  },
+  async pageWorkspaceAccounts() {
+    return notMocked('pageWorkspaceAccounts')
+  },
+  async listAccountOptions() {
+    return notMocked('listAccountOptions')
+  },
+  async listDefaultAccountOptions() {
+    return notMocked('listDefaultAccountOptions')
+  },
+  async listAccountWorkspaces() {
+    return notMocked('listAccountWorkspaces')
+  },
   async pageOrgMembers() {
     return notMocked('pageOrgMembers')
   },

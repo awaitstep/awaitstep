@@ -19,6 +19,13 @@ const PROJECT: [string, string[]][] = [
   ['keys/own', ['counts', 'data', 'nextCursor']],
   ['keys/reaching', ['counts', 'data', 'nextCursor']],
   ['keys/workspaces', ['data']],
+  ['accounts', ['data', 'nextCursor', 'totals']],
+  ['workspace-accounts', ['data', 'nextCursor']],
+  ['account-options', ['data']],
+  ['default-account-options', ['data']],
+  ['addable-accounts', ['data']],
+  ['accounts/c-none/workspaces', ['data']],
+  ['default-account', ['account']],
 ]
 const WORKSPACE: [string, string[]][] = [
   ['general', ['description', 'functions', 'workflows']],
@@ -26,6 +33,7 @@ const WORKSPACE: [string, string[]][] = [
   ['members/own', ['data', 'nextCursor']],
   ['members/inherited', ['data', 'nextCursor']],
   ['members/leaving', ['opensAnother']],
+  ['account', ['connectionId', 'connectionName', 'source']],
   ['move', ['onlyWorkspace', 'targets']],
   ['move/items', ['data', 'nextCursor', 'total']],
   ['shared', ['data', 'nextCursor']],

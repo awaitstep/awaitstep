@@ -68,6 +68,7 @@ import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
 import { itemDeploy } from './item-deploy.js'
 import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
+import { orgAccountPages, projectAccountPages, workspaceAccountPages } from './account-pages.js'
 import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
 import { orgPages } from './org-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
@@ -288,6 +289,14 @@ export function createRouter(
   // An invitation's id is its link: listed to those who may act on it.
   router.get('/org-page/invitations', requireOrgCan('manageSettings'))
   router.get('/org-page/project-slug', requireOrgCan('createProject'))
+  // The dialogs that change accounts: for those who may.
+  for (const dialog of ['account-options', 'default-account-options', 'addable-accounts']) {
+    router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
+  }
+  router.get(
+    '/projects/:id/page/accounts/:connectionId/workspaces',
+    requireProjectCan('manageSettings'),
+  )
   router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
   router.get('/projects/:id/page/new-workspace/people', requireProjectCan('createWorkspace'))
   router.get('/projects/:id/page/workspace-slug', requireProjectCan('createWorkspace'))
@@ -833,6 +842,9 @@ export function createRouter(
   router.route('/org-page', orgPages)
   router.route('/org-page', orgKeyPages)
   router.route('/org-page', orgMemberPages)
+  router.route('/org-page', orgAccountPages)
+  router.route('/projects', projectAccountPages)
+  router.route('/workspaces', workspaceAccountPages)
   router.route('/projects', projectMemberPages)
   router.route('/workspaces', workspaceMemberPages)
   router.route('/projects', projectKeyPages)
