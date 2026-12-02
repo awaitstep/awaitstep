@@ -169,8 +169,8 @@ describe('hidden workspaces and projects', () => {
     // The org card on /dashboard: Ops failing counts for Gus, not for Eve, who only opens Sales.
     const [eve] = (await (await h.app.request('/api/orgs', h.as('u-eve'))).json()).data
     expect(eve.grants).toEqual({
-      projects: [],
-      workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'viewer' }],
+      first: [{ kind: 'workspace', name: 'Sales', role: 'viewer' }],
+      more: 0,
     })
     expect(eve.health).toEqual({ failing: 0, lastRunAt: null })
     const [gus] = (await (await h.app.request('/api/orgs', h.as('u-gus'))).json()).data

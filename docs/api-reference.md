@@ -864,10 +864,10 @@ Session only. The organizations the session is a member of, with the
 caller's `role`, `projectCount`, `memberCount` and `viewerCan`, plus what
 `/dashboard`'s org cards show:
 
-- `grants`: the caller's own roles there, oldest first —
-  `projects: [{ name, role }]` (project-wide) and
-  `workspaces: [{ name, projectName, role }]` (single workspaces). Empty for
-  owners and admins, whose role covers everything.
+- `grants`: the caller's own roles there as a card names them —
+  `first: [{ kind: "workspace"|"project", name, role }]`, at most two (single
+  workspaces first, each oldest first), and `more`, how many others there
+  are. None for owners and admins, whose role covers everything.
 - `health`: `{ failing, lastRunAt }` over the workflows in workspaces the
   caller can open — workflows whose latest run failed, and the last run's
   time (`null` with no runs).

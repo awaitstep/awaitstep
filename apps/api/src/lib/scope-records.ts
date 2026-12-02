@@ -81,10 +81,13 @@ export interface OrgRecord {
 
 /** One org on the caller's list (`GET /orgs`): the record plus their own grants and its health. */
 export interface OrgListingRecord extends OrgRecord {
-  /** Their project-wide and single-workspace roles there, oldest first; empty for an owner or admin. */
+  /** Their first two grants there (single workspaces first, each oldest first), then how many more; none for an owner or admin. */
   grants: {
-    projects: { name: string; role: ProjectRole }[]
-    workspaces: { name: string; projectName: string; role: WorkspaceRole }[]
+    first: (
+      | { kind: 'workspace'; name: string; role: WorkspaceRole }
+      | { kind: 'project'; name: string; role: ProjectRole }
+    )[]
+    more: number
   }
   /** Over the workspaces they can open: failing workflows and the last run. */
   health: { failing: number; lastRunAt: string | null }
@@ -264,8 +267,12 @@ export function orgListingRecord(row: OrgListing): OrgListingRecord {
   return {
     ...orgRecord(row),
     grants: {
-      projects: row.grants.projects.map((g) => ({ ...g, role: g.role as ProjectRole })),
-      workspaces: row.grants.workspaces.map((g) => ({ ...g, role: g.role as WorkspaceRole })),
+      first: row.grants.first.map((g) =>
+        g.kind === 'workspace'
+          ? { kind: g.kind, name: g.name, role: g.role as WorkspaceRole }
+          : { kind: g.kind, name: g.name, role: g.role as ProjectRole },
+      ),
+      more: row.grants.more,
     },
     health: row.health,
   }
