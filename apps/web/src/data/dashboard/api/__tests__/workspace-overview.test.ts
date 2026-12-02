@@ -4,6 +4,10 @@ import { tookLabel } from '../../../../components/runs/run-format'
 import { toWorkspaceOverview } from '../workspace-overview'
 
 const overview: ApiWorkspaceOverview = {
+  description: null,
+  firstInProject: false,
+  runsByHour: [],
+  people: [],
   counts: {
     workflows: 1,
     deployed: 1,

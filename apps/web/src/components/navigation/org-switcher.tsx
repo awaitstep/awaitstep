@@ -1,7 +1,8 @@
 import { useState, type ReactElement } from 'react'
 import { useMayCreateOrg } from '../../extensions/sessions'
 import { Plus, Settings } from 'lucide-react'
-import { useOrgs, useSwitchOrg } from '../../data/dashboard/session'
+import { useSwitcherOrgs } from '../../data/dashboard/pickers'
+import { useSwitchOrg } from '../../data/dashboard/session'
 import { dashboardPath, orgPath, orgSettingsPath, withNewDialog } from '../../lib/dashboard-paths'
 import { ScopeSwitcher, type ScopeAction } from '../shell/scope-switcher'
 import { useGoTo } from './router-shell-link'
@@ -18,7 +19,7 @@ interface OrgSwitcherProps {
 export function OrgSwitcher({ trigger, current, side = 'right' }: OrgSwitcherProps) {
   const [open, setOpen] = useState(false)
   // Asked for when the switcher opens: the frame shows its trigger on every page.
-  const orgs = useOrgs({ enabled: open })
+  const orgs = useSwitcherOrgs({ enabled: open })
   const switchOrg = useSwitchOrg()
   const goTo = useGoTo()
   const canCreate = useMayCreateOrg()

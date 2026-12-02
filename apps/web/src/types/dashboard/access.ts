@@ -1,5 +1,5 @@
+import type { ProjectWideRole, ProjectWorkspaceMember } from '@awaitstep/ir'
 import type { ProjectRole, WorkspaceChip } from './projects'
-import type { WorkspaceRef } from './items'
 import type { OrgRole, Person } from './session'
 import type { WorkspaceRole } from './workspaces'
 
@@ -40,18 +40,16 @@ export interface EditRequest {
   at: string
 }
 
-/** How someone reaches every workspace in a project. */
-export type ProjectWideRole = 'owner' | 'org-admin' | 'project-admin' | 'project-member'
+/** Project settings → Members: someone who opens every workspace. */
+export interface ProjectPerson {
+  person: Person
+  role: ProjectWideRole
+}
 
-/** Project settings → Members, in the board's two groups. */
-export interface ProjectMembers {
-  /** Can open every workspace: org owners and admins, and the project's own members. */
-  wholeProject: { person: Person; role: ProjectWideRole }[]
-  /** Can open only the workspaces listed (only ones the viewer can open are shown). */
-  workspacesOnly: {
-    person: Person
-    workspaces: { workspace: WorkspaceRef; role: WorkspaceRole }[]
-  }[]
+/** Someone who opens only the workspaces listed. */
+export interface WorkspacesPerson {
+  person: Person
+  workspaces: ProjectWorkspaceMember['workspaces']
 }
 
 /** What people added from a project get (21a): one project-wide role, or one role in some workspaces. */

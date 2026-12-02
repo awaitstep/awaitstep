@@ -1,6 +1,5 @@
 import type {
-  AvailableConnection,
-  ProjectConnection,
+  DefaultAccountOption,
   ProjectWorkspaceConnection,
 } from '../../types/dashboard/project-connections'
 import { scopeLabel } from '../project-connections/project-connections-copy'
@@ -15,29 +14,14 @@ export interface AccountChoice {
   attached: boolean
 }
 
-/**
- * What the project's default can be: its accounts Deploy accepts, then the
- * org's accounts it may add but hasn't. Restricted ones aren't offered.
- */
-export function defaultAccountChoices(
-  connections: Pick<ProjectConnection, 'id' | 'name' | 'scope' | 'available'>[],
-  available: Pick<AvailableConnection, 'id' | 'name' | 'state'>[],
-  orgName: string,
-): AccountChoice[] {
-  const attached = new Set(connections.map((c) => c.id))
-  return [
-    ...connections
-      .filter((c) => c.available)
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        description: scopeLabel(c, orgName),
-        attached: true,
-      })),
-    ...available
-      .filter((a) => a.state === 'available' && !attached.has(a.id))
-      .map((a) => ({ id: a.id, name: a.name, description: 'Not added yet', attached: false })),
-  ]
+/** A choice for the project's default: an org account it hasn't added is added first. */
+export function toAccountChoice(option: DefaultAccountOption, orgName: string): AccountChoice {
+  return {
+    id: option.id,
+    name: option.name,
+    description: option.attached ? scopeLabel(option, orgName) : 'Not added yet',
+    attached: option.attached,
+  }
 }
 
 /** A workspace's account as its Settings row says it. */

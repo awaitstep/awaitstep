@@ -19,12 +19,10 @@ export interface Sharing {
 }
 
 /** A workflow or function on a workspace's Workflows / Functions list. */
-export interface WorkspaceItem extends Pick<
-  WorkflowSummary,
-  'id' | 'name' | 'createdAt' | 'updatedAt'
-> {
+export interface WorkspaceItem {
+  id: string
+  name: string
   kind: ItemKind
-  workspaceId: string
   description: string | null
   status: 'deployed' | 'draft'
   /** The deployed version, null for drafts. */
@@ -32,12 +30,22 @@ export interface WorkspaceItem extends Pick<
   /** The last 10 results, oldest first. */
   recentRuns: RunResult[]
   lastRun: { result: RunResult; at: string } | null
-  sharing: Sharing | null
-  /** Other workspaces that call it (shared items only). */
-  usedBy: WorkspaceRef[]
-  /** Whether the viewer may flip its share switch now, and why not. */
-  shareToggle: Allowed
+  shared: boolean
 }
+
+/** The list's filter pills; "failing" is an item whose latest finished run failed. */
+export type ItemFilter = 'all' | 'deployed' | 'draft' | 'failing'
+
+/** How a workspace's Workflows or Functions list opens. */
+export interface WorkspaceItemPages {
+  items: WorkspaceItem[]
+  counts: Record<ItemFilter, number>
+  /** Nothing built in the workspace yet, of either kind. */
+  empty: boolean
+}
+
+/** What was just created or imported: enough to go to it. */
+export type CreatedItem = Pick<WorkspaceItem, 'id' | 'name' | 'kind'>
 
 /** An item another workspace shared to the project, as the project or a workspace sees it. */
 export interface SharedItem extends Sharing {
@@ -55,7 +63,7 @@ export interface SharedItem extends Sharing {
 
 export interface MoveItemsInput {
   itemIds: string[]
-  /** Slug of the workspace in the same project to move them to. */
+  /** Id of the workspace in the same project to move them to. */
   to: string
 }
 

@@ -7,7 +7,6 @@ import {
   TEST_ORG_SLUG,
   TEST_PROJECT_ID,
   TEST_PROJECT_SLUG,
-  TEST_USER_ID,
   TEST_WORKSPACE_ID,
 } from './helpers.js'
 import { parseOrgRole } from '../lib/org-role.js'
@@ -52,12 +51,8 @@ describe('GET /api/scope', () => {
       id: TEST_ORG_ID,
       slug: TEST_ORG_SLUG,
       role: 'owner',
-      projectCount: 1,
-      memberCount: 1,
     })
     expect(body.org.viewerCan.manageSettings.allowed).toBe(true)
-    // The org roster is the People read's, not every page's.
-    expect(body.org).not.toHaveProperty('members')
     expect(body.project).toBeUndefined()
   })
 
@@ -70,8 +65,6 @@ describe('GET /api/scope', () => {
     expect(body.project).toMatchObject({
       id: TEST_PROJECT_ID,
       slug: TEST_PROJECT_SLUG,
-      workspaces: [{ id: TEST_WORKSPACE_ID, slug: 'default', name: 'Default', colour: 'green' }],
-      health: { workflows: 0, deployed: 0, failing: 0, lastRunAt: null },
       lock: null,
       viewerRole: 'admin',
     })
@@ -79,20 +72,33 @@ describe('GET /api/scope', () => {
     expect(body.workspace).toMatchObject({
       id: TEST_WORKSPACE_ID,
       slug: 'default',
-      createdBy: { id: TEST_USER_ID, name: 'Test' },
       inheritedLock: null,
       viewerRole: 'admin',
     })
     expect(body.workspace.viewerCan.delete.reason).toMatch(/last workspace/)
   })
 
-  it('answers the workspace with its last 24 hours of runs, oldest first', async () => {
-    const res = await app.request(
-      `/api/scope?org=${TEST_ORG_SLUG}&project=${TEST_PROJECT_SLUG}&workspace=default`,
-    )
-    const body = await res.json()
-    expect(body.workspace.runsByHour).toHaveLength(24)
-    expect(body.workspace.runsByHour[23]).toEqual({ runs: 2, complete: 1, failed: 1 })
+  it('carries what every page needs and nothing a page draws', async () => {
+    const body = await (
+      await app.request(
+        `/api/scope?org=${TEST_ORG_SLUG}&project=${TEST_PROJECT_SLUG}&workspace=default`,
+      )
+    ).json()
+    const keys = (level: object) => Object.keys(level).sort()
+    expect(keys(body.org)).toEqual(['id', 'logo', 'name', 'role', 'slug', 'viewerCan'])
+    expect(keys(body.project)).toEqual(['id', 'lock', 'name', 'slug', 'viewerCan', 'viewerRole'])
+    expect(keys(body.workspace)).toEqual([
+      'colour',
+      'id',
+      'inheritedLock',
+      'lock',
+      'name',
+      'projectId',
+      'slug',
+      'viewerCan',
+      'viewerRole',
+    ])
+    expect(JSON.stringify(body)).not.toContain('@')
   })
 
   it('reads a member as a project member and workspace editor', async () => {
@@ -155,20 +161,9 @@ describe('GET /api/orgs', () => {
       role: 'owner',
       projectCount: 1,
       memberCount: 1,
-      grants: { projects: [], workspaces: [] },
+      grants: { first: [], more: 0 },
       health: { failing: 0, lastRunAt: null },
     })
     expect(data[0].viewerCan.createProject.allowed).toBe(true)
-  })
-})
-
-describe('GET /api/failing', () => {
-  it('answers for the org by slug', async () => {
-    resetStore()
-    const app = createTestApp()
-    const res = await app.request(`/api/failing?org=${TEST_ORG_SLUG}`)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: [] })
-    expect((await app.request('/api/failing?org=elsewhere')).status).toBe(404)
   })
 })

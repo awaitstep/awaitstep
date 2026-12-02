@@ -3,7 +3,7 @@ import { Upload } from 'lucide-react'
 import { useImportItem } from '../../data/dashboard/items'
 import { itemPath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { MAX_IMPORT_BYTES, TOO_LARGE } from '../../lib/workflows/import-file'
-import type { WorkspaceItem } from '../../types/dashboard/items'
+import type { CreatedItem } from '../../types/dashboard/items'
 import { useGoTo } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
@@ -42,7 +42,7 @@ export function ImportItemDialog({ open, onOpenChange, slugs }: ImportItemDialog
     importItem.mutate({ fileName: file.name, content })
   }
 
-  function openImported(item: WorkspaceItem) {
+  function openImported(item: CreatedItem) {
     goTo(itemPath(slugs, item))
   }
 

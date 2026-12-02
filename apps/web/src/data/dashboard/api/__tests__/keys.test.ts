@@ -1,139 +1,63 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { ApiKeyRow } from '../../../../lib/dashboard-api'
+import { describe, expect, it } from 'vitest'
+import type { KeyTableRow } from '@awaitstep/ir'
 import {
   expiresAtOf,
   toApiKey,
   toCreateKeyRequest,
   toCreatedKey,
-  toProjectKeys,
-  toWorkspaceKeys,
+  toKeyTable,
+  toWorkspaceKeyCount,
 } from '../keys'
-import { allPages } from '../pages'
 
-const row: ApiKeyRow = {
+const row: KeyTableRow = {
   id: 'key_1',
   level: 'workspace',
   name: 'Sales CI',
   keyPrefix: 'ask_abcd',
   keySuffix: 'a71d',
   permissions: { workflows: ['read', 'deploy', 'run'] },
-  createdBy: 'usr_tom',
   createdByName: 'Tom Okafor',
-  createdAt: '2026-10-01T00:00:00.000Z',
   lastUsedAt: null,
   expiresAt: null,
-  projects: [],
-  workspaces: [
-    {
-      workspace: { id: 'ws_sales', slug: 'sales', name: 'Sales', colour: 'blue' },
-      revokedAt: null,
-    },
-  ],
-}
-
-const projectRow: ApiKeyRow = {
-  ...row,
-  id: 'key_p',
-  level: 'project',
-  workspaces: [],
-  projects: [
-    {
-      projectId: 'prj_101',
-      projectName: 'Project 101',
-      projectSlug: 'project-101',
-      revokedAt: null,
-    },
-  ],
+  reaches: { count: 1, first: ['Sales'] },
 }
 
 describe('key rows → records', () => {
-  it('shows the prefix and suffix as the tables draw them, the creator as a person, the scope set with its revoked state', () => {
+  it('shows the prefix and suffix as the tables draw them, and who made it', () => {
     expect(toApiKey(row)).toEqual({
       id: 'key_1',
       level: 'workspace',
       name: 'Sales CI',
       prefix: 'ask_abcd…a71d',
       permissions: { workflows: ['read', 'deploy', 'run'] },
-      createdBy: { id: 'usr_tom', name: 'Tom Okafor' },
-      createdAt: '2026-10-01T00:00:00.000Z',
+      createdByName: 'Tom Okafor',
       lastUsedAt: null,
       expiresAt: null,
-      projects: [],
-      workspaces: [
-        {
-          workspace: { id: 'ws_sales', slug: 'sales', name: 'Sales', colour: 'blue' },
-          revokedAt: null,
-        },
-      ],
+      reaches: { count: 1, first: ['Sales'] },
     })
-    // A key minted before B3 has no suffix.
-    expect(toApiKey({ ...row, keySuffix: null, workspaces: [] }).prefix).toBe('ask_abcd…')
-    expect(toApiKey({ ...row, createdByName: null }).createdBy.name).toBe('')
+    // A key minted before B3 has no suffix; someone who can't manage keys isn't sent one.
+    expect(toApiKey({ ...row, keySuffix: undefined }).prefix).toBe('ask_abcd…')
+    expect(toApiKey({ ...row, createdByName: null }).createdByName).toBe('')
   })
 
-  it('maps a project scope set, keeping each project’s revoked state', () => {
-    const multi: ApiKeyRow = {
-      ...projectRow,
-      projects: [
-        {
-          projectId: 'prj_101',
-          projectName: 'Project 101',
-          projectSlug: 'project-101',
-          revokedAt: null,
-        },
-        {
-          projectId: 'prj_mk',
-          projectName: 'Marketing',
-          projectSlug: 'marketing',
-          revokedAt: '2026-10-10T00:00:00.000Z',
-        },
-      ],
-    }
-    expect(toApiKey(multi).projects).toEqual([
-      { id: 'prj_101', name: 'Project 101', slug: 'project-101', revokedAt: null },
-      { id: 'prj_mk', name: 'Marketing', slug: 'marketing', revokedAt: '2026-10-10T00:00:00.000Z' },
+  it('joins the loaded pages, with the counts the first one brought', () => {
+    const table = toKeyTable([
+      { data: [row], nextCursor: 'c2', counts: { total: 2, active: 1 } },
+      { data: [{ ...row, id: 'key_2' }], nextCursor: null, counts: null },
     ])
+    expect(table.keys.map((k) => k.id)).toEqual(['key_1', 'key_2'])
+    expect(table).toMatchObject({ total: 2, active: 1 })
   })
 
-  it('draws every page of the org list (the org list still paginates)', async () => {
-    const pages: Record<string, { data: ApiKeyRow[]; nextCursor: string | null }> = {
-      first: { data: [row], nextCursor: 'c2' },
-      c2: { data: [{ ...row, id: 'key_2' }], nextCursor: 'c3' },
-      c3: { data: [{ ...row, id: 'key_3' }], nextCursor: null },
-    }
-    const fetchPage = vi.fn(async (cursor?: string) => pages[cursor ?? 'first']!)
-    const all = await allPages(fetchPage)
-    expect(all.data.map((k) => k.id)).toEqual(['key_1', 'key_2', 'key_3'])
-    expect(all.nextCursor).toBeNull()
-    expect(fetchPage.mock.calls.map(([cursor]) => cursor)).toEqual([undefined, 'c2', 'c3'])
-  })
-
-  it('shapes the project page into own, reaching and workspace counts', () => {
-    const project = toProjectKeys({
-      own: [projectRow],
-      reaching: [{ ...projectRow, id: 'key_r' }],
-      workspaceCounts: [
-        { workspace: { id: 'ws_sales', slug: 'sales', name: 'Sales', colour: 'blue' }, count: 2 },
-      ],
-    })
-    expect(project.own.map((k) => k.id)).toEqual(['key_p'])
-    expect(project.reaching.map((k) => k.id)).toEqual(['key_r'])
-    expect(project.workspaceKeys).toEqual([
-      { workspace: { id: 'ws_sales', slug: 'sales', name: 'Sales', colour: 'blue' }, count: 2 },
-    ])
-  })
-
-  it('shapes the workspace tab into own and reaching', () => {
-    const workspace = toWorkspaceKeys({ own: [row], reaching: [{ ...row, id: 'key_r' }] })
-    expect(workspace.own.map((k) => k.id)).toEqual(['key_1'])
-    expect(workspace.reaching.map((k) => k.id)).toEqual(['key_r'])
+  it('shapes a workspace’s key count', () => {
+    const workspace = { id: 'ws_sales', slug: 'sales', name: 'Sales', colour: 'blue' }
+    expect(toWorkspaceKeyCount({ workspace, count: 2 })).toEqual({ workspace, count: 2 })
   })
 
   it('keeps the secret apart from the record, once', () => {
-    const created = toCreatedKey({ ...row, key: 'ask_abcdefghijklmnopqrstuvwxyz0123456789a71d' })
-    expect(created.secret).toBe('ask_abcdefghijklmnopqrstuvwxyz0123456789a71d')
-    expect(created.key.prefix).toBe('ask_abcd…a71d')
-    expect('key' in created.key).toBe(false)
+    const { name, level, permissions } = row
+    const created = toCreatedKey({ name, level, permissions, key: 'ask_secret' })
+    expect(created).toEqual({ key: { name, level, permissions }, secret: 'ask_secret' })
   })
 
   it.each([

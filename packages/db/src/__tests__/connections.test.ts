@@ -1078,8 +1078,8 @@ describe.each([
   })
 
   describe('project setup', () => {
-    async function setup(projectId = 'p-101', organizationId = 'org-acme') {
-      return h.adapter.getProjectSetup(organizationId, projectId, NOW)
+    async function setup() {
+      return h.adapter.getProjectWelcome('p-101', 'u-ama', NOW)
     }
 
     it('says connected only with a serving account whose token works and hasn’t expired', async () => {
@@ -1167,16 +1167,14 @@ describe.each([
       await h.db
         .insert(h.schema.apiKeyWorkspaces)
         .values([{ keyId: 'k-ws', workspaceId: 'ws-sales', revokedAt: null }])
-      expect(await setup()).toEqual({
+      expect(await setup()).toMatchObject({
         cloudflareConnected: false,
         orgVariables: 1,
         projectVariables: 2,
-        projectKeys: 1,
       })
-    })
-
-    it('answers nothing for another organization’s project', async () => {
-      expect(await setup('p-g')).toBeNull()
+      const inherited = { projectKeys: 1, variables: 3 }
+      expect(await h.adapter.getNewWorkspace('p-101', NOW)).toMatchObject(inherited)
+      expect(await h.adapter.getWorkspaceWelcome('ws-sales', NOW)).toMatchObject(inherited)
     })
   })
 

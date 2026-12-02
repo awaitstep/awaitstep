@@ -1,14 +1,11 @@
 import { useEffect } from 'react'
 import { Store } from 'lucide-react'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
-import { useOrgNodes } from '../../data/dashboard/resources'
 import { useOrgScope } from '../org-settings/use-org-scope'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { OverlayBody, OverlayHeader } from '../ui/overlay-parts'
 import { FilterSkeleton, ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
-import { LoadedQuery } from '../workspaces/loaded-query'
 import { NodesTab } from './nodes-tab'
-import { registryDetail } from './registry-error'
 
 interface MarketplaceDialogProps {
   org: string
@@ -21,7 +18,6 @@ interface MarketplaceDialogProps {
  */
 export function MarketplaceDialog({ org, onClose }: MarketplaceDialogProps) {
   const scope = useOrgScope(org)
-  const nodes = useOrgNodes(org)
   const { refresh } = useNodeRegistry()
   const can = scope?.viewerCan.manageSettings
 
@@ -47,18 +43,12 @@ export function MarketplaceDialog({ org, onClose }: MarketplaceDialogProps) {
         />
         <OverlayBody>
           {scope && can ? (
-            <LoadedQuery query={nodes} what="nodes" filters errorDetail={registryDetail}>
-              {(data) => (
-                <NodesTab
-                  org={{ slug: org, name: scope.org.name }}
-                  nodes={data.nodes}
-                  chosenRegistry={data.chosenRegistry}
-                  canManage={can.allowed}
-                  reason={can.reason}
-                  asDialog
-                />
-              )}
-            </LoadedQuery>
+            <NodesTab
+              org={{ slug: org, name: scope.org.name }}
+              canManage={can.allowed}
+              reason={can.reason}
+              asDialog
+            />
           ) : (
             <LoadingRegion label="Loading marketplace">
               <FilterSkeleton count={3} />

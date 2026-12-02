@@ -3,7 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import {
   useAddProjectConnections,
-  useAvailableConnections,
+  useAddableAccounts,
   useCreateProjectConnection,
 } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
@@ -49,7 +49,7 @@ export function AddConnectionDialog({
   onClose,
 }: AddConnectionDialogProps) {
   const formId = useId()
-  const available = useAvailableConnections(slugs.org, slugs.project, tab === 'org')
+  const available = useAddableAccounts(slugs.org, slugs.project, tab === 'org')
   const add = useAddProjectConnections(slugs.org, slugs.project)
   const create = useCreateProjectConnection(slugs.org, slugs.project)
   const [picked, setPicked] = useState<string[]>([])

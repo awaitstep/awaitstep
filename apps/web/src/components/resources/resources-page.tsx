@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { useOrgNodes, useResourceCounts } from '../../data/dashboard/resources'
+import { useResourceCounts } from '../../data/dashboard/resources'
 import { useOrgVariables } from '../../data/dashboard/variables'
 import { variableDialogPath } from '../../lib/dashboard-paths'
 import { Button, buttonVariants } from '../ui/button'
@@ -14,7 +14,6 @@ import { LoadedQuery } from '../workspaces/loaded-query'
 import type { VariableRequest } from '../variables/variable-requests'
 import { CustomNodeDialog } from './custom-node-dialog'
 import { NodesTab } from './nodes-tab'
-import { registryDetail } from './registry-error'
 import { OrgVariablesTab } from './org-variables-tab'
 
 export const RESOURCES_TABS = ['nodes', 'variables'] as const
@@ -44,7 +43,6 @@ export function ResourcesPage({
 }: ResourcesPageProps) {
   const scope = useOrgScope(org)
   const counts = useResourceCounts(org)
-  const nodes = useOrgNodes(org, { enabled: tab === 'nodes' })
   const variables = useOrgVariables(org, { enabled: tab === 'variables' })
   const [explaining, setExplaining] = useState(false)
 
@@ -101,19 +99,15 @@ export function ResourcesPage({
             }
           />
           <TabsContent value="nodes" className="flex flex-col gap-6 pt-0">
-            <LoadedQuery query={nodes} what="nodes" filters errorDetail={registryDetail}>
-              {(data) => (
-                <NodesTab
-                  // Filters belong to one org: switching org starts afresh.
-                  key={org}
-                  org={orgRef}
-                  nodes={data.nodes}
-                  chosenRegistry={data.chosenRegistry}
-                  canManage={can.allowed}
-                  reason={can.reason}
-                />
-              )}
-            </LoadedQuery>
+            {tab === 'nodes' && (
+              <NodesTab
+                // Filters belong to one org: switching org starts afresh.
+                key={org}
+                org={orgRef}
+                canManage={can.allowed}
+                reason={can.reason}
+              />
+            )}
           </TabsContent>
           <TabsContent value="variables" className="flex flex-col gap-4 pt-0">
             <LoadedQuery query={variables} what="variables">

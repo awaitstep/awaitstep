@@ -46,26 +46,14 @@ function Reaches({ apiKey }: { apiKey: ApiKey }) {
   if (apiKey.level === 'organization') {
     return <span className="text-xs text-muted-foreground">Organization</span>
   }
-  const places =
-    apiKey.level === 'project'
-      ? apiKey.projects.map((p) => ({
-          id: p.id,
-          label: p.name ?? p.slug ?? p.id,
-          revoked: p.revokedAt !== null,
-        }))
-      : apiKey.workspaces.map((w) => ({
-          id: w.workspace.id,
-          label: w.workspace.name,
-          revoked: w.revokedAt !== null,
-        }))
-  const live = places.filter((p) => !p.revoked)
-  const hidden = live.length - CHIPS_SHOWN
-  if (live.length === 0) return <span className="text-2xs text-muted-foreground">—</span>
+  const { count, first } = apiKey.reaches
+  const hidden = count - first.length
+  if (count === 0) return <span className="text-2xs text-muted-foreground">—</span>
   return (
     <span className="flex flex-wrap gap-1.5">
-      {live.slice(0, CHIPS_SHOWN).map((place) => (
-        <Badge key={place.id} className="font-normal">
-          {place.label}
+      {first.map((place) => (
+        <Badge key={place} className="font-normal">
+          {place}
         </Badge>
       ))}
       {hidden > 0 && <Badge className="font-normal text-muted-foreground">+{hidden}</Badge>}
@@ -107,7 +95,7 @@ export function KeyTable({
       id: 'by',
       header: 'Created by',
       width: '130px',
-      cell: (key) => <span className="text-xs text-muted-foreground">{key.createdBy.name}</span>,
+      cell: (key) => <span className="text-xs text-muted-foreground">{key.createdByName}</span>,
     },
     {
       id: 'used',

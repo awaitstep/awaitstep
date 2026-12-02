@@ -527,7 +527,7 @@ const mockDb: DatabaseAdapter = {
         viewerRole: testOrgRole,
         projectCount: store.projects.size,
         memberCount: 1,
-        grants: { projects: [], workspaces: [] },
+        grants: { first: [], more: 0 },
         health: { failing: 0, lastRunAt: null },
       },
     ]
@@ -539,11 +539,8 @@ const mockDb: DatabaseAdapter = {
       slug: TEST_ORG_SLUG,
       name: 'Test Org',
       logo: null,
-      createdAt: now(),
       viewerRole: testOrgRole,
       projectCount: store.projects.size,
-      memberCount: 1,
-      members: [{ ...TEST_MEMBER, role: testOrgRole }],
     }
     const project =
       slugs.project === undefined
@@ -556,12 +553,7 @@ const mockDb: DatabaseAdapter = {
     return {
       org,
       project: project && projectOverview(project),
-      workspace: workspace && {
-        ...workspaceOverview(workspace),
-        runsByHour: Array.from({ length: 24 }, (_, i) =>
-          i === 23 ? { runs: 2, complete: 1, failed: 1 } : { runs: 0, complete: 0, failed: 0 },
-        ),
-      },
+      workspace: workspace && workspaceOverview(workspace),
     }
   },
 
@@ -733,11 +725,11 @@ const mockDb: DatabaseAdapter = {
       : undefined
     return { data, nextCursor: null, counts, ...(byHour && { byHour }) }
   },
-  async countUnreadNotifications() {
-    return 0
+  async getRailMarkers() {
+    return { unread: 0, whatsNew: false }
   },
   async orgHomeSummary() {
-    return { failing: { count: 0, first: null }, activity: [] }
+    return { projects: 0, deployed: 0, failing: { count: 0, first: null }, activity: [] }
   },
   async projectSummary() {
     return {
@@ -751,6 +743,63 @@ const mockDb: DatabaseAdapter = {
     return null
   },
   async workflowPageSummary() {
+    return null
+  },
+  async getItemHead() {
+    return null
+  },
+  async getItemPlace() {
+    return null
+  },
+  async getItemDeploy() {
+    return null
+  },
+  async listItemRunTargets() {
+    return []
+  },
+  async getItemDeployAccount() {
+    return null
+  },
+  async getItemEnvVars() {
+    return null
+  },
+  async getItemPlacedNodes() {
+    return { types: [], installed: [], custom: [] }
+  },
+  async getItemNodes() {
+    return { installed: [], custom: [] }
+  },
+  async getItemNodeTemplates() {
+    return { installed: [], custom: [] }
+  },
+  async getItemCodeChanges() {
+    return { files: [], version: null }
+  },
+  async getItemGraph() {
+    return null
+  },
+  async getItemOverview() {
+    return null
+  },
+  async listItemVersions() {
+    return { data: [], nextCursor: null }
+  },
+  async listItemRuns() {
+    return { data: [], nextCursor: null }
+  },
+  async listItemRunStatuses() {
+    return []
+  },
+  async listItemDeployments() {
+    return { data: [], nextCursor: null }
+  },
+  async getItemDeployment() {
+    return null
+  },
+  async listItemLiveAccounts() {
+    return []
+  },
+  async getItemRemoval() {
     return null
   },
   async workspaceSettingsCounts() {
@@ -956,8 +1005,14 @@ const mockDb: DatabaseAdapter = {
   },
   // Your account (B10) runs through the real database in packages/db; a
   // route test spies on the read it needs.
-  async getAccount() {
-    return notMocked('getAccount')
+  async getAccountProfile() {
+    return notMocked('getAccountProfile')
+  },
+  async getSignInLinks() {
+    return notMocked('getSignInLinks')
+  },
+  async getSecondStep() {
+    return notMocked('getSecondStep')
   },
   async completeOnboarding() {
     return notMocked('completeOnboarding')
@@ -1317,8 +1372,119 @@ const mockDb: DatabaseAdapter = {
   async notifyExpiringConnections() {
     return 0
   },
-  async getProjectSetup() {
-    return notMocked('getProjectSetup')
+  async getProjectGeneral() {
+    return notMocked('getProjectGeneral')
+  },
+  async listProjectRemoval() {
+    return notMocked('listProjectRemoval')
+  },
+  async getProjectWelcome() {
+    return notMocked('getProjectWelcome')
+  },
+  async getNewWorkspace() {
+    return notMocked('getNewWorkspace')
+  },
+  async getWorkspaceGeneral() {
+    return notMocked('getWorkspaceGeneral')
+  },
+  async listSwitcherOrgs() {
+    return notMocked('listSwitcherOrgs')
+  },
+  async listProjectOptions() {
+    return notMocked('listProjectOptions')
+  },
+  async listHomeProjects() {
+    return notMocked('listHomeProjects')
+  },
+  async listKeyRows() {
+    return notMocked('listKeyRows')
+  },
+  async listSwitcherProjects() {
+    return notMocked('listSwitcherProjects')
+  },
+  async listInvitePlaces() {
+    return notMocked('listInvitePlaces')
+  },
+  async getLandingProject() {
+    return notMocked('getLandingProject')
+  },
+  async listProjectSlugs() {
+    return notMocked('listProjectSlugs')
+  },
+  async listPeopleOptions() {
+    return notMocked('listPeopleOptions')
+  },
+  async listOrgAdmins() {
+    return notMocked('listOrgAdmins')
+  },
+  async listWorkspaceOptions() {
+    return notMocked('listWorkspaceOptions')
+  },
+  async listSwitcherWorkspaces() {
+    return notMocked('listSwitcherWorkspaces')
+  },
+  async listMenuWorkspaces() {
+    return notMocked('listMenuWorkspaces')
+  },
+  async listWorkspaceCards() {
+    return notMocked('listWorkspaceCards')
+  },
+  async listWorkspaceSlugs() {
+    return notMocked('listWorkspaceSlugs')
+  },
+  async listProjectCandidates() {
+    return notMocked('listProjectCandidates')
+  },
+  async listWorkspaceCandidates() {
+    return notMocked('listWorkspaceCandidates')
+  },
+  async listMoveOrgs() {
+    return notMocked('listMoveOrgs')
+  },
+  async opensAnotherWorkspace() {
+    return notMocked('opensAnotherWorkspace')
+  },
+  async pageProjectAccounts() {
+    return notMocked('pageProjectAccounts')
+  },
+  async pageWorkspaceAccounts() {
+    return notMocked('pageWorkspaceAccounts')
+  },
+  async listAccountOptions() {
+    return notMocked('listAccountOptions')
+  },
+  async listDefaultAccountOptions() {
+    return notMocked('listDefaultAccountOptions')
+  },
+  async listAccountWorkspaces() {
+    return notMocked('listAccountWorkspaces')
+  },
+  async pageOrgMembers() {
+    return notMocked('pageOrgMembers')
+  },
+  async pageProjectWide() {
+    return notMocked('pageProjectWide')
+  },
+  async pageProjectWorkspaceOnly() {
+    return notMocked('pageProjectWorkspaceOnly')
+  },
+  async pageWorkspaceMembers() {
+    return notMocked('pageWorkspaceMembers')
+  },
+  async pageInvitations() {
+    return notMocked('pageInvitations')
+  },
+  async getMoveTargets() {
+    return notMocked('getMoveTargets')
+  },
+  async listMoveItems() {
+    return notMocked('listMoveItems')
+  },
+  async getWorkspaceWelcome() {
+    return notMocked('getWorkspaceWelcome')
+  },
+  async listWorkspaceItems() {
+    return notMocked('listWorkspaceItems')
   },
   async deleteConnection(id) {
     return store.connections.delete(id)

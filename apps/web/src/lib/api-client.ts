@@ -3,18 +3,35 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   DeployConnections,
+  ItemBindings,
+  ItemCallTarget,
+  ItemDeploy,
+  ItemDeployAccounts,
+  ItemDeploymentDetail,
+  ItemDeployments,
+  ItemCodeChanges,
+  ItemEnvVars,
+  ItemNodes,
+  ItemPlacedNodes,
+  ItemHead,
+  ItemLiveAccount,
+  ItemOverview,
+  ItemPlace,
+  ItemRemoval,
+  ItemRunTarget,
+  ItemRuns,
+  ItemRunStatus,
+  ItemVersions,
   LiveDeployment,
-  NodeDefinition,
 } from '@awaitstep/ir'
 import type {
-  DeployConfigResponse,
+  ItemDeploySettings,
   FunctionCallResponse,
   ProviderCapabilities,
   RunStepAttempt,
   RuntimeRequirement,
   SourceDiagnostic,
 } from '@awaitstep/codegen'
-import type { ApiWorkflowPageSummary } from './dashboard-api'
 import type {
   GeneratedFile,
   StepManifest,
@@ -387,15 +404,6 @@ export interface EditorLibraryModules {
   diagnostics: SourceDiagnostic[]
 }
 
-/** A published custom node a workflow can place: its registry definition and where it comes from. */
-export interface WorkflowCustomNode {
-  itemId: string
-  owner: 'workspace' | 'project'
-  version: string
-  /** `id` is `custom:<itemId>`; `icon` is a data URL when the node has one. */
-  definition: NodeDefinition
-}
-
 /**
  * A bundle file as `GET /source` returns it. Project-owned files carry the
  * content hash the file routes serve as ETag, taken from the same read as
@@ -416,12 +424,6 @@ export interface ProjectFileSummary {
 
 export interface ProjectFileContent extends ProjectFileSummary {
   source: string
-}
-
-/** `GET /project`: the stored files with their hashes and the latest version, no text. */
-export interface ProjectListing {
-  files: ProjectFileSummary[]
-  version: VersionRef | null
 }
 
 /**
@@ -679,18 +681,90 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withPagination(withProject('/workflows'), opts))
     },
 
-    getWorkflow(id: string): Promise<WorkflowSummary> {
-      return request(withProject(`/workflows/${pathSegment(id)}`))
-    },
-
     getWorkflowFull(id: string, versionId?: string): Promise<WorkflowFull> {
       const params = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
       return request(withProject(`/workflows/${pathSegment(id)}/full${params}`))
     },
 
-    /** The workflow page's summary, addressed in this client's project. */
-    getWorkflowPageSummary(id: string): Promise<ApiWorkflowPageSummary> {
-      return request(withProject(`/workflows/${pathSegment(id)}/summary`))
+    // ── A workflow's or function's own page, one read per section ──
+
+    getItemHead(id: string): Promise<ItemHead> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/head`))
+    },
+
+    getItemOverview(id: string): Promise<ItemOverview> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/overview`))
+    },
+
+    listItemVersions(id: string, opts?: PaginationOptions): Promise<ItemVersions> {
+      return request(
+        withPagination(withProject(`/workflows/${pathSegment(id)}/page/versions`), opts),
+      )
+    },
+
+    listItemRuns(id: string, opts?: PaginationOptions & { failed?: boolean }): Promise<ItemRuns> {
+      const path = `/workflows/${pathSegment(id)}/page/runs${opts?.failed ? '?result=failed' : ''}`
+      return request(withPagination(withProject(path), opts))
+    },
+
+    listItemRunStatuses(id: string, runIds: readonly string[]): Promise<ItemRunStatus[]> {
+      const ids = runIds.map(encodeURIComponent).join(',')
+      return request(withProject(`/workflows/${pathSegment(id)}/page/run-statuses?ids=${ids}`))
+    },
+
+    listItemDeployments(id: string, opts?: PaginationOptions): Promise<ItemDeployments> {
+      return request(
+        withPagination(withProject(`/workflows/${pathSegment(id)}/page/deployments`), opts),
+      )
+    },
+
+    getItemDeployment(id: string, deploymentId: string): Promise<ItemDeploymentDetail> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/page/deployments/${pathSegment(deploymentId)}`),
+      )
+    },
+
+    listItemLive(id: string): Promise<ItemLiveAccount[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/live`))
+    },
+
+    getItemRemoval(id: string): Promise<ItemRemoval> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/removal`))
+    },
+
+    getItemPlace(id: string): Promise<ItemPlace> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/place`))
+    },
+
+    getItemDeploy(id: string, versionId?: string): Promise<ItemDeploy> {
+      const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy${query}`))
+    },
+
+    getItemDeployAccounts(id: string): Promise<ItemDeployAccounts> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/accounts`))
+    },
+
+    /** Null while no account is chosen. `accountId`: else the one Deploy starts on. */
+    getItemDeploySettings(id: string, accountId?: string): Promise<ItemDeploySettings | null> {
+      const query = accountId ? `?account=${encodeURIComponent(accountId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/settings${query}`))
+    },
+
+    listItemRunTargets(id: string): Promise<ItemRunTarget[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/run-targets`))
+    },
+
+    listItemCallTargets(id: string): Promise<ItemCallTarget[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/call-targets`))
+    },
+
+    getItemBindings(id: string): Promise<ItemBindings> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/bindings`))
+    },
+
+    getItemEnvVars(id: string): Promise<ItemEnvVars> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/env-vars`))
     },
 
     // ── Test sessions ──
@@ -772,17 +846,37 @@ export function createApiClient(scope: () => ApiScope) {
       return request('/providers')
     },
 
-    listWorkflowCustomNodes(id: string): Promise<WorkflowCustomNode[]> {
-      return request(withProject(`/workflows/${pathSegment(id)}/custom-nodes`))
+    /** The nodes the version places (else the latest save). */
+    getItemPlacedNodes(id: string, versionId?: string): Promise<ItemPlacedNodes> {
+      const query = versionId ? `?version=${encodeURIComponent(versionId)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes/placed${query}`))
     },
 
-    /** The templates of the named `custom:<itemId>` types, by type. */
-    getWorkflowCustomNodeTemplates(
+    /** Every node the item may add. */
+    getItemNodes(id: string): Promise<ItemNodes> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes`))
+    },
+
+    /** The templates of the types named, by type and provider. */
+    getItemNodeTemplates(
       id: string,
       types: readonly string[],
     ): Promise<Record<string, Record<string, string>>> {
       const query = `?types=${encodeURIComponent(types.join(','))}`
-      return request(withProject(`/workflows/${pathSegment(id)}/custom-nodes/templates${query}`))
+      return request(withProject(`/workflows/${pathSegment(id)}/page/nodes/templates${query}`))
+    },
+
+    /** `known`: the stamp of the version already held, whose graph hash is not sent again. */
+    getItemCodeChanges(id: string, known?: string): Promise<ItemCodeChanges> {
+      const query = known ? `?known=${encodeURIComponent(known)}` : ''
+      return request(withProject(`/workflows/${pathSegment(id)}/page/code/changes${query}`))
+    },
+
+    /** One version's graph. */
+    getItemGraph(id: string, versionId: string): Promise<unknown> {
+      return request(
+        withProject(`/workflows/${pathSegment(id)}/page/code/graph/${pathSegment(versionId)}`),
+      )
     },
 
     getWorkflowSource(id: string, versionId?: string): Promise<WorkflowSource> {
@@ -793,23 +887,6 @@ export function createApiClient(scope: () => ApiScope) {
     getWorkflowLibraryModules(id: string, slugs: readonly string[]): Promise<EditorLibraryModules> {
       const query = `?slugs=${slugs.map(encodeURIComponent).join(',')}`
       return request(withProject(`/workflows/${pathSegment(id)}/source/modules${query}`))
-    },
-
-    /**
-     * The stored files with their hashes and the latest version's identity
-     * (no text): what the IDE polls to notice outside changes, from an agent's
-     * file write to a canvas save.
-     */
-    getProjectListing(id: string): Promise<ProjectListing> {
-      return request(withProject(`/workflows/${pathSegment(id)}/project`))
-    },
-
-    /** The files half of the listing. */
-    async getProjectFiles(id: string): Promise<ProjectFileSummary[]> {
-      const listing = await request<ProjectListing>(
-        withProject(`/workflows/${pathSegment(id)}/project`),
-      )
-      return listing.files
     },
 
     getProjectFile(id: string, path: string): Promise<ProjectFileContent> {
@@ -897,15 +974,6 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}`), { method: 'DELETE' })
     },
 
-    listVersions(
-      workflowId: string,
-      opts?: PaginationOptions,
-    ): Promise<PaginatedResponse<WorkflowVersion>> {
-      return request(
-        withPagination(withProject(`/workflows/${pathSegment(workflowId)}/versions`), opts),
-      )
-    },
-
     getVersion(workflowId: string, versionId: string): Promise<WorkflowVersion> {
       return request(
         withProject(`/workflows/${pathSegment(workflowId)}/versions/${pathSegment(versionId)}`),
@@ -983,14 +1051,6 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(workflowId)}/deploy-connections`))
     },
 
-    getDeployConfig(workflowId: string, connectionId: string): Promise<DeployConfigResponse> {
-      return request(
-        withProject(
-          `/workflows/${pathSegment(workflowId)}/deploy-config/${pathSegment(connectionId)}`,
-        ),
-      )
-    },
-
     putDeployConfig(
       workflowId: string,
       connectionId: string,
@@ -1013,15 +1073,6 @@ export function createApiClient(scope: () => ApiScope) {
         method: 'POST',
         body: JSON.stringify({ connectionId, config }),
       })
-    },
-
-    listDeployments(
-      workflowId: string,
-      opts?: PaginationOptions,
-    ): Promise<PaginatedResponse<DeploymentSummary>> {
-      return request(
-        withPagination(withProject(`/workflows/${pathSegment(workflowId)}/deployments`), opts),
-      )
     },
 
     listAllDeployments(opts?: PaginationOptions): Promise<PaginatedResponse<DeploymentSummary>> {

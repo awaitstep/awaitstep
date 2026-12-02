@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { useMoveProject } from '../../data/dashboard/projects'
-import { useOrgs } from '../../data/dashboard/session'
+import { useMoveOrgs } from '../../data/dashboard/pickers'
 import {
   dashboardPath,
   projectPagePath,
@@ -29,14 +29,12 @@ interface MoveProjectDialogProps {
  * page at its new address.
  */
 export function MoveProjectDialog({ slugs, projectName, onClose }: MoveProjectDialogProps) {
-  const orgs = useOrgs()
+  const orgs = useMoveOrgs(slugs.org, slugs.project)
   const move = useMoveProject(slugs.org, slugs.project)
   const goTo = useGoTo()
-  const targets = (orgs.data ?? []).filter(
-    (org) => org.slug !== slugs.org && (org.role === 'owner' || org.role === 'admin'),
-  )
+  const targets = orgs.data ?? []
   const [picked, setPicked] = useState<string | null>(null)
-  const target = picked ?? targets[0]?.slug ?? null
+  const target = targets.find((org) => org.slug === picked) ?? targets[0] ?? null
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
@@ -73,9 +71,15 @@ export function MoveProjectDialog({ slugs, projectName, onClose }: MoveProjectDi
   )
 
   let body
-  if (!orgs.data) {
+  if (orgs.isError) {
+    body = (
+      <p role="alert" className="text-sm text-status-error">
+        We couldn’t load your organizations.
+      </p>
+    )
+  } else if (!orgs.data) {
     body = <p className="text-sm text-muted-foreground">Loading your organizations…</p>
-  } else if (!canMove) {
+  } else if (!target) {
     body = (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-foreground/90">
@@ -94,7 +98,7 @@ export function MoveProjectDialog({ slugs, projectName, onClose }: MoveProjectDi
     body = (
       <FormField label="Move to" error={move.error?.message}>
         <Select
-          value={target}
+          value={target.slug}
           onValueChange={handlePick}
           options={targets.map((org) => ({ value: org.slug, label: org.name }))}
         />

@@ -13,18 +13,58 @@ import type {
   AuditFilter,
   AuditPage,
   InboxPage,
-  ReleaseVisit,
+  RailMarkers,
+  ReleaseList,
   ConnectionAccount,
   ConnectionSummary,
-  ProjectSetup,
-  AvailableConnection,
-  ProjectConnections,
-  ProjectConnectionSummary,
+  HomeProject,
+  InvitationItem,
+  InvitePlace,
+  MenuWorkspace,
+  MoveItemList,
+  MoveOrgOption,
+  MoveTargets,
+  NewWorkspaceInherits,
+  OrgAdminOption,
+  OrgMemberItem,
+  ProjectWideMember,
+  ProjectWorkspaceMember,
+  WorkspaceInheritedMember,
+  WorkspaceOwnMember,
+  PersonOption,
+  PlaceOption,
+  ProjectCandidate,
+  ProjectGeneral,
+  ProjectRemoval,
+  ProjectWelcome,
+  SharedWithItem,
+  SwitcherOrg,
+  SwitcherProject,
+  SwitcherWorkspace,
+  WorkspaceCandidate,
+  WorkspaceCardData,
+  WorkspaceGeneral,
+  WorkspaceItemList,
+  WorkspaceWelcome,
+  AccountOption,
+  AddableAccount,
+  DefaultAccount,
+  DefaultAccountOption,
+  MarketplaceCard,
+  MarketplaceFilters,
+  OrgAccountCard,
+  ProjectAccountsPage,
+  ProjectWorkspaceConnection,
   AccountExport,
   AccountSession,
-  ApiAccount,
+  AccountProfile,
+  AccountSignIn,
+  SecondStep,
+  KeyTablePage,
   RunHour,
 } from '@awaitstep/ir'
+import type { ListPage } from '../data/dashboard/paged-list'
+import type { WorkspaceAccount } from '../types/dashboard/project-connections'
 import type { ProjectAccessChoice } from '../types/dashboard/access'
 import {
   request,
@@ -74,56 +114,20 @@ export interface ApiWorkspacePerson {
   lastActiveAt: string | null
 }
 
-export interface ApiAccessPlace {
-  project: { id: string; name: string; workspaceCount: number }
-  workspace: { id: string; name: string } | null
-  role: ProjectRole | WorkspaceRole
-}
-
-export interface ApiOrgMember extends ApiMember {
-  joinedAt: string
-  places: ApiAccessPlace[]
-}
-
 export interface ApiPersonAccess {
   person: { id: string; name: string; email?: string; image: string | null }
   joinedAt: string
   orgRole: OrgRole
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: ApiWorkspaceChip[] }[]
   projectRoles: Record<string, ProjectRole>
   workspaceRoles: Record<string, WorkspaceRole>
-}
-
-export type ApiProjectWideRole = 'owner' | 'org-admin' | 'project-admin' | 'project-member'
-
-export interface ApiProjectMembers {
-  wholeProject: { person: ApiPersonAccess['person']; role: ApiProjectWideRole }[]
-  workspacesOnly: {
-    person: ApiPersonAccess['person']
-    workspaces: { workspace: ApiWorkspaceChip; role: WorkspaceRole }[]
-  }[]
 }
 
 export interface ApiAccessGrant {
   orgRole: OrgRole
   projects: { projectId: string; role: ProjectRole }[]
   workspaces: { workspaceId: string; role: WorkspaceRole }[]
-}
-
-export interface ApiInvitation {
-  id: string
-  email: string
-  role: OrgRole
-  places: {
-    kind: 'project' | 'workspace'
-    project: string
-    workspace: string | null
-    role: ProjectRole | WorkspaceRole
-  }[]
-  sentAt: string
-  expiresAt: string
-  invitedBy: { id: string; name: string }
-  askedForNewAt: string | null
 }
 
 export interface ApiInviteDetails {
@@ -184,9 +188,13 @@ export interface ApiOrg {
 
 /** One org on the session's list (`GET /orgs`): its own grants and health beside the record. */
 export interface ApiOrgListing extends ApiOrg {
+  /** The first two of the caller's own grants, then how many more; none for an owner or admin. */
   grants: {
-    projects: { name: string; role: ProjectRole }[]
-    workspaces: { name: string; projectName: string; role: WorkspaceRole }[]
+    first: (
+      | { kind: 'workspace'; name: string; role: WorkspaceRole }
+      | { kind: 'project'; name: string; role: ProjectRole }
+    )[]
+    more: number
   }
   health: { failing: number; lastRunAt: string | null }
 }
@@ -237,8 +245,6 @@ export interface ApiWorkspace {
     failing: number
     lastRunAt: string | null
   }
-  /** On the scope answer only: the last 24 hours' runs, oldest first. */
-  runsByHour?: RunHour[]
   members: ApiWorkspacePerson[]
   viewerRole: WorkspaceRole
   viewerCan: ApiCapabilities<WorkspaceCapability>
@@ -267,12 +273,33 @@ export interface ApiProjectRow {
   updatedAt: string
 }
 
+export type ApiScopeOrg = Pick<ApiOrg, 'id' | 'slug' | 'name' | 'logo' | 'role' | 'viewerCan'>
+
+export type ApiScopeProject = Pick<
+  ApiProject,
+  'id' | 'slug' | 'name' | 'lock' | 'viewerRole' | 'viewerCan'
+>
+
+export type ApiScopeWorkspace = Pick<
+  ApiWorkspace,
+  | 'id'
+  | 'projectId'
+  | 'slug'
+  | 'name'
+  | 'colour'
+  | 'lock'
+  | 'inheritedLock'
+  | 'viewerRole'
+  | 'viewerCan'
+>
+
+/** What a URL's slugs name: marks, locks and what the viewer may do there, never a page's data. */
 export type ApiScope =
   | {
       found: true
-      org: ApiOrg
-      project?: ApiProject
-      workspace?: ApiWorkspace
+      org: ApiScopeOrg
+      project?: ApiScopeProject
+      workspace?: ApiScopeWorkspace
     }
   | {
       found: false
@@ -302,14 +329,6 @@ export interface ApiSharedItem extends ApiSharing {
   unshare: { allowed: boolean; reason?: string }
 }
 
-export interface ApiWorkflowRow extends WorkflowSummary {
-  workspaceId: string
-  deployedVersion: number | null
-  sharing: ApiSharing | null
-  /** The last ten finished runs, newest first. */
-  recentRunStatuses: string[]
-}
-
 export interface ApiWorkspaceRun extends RunSummary {
   workflowName: string
   kind: 'workflow' | 'script'
@@ -331,6 +350,8 @@ export interface ApiFailing {
 }
 
 export interface ApiOrgHomeSummary {
+  projects: number
+  deployed: number
   failing: { count: number; first: ApiFailing | null }
   /** Recent activity: up to five deploys, failures and shares, newest first. */
   activity: ActivityItem[]
@@ -351,51 +372,13 @@ export interface ApiProjectSummary {
   }
 }
 
-export interface ApiWorkflowDeploySummary {
-  id: string
-  connectionId: string | null
-  connectionName: string | null
-  versionId: string | null
-  versionNumber: number | null
-  versionLocked: number | null
-  status: string
-  error: string | null
-  createdAt: string
-}
-
-export interface ApiWorkflowPageSummary {
-  currentVersion: { id: string; version: number; locked: number; createdAt: string } | null
-  versionCount: number
-  lastSuccessfulDeploy: ApiWorkflowDeploySummary | null
-  latestDeploy: ApiWorkflowDeploySummary | null
-  deployCount: number
-  runs: {
-    counts: { all: number; succeeded: number; failed: number; running: number }
-    total: number
-    byHour: RunHour[]
-    /**
-     * How long the day's runs that finished well took: the median and the
-     * slowest 5%, in ms; null with none.
-     */
-    took: { p50Ms: number | null; p95Ms: number | null }
-  }
-  /** Library items an account runs behind their latest published version. */
-  libraryUpdates: ApiWorkflowLibraryUpdate[]
-}
-
-/** One "redeploy to pick it up" line: a module by its slug, a node by its name. */
-export interface ApiWorkflowLibraryUpdate {
-  itemId: string
-  name: string
-  kind: 'module' | 'node'
-  latest: string
-  runs: string
-  accountId: string
-  accountName: string
-}
-
 export interface ApiWorkspaceOverview {
+  description: string | null
+  firstInProject: boolean
   counts: ApiWorkspace['counts']
+  /** The last 24 hours' runs, oldest first. */
+  runsByHour: RunHour[]
+  people: Pick<ApiWorkspacePerson, 'id' | 'name' | 'email' | 'image' | 'role' | 'inherited'>[]
   needsAttention: {
     item: { id: string; name: string; kind: 'workflow' | 'script' }
     run: {
@@ -468,24 +451,6 @@ function query(params: object): string {
   return qs ? `?${qs}` : ''
 }
 
-/** A marketplace node as `GET /marketplace` lists it (B9), installed or not. */
-export interface ApiMarketplaceNode {
-  id: string
-  name: string
-  /** The registry's logo URL; absent for a node the registry no longer lists. */
-  icon?: string
-  description: string
-  category: string
-  author: string
-  latest: string
-  installed: boolean
-  installedVersion: string | null
-  /** Workflows using it in their current version; null when not installed. */
-  usage: number | null
-  /** False for an installed node the registry no longer lists: it can only be removed. */
-  inRegistry: boolean
-}
-
 /** Where a connection is used, as `POST`/`PATCH /connections` take it. */
 export interface ApiConnectionProjects {
   allProjects?: boolean
@@ -493,55 +458,17 @@ export interface ApiConnectionProjects {
 }
 
 /** A key as `/api-keys` lists it (B3): its level, grid and where it reaches; never the secret. */
-export interface ApiKeyProjectScope {
-  projectId: string
-  projectName: string | null
-  projectSlug: string | null
-  revokedAt: string | null
-}
-
-export interface ApiKeyWorkspaceScope {
-  workspace: { id: string; slug: string; name: string; colour: string }
-  revokedAt: string | null
-}
-
-export interface ApiKeyRow {
-  id: string
-  level: KeyLevel
+/** What the create dialog shows of the key `POST /api-keys` made; `key` is the secret, once. */
+export interface ApiCreatedKey {
   name: string
-  keyPrefix: string
-  keySuffix: string | null
+  level: KeyLevel
   permissions: KeyPermissions
-  createdBy: string
-  createdByName: string | null
-  createdAt: string
-  lastUsedAt: string | null
-  expiresAt: string | null
-  /** The project scope set (project-level keys); empty otherwise. */
-  projects: ApiKeyProjectScope[]
-  /** The workspace scope set (workspace-level keys); empty otherwise. */
-  workspaces: ApiKeyWorkspaceScope[]
+  key: string
 }
 
-/** The organization's keys list; `nextCursor` until the last page. */
-export interface ApiKeyPage {
-  data: ApiKeyRow[]
-  nextCursor: string | null
-}
-
-/** A project's keys page: its own keys, the keys reaching it, and a count per workspace. */
-export interface ApiProjectKeys {
-  own: ApiKeyRow[]
-  reaching: ApiKeyRow[]
-  workspaceCounts: {
-    workspace: { id: string; slug: string; name: string; colour: string }
-    count: number
-  }[]
-}
-
-export interface ApiWorkspaceKeys {
-  own: ApiKeyRow[]
-  reaching: ApiKeyRow[]
+export interface ApiWorkspaceKeyCount {
+  workspace: { id: string; slug: string; name: string; colour: string }
+  count: number
 }
 
 /** A variable as `/env-vars` lists it (B4): its level read off its columns, a secret's value masked. */
@@ -626,10 +553,6 @@ export const dashboardApi = {
 
   listOrgs(): Promise<{ data: ApiOrgListing[] }> {
     return request('/orgs')
-  },
-
-  listFailing(org: string): Promise<{ data: ApiFailing[] }> {
-    return request(apiPath`/failing` + query({ org }))
   },
 
   /** The org home's failing count and first row (the list lives behind the tile) and its recent activity. */
@@ -724,16 +647,43 @@ export const dashboardApi = {
   },
 
   // People and access (session only)
-  listOrgMembers(org: string): Promise<{ data: ApiOrgMember[] }> {
-    return request(apiPath`/members` + query({ org }))
+  listOrgMembers(org: string, cursor?: string): Promise<ListPage<OrgMemberItem>> {
+    return request('/org-page/members' + query({ org, cursor }))
   },
 
-  listProjectMembers(slugs: ProjectSlugs): Promise<ApiProjectMembers> {
-    return request(apiPath`/members` + query(slugs))
+  /** Who opens every workspace of the project. */
+  listProjectWide(projectId: string, cursor?: string): Promise<ListPage<ProjectWideMember>> {
+    return request(apiPath`/projects/${projectId}/page/members/whole` + query({ cursor }))
   },
 
-  getPersonAccess(org: string, userId: string): Promise<ApiPersonAccess> {
-    return request(apiPath`/members/${userId}/access` + query({ org }))
+  /** Who opens only some of its workspaces. */
+  listProjectWorkspaceOnly(
+    projectId: string,
+    cursor?: string,
+  ): Promise<ListPage<ProjectWorkspaceMember>> {
+    return request(apiPath`/projects/${projectId}/page/members/workspaces` + query({ cursor }))
+  },
+
+  listWorkspaceOwnMembers(
+    workspaceId: string,
+    cursor?: string,
+  ): Promise<ListPage<WorkspaceOwnMember>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/own` + query({ cursor }))
+  },
+
+  listWorkspaceInheritedMembers(
+    workspaceId: string,
+    cursor?: string,
+  ): Promise<ListPage<WorkspaceInheritedMember>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/inherited` + query({ cursor }))
+  },
+
+  getWorkspaceLeaving(workspaceId: string): Promise<{ opensAnother: boolean }> {
+    return request(apiPath`/workspaces/${workspaceId}/page/members/leaving`)
+  },
+
+  getPersonAccess(org: string, userId: string, add?: string): Promise<ApiPersonAccess> {
+    return request(apiPath`/members/${userId}/access` + query({ org, add }))
   },
 
   saveAccess(org: string, userId: string, grant: ApiAccessGrant): Promise<{ ok: true }> {
@@ -745,10 +695,6 @@ export const dashboardApi = {
 
   removeFromOrg(org: string, userId: string): Promise<{ ok: true }> {
     return request(apiPath`/members/${userId}` + query({ org }), { method: 'DELETE' })
-  },
-
-  listWorkspacePeople(workspaceId: string): Promise<{ data: ApiWorkspacePerson[] }> {
-    return request(apiPath`/workspaces/${workspaceId}/members`)
   },
 
   addWorkspaceMember(
@@ -812,8 +758,8 @@ export const dashboardApi = {
   },
 
   // Invitations (session only)
-  listInvitations(org: string): Promise<{ data: ApiInvitation[] }> {
-    return request(apiPath`/invitations` + query({ org }))
+  listInvitations(org: string, cursor?: string): Promise<ListPage<InvitationItem>> {
+    return request('/org-page/invitations' + query({ org, cursor }))
   },
 
   sendInvites(
@@ -838,16 +784,31 @@ export const dashboardApi = {
     return request(apiPath`/invitations/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  listOrgKeys(org: string, cursor?: string): Promise<ApiKeyPage> {
-    return request(apiPath`/api-keys` + query({ org, cursor }))
+  listOrgKeys(org: string, cursor?: string): Promise<KeyTablePage> {
+    return request('/org-page/keys' + query({ org, cursor }))
   },
 
-  listProjectKeys(slugs: ProjectSlugs): Promise<ApiProjectKeys> {
-    return request(apiPath`/api-keys` + query(slugs))
+  /** The project's own keys, or the multi-project keys reaching it. */
+  listProjectKeys(
+    org: string,
+    projectId: string,
+    table: 'own' | 'reaching',
+    cursor?: string,
+  ): Promise<KeyTablePage> {
+    return request(apiPath`/projects/${projectId}/page/keys/${table}` + query({ org, cursor }))
   },
 
-  listWorkspaceKeys(slugs: WorkspaceSlugs): Promise<ApiWorkspaceKeys> {
-    return request(apiPath`/api-keys` + query(slugs))
+  countKeysByWorkspace(org: string, projectId: string): Promise<{ data: ApiWorkspaceKeyCount[] }> {
+    return request(apiPath`/projects/${projectId}/page/keys/workspaces` + query({ org }))
+  },
+
+  /** The workspace's own keys, the multi-workspace keys reaching it, or the project's. */
+  listWorkspaceKeys(
+    workspaceId: string,
+    table: 'own' | 'shared' | 'project',
+    cursor?: string,
+  ): Promise<KeyTablePage> {
+    return request(apiPath`/workspaces/${workspaceId}/page/keys/${table}` + query({ cursor }))
   },
 
   /** The secret comes back once, as `key`. A project/workspace key may carry a scope set. */
@@ -861,7 +822,7 @@ export const dashboardApi = {
       projectIds?: string[]
       workspaceIds?: string[]
     },
-  ): Promise<ApiKeyRow & { key: string }> {
+  ): Promise<ApiCreatedKey> {
     return request(apiPath`/api-keys` + query(slugs), {
       method: 'POST',
       body: JSON.stringify(data),
@@ -869,12 +830,12 @@ export const dashboardApi = {
   },
 
   /** The whole-key kill-switch, from the key's home level. */
-  revokeKey(slugs: KeySlugs, id: string): Promise<ApiKeyRow> {
+  revokeKey(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}` + query(slugs), { method: 'DELETE' })
   },
 
   /** Per-consumer revoke: the addressed project or workspace drops its own slice of a shared key. */
-  revokeKeyScope(slugs: KeySlugs, id: string): Promise<ApiKeyRow> {
+  revokeKeyScope(slugs: KeySlugs, id: string): Promise<unknown> {
     return request(apiPath`/api-keys/${id}/scope` + query(slugs), { method: 'DELETE' })
   },
 
@@ -990,11 +951,22 @@ export const dashboardApi = {
     return request(apiPath`/connections/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  /** `chosenRegistry` names a registry chosen while running; null for the configured one. */
-  listMarketplace(
+  /** Resources › Nodes' filter bar: Show counts, categories, a chosen registry. */
+  getMarketplaceFilters(org: string): Promise<MarketplaceFilters> {
+    return request(apiPath`/org-page/marketplace/filters` + query({ org }))
+  },
+
+  /** One card section of Resources › Nodes, filtered on the server, a page at a time. */
+  listMarketplaceNodes(
     org: string,
-  ): Promise<{ nodes: ApiMarketplaceNode[]; chosenRegistry?: string | null }> {
-    return request(apiPath`/marketplace` + query({ org }))
+    section: 'installed' | 'available',
+    filter: { category?: string; q?: string },
+    cursor?: string,
+  ): Promise<ListPage<MarketplaceCard>> {
+    return request(
+      apiPath`/org-page/marketplace/nodes` +
+        query({ org, section, category: filter.category, q: filter.q, cursor }),
+    )
   },
 
   changeNode(
@@ -1008,27 +980,46 @@ export const dashboardApi = {
     })
   },
 
-  // A project's accounts (23a–23c), by the project's id.
-  listProjectConnections(org: string, projectId: string): Promise<ProjectConnections> {
-    return request(apiPath`/projects/${projectId}/connections` + query({ org }))
+  /** Org → Connections: its cards, a page at a time. */
+  listOrgAccountCards(org: string, cursor?: string): Promise<ListPage<OrgAccountCard>> {
+    return request(apiPath`/org-page/accounts` + query({ org, cursor }))
   },
 
-  /** The default account and, with `workspaceId`, that workspace's: the Settings rows. */
-  getProjectConnectionSummary(
-    org: string,
-    projectId: string,
-    workspaceId?: string,
-  ): Promise<ProjectConnectionSummary> {
-    return request(
-      apiPath`/projects/${projectId}/connections/summary` + query({ org, workspaceId }),
-    )
+  // A project's accounts (23a–23c), by the project's id: one read per section and dialog.
+  listProjectAccounts(projectId: string, cursor?: string): Promise<ProjectAccountsPage> {
+    return request(apiPath`/projects/${projectId}/page/accounts` + query({ cursor }))
   },
 
-  listAvailableProjectConnections(
-    org: string,
+  listWorkspaceAccounts(
     projectId: string,
-  ): Promise<{ data: AvailableConnection[] }> {
-    return request(apiPath`/projects/${projectId}/connections/available` + query({ org }))
+    cursor?: string,
+  ): Promise<ListPage<ProjectWorkspaceConnection>> {
+    return request(apiPath`/projects/${projectId}/page/workspace-accounts` + query({ cursor }))
+  },
+
+  listAccountOptions(projectId: string): Promise<{ data: AccountOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/account-options`)
+  },
+
+  listDefaultAccountOptions(projectId: string): Promise<{ data: DefaultAccountOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/default-account-options`)
+  },
+
+  listAddableAccounts(projectId: string): Promise<{ data: AddableAccount[] }> {
+    return request(apiPath`/projects/${projectId}/page/addable-accounts`)
+  },
+
+  /** Removing an account: the workspaces set to it. */
+  listAccountWorkspaces(projectId: string, connectionId: string): Promise<{ data: string[] }> {
+    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/workspaces`)
+  },
+
+  getDefaultAccount(projectId: string): Promise<DefaultAccount> {
+    return request(apiPath`/projects/${projectId}/page/default-account`)
+  },
+
+  getWorkspaceAccount(workspaceId: string): Promise<WorkspaceAccount> {
+    return request(apiPath`/workspaces/${workspaceId}/page/account`)
   },
 
   addProjectConnections(
@@ -1111,9 +1102,130 @@ export const dashboardApi = {
     )
   },
 
-  /** The empty-project page's counts, by the project's id (B9). */
-  getProjectSetup(org: string, projectId: string): Promise<ProjectSetup> {
-    return request(apiPath`/projects/${projectId}/setup` + query({ org }))
+  // A project's and a workspace's own pages, one request per section (session only)
+
+  getProjectGeneral(projectId: string): Promise<ProjectGeneral> {
+    return request(apiPath`/projects/${projectId}/page/general`)
+  },
+
+  getProjectRemoval(projectId: string): Promise<ProjectRemoval> {
+    return request(apiPath`/projects/${projectId}/page/general/removal`)
+  },
+
+  getProjectWelcome(projectId: string): Promise<ProjectWelcome> {
+    return request(apiPath`/projects/${projectId}/page/welcome`)
+  },
+
+  getNewWorkspace(projectId: string): Promise<NewWorkspaceInherits> {
+    return request(apiPath`/projects/${projectId}/page/new-workspace`)
+  },
+
+  getWorkspaceGeneral(workspaceId: string): Promise<WorkspaceGeneral> {
+    return request(apiPath`/workspaces/${workspaceId}/page/general`)
+  },
+
+  getWorkspaceWelcome(workspaceId: string): Promise<WorkspaceWelcome> {
+    return request(apiPath`/workspaces/${workspaceId}/page/welcome`)
+  },
+
+  listWorkspaceItems(
+    workspaceId: string,
+    filter: { kind: 'workflow' | 'script'; filter: string; cursor?: string },
+  ): Promise<WorkspaceItemList> {
+    return request(apiPath`/workspaces/${workspaceId}/page/items` + query(filter))
+  },
+
+  getMoveTargets(workspaceId: string): Promise<MoveTargets> {
+    return request(apiPath`/workspaces/${workspaceId}/page/move`)
+  },
+
+  listMoveItems(workspaceId: string, page: { cursor?: string }): Promise<MoveItemList> {
+    return request(apiPath`/workspaces/${workspaceId}/page/move/items` + query(page))
+  },
+
+  // The switchers, pickers and dialogs, one request per control (session only)
+
+  listSwitcherOrgs(): Promise<{ data: SwitcherOrg[] }> {
+    return request('/orgs/switcher')
+  },
+
+  listSwitcherProjects(org: string): Promise<{ data: SwitcherProject[] }> {
+    return request('/org-page/project-switcher' + query({ org }))
+  },
+
+  listHomeProjects(
+    org: string,
+    params: { search: string; recent: string[]; cursor?: string },
+  ): Promise<{ data: HomeProject[]; nextCursor: string | null }> {
+    return request(
+      '/org-page/home-projects' +
+        query({
+          org,
+          search: params.search || undefined,
+          recent: params.recent.join(',') || undefined,
+          cursor: params.cursor,
+        }),
+    )
+  },
+
+  listProjectOptions(org: string): Promise<{ data: PlaceOption[] }> {
+    return request('/org-page/project-options' + query({ org }))
+  },
+
+  listInvitePlaces(org: string): Promise<{ data: InvitePlace[] }> {
+    return request('/org-page/invite-places' + query({ org }))
+  },
+
+  getLandingProject(org: string, recent: string[]): Promise<{ slug: string | null }> {
+    return request('/org-page/landing-project' + query({ org, recent: recent.join(',') }))
+  },
+
+  getProjectSlug(org: string, name: string): Promise<{ slug: string }> {
+    return request('/org-page/project-slug' + query({ org, name }))
+  },
+
+  listPeopleOptions(org: string): Promise<{ data: PersonOption[] }> {
+    return request('/org-page/people-options' + query({ org }))
+  },
+
+  listOrgAdmins(org: string): Promise<{ data: OrgAdminOption[] }> {
+    return request('/org-page/admins' + query({ org }))
+  },
+
+  listWorkspaceCards(projectId: string): Promise<{ data: WorkspaceCardData[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspaces`)
+  },
+
+  listSwitcherWorkspaces(projectId: string): Promise<{ data: SwitcherWorkspace[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-switcher`)
+  },
+
+  listMenuWorkspaces(projectId: string): Promise<{ data: MenuWorkspace[] }> {
+    return request(apiPath`/projects/${projectId}/page/menu`)
+  },
+
+  listWorkspaceOptions(projectId: string): Promise<{ data: PlaceOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-options`)
+  },
+
+  getWorkspaceSlug(projectId: string, name: string): Promise<{ slug: string | null }> {
+    return request(apiPath`/projects/${projectId}/page/workspace-slug` + query({ name }))
+  },
+
+  listNewWorkspacePeople(projectId: string): Promise<{ data: PersonOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/new-workspace/people`)
+  },
+
+  listProjectCandidates(projectId: string): Promise<{ data: ProjectCandidate[] }> {
+    return request(apiPath`/projects/${projectId}/page/add-people`)
+  },
+
+  listMoveOrgs(projectId: string): Promise<{ data: MoveOrgOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/move-orgs`)
+  },
+
+  listWorkspaceCandidates(workspaceId: string): Promise<{ data: WorkspaceCandidate[] }> {
+    return request(apiPath`/workspaces/${workspaceId}/page/add-people`)
   },
 
   getInvite(token: string): Promise<ApiInviteView> {
@@ -1172,13 +1284,6 @@ export const dashboardApi = {
     })
   },
 
-  listWorkflows(
-    slugs: WorkspaceSlugs,
-    filter: { kind?: 'workflow' | 'script'; cursor?: string; limit?: number },
-  ): Promise<PaginatedResponse<ApiWorkflowRow>> {
-    return request(apiPath`/workflows` + query({ ...slugs, ...filter }))
-  },
-
   setWorkflowShared(
     slugs: WorkspaceSlugs,
     id: string,
@@ -1208,9 +1313,9 @@ export const dashboardApi = {
     return request(apiPath`/notifications` + query({ org }))
   },
 
-  /** The shell badge: one count, so the list stays closed until the Inbox opens. */
-  getNotificationCount(org: string): Promise<{ unread: number }> {
-    return request(apiPath`/notifications/count` + query({ org }))
+  /** The rail's two markers in one read; what is behind them is fetched when it opens. */
+  getRailMarkers(org: string): Promise<RailMarkers> {
+    return request(apiPath`/rail` + query({ org }))
   },
 
   markNotificationRead(org: string, id: string): Promise<{ ok: true }> {
@@ -1231,21 +1336,21 @@ export const dashboardApi = {
     return request(apiPath`/access-requests/${id}/${decision}`, { method: 'POST' })
   },
 
-  /** When the person last closed What's new (B8). */
-  getReleaseVisit(): Promise<ReleaseVisit> {
-    return request('/releases/visit')
+  /** What's new's notes, "New to you" marked (B8): fetched when it opens. */
+  listReleases(): Promise<ReleaseList> {
+    return request('/releases')
   },
 
   /** Closing What's new: the ids of the notes it showed. */
-  recordReleaseVisit(seen: string[]): Promise<ReleaseVisit> {
+  recordReleaseVisit(seen: string[]): Promise<Pick<RailMarkers, 'whatsNew'>> {
     return request('/releases/visit', { method: 'PUT', body: JSON.stringify({ seen }) })
   },
 
   listSharedWith(
     workspaceId: string,
-    filter: { kind?: 'workflow' | 'script'; cursor?: string; limit?: number },
-  ): Promise<PaginatedResponse<ApiSharedItem>> {
-    return request(apiPath`/workspaces/${workspaceId}/shared` + query(filter))
+    page: { cursor?: string; limit?: number },
+  ): Promise<PaginatedResponse<SharedWithItem>> {
+    return request(apiPath`/workspaces/${workspaceId}/page/shared` + query(page))
   },
 
   /** Answers with the row as stored: none of the status fields a listing carries. */
@@ -1279,9 +1384,19 @@ export const dashboardApi = {
     return request(apiPath`/runs` + query({ ...slugs, ...filter }))
   },
 
-  /** Your account (B10): the person, their orgs and their ways in — the same in every org. */
-  getAccount(): Promise<ApiAccount> {
-    return request('/account')
+  /** Your account › Profile: the person, their orgs and why Delete is off. */
+  getAccountProfile(): Promise<AccountProfile> {
+    return request('/account/page/profile')
+  },
+
+  /** Your account › Sign-in methods: the ways in and which are linked. */
+  getAccountSignIn(): Promise<AccountSignIn> {
+    return request('/account/page/sign-in')
+  },
+
+  /** The authenticator app and passkeys: Your account's section and the welcome step. */
+  getSecondStep(): Promise<SecondStep> {
+    return request('/account/page/second-step')
   },
 
   /** The first-run screens (/welcome) are done; a repeat answers the first time's stamp. */

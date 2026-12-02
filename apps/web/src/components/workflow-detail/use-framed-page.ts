@@ -25,7 +25,7 @@ export function useFramedPage(declared: DashboardPage | null, lookup: ScopeLooku
   const itemScope = itemScopeFrom(lookup)
   const { queries } = useScopedClient(itemScope)
   const workflow = useQuery({
-    ...queries.workflows.detail(id ?? ''),
+    ...queries.itemPage.place(id ?? ''),
     enabled: isItem && itemScope !== null,
   })
   const inOtherWorkspace = isInOtherWorkspace(workflow.data, itemScope?.workspaceId)
@@ -38,6 +38,6 @@ export function useFramedPage(declared: DashboardPage | null, lookup: ScopeLooku
   const data = inOtherWorkspace ? undefined : workflow.data
   return {
     ...declared,
-    item: { id, name: data?.name, kind: data ? (data.kind ?? 'workflow') : undefined },
+    item: { id, name: data?.name, kind: data?.kind },
   } satisfies DashboardPage
 }

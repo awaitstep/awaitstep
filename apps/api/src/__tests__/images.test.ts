@@ -223,7 +223,7 @@ describe.each(['database', 'bucket'] as const)('images with the %s store', (stor
     const { image } = (await (await upload(h, 'u-ama', '/api/account/photo', PNG)).json()) as {
       image: string
     }
-    const account = await (await h.app.request('/api/account', h.as('u-ama'))).json()
+    const account = await (await h.app.request('/api/account/page/profile', h.as('u-ama'))).json()
     expect(account.person.image).toBe(image)
     const members = await (await h.app.request('/api/members?org=acme', h.as('u-ama'))).text()
     expect(members).toContain(image)

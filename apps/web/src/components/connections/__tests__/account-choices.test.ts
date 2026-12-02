@@ -1,26 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAccountChoices, workspaceAccountText } from '../account-choices'
+import { toAccountChoice, workspaceAccountText } from '../account-choices'
 
-describe('defaultAccountChoices', () => {
-  it('offers the project’s usable accounts, then the org’s it may add', () => {
-    const choices = defaultAccountChoices(
-      [
-        { id: 'prod', name: 'Acme production', scope: 'shared', available: true },
-        { id: 'own', name: 'Checkout staging', scope: 'project', available: true },
-        { id: 'gone', name: 'Old account', scope: 'shared', available: false },
-      ],
-      [
-        { id: 'prod', name: 'Acme production', state: 'added' },
-        { id: 'new', name: 'Data platform', state: 'available' },
-        { id: 'elsewhere', name: 'Marketing', state: 'restricted' },
-      ],
-      'Acme Inc',
-    )
-    expect(choices).toEqual([
-      { id: 'prod', name: 'Acme production', description: 'Shared by Acme Inc', attached: true },
-      { id: 'own', name: 'Checkout staging', description: 'This project only', attached: true },
-      { id: 'new', name: 'Data platform', description: 'Not added yet', attached: false },
-    ])
+describe('toAccountChoice', () => {
+  it.each([
+    [{ scope: 'shared', attached: true }, 'Shared by Acme Inc'],
+    [{ scope: 'project', attached: true }, 'This project only'],
+    [{ scope: 'shared', attached: false }, 'Not added yet'],
+  ] as const)('describes %o as “%s”', (option, description) => {
+    expect(toAccountChoice({ id: 'a', name: 'Prod', ...option }, 'Acme Inc')).toEqual({
+      id: 'a',
+      name: 'Prod',
+      description,
+      attached: option.attached,
+    })
   })
 })
 

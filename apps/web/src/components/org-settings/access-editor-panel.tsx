@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../ui/confirm-dialog'
 import { FieldGroup } from '../ui/form-field'
 import { SidePanel } from '../ui/side-panel'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
-import { useProjects } from '../../data/dashboard/projects'
+import { useOrgPeople } from '../../data/dashboard/pickers'
 import { AccessTree } from '../access/parts/access-tree'
 import { toAccessGrant } from '../access/parts/access-draft'
 import { PersonPicker } from '../project-settings/person-picker'
@@ -40,9 +40,9 @@ export function AccessEditorPanel({
   onClose,
 }: AccessEditorPanelProps) {
   const [picked, setPicked] = useState<string | null>(userId)
-  const access = usePersonAccess(org.slug, picked)
-  const projects = useProjects(org.slug)
-  const addToId = projects.data?.find((p) => p.slug === addToProject)?.id
+  const access = usePersonAccess(org.slug, picked, addToProject)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const people = useOrgPeople(org.slug, { enabled: pickerOpen })
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()
@@ -67,7 +67,14 @@ export function AccessEditorPanel({
       >
         <FieldGroup legend="Person">
           <span>
-            <PersonPicker org={org} exclude={new Set()} onPick={handlePick} />
+            <PersonPicker
+              org={org}
+              exclude={new Set()}
+              onPick={handlePick}
+              people={people.data}
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+            />
           </span>
         </FieldGroup>
       </SidePanel>
@@ -103,7 +110,6 @@ export function AccessEditorPanel({
       key={picked}
       org={org}
       access={access.data}
-      addToId={addToId}
       viewerIsOwner={viewerIsOwner}
       onClose={onClose}
     />
@@ -114,7 +120,7 @@ export function AccessEditorPanel({
  * Where the editor starts: their saved access, plus Project member on the
  * project they're being added to, unless something already covers it.
  */
-export function startingDraft(draft: AccessDraft, addToId: string | undefined): AccessDraft {
+export function startingDraft(draft: AccessDraft, addToId: string | null): AccessDraft {
   if (!addToId || draft.orgRole !== 'member' || draft.projects[addToId]) return draft
   return { ...draft, projects: { ...draft.projects, [addToId]: 'member' } }
 }
@@ -122,19 +128,19 @@ export function startingDraft(draft: AccessDraft, addToId: string | undefined): 
 function AccessEditor({
   org,
   access,
-  addToId,
   viewerIsOwner,
   onClose,
 }: {
   org: { slug: string; name: string }
   access: PersonAccess
-  addToId: string | undefined
   viewerIsOwner: boolean
   onClose: () => void
 }) {
   const save = useSaveAccess(org.slug)
   const remove = useRemoveFromOrg(org.slug)
-  const [draft, setDraft] = useState<AccessDraft>(() => startingDraft(access.draft, addToId))
+  const [draft, setDraft] = useState<AccessDraft>(() =>
+    startingDraft(access.draft, access.addToProjectId),
+  )
   // An admin can't change an owner, or remove one.
   const locked = access.draft.orgRole === 'owner' && !viewerIsOwner
   const [removing, setRemoving] = useState(false)

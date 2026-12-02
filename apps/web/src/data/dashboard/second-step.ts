@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import type { AccountPasskey, ApiAccount, SecondStep } from '@awaitstep/ir'
+import type { AccountPasskey } from '@awaitstep/ir'
 import { passkeyName, passkeyProblem } from '../../components/second-step/second-step-format'
 import { ApiError } from '../../lib/api-client'
 import { authClient } from '../../lib/auth-client'
@@ -16,7 +16,7 @@ import { dashKeys, invalidateAll } from './keys'
 // ceremonies; a code is only ever checked by `POST /account/confirm`.
 
 // Turning the app on or off swaps the session, so the Sessions list changes with the account.
-const SECOND_STEP_READS = [dashKeys.account(), dashKeys.sessions()]
+const SECOND_STEP_READS = [dashKeys.secondStep(), dashKeys.sessions()]
 
 /** What a new authenticator app needs: the link the QR code draws, and the codes to keep. */
 export interface AuthenticatorSetup {
@@ -24,12 +24,11 @@ export interface AuthenticatorSetup {
   recoveryCodes: string[]
 }
 
-/** The authenticator app and passkeys on the account, from `GET /account`. */
+/** The authenticator app and passkeys on the account, from `GET /account/page/second-step`. */
 export function useSecondStep() {
-  return useQuery<ApiAccount, Error, SecondStep>({
-    queryKey: dashKeys.account(),
-    queryFn: () => dashboardApi.getAccount(),
-    select: (row) => row.secondStep,
+  return useQuery({
+    queryKey: dashKeys.secondStep(),
+    queryFn: () => dashboardApi.getSecondStep(),
   })
 }
 

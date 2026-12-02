@@ -17,7 +17,8 @@ export function projectSummary(seed: SeedDb, project: ProjectRow, now: Date): Ap
     const p = seed.people.find((row) => row.id === id)
     return p ? [{ id: p.id, name: p.name, image: p.image ?? null }] : []
   })
-  const keys = projectKeys(seed, project.id, now)
+  const keysOf = (table: 'own' | 'reaching') =>
+    projectKeys(seed, project.id, table, now).data.length
   const variables = projectVariables(seed, project.id, now)
   const own = variables.filter((v) => v.setAt.level === 'project').length
   const workspaceIds = new Set(
@@ -26,7 +27,7 @@ export function projectSummary(seed: SeedDb, project: ProjectRow, now: Date): Ap
   const shared = seed.items.filter((i) => i.sharing && workspaceIds.has(i.workspaceId))
   return {
     admins: { count: admins.length, people: admins.slice(0, 5) },
-    projectKeys: keys.own.length + keys.reaching.length,
+    projectKeys: keysOf('own') + keysOf('reaching'),
     variables: {
       total: variables.length,
       own,

@@ -9,7 +9,7 @@ const PROJECT = { org: 'acme', project: 'project-101' }
 const SALES = { org: 'acme', project: 'project-101', workspace: 'sales' }
 const NAMES = { org: 'Acme Inc', project: 'Project 101', workspace: 'Sales' }
 /** On Projects, with nothing unread or new. */
-const QUIET = { here: '/acme/projects', unread: 0, freshReleases: 0 }
+const QUIET = { here: '/acme/projects', unread: 0, whatsNew: false }
 
 describe('rail', () => {
   it('marks the org page itself, Settings for org settings, and Projects inside a project', () => {
@@ -50,12 +50,12 @@ describe('rail', () => {
     const rail = railModel(
       'acme',
       { kind: 'org', page: 'resources' },
-      { here, unread: 3, freshReleases: 2 },
+      { here, unread: 3, whatsNew: true },
     )
     const [whatsNew, inbox] = rail.secondary
     expect(whatsNew).toMatchObject({
       href: '/acme/resources?tab=variables&open=whats-new',
-      badge: { kind: 'dot', description: '2 new updates' },
+      badge: { kind: 'dot', description: 'New updates' },
     })
     expect(inbox).toMatchObject({
       href: '/acme/resources?tab=variables&open=inbox',
@@ -67,7 +67,7 @@ describe('rail', () => {
       {
         here,
         unread: 0,
-        freshReleases: 0,
+        whatsNew: false,
       },
     )
     expect(quiet.secondary[0]!.badge).toBeUndefined()

@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useProjectMembers } from '../../data/dashboard/members'
+import { useProjectWide, useProjectWorkspaceOnly } from '../../data/dashboard/members'
 import { useViewer } from '../../data/dashboard/session'
 import {
   accessEditorPath,
@@ -7,24 +7,20 @@ import {
   type ProjectSlugs,
 } from '../../lib/dashboard-paths'
 import { AddProjectPeopleDialog } from './add-project-people-dialog'
-import type { ProjectMembers, ProjectWideRole } from '../../types/dashboard/access'
-import type { Person } from '../../types/dashboard/session'
+import type { ProjectWideRole } from '@awaitstep/ir'
+import type { ProjectPerson, WorkspacesPerson } from '../../types/dashboard/access'
 import type { WorkspaceRole } from '../../types/dashboard/workspaces'
-import { PersonAvatar } from '../ui/avatar-stack'
 import { Badge } from '../ui/badge'
 import { buttonVariants } from '../ui/button'
 import { DataTable, type DataColumn } from '../ui/data-table'
 import { ShellLink } from '../ui/shell-link'
-import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { ScopeChip } from '../ui/workspace-dot'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
-import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
+import { PersonCell } from '../access/parts/person-cell'
 import { OverviewCard } from '../workspaces/parts/overview-card'
+import { PagedSection } from '../workspaces/paged-section'
 import { useProjectScope } from './use-project-scope'
-
-type WholeRow = ProjectMembers['wholeProject'][number]
-type OnlyRow = ProjectMembers['workspacesOnly'][number]
 
 const WIDE_ROLE_LABEL: Record<ProjectWideRole, string> = {
   owner: 'Owner · whole org',
@@ -46,25 +42,11 @@ interface MembersPageProps {
   onCloseAdd?: () => void
 }
 
-function PersonCell({ person, you }: { person: Person; you: boolean }) {
-  return (
-    <span className="flex min-w-0 items-center gap-3">
-      <PersonAvatar person={person} />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-sm font-semibold text-foreground">
-          {person.name}
-          {you && ' (you)'}
-        </span>
-        <span className="truncate text-2xs text-muted-foreground">{person.email}</span>
-      </span>
-    </span>
-  )
-}
-
 /** `/{org}/{project}/members` (`ProjectMembers`): who opens every workspace, and who opens some. */
 export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPageProps) {
   const scope = useProjectScope(slugs)
-  const members = useProjectMembers(slugs.org, slugs.project)
+  const whole = useProjectWide(slugs.org, slugs.project)
+  const only = useProjectWorkspaceOnly(slugs.org, slugs.project)
   const viewer = useViewer()
 
   if (!scope) return null
@@ -74,10 +56,6 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
   const canManage = scope.org.viewerCan.manageSettings.allowed
   const canAdd = scope.project.viewerCan.manageMembers.allowed
   const viewerId = viewer.data?.id
-
-  function handleRetry() {
-    void members.refetch()
-  }
 
   function handleCloseAdd() {
     onCloseAdd?.()
@@ -98,7 +76,7 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
     )
   }
 
-  const wholeColumns: DataColumn<WholeRow>[] = [
+  const wholeColumns: DataColumn<ProjectPerson>[] = [
     {
       id: 'person',
       header: 'Person',
@@ -123,7 +101,7 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
     },
   ]
 
-  const onlyColumns: DataColumn<OnlyRow>[] = [
+  const onlyColumns: DataColumn<WorkspacesPerson>[] = [
     {
       id: 'person',
       header: 'Person',
@@ -140,7 +118,7 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
       header: 'Workspace and role',
       cell: (row) => (
         <span className="flex flex-wrap gap-x-3 gap-y-1.5">
-          {row.workspaces.map(({ workspace, role }) => (
+          {row.workspaces.map(({ role, ...workspace }) => (
             <span key={workspace.id} className="flex items-center gap-1.5">
               <ScopeChip colour={workspace.colour}>{workspace.name}</ScopeChip>
               <span className="text-xs text-muted-foreground">{WORKSPACE_ROLE_LABEL[role]}</span>
@@ -151,51 +129,6 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
     },
     { id: 'action', header: '', width: '110px', cell: (row) => editLink(row.person.id, false) },
   ]
-
-  let body
-  if (members.isError) {
-    body = (
-      <WorkspaceLoadError
-        what="members"
-        error={members.error}
-        onRetry={handleRetry}
-        retrying={members.isFetching}
-      />
-    )
-  } else if (!members.data) {
-    body = (
-      <LoadingRegion label="Loading members">
-        <ListCardSkeleton rows={2} trailing={2} />
-        <ListCardSkeleton rows={3} trailing={2} />
-      </LoadingRegion>
-    )
-  } else {
-    body = (
-      <>
-        <OverviewCard title="Projects">
-          <DataTable
-            caption={`People who can open every workspace in ${project.name}`}
-            columns={wholeColumns}
-            rows={members.data.wholeProject}
-            getRowKey={(row) => row.person.id}
-            minWidth="820px"
-            framed={false}
-          />
-        </OverviewCard>
-        <OverviewCard title="Workspaces">
-          <DataTable
-            caption={`People who can open some workspaces in ${project.name}`}
-            columns={onlyColumns}
-            rows={members.data.workspacesOnly}
-            getRowKey={(row) => row.person.id}
-            empty="Nobody is limited to single workspaces."
-            minWidth="820px"
-            framed={false}
-          />
-        </OverviewCard>
-      </>
-    )
-  }
 
   return (
     <>
@@ -212,15 +145,43 @@ export function MembersPage({ slugs, adding = false, onCloseAdd }: MembersPagePr
           title="Members"
           description="People in this project and the workspaces they can open."
         />
-        {body}
+        <PagedSection query={whole} what="members">
+          {(rows, more) => (
+            <OverviewCard title="Projects">
+              <DataTable
+                caption={`People who can open every workspace in ${project.name}`}
+                columns={wholeColumns}
+                rows={rows}
+                getRowKey={(row) => row.person.id}
+                minWidth="820px"
+                framed={false}
+              />
+              {more}
+            </OverviewCard>
+          )}
+        </PagedSection>
+        <PagedSection query={only} what="members" skeleton={{ rows: 3, trailing: 2 }}>
+          {(rows, more) => (
+            <OverviewCard title="Workspaces">
+              <DataTable
+                caption={`People who can open some workspaces in ${project.name}`}
+                columns={onlyColumns}
+                rows={rows}
+                getRowKey={(row) => row.person.id}
+                empty="Nobody is limited to single workspaces."
+                minWidth="820px"
+                framed={false}
+              />
+              {more}
+            </OverviewCard>
+          )}
+        </PagedSection>
       </PageBody>
-      {canAdd && adding && members.data && (
+      {canAdd && adding && (
         <AddProjectPeopleDialog
           slugs={slugs}
           orgName={scope.org.org.name}
           projectName={project.name}
-          workspaces={project.workspaces}
-          members={members.data}
           canInvite={canAdd}
           onClose={handleCloseAdd}
         />

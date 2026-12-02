@@ -19,6 +19,7 @@ import {
 } from '../../contexts/api-client-context'
 import { useOrgStore } from '../../stores/org-store'
 import type { ScopeLookup } from '../../types/dashboard/scope'
+import { itemPageKeys } from '../workflows/item-page-cache'
 
 const SALES = { org: 'acme', project: 'core', workspace: 'sales' }
 const URL_SCOPE: ItemApiScope = {
@@ -69,7 +70,7 @@ describe('createApiClient', () => {
     seedSwitcher()
     const fetch = stubFetch()
     const client = createApiClient(() => URL_SCOPE)
-    await client.getWorkflow('wf_1')
+    await client.getWorkflowFull('wf_1')
     await client.listProjects()
     expect(calledUrls(fetch)[0]).toContain('projectId=prj_second')
     expect(calledUrls(fetch)[1]).toContain('organizationId=org_acme')
@@ -125,7 +126,7 @@ describe('ApiClientProvider', () => {
     seedSwitcher()
     const fetch = stubFetch()
     const { result } = renderHook(() => useApi(), { wrapper: scoped(URL_SCOPE) })
-    await result.current.getWorkflow('wf_1')
+    await result.current.getWorkflowFull('wf_1')
     expect(calledUrls(fetch)[0]).toContain('projectId=prj_second')
   })
 
@@ -160,7 +161,7 @@ describe('ApiClientProvider', () => {
 
     function Versions() {
       const queries = useQueries()
-      useInfiniteQuery(queries.versions.byWorkflow('wf_1'))
+      useInfiniteQuery(queries.itemPage.versions('wf_1'))
       return null
     }
 
@@ -176,7 +177,7 @@ describe('ApiClientProvider', () => {
 
     // Back on a page of another project: the switcher moves, the cached query refetches.
     useOrgStore.getState().setActiveProject('prj_elsewhere')
-    await act(() => client.refetchQueries({ queryKey: ['versions', 'wf_1'], type: 'all' }))
+    await act(() => client.refetchQueries({ queryKey: itemPageKeys.versions('wf_1'), type: 'all' }))
     expect(fetch).toHaveBeenCalledTimes(2)
     for (const url of calledUrls(fetch)) expect(url).toContain('projectId=prj_second')
   })

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Cloud, Plus, Share2, Users, type LucideIcon } from 'lucide-react'
-import { useProjectConnections } from '../../data/dashboard/project-connections'
+import { useWorkspaceAccount } from '../../data/dashboard/project-connections'
 import { useViewer } from '../../data/dashboard/session'
 import {
   projectPagePath,
@@ -11,7 +11,8 @@ import {
 } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type { SharedItem } from '../../types/dashboard/items'
-import type { Workspace } from '../../types/dashboard/workspaces'
+import type { ScopeWorkspace } from '../../types/dashboard/scope'
+import type { WorkspaceFace } from '../../types/dashboard/workspaces'
 import { NewItemDialog } from '../items/new-item-dialog'
 import { useNewItem } from '../items/use-new-item'
 import { ShellLink } from '../ui/shell-link'
@@ -97,9 +98,12 @@ function SummaryRow({ icon: Icon, label, children, href, action }: SummaryRowPro
 
 interface WorkspaceStartProps {
   slugs: WorkspaceSlugs
-  workspace: Workspace
+  workspace: ScopeWorkspace
   projectName: string
+  /** Everyone who can open it. */
+  people: WorkspaceFace[]
   sharedIn: SharedItem[]
+  sharedOut: number
   readOnly: boolean
   /** Whether the viewer may change the project's accounts (project admins, org owners and admins). */
   canManageConnections: boolean
@@ -113,21 +117,18 @@ export function WorkspaceStart({
   slugs,
   workspace,
   projectName,
+  people,
   sharedIn,
+  sharedOut,
   readOnly,
   canManageConnections,
 }: WorkspaceStartProps) {
   const viewer = useViewer()
-  const connections = useProjectConnections(slugs.org, slugs.project)
+  const connections = useWorkspaceAccount(slugs)
   // The row still says where the workspace deploys; only its link needs the Connections pages.
   const connectionsPages = useFeatureOn('connections.ui')
   const libraryHref = workspacePath(slugs, 'scripts-nodes')
-  const deploys = connections.data
-    ? deploysSentence(
-        connections.data.workspaces.find((row) => row.workspaceId === workspace.id),
-        projectName,
-      )
-    : undefined
+  const deploys = connections.data ? deploysSentence(connections.data, projectName) : undefined
   const deploysAction = deploys === null ? 'Connect' : 'Change'
   const connectionsHref =
     deploys === null
@@ -173,7 +174,11 @@ export function WorkspaceStart({
           href={workspaceSettingsPath(slugs, 'members')}
           action="Manage"
         >
-          {peopleSentence(workspace.people, viewer.data?.id, workspace.name)}
+          {peopleSentence(
+            people.map((entry) => entry.person),
+            viewer.data?.id,
+            workspace.name,
+          )}
         </SummaryRow>
         <SummaryRow
           icon={Cloud}
@@ -184,7 +189,7 @@ export function WorkspaceStart({
           {deploysLine}
         </SummaryRow>
         <SummaryRow icon={Share2} label="Shared" href={libraryHref} action="Scripts & nodes">
-          {sharedSentence(sharedIn.length, workspace.counts.sharedOut)}
+          {sharedSentence(sharedIn.length, sharedOut)}
         </SummaryRow>
       </ul>
     </>

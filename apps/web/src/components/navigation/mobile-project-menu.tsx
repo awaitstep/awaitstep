@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useWorkspaces } from '../../data/dashboard/workspaces'
+import { useMenuWorkspaces } from '../../data/dashboard/pickers'
 import { workspacePath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { BottomSheet } from '../ui/bottom-sheet'
 import type { WorkspaceColour } from '../ui/workspace-colour'
@@ -46,7 +46,7 @@ export function MobileProjectMenu({
 }: MobileProjectMenuProps) {
   const [open, setOpen] = useState(false)
   // The sheet's list loads when it opens; the phone header only names the current scope.
-  const workspaces = useWorkspaces(slugs.org, slugs.project, { enabled: open })
+  const workspaces = useMenuWorkspaces(slugs.org, slugs.project, { enabled: open })
 
   function handleClose() {
     setOpen(false)
@@ -56,7 +56,7 @@ export function MobileProjectMenu({
     key: item.slug,
     name: item.name,
     tile: { initial: item.initial, colour: item.colour },
-    count: countLabel(item.counts.workflows),
+    count: countLabel(item.workflows),
     href: workspacePath({ ...slugs, workspace: item.slug }),
     current: item.slug === slugs.workspace,
   }))

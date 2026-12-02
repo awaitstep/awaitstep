@@ -7,7 +7,13 @@ import { zValidator } from '../lib/validation.js'
 import { apiKeyLevel, isSession } from '../middleware/auth.js'
 import { CHANGED_MEANWHILE, lockBodySchema, lockResponse } from '../lib/locks.js'
 import { sharedItemRecord, sharedListQuerySchema } from '../lib/sharing.js'
-import { FOR_KEY, forSession, rolesOf, workspaceRecord } from '../lib/scope-records.js'
+import {
+  FOR_KEY,
+  forSession,
+  rolesOf,
+  workspaceFaceRecord,
+  workspaceRecord,
+} from '../lib/scope-records.js'
 import { workspaceSlugSchema } from '../lib/slugs.js'
 import { recordAudit } from '../lib/audit.js'
 import type { AppEnv } from '../types.js'
@@ -106,11 +112,15 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
   }
 })
 
-/** The workspace Overview: counts, failing items, recent runs and shares, one statement. */
+/** The workspace Overview: counts, the day's runs, people, failing items, recent runs and shares, one statement. */
 workspaces.get('/:id/overview', async (c) => {
   const overview = await c.get('db').workspacePageOverview(c.get('workspaceId')!, new Date())
   if (!overview) return c.json({ error: 'Not found' }, 404)
-  return c.json(overview)
+  const audience = forSession(c.get('userId'), c.get('orgRole'))
+  return c.json({
+    ...overview,
+    people: overview.people.map((row) => workspaceFaceRecord(row, audience)),
+  })
 })
 
 workspaces.get('/:id/settings-counts', async (c) => {

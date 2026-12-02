@@ -119,19 +119,8 @@ export function envVarsError(rows: readonly EnvRow[]): string | null {
  * The names a version declares (`runtime.env`, no values), for a workflow whose
  * variables were never stored: an import carries them that way.
  */
-export function declaredEnvRows(irJson: string | null | undefined): EnvRow[] {
-  if (!irJson) return []
-  try {
-    const env = (JSON.parse(irJson) as { runtime?: { env?: unknown } }).runtime?.env
-    if (!Array.isArray(env)) return []
-    return env.flatMap((d: { name?: unknown; secret?: unknown }) =>
-      typeof d?.name === 'string' && d.name
-        ? [{ name: secretDisplayName(d.name, d.secret === true), value: '' }]
-        : [],
-    )
-  } catch {
-    return []
-  }
+export function declaredEnvRows(declared: readonly { name: string; secret: boolean }[]): EnvRow[] {
+  return declared.map(({ name, secret }) => ({ name: secretDisplayName(name, secret), value: '' }))
 }
 
 /**

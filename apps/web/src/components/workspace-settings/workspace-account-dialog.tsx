@@ -1,7 +1,4 @@
-import {
-  useProjectConnections,
-  useSetWorkspaceConnection,
-} from '../../data/dashboard/project-connections'
+import { useSetWorkspaceConnection } from '../../data/dashboard/project-connections'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
 import { useConnectAccountLink } from '../connections/connect-account-link'
@@ -10,19 +7,12 @@ import { ChangeWorkspaceDialog } from '../project-connections/change-workspace-d
 
 interface WorkspaceAccountDialogProps {
   slugs: WorkspaceSlugs
-  workspace: Pick<
-    ProjectWorkspaceConnection,
-    'workspaceId' | 'name' | 'connectionId' | 'connectionName' | 'source'
-  >
+  workspace: Pick<ProjectWorkspaceConnection, 'workspaceId' | 'name' | 'connectionId' | 'source'>
   onClose: () => void
 }
 
-/**
- * Workspace Settings → *Change* on Deploys to. Mounted only while open, so the
- * project's accounts are fetched when it opens.
- */
+/** Workspace Settings → *Change* on Deploys to. Mounted only while open. */
 export function WorkspaceAccountDialog({ slugs, workspace, onClose }: WorkspaceAccountDialogProps) {
-  const listed = useProjectConnections(slugs.org, slugs.project)
   const setWorkspace = useSetWorkspaceConnection(slugs.org, slugs.project)
   const orgManager = useWorkspaceScope(slugs)?.orgManager === true
   const connectLink = useConnectAccountLink(slugs, orgManager)
@@ -36,10 +26,8 @@ export function WorkspaceAccountDialog({ slugs, workspace, onClose }: WorkspaceA
 
   return (
     <ChangeWorkspaceDialog
-      workspace={{ ...workspace, lastDeployAt: null }}
-      connections={listed.data?.connections ?? []}
-      loading={!listed.data && !listed.isError}
-      loadError={listed.error?.message}
+      slugs={slugs}
+      workspace={workspace}
       error={setWorkspace.error?.message}
       pending={setWorkspace.isPending}
       connectLink={connectLink}

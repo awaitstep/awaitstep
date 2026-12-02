@@ -17,10 +17,12 @@ import type {
   OrgMemberSummary,
   OrgOverview,
   OrgListing,
+  ProjectListItem,
   ProjectOverview,
-  RunHour,
+  ScopeProjectRow,
   ScopeRows,
   ScopeSlugs,
+  ScopeWorkspaceRow,
   WorkspaceOverview,
   WorkspacePersonRow,
 } from '@awaitstep/db'
@@ -79,16 +81,38 @@ export interface OrgRecord {
 
 /** One org on the caller's list (`GET /orgs`): the record plus their own grants and its health. */
 export interface OrgListingRecord extends OrgRecord {
-  /** Their project-wide and single-workspace roles there, oldest first; empty for an owner or admin. */
+  /** Their first two grants there (single workspaces first, each oldest first), then how many more; none for an owner or admin. */
   grants: {
-    projects: { name: string; role: ProjectRole }[]
-    workspaces: { name: string; projectName: string; role: WorkspaceRole }[]
+    first: (
+      | { kind: 'workspace'; name: string; role: WorkspaceRole }
+      | { kind: 'project'; name: string; role: ProjectRole }
+    )[]
+    more: number
   }
   /** Over the workspaces they can open: failing workflows and the last run. */
   health: { failing: number; lastRunAt: string | null }
 }
 
-export type OrgScopeRecord = OrgRecord
+/** The org as the scope names it: what every page under it needs, no counts. */
+export type OrgScopeRecord = Pick<OrgRecord, 'id' | 'slug' | 'name' | 'logo' | 'role' | 'viewerCan'>
+
+export type ProjectScopeRecord = Pick<
+  ProjectRecord,
+  'id' | 'slug' | 'name' | 'lock' | 'viewerRole' | 'viewerCan'
+>
+
+export type WorkspaceScopeRecord = Pick<
+  WorkspaceRecord,
+  | 'id'
+  | 'projectId'
+  | 'slug'
+  | 'name'
+  | 'colour'
+  | 'lock'
+  | 'inheritedLock'
+  | 'viewerRole'
+  | 'viewerCan'
+>
 
 export interface ProjectRecord {
   id: string
@@ -123,8 +147,6 @@ export interface WorkspaceRecord {
   /** The project's lock, which covers this workspace too. */
   inheritedLock: { fromName: string; lock: LockRecord } | null
   counts: WorkspaceOverview['counts']
-  /** The last 24 hours' runs, oldest first: on the scope answer only. */
-  runsByHour?: RunHour[]
   members: WorkspacePersonRecord[]
   viewerRole: WorkspaceRole
   viewerCan: Capabilities<WorkspaceCapability>
@@ -137,10 +159,15 @@ export interface NotFoundRecord {
 }
 
 export type ScopeResponse =
-  | { found: true; org: OrgScopeRecord; project?: ProjectRecord; workspace?: WorkspaceRecord }
+  | {
+      found: true
+      org: OrgScopeRecord
+      project?: ProjectScopeRecord
+      workspace?: WorkspaceScopeRecord
+    }
   | { found: false; notFound: NotFoundRecord }
 
-function emailFor<T extends { id: string; email: string }>(
+export function emailFor<T extends { id: string; email: string }>(
   row: T,
   audience: RecordAudience,
 ): string | undefined {
@@ -167,10 +194,16 @@ export function rolesOf(rows: GrantRows) {
   })
 }
 
-export function workspacePersonRecord(
-  row: WorkspacePersonRow,
-  audience: RecordAudience = { withMembers: true, withEmails: true, viewerId: row.id },
-): WorkspacePersonRecord {
+/** Someone on a workspace's Overview: who they are there, not how they came by it. */
+export type WorkspaceFaceRecord = Pick<
+  WorkspacePersonRecord,
+  'id' | 'name' | 'email' | 'image' | 'role' | 'inherited'
+>
+
+export function workspaceFaceRecord(
+  row: Omit<WorkspacePersonRow, 'lastActiveAt'>,
+  audience: RecordAudience,
+): WorkspaceFaceRecord {
   const roles = rolesOf(row)
   // The read lists only people who can open the workspace, so the role is never null.
   const role = roles.workspaceRole ?? 'viewer'
@@ -182,6 +215,16 @@ export function workspacePersonRecord(
     image: row.image,
     role,
     inherited: role === roles.inheritedWorkspaceRole,
+  }
+}
+
+export function workspacePersonRecord(
+  row: WorkspacePersonRow,
+  audience: RecordAudience = { withMembers: true, withEmails: true, viewerId: row.id },
+): WorkspacePersonRecord {
+  const roles = rolesOf(row)
+  return {
+    ...workspaceFaceRecord(row, audience),
     projectRole: roles.inheritedWorkspaceRole,
     orgRole: roles.orgRole === 'owner' || roles.orgRole === 'admin' ? roles.orgRole : null,
     lastActiveAt: row.lastActiveAt,
@@ -199,18 +242,24 @@ export function lockRecord(
   return { setBy: personOf(lockedBy, name), setAt: lockedAt }
 }
 
-export function orgRecord(row: OrgOverview): OrgRecord {
+export function orgScopeRecord(row: ScopeRows['org']): OrgScopeRecord {
   const role = parseOrgRole(row.viewerRole)
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
     logo: row.logo,
-    createdAt: row.createdAt,
     role,
+    viewerCan: orgCapabilities(role, row.projectCount),
+  }
+}
+
+export function orgRecord(row: OrgOverview): OrgRecord {
+  return {
+    ...orgScopeRecord(row),
+    createdAt: row.createdAt,
     projectCount: row.projectCount,
     memberCount: row.memberCount,
-    viewerCan: orgCapabilities(role, row.projectCount),
   }
 }
 
@@ -218,8 +267,12 @@ export function orgListingRecord(row: OrgListing): OrgListingRecord {
   return {
     ...orgRecord(row),
     grants: {
-      projects: row.grants.projects.map((g) => ({ ...g, role: g.role as ProjectRole })),
-      workspaces: row.grants.workspaces.map((g) => ({ ...g, role: g.role as WorkspaceRole })),
+      first: row.grants.first.map((g) =>
+        g.kind === 'workspace'
+          ? { kind: g.kind, name: g.name, role: g.role as WorkspaceRole }
+          : { kind: g.kind, name: g.name, role: g.role as ProjectRole },
+      ),
+      more: row.grants.more,
     },
     health: row.health,
   }
@@ -247,23 +300,29 @@ export const FOR_KEY: RecordAudience = {
 }
 
 export function projectRecord(
-  row: ProjectOverview,
+  row: ProjectListItem & Partial<Pick<ProjectOverview, 'members'>>,
   audience: RecordAudience = FOR_KEY,
 ): ProjectRecord {
-  const roles = rolesOf(row.viewer)
-  const lock = lockRecord(row.lockedBy, row.lockedAt, row.lockedByName)
   return {
-    id: row.id,
+    ...projectScopeRecord(row),
     organizationId: row.organizationId,
-    slug: row.slug,
-    name: row.name,
     description: row.description,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     workspaces: row.workspaces,
     health: row.health,
+    members: audience.withMembers ? (row.members ?? []).map((m) => memberRecord(m, audience)) : [],
+  }
+}
+
+export function projectScopeRecord(row: ScopeProjectRow): ProjectScopeRecord {
+  const roles = rolesOf(row.viewer)
+  const lock = lockRecord(row.lockedBy, row.lockedAt, row.lockedByName)
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
     lock,
-    members: audience.withMembers ? row.members.map((m) => memberRecord(m, audience)) : [],
     viewerRole: roles.projectRole,
     viewerCan: projectCapabilities(
       roles.projectRole,
@@ -277,6 +336,18 @@ export function workspaceRecord(
   row: WorkspaceOverview,
   audience: RecordAudience = FOR_KEY,
 ): WorkspaceRecord {
+  return {
+    ...workspaceScopeRecord(row),
+    description: row.description,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: row.createdBy ? { id: row.createdBy, name: row.createdByName ?? 'Someone' } : null,
+    counts: row.counts,
+    members: audience.withMembers ? row.members.map((m) => workspacePersonRecord(m, audience)) : [],
+  }
+}
+
+export function workspaceScopeRecord(row: ScopeWorkspaceRow): WorkspaceScopeRecord {
   const roles = rolesOf(row.viewer)
   // The read hides workspaces the caller cannot open, so the role is never null.
   const workspaceRole = roles.workspaceRole ?? 'viewer'
@@ -293,16 +364,9 @@ export function workspaceRecord(
     projectId: row.projectId,
     slug: row.slug,
     name: row.name,
-    description: row.description,
     colour: row.colour,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    createdBy: row.createdBy ? { id: row.createdBy, name: row.createdByName ?? 'Someone' } : null,
     lock,
     inheritedLock,
-    counts: row.counts,
-    ...(row.runsByHour && { runsByHour: row.runsByHour }),
-    members: audience.withMembers ? row.members.map((m) => workspacePersonRecord(m, audience)) : [],
     viewerRole: workspaceRole,
     viewerCan: workspaceCapabilities(workspaceRole, {
       ownLock: lock !== null,
@@ -320,16 +384,11 @@ export function workspaceRecord(
  * name, so the page can say "no workspace `x` in Project 101"; a non-member
  * reads the org as missing.
  */
-export function toScopeResponse(
-  rows: ScopeRows | null,
-  slugs: ScopeSlugs,
-  viewerId: string,
-): ScopeResponse {
+export function toScopeResponse(rows: ScopeRows | null, slugs: ScopeSlugs): ScopeResponse {
   if (!rows) {
     return { found: false, notFound: { kind: 'organization', slug: slugs.org, parent: null } }
   }
-  const audience = forSession(viewerId, parseOrgRole(rows.org.viewerRole))
-  const org = orgRecord(rows.org)
+  const org = orgScopeRecord(rows.org)
   if (slugs.project === undefined) return { found: true, org }
   if (!rows.project) {
     return {
@@ -341,7 +400,7 @@ export function toScopeResponse(
       },
     }
   }
-  const project = projectRecord(rows.project, audience)
+  const project = projectScopeRecord(rows.project)
   if (slugs.workspace === undefined) return { found: true, org, project }
   if (!rows.workspace) {
     return {
@@ -353,5 +412,5 @@ export function toScopeResponse(
       },
     }
   }
-  return { found: true, org, project, workspace: workspaceRecord(rows.workspace, audience) }
+  return { found: true, org, project, workspace: workspaceScopeRecord(rows.workspace) }
 }

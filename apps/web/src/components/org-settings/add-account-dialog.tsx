@@ -2,7 +2,7 @@ import { useId, useState, type ChangeEvent } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useConnect } from '../../data/dashboard/org-settings'
-import { useProjects } from '../../data/dashboard/projects'
+import { useProjectOptions } from '../../data/dashboard/pickers'
 import { Button } from '../ui/button'
 import { FieldGroup } from '../ui/form-field'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -39,9 +39,9 @@ export function AddAccountDialog({ org, onClose }: AddAccountDialogProps) {
   // Pasted credentials switched off: the step only signs in with the provider.
   const disabled = useDisabledFeatures()
   const formOn = provider !== undefined && providerFormOn(provider, disabled)
-  // The project list is only shown once a provider is picked.
-  const projects = useProjects(org.slug, { enabled: provider !== undefined })
-  const pickerProjects = (projects.data ?? []).map((p) => ({ id: p.id, name: p.name }))
+  // The project list is only shown with a form, and only to pick from it.
+  const projects = useProjectOptions(org.slug, { enabled: formOn && !all })
+  const pickerProjects = projects.data ?? []
 
   function handleOpenChange(open: boolean) {
     if (!open) onClose()

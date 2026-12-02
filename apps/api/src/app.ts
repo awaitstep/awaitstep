@@ -17,8 +17,14 @@ import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
-import { checkDisabledFeatures, type AccountProviders, type OssFeature } from '@awaitstep/ir'
+import {
+  checkDisabledFeatures,
+  type AccountProviders,
+  type OssFeature,
+  type ReleaseNote,
+} from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
+import { newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -33,7 +39,7 @@ import { checkPublicRunUrl } from './lib/public-run-url.js'
 import { imageResponseHeaders, images } from './routes/images.js'
 import { databaseImageStore } from './lib/images.js'
 import { resolveTestSessionLimits } from './lib/test-session-policy.js'
-import { MAX_REQUEST_BYTES } from './lib/request-limits.js'
+import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
   compileClientIpPolicy,
@@ -135,6 +141,8 @@ export interface AppDeps {
    * it is an http(s) URL.
    */
   publicRunUrl?: string
+  /** What's new's notes; the app's own when absent. The extensions' join them. */
+  releaseNotes?: readonly ReleaseNote[]
   /** Deploys report their runs' starts and ends here; absent, they report nothing. */
   runReports?: RunReports
   /** Keeps work going past the response it began in; absent, nothing cuts it off (Node). */
@@ -163,6 +171,10 @@ export function createApp(deps: AppDeps) {
   const runUrl = deps.publicRunUrl === undefined ? undefined : checkPublicRunUrl(deps.publicRunUrl)
   const acceptedAuth = deps.acceptedAuth ?? 'both'
   const policy = appPolicyOf(extensions)
+  const releaseNotes = newestReleaseNotes([
+    deps.releaseNotes ?? RELEASE_NOTES,
+    ...extensions.map((extension) => extension.releaseNotes ?? []),
+  ])
   const features = extensions.map((extension) => extension.id)
   const informing = extensions.filter((extension) => extension.settings?.publicInfo)
   // Startup's switches, plus what an extension turned off since: one set per
@@ -272,6 +284,11 @@ export function createApp(deps: AppDeps) {
     }),
   )
 
+  // No path segment or query value may hold a NUL (`hasNulInAddress`).
+  app.use('/api/*', async (c, next) =>
+    hasNulInAddress(c.req.url) ? c.json({ error: 'Invalid address' }, 400) : next(),
+  )
+
   // A session cookie counts on a write only from the app's own origins,
   // whatever the content type (middleware/origin-check.ts).
   if (wildcardOrigin) {
@@ -296,6 +313,7 @@ export function createApp(deps: AppDeps) {
   // DB + node registry + app config context
   app.use('/api/*', async (c, next) => {
     c.set('db', deps.db)
+    c.set('releaseNotes', releaseNotes)
     c.set('disabledFeatures', await disabledNow())
     c.set('startupDisabledFeatures', disabledFeatures)
     c.set('policy', policy)

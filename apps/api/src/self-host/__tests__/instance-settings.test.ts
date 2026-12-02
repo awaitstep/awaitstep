@@ -471,7 +471,7 @@ describe('an instance that requires a second step', () => {
     const res = await h.app.request('/api/projects', h.as('u-ben'))
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ code: SECOND_STEP_SETUP_REQUIRED })
-    expect((await h.app.request('/api/account', h.as('u-ben'))).status).toBe(200)
+    expect((await h.app.request('/api/account/page/profile', h.as('u-ben'))).status).toBe(200)
     expect((await h.app.request('/api/scope', h.as('u-ben'))).status).not.toBe(403)
   })
 

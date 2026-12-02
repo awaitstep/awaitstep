@@ -1,0 +1,189 @@
+import { aliasedTable, and, eq, sql, type SQL } from 'drizzle-orm'
+import type {
+  ItemDeployAccountRow,
+  ItemDeployRow,
+  ItemEnvVarsRow,
+  ItemPlaceRow,
+  ItemRunTargetRow,
+} from '../item-page-types.js'
+import { FROM_LIVE, ItemReads, LIVE, NEWEST_LIVE, type ItemPageTables } from './item-reads.js'
+import {
+  aliasedFrom,
+  fieldOf,
+  isoText,
+  jsonArrayOf,
+  jsonObjectOf,
+  readJsonArray,
+  readJsonObject,
+  type Dialect,
+} from './json-array.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyTable = any
+
+export interface ItemDeployTables extends ItemPageTables {
+  workspaceConnections: AnyTable
+  deploymentConfigs: AnyTable
+}
+
+/**
+ * What an item's Deploy page, its editor's dialogs and the breadcrumb read:
+ * one statement each, with only the columns that section draws. The caller
+ * has checked who may open the workflow.
+ */
+export class ItemDeployAdapter extends ItemReads {
+  constructor(
+    db: AnyTable,
+    private deployTables: ItemDeployTables,
+    dialect: Dialect,
+  ) {
+    super(db, deployTables, dialect)
+  }
+
+  async place(workflowId: string): Promise<ItemPlaceRow | null> {
+    const { wf } = this.item()
+    const rows = await this.db
+      .select({ id: wf.id, name: wf.name, kind: wf.kind, workspaceId: wf.workspaceId })
+      .from(wf)
+      .where(eq(wf.id, workflowId))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  async deploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
+    const { wf } = this.item()
+    const v = aliasedTable(this.t.workflowVersions, 'idpv')
+    const goingOut = versionId === null ? sql`${wf.currentVersionId}` : sql`${versionId}`
+    const latest = sql`(${v.id} = ${wf.currentVersionId})`
+    const version = jsonObjectOf(this.dialect, {
+      id: v.id,
+      number: v.version,
+      latest: this.flag(latest),
+      // The latest save, live on no account: never sent anywhere.
+      draft: this.flag(
+        sql`${latest} and not exists (select 1 ${FROM_LIVE} where ${LIVE.versionId} = ${v.id})`,
+      ),
+    })
+    const live = jsonArrayOf(
+      this.dialect,
+      {
+        accountId: LIVE.accountId,
+        version: LIVE.version,
+        locked: this.flag(sql`${LIVE.locked} = 1`),
+        deployedAt: isoText(this.dialect, LIVE.createdAt),
+      },
+      NEWEST_LIVE,
+    )
+    const rows = await this.db
+      .with(this.live(workflowId))
+      .select({
+        name: wf.name,
+        kind: wf.kind,
+        version: fieldOf(
+          sql`(select ${version} from ${aliasedFrom(v)} where ${v.id} = ${goingOut} and ${v.workflowId} = ${workflowId})`,
+        ),
+        live: sql`(select ${live} ${FROM_LIVE})`,
+      })
+      .from(wf)
+      .where(eq(wf.id, workflowId))
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    return {
+      name: row.name,
+      kind: row.kind,
+      version: readJsonObject<ItemDeployRow['version']>(row.version),
+      live: readJsonArray<ItemDeployRow['live'][number]>(row.live),
+    }
+  }
+
+  async runTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
+    const { wf } = this.item()
+    const list = jsonArrayOf(
+      this.dialect,
+      {
+        accountId: LIVE.accountId,
+        account: LIVE.account,
+        version: LIVE.version,
+        serviceUrl: LIVE.serviceUrl,
+        provider: LIVE.provider,
+      },
+      NEWEST_LIVE,
+    )
+    const rows = await this.db
+      .with(this.live(workflowId))
+      .select({ targets: sql`(select ${list} ${FROM_LIVE})` })
+      .from(wf)
+      .where(eq(wf.id, workflowId))
+      .limit(1)
+    return readJsonArray<ItemRunTargetRow>(rows[0]?.targets)
+  }
+
+  async deployAccount(
+    workflowId: string,
+    pick: { asked: string | null } | { any: true },
+  ): Promise<ItemDeployAccountRow | null> {
+    const { wf, p } = this.item()
+    const pc = aliasedTable(this.t.projectConnections, 'idpc')
+    const c = aliasedTable(this.t.connections, 'idac')
+    const dc = aliasedTable(this.deployTables.deploymentConfigs, 'iddc')
+    const d = aliasedTable(this.t.deployments, 'idad')
+    const own = this.chosen(c, wf, p)
+    const liveAt = sql`(select max(${d.createdAt}) from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${c.id} and ${d.status} = 'success')`
+    const anyAccount = 'any' in pick
+    const asked = anyAccount ? null : pick.asked
+    const isAsked = asked === null ? sql`1 = 0` : sql`${c.id} = ${asked}`
+    const rows = await this.db
+      .select({
+        accountId: c.id,
+        account: c.name,
+        provider: c.provider,
+        config: dc.config,
+      })
+      .from(wf)
+      .innerJoin(p, eq(p.id, wf.projectId))
+      .innerJoin(pc, eq(pc.projectId, p.id))
+      .innerJoin(c, and(eq(c.id, pc.connectionId), this.offered(c, p)))
+      .leftJoin(dc, and(eq(dc.workflowId, wf.id), eq(dc.connectionId, c.id)))
+      .where(and(eq(wf.id, workflowId), anyAccount ? undefined : sql`(${isAsked} or ${own})`))
+      .orderBy(
+        sql`case when ${isAsked} then 0 when ${own} then 1 else 2 end`,
+        ...(anyAccount ? [sql`case when ${liveAt} is null then 1 else 0 end`] : []),
+        ...(anyAccount ? [sql`${liveAt} desc`] : []),
+        c.name,
+        c.id,
+      )
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  async envVars(workflowId: string): Promise<ItemEnvVarsRow | null> {
+    const { wf } = this.item()
+    const v = aliasedTable(this.t.workflowVersions, 'idev')
+    const none = sql`(${wf.envVars} is null or ${wf.envVars} in ('', '[]'))`
+    const rows = await this.db
+      .select({
+        envVars: wf.envVars,
+        // Read only while nothing is stored: the graph is where an import names its variables.
+        ir: fieldOf(
+          sql<
+            string | null
+          >`case when ${none} then (select ${v.ir} from ${aliasedFrom(v)} where ${v.workflowId} = ${workflowId} order by ${v.version} desc limit 1) end`,
+        ),
+      })
+      .from(wf)
+      .where(eq(wf.id, workflowId))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  /** Whether `c` is the workspace's own account, else the project's default. */
+  private chosen(c: AnyTable, wf: AnyTable, p: AnyTable): SQL {
+    const wc = aliasedTable(this.deployTables.workspaceConnections, 'idwc')
+    const oc = aliasedTable(this.t.connections, 'idoc')
+    const dpc = aliasedTable(this.t.projectConnections, 'iddp')
+    const override = sql`(select ${wc.connectionId} from ${aliasedFrom(wc)} inner join ${aliasedFrom(oc)} on ${oc.id} = ${wc.connectionId} where ${wc.workspaceId} = ${wf.workspaceId} and ${this.offered(oc, p)})`
+    const fallback = sql`(select ${dpc.connectionId} from ${aliasedFrom(dpc)} where ${dpc.projectId} = ${p.id} and ${dpc.isDefault} = ${this.dialect === 'pg' ? sql`true` : sql`1`})`
+    return sql`(${c.id} = coalesce(${override}, ${fallback}))`
+  }
+}

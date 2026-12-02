@@ -5,6 +5,7 @@ import type {
   OrgHomeSummary,
   ProjectSummary,
   ResourceCounts,
+  RunHour,
   SharedSummaryItem,
   SummaryPerson,
   WorkflowDeploySummary,
@@ -26,7 +27,8 @@ import {
 } from './json-array.js'
 import { FAILED_RUN_STATUSES, OverviewFields, type OverviewTables } from './overview-fields.js'
 import { reachesProject, reachesWorkspace } from './variable-reach.js'
-import { liveOnItsAccount, settledAttempt } from './live-deployment.js'
+import { settledAttempt } from './live-deployment.js'
+import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -120,7 +122,13 @@ export class SummaryAdapter {
     )
     const activity = this.orgActivity(o, viewerId)
     const rows = await this.db
-      .select({ failing: health.failing, first, activity })
+      .select({
+        projects: fieldOf(roles.visibleProjectCount(viewerId, o.id)),
+        deployed: fieldOf(this.fields.orgDeployed(viewer)),
+        failing: health.failing,
+        first,
+        activity,
+      })
       .from(o)
       .where(eq(o.id, organizationId))
       .limit(1)
@@ -128,6 +136,8 @@ export class SummaryAdapter {
     if (!row) return null
     const firstRows = readJsonArray<FailingSummary>(row.first)
     return {
+      projects: row.projects,
+      deployed: row.deployed,
       failing: { count: Number(row.failing), first: firstRows[0] ?? null },
       activity: readJsonArray<OrgActivityItem>(row.activity),
     }
@@ -200,8 +210,6 @@ export class SummaryAdapter {
     now: string,
   ): Promise<ProjectSummary | null> {
     const p = aliasedTable(this.t.projects, 'psp')
-    const m = aliasedTable(this.t.member, 'psm')
-    const u = aliasedTable(this.t.user, 'psu')
     const k = aliasedTable(this.t.apiKeys, 'psk')
     const akp = aliasedTable(this.t.apiKeyProjects, 'psakp')
     const v = aliasedTable(this.t.envVars, 'psv')
@@ -210,17 +218,7 @@ export class SummaryAdapter {
     const wf = aliasedTable(this.t.workflows, 'pswf')
     const w = aliasedTable(this.t.workspaces, 'psw')
 
-    const adminInner = sql`select ${u.id} as id, ${u.name} as name, ${u.image} as image from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${p.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.fields.roles.projectGrantOf(u.id, p.id)} = 'admin') order by ${u.name}, ${u.id} limit 5`
-    const adminCount = sql`(select count(*) from ${aliasedFrom(m)} where ${m.organizationId} = ${p.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.fields.roles.projectGrantOf(m.userId, p.id)} = 'admin'))`
-    const admins = this.jsonList(
-      [
-        ['id', sql`x.id`],
-        ['name', sql`x.name`],
-        ['image', sql`x.image`],
-      ],
-      adminInner,
-      sql`x.name, x.id`,
-    )
+    const admins = this.fields.projectAdmins(p.id, p.organizationId, 5)
     const projectKeys = sql`(select count(*) from ${aliasedFrom(k)} where ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))`
     const resolvedNames = sql`select ${v.name} as name from ${aliasedFrom(v)} where ${v.organizationId} = ${p.organizationId} and ${v.workspaceId} is null and (${v.projectId} = ${p.id} or (${v.projectId} is null and ${reachesProject(this.dialect, this.t, v, p.id)} and not exists (select 1 from ${aliasedFrom(shadow)} where ${shadow.projectId} = ${p.id} and ${shadow.workspaceId} is null and ${shadow.name} = ${v.name})))`
     const total = sql`(select count(*) from (${resolvedNames}) rn)`
@@ -244,8 +242,8 @@ export class SummaryAdapter {
 
     const rows = await this.db
       .select({
-        adminCount: fieldOf(adminCount),
-        admins,
+        adminCount: fieldOf(admins.count),
+        admins: fieldOf(admins.people),
         projectKeys: fieldOf(projectKeys),
         total,
         own: fieldOf(own),
@@ -311,9 +309,11 @@ export class SummaryAdapter {
     }
   }
 
-  /** A workspace's Overview: counts, the failing items, recent runs and shares. */
+  /** A workspace's Overview: counts, its day's runs, people, the failing items, recent runs and shares. */
   async workspaceOverview(workspaceId: string, now: Date): Promise<WorkspacePageOverview | null> {
     const w = aliasedTable(this.t.workspaces, 'wso')
+    const p = aliasedTable(this.t.projects, 'wsop')
+    const older = aliasedTable(this.t.workspaces, 'wsoo')
     const wf = aliasedTable(this.t.workflows, 'wsw')
     const r = aliasedTable(this.t.workflowRuns, 'wsr')
     const rl = aliasedTable(this.t.workflowRuns, 'wsrl')
@@ -400,18 +400,27 @@ export class SummaryAdapter {
           runs24h: fieldOf(counts.runs24h),
           lastRunAt: fieldOf(counts.lastRunAt),
         },
+        description: w.description,
+        olderSiblings: sql<number>`(select count(*) from ${aliasedFrom(older)} where ${older.projectId} = ${w.projectId} and (${older.createdAt} < ${w.createdAt} or (${older.createdAt} = ${w.createdAt} and ${older.id} < ${w.id})))`,
+        runsByHour: this.fields.runsByHour(w.id, now),
+        people: this.fields.workspacePeople(w.id, p.id, p.organizationId, { activity: false }),
         needsAttention: attention,
         recent,
         out,
         incoming,
       })
       .from(w)
+      .innerJoin(p, eq(p.id, w.projectId))
       .where(eq(w.id, workspaceId))
       .limit(1)
     const row = rows[0]
     if (!row) return null
     return {
+      description: row.description,
+      firstInProject: Number(row.olderSiblings) === 0,
       counts: row.counts,
+      runsByHour: readJsonArray<RunHour>(row.runsByHour),
+      people: readJsonArray<WorkspacePageOverview['people'][number]>(row.people),
       needsAttention: readJsonArray<WorkspaceAttentionItem>(row.needsAttention),
       recent: readJsonArray<WorkspaceRecentRun>(row.recent),
       shared: {
@@ -470,14 +479,9 @@ export class SummaryAdapter {
       succeeded: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete')`,
       failed: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} in ('errored', 'terminated'))`,
     }
-    // A run's time in the day, by nearest rank over the runs that finished well:
-    // a failed run's time says how soon it failed, not how long it takes.
-    const timed = sql`(select ${r.durationMs} as ms, row_number() over (order by ${r.durationMs}) as rn, count(*) over () as n from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete' and ${r.durationMs} is not null) t`
-    const percentile = (q: number) =>
-      sql`(select t.ms from ${timed} where t.rn = (t.n * ${sql.raw(String(q))} + 99) / 100)`
     const rows = await this.db
       .select({
-        libraryUpdates: this.libraryUpdates(wf, p),
+        libraryUpdates: libraryUpdatesOf(this.dialect, this.t, wf, p),
         currentVersion: version,
         versionCount: sql`(select count(*) from ${aliasedFrom(v)} where ${v.workflowId} = ${wf.id})`,
         lastSuccessfulDeploy: lastSuccess,
@@ -488,8 +492,8 @@ export class SummaryAdapter {
         runFailed: counts.failed,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
         byHour: this.fields.runsByHour(w.id, now, wf.id),
-        p50Ms: percentile(50),
-        p95Ms: percentile(95),
+        p50Ms: tookPercentile(this.t, wf, since, 50),
+        p95Ms: tookPercentile(this.t, wf, since, 95),
       })
       .from(wf)
       .innerJoin(w, eq(w.id, wf.workspaceId))
@@ -519,37 +523,6 @@ export class SummaryAdapter {
       },
       libraryUpdates: readJsonArray<WorkflowLibraryUpdate>(row.libraryUpdates),
     }
-  }
-
-  /**
-   * Each account's live deployment, the library versions it bundled, and
-   * the item's latest published version where the two differ. Items stay
-   * within the workflow's reach (its project, its workspace or the
-   * project's own), so a workflow moved to another workspace does not name
-   * the old workspace's items; a deleted item or account drops out.
-   */
-  private libraryUpdates(wf: AnyTable, p: AnyTable): SQL {
-    const d = aliasedTable(this.t.deployments, 'wfld')
-    const newer = aliasedTable(this.t.deployments, 'wfln')
-    const c = aliasedTable(this.t.connections, 'wflc')
-    const dl = aliasedTable(this.t.deploymentLibraryVersions, 'wfdl')
-    const i = aliasedTable(this.t.libraryItems, 'wfli')
-    const v = aliasedTable(this.t.libraryVersions, 'wflv')
-    const v2 = aliasedTable(this.t.libraryVersions, 'wflv2')
-    const inner = sql`select ${i.id} as item_id, case when ${i.kind} = 'module' then ${i.slug} else ${i.name} end as name, ${i.kind} as kind, ${v.version} as latest, ${dl.version} as runs, ${c.id} as account_id, ${c.name} as account_name from ${aliasedFrom(d)} inner join ${aliasedFrom(c)} on ${c.id} = ${d.connectionId} and ${c.organizationId} = ${p.organizationId} inner join ${aliasedFrom(dl)} on ${dl.deploymentId} = ${d.id} inner join ${aliasedFrom(i)} on ${i.id} = ${dl.itemId} and ${i.projectId} = ${wf.projectId} and coalesce(${i.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), '') inner join ${aliasedFrom(v)} on ${v.itemId} = ${i.id} and ${v.seq} = (select max(${v2.seq}) from ${aliasedFrom(v2)} where ${v2.itemId} = ${i.id}) where ${d.workflowId} = ${wf.id} and ${liveOnItsAccount(d, newer)} and ${v.version} <> ${dl.version}`
-    return this.jsonList(
-      [
-        ['itemId', sql`x.item_id`],
-        ['name', sql`x.name`],
-        ['kind', sql`x.kind`],
-        ['latest', sql`x.latest`],
-        ['runs', sql`x.runs`],
-        ['accountId', sql`x.account_id`],
-        ['accountName', sql`x.account_name`],
-      ],
-      inner,
-      sql`x.name, x.item_id, x.account_name, x.account_id`,
-    )
   }
 
   /** Resources' two tab pills: installed nodes and the organization's variables. */

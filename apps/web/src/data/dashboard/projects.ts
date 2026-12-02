@@ -1,6 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { slugify } from '@awaitstep/ir'
-import { availableSlug } from '../../lib/available-slug'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type {
   NewProjectInput,
@@ -12,28 +10,19 @@ import type { Workspace } from '../../types/dashboard/workspaces'
 import { projectFromRow, toPerson, toProject, workspaceFromRow } from './api/records'
 import { collectPages } from './export-pages'
 import { dashKeys, invalidateAll } from './keys'
-import { useOrgs } from './session'
-import { useScope } from './workspaces'
+import { projectSlugQuery } from './pickers'
+import { useProjectPlace } from './place'
 
-/** `enabled: false` holds the request back, for a frame that needs the list on one page only. */
+/** Every project in the org the viewer can open, for an extension's pages. */
 export function useProjects(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({ ...useProjectsQuery(org), enabled })
-}
-
-/** The list's key and fetcher, for the hooks that read it from the cache before a write. */
-function useProjectsQuery(org: string) {
-  return {
+  return useQuery({
     queryKey: dashKeys.projects(org),
     queryFn: (): Promise<Project[]> =>
       collectPages((cursor, limit) => dashboardApi.listProjects(org, { cursor, limit })).then(
         (rows) => rows.map(toProject),
       ),
-  }
-}
-
-/** The project scope a URL names (or its not-found result). */
-export function useProject(org: string, project: string) {
-  return useScope({ org, project })
+    enabled,
+  })
 }
 
 const projectKeys = (org: string) => [dashKeys.projects(org), dashKeys.orgs(), dashKeys.scope()]
@@ -50,10 +39,9 @@ const throughProject = (org: string, project: string) => [
   dashKeys.inProject('members', org, project),
 ]
 
-/** The project's id from the scope the page already resolved; a page edits what it is on. */
+/** The project's id, as the shell resolved it: a page reads and edits what it is on. */
 export function useProjectId(org: string, project: string): string | null {
-  const scope = useScope({ org, project })
-  return scope.data?.found ? (scope.data.project?.project.id ?? null) : null
+  return useProjectPlace({ org, project })?.project.project.id ?? null
 }
 
 /**
@@ -81,31 +69,19 @@ export function useProjectSummary(org: string, project: string) {
   })
 }
 
-/**
- * The slug a new project named `name` gets beside `siblings`: its name's, stepped
- * past the slugs they hold and the pages the org owns.
- */
-export function newProjectSlug(name: string, siblings: readonly { slug: string }[]): string {
-  const taken = new Set(siblings.map((p) => p.slug))
-  return availableSlug('project', slugify(name.trim()) || 'project', (slug) => taken.has(slug))
-}
-
 /** Creates the project with its Default workspace; resolves to both, so the page can open it. */
 export function useCreateProject(org: string) {
   const client = useQueryClient()
-  const projects = useProjectsQuery(org)
   return useMutation({
     meta: { toast: { success: 'Project created', error: 'Couldn’t create the project' } },
     mutationFn: async (
       input: NewProjectInput,
     ): Promise<{ project: Project; workspace: Workspace }> => {
       const name = input.name.trim()
-      // The slug steps past the org's existing ones, as the dummy server does: the list
-      // the org home already holds, else one read.
-      const siblings = await client.ensureQueryData(projects)
+      const slug = await client.fetchQuery(projectSlugQuery(org, name))
       const created = await dashboardApi.createProject(org, {
         name,
-        slug: newProjectSlug(name, siblings),
+        slug,
         description: input.description?.trim() || undefined,
       })
       const { defaultWorkspace, ...row } = created
@@ -160,12 +136,7 @@ export function useDeleteProject(org: string, project: string) {
     onSuccess: () =>
       invalidateAll(
         client,
-        [
-          ...projectKeys(org),
-          ...throughProject(org, project),
-          dashKeys.failing(org),
-          dashKeys.homeSummary(org),
-        ],
+        [...projectKeys(org), ...throughProject(org, project), dashKeys.homeSummary(org)],
         { org, project },
       ),
   })
@@ -175,14 +146,15 @@ export function useDeleteProject(org: string, project: string) {
 export function useMoveProject(org: string, project: string) {
   const client = useQueryClient()
   const projectId = useProjectId(org, project)
-  const orgs = useOrgs()
   return useMutation({
     meta: { toast: { success: 'Project moved', error: 'Couldn’t move the project' } },
-    mutationFn: async (toOrg: string): Promise<{ org: string; project: string }> => {
-      const target = orgs.data?.find((o) => o.slug === toOrg)
-      if (!projectId || !target) throw new Error('The organization has not loaded yet')
-      await dashboardApi.moveProject(projectId, target.id)
-      return { org: toOrg, project }
+    mutationFn: async (to: {
+      id: string
+      slug: string
+    }): Promise<{ org: string; project: string }> => {
+      if (!projectId) throw new Error('The project has not loaded yet')
+      await dashboardApi.moveProject(projectId, to.id)
+      return { org: to.slug, project }
     },
     onSuccess: (moved) =>
       invalidateAll(
@@ -191,10 +163,8 @@ export function useMoveProject(org: string, project: string) {
           ...projectKeys(org),
           ...projectKeys(moved.org),
           ...throughProject(org, project),
-          dashKeys.failing(org),
           dashKeys.homeSummary(org),
           // The org it moved into now shows its failures and activity.
-          dashKeys.failing(moved.org),
           dashKeys.homeSummary(moved.org),
         ],
         { org, project },

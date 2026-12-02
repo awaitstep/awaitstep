@@ -32,6 +32,22 @@ export function maskedWorkflowEnvVars(envVars: string | null | undefined): strin
   }
 }
 
+/** The variables a version's graph declares by name; none from a graph that can't be read. */
+export function declaredEnvVars(ir: string | null): { name: string; secret: boolean }[] {
+  if (!ir) return []
+  try {
+    const env = (JSON.parse(ir) as { runtime?: { env?: unknown } }).runtime?.env
+    if (!Array.isArray(env)) return []
+    return env.flatMap((declared: { name?: unknown; secret?: unknown } | null) =>
+      typeof declared?.name === 'string' && declared.name
+        ? [{ name: declared.name, secret: declared.secret === true }]
+        : [],
+    )
+  } catch {
+    return []
+  }
+}
+
 /** One workflow record, its secret values masked or dropped. */
 export function workflowRecord<T extends { envVars?: string | null }>(workflow: T): T {
   const envVars = maskedWorkflowEnvVars(workflow.envVars)

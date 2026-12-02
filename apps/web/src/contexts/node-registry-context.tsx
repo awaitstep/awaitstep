@@ -1,17 +1,10 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { NodeRegistry, bundledNodeDefinitions } from '@awaitstep/ir'
-import type { NodeDefinition } from '@awaitstep/ir'
-import { useApiOrganizationId, useApiReady, useQueries } from './api-client-context'
-import type { WorkflowCustomNode } from '../lib/api-client'
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { NodeRegistry, bundledNodeDefinitions, isBuiltinNodeType } from '@awaitstep/ir'
+import type { ItemCustomNode } from '@awaitstep/ir'
+import { EDITOR_NODES_KEY } from '../lib/workflows/editor-node-keys'
+import { useWorkflowStore } from '../stores/workflow-store'
+import { useApiReady, useQueries } from './api-client-context'
 
 function createDefaultRegistry(): NodeRegistry {
   const registry = new NodeRegistry()
@@ -22,7 +15,7 @@ function createDefaultRegistry(): NodeRegistry {
 }
 
 /** Where a placed `custom:<itemId>` node comes from: its Library item and version. */
-export type CustomNodeSource = Omit<WorkflowCustomNode, 'definition'>
+export type CustomNodeSource = Omit<ItemCustomNode, 'definition'>
 
 interface NodeRegistryContextValue {
   registry: NodeRegistry
@@ -41,7 +34,6 @@ interface NodeRegistryContextValue {
 export type CustomNodesStatus = 'loading' | 'ready' | 'error'
 
 const NO_CUSTOM_NODES: ReadonlyMap<string, CustomNodeSource> = new Map()
-const NO_ENTRIES: WorkflowCustomNode[] = []
 
 const NodeRegistryContext = createContext<NodeRegistryContextValue>({
   registry: createDefaultRegistry(),
@@ -51,84 +43,80 @@ const NodeRegistryContext = createContext<NodeRegistryContextValue>({
 })
 
 interface NodeRegistryProviderProps {
-  /** The workflow whose Library custom nodes join the registry. */
+  /** The workflow whose installed and Library nodes join the registry. */
   workflowId?: string
+  /** The `?version=` shown, whose placed nodes are read. */
+  versionParam?: string
+  /** Read the nodes the graph places; the rest when a list of them opens. */
+  placedOnly?: boolean
   children: ReactNode
 }
 
-export function NodeRegistryProvider({ workflowId, children }: NodeRegistryProviderProps) {
-  const [orgRegistry, setOrgRegistry] = useState(createDefaultRegistry)
-  // A workflow URL's org, so its custom nodes show whichever org the switcher is on.
-  const organizationId = useApiOrganizationId()
+export function NodeRegistryProvider({
+  workflowId,
+  versionParam,
+  placedOnly = false,
+  children,
+}: NodeRegistryProviderProps) {
   const queries = useQueries()
   const ready = useApiReady()
-
-  const fetchNodes = useCallback(() => {
-    const params = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''
-    fetch(`/api/nodes${params}`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((definitions: NodeDefinition[] | null) => {
-        if (!definitions || definitions.length === 0) return
-
-        const updated = createDefaultRegistry()
-        for (const def of definitions) {
-          updated.register(def)
-        }
-        setOrgRegistry(updated)
-      })
-      .catch(() => {
-        // API unavailable — keep using bundled definitions
-      })
-  }, [organizationId])
-
-  useEffect(() => {
-    fetchNodes()
-  }, [fetchNodes])
-
-  // Nodes are installed on Resources › Nodes, in another tab: the palette
-  // reads them again when the editor's tab comes back.
-  useEffect(() => {
-    window.addEventListener('focus', fetchNodes)
-    return () => window.removeEventListener('focus', fetchNodes)
-  }, [fetchNodes])
-
-  // The workflow's Library nodes; the query refetches on focus too, so a
-  // publish in the Library tab is in the palette on coming back.
-  const customQuery = useQuery({
-    ...queries.workflows.customNodes(workflowId ?? ''),
-    enabled: ready && !!workflowId,
+  const asked = ready && !!workflowId
+  const placedQuery = useQuery({
+    ...queries.itemPage.placedNodes(workflowId ?? '', versionParam),
+    enabled: asked && placedOnly,
   })
-  const entries = customQuery.data ?? NO_ENTRIES
-  const { refetch } = customQuery
+  const placed = placedQuery.data
+  // A type on the canvas the placed read knows nothing of: pasted in, or from
+  // an import. The whole list says what it is.
+  const strayType = useWorkflowStore((s) =>
+    placedOnly && placed !== undefined && s.workflowId === workflowId
+      ? s.nodes.some(
+          ({ data }) =>
+            !isBuiltinNodeType(data.irNode.type) && !placed.types.includes(data.irNode.type),
+        )
+      : false,
+  )
+  // Read by the palette and the add lists as they open (`useNodeCatalogue`);
+  // what they read joins the registry, so a node picked there has a definition.
+  const offeredQuery = useQuery({
+    ...queries.itemPage.nodes(workflowId ?? ''),
+    enabled: asked && (!placedOnly || strayType),
+  })
+  const offered = offeredQuery.data
+
+  const registry = useMemo(() => {
+    const merged = createDefaultRegistry()
+    for (const nodes of [placed, offered]) {
+      for (const def of nodes?.nodes ?? []) merged.register(def)
+    }
+    for (const nodes of [placed, offered]) {
+      for (const entry of nodes?.custom ?? []) merged.register(entry.definition)
+    }
+    return merged
+  }, [placed, offered])
+
+  const customNodes = useMemo<ReadonlyMap<string, CustomNodeSource>>(() => {
+    const entries = [...(placed?.custom ?? []), ...(offered?.custom ?? [])]
+    return entries.length === 0
+      ? NO_CUSTOM_NODES
+      : new Map(entries.map(({ definition, ...source }) => [definition.id, source] as const))
+  }, [placed, offered])
+
   // A failed refetch keeps the list it had; only a list never loaded is unknown.
+  const deciding = !placedOnly || strayType ? offeredQuery : placedQuery
   const customNodesStatus: CustomNodesStatus = !workflowId
     ? 'ready'
-    : customQuery.data !== undefined
+    : deciding.data !== undefined
       ? 'ready'
-      : customQuery.isError
+      : deciding.isError
         ? 'error'
         : 'loading'
 
-  const registry = useMemo(() => {
-    if (entries.length === 0) return orgRegistry
-    const merged = new NodeRegistry()
-    for (const def of orgRegistry.getAll()) merged.register(def)
-    for (const entry of entries) merged.register(entry.definition)
-    return merged
-  }, [orgRegistry, entries])
-
-  const customNodes = useMemo<ReadonlyMap<string, CustomNodeSource>>(
-    () =>
-      entries.length === 0
-        ? NO_CUSTOM_NODES
-        : new Map(entries.map(({ definition, ...source }) => [definition.id, source] as const)),
-    [entries],
-  )
-
+  const queryClient = useQueryClient()
   const refresh = useCallback(() => {
-    fetchNodes()
-    if (workflowId) void refetch()
-  }, [fetchNodes, refetch, workflowId])
+    if (!workflowId) return
+    void queryClient.invalidateQueries({ queryKey: [EDITOR_NODES_KEY, workflowId] })
+  }, [queryClient, workflowId])
 
   const value = useMemo(
     () => ({
@@ -146,4 +134,18 @@ export function NodeRegistryProvider({ workflowId, children }: NodeRegistryProvi
 
 export function useNodeRegistry(): NodeRegistryContextValue {
   return useContext(NodeRegistryContext)
+}
+
+/** Reads every node the workflow may add, while a list offering them is open. */
+export function useNodeCatalogue({ enabled = true }: { enabled?: boolean } = {}): {
+  isLoading: boolean
+} {
+  const { workflowId } = useNodeRegistry()
+  const queries = useQueries()
+  const ready = useApiReady()
+  const { isLoading } = useQuery({
+    ...queries.itemPage.nodes(workflowId ?? ''),
+    enabled: enabled && ready && !!workflowId,
+  })
+  return { isLoading }
 }

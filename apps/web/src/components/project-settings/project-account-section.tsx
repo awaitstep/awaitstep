@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useProjectConnectionSummary } from '../../data/dashboard/project-connections'
+import { useDefaultAccount } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { Bone } from '../ui/skeletons'
@@ -16,7 +16,7 @@ interface ProjectAccountSectionProps {
 
 /**
  * Project Settings → General: the Cloudflare account the project deploys to by
- * default, from the connections summary. The picker fetches the lists it offers.
+ * default, from its own read. The picker fetches the lists it offers.
  */
 export function ProjectAccountSection({
   slugs,
@@ -24,9 +24,9 @@ export function ProjectAccountSection({
   projectName,
   canManage,
 }: ProjectAccountSectionProps) {
-  const summary = useProjectConnectionSummary(slugs.org, slugs.project)
+  const summary = useDefaultAccount(slugs.org, slugs.project)
   const [open, setOpen] = useState(false)
-  const current = summary.data?.default
+  const current = summary.data?.account
 
   function handleOpen() {
     setOpen(true)
@@ -84,7 +84,7 @@ export function ProjectAccountSection({
           slugs={slugs}
           orgName={orgName}
           projectName={projectName}
-          currentId={summary.data.default?.id ?? null}
+          currentId={summary.data.account?.id ?? null}
           onClose={handleClose}
         />
       )}

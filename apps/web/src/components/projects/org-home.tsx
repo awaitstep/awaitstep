@@ -1,30 +1,28 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { orgPath, projectWorkspacesPath, workspacePath } from '../../lib/dashboard-paths'
-import { currentFirst } from '../../lib/current-first'
 import { timeAgoOrDay } from '../../lib/time'
-import type { ActivityItem } from '../../types/dashboard/activity'
-import type { Project } from '../../types/dashboard/projects'
-import type { FailingNowSummary } from '../../data/dashboard/runs'
+import { useHomeProjects, type OrgHomeSummary } from '../../data/dashboard/org-home'
+import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import type { FailingItem } from '../../types/dashboard/runs'
 import { ActionCard } from '../ui/action-card'
 import { buttonVariants } from '../ui/button'
 import { SearchField } from '../ui/search-field'
+import { LoadMoreButton } from '../ui/load-more-button'
+import { LoadError } from '../ui/load-error'
 import { ShellLink } from '../ui/shell-link'
+import { Bone } from '../ui/skeletons'
 import { StatTile } from '../ui/tile'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { ProjectCard } from './parts/project-card'
-import { filterProjects } from './project-search'
 import { RecentActivity } from './recent-activity'
 
 interface OrgHomeProps {
   org: { slug: string; name: string }
-  projects: Project[]
-  failing: FailingNowSummary
-  activity: ActivityItem[]
-  /** The project you'd land in, marked "Current". */
-  currentProject: string | null
+  summary: OrgHomeSummary
+  /** The projects opened here, latest first. */
+  recent: string[]
   canCreateProject: boolean
 }
 
@@ -32,19 +30,30 @@ function failingHref(org: string, item: FailingItem): string {
   return workspacePath({ org, project: item.project.slug, workspace: item.workspace.slug }, 'runs')
 }
 
-/** The org home: what's here, how it's doing, and what happened lately. */
-export function OrgHome({
-  org,
-  projects,
-  failing,
-  activity,
-  currentProject,
-  canCreateProject,
-}: OrgHomeProps) {
-  const [query, setQuery] = useState('')
+function CardBones() {
+  return [0, 1, 2].map((i) => (
+    <li key={i} aria-hidden="true">
+      <Bone className="h-44 rounded" />
+    </li>
+  ))
+}
 
-  const shown = filterProjects(projects, query)
-  const deployed = projects.reduce((sum, project) => sum + project.health.deployed, 0)
+/** The org home: what's here, how it's doing, and what happened lately. */
+export function OrgHome({ org, summary, recent, canCreateProject }: OrgHomeProps) {
+  const [query, setQuery] = useState('')
+  const search = useDebouncedValue(query.trim(), 250)
+  const projects = useHomeProjects(org.slug, search, recent)
+  const shown = projects.data ?? []
+  const { failing } = summary
+
+  function handleRetry() {
+    void projects.refetch()
+  }
+
+  function handleMore() {
+    void projects.fetchNextPage()
+  }
+
   const newProjectHref = `${orgPath(org.slug)}?new=project`
   const firstFailing = failing.first
 
@@ -73,8 +82,8 @@ export function OrgHome({
           description="Open a project to work in its workspaces."
           aside={
             <span className="hidden flex-wrap gap-2.5 md:flex">
-              <StatTile value={projects.length} label="Projects" />
-              <StatTile value={deployed} label="Workflows deployed" />
+              <StatTile value={summary.projects} label="Projects" />
+              <StatTile value={summary.deployed} label="Workflows deployed" />
               <StatTile
                 value={failing.count}
                 label="Failing now"
@@ -104,7 +113,8 @@ export function OrgHome({
           aria-label="Projects"
           className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
         >
-          {currentFirst(shown, (project) => project.slug === currentProject).map((project) => (
+          {projects.isPending && <CardBones />}
+          {shown.map((project) => (
             // min-w-0 at each level: a grid or flex item won't shrink below its
             // content otherwise, and a long card spills into the next column.
             <li key={project.id} className="flex min-w-0">
@@ -112,7 +122,6 @@ export function OrgHome({
                 <ProjectCard
                   project={project}
                   href={projectWorkspacesPath({ org: org.slug, project: project.slug })}
-                  current={project.slug === currentProject}
                 />
               </div>
             </li>
@@ -130,12 +139,25 @@ export function OrgHome({
             </li>
           )}
         </ul>
-        {shown.length === 0 && (
+        {projects.isError && (
+          <LoadError
+            title="We couldn’t load your projects"
+            detail="Nothing was changed. Your deployed workflows keep running."
+            onRetry={handleRetry}
+            retrying={projects.isFetching}
+          />
+        )}
+        {projects.isSuccess && !projects.isPlaceholderData && shown.length === 0 && (
           <p role="status" className="text-sm text-muted-foreground">
-            No project or workspace matches “{query.trim()}”.
+            No project or workspace matches “{search}”.
           </p>
         )}
-        <RecentActivity org={org.slug} items={activity} />
+        <LoadMoreButton
+          hasMore={projects.hasNextPage}
+          loading={projects.isFetchingNextPage}
+          onClick={handleMore}
+        />
+        <RecentActivity org={org.slug} items={summary.activity} />
       </PageBody>
     </>
   )

@@ -1,6 +1,9 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { FolderPlus, Package, ShieldCheck } from 'lucide-react'
-import { newProjectSlug, useCreateProject, useProjects } from '../../data/dashboard/projects'
+import { slugify } from '@awaitstep/ir'
+import { useProjectSlug } from '../../data/dashboard/pickers'
+import { useCreateProject } from '../../data/dashboard/projects'
+import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import {
   workspacePath,
   projectWorkspacesPath,
@@ -30,9 +33,12 @@ export function NewProjectDialog({ open, onOpenChange, org, then }: NewProjectDi
   const goTo = useGoTo()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  // The org home already holds the list, so the URL shown is the one the project gets.
-  const siblings = useProjects(org.slug, { enabled: open }).data
-  const slug = name.trim() ? newProjectSlug(name, siblings ?? []) : ''
+  // The URL the project gets: its name's, until the API says which is free.
+  const typed = name.trim()
+  const asked = useDebouncedValue(typed, 250)
+  const free = useProjectSlug(org.slug, asked)
+  const settled = asked === typed && !free.isPlaceholderData
+  const slug = typed ? (settled && free.data) || slugify(typed, 'project') : ''
   const redirecting = createProject.isPending || createProject.isSuccess
 
   function handleSubmit(event: SubmitEvent) {

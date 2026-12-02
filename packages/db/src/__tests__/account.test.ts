@@ -101,9 +101,9 @@ describe.each([
     })
   })
 
-  describe('getAccount', () => {
-    it('reads the person, their organizations and their linked providers in one row', async () => {
-      const account = await h.adapter.getAccount('u-ama')
+  describe('your account’s pages', () => {
+    it('reads Profile: the person and their organizations', async () => {
+      const account = await h.adapter.getAccountProfile('u-ama')
       expect(account).toEqual({
         person: {
           id: 'u-ama',
@@ -132,19 +132,33 @@ describe.each([
             onlyOwner: false,
           },
         ],
+      })
+    })
+
+    it('reads Sign-in methods: the address and the linked providers only', async () => {
+      expect(await h.adapter.getSignInLinks('u-ama')).toEqual({
+        email: 'ama@acme.test',
         providers: [{ id: 'a-gh', providerId: 'github', connectedAt: '2026-10-21T00:00:00.000Z' }],
-        secondStep: { authenticator: false, passkeys: [] },
+      })
+    })
+
+    it('reads the second step on its own', async () => {
+      expect(await h.adapter.getSecondStep('u-ama')).toEqual({
+        authenticator: false,
+        passkeys: [],
       })
     })
 
     it('stops counting someone as the only owner once another owner joins', async () => {
       await h.db.update(h.schema.member).set({ role: 'owner' }).where(eq(h.schema.member.id, 'm-2'))
-      const account = await h.adapter.getAccount('u-ama')
+      const account = await h.adapter.getAccountProfile('u-ama')
       expect(account?.orgs.find((o) => o.id === 'org-acme')?.onlyOwner).toBe(false)
     })
 
     it('is null for nobody, and empty lists for someone in no organization', async () => {
-      expect(await h.adapter.getAccount('u-nobody')).toBeNull()
+      expect(await h.adapter.getAccountProfile('u-nobody')).toBeNull()
+      expect(await h.adapter.getSignInLinks('u-nobody')).toBeNull()
+      expect(await h.adapter.getSecondStep('u-nobody')).toBeNull()
       await h.db.insert(h.schema.user).values({
         id: 'u-new',
         name: 'New',
@@ -153,9 +167,9 @@ describe.each([
         createdAt: T0,
         updatedAt: T0,
       })
-      const account = await h.adapter.getAccount('u-new')
+      const account = await h.adapter.getAccountProfile('u-new')
       expect(account?.orgs).toEqual([])
-      expect(account?.providers).toEqual([])
+      expect((await h.adapter.getSignInLinks('u-new'))?.providers).toEqual([])
       expect(account?.person.emailVerified).toBe(false)
     })
   })
@@ -193,9 +207,7 @@ describe.each([
         ])
       await addAuthenticator('u-ama')
 
-      const account = await h.adapter.getAccount('u-ama')
-
-      expect(account?.secondStep).toEqual({
+      expect(await h.adapter.getSecondStep('u-ama')).toEqual({
         authenticator: true,
         passkeys: [
           { id: 'p-1', name: 'Laptop', createdAt: '2026-10-24T00:00:00.000Z' },

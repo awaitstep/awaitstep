@@ -1,11 +1,11 @@
 import { RadioCardGroup, type RadioCardOption } from '../../ui/choice-card'
 import { cn } from '../../../lib/utils'
-import type { ReachPlace } from '../../../types/dashboard/variables'
+import type { PlaceOption } from '@awaitstep/ir'
 
 /** What "Applies to" chooses between at a project (workspaces) or the org (projects). */
 export interface PlaceChoices {
   noun: 'workspace' | 'project'
-  options: ReachPlace[]
+  options: PlaceOption[]
 }
 
 type Reaching = 'all' | 'some'

@@ -14,7 +14,6 @@ import {
   toProject,
   toScopeLookup,
   toWorkspace,
-  toWorkspacePeople,
   workspaceFromRow,
 } from '../records'
 
@@ -143,8 +142,8 @@ describe('toOrgSummary', () => {
 describe('toOrgListing', () => {
   it('keeps the grants and health and takes the time this browser opened it', () => {
     const grants = {
-      projects: [],
-      workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'editor' as const }],
+      first: [{ kind: 'workspace' as const, name: 'Sales', role: 'editor' as const }],
+      more: 0,
     }
     const health = { failing: 1, lastRunAt: '2026-10-31T10:00:00.000Z' }
     expect(toOrgListing({ ...org, grants, health }, '2026-10-31T09:00:00.000Z')).toMatchObject({
@@ -172,26 +171,6 @@ describe('toProject / toWorkspace', () => {
     expect(
       toWorkspace({ ...workspace, viewerCan: { ...workspace.viewerCan, edit: no } }).viewerCanEdit,
     ).toBe(false)
-  })
-})
-
-describe('toWorkspacePeople', () => {
-  it('keeps the role the API resolved and where it comes from, nesting the person', () => {
-    const rows = toWorkspacePeople(workspace)
-    expect(
-      rows.map((p) => [
-        p.person.id,
-        p.person.initials,
-        p.role,
-        p.projectRole,
-        p.orgRole,
-        p.inherited,
-        p.lastActiveAt,
-      ]),
-    ).toEqual([
-      ['u-1', 'AM', 'admin', 'admin', 'owner', true, null],
-      ['u-2', 'BE', 'admin', 'editor', null, false, '2026-10-28T06:00:00.000Z'],
-    ])
   })
 })
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useNodeRegistry } from '../../contexts/node-registry-context'
+import { useNodeCatalogue, useNodeRegistry } from '../../contexts/node-registry-context'
 import { filterNodes, paletteGroups } from '../../lib/node-categories'
 import { useWorkflowStore } from '../../stores/workflow-store'
 
@@ -24,8 +24,9 @@ export const BUILTIN_IDS = new Set([
   'race',
 ])
 
-/** The nodes this workflow may add, matching `search`, in the palette's groups. */
-export function usePaletteGroups(search: string) {
+/** The nodes this workflow may add, matching `search`, in the palette's groups; read while `open`. */
+export function usePaletteGroups(search: string, open = true) {
+  useNodeCatalogue({ enabled: open })
   const { registry, customNodes } = useNodeRegistry()
   const definitions = registry.getAll()
   const kind = useWorkflowStore((s) => s.kind)

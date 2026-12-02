@@ -1,23 +1,20 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useOrgKeys, useRevokeOrgKey } from '../../data/dashboard/api-keys'
-import { useOrgMembers } from '../../data/dashboard/org-settings'
 import { NoAccessPanel } from '../access/parts/no-access-panel'
-import { useProjects } from '../../data/dashboard/projects'
+import { useLandingProject, useOrgAdmins } from '../../data/dashboard/pickers'
 import { orgPath, projectPagePath, withNewDialog } from '../../lib/dashboard-paths'
 import type { ApiKey } from '../../types/dashboard/api-keys'
 import { Banner } from '../ui/banner'
 import { buttonVariants } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { ShellLink } from '../ui/shell-link'
-import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { recentProjects } from '../navigation/scope-memory'
 import { TopBarContent } from '../navigation/top-bar-slot'
-import { isExpired, lastUsedLabel } from '../keys/parts/key-format'
+import { lastUsedLabel } from '../keys/parts/key-format'
+import { KeySection } from '../keys/key-section'
 import { KeyLevelCards } from '../keys/parts/key-level-cards'
-import { KeyTable } from '../keys/parts/key-table'
-import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useOrgScope } from './use-org-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
@@ -35,17 +32,14 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
   // Org keys are owners' and admins' (the API refuses anyone else): nobody else asks for them.
   const canSee = scope?.viewerCan.manageSettings.allowed ?? false
   const keys = useOrgKeys(org, { enabled: canSee })
-  const members = useOrgMembers(org, { enabled: scope !== null && !canSee })
-  // Only the Create dialog needs the project list: it loads when that opens.
-  const projects = useProjects(org, { enabled: createOpen })
+  const admins = useOrgAdmins(org, { enabled: scope !== null && !canSee })
+  // Project and workspace keys are made at their project: the last one opened.
+  const project = useLandingProject(org, recentProjects(org), { enabled: canSee }).data
   const revoke = useRevokeOrgKey(org)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
 
   if (!scope) return null
   const canManage = scope.viewerCan.manageSettings.allowed
-  const project =
-    recentProjects(org).find((slug) => projects.data?.some((p) => p.slug === slug)) ??
-    projects.data?.[0]?.slug
 
   function handleRevoke(key: ApiKey) {
     revoke.reset()
@@ -61,14 +55,7 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     revoke.mutate(revoking.id, { onSuccess: () => setRevoking(null) })
   }
 
-  function handleRetry() {
-    void keys.refetch()
-  }
-
   const onRevoke = canManage ? handleRevoke : undefined
-  // Project and workspace keys can be made from here too, for the last project you opened.
-  const projectRow = projects.data?.find((p) => p.slug === project)
-  const projectRef = projectRow && { slug: projectRow.slug, name: projectRow.name }
   const links = project
     ? {
         project: {
@@ -82,9 +69,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
     (revoke.error?.message ??
       `Anything using ${revoking.prefix} stops working immediately (last used: ${lastUsedLabel(revoking.lastUsedAt).toLowerCase()}). This can’t be undone.`)
 
-  const active = keys.data?.filter((key) => !isExpired(key.expiresAt)).length ?? 0
-  const activeCaption = `${active} active`
-
   let body
   if (!canManage) {
     body = (
@@ -93,36 +77,24 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
         why={`They can change ${scope.org.name}’s projects, members and connections, so they’re kept to owners and admins. Project and workspace keys are made from their own settings.`}
         orgName={scope.org.name}
         viewerRole={scope.viewerRole}
-        givers={members.data?.filter((m) => m.role === 'owner' || m.role === 'admin')}
+        givers={admins.data}
         backHref={orgPath(org)}
       />
     )
-  } else if (keys.isError) {
-    body = (
-      <WorkspaceLoadError
-        what="API keys"
-        error={keys.error}
-        onRetry={handleRetry}
-        retrying={keys.isFetching}
-      />
-    )
-  } else if (!keys.data) {
-    body = (
-      <LoadingRegion label="Loading API keys">
-        <ListCardSkeleton rows={2} trailing={4} />
-      </LoadingRegion>
-    )
   } else {
     body = (
-      <OverviewCard title="Org keys" caption={activeCaption}>
-        <KeyTable
-          caption={`Org keys for ${scope.org.name}`}
-          keys={keys.data}
-          onRevoke={onRevoke}
-          empty={`No org keys in ${scope.org.name} yet.`}
-          framed={false}
-        />
-      </OverviewCard>
+      <KeySection
+        query={keys}
+        caption={`Org keys for ${scope.org.name}`}
+        onRevoke={onRevoke}
+        empty={`No org keys in ${scope.org.name} yet.`}
+      >
+        {(table, { active }) => (
+          <OverviewCard title="Org keys" caption={`${active} active`}>
+            {table}
+          </OverviewCard>
+        )}
+      </KeySection>
     )
   }
 
@@ -152,7 +124,6 @@ export function OrgKeysPage({ org, createOpen, onCloseCreate }: OrgKeysPageProps
         <CreateKeyDialog
           org={{ slug: org, name: scope.org.name }}
           start="organization"
-          project={projectRef}
           onClose={onCloseCreate}
         />
       )}

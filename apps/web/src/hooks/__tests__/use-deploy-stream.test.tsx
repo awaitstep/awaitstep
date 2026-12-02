@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 import { useOrgStore } from '../../stores/org-store'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 import { useDeployStream } from '../use-deploy-stream'
 
 // What the Deploy page reads from a deploy: where it got to, when it started
@@ -106,7 +107,7 @@ describe('useDeployStream', () => {
     expect(done.startedAt).not.toBeNull()
     expect(done.finishedAt).toBeGreaterThanOrEqual(done.startedAt!)
     // A deploy stores the settings it went out with: Deploy reads them again.
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['deploy-config', 'wf-1'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: itemPageKey('wf-1') })
   })
 
   it('keeps the stage before FAILED, and says the server ended it', async () => {

@@ -6,27 +6,9 @@ import type { RunOutcome } from '../ui/run-history-bars'
 // How a workspace's workflows and functions read on their lists, in the
 // boards' words: "Deployed · v12", "Failed 5m ago".
 
-export type WorkflowFilter = 'all' | 'deployed' | 'draft' | 'failing'
-
 /** Its latest finished run failed. */
-export function isFailing(item: WorkspaceItem): boolean {
+export function isFailing(item: Pick<WorkspaceItem, 'lastRun'>): boolean {
   return item.lastRun?.result === 'failed'
-}
-
-export function matchesFilter(item: WorkspaceItem, filter: WorkflowFilter): boolean {
-  if (filter === 'all') return true
-  if (filter === 'failing') return isFailing(item)
-  return item.status === filter
-}
-
-export function filterCounts(items: WorkspaceItem[]): Record<WorkflowFilter, number> {
-  const count = (filter: WorkflowFilter) => items.filter((i) => matchesFilter(i, filter)).length
-  return {
-    all: items.length,
-    deployed: count('deployed'),
-    draft: count('draft'),
-    failing: count('failing'),
-  }
 }
 
 /** The status pill's look: green once deployed. */

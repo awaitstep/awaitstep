@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useProjectConnectionSummary } from '../../data/dashboard/project-connections'
+import { useWorkspaceAccount } from '../../data/dashboard/project-connections'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { Button } from '../ui/button'
 import { Bone } from '../ui/skeletons'
@@ -13,20 +13,17 @@ interface WorkspaceAccountRowProps {
 }
 
 /**
- * Workspace Settings → General: where the workspace deploys, from the
- * connections summary. The picker fetches the project's accounts when it opens.
+ * Workspace Settings → General: where the workspace deploys, from its
+ * own read. The picker fetches the accounts it offers when it opens.
  */
 export function WorkspaceAccountRow({ slugs }: WorkspaceAccountRowProps) {
   const scope = useWorkspaceScope(slugs)
   // The project's admins (and the org's owners and admins) change it, as the API checks.
   const canManage = scope?.project.viewerCan.manageSettings.allowed === true
   const workspace = scope?.workspace.workspace
-  // Only the workspace's own answer: without its id this would ask for the project's.
-  const summary = useProjectConnectionSummary(slugs.org, slugs.project, workspace?.id, {
-    enabled: workspace !== undefined,
-  })
+  const summary = useWorkspaceAccount(slugs)
   const [open, setOpen] = useState(false)
-  const current = summary.data?.workspace
+  const current = summary.data
 
   function handleOpen() {
     setOpen(true)

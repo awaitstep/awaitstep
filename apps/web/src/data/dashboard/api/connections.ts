@@ -1,11 +1,11 @@
-import type { ConnectionSummary } from '@awaitstep/ir'
+import type { ConnectionSummary, OrgAccountCard } from '@awaitstep/ir'
 import type { ApiConnectionProjects, OAuthStartBody } from '../../../lib/dashboard-api'
 import type { Connection } from '../../../types/dashboard/org-settings'
 
 // Connection rows → the cards on Org Settings › Connections. The API names
 // the account by its suffix and the projects by what the reader can see.
 
-export function toConnection(row: ConnectionSummary): Connection {
+export function toConnection(row: OrgAccountCard | ConnectionSummary): Connection {
   return {
     id: row.id,
     name: row.name,

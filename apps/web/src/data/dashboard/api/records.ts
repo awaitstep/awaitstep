@@ -14,8 +14,7 @@ import type { LockState } from '../../../types/dashboard/locks'
 import type { Project } from '../../../types/dashboard/projects'
 import type { ScopeLookup } from '../../../types/dashboard/scope'
 import type { OrgListing, OrgSummary, Person } from '../../../types/dashboard/session'
-import type { Workspace, WorkspacePerson } from '../../../types/dashboard/workspaces'
-import { toWorkspacePerson } from './access'
+import type { Workspace } from '../../../types/dashboard/workspaces'
 
 // API responses → the records the pages render. The API already decides
 // roles and capabilities; this adds what the pages derive (initials, people
@@ -97,25 +96,32 @@ export function toWorkspace(workspace: ApiWorkspace): Workspace {
     lock: lockState(workspace.lock, workspace.inheritedLock),
     counts: workspace.counts,
     viewerCanEdit: workspace.viewerCan.edit.allowed,
-    ...(workspace.runsByHour && { runsByHour: workspace.runsByHour }),
   }
-}
-
-/** Everyone who can open the workspace, with their effective role there and where it comes from. */
-export function toWorkspacePeople(workspace: ApiWorkspace): WorkspacePerson[] {
-  return workspace.members.map(toWorkspacePerson)
 }
 
 export function toScopeLookup(scope: ApiScope): ScopeLookup {
   if (!scope.found) return scope
   const org = {
-    org: toOrgSummary(scope.org),
+    org: {
+      id: scope.org.id,
+      slug: scope.org.slug,
+      name: scope.org.name,
+      initial: initialOf(scope.org.name),
+      // better-auth stores a cleared logo as an empty string.
+      logo: scope.org.logo || null,
+    },
     viewerRole: scope.org.role,
     viewerCan: scope.org.viewerCan,
   }
   if (!scope.project) return { found: true, org }
   const project = {
-    project: toProject(scope.project),
+    project: {
+      id: scope.project.id,
+      slug: scope.project.slug,
+      name: scope.project.name,
+      initial: initialOf(scope.project.name),
+      lock: lockState(scope.project.lock),
+    },
     viewerRole: scope.project.viewerRole,
     viewerCan: scope.project.viewerCan,
   }
@@ -125,8 +131,15 @@ export function toScopeLookup(scope: ApiScope): ScopeLookup {
     org,
     project,
     workspace: {
-      workspace: toWorkspace(scope.workspace),
-      people: scope.workspace.members.map(toWorkspacePerson),
+      workspace: {
+        id: scope.workspace.id,
+        projectId: scope.workspace.projectId,
+        slug: scope.workspace.slug,
+        name: scope.workspace.name,
+        initial: initialOf(scope.workspace.name),
+        colour: scope.workspace.colour,
+        lock: lockState(scope.workspace.lock, scope.workspace.inheritedLock),
+      },
       viewerRole: scope.workspace.viewerRole,
       viewerCan: scope.workspace.viewerCan,
     },

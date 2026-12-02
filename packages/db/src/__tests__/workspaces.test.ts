@@ -35,7 +35,7 @@ describe.each([
   })
 
   describe('getScopeBySlugs', () => {
-    it('resolves the org alone, with its members and counts', async () => {
+    it('resolves the org alone', async () => {
       const scope = await h.adapter.getScopeBySlugs('u-ama', { org: 'acme' })
       expect(scope).not.toBeNull()
       expect(scope!.org).toMatchObject({
@@ -44,70 +44,49 @@ describe.each([
         name: 'Acme',
         viewerRole: 'owner',
         projectCount: 2,
-        memberCount: 2,
       })
-      // The roster left the scope read: it is `/members?org=`'s answer.
-      expect(scope!.org).not.toHaveProperty('members')
       expect(scope!.project).toBeNull()
       expect(scope!.workspace).toBeNull()
     })
 
-    it('resolves a project with its workspaces and health', async () => {
-      const scope = await h.adapter.getScopeBySlugs('u-ama', {
+    it('names the project and the workspace, with none of what their pages draw', async () => {
+      const scope = await h.adapter.getScopeBySlugs('u-ben', {
         org: 'acme',
         project: 'project-101',
+        workspace: 'sales',
       })
-      expect(scope!.project).toMatchObject({ id: 'p-101', slug: 'project-101' })
-      expect(scope!.project!.workspaces).toEqual([
-        { id: 'ws-sales', slug: 'sales', name: 'Sales', colour: 'blue' },
-        { id: 'ws-ops', slug: 'ops', name: 'Ops', colour: 'amber' },
-      ])
-      // Three workflows, one deployed (Lead enrichment: latest deployment succeeded; CRM
-      // sync's failed), one failing (CRM sync's latest run errored).
-      expect(scope!.project!.health).toEqual({
-        workflows: 3,
-        deployed: 1,
-        failing: 1,
-        lastRunAt: '2026-10-28T07:00:00.000Z',
-      })
-      expect(scope!.project!.members).toHaveLength(2)
-      expect(scope!.workspace).toBeNull()
-    })
-
-    it('resolves a workspace with its counts, creator and siblings', async () => {
-      const scope = await h.adapter.getScopeBySlugs(
-        'u-ben',
-        { org: 'acme', project: 'project-101', workspace: 'sales' },
-        NOW,
-      )
       expect(scope!.org.viewerRole).toBe('admin')
-      expect(scope!.workspace).toMatchObject({
-        id: 'ws-sales',
-        slug: 'sales',
-        colour: 'blue',
-        createdByName: 'Ama Mensah',
+      const viewer = { orgRole: 'admin', projectGrant: null, workspaceGrant: null }
+      expect(scope!.project).toEqual({
+        id: 'p-101',
+        organizationId: 'org-acme',
+        slug: 'project-101',
+        name: 'Project 101',
+        lockedBy: null,
+        lockedAt: null,
         lockedByName: null,
-        siblings: 2,
+        lockedWorkspaces: [],
+        viewer,
       })
-      // r-1 is older than 24h; r-2..r-6 are within.
-      expect(scope!.workspace!.counts).toEqual({
-        workflows: 3,
-        deployed: 1,
-        functions: 1,
-        sharedOut: 0,
-        runs24h: 5,
-        failing: 1,
-        lastRunAt: '2026-10-28T07:00:00.000Z',
+      expect(scope!.workspace).toEqual({
+        id: 'ws-sales',
+        projectId: 'p-101',
+        slug: 'sales',
+        name: 'Sales',
+        colour: 'blue',
+        lockedBy: null,
+        lockedAt: null,
+        lockedByName: null,
+        projectName: 'Project 101',
+        projectLockedAt: null,
+        siblings: 2,
+        viewer,
       })
     })
 
     it('counts the workspace runs in each of the last 24 hours, oldest first', async () => {
-      const scope = await h.adapter.getScopeBySlugs(
-        'u-ben',
-        { org: 'acme', project: 'project-101', workspace: 'sales' },
-        NOW,
-      )
-      const hours = scope!.workspace!.runsByHour!
+      const overview = await h.adapter.workspacePageOverview('ws-sales', NOW)
+      const hours = overview!.runsByHour
       expect(hours).toHaveLength(24)
       const empty = { runs: 0, complete: 0, failed: 0 }
       // NOW is 12:00: the 01:00 run is 11 hours back, so the 13th bar (index 12).
@@ -119,7 +98,7 @@ describe.each([
       expected[17] = { runs: 1, complete: 0, failed: 1 }
       expected[18] = { runs: 1, complete: 0, failed: 0 }
       expect(hours.map((hour) => ({ ...hour }))).toEqual(expected)
-      expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(scope!.workspace!.counts.runs24h)
+      expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(overview!.counts.runs24h)
     })
 
     it('puts a run exactly a day back in the oldest bar and a skewed one in the newest, as runs24h counts them', async () => {
@@ -137,15 +116,11 @@ describe.each([
       await h.db
         .insert(h.schema.workflowRuns)
         .values([run('r-edge', at(-24 * 3600 * 1000)), run('r-skew', at(60 * 1000))])
-      const scope = await h.adapter.getScopeBySlugs(
-        'u-ben',
-        { org: 'acme', project: 'project-101', workspace: 'sales' },
-        NOW,
-      )
-      const hours = scope!.workspace!.runsByHour!
+      const overview = await h.adapter.workspacePageOverview('ws-sales', NOW)
+      const hours = overview!.runsByHour
       expect(hours[0]).toEqual({ runs: 1, complete: 1, failed: 0 })
       expect(hours[23]).toEqual({ runs: 1, complete: 1, failed: 0 })
-      expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(scope!.workspace!.counts.runs24h)
+      expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(overview!.counts.runs24h)
     })
 
     it('leaves the deepest level null when its slug matches nothing', async () => {
@@ -315,7 +290,7 @@ describe.each([
       expect(await h.count('projects', "id = 'p-fail'")).toBe(0)
     })
 
-    it('lists projects with workspaces, health and members', async () => {
+    it('lists projects with workspaces and health', async () => {
       const { data } = await h.adapter.listProjectsByOrganization('org-acme', 'u-ama')
       const p101 = data.find((p) => p.id === 'p-101')!
       expect(p101.workspaces.map((w) => w.slug)).toEqual(['sales', 'ops'])
@@ -325,7 +300,7 @@ describe.each([
         failing: 1,
         lastRunAt: '2026-10-28T07:00:00.000Z',
       })
-      expect(p101.members.map((m) => m.id)).toEqual(['u-ama', 'u-ben'])
+      expect(p101).not.toHaveProperty('members')
       expect(p101.viewer).toEqual({ orgRole: 'owner', projectGrant: null, workspaceGrant: null })
       const p202 = data.find((p) => p.id === 'p-202')!
       expect(p202.health).toEqual({
@@ -718,12 +693,7 @@ describe.each([
       expect(moved).toMatchObject({ id: 'wf-enrich', projectId: 'p-202', workspaceId: 'ws-202' })
       expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
       // Its runs now count against the new workspace, not the old one.
-      const scope = await h.adapter.getScopeBySlugs('u-ama', {
-        org: 'acme',
-        project: 'project-202',
-        workspace: 'default',
-      })
-      expect(scope!.workspace!.counts.workflows).toBe(2)
+      expect((await h.adapter.getWorkspaceGeneral('ws-202'))!.workflows).toBe(2)
       expect(await h.adapter.moveWorkflowToProject('nope', 'p-202')).toBeNull()
     })
 
@@ -871,10 +841,7 @@ describe.each([
         createdBy: 'u-ama',
       })
       const versions = await h.adapter.listVersionsByWorkflow('wf-enrich')
-      expect(versions.data.find((v) => v.id === 'v-authored')).toMatchObject({
-        createdBy: 'u-ben',
-        createdByName: 'Ben Okoro',
-      })
+      expect(versions.data.find((v) => v.id === 'v-authored')?.createdByName).toBe('Ben Okoro')
       // Rows from before authors were kept name nobody.
       expect(versions.data.find((v) => v.id !== 'v-authored')?.createdByName ?? null).toBeNull()
       const deployments = await h.adapter.listDeploymentsByWorkflow('wf-enrich')
@@ -914,13 +881,11 @@ describe.each([
   })
 
   it('reads timestamps back as UTC ISO strings on every new query', async () => {
-    const scope = await h.adapter.getScopeBySlugs('u-ama', {
-      org: 'acme',
-      project: 'project-101',
-      workspace: 'sales',
-    })
-    expect(scope!.workspace!.createdAt).toBe('2026-10-20T00:00:00.000Z')
-    expect(scope!.project!.health.lastRunAt).toMatch(/Z$/)
+    expect((await h.adapter.getWorkspaceById('ws-sales'))!.createdAt).toBe(
+      '2026-10-20T00:00:00.000Z',
+    )
+    const listed = await h.adapter.listWorkspacesByProject('p-101', 'u-ama')
+    expect(listed[0]!.counts.lastRunAt).toMatch(/Z$/)
     const page = await h.adapter.listWorkspaceRuns('ws-sales', {})
     expect(page.data[0]!.createdAt).toBe('2026-10-28T07:00:00.000Z')
     const [raw] = await h.db

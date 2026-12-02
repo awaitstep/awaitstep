@@ -1,12 +1,8 @@
-import type { ApiSharedItem, ApiSharing } from '../../../lib/dashboard-api'
-import type { SharedItem, Sharing } from '../../../types/dashboard/items'
+import type { SharedWithItem, WorkspaceColour } from '@awaitstep/ir'
+import type { ApiSharedItem } from '../../../lib/dashboard-api'
+import type { SharedItem } from '../../../types/dashboard/items'
 
-// Shares as the API answers them → the rows the Workflows switch, the
-// overview's "Shared with" card and the project's shared workflows and functions render.
-
-export function toSharing(sharing: ApiSharing | null): Sharing | null {
-  return sharing ? { sharedAt: sharing.sharedAt, sharedBy: sharing.sharedBy } : null
-}
+// Shares as the API answers them → the rows the overview's "Shared with" card and the project's shared workflows and functions render.
 
 export function toSharedItem(item: ApiSharedItem): SharedItem {
   return {
@@ -21,4 +17,12 @@ export function toSharedItem(item: ApiSharedItem): SharedItem {
     canOpen: item.canOpen,
     unshare: item.unshare,
   }
+}
+
+export type SharedWithCard = Omit<SharedWithItem, 'from'> & {
+  from: Omit<SharedWithItem['from'], 'colour'> & { colour: WorkspaceColour }
+}
+
+export function toSharedWithItem(item: SharedWithItem): SharedWithCard {
+  return { ...item, from: { ...item.from, colour: item.from.colour as WorkspaceColour } }
 }

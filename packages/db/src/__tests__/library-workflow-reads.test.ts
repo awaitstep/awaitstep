@@ -121,6 +121,92 @@ describe.each([
     return (await h.adapter.workflowPageSummary('wf-enrich', NOW))!.libraryUpdates
   }
 
+  describe('an editor’s nodes', () => {
+    async function install(id: string, nodeId: string, organizationId = 'org-acme') {
+      await h.db.insert(h.schema.installedNodes).values({
+        id,
+        organizationId,
+        nodeId,
+        version: '1.0.0',
+        bundle: JSON.stringify({
+          definition: { id: nodeId, name: nodeId },
+          templates: { cloudflare: `code of ${nodeId}` },
+        }),
+        installedBy: 'u-ama',
+        installedAt: T0,
+        updatedAt: T0,
+      })
+    }
+
+    async function place(versionId: string, ...types: string[]) {
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: JSON.stringify({ nodes: types.map((type, i) => ({ id: `n${i}`, type })) }) })
+        .where(eq(h.schema.workflowVersions.id, versionId))
+    }
+
+    beforeEach(async () => {
+      const digest = item('digest')
+      const spare = item('spare')
+      await add(digest)
+      await add(spare)
+      await publish(digest, '1.0.0', nodeFiles('1.0.0'))
+      await publish(spare, '1.0.0', nodeFiles('1.0.0'))
+      await install('i-1', 'stripe')
+      await install('i-2', 'slack')
+      await install('i-3', 'theirs', 'org-globex')
+    })
+
+    it('answers only the nodes the latest save places, or the version named', async () => {
+      await place('v-enrich-2', 'step', 'stripe', 'stripe', 'custom:digest', 'theirs')
+      await place('v-enrich-1', 'slack')
+      const placed = await h.adapter.getItemPlacedNodes('wf-enrich', null, 'workspace-and-project')
+      expect(placed.types.sort()).toEqual(['custom:digest', 'step', 'stripe', 'theirs'])
+      expect(placed.installed).toEqual([{ id: 'stripe', name: 'stripe' }])
+      expect(placed.custom.map((node) => node.itemId)).toEqual(['digest'])
+      const older = await h.adapter.getItemPlacedNodes(
+        'wf-enrich',
+        'v-enrich-1',
+        'workspace-and-project',
+      )
+      expect(older).toMatchObject({ types: ['slack'], custom: [] })
+      expect(older.installed).toEqual([{ id: 'slack', name: 'slack' }])
+    })
+
+    it('answers everything the palette offers, of its own organization only', async () => {
+      const all = await h.adapter.getItemNodes('wf-enrich', 'workspace-and-project')
+      expect(all.installed.map((node) => node.id).sort()).toEqual(['slack', 'stripe'])
+      expect(all.custom.map((node) => node.itemId).sort()).toEqual(['digest', 'spare'])
+    })
+
+    it('answers the templates of the types named', async () => {
+      const named = { nodeIds: ['stripe', 'theirs'], itemIds: ['spare'] }
+      const rows = await h.adapter.getItemNodeTemplates('wf-enrich', named, 'workspace-and-project')
+      expect(rows.installed).toEqual([
+        { nodeId: 'stripe', templates: { cloudflare: 'code of stripe' } },
+      ])
+      expect(rows.custom.map((row) => row.itemId)).toEqual(['spare'])
+    })
+
+    it('reads the graph of a changed version only', async () => {
+      const first = await h.adapter.getItemCodeChanges('wf-enrich', null)
+      expect(first.version).toMatchObject({ id: 'v-enrich-2', ir: expect.any(String) })
+      const idle = await h.adapter.getItemCodeChanges('wf-enrich', first.version!.stamp)
+      expect(idle.version).toEqual({ ...first.version, ir: null })
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ createdAt: '2026-11-30T00:00:00.000Z' })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+      const moved = await h.adapter.getItemCodeChanges('wf-enrich', first.version!.stamp)
+      expect(moved.version?.ir).toEqual(expect.any(String))
+    })
+
+    it('answers a version’s graph to its own workflow only', async () => {
+      expect(await h.adapter.getItemGraph('wf-enrich', 'v-enrich-2')).toEqual(expect.any(String))
+      expect(await h.adapter.getItemGraph('wf-elsewhere', 'v-enrich-2')).toBeNull()
+    })
+  })
+
   describe('custom nodes', () => {
     it('lists published nodes of the workspace and the project at their latest version', async () => {
       const digest = item('digest', { name: 'Sales digest' })

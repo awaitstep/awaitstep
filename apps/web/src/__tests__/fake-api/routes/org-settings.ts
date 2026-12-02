@@ -1,4 +1,4 @@
-import { invitations, personAccess } from '../../fixtures/api/org-settings'
+import { personAccess } from '../../fixtures/api/org-settings'
 import { apiError } from '../responses'
 import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 
@@ -14,10 +14,6 @@ export function orgSettingsRoutes(api: FakeApiContext): RouteTable {
     },
     'PUT /members/:id/access': { ok: true },
     'DELETE /members/:id': { ok: true },
-    'GET /invitations': (req: FakeRequest) => {
-      const org = orgOf(req)
-      return org ? { data: invitations(seed(), org.id) } : apiError(404, 'Not found')
-    },
     'POST /invitations': (req: FakeRequest) => ({
       data: (req.body as { emails: string[] }).emails.map((email, i) => ({
         id: `inv_new_${i}`,

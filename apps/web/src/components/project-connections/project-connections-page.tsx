@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Info, KeyRound, Pencil, Plus } from 'lucide-react'
 import {
-  useAvailableConnections,
-  useProjectConnections,
+  useAccountWorkspaces,
+  useProjectAccounts,
   useRemoveProjectConnection,
   useRenameProjectConnection,
   useReplaceProjectConnectionToken,
@@ -12,12 +12,13 @@ import {
 import { orgPath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
 import type {
-  ProjectConnection,
+  ProjectAccount,
   ProjectWorkspaceConnection,
 } from '../../types/dashboard/project-connections'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
+import { LoadMoreButton } from '../ui/load-more-button'
 import { ShellLink } from '../ui/shell-link'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
@@ -32,11 +33,11 @@ import { AddConnectionDialog, type AddTab } from './add-connection-dialog'
 import { ChangeWorkspaceDialog } from './change-workspace-dialog'
 import { AccountRow } from './parts/account-row'
 import { ConnectionsEmpty } from './parts/connections-empty'
-import { WorkspaceDeploys } from './parts/workspace-deploys'
+import { WorkspaceDeploys } from './workspace-deploys'
 import { accountsCaption, removeText } from './project-connections-copy'
 
 type Overlay =
-  | { kind: 'remove' | 'token' | 'rename'; connection: ProjectConnection }
+  | { kind: 'remove' | 'token' | 'rename'; connection: ProjectAccount }
   | { kind: 'workspace'; workspace: ProjectWorkspaceConnection }
   | null
 
@@ -59,10 +60,8 @@ export function ProjectConnectionsPage({
 }: ProjectConnectionsPageProps) {
   const scope = useProjectScope(slugs)
   const canManage = scope?.project.viewerCan.manageSettings.allowed === true
-  const listed = useProjectConnections(slugs.org, slugs.project)
+  const listed = useProjectAccounts(slugs.org, slugs.project)
   const oauthStatus = useOAuthStatus(canManage)
-  const empty = listed.data?.connections.length === 0
-  const available = useAvailableConnections(slugs.org, slugs.project, empty)
   const setDefault = useSetDefaultConnection(slugs.org, slugs.project)
   const setWorkspace = useSetWorkspaceConnection(slugs.org, slugs.project)
   const replace = useReplaceProjectConnectionToken(slugs.org, slugs.project)
@@ -71,6 +70,8 @@ export function ProjectConnectionsPage({
   const remove = useRemoveProjectConnection(slugs.org, slugs.project)
   const startOAuth = useStartCloudflareOAuth()
   const [overlay, setOverlay] = useState<Overlay>(null)
+  const removing = overlay?.kind === 'remove' ? overlay.connection.id : null
+  const goingBack = useAccountWorkspaces(slugs.org, slugs.project, removing)
 
   if (!scope) return null
   const orgName = scope.org.org.name
@@ -105,7 +106,7 @@ export function ProjectConnectionsPage({
     setOverlay(next)
   }
 
-  function actionsFor(connection: ProjectConnection) {
+  function actionsFor(connection: ProjectAccount) {
     if (!canManage) return undefined
     return {
       onMakeDefault: () => setDefault.mutate(connection.id),
@@ -166,6 +167,10 @@ export function ProjectConnectionsPage({
     void listed.refetch()
   }
 
+  function handleMore() {
+    void listed.fetchNextPage()
+  }
+
   const onUseOrgAccount = canManage ? handleAdd : undefined
   const onConnectNew = canManage ? handleConnectNew : undefined
   const onChangeWorkspace = canManage ? handleChangeWorkspace : undefined
@@ -187,19 +192,16 @@ export function ProjectConnectionsPage({
       </LoadingRegion>
     )
   } else {
-    const { connections, workspaces } = listed.data
-    const availableCount = available.data
-      ? available.data.filter((a) => a.state === 'available').length
-      : null
+    const { rows: connections, totals } = listed.data
     body = (
       <>
         {setDefault.error && <Banner tone="warn">{setDefault.error.message}</Banner>}
-        <OverviewCard title="Connections" caption={accountsCaption(connections)}>
+        <OverviewCard title="Connections" caption={totals ? accountsCaption(totals) : undefined}>
           {connections.length === 0 ? (
             <ConnectionsEmpty
               orgName={orgName}
               projectName={project.name}
-              availableCount={availableCount}
+              availableCount={totals?.addable ?? null}
               onUseOrgAccount={onUseOrgAccount}
               onConnectNew={onConnectNew}
             />
@@ -215,6 +217,11 @@ export function ProjectConnectionsPage({
                 />
               ))}
             </ul>
+          )}
+          {listed.hasNextPage && (
+            <div className="pb-4">
+              <LoadMoreButton hasMore loading={listed.isFetchingNextPage} onClick={handleMore} />
+            </div>
           )}
           {connections.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/40 px-5 py-3.5 text-xs text-muted-foreground">
@@ -232,9 +239,6 @@ export function ProjectConnectionsPage({
             </div>
           )}
         </OverviewCard>
-        {connections.length !== 0 && (
-          <WorkspaceDeploys workspaces={workspaces} onChange={onChangeWorkspace} />
-        )}
       </>
     )
   }
@@ -248,14 +252,7 @@ export function ProjectConnectionsPage({
         : `Remove ${overlay.connection.name} from ${project.name}?`
   const removeBody =
     overlay?.kind === 'remove' &&
-    (remove.error?.message ??
-      removeText(
-        overlay.connection,
-        (listed.data?.workspaces ?? [])
-          .filter((w) => w.source === 'override' && w.connectionId === overlay.connection.id)
-          .map((w) => w.name),
-        project.name,
-      ))
+    (remove.error?.message ?? removeText(overlay.connection, goingBack.data ?? [], project.name))
 
   return (
     <>
@@ -270,6 +267,7 @@ export function ProjectConnectionsPage({
       <PageBody>
         <PageIntro title="Connections" description={`Providers ${project.name} can deploy to.`} />
         {body}
+        <WorkspaceDeploys slugs={slugs} onChange={onChangeWorkspace} />
       </PageBody>
       {canManage && adding && (
         <AddConnectionDialog
@@ -281,10 +279,10 @@ export function ProjectConnectionsPage({
           onClose={handleCloseAdd}
         />
       )}
-      {overlay?.kind === 'workspace' && listed.data && (
+      {overlay?.kind === 'workspace' && (
         <ChangeWorkspaceDialog
+          slugs={slugs}
           workspace={overlay.workspace}
-          connections={listed.data.connections}
           error={setWorkspace.error?.message}
           pending={setWorkspace.isPending}
           onConnectNew={oauthEnabled ? handleConnectWorkspaceAccount : undefined}
@@ -340,7 +338,7 @@ export function ProjectConnectionsPage({
           confirmLabel={removingOwned ? 'Delete account' : 'Remove'}
           variant="destructive"
           onConfirm={handleRemove}
-          loading={remove.isPending}
+          loading={remove.isPending || goingBack.isPending}
         />
       )}
     </>

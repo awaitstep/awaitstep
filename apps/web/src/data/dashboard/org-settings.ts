@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ConnectionAccount } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { authError } from './errors'
@@ -8,15 +8,14 @@ import { dashboardApi } from '../../lib/dashboard-api'
 import type { AccessGrant } from '../../types/dashboard/access'
 import type {
   Connection,
-  Invitation,
   NewConnectionInput,
   NewInvitesInput,
-  OrgMember,
   OrgUpdate,
   PersonAccess,
 } from '../../types/dashboard/org-settings'
-import type { OrgSummary } from '../../types/dashboard/session'
-import { toInvitation, toOrgMember, toPersonAccess } from './api/access'
+import type { ScopeOrg } from '../../types/dashboard/scope'
+import { toPersonAccess } from './api/access'
+import { pagedList } from './paged-list'
 import {
   oauthStartBody,
   toConnection,
@@ -26,24 +25,16 @@ import {
 import { allPages } from './api/pages'
 import { DEPLOY_CONNECTIONS } from './project-connections'
 import { dashKeys, invalidateAll } from './keys'
-import { useScope } from './workspaces'
-
-/** Org Settings → Members. */
-export function useOrgMembers(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    enabled,
-    queryKey: dashKeys.orgMembers(org),
-    queryFn: (): Promise<OrgMember[]> =>
-      dashboardApi.listOrgMembers(org).then((res) => res.data.map(toOrgMember)),
-  })
-}
+import { useOrgPlace } from './place'
+import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
 
 /** The access editor's data for one person; waits for a person. */
-export function usePersonAccess(org: string, userId: string | null) {
+/** `addToProject`: the project's slug the editor was opened to add them to. */
+export function usePersonAccess(org: string, userId: string | null, addToProject?: string) {
   return useQuery({
-    queryKey: dashKeys.personAccess(org, userId ?? ''),
+    queryKey: dashKeys.personAccess(org, userId ?? '', addToProject),
     queryFn: (): Promise<PersonAccess> =>
-      dashboardApi.getPersonAccess(org, userId!).then(toPersonAccess),
+      dashboardApi.getPersonAccess(org, userId!, addToProject).then(toPersonAccess),
     enabled: userId !== null,
   })
 }
@@ -54,6 +45,7 @@ function accessKeys(org: string) {
     dashKeys.orgMembers(org),
     dashKeys.inOrg('members', org),
     dashKeys.inOrg('workspaces', org),
+    dashKeys.inOrg('setup', org),
     dashKeys.projects(org),
     dashKeys.orgs(),
     dashKeys.scope(),
@@ -84,16 +76,6 @@ export function useRemoveFromOrg(org: string) {
       await dashboardApi.removeFromOrg(org, userId)
     },
     onSuccess: () => invalidateAll(client, accessKeys(org)),
-  })
-}
-
-/** Pending invitations, for owners and admins: `enabled: false` keeps a member's page from asking. */
-export function useInvitations(org: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: dashKeys.invitations(org),
-    queryFn: (): Promise<Invitation[]> =>
-      dashboardApi.listInvitations(org).then((res) => res.data.map(toInvitation)),
-    enabled,
   })
 }
 
@@ -137,7 +119,7 @@ export function useCancelInvite(org: string) {
   })
 }
 
-/** Org Settings → Connections: the org's Cloudflare accounts. */
+/** The org's Cloudflare accounts in full, for extensions; the dashboard reads `useOrgAccountCards`. */
 export function useConnections(org: string) {
   return useQuery({
     queryKey: dashKeys.connections(org),
@@ -146,6 +128,17 @@ export function useConnections(org: string) {
         res.data.map(toConnection),
       ),
   })
+}
+
+/** Org → Connections: its cards, a page at a time. */
+export function useOrgAccountCards(org: string) {
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.orgAccountCards(org),
+      fetchPage: (cursor) => dashboardApi.listOrgAccountCards(org, cursor),
+      toItem: toConnection,
+    }),
+  )
 }
 
 /**
@@ -212,7 +205,7 @@ export function useStartCloudflareOAuth() {
 
 /**
  * Connections change the cards, each project's accounts (under this key),
- * the "Cloudflare connected" setup step, Deploy's list, and the old pages' list (`queries.connections`, behind the deploy page and the
+ * the "Cloudflare connected" setup step, Deploy's list, items' own pages, and the old pages' list (`queries.connections`, behind the deploy page and the
  * canvas dialogs) — always mounted, so a change here reaches it without a reload.
  */
 function connectionKeys(org: string) {
@@ -221,6 +214,7 @@ function connectionKeys(org: string) {
     dashKeys.inOrg('setup', org),
     LEGACY_CONNECTIONS,
     DEPLOY_CONNECTIONS,
+    ITEM_PAGES_KEY,
   ]
 }
 
@@ -300,11 +294,13 @@ function orgAuthError(error: { message?: string; status?: number } | null, fallb
  */
 export function useUpdateOrg(org: string) {
   const client = useQueryClient()
-  const scope = useScope({ org })
-  const current = scope.data?.found ? scope.data.org.org : null
+  const current = useOrgPlace(org)?.org ?? null
   return useMutation({
     meta: { toast: { success: 'Organization saved', error: 'Couldn’t save the organization' } },
-    mutationFn: async ({ logo, ...update }: OrgUpdate): Promise<OrgSummary> => {
+    mutationFn: async ({
+      logo,
+      ...update
+    }: OrgUpdate): Promise<Pick<ScopeOrg, 'slug' | 'logo'>> => {
       if (!current) throw new Error('The organization has not loaded yet')
       let savedLogo = current.logo
       if (logo) savedLogo = (await dashboardApi.uploadOrgLogo(current.id, logo)).logo
@@ -318,12 +314,7 @@ export function useUpdateOrg(org: string) {
         const res = await authClient.organization.update({ organizationId: current.id, data })
         if (res.error) throw orgAuthError(res.error, 'Could not save the organization')
       }
-      return {
-        ...current,
-        name: name || current.name,
-        slug: update.slug ?? current.slug,
-        logo: savedLogo,
-      }
+      return { slug: update.slug ?? current.slug, logo: savedLogo }
     },
     // Settled, not succeeded: a logo saved (and the old one deleted) before
     // a refused URL must not leave its old path in the caches.
@@ -335,8 +326,7 @@ export function useUpdateOrg(org: string) {
 /** Deletes an org with no projects left (owners only); better-auth's hook refuses otherwise. */
 export function useDeleteOrg(org: string) {
   const client = useQueryClient()
-  const scope = useScope({ org })
-  const current = scope.data?.found ? scope.data.org.org : null
+  const current = useOrgPlace(org)?.org ?? null
   return useMutation({
     meta: { toast: { success: 'Organization deleted', error: 'Couldn’t delete the organization' } },
     mutationFn: async (): Promise<void> => {

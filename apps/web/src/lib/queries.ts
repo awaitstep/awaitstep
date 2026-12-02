@@ -1,5 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api, type ApiClient } from './api-client'
+import { editorNodeKeys } from './workflows/editor-node-keys'
+import { itemPageKeys, refreshMovedHead } from './workflows/item-page-cache'
 
 const infiniteDefaults = {
   initialPageParam: undefined as string | undefined,
@@ -10,12 +12,6 @@ const infiniteDefaults = {
 export function createQueries(client: ApiClient) {
   return {
     workflows: {
-      /** Under the key the editor, Overview and the frame share, so a rename shows everywhere. */
-      detail: (workflowId: string) =>
-        queryOptions({
-          queryKey: ['workflow', workflowId] as const,
-          queryFn: () => client.getWorkflow(workflowId),
-        }),
       list: (projectId: string) =>
         infiniteQueryOptions({
           queryKey: ['workflows', projectId] as const,
@@ -27,23 +23,6 @@ export function createQueries(client: ApiClient) {
           queryKey: ['workflow-full', workflowId, versionId] as const,
           queryFn: () => client.getWorkflowFull(workflowId, versionId),
           retry: false,
-        }),
-      // Always stale, so coming back to the tab refetches: a node published in
-      // the Library tab shows up (the 30s default would hide it).
-      customNodes: (workflowId: string) =>
-        queryOptions({
-          queryKey: ['workflow-custom-nodes', workflowId] as const,
-          queryFn: () => client.listWorkflowCustomNodes(workflowId),
-          staleTime: 0,
-          refetchOnWindowFocus: true,
-        }),
-      /** `types`: the `custom:<itemId>` types the graph places, sorted. */
-      customNodeTemplates: (workflowId: string, types: readonly string[]) =>
-        queryOptions({
-          queryKey: ['workflow-custom-node-templates', workflowId, types] as const,
-          queryFn: () => client.getWorkflowCustomNodeTemplates(workflowId, types),
-          staleTime: 0,
-          refetchOnWindowFocus: true,
         }),
       source: (workflowId: string, versionId?: string) =>
         queryOptions({
@@ -93,40 +72,131 @@ export function createQueries(client: ApiClient) {
         }),
     },
 
-    runs: {
-      byWorkflow: (workflowId: string, opts?: { limit?: number; failed?: boolean }) =>
+    /** A workflow's or function's own page, one read per section. */
+    itemPage: {
+      head: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.head(workflowId),
+          queryFn: () => client.getItemHead(workflowId),
+        }),
+      overview: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.overview(workflowId),
+          queryFn: async ({ client: cache }) => {
+            const overview = await client.getItemOverview(workflowId)
+            refreshMovedHead(cache, workflowId, overview.headStamp)
+            return overview
+          },
+        }),
+      versions: (workflowId: string) =>
         infiniteQueryOptions({
-          queryKey: [
-            'workflow-runs',
-            workflowId,
-            opts?.limit ?? null,
-            opts?.failed ?? false,
-          ] as const,
-          queryFn: ({ pageParam }) =>
-            client.listWorkflowRuns(workflowId, {
-              cursor: pageParam,
-              limit: opts?.limit,
-              failed: opts?.failed,
-            }),
+          queryKey: itemPageKeys.versions(workflowId),
+          queryFn: ({ pageParam }) => client.listItemVersions(workflowId, { cursor: pageParam }),
           ...infiniteDefaults,
         }),
-    },
-
-    deployments: {
-      byWorkflow: (workflowId: string) =>
+      runs: (workflowId: string, failed = false) =>
         infiniteQueryOptions({
-          queryKey: ['deployments', workflowId] as const,
-          queryFn: ({ pageParam }) => client.listDeployments(workflowId, { cursor: pageParam }),
+          queryKey: [...itemPageKeys.runs(workflowId), failed ? 'failed' : 'all'] as const,
+          queryFn: async ({ client: cache, pageParam }) => {
+            const page = await client.listItemRuns(workflowId, { cursor: pageParam, failed })
+            if (page.first) refreshMovedHead(cache, workflowId, page.first.headStamp)
+            return page
+          },
           ...infiniteDefaults,
         }),
-    },
-
-    versions: {
-      byWorkflow: (workflowId: string) =>
+      deployments: (workflowId: string) =>
         infiniteQueryOptions({
-          queryKey: ['versions', workflowId] as const,
-          queryFn: ({ pageParam }) => client.listVersions(workflowId, { cursor: pageParam }),
+          queryKey: itemPageKeys.deployments(workflowId),
+          queryFn: async ({ client: cache, pageParam }) => {
+            const page = await client.listItemDeployments(workflowId, { cursor: pageParam })
+            if (page.first) refreshMovedHead(cache, workflowId, page.first.headStamp)
+            return page
+          },
           ...infiniteDefaults,
+        }),
+      deployment: (workflowId: string, deployment: { id: string; status: string }) =>
+        queryOptions({
+          queryKey: itemPageKeys.deployment(workflowId, deployment.id, deployment.status),
+          queryFn: () => client.getItemDeployment(workflowId, deployment.id),
+        }),
+      /** What names it above its page: the breadcrumb, and which workspace it is in. */
+      place: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.place(workflowId),
+          queryFn: () => client.getItemPlace(workflowId),
+        }),
+      deploy: (workflowId: string, versionId?: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.deploy(workflowId, versionId),
+          queryFn: () => client.getItemDeploy(workflowId, versionId),
+        }),
+      deployAccounts: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.deployAccounts(workflowId),
+          queryFn: () => client.getItemDeployAccounts(workflowId),
+        }),
+      deploySettings: (workflowId: string, accountId?: string) =>
+        queryOptions({
+          queryKey: [...itemPageKeys.deploySettings(workflowId), accountId ?? null] as const,
+          queryFn: () => client.getItemDeploySettings(workflowId, accountId),
+        }),
+      runTargets: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.runTargets(workflowId),
+          queryFn: () => client.listItemRunTargets(workflowId),
+        }),
+      callTargets: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.callTargets(workflowId),
+          queryFn: () => client.listItemCallTargets(workflowId),
+        }),
+      bindings: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.bindings(workflowId),
+          queryFn: () => client.getItemBindings(workflowId),
+        }),
+      envVars: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.envVars(workflowId),
+          queryFn: () => client.getItemEnvVars(workflowId),
+        }),
+      // The editor's nodes are always stale, so coming back to the tab reads them
+      // again: one published or installed in another tab shows.
+      placedNodes: (workflowId: string, versionId?: string) =>
+        queryOptions({
+          queryKey: editorNodeKeys.placed(workflowId, versionId),
+          queryFn: () => client.getItemPlacedNodes(workflowId, versionId),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
+        }),
+      /** All the palette and the add lists offer. */
+      nodes: (workflowId: string) =>
+        queryOptions({
+          queryKey: editorNodeKeys.offered(workflowId),
+          queryFn: () => client.getItemNodes(workflowId),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
+        }),
+      /** `types`: the node types the graph places, sorted. */
+      nodeTemplates: (workflowId: string, types: readonly string[]) =>
+        queryOptions({
+          queryKey: editorNodeKeys.templates(workflowId, types),
+          queryFn: () => client.getItemNodeTemplates(workflowId, types),
+          staleTime: 0,
+          refetchOnWindowFocus: true,
+        }),
+      // Both are read as their dialog opens, to act on: never a cached answer.
+      live: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.live(workflowId),
+          queryFn: () => client.listItemLive(workflowId),
+          staleTime: 0,
+        }),
+      removal: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.removal(workflowId),
+          queryFn: () => client.getItemRemoval(workflowId),
+          staleTime: 0,
         }),
     },
 

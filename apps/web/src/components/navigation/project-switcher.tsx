@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { LayoutGrid, Plus } from 'lucide-react'
-import { useProjects } from '../../data/dashboard/projects'
+import { useSwitcherProjects } from '../../data/dashboard/pickers'
 import { orgPath, projectPath } from '../../lib/dashboard-paths'
 import { ScopeSwitcher, type ScopeAction } from '../shell/scope-switcher'
 import { useGoTo } from './router-shell-link'
@@ -32,7 +32,7 @@ export function ProjectSwitcher({
 }: ProjectSwitcherProps) {
   const [open, setOpen] = useState(false)
   // Asked for only once the switcher opens: the frame shows it on every page.
-  const projects = useProjects(org.slug, { enabled: open })
+  const projects = useSwitcherProjects(org.slug, { enabled: open })
   const goTo = useGoTo()
 
   function handleSelect(slug: string) {

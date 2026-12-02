@@ -1,7 +1,7 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { X } from 'lucide-react'
-import { useProjectMembers } from '../../data/dashboard/members'
-import { useProjectSetup } from '../../data/dashboard/setup'
+import { useNewWorkspacePeople } from '../../data/dashboard/pickers'
+import { useNewWorkspaceInherits } from '../../data/dashboard/setup'
 import { useCreateWorkspace } from '../../data/dashboard/workspaces'
 import { workspacePath, type ProjectSlugs } from '../../lib/dashboard-paths'
 import { plural } from '../../lib/plural'
@@ -17,7 +17,6 @@ import { SwatchPicker } from '../ui/swatch-picker'
 import { WORKSPACE_TILE_CLASS, type WorkspaceColour } from '../ui/workspace-colour'
 import { useGoTo } from '../navigation/router-shell-link'
 import { PersonPicker } from './person-picker'
-import { inheritedVariables, projectAdmins, wholeProjectIds } from './project-pool'
 
 type Access = 'admins' | 'pick'
 
@@ -43,8 +42,9 @@ export function NewWorkspaceDialog({
 }: NewWorkspaceDialogProps) {
   const formId = useId()
   const create = useCreateWorkspace(slugs.org, slugs.project)
-  const members = useProjectMembers(slugs.org, slugs.project)
-  const setup = useProjectSetup(slugs.org, slugs.project)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const people = useNewWorkspacePeople(slugs.org, slugs.project, { enabled: pickerOpen })
+  const inherits = useNewWorkspaceInherits(slugs.org, slugs.project)
   const goTo = useGoTo()
   const [name, setName] = useState('')
   const [colour, setColour] = useState<WorkspaceColour>('green')
@@ -66,15 +66,12 @@ export function NewWorkspaceDialog({
     },
   ]
 
-  const exclude = new Set([
-    ...(members.data ? wholeProjectIds(members.data) : []),
-    ...picked.map((p) => p.id),
-  ])
+  const exclude = new Set(picked.map((p) => p.id))
 
   const alsoGets = [
-    members.data && plural(projectAdmins(members.data).length, 'admin'),
-    setup.data && plural(setup.data.projectKeys, 'project key'),
-    setup.data && plural(inheritedVariables(setup.data), 'variable'),
+    inherits.data && plural(inherits.data.admins, 'admin'),
+    inherits.data && plural(inherits.data.projectKeys, 'project key'),
+    inherits.data && plural(inherits.data.variables, 'variable'),
     'shared workflows and functions',
   ].filter((item) => typeof item === 'string')
 
@@ -128,7 +125,14 @@ export function NewWorkspaceDialog({
             </button>
           </Badge>
         ))}
-        <PersonPicker org={org} exclude={exclude} onPick={handlePick} />
+        <PersonPicker
+          org={org}
+          exclude={exclude}
+          onPick={handlePick}
+          people={people.data}
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+        />
       </div>
     )
   }

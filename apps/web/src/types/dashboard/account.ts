@@ -13,7 +13,7 @@ export type {
   SignInProvider,
 } from '@awaitstep/ir'
 
-import type { AccountProviders, SignInMethod } from '@awaitstep/ir'
+import type { AccountSignIn } from '@awaitstep/ir'
 
 /** An org on the Profile page's Organizations list. */
 export interface AccountOrg {
@@ -43,11 +43,5 @@ export interface ProfileUpdate {
   image?: Blob | null
 }
 
-/** Sessions and sign-in → Sign-in methods. */
-export interface SignInMethods {
-  methods: SignInMethod[]
-  /** What the instance turns on: with email links the last provider may go. */
-  providers: AccountProviders
-  /** The account's address: Google and GitHub join it only with this one. */
-  email: string
-}
+/** Sessions and sign-in → Sign-in methods: the API's answer as it is. */
+export type SignInMethods = AccountSignIn

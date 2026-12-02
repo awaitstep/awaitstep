@@ -1,60 +1,35 @@
+import type { KeyTableRow } from '@awaitstep/ir'
 import type { WorkspaceRef } from './items'
 import type { LevelSlugs } from './scope'
 
 // Dashboard types for multi-scope ("bundle") API keys. The level, resources,
 // actions and presets are @awaitstep/ir's (the catalog the API checks keys
-// against). One key reaches a SET of scopes; each scope carries its own
-// revoked state, so a page shows which slices are live.
+// against).
 
-import type { KeyLevel, KeyPermissions } from '@awaitstep/ir'
+import type { KeyPermissions } from '@awaitstep/ir'
 
 export type { KeyAction, KeyLevel, KeyPermissions, KeyPreset, KeyResource } from '@awaitstep/ir'
 
-/** One project a project-level key reaches, with whether that slice is revoked. */
-export interface KeyProjectScope {
-  id: string
-  name: string | null
-  slug: string | null
-  revokedAt: string | null
-}
-
-/** One workspace a workspace-level key reaches, with whether that slice is revoked. */
-export interface KeyWorkspaceScope {
-  workspace: WorkspaceRef
-  revokedAt: string | null
-}
-
-/** A key as the keys pages list it. The secret itself is shown once, at creation. */
-export interface ApiKey {
-  id: string
-  level: KeyLevel
-  name: string
+/** A row of an API keys table. The secret itself is shown once, at creation. */
+export interface ApiKey extends Omit<KeyTableRow, 'keyPrefix' | 'keySuffix' | 'createdByName'> {
   /** "ask_Kq3VtR8m…a71d": enough to recognise the key, never enough to use it. */
   prefix: string
-  permissions: KeyPermissions
-  createdBy: { id: string; name: string }
-  createdAt: string
-  lastUsedAt: string | null
-  expiresAt: string | null
-  /** The projects a project-level key reaches; empty at the other levels. */
-  projects: KeyProjectScope[]
-  /** The workspaces a workspace-level key reaches; empty at the other levels. */
-  workspaces: KeyWorkspaceScope[]
+  createdByName: string
 }
 
-/** A keys page split into the keys that live here and the ones reaching in from elsewhere. */
-export interface ScopedKeys {
-  own: ApiKey[]
-  reaching: ApiKey[]
+/** An API keys table as far as it is loaded. */
+export interface KeyTableData {
+  keys: ApiKey[]
+  /** All the table's keys, and those not past their expiry. */
+  total: number
+  active: number
 }
 
-/** Project settings → API keys: the project's keys (own + reaching) and a count per workspace. */
-export interface ProjectKeys extends ScopedKeys {
-  workspaceKeys: { workspace: WorkspaceRef; count: number }[]
+/** Live keys of one workspace, on the project's API keys page. */
+export interface WorkspaceKeyCount {
+  workspace: WorkspaceRef
+  count: number
 }
-
-/** Workspace settings → API keys: the workspace's own keys and the keys reaching it. */
-export type WorkspaceKeys = ScopedKeys
 
 /** A period from now that the "Expires" menu offers, or `never`. */
 export type KeyExpiryPreset = '1h' | '12h' | '1d' | '7d' | '30d' | 'never'
@@ -78,8 +53,8 @@ export interface NewKeyInput extends LevelSlugs {
   workspaceIds?: string[]
 }
 
-/** A created key: its record, and the secret, shown this once and never stored. */
+/** A created key: what it is, and the secret, shown this once and never stored. */
 export interface CreatedKey {
-  key: ApiKey
+  key: Pick<ApiKey, 'name' | 'level' | 'permissions'>
   secret: string
 }

@@ -26,7 +26,6 @@ function useSaveField(workflowId: string, field: 'name' | 'description') {
     mutationFn: (value: string) => api.updateWorkflow(workflowId, { [field]: value }),
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] }),
         queryClient.invalidateQueries({ queryKey: ['workflows'] }),
         queryClient.invalidateQueries({ queryKey: ['dash'] }),
       ]),

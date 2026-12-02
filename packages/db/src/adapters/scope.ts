@@ -2,29 +2,22 @@ import { and, asc, eq, isNotNull, aliasedTable, sql } from 'drizzle-orm'
 import type {
   GrantRows,
   MemberRole,
-  OrgMemberSummary,
   OrgListing,
   OrgGrants,
   Project,
   ProjectAccess,
   ProjectRef,
-  RunHour,
   ScopeRows,
   ScopeSlugs,
   Workflow,
   WorkflowAccess,
   WorkspaceAccess,
-  WorkspaceChip,
   WorkspaceIds,
   WorkspaceInProjectRef,
-  WorkspacePersonRow,
   WorkspaceRef,
 } from '../types.js'
 import { readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
-import { readPeople } from './people.js'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * Resolves what a dashboard URL or a query parameter names — an organization,
@@ -32,6 +25,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * rows, in one statement each. A missing row and a row the caller may not
  * open both come back as null, so nothing above here can tell them apart.
  */
+
+/** The grants an org card on /dashboard names before "+N more". */
+const ORG_CARD_GRANTS = 2
 export class ScopeAdapter {
   private fields: OverviewFields
 
@@ -233,12 +229,16 @@ export class ScopeAdapter {
     }
   }
 
-  /** The caller's organizations with their counts, their own grants and health, by name. */
+  /** The caller's organizations with their counts, their first grants and health, by name. */
   async listOrganizationsForMember(userId: string): Promise<OrgListing[]> {
     const o = aliasedTable(this.t.organization, 'o')
     const me = aliasedTable(this.t.member, 'me')
     const viewer = { userId, organizationId: o.id }
-    const grants = this.fields.orgGrants(viewer, sql`${me.role} not in ('owner', 'admin')`)
+    const grants = this.fields.orgGrants(
+      viewer,
+      sql`${me.role} not in ('owner', 'admin')`,
+      ORG_CARD_GRANTS,
+    )
     const rows = await this.db
       .select({
         id: o.id,
@@ -249,8 +249,8 @@ export class ScopeAdapter {
         viewerRole: me.role,
         projectCount: this.fields.roles.visibleProjectCount(userId, o.id),
         memberCount: this.fields.memberCount(o.id),
-        projectGrants: grants.projects,
-        workspaceGrants: grants.workspaces,
+        firstGrants: grants.first,
+        grantCount: grants.total,
         health: this.fields.orgHealth(viewer),
       })
       .from(o)
@@ -258,63 +258,61 @@ export class ScopeAdapter {
       .orderBy(asc(o.name), asc(o.id))
     return rows.map(
       ({
-        projectGrants,
-        workspaceGrants,
+        firstGrants,
+        grantCount,
         ...row
-      }: Omit<OrgListing, 'grants'> & { projectGrants: unknown; workspaceGrants: unknown }) => ({
+      }: Omit<OrgListing, 'grants'> & { firstGrants: unknown; grantCount: number }) => ({
         ...row,
         grants: {
-          projects: readJsonArray<OrgGrants['projects'][number]>(projectGrants),
-          workspaces: readJsonArray<OrgGrants['workspaces'][number]>(workspaceGrants),
+          first: readJsonArray<OrgGrants['first'][number]>(firstGrants),
+          more: Math.max(0, grantCount - ORG_CARD_GRANTS),
         },
       }),
     )
   }
 
   /**
-   * Everything the dashboard shows for the levels a URL names: the org with
-   * its members, the project with its workspaces and health, the workspace
-   * with its counts and people. One statement; the project and workspace
-   * joins are left joins on the slug asked for and on the caller being able
-   * to open it, so a slug that matches nothing and one that is hidden both
-   * come back null. `now` is the clock for the 24-hour run count.
+   * The levels a URL names: their names, locks, and the rows the caller's
+   * roles come from. One statement; the project and workspace joins are left
+   * joins on the slug asked for and on the caller being able to open it, so a
+   * slug that matches nothing and one that is hidden both come back null.
    */
-  async getScopeBySlugs(
-    userId: string,
-    slugs: ScopeSlugs,
-    now = new Date(),
-  ): Promise<ScopeRows | null> {
+  async getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null> {
     const o = aliasedTable(this.t.organization, 'o')
     const me = aliasedTable(this.t.member, 'me')
     const p = aliasedTable(this.t.projects, 'p')
     const w = aliasedTable(this.t.workspaces, 'w')
     const pm = aliasedTable(this.t.projectMembers, 'mpm')
     const wm = aliasedTable(this.t.workspaceMembers, 'mwm')
-    const creator = aliasedTable(this.t.user, 'creator')
     const projectLocker = aliasedTable(this.t.user, 'project_locker')
     const workspaceLocker = aliasedTable(this.t.user, 'workspace_locker')
-    const since = new Date(now.getTime() - DAY_MS).toISOString()
     const roles = this.fields.roles
-    const viewer = { userId, organizationId: o.id }
 
     const rows = await this.db
       .select({
-        org: { id: o.id, slug: o.slug, name: o.name, logo: o.logo, createdAt: o.createdAt },
+        org: { id: o.id, slug: o.slug, name: o.name, logo: o.logo },
         viewerRole: me.role,
         projectCount: roles.visibleProjectCount(userId, o.id),
-        memberCount: this.fields.memberCount(o.id),
-        project: p,
-        projectWorkspaces: this.fields.workspaceChips(p.id, viewer),
-        projectHealth: this.fields.projectHealth(p.id, viewer),
-        projectMembers: this.fields.projectPeople(p.id, viewer),
+        project: {
+          id: p.id,
+          organizationId: p.organizationId,
+          slug: p.slug,
+          name: p.name,
+          lockedBy: p.lockedBy,
+          lockedAt: p.lockedAt,
+        },
         projectLockedByName: projectLocker.name,
         projectLockedWorkspaces: this.fields.lockedWorkspaceNames(p.id),
         projectGrant: pm.role,
-        workspace: w,
-        workspaceCounts: this.fields.workspaceCounts(w.id, since),
-        workspaceRunsByHour: this.fields.runsByHour(w.id, now),
-        workspaceMembers: this.fields.workspacePeople(w.id, p.id, o.id),
-        workspaceCreatedByName: creator.name,
+        workspace: {
+          id: w.id,
+          projectId: w.projectId,
+          slug: w.slug,
+          name: w.name,
+          colour: w.colour,
+          lockedBy: w.lockedBy,
+          lockedAt: w.lockedAt,
+        },
         workspaceLockedByName: workspaceLocker.name,
         workspaceGrant: wm.role,
         siblings: this.fields.workspaceCount(p.id),
@@ -345,7 +343,6 @@ export class ScopeAdapter {
       )
       .leftJoin(pm, and(eq(pm.projectId, p.id), eq(pm.userId, userId)))
       .leftJoin(wm, and(eq(wm.workspaceId, w.id), eq(wm.userId, userId)))
-      .leftJoin(creator, eq(creator.id, w.createdBy))
       .leftJoin(
         projectLocker,
         and(eq(projectLocker.id, p.lockedBy), this.fields.inOrganization(projectLocker.id, o.id)),
@@ -370,12 +367,9 @@ export class ScopeAdapter {
     const project =
       slugs.project !== undefined && row.project
         ? {
-            ...(row.project as Project),
-            workspaces: readJsonArray<WorkspaceChip>(row.projectWorkspaces),
-            health: row.projectHealth,
+            ...row.project,
             lockedByName: row.projectLockedByName,
             lockedWorkspaces: readJsonArray<string>(row.projectLockedWorkspaces),
-            members: readJsonArray<OrgMemberSummary>(row.projectMembers),
             viewer: viewerRows,
           }
         : null
@@ -383,14 +377,10 @@ export class ScopeAdapter {
       project && slugs.workspace !== undefined && row.workspace
         ? {
             ...row.workspace,
-            counts: row.workspaceCounts,
-            runsByHour: readJsonArray<RunHour>(row.workspaceRunsByHour),
-            createdByName: row.workspaceCreatedByName,
             lockedByName: row.workspaceLockedByName,
             projectName: project.name,
             projectLockedAt: project.lockedAt,
             siblings: row.siblings,
-            members: readPeople<WorkspacePersonRow>(row.workspaceMembers, this.dialect),
             viewer: viewerRows,
           }
         : null
@@ -399,7 +389,6 @@ export class ScopeAdapter {
         ...row.org,
         viewerRole: row.viewerRole,
         projectCount: row.projectCount,
-        memberCount: row.memberCount,
       },
       project,
       workspace,

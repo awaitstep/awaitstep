@@ -1,5 +1,5 @@
 import { Check, Code, Plus, Upload, Workflow } from 'lucide-react'
-import { useProjectSetup } from '../../data/dashboard/setup'
+import { useProjectWelcome } from '../../data/dashboard/setup'
 import {
   projectMembersAddPath,
   projectPagePath,
@@ -11,8 +11,7 @@ import {
 import { useFeatureOn } from '../../lib/feature-switches'
 import { isNew } from '../../lib/time'
 import { cn } from '../../lib/utils'
-import type { Project } from '../../types/dashboard/projects'
-import type { Workspace } from '../../types/dashboard/workspaces'
+import type { ScopeProject, ScopeWorkspace } from '../../types/dashboard/scope'
 import { NewItemDialog } from '../items/new-item-dialog'
 import { useNewItem } from '../items/use-new-item'
 import { ActionCard } from '../ui/action-card'
@@ -64,8 +63,8 @@ function SetupRow({ step }: { step: SetupStep }) {
 interface EmptyProjectProps {
   slugs: WorkspaceSlugs
   org: { name: string }
-  project: Project
-  workspace: Workspace
+  project: ScopeProject
+  workspace: ScopeWorkspace
   readOnly: boolean
   canAddWorkspace: boolean
 }
@@ -79,9 +78,9 @@ export function EmptyProject({
   readOnly,
   canAddWorkspace,
 }: EmptyProjectProps) {
-  const setup = useProjectSetup(slugs.org, slugs.project)
+  const setup = useProjectWelcome(slugs.org, slugs.project)
   const newItem = useNewItem()
-  const newProject = isNew(project.createdAt)
+  const newProject = setup.data !== undefined && isNew(setup.data.createdAt)
 
   function handleNewWorkflow() {
     newItem.start('workflow')
@@ -91,7 +90,6 @@ export function EmptyProject({
     newItem.start('script')
   }
 
-  const others = project.people.length - 1
   // An instance without the Connections pages has no step to send people to.
   const connectStep = useFeatureOn('connections.ui')
   const steps: SetupStep[] = setup.data
@@ -119,7 +117,7 @@ export function EmptyProject({
         },
         {
           label: 'Invite teammates',
-          done: others > 0,
+          done: setup.data.hasTeammates,
           // Into this project's Members, Add people open: not org Settings.
           href: projectMembersAddPath(slugs),
           caption: 'Only you so far',

@@ -1,13 +1,7 @@
-import type {
-  ApiFailing,
-  ApiRunPage,
-  ApiWorkflowRow,
-  ApiWorkspaceRun,
-} from '../../../lib/dashboard-api'
+import type { WorkspaceItemListRow } from '@awaitstep/ir'
+import type { ApiFailing, ApiRunPage, ApiWorkspaceRun } from '../../../lib/dashboard-api'
 import type { RunSummary } from '../../../lib/api-client'
-import { toSharing } from './sharing'
-import type { WorkspaceItem } from '../../../types/dashboard/items'
-import type { Allowed } from '../../../types/dashboard/scope'
+import type { ItemKind, WorkspaceItem } from '../../../types/dashboard/items'
 import type { FailingItem, RunPage, RunResult, WorkspaceRun } from '../../../types/dashboard/runs'
 
 // Runs and workflows as the API lists them → the rows the Runs, Workflows,
@@ -69,30 +63,21 @@ export function toFailingItem(failing: ApiFailing): FailingItem {
   }
 }
 
-/**
- * A workflow or function on a workspace's list, from the API's status row.
- * `share` is the viewer's `share` capability in the workspace: the switch's state.
- */
-export function toWorkspaceItem(row: ApiWorkflowRow, share: Allowed): WorkspaceItem {
-  const finished = row.recentRunStatuses.map(runResult)
+/** A workflow or function on a workspace's list. */
+export function toWorkspaceItem(row: WorkspaceItemListRow, kind: ItemKind): WorkspaceItem {
+  const finished = row.recentRuns.map(runResult)
   return {
     id: row.id,
     name: row.name,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    kind: row.kind ?? 'workflow',
-    workspaceId: row.workspaceId,
-    description: row.description ?? null,
-    status: row.deployStatus === 'success' ? 'deployed' : 'draft',
-    version: row.deployedVersion,
+    kind,
+    description: row.description,
+    status: row.deployed ? 'deployed' : 'draft',
+    version: row.version,
     // Oldest first, as the bars are drawn.
     recentRuns: [...finished].reverse(),
     // The latest finished run's result; the time is the latest run's, which is
     // the same run unless one is still going.
     lastRun: finished[0] && row.lastRunAt ? { result: finished[0], at: row.lastRunAt } : null,
-    sharing: toSharing(row.sharing),
-    // Callers arrive with the Call Workflow node; until then nothing blocks unsharing.
-    usedBy: [],
-    shareToggle: share,
+    shared: row.shared,
   }
 }

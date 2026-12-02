@@ -10,17 +10,12 @@ function workflow(overrides: Partial<WorkspaceItem>): WorkspaceItem {
     id: 'itm',
     name: '',
     kind: 'workflow',
-    workspaceId: 'ws_sales',
     description: null,
     status: 'deployed',
     version: 1,
     recentRuns: [],
     lastRun: null,
-    sharing: null,
-    usedBy: [],
-    shareToggle: { allowed: true },
-    createdAt: ago(60 * 24 * 30),
-    updatedAt: ago(60 * 24 * 2),
+    shared: false,
     ...overrides,
   }
 }
@@ -35,12 +30,7 @@ export const LEAD_ENRICHMENT = workflow({
   version: 12,
   recentRuns: runs('ppppfpppff'),
   lastRun: { result: 'failed', at: ago(5) },
-  sharing: { sharedAt: ago(60 * 24 * 10), sharedBy: { id: 'usr_ama', name: 'Ama Mensah' } },
-  usedBy: [IT],
-  shareToggle: {
-    allowed: false,
-    reason: 'Called by IT. Unshare is blocked while another workspace uses it',
-  },
+  shared: true,
 })
 
 export const QUOTE_FOLLOW_UP = workflow({

@@ -28,14 +28,14 @@ import {
   type Dialect,
 } from './json-array.js'
 import { liveOnItsAccount } from './live-deployment.js'
-import { isProjectsAccount, servesProject, sqlTrue, type ReachTables } from './connection-reach.js'
+import { servesProject } from './connection-reach.js'
+import { ProjectAccountFields, type ProjectAccountTables } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
-export interface ProjectConnectionTables extends ReachTables {
-  workspaceConnections: AnyTable
+export interface ProjectConnectionTables extends ProjectAccountTables {
   projects: AnyTable
   workspaces: AnyTable
   workflows: AnyTable
@@ -62,13 +62,17 @@ type ListedConnection = Omit<ProjectConnectionRow, 'deployments'> & {
  * `WHERE`s.
  */
 export class ProjectConnectionsAdapter {
+  private fields: ProjectAccountFields
+
   constructor(
     private db: AnyTable,
     private t: ProjectConnectionTables,
     private dialect: Dialect,
     private crypto?: TokenCrypto,
     private roles?: RoleFields,
-  ) {}
+  ) {
+    this.fields = new ProjectAccountFields(t, dialect, roles)
+  }
 
   private async encrypt(value: string): Promise<string> {
     return this.crypto ? this.crypto.encrypt(value) : value
@@ -83,25 +87,9 @@ export class ProjectConnectionsAdapter {
     }
   }
 
-  private yes(): SQL {
-    return sqlTrue(this.dialect)
-  }
-
   /** A bound timestamp compared with a stored one: pg's column is `timestamp`. */
   private timestamp(iso: string): SQL {
     return this.dialect === 'pg' ? sql`${iso}::timestamp` : sql`${iso}`
-  }
-
-  /** `c` is one of the project's accounts, in the project's organization. */
-  private usable(c: AnyTable, p: AnyTable): SQL {
-    return sql`(${c.organizationId} = ${p.organizationId} and ${isProjectsAccount(this.dialect, this.t, c, p.id)})`
-  }
-
-  /** The project's default account, while it is still one of its accounts: an id or null. */
-  private defaultOf(p: AnyTable): SQL {
-    const pc = aliasedTable(this.t.projectConnections, 'pdf')
-    const c = aliasedTable(this.t.connections, 'pdc')
-    return sql`(select ${pc.connectionId} from ${aliasedFrom(pc)} inner join ${aliasedFrom(c)} on ${c.id} = ${pc.connectionId} where ${pc.projectId} = ${p.id} and ${pc.isDefault} = ${this.yes()} and ${this.usable(c, p)})`
   }
 
   /**
@@ -121,17 +109,10 @@ export class ProjectConnectionsAdapter {
           eq(pcT.projectId, projectId),
           eq(pcT.isDefault, true),
           guard,
-          sql`not exists (select 1 from ${aliasedFrom(c)} inner join ${aliasedFrom(p)} on ${p.id} = ${projectId} where ${c.id} = ${pcT.connectionId} and ${this.usable(c, p)})`,
+          sql`not exists (select 1 from ${aliasedFrom(c)} inner join ${aliasedFrom(p)} on ${p.id} = ${projectId} where ${c.id} = ${pcT.connectionId} and ${this.fields.usable(c, p)})`,
         ),
       )
       .returning({ id: pcT.connectionId })
-  }
-
-  /** The workspace's own account, while it is one of the project's: an id or null. */
-  private overrideOf(workspaceId: SQL | unknown, p: AnyTable): SQL {
-    const wc = aliasedTable(this.t.workspaceConnections, 'pwo')
-    const c = aliasedTable(this.t.connections, 'pwc')
-    return sql`(select ${wc.connectionId} from ${aliasedFrom(wc)} inner join ${aliasedFrom(c)} on ${c.id} = ${wc.connectionId} where ${wc.workspaceId} = ${workspaceId} and ${this.usable(c, p)})`
   }
 
   /**
@@ -155,7 +136,7 @@ export class ProjectConnectionsAdapter {
       .select({ id: c.id })
       .from(wf)
       .innerJoin(p, eq(p.id, wf.projectId))
-      .innerJoin(c, and(this.usable(c, p), alone))
+      .innerJoin(c, and(this.fields.usable(c, p), alone))
       .where(
         and(
           eq(wf.id, workflowId),
@@ -165,12 +146,6 @@ export class ProjectConnectionsAdapter {
       )
       .limit(1)
     return rows.length > 0
-  }
-
-  /** Whether the reader may open the workspace; everyone when no reader is named. */
-  private workspaceVisible(viewer: string | undefined, w: AnyTable, p: AnyTable): SQL {
-    if (!viewer || !this.roles) return sql`1 = 1`
-    return sql`${this.roles.workspaceRoleOf(viewer, { organizationId: p.organizationId, projectId: p.id, workspaceId: w.id })} is not null`
   }
 
   /**
@@ -186,17 +161,8 @@ export class ProjectConnectionsAdapter {
     const p = aliasedTable(this.t.projects, 'plp')
     const pc = aliasedTable(this.t.projectConnections, 'plpc')
     const c = aliasedTable(this.t.connections, 'plc')
-    const u = aliasedTable(this.t.user, 'plu')
-    const d = aliasedTable(this.t.deployments, 'pld')
-    const wf = aliasedTable(this.t.workflows, 'plwf')
-    const dw = aliasedTable(this.t.workspaces, 'pldw')
     const w = aliasedTable(this.t.workspaces, 'plw')
-    const lc = aliasedTable(this.t.connections, 'pllc')
-    const wd = aliasedTable(this.t.deployments, 'plwd')
-    const ww = aliasedTable(this.t.workflows, 'plww')
-    // Counted, like named, only from the workspaces the reader can open (security review L3).
-    const deployedHere = sql`from ${aliasedFrom(d)} inner join ${aliasedFrom(wf)} on ${wf.id} = ${d.workflowId} inner join ${aliasedFrom(dw)} on ${dw.id} = ${wf.workspaceId} where ${d.connectionId} = ${c.id} and ${wf.projectId} = ${p.id} and ${d.status} = 'success' and ${this.workspaceVisible(viewer, dw, p)}`
-    const deployedFrom = sql`(select ${jsonArrayOfValues(this.dialect, sql`names.name`, sql`names.name`)} from (select distinct ${dw.name} as name from ${aliasedFrom(d)} inner join ${aliasedFrom(wf)} on ${wf.id} = ${d.workflowId} inner join ${aliasedFrom(dw)} on ${dw.id} = ${wf.workspaceId} where ${d.connectionId} = ${c.id} and ${wf.projectId} = ${p.id} and ${d.status} = 'success' and ${this.workspaceVisible(viewer, dw, p)}) as names)`
+    const usage = this.fields.usageOf(c, p, viewer)
     const accounts = jsonArrayOf(
       this.dialect,
       {
@@ -204,37 +170,30 @@ export class ProjectConnectionsAdapter {
         provider: c.provider,
         name: c.name,
         credentials: c.credentials,
-        createdByName: sql`(select ${u.name} from ${aliasedFrom(u)} where ${u.id} = ${c.createdBy})`,
-        scope: sql`(case when ${c.projectId} is null then 'shared' else 'project' end)`,
+        createdByName: this.fields.creatorName(c),
+        scope: this.fields.scopeOf(c),
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: isoText(this.dialect, c.tokenExpiresAt),
         // A default the project can no longer use is no default (it resolves as none for deploys too).
         isDefault: jsonBool(
           this.dialect,
-          sql`${pc.isDefault} = ${this.yes()} and ${servesProject(this.dialect, this.t, c, p.id)}`,
+          sql`${pc.isDefault} = ${this.fields.yes()} and ${servesProject(this.dialect, this.t, c, p.id)}`,
         ),
         available: jsonBool(this.dialect, servesProject(this.dialect, this.t, c, p.id)),
-        deploymentCount: sql`(select count(*) ${deployedHere})`,
-        lastDeployAt: isoText(this.dialect, sql`(select max(${d.createdAt}) ${deployedHere})`),
-        deployedFrom: nestedJson(this.dialect, deployedFrom),
+        deploymentCount: usage.count,
+        lastDeployAt: usage.lastAt,
+        deployedFrom: nestedJson(this.dialect, usage.from),
         addedAt: isoText(this.dialect, pc.createdAt),
       },
       sql`${pc.isDefault} desc, ${c.name}, ${c.id}`,
     )
-    const override = this.overrideOf(w.id, p)
-    const chosen = sql`coalesce(${override}, ${this.defaultOf(p)})`
     const workspaceRows = jsonArrayOf(
       this.dialect,
       {
         workspaceId: w.id,
         name: w.name,
-        connectionId: chosen,
-        connectionName: sql`(select ${lc.name} from ${aliasedFrom(lc)} where ${lc.id} = ${chosen})`,
-        source: sql`(case when ${override} is not null then 'override' when ${this.defaultOf(p)} is not null then 'default' else 'none' end)`,
-        lastDeployAt: isoText(
-          this.dialect,
-          sql`(select max(${wd.createdAt}) from ${aliasedFrom(wd)} inner join ${aliasedFrom(ww)} on ${ww.id} = ${wd.workflowId} where ${ww.workspaceId} = ${w.id} and ${wd.status} = 'success')`,
-        ),
+        ...this.fields.workspaceAccount(w, p),
+        lastDeployAt: this.fields.workspaceLastDeployAt(w),
       },
       sql`${w.name}, ${w.id}`,
     )
@@ -244,7 +203,7 @@ export class ProjectConnectionsAdapter {
           sql`(select ${accounts} from ${aliasedFrom(pc)} inner join ${aliasedFrom(c)} on ${c.id} = ${pc.connectionId} where ${pc.projectId} = ${p.id} and ${c.organizationId} = ${p.organizationId})`,
         ),
         workspaces: fieldOf(
-          sql`(select ${workspaceRows} from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${this.workspaceVisible(viewer, w, p)})`,
+          sql`(select ${workspaceRows} from ${aliasedFrom(w)} where ${w.projectId} = ${p.id} and ${this.fields.workspaceVisible(viewer, w, p)})`,
         ),
       })
       .from(p)
@@ -283,8 +242,7 @@ export class ProjectConnectionsAdapter {
     const p = aliasedTable(this.t.projects, 'psp')
     const dc = aliasedTable(this.t.connections, 'psdc')
     const w = aliasedTable(this.t.workspaces, 'psw')
-    const wc = aliasedTable(this.t.connections, 'pswc')
-    const fallback = this.defaultOf(p)
+    const fallback = this.fields.defaultOf(p)
     // A workspace's row shows only where it deploys: its credentials aren't read.
     const defaultAccount =
       workspaceId === null
@@ -294,16 +252,12 @@ export class ProjectConnectionsAdapter {
             credentials: dc.credentials,
           })} from ${aliasedFrom(dc)} where ${dc.id} = ${fallback})`
         : sql`null`
-    const override = this.overrideOf(w.id, p)
-    const chosen = sql`coalesce(${override}, ${fallback})`
     const workspace =
       workspaceId === null
         ? sql`null`
         : sql`(select ${jsonObjectOf(this.dialect, {
-            connectionId: chosen,
-            connectionName: sql`(select ${wc.name} from ${aliasedFrom(wc)} where ${wc.id} = ${chosen})`,
-            source: sql`(case when ${override} is not null then 'override' when ${fallback} is not null then 'default' else 'none' end)`,
-          })} from ${aliasedFrom(w)} where ${w.id} = ${workspaceId} and ${w.projectId} = ${p.id} and ${this.workspaceVisible(viewer, w, p)})`
+            ...this.fields.workspaceAccount(w, p),
+          })} from ${aliasedFrom(w)} where ${w.id} = ${workspaceId} and ${w.projectId} = ${p.id} and ${this.fields.workspaceVisible(viewer, w, p)})`
     const rows = (await this.db
       .select({
         account: fieldOf(defaultAccount),
@@ -399,7 +353,7 @@ export class ProjectConnectionsAdapter {
     const has = aliasedTable(this.t.projectConnections, 'pdh')
     const dc = aliasedTable(this.t.connections, 'pdd')
     const list = idList(this.dialect, ids)
-    const yes = this.yes()
+    const yes = this.fields.yes()
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .insert(pcT)
@@ -488,7 +442,7 @@ export class ProjectConnectionsAdapter {
     const p = aliasedTable(this.t.projects, 'pcp')
     const has = aliasedTable(this.t.projectConnections, 'pch')
     const made = aliasedTable(this.t.connections, 'pcm')
-    const yes = this.yes()
+    const yes = this.fields.yes()
     const row = {
       id: input.id,
       organizationId: input.organizationId,
@@ -557,7 +511,7 @@ export class ProjectConnectionsAdapter {
     const pcT = this.t.projectConnections
     const p = aliasedTable(this.t.projects, 'psp')
     const c = aliasedTable(this.t.connections, 'psc')
-    const target = sql`exists (select 1 from ${aliasedFrom(c)} inner join ${aliasedFrom(p)} on ${p.id} = ${projectId} where ${c.id} = ${connectionId} and ${this.usable(c, p)})`
+    const target = sql`exists (select 1 from ${aliasedFrom(c)} inner join ${aliasedFrom(p)} on ${p.id} = ${projectId} where ${c.id} = ${connectionId} and ${this.fields.usable(c, p)})`
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .update(pcT)
@@ -632,7 +586,7 @@ export class ProjectConnectionsAdapter {
                   and(
                     eq(w.id, input.workspaceId),
                     eq(w.projectId, input.projectId),
-                    this.usable(c, p),
+                    this.fields.usable(c, p),
                   ),
                 ),
             )
@@ -653,7 +607,7 @@ export class ProjectConnectionsAdapter {
               ? sql<string | null>`null`
               : sql<
                   string | null
-                >`(select ${c.name} from ${aliasedFrom(c)} where ${c.id} = ${connectionId} and ${this.usable(c, p)})`,
+                >`(select ${c.name} from ${aliasedFrom(c)} where ${c.id} = ${connectionId} and ${this.fields.usable(c, p)})`,
         })
         .from(w)
         .innerJoin(p, eq(p.id, w.projectId))
@@ -692,7 +646,7 @@ export class ProjectConnectionsAdapter {
     const oc = aliasedTable(this.t.connections, 'pro')
     const d = aliasedTable(this.t.deployments, 'prd')
     const wf = aliasedTable(this.t.workflows, 'prf')
-    const yes = this.yes()
+    const yes = this.fields.yes()
     const projectWorkspaces = this.db.select({ id: w.id }).from(w).where(eq(w.projectId, projectId))
     // Workflows whose workers went out with this account and haven't been taken down.
     const live = sql`from ${aliasedFrom(wf)} where ${wf.currentVersionId} is not null and exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${d.status} = 'success')`
@@ -840,8 +794,8 @@ export class ProjectConnectionsAdapter {
     const c = aliasedTable(this.t.connections, 'ptc')
     const chosen =
       workspaceId === null
-        ? this.defaultOf(p)
-        : sql`coalesce(${this.overrideOf(workspaceId, p)}, ${this.defaultOf(p)})`
+        ? this.fields.defaultOf(p)
+        : sql`coalesce(${this.fields.overrideOf(workspaceId, p)}, ${this.fields.defaultOf(p)})`
     const rows = (await this.db
       .select({
         id: c.id,
@@ -851,12 +805,12 @@ export class ProjectConnectionsAdapter {
         scope: sql<string>`(case when ${c.projectId} is null then 'shared' else 'project' end)`,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
-        chosen: sql<unknown>`(case when ${c.id} = ${chosen} then ${this.yes()} else ${this.dialect === 'pg' ? sql`false` : sql`0`} end)`,
+        chosen: sql<unknown>`(case when ${c.id} = ${chosen} then ${this.fields.yes()} else ${this.dialect === 'pg' ? sql`false` : sql`0`} end)`,
       })
       .from(pc)
       .innerJoin(p, eq(p.id, pc.projectId))
       .innerJoin(c, eq(c.id, pc.connectionId))
-      .where(and(eq(pc.projectId, projectId), this.usable(c, p)))
+      .where(and(eq(pc.projectId, projectId), this.fields.usable(c, p)))
       .orderBy(c.name, c.id)) as (Omit<DeployTargetRow, 'chosen'> & { chosen: unknown })[]
     const shaped: DeployTargetRow[] = []
     for (const row of rows) {

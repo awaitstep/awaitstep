@@ -27,7 +27,6 @@ import type {
   LiveService,
   RunControlTarget,
   ExpiringConnectionsCheck,
-  ProjectSetupCounts,
 } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
@@ -45,7 +44,6 @@ import {
   type Dialect,
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
-import { reachesProject } from './variable-reach.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { latestDeployedName } from './deployment-snapshot.js'
 
@@ -63,10 +61,6 @@ export interface ConnectionTables {
   member: AnyTable
   user: AnyTable
   notifications: AnyTable
-  envVars: AnyTable
-  envVarProjects: AnyTable
-  apiKeys: AnyTable
-  apiKeyProjects: AnyTable
 }
 
 const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
@@ -723,60 +717,6 @@ export class ConnectionsAdapter {
     if ((results[0] ?? []).length === 0) return null
     const [listed] = await this.shape(results[results.length - 1] as ListedRow[])
     return listed ?? null
-  }
-
-  /**
-   * What the project has set up, for its empty pages — one statement: one of
-   * its Cloudflare accounts whose token works and hasn't expired, the
-   * org variables it inherits (those it doesn't set itself), its own
-   * variables and its live keys. Null when the project isn't the organization's.
-   */
-  async projectSetup(
-    organizationId: string,
-    projectId: string,
-    now: string,
-  ): Promise<ProjectSetupCounts | null> {
-    const p = this.t.projects
-    const c = aliasedTable(this.table, 'psc')
-    const ov = aliasedTable(this.t.envVars, 'psov')
-    const pv = aliasedTable(this.t.envVars, 'pspv')
-    const k = aliasedTable(this.t.apiKeys, 'psk')
-    const akp = aliasedTable(this.t.apiKeyProjects, 'pskp')
-    const projectVar = (v: AnyTable) => sql`${v.projectId} = ${p.id} and ${v.workspaceId} is null`
-    const rows = (await this.db
-      .select({
-        cloudflareConnected: fieldOf(
-          sql<unknown>`exists (select 1 from ${aliasedFrom(c)} where ${c.organizationId} = ${p.organizationId} and ${c.provider} = 'cloudflare' and ${isProjectsAccount(this.dialect, this.t, c, p.id)} and ${c.tokenStatus} <> 'invalid' and (${c.tokenExpiresAt} is null or ${c.tokenExpiresAt} > ${now}))`,
-        ),
-        orgVariables: fieldOf(
-          sql<number>`(select count(*) from ${aliasedFrom(ov)} where ${ov.organizationId} = ${p.organizationId} and ${ov.projectId} is null and ${ov.workspaceId} is null and ${reachesProject(this.dialect, this.t, ov, p.id)} and not exists (select 1 from ${aliasedFrom(pv)} where ${projectVar(pv)} and ${pv.name} = ${ov.name}))`.mapWith(
-            Number,
-          ),
-        ),
-        projectVariables: fieldOf(
-          sql<number>`(select count(*) from ${aliasedFrom(pv)} where ${projectVar(pv)})`.mapWith(
-            Number,
-          ),
-        ),
-        projectKeys: fieldOf(
-          sql<number>`(select count(*) from ${aliasedFrom(k)} where ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))`.mapWith(
-            Number,
-          ),
-        ),
-      })
-      .from(p)
-      .where(and(eq(p.id, projectId), eq(p.organizationId, organizationId)))
-      .limit(1)) as (Omit<ProjectSetupCounts, 'cloudflareConnected'> & {
-      cloudflareConnected: unknown
-    })[]
-    const row = rows[0]
-    if (!row) return null
-    return {
-      cloudflareConnected: truthy(row.cloudflareConnected),
-      orgVariables: Number(row.orgVariables),
-      projectVariables: Number(row.projectVariables),
-      projectKeys: Number(row.projectKeys),
-    }
   }
 
   /** Whether a row went: false when it was already gone. Its active runs become due. */

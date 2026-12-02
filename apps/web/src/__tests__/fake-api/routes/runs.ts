@@ -8,7 +8,6 @@ import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 export function runRoutes(api: FakeApiContext): RouteTable {
   return {
     // The org home's "Failing now": nothing failing unless a test says so.
-    'GET /failing': { data: [] },
     'GET /runs': (req: FakeRequest) => {
       const ws = workspaceBySlugs(api.data.seed, req.query)
       return ws

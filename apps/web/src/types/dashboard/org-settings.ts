@@ -1,4 +1,4 @@
-import type { ConnectionTokenStatus } from '@awaitstep/ir'
+import type { ConnectionTokenStatus, InvitationItem, MemberPlace } from '@awaitstep/ir'
 import type { AccessDraft, AccessProject } from './access'
 import type { ProjectRole } from './projects'
 import type { OrgRole, Person } from './session'
@@ -7,43 +7,26 @@ import type { WorkspaceRole } from './workspaces'
 // Dashboard types for org settings: members, invitations, connections.
 // Web-only until B2 (access, invites) and B9 (connections) move them.
 
-/** One place someone can work, for the Members page's "Has access to" column. */
-export interface AccessPlace {
-  project: { id: string; name: string; workspaceCount: number }
-  /** Null for a whole-project role. */
-  workspace: { id: string; name: string } | null
-  role: ProjectRole | WorkspaceRole
-}
-
 /** A row on org Settings → Members. */
 export interface OrgMember {
   person: Person
   role: OrgRole
   /** Empty for owners and admins, who open every project. */
-  places: AccessPlace[]
+  places: MemberPlace[]
 }
 
 /** What the access editor loads for one person: every project in the org and their roles. */
 export interface PersonAccess {
   person: Person
   joinedAt: string
+  /** The project they are being added to, named by the URL. */
+  addToProjectId: string | null
   projects: AccessProject[]
   draft: AccessDraft
 }
 
 /** A pending invitation. */
-export interface Invitation {
-  id: string
-  email: string
-  role: OrgRole
-  /** Only places in projects the viewer can open, and that still exist. */
-  places: (
-    | { kind: 'project'; project: string; workspace: null; role: ProjectRole | WorkspaceRole }
-    | { kind: 'workspace'; project: string; workspace: string; role: ProjectRole | WorkspaceRole }
-  )[]
-  sentAt: string
-  invitedBy: { id: string; name: string }
-}
+export type Invitation = InvitationItem
 
 export interface NewInvitesInput {
   emails: string[]

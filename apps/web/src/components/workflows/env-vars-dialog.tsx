@@ -20,6 +20,7 @@ import {
   type EnvGroup,
   type EnvRow,
 } from '../../lib/workflows/env-vars'
+import { itemPageKeys } from '../../lib/workflows/item-page-cache'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
@@ -95,22 +96,11 @@ function EnvVarsForm({ workflowId, onDone, onEditedChange }: EnvVarsFormProps) {
   const queryClient = useQueryClient()
   const access = useEditorAccess()
   const enabled = ready && workflowId !== 'new'
-  // The workflow's own row (secrets masked), not the editor's workflow-full
-  // query: refetching that one makes the canvas rebuild itself from the saved
-  // version and drop the drawing and undo history in front of it.
-  const detail = useQuery({ ...queries.workflows.detail(workflowId), enabled })
-  // Read only for the names a version declares; this never causes a fetch of its own.
-  const full = useQuery({
-    ...queries.workflows.full(workflowId),
-    enabled,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    staleTime: Infinity,
-  })
+  const detail = useQuery({ ...queries.itemPage.envVars(workflowId), enabled })
   const saved = parseEnvVars(detail.data?.envVars)
   // Nothing stored but names declared (an import): start from those, as the
   // old panel did, so saving does not drop them from the next version.
-  const base = saved.length > 0 ? saved : declaredEnvRows(full.data?.version?.ir)
+  const base = saved.length > 0 ? saved : declaredEnvRows(detail.data?.declared ?? [])
 
   // The draft starts from what is stored, then is the person's.
   const [draft, setDraft] = useState<DraftEnvRow[] | null>(null)
@@ -153,7 +143,7 @@ function EnvVarsForm({ workflowId, onDone, onEditedChange }: EnvVarsFormProps) {
         queryKey: ['workflow-full', workflowId],
         refetchType: 'none',
       })
-      await queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })
+      await queryClient.invalidateQueries({ queryKey: itemPageKeys.envVars(workflowId) })
       onDone()
     },
     onError: (err) => setServerError(failureLine(err, 'Couldn’t save the variables')),

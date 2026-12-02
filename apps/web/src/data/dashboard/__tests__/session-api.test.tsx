@@ -33,10 +33,7 @@ const ACME_ROW = {
   projectCount: 1,
   memberCount: 6,
   viewerCan: {},
-  grants: {
-    projects: [],
-    workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'editor' }],
-  },
+  grants: { first: [{ kind: 'workspace', name: 'Sales', role: 'editor' }], more: 0 },
   health: { failing: 1, lastRunAt: '2026-10-31T11:55:00.000Z' },
 }
 

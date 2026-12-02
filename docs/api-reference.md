@@ -582,27 +582,6 @@ variables inside are still edited and deleted as their own permissions allow.
 Response: `{ "lock": { "setBy": { "id": "usr_...", "name": "Ama Mensah" }, "setAt": "2026-10-29T10:00:00.000Z" } }`,
 or `{ "lock": null }` when off.
 
-### `GET /projects/:id/setup`
-
-Session only (an API key answers `403`). What the project has set up, for its
-empty pages: one statement.
-
-| Param | In   | Required | Description |
-| ----- | ---- | -------- | ----------- |
-| `id`  | path | yes      | Project ID  |
-
-```json
-{ "cloudflareConnected": true, "orgVariables": 2, "projectVariables": 1, "projectKeys": 0 }
-```
-
-- `cloudflareConnected`: a Cloudflare connection serves the project (every
-  project, or it is on the list) and its token isn't `invalid` or past its expiry.
-- `orgVariables`: organization variables the project inherits — those it doesn't
-  set itself. `projectVariables`: variables set at the project.
-- `projectKeys`: project-level keys not revoked and not expired.
-
-A project the caller can't open answers `404`.
-
 ### `GET /projects/:id/shared`
 
 Session only (an API key answers `403`). The project's Workflows & functions page:
@@ -802,12 +781,12 @@ Response: `{ "moved": ["wf_..."] }`
 ### `GET /scope`
 
 Session only. What the dashboard URL `/{org}/{project}/{workspace}` names:
-`{ found: true, org, project?, workspace? }`, each level with its record,
-the caller's role there and `viewerCan`; or `{ found: false, notFound: {
+`{ found: true, org, project?, workspace? }`, each level with its id, slug,
+name, lock (a workspace its colour, an org its logo), the caller's role there
+and `viewerCan`; or `{ found: false, notFound: {
 kind, slug, parent } }` naming the first level that did not match. A slug the
-caller may not open reads as not found. The workspace record also carries
-`runsByHour`: its runs in each of the 24 hours up to now, oldest first, as
-`{ runs, complete, failed }`.
+caller may not open reads as not found. It carries no people, counts or runs:
+each page section reads its own.
 
 | Param       | In    | Required | Description                      |
 | ----------- | ----- | -------- | -------------------------------- |
@@ -821,9 +800,9 @@ One request per page section, shaped to what it renders. They are dashboard
 reads: no whole rows, no emails outside the audience `/scope` and
 `/members` define, and no secret or credential.
 
-- `GET /orgs/:slug/home-summary` — `{ failing: { count, first }, activity[≤5] }`
-  for the org home; `first` is the same workflow/project/workspace/run record
-  `/failing` returns, or `null`. `activity` is Recent activity, newest first:
+- `GET /orgs/:slug/home-summary` — `{ projects, deployed, failing: { count, first }, activity[≤5] }`
+  for the org home; `first` is the most recent failure's workflow, project,
+  workspace and run, or `null`. `activity` is Recent activity, newest first:
   each successful deploy, each workflow's latest failed run and each share to
   the project, in workspaces the viewer can open — `{ id, kind:
 "deployed"|"failed"|"shared", workflow: { name, kind }, version, project: {
@@ -832,9 +811,38 @@ slug, name }, workspace: { slug, name, colour }, at }`, `version` set on a
 - `GET /projects/:id/summary?org=` — `{ admins: { count, people[≤5] },
 projectKeys, variables: { total, own, inherited, first[≤2] }, shared: {
 count, first[≤2] } }` for the workspaces page's Project-wide cards.
-- `GET /workspaces/:id/overview` — `{ counts, needsAttention, recent[≤4],
-shared: { out, in } }` for a workspace's Overview. People come from
-  `/scope`; an empty workspace asks for nothing else.
+- `GET /workspaces/:id/overview` — `{ description, firstInProject, counts,
+people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
+  workspace's Overview; an empty workspace asks for nothing else.
+  `runsByHour` is its runs in each of the 24 hours up to now, oldest first, as
+  `{ runs, complete, failed }`.
+- `GET /projects/:id/page/…` and `GET /workspaces/:id/page/…` — a project's and
+  a workspace's own pages, one endpoint per section (session only; the shapes
+  follow the page). Project: `general`, `general/removal` (read when Delete
+  opens), `welcome`, `new-workspace`, `workspaces` (its cards), and what its
+  switcher, menus and dialogs draw: `workspace-switcher`, `menu`,
+  `workspace-options`, `workspace-slug?name=`, `new-workspace/people`,
+  `add-people`, `move-orgs`. Its settings lists, a page at a time (`?cursor=`):
+  `accounts` (with `accounts/:connectionId/workspaces`), `workspace-accounts`,
+  `keys/own`, `keys/reaching`, `keys/workspaces`, `members/whole`,
+  `members/workspaces`; and what its account pickers draw: `account-options`,
+  `default-account-options`, `addable-accounts`, `default-account`.
+  Workspace: `general`, `welcome`, `items?kind=&filter=` (a page of rows, with
+  each filter's count on the first), `shared` (what the project's other
+  workspaces shared, a page at a time), `add-people`, `account` (its Deploys
+  to), `keys/own`, `keys/shared`, `keys/project`, `members/own`,
+  `members/inherited`, `members/leaving`, and, read when Move opens, `move`
+  and `move/items`.
+- `GET /org-page/…?org=` — an organization's dialogs and pickers, the same way:
+  `home-projects?search=&recent=&cursor=` (the org home's cards, 24 a page, the
+  first of `recent` leading), `project-options`, `project-switcher`, `invite-places`, `people-options`,
+  `admins`, `landing-project?recent=`, `project-slug?name=`; Settings' lists, a
+  page at a time: `accounts`, `keys`, `members`, `invitations`; and
+  Resources › Nodes: `marketplace/filters` (the Show pills' and categories'
+  counts and the chosen registry) and
+  `marketplace/nodes?section=installed|available&category=&q=&cursor=` (24
+  cards a page, by name).
+- `GET /orgs/switcher` — the org switcher's rows.
 - `GET /workspaces/:id/settings-counts` — `{ members, keys, variables }` for
   Workspace Settings' tab pills; a tab's list loads when it opens.
 - `GET /projects/:id/connections/summary` — `{ default }` for Project Settings'
@@ -842,12 +850,17 @@ shared: { out, in } }` for a workspace's Overview. People come from
   Settings' Deploys to. The account lists load when the picker opens.
 - `GET /workflows/:id/summary` — `{ currentVersion, versionCount,
 lastSuccessfulDeploy, latestDeploy, deployCount, runs: { counts, total,
-byHour }, libraryUpdates }` for a workflow page's band, header and tabs. The full versions,
-  deployments and runs lists stay on their own tabs. `libraryUpdates` lists
+byHour }, libraryUpdates }`. `libraryUpdates` lists
   each library item an account's live deployment bundled at an older version
   than the latest published one, one entry per item and account:
   `{ itemId, name, kind, latest, runs, accountId, accountName }`. The next
   deploy to that account bundles `latest`.
+- `GET /workflows/:id/page/…` — a workflow or function's own page, one
+  endpoint per section (session only; the shapes follow the page): `head` (its name, counts
+  and what is live), `overview`, `versions`, `runs` (`?result=failed`),
+  `run-statuses?ids=` (1–100, for the rows still going), `deployments`, and, read when
+  they open, `deployments/:deploymentId` (a row's details), `live` (Take down) and
+  `removal` (Delete).
 - `GET /resources/counts?org=` — `{ installedNodes, variables }` for
   Resources' two tab pills.
 - `GET /connections/accounts?org=` — `{ data: [{ id, name, accountSuffix,
@@ -863,10 +876,10 @@ Session only. The organizations the session is a member of, with the
 caller's `role`, `projectCount`, `memberCount` and `viewerCan`, plus what
 `/dashboard`'s org cards show:
 
-- `grants`: the caller's own roles there, oldest first —
-  `projects: [{ name, role }]` (project-wide) and
-  `workspaces: [{ name, projectName, role }]` (single workspaces). Empty for
-  owners and admins, whose role covers everything.
+- `grants`: the caller's own roles there as a card names them —
+  `first: [{ kind: "workspace"|"project", name, role }]`, at most two (single
+  workspaces first, each oldest first), and `more`, how many others there
+  are. None for owners and admins, whose role covers everything.
 - `health`: `{ failing, lastRunAt }` over the workflows in workspaces the
   caller can open — workflows whose latest run failed, and the last run's
   time (`null` with no runs).
@@ -914,13 +927,6 @@ removed image stops showing within it),
 `Cross-Origin-Resource-Policy: same-site`. An image that was replaced or
 cleared, or whose owner was deleted, is `404`.
 
-### `GET /failing`
-
-Session only. Workflows and functions whose latest run failed, across the
-organization's workspaces the caller can open (`?org=` or
-`?organizationId=`), most recent failure first, with the run and where each
-lives.
-
 ---
 
 ## Members and access
@@ -952,7 +958,9 @@ can open, with those workspaces and roles).
 
 The access editor's data (org owners and admins): the person, `orgRole`,
 every project in the organization with its workspaces, and their
-`projectRoles` and `workspaceRoles` keyed by id.
+`projectRoles` and `workspaceRoles` keyed by id. `?add=<project slug>` also
+answers that project's id as `addToProjectId` (null when the organization has
+no such project).
 
 ### `PUT /members/:userId/access`
 
@@ -4020,7 +4028,10 @@ owner.
 The person's own rows, the same in every organization (B10): no `?org=`, and
 no key reads or changes them (`403`).
 
-#### `GET /account`
+Each section of the Your account pages reads its own part; they are the
+dashboard's reads, shaped for those sections.
+
+#### `GET /account/page/profile`
 
 ```json
 {
@@ -4042,8 +4053,20 @@ no key reads or changes them (`403`).
       "onlyOwner": true
     }
   ],
-  "deleteBlockedReason": "You're the only owner of Acme Inc",
-  "signInMethods": [
+  "deleteBlockedReason": "You're the only owner of Acme Inc"
+}
+```
+
+`projectCount` counts the projects the person can open. `onlyOwner` is true
+where nobody else owns the organization; `deleteBlockedReason` names every
+such organization.
+
+#### `GET /account/page/sign-in`
+
+```json
+{
+  "email": "ama@acme.test",
+  "methods": [
     {
       "provider": "github",
       "connected": true,
@@ -4053,21 +4076,25 @@ no key reads or changes them (`403`).
     { "provider": "google", "connected": false, "connectedAt": null, "accountId": null },
     { "provider": "email", "connected": true, "connectedAt": null, "accountId": null }
   ],
-  "providers": { "github": true, "google": true, "emailLink": true },
-  "secondStep": {
-    "authenticator": true,
-    "passkeys": [{ "id": "…", "name": "Chrome on macOS", "createdAt": "2026-11-29T10:00:00.000Z" }]
-  }
+  "providers": { "github": true, "google": true, "emailLink": true }
 }
 ```
 
-`projectCount` counts the projects the person can open. `onlyOwner` is true
-where nobody else owns the organization; `deleteBlockedReason` names every
-such organization. `signInMethods` lists the providers the instance turns on
-(and any still linked after it turned one off), then the email link when the
-instance sends magic links. `providers` is what the instance turns on.
-`secondStep` is what the person can confirm sensitive changes with: whether
-an authenticator app is on, and their passkeys (never a key or a credential).
+`methods` lists the providers the instance turns on (and any still linked
+after it turned one off), then the email link when the instance sends magic
+links. `providers` is what the instance turns on.
+
+#### `GET /account/page/second-step`
+
+```json
+{
+  "authenticator": true,
+  "passkeys": [{ "id": "…", "name": "Chrome on macOS", "createdAt": "2026-11-29T10:00:00.000Z" }]
+}
+```
+
+What the person can confirm sensitive changes with: whether an authenticator
+app is on, and their passkeys (never a key or a credential).
 
 #### `POST /account/onboarding/complete`
 
@@ -4162,7 +4189,7 @@ better-auth's `/two-factor/verify-totp`, `/two-factor/verify-backup-code`,
 `/two-factor/get-totp-uri`, `/two-factor/generate-backup-codes`,
 `/two-factor/send-otp`, `/two-factor/verify-otp`
 and `/passkey/list-user-passkeys` are closed: codes are checked only here,
-and passkeys are listed by `GET /account`. Recovery codes are given once, in
+and passkeys are listed by `GET /account/page/second-step`. Recovery codes are given once, in
 the answer to `/two-factor/enable`; new ones mean turning the authenticator
 off and on again. A passkey's name is 1 to 60
 characters.
@@ -4243,7 +4270,7 @@ cross-site page can't write audit rows (see "Calling from a browser").
   verified address — at sign-in, and through `POST /api/auth/link-social`.
   Another address is refused, and the browser goes to `errorCallbackURL` with
   `?error=email_does_not_match` (or `account_already_linked_to_different_user`).
-  `POST /api/auth/unlink-account` takes the `accountId` from `GET /account` and
+  `POST /api/auth/unlink-account` takes the `accountId` from `GET /account/page/sign-in` and
   needs a sign-in within the last day (`403` `SESSION_NOT_FRESH` otherwise).
   The last way in that works may go only while the instance sends email
   links; a provider the instance turned off doesn't count as one. Otherwise it
@@ -4260,10 +4287,10 @@ cross-site page can't write audit rows (see "Calling from a browser").
   `/account-info` (they hand out the person's GitHub or Google tokens) and
   `/delete-user/callback`. `/get-session` answers without the session's `token`.
 
-### Inbox and What's new
+### Inbox
 
-A person's own (B8): no key reads or marks them. The Inbox is per
-organization (`?org=`); the What's new visit is per person.
+A person's own (B8): no key reads or marks them. It is per
+organization (`?org=`).
 
 #### `GET /notifications`
 
@@ -4330,16 +4357,6 @@ reads as read. `link.to` names where the row leads by slug — `workspace`
 }
 ```
 
-#### `GET /notifications/count`
-
-The shell's unread badge, and nothing else: one `COUNT` over the same rows
-`GET /notifications` would show unread, for the caller in `?org=`. The list
-itself is fetched when the Inbox opens.
-
-```json
-{ "unread": 3 }
-```
-
 #### `POST /notifications/:id/read`
 
 Marks one of the caller's rows in the organization read: `{ "ok": true }`;
@@ -4351,11 +4368,26 @@ Marks every unread row of the caller's in the organization read:
 `{ "updated": 3 }`. `updated` counts the rows marked now, which can include
 answered requests the list already showed as read.
 
-#### `GET /releases/visit` · `PUT /releases/visit`
+### Rail and What's new
 
-When the caller last closed What's new and which notes it showed them —
-`{ "lastVisit": "2026-10-29T12:00:00.000Z", "seen": ["rel_audit", …] }`, or
-`{ "lastVisit": null, "seen": [] }` if never. `PUT` with `{ "seen": [ids] }`
-(at most 500, each ≤ 100 characters; `422` otherwise) records now and those
-ids. A note is "New to you" until its id is seen, whatever its date: notes
-ship with the web app, and reach people when their build does.
+Session only, like the Inbox.
+
+#### `GET /rail?org=`
+
+The rail's two markers, polled while it shows: `{ "unread": 3, "whatsNew": true }`
+— the Inbox's unread count in the organization and whether What's new has a
+note the caller hasn't seen. `404` for an organization they are not in. What
+is behind each is read when it opens.
+
+#### `GET /releases`
+
+What's new: `{ "lastVisit": "2026-10-29T12:00:00.000Z", "releases": [note] }`
+(`lastVisit` is `null` if never), newest first. Each note carries
+`fresh: true` until the caller has seen its id; notes ship with the build.
+
+#### `PUT /releases/visit`
+
+Closing What's new, with `{ "seen": [ids] }` (at most 500, each ≤ 100
+characters; `422` otherwise): records now and those of the ids this build
+ships, ignoring any other. Answers what the rail's dot becomes:
+`{ "whatsNew": false }`.

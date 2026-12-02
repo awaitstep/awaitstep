@@ -1,32 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import type { Project } from '../../../types/dashboard/projects'
-import type { OrgSummary } from '../../../types/dashboard/session'
-import type { Workspace } from '../../../types/dashboard/workspaces'
+import type { SwitcherOrg, SwitcherProject, SwitcherWorkspace } from '@awaitstep/ir'
 import { orgDetail, projectDetail, workspaceDetail } from '../switcher-details'
 
 const NOW = new Date('2026-10-27T12:00:00Z')
 
-const chip = (slug: string, name: string) => ({ id: slug, slug, name, colour: 'green' as const })
+const chip = (slug: string, name: string) => ({ slug, name })
 
-function project(workspaces: ReturnType<typeof chip>[]): Project {
-  return { workspaces } as unknown as Project
+function project(workspaces: ReturnType<typeof chip>[]): SwitcherProject {
+  return { slug: 'p', name: 'P', workspaces }
 }
 
 function workspace(
   counts: { workflows: number; functions: number },
-  people: number,
+  members: number,
   createdAt: string,
-): Workspace {
-  return {
-    counts: { ...counts, sharedOut: 0, runs24h: 0, failing: 0, lastRunAt: null },
-    people: Array.from({ length: people }, (_, i) => ({ id: `p${i}` })),
-    createdAt,
-  } as unknown as Workspace
+): SwitcherWorkspace {
+  return { slug: 'w', name: 'W', colour: 'green', ...counts, members, createdAt }
 }
 
 describe('switcher details', () => {
   it('describes an org by your role and its size', () => {
-    const org = { role: 'owner', projectCount: 3, memberCount: 6 } as OrgSummary
+    const org: SwitcherOrg = {
+      slug: 'acme',
+      name: 'Acme',
+      role: 'owner',
+      projectCount: 3,
+      memberCount: 6,
+    }
     expect(orgDetail(org)).toBe('Owner, 3 projects, 6 members')
     expect(orgDetail({ ...org, role: 'member', projectCount: 1, memberCount: 1 })).toBe(
       'Member, 1 project, 1 member',

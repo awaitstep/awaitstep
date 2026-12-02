@@ -115,12 +115,6 @@ describe.each([
         sharedByName: null,
       })
 
-      const scope = await h.adapter.getScopeBySlugs('u-ama', {
-        org: 'acme',
-        project: 'project-101',
-        workspace: 'sales',
-      })
-      expect(scope!.workspace!.counts.sharedOut).toBe(2)
       const workspaces = await h.adapter.listWorkspacesByProject('p-101', 'u-ama')
       expect(workspaces.map((w) => [w.slug, w.counts.sharedOut])).toEqual([
         ['sales', 2],

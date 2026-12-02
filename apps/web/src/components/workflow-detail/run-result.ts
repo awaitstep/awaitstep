@@ -1,4 +1,4 @@
-import type { RunSummary } from '../../lib/api-client'
+import type { ItemRunRow } from '@awaitstep/ir'
 import type { RunResult } from '../../types/dashboard/runs'
 
 const FAILED = new Set(['errored', 'terminated'])
@@ -13,7 +13,7 @@ export function runResult(status: string): RunResult {
 
 /** How long a finished run took, in ms; null while it is still going. */
 export function runDurationMs(
-  run: Pick<RunSummary, 'status' | 'createdAt' | 'updatedAt'>,
+  run: Pick<ItemRunRow, 'status' | 'createdAt' | 'updatedAt'>,
 ): number | null {
   if (runResult(run.status) === 'running') return null
   return Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt))

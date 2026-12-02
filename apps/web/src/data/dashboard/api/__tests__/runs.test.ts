@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiWorkflowRow, ApiWorkspaceRun } from '../../../../lib/dashboard-api'
+import type { WorkspaceItemListRow } from '@awaitstep/ir'
+import type { ApiWorkspaceRun } from '../../../../lib/dashboard-api'
 import { runResult, toFailingItem, toRunPage, toWorkspaceItem, toWorkspaceRun } from '../runs'
 
 const run = (over: Partial<ApiWorkspaceRun> = {}): ApiWorkspaceRun => ({
@@ -84,58 +85,32 @@ describe('toRunPage / toFailingItem', () => {
 })
 
 describe('toWorkspaceItem', () => {
-  const row = (over: Partial<ApiWorkflowRow> = {}): ApiWorkflowRow => ({
+  const row = (over: Partial<WorkspaceItemListRow> = {}): WorkspaceItemListRow => ({
     id: 'wf-1',
     name: 'Lead enrichment',
-    kind: 'workflow',
-    createdAt: '2026-10-20T00:00:00.000Z',
-    updatedAt: '2026-10-21T00:00:00.000Z',
-    workspaceId: 'ws-1',
-    deployStatus: 'success',
-    deployVersionId: 'v-2',
-    deployedVersion: 2,
-    sharing: null,
-    lastRunStatus: 'running',
+    description: null,
+    deployed: true,
+    version: 2,
     lastRunAt: '2026-10-28T07:00:00.000Z',
-    recentRunStatuses: ['errored', 'complete', 'complete'],
+    recentRuns: ['errored', 'complete', 'complete'],
+    shared: false,
     ...over,
   })
 
-  it('reads deployed from the latest deployment and the bars from the finished runs, oldest first', () => {
-    const item = toWorkspaceItem(row(), { allowed: false, reason: 'Only Editors can share' })
-    expect(item).toMatchObject({
+  it('draws the bars from the finished runs, oldest first, with the newest result beside them', () => {
+    expect(toWorkspaceItem(row(), 'workflow')).toMatchObject({
       status: 'deployed',
       version: 2,
-      workspaceId: 'ws-1',
-      description: null,
+      kind: 'workflow',
       recentRuns: ['succeeded', 'succeeded', 'failed'],
       lastRun: { result: 'failed', at: '2026-10-28T07:00:00.000Z' },
-      sharing: null,
-      usedBy: [],
+      shared: false,
     })
-    expect(item.shareToggle).toEqual({ allowed: false, reason: 'Only Editors can share' })
-  })
-
-  it('carries the share and takes the switch’s state from the workspace’s capability', () => {
-    const sharing = { sharedAt: '2026-10-29T10:00:00.000Z', sharedBy: { id: 'u-ama', name: 'Ama' } }
-    const item = toWorkspaceItem(row({ sharing }), { allowed: true })
-    expect(item.sharing).toEqual(sharing)
-    expect(item.shareToggle).toEqual({ allowed: true })
   })
 
   it('is a draft with no runs when nothing has happened yet', () => {
-    const draft = toWorkspaceItem(
-      row({
-        deployStatus: null,
-        deployedVersion: null,
-        lastRunStatus: null,
-        lastRunAt: null,
-        recentRunStatuses: [],
-        kind: 'script',
-      }),
-      { allowed: true },
-    )
-    expect(draft).toMatchObject({
+    const draft = row({ deployed: false, version: null, lastRunAt: null, recentRuns: [] })
+    expect(toWorkspaceItem(draft, 'script')).toMatchObject({
       status: 'draft',
       version: null,
       kind: 'script',

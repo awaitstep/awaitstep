@@ -100,19 +100,15 @@ describe('toApiEnvVars and a space before SECRET_', () => {
 
 describe('declaredEnvRows', () => {
   it('lists the names a version declares, secrets with their prefix and no values', () => {
-    const ir = JSON.stringify({
-      runtime: { env: [{ name: 'FOO' }, { name: 'TOKEN', secret: true }] },
-    })
-    expect(declaredEnvRows(ir)).toEqual([
+    expect(
+      declaredEnvRows([
+        { name: 'FOO', secret: false },
+        { name: 'TOKEN', secret: true },
+      ]),
+    ).toEqual([
       { name: 'FOO', value: '' },
       { name: 'SECRET_TOKEN', value: '' },
     ])
-  })
-
-  it('reads nothing from a graph with none, or from broken text', () => {
-    expect(declaredEnvRows(JSON.stringify({ nodes: [] }))).toEqual([])
-    expect(declaredEnvRows('{nope')).toEqual([])
-    expect(declaredEnvRows(null)).toEqual([])
   })
 })
 

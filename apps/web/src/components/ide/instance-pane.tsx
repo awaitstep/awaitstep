@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Send, Square, X } from 'lucide-react'
 import type { TestSession } from '../../lib/api-client'
 import { useApi } from '../../contexts/api-client-context'
@@ -31,6 +31,11 @@ interface WorkflowGraph {
   edges: unknown[]
 }
 
+interface HeldWorkflow {
+  version?: { id: string; ir: string } | null
+  graphHash?: string | null
+}
+
 const STATUS_VARIANT: Record<string, BadgeProps['variant']> = {
   complete: 'success',
   errored: 'error',
@@ -38,6 +43,34 @@ const STATUS_VARIANT: Record<string, BadgeProps['variant']> = {
   waiting: 'info',
   running: 'warning',
   queued: 'warning',
+}
+
+/**
+ * The graph the session runs. The editor already holds it, unless it was
+ * saved again since: then that version's is read.
+ */
+function useSessionGraph(session: TestSession): WorkflowGraph | null {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  const { workflowId, versionId } = session
+  const graphHash = session.graphHash ?? null
+  const { data } = useQuery({
+    // A save onto an undeployed version keeps its id: the graph's hash tells the saves apart.
+    queryKey: ['session-graph', workflowId, versionId, graphHash],
+    queryFn: async () => {
+      const held = queryClient
+        .getQueriesData<HeldWorkflow>({ queryKey: ['workflow-full', workflowId] })
+        .map(([, full]) => full)
+        .find((full) => full?.version?.id === versionId && full?.graphHash === graphHash)
+      const graph = held?.version
+        ? JSON.parse(held.version.ir)
+        : await api.getItemGraph(workflowId ?? '', versionId ?? '')
+      return graph as WorkflowGraph
+    },
+    enabled: Boolean(workflowId && versionId),
+    staleTime: Infinity,
+  })
+  return data ?? null
 }
 
 /**
@@ -53,28 +86,8 @@ export function InstancePane({
   /** Shown when the pane opens over Output in a narrow dock. */
   onClose?: () => void
 }) {
-  const api = useApi()
   const state = useTestInstance(session)
-  const { data: version } = useQuery({
-    // A save onto an undeployed version keeps its id: the graph's hash tells the saves apart.
-    queryKey: [
-      'workflow-version',
-      session.workflowId,
-      session.versionId,
-      session.graphHash ?? null,
-    ],
-    queryFn: () => api.getVersion(session.workflowId ?? '', session.versionId ?? ''),
-    enabled: Boolean(session.workflowId && session.versionId),
-    staleTime: Infinity,
-  })
-  const graph = useMemo<WorkflowGraph | null>(() => {
-    if (!version) return null
-    try {
-      return JSON.parse(version.ir) as WorkflowGraph
-    } catch {
-      return null
-    }
-  }, [version])
+  const graph = useSessionGraph(session)
 
   return (
     <div className="flex h-full min-h-0 flex-col">

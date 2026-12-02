@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
 import { useLocation, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { useNotificationCount, useReleases } from '../../data/dashboard/inbox'
 import { useViewer } from '../../data/dashboard/session'
+import { PlaceContext } from '../../data/dashboard/place'
 import { useScope } from '../../data/dashboard/workspaces'
 import { dashboardPath, orgPath, projectPath, withOverlay } from '../../lib/dashboard-paths'
 import { useThemeStore } from '../../stores/theme-store'
-import type { ReleaseFeed } from '../../types/dashboard/inbox'
 import type { NotFound, ScopeLookup, ScopeSlugs } from '../../types/dashboard/scope'
 import { LoadError } from '../ui/load-error'
 import { NotFoundView } from '../ui/not-found-view'
@@ -17,13 +16,9 @@ import { useFramedPage } from '../workflow-detail/use-framed-page'
 import { useDisabledFeatures } from '../../lib/feature-switches'
 import { useEnabledExtensions } from '../../extensions/registry'
 import { pageUnavailable, type DashboardPage } from './dashboard-page'
+import { ScopeRecheck } from './scope-recheck'
 import type { DashboardSearch } from './dashboard-providers'
 import { DashboardFrame, type FrameScope } from './dashboard-frame'
-import type { RailOverlays } from './nav-model'
-
-export function countFresh(feed: ReleaseFeed | undefined): number {
-  return feed?.releases.filter((r) => r.fresh).length ?? 0
-}
 
 function useScopeSlugs(): ScopeSlugs {
   const params = useParams({ strict: false }) as Partial<ScopeSlugs>
@@ -73,8 +68,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const { pathname, href } = useLocation()
   const search = useSearch({ strict: false }) as DashboardSearch
   const navigate = useNavigate()
-  const notifications = useNotificationCount(slugs.org)
-  const releases = useReleases(slugs.org)
   const disabled = useDisabledFeatures()
   const extensions = useEnabledExtensions()
 
@@ -91,25 +84,24 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     void scope.refetch()
   }
 
-  const overlays: RailOverlays = {
-    here: href,
-    unread: notifications.data ?? 0,
-    freshReleases: countFresh(releases.data),
-  }
   const found = scope.data?.found === true
   const notFound = scope.data && !scope.data.found ? scope.data.notFound : null
   // A page the instance switches off (or Integrations with nothing to draw it)
   // is not there: it never mounts, so it fetches nothing and announces nothing.
   const switchedOff = declaredPage !== null && pageUnavailable(declaredPage, disabled, extensions)
 
+  // What every page below reads ids and permissions from: resolved here, once.
+  const place = scope.data?.found ? scope.data : null
+
   // The editor fills the screen itself once its scope is found; sample items
   // get the framed placeholder instead.
   if (found && declaredPage?.kind === 'editor')
     return (
-      <>
+      <PlaceContext.Provider value={place}>
+        <ScopeRecheck key={pathname} slugs={slugs} />
         {children}
         <GlobalShortcuts slugs={slugs} overlayBase={orgPath(slugs.org)} />
-      </>
+      </PlaceContext.Provider>
     )
 
   let content: ReactNode
@@ -130,20 +122,24 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   else content = children
 
   return (
-    <DashboardFrame
-      scope={frameScope(slugs, scope.data)}
-      page={found && !switchedOff ? page : null}
-      viewer={viewer.data ?? null}
-      overlays={overlays}
-      theme={theme}
-      onToggleTheme={handleToggleTheme}
-    >
-      {content}
-      <GlobalShortcuts slugs={slugs} overlayBase={href} />
-      {found && (
-        <DashboardOverlays org={slugs.org} open={search.open} onClose={handleCloseOverlay} />
-      )}
-    </DashboardFrame>
+    <PlaceContext.Provider value={place}>
+      <ScopeRecheck key={pathname} slugs={slugs} />
+      <DashboardFrame
+        scope={frameScope(slugs, scope.data)}
+        page={found && !switchedOff ? page : null}
+        viewer={viewer.data ?? null}
+        here={href}
+        inboxOpen={search.open === 'inbox' || (page?.kind === 'org' && page.page === 'inbox')}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      >
+        {content}
+        <GlobalShortcuts slugs={slugs} overlayBase={href} />
+        {found && (
+          <DashboardOverlays org={slugs.org} open={search.open} onClose={handleCloseOverlay} />
+        )}
+      </DashboardFrame>
+    </PlaceContext.Provider>
   )
 }
 

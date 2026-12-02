@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DeployConnections, LiveDeployment } from '@awaitstep/ir'
+import type { ItemDeployAccounts, ItemDeployLive } from '@awaitstep/ir'
 import type { DeploymentConfigUiSchema, ProviderCapabilities } from '@awaitstep/codegen'
 import {
   cloudflareDefaultDeploymentConfig,
@@ -14,13 +14,13 @@ import { resetProviderCapabilities } from '../../../hooks/use-provider-capabilit
 import type * as ApiClient from '../../../lib/api-client'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
-const getDeployConnections = vi.hoisted(() => vi.fn())
-const getDeployConfig = vi.hoisted(() => vi.fn())
+const getItemDeployAccounts = vi.hoisted(() => vi.fn())
+const getItemDeploySettings = vi.hoisted(() => vi.fn())
 const getDeployConfigPreview = vi.hoisted(() => vi.fn())
 const getProviders = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/api-client', async (original) => ({
   ...(await original<typeof ApiClient>()),
-  api: { getDeployConnections, getDeployConfig, getDeployConfigPreview, getProviders },
+  api: { getItemDeployAccounts, getItemDeploySettings, getDeployConfigPreview, getProviders },
 }))
 
 // The stream itself is the hook's; the page only reads its state.
@@ -109,41 +109,41 @@ function account(
   }
 }
 
-function liveOn(id: string, version: number, over: Partial<LiveDeployment> = {}): LiveDeployment {
+function liveOn(
+  accountId: string,
+  version: number,
+  over: Partial<ItemDeployLive> = {},
+): ItemDeployLive {
   return {
-    id,
-    name: 'Acme production',
-    deploymentId: `d-${id}`,
-    callable: true,
-    versionId: `v-${version}`,
+    accountId,
     version,
-    versionLocked: false,
+    locked: false,
     deployedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
-    deployedByName: 'Ama',
     ...over,
   }
 }
 
 const DEFAULTS = { ...cloudflareDefaultDeploymentConfig } as Record<string, unknown>
 
-function settings(config: Record<string, unknown> = DEFAULTS) {
+function settings(config: Record<string, unknown> = DEFAULTS, accountId = 'c-ownb84d') {
   return {
+    accountId: accountId === 'c-gone' ? 'c-ownb84d' : accountId,
     config,
     defaults: DEFAULTS,
-    provider: 'cloudflare',
-    preview: { filename: 'wrangler.json', content: {} },
+    previewFilename: 'wrangler.json',
     uiSchema: cloudflareDeploymentConfigUiSchema,
   }
 }
 
-const TWO: DeployConnections = {
+const TWO: ItemDeployAccounts = {
   connections: [
     account('c-prod7f2a', 'Acme production'),
     account('c-ownb84d', 'Checkout staging', 'project'),
   ],
   defaultId: 'c-ownb84d',
-  deployedWith: [],
 }
+
+let live: ItemDeployLive[] = []
 
 function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script' } = {}) {
   return render(
@@ -151,7 +151,7 @@ function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script'
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <EditorScopeProvider value={{ org: 'acme', project: 'project-101', workspace: 'sales' }}>
-        <DeployPage workflowId="wf-1" version={13} {...props} />
+        <DeployPage workflowId="wf-1" version={13} live={live} {...props} />
       </EditorScopeProvider>
     </QueryClientProvider>,
   )
@@ -159,12 +159,16 @@ function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script'
 
 beforeEach(() => {
   resetProviderCapabilities()
+  live = []
   getProviders.mockReset()
   getProviders.mockResolvedValue({ providers: [CLOUDFLARE] })
-  getDeployConnections.mockReset()
-  getDeployConfig.mockReset()
+  getItemDeployAccounts.mockReset()
+  getItemDeploySettings.mockReset()
   getDeployConfigPreview.mockReset()
-  getDeployConfig.mockResolvedValue(settings())
+  // Each account answers its own; with none named, the default's.
+  getItemDeploySettings.mockImplementation((_id: string, accountId?: string) =>
+    Promise.resolve(settings(DEFAULTS, accountId)),
+  )
   getDeployConfigPreview.mockResolvedValue({
     filename: 'wrangler.json',
     content: { workers_dev: true },
@@ -195,46 +199,46 @@ beforeEach(() => {
 
 describe('DeployPage account', () => {
   it('starts on the default account and changes to another the project has', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     const card = await screen.findByRole('region', { name: 'Account' })
     expect(card).toHaveTextContent('Checkout staging')
     expect(card).toHaveTextContent('Default')
     expect(card).toHaveTextContent('Cloudflare account ••••b84d')
     await screen.findByText('Settings')
-    expect(getDeployConfig).toHaveBeenCalledWith('wf-1', 'c-ownb84d')
+    expect(getItemDeploySettings).toHaveBeenCalledWith('wf-1', undefined)
 
     await userEvent.click(within(card).getByRole('button', { name: 'Change' }))
     const other = await screen.findByRole('menuitem', { name: /Acme production/ })
     expect(other).toHaveTextContent('Token valid · ••••7f2a')
     expect(screen.getByRole('menuitem', { name: /Checkout staging/ })).toHaveTextContent('Default')
     await userEvent.click(other)
-    expect(getDeployConfig).toHaveBeenCalledWith('wf-1', 'c-prod7f2a')
+    expect(getItemDeploySettings).toHaveBeenCalledWith('wf-1', 'c-prod7f2a')
     expect(screen.getByRole('region', { name: 'Account' })).toHaveTextContent('Acme production')
   })
 
   it('starts on the account a Roll back names, and on the default when it isn’t offered', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     const { unmount } = renderPage({ connectionId: 'c-prod7f2a' })
     await screen.findByText('Settings')
-    expect(getDeployConfig).toHaveBeenCalledWith('wf-1', 'c-prod7f2a')
+    expect(getItemDeploySettings).toHaveBeenCalledWith('wf-1', 'c-prod7f2a')
     unmount()
-    getDeployConfig.mockClear()
+    getItemDeploySettings.mockClear()
     renderPage({ connectionId: 'c-gone' })
     await screen.findByText('Settings')
-    expect(getDeployConfig).toHaveBeenCalledWith('wf-1', 'c-ownb84d')
+    expect(screen.getByRole('region', { name: 'Account' })).toHaveTextContent('Checkout staging')
   })
 
   it('waits for a pick when the project has no default', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, defaultId: null })
+    getItemDeployAccounts.mockResolvedValue({ ...TWO, defaultId: null })
+    getItemDeploySettings.mockResolvedValue(null)
     renderPage()
     expect(await screen.findByText('Pick an account to see its settings.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
-    expect(getDeployConfig).not.toHaveBeenCalled()
   })
 
   it('says Deploy stays disabled without an account, and links to the project’s Connections', async () => {
-    getDeployConnections.mockResolvedValue({ connections: [], defaultId: null, deployedWith: [] })
+    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
     renderPage()
     expect(await screen.findByText('No account connected yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open Connections' })).toHaveAttribute(
@@ -245,7 +249,7 @@ describe('DeployPage account', () => {
 
   it('keeps the account card but links nowhere when the instance switches Connections off', async () => {
     useInstanceStore.setState({ disabled: ['connections.ui'] })
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     const { unmount } = renderPage()
     const card = await screen.findByRole('region', { name: 'Account' })
     await userEvent.click(within(card).getByRole('button', { name: 'Change' }))
@@ -253,7 +257,7 @@ describe('DeployPage account', () => {
     expect(screen.queryByText('Manage project connections')).not.toBeInTheDocument()
     unmount()
 
-    getDeployConnections.mockResolvedValue({ connections: [], defaultId: null, deployedWith: [] })
+    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
     renderPage()
     expect(await screen.findByText('No account connected yet')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open Connections' })).not.toBeInTheDocument()
@@ -264,11 +268,11 @@ describe('DeployPage account', () => {
 describe('DeployPage provider', () => {
   it('names an account by its provider’s label', async () => {
     getProviders.mockResolvedValue({ providers: [CLOUDFLARE, TEST_PROVIDER] })
-    getDeployConnections.mockResolvedValue({
+    getItemDeployAccounts.mockResolvedValue({
       connections: [account('c-testa1b2', 'Acme', 'shared', 'test-provider')],
       defaultId: 'c-testa1b2',
-      deployedWith: [],
     })
+    getItemDeploySettings.mockResolvedValue(settings(DEFAULTS, 'c-testa1b2'))
     renderPage()
     const card = await screen.findByRole('region', { name: 'Account' })
     expect(await within(card).findByText(/Test provider account ••••a1b2/)).toBeVisible()
@@ -276,7 +280,7 @@ describe('DeployPage provider', () => {
 
   it('names every provider offered when no account is connected', async () => {
     getProviders.mockResolvedValue({ providers: [CLOUDFLARE, TEST_PROVIDER] })
-    getDeployConnections.mockResolvedValue({ connections: [], defaultId: null, deployedWith: [] })
+    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
     renderPage()
     expect(
       await screen.findByText(/can reach a Cloudflare or Test provider account\./),
@@ -287,14 +291,12 @@ describe('DeployPage provider', () => {
     const schedulingOnly: DeploymentConfigUiSchema = {
       groups: cloudflareDeploymentConfigUiSchema.groups.filter((g) => g.title === 'Scheduling'),
     }
-    getDeployConnections.mockResolvedValue({
+    getItemDeployAccounts.mockResolvedValue({
       connections: [account('c-testa1b2', 'Acme', 'shared', 'test-provider')],
       defaultId: 'c-testa1b2',
-      deployedWith: [],
     })
-    getDeployConfig.mockResolvedValue({
-      ...settings(),
-      provider: 'test-provider',
+    getItemDeploySettings.mockResolvedValue({
+      ...settings(DEFAULTS, 'c-testa1b2'),
       uiSchema: schedulingOnly,
     })
     renderPage()
@@ -305,7 +307,7 @@ describe('DeployPage provider', () => {
   })
 
   it('shows the Cloudflare groups for a Cloudflare account', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     expect(await screen.findByRole('button', { name: /Routing/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Instance retention/ })).toBeVisible()
@@ -315,7 +317,7 @@ describe('DeployPage provider', () => {
 describe('DeployPage provider fallback', () => {
   it('still says Cloudflare when the provider list can’t be loaded', async () => {
     getProviders.mockRejectedValue(new Error('offline'))
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     const card = await screen.findByRole('region', { name: 'Account' })
     expect(await within(card).findByText(/Cloudflare account ••••b84d/)).toBeVisible()
@@ -324,8 +326,10 @@ describe('DeployPage provider fallback', () => {
 
 describe('DeployPage settings', () => {
   it('shows each group’s values and whether it is the default', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
-    getDeployConfig.mockResolvedValue(settings({ ...DEFAULTS, cronTriggers: ['0 */6 * * *'] }))
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    getItemDeploySettings.mockResolvedValue(
+      settings({ ...DEFAULTS, cronTriggers: ['0 */6 * * *'] }),
+    )
     renderPage()
     const scheduling = await screen.findByRole('button', { name: /Scheduling/ })
     expect(scheduling).toHaveTextContent('Cron 0 */6 * * *')
@@ -335,7 +339,7 @@ describe('DeployPage settings', () => {
   })
 
   it('opens one group at a time, and an edit updates its line and tag', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     const scheduling = await screen.findByRole('button', { name: /Scheduling/ })
     expect(screen.getByText('All at their defaults')).toBeVisible()
@@ -355,8 +359,8 @@ describe('DeployPage settings', () => {
   })
 
   it('shows when a schedule fires next, what is wrong with one, and takes its params', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
-    getDeployConfig.mockResolvedValue(
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    getItemDeploySettings.mockResolvedValue(
       settings({
         ...DEFAULTS,
         cronTriggers: [{ cron: '0 8 * * *', timezone: 'Europe/Amsterdam' }],
@@ -386,8 +390,8 @@ describe('DeployPage settings', () => {
   })
 
   it('shows each schedule its own params after the one above it is removed', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
-    getDeployConfig.mockResolvedValue(
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    getItemDeploySettings.mockResolvedValue(
       settings({
         ...DEFAULTS,
         cronTriggers: [
@@ -409,9 +413,10 @@ describe('DeployPage settings', () => {
 
 describe('DeployPage summary', () => {
   it('compares with what is live on the account', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 12)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12)]
     let answer!: (value: ReturnType<typeof settings>) => void
-    getDeployConfig.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    getItemDeploySettings.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     renderPage()
     // Nothing is said about the difference before the settings are in.
     await screen.findByText(/v13 replaces v12/)
@@ -431,7 +436,7 @@ describe('DeployPage summary', () => {
   })
 
   it('says so on a first deploy to the account, and publishes a function', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage({ kind: 'script' })
     expect(await screen.findByText('First deploy to this account')).toBeVisible()
     expect(screen.getByText('v13, the first deploy to this account')).toBeVisible()
@@ -440,17 +445,15 @@ describe('DeployPage summary', () => {
   })
 
   it('won’t deploy over a locked version', async () => {
-    getDeployConnections.mockResolvedValue({
-      ...TWO,
-      deployedWith: [liveOn('c-ownb84d', 12, { versionLocked: true })],
-    })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12, { locked: true })]
     renderPage()
     expect(await screen.findByText('The version deployed on this account is locked.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
   })
 
   it('asks for the generated file only once it is opened', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     const toggle = await screen.findByRole('button', { name: /wrangler\.json/ })
     expect(getDeployConfigPreview).not.toHaveBeenCalled()
@@ -460,7 +463,7 @@ describe('DeployPage summary', () => {
   })
 
   it('deploys with the account and the settings as edited', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     await screen.findByRole('button', { name: /Preview & access/ })
     await userEvent.click(screen.getByRole('button', { name: /Preview & access/ }))
@@ -475,7 +478,8 @@ describe('DeployPage summary', () => {
 
 describe('DeployPage roll back', () => {
   it('asks first when an older version replaces the live one, saying variables stay as they are now', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 14)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 14)]
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: 'Deploy v13' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Roll back to v13?' })
@@ -496,7 +500,8 @@ describe('DeployPage roll back', () => {
   })
 
   it('deploys a newer version or a redeploy of the live one without asking', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 13)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 13)]
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: 'Deploy v13' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
@@ -506,7 +511,7 @@ describe('DeployPage roll back', () => {
 
 describe('DeployPage progress', () => {
   it('shows three phases while deploying, and keeps the account from changing', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, { state: 'deploying', reachedStage: 'UPLOADING', startedAt: Date.now() })
     renderPage()
     const card = await screen.findByRole('region', { name: 'Deploy progress' })
@@ -519,7 +524,7 @@ describe('DeployPage progress', () => {
   })
 
   it('shows the run URL and the next places to go once live', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
       state: 'success',
       reachedStage: 'COMPLETED',
@@ -553,7 +558,8 @@ describe('DeployPage progress', () => {
   })
 
   it('says it lost the connection, and claims nothing about the outcome', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 12)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12)]
     Object.assign(stream, {
       state: 'error',
       failure: 'connection',
@@ -572,7 +578,8 @@ describe('DeployPage progress', () => {
   })
 
   it('says where a failure stopped, what the provider said, and only true claims', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 12)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12)]
     Object.assign(stream, {
       state: 'error',
       reachedStage: 'UPLOADING',
@@ -604,7 +611,7 @@ describe('DeployPage progress', () => {
   })
 
   it('offers Cancel while it prepares, and asks the stream to stop', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
       state: 'deploying',
       reachedStage: 'DEPLOYING',
@@ -620,7 +627,7 @@ describe('DeployPage progress', () => {
   })
 
   it('says it is cancelling, and that nothing reached the provider', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
       state: 'deploying',
       reachedStage: 'DEPLOYING',
@@ -636,7 +643,7 @@ describe('DeployPage progress', () => {
   })
 
   it('claims nothing while the cancel request is still on its way', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
       state: 'deploying',
       reachedStage: 'DEPLOYING',
@@ -653,7 +660,7 @@ describe('DeployPage progress', () => {
   })
 
   it('offers no Cancel once the upload started', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
       state: 'deploying',
       reachedStage: 'UPLOADING',
@@ -667,7 +674,8 @@ describe('DeployPage progress', () => {
   })
 
   it('shows a cancelled deploy, where it stopped, and the way to deploy again', async () => {
-    getDeployConnections.mockResolvedValue({ ...TWO, deployedWith: [liveOn('c-ownb84d', 12)] })
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12)]
     Object.assign(stream, {
       state: 'cancelled',
       reachedStage: 'DEPLOYING',
@@ -688,7 +696,7 @@ describe('DeployPage progress', () => {
   })
 
   it('keeps edits through Back to settings, and Retry sends them', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     stream.retry.mockImplementation(() => setStream({ state: 'idle', failure: null }))
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Preview & access/ }))
@@ -708,7 +716,7 @@ describe('DeployPage progress', () => {
   })
 
   it('leaves out list items added but never filled in', async () => {
-    getDeployConnections.mockResolvedValue(TWO)
+    getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Routing/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Add to Custom domains' }))

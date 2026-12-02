@@ -1,12 +1,26 @@
-import type { AccountExport, AccountSession, ApiAccount, SignInMethod } from '@awaitstep/ir'
+import type {
+  AccountExport,
+  AccountProfile,
+  AccountProviders,
+  AccountSession,
+  SecondStep,
+  SignInMethod,
+} from '@awaitstep/ir'
 import { daysAgo, minutesAgo } from './clock'
 import { ACME, BOLT, SANDBOX } from './orgs'
 import { AMA, DANIEL, PEOPLE, PRIYA, type PersonId } from './people'
 
-// Your account (`GET /account`, `/account/sessions`, `POST /account/export`)
+// Your account (`GET /account/page/*`, `/account/sessions`, `POST /account/export`)
 // for the people the account pages are tested as. Ama has the AccountSessions
 // board's GitHub link and four sessions; everyone else signs in with the email
 // link on one device.
+
+/** One person's account rows; the fake API answers each page's slice of them. */
+export interface AccountFixture extends AccountProfile {
+  signInMethods: SignInMethod[]
+  providers: AccountProviders
+  secondStep: SecondStep
+}
 
 const PROVIDERS = { github: true, google: true, emailLink: true }
 
@@ -30,9 +44,9 @@ function methods(now: Date, githubDaysAgo: number | null): SignInMethod[] {
   ]
 }
 
-const person = (id: PersonId): ApiAccount['person'] => ({ ...PEOPLE[id], emailVerified: true })
+const person = (id: PersonId): AccountFixture['person'] => ({ ...PEOPLE[id], emailVerified: true })
 
-export function accounts(now: Date): Partial<Record<PersonId, ApiAccount>> {
+export function accounts(now: Date): Partial<Record<PersonId, AccountFixture>> {
   return {
     [AMA]: {
       person: person(AMA),
@@ -169,7 +183,7 @@ export function sessions(now: Date): Partial<Record<PersonId, AccountSession[]>>
 /** Download JSON's content, as the API would build it from the rows above. */
 export function accountExport(
   now: Date,
-  account: ApiAccount,
+  account: AccountFixture,
   ownSessions: AccountSession[],
 ): AccountExport {
   return {

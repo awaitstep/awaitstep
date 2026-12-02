@@ -1,3 +1,10 @@
+import type { AccountPageReads } from './account-page-types.js'
+import type { ItemPageReads } from './item-page-types.js'
+import type { KeyListReads } from './key-list-types.js'
+import type { MemberListReads } from './member-list-types.js'
+import type { OrgHomeReads } from './org-home-types.js'
+import type { PickerReads } from './picker-types.js'
+import type { PlacePageReads } from './place-page-types.js'
 import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
@@ -78,7 +85,6 @@ import type {
   CallTargetsOutOfReach,
   WorkspaceConnectionChange,
   NodeUsage,
-  ProjectSetupCounts,
   RunsByWorkflowFilter,
   WorkflowRun,
   RunStepsResult,
@@ -125,7 +131,7 @@ import type {
   WorkspaceRef,
   WorkspaceInProjectRef,
   ProjectRef,
-  ProjectOverview,
+  ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
   LockRow,
@@ -168,7 +174,9 @@ import type {
   ProjectGrantRows,
   ProjectMoveOutcome,
   PersonAuditInsert,
-  AccountRow,
+  AccountProfileRow,
+  SecondStepRow,
+  SignInLinksRow,
   ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
@@ -178,6 +186,7 @@ import type {
   NotificationInsert,
   NotificationList,
   NotifiedRecipient,
+  RailMarkersRow,
   ReleaseVisitRow,
   FailureCount,
   ImageInsert,
@@ -219,7 +228,15 @@ export interface ResolvedEnvVar {
   isSecret: boolean
 }
 
-export interface DatabaseAdapter {
+export interface DatabaseAdapter
+  extends
+    AccountPageReads,
+    ItemPageReads,
+    KeyListReads,
+    MemberListReads,
+    OrgHomeReads,
+    PickerReads,
+    PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
   isOrgMember(userId: string, organizationId: string): Promise<boolean>
@@ -242,9 +259,8 @@ export interface DatabaseAdapter {
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null>
   listOrganizationsForMember(userId: string): Promise<OrgListing[]>
-  /** What `/{org}/{project}/{workspace}` names, with each level's counts and lists. */
-  /** `now` is the clock for the 24-hour run counts. */
-  getScopeBySlugs(userId: string, slugs: ScopeSlugs, now?: Date): Promise<ScopeRows | null>
+  /** What `/{org}/{project}/{workspace}` names, with the rows the caller's roles come from. */
+  getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null>
 
   // Projects
   /** Creates the project and its Default workspace together: both rows, or neither. */
@@ -265,7 +281,7 @@ export interface DatabaseAdapter {
     organizationId: string,
     userId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<ProjectOverview>>
+  ): Promise<PaginatedResult<ProjectListItem>>
   /**
    * Moves the project, as one unit, if the mover runs the target organization
    * and the project is not locked (both checked in the statement): open invitations' places into it and grants
@@ -363,7 +379,11 @@ export interface DatabaseAdapter {
     viewerId: string,
     options?: { seeAll?: boolean },
   ): Promise<OrgMemberRow[]>
-  getPersonAccess(organizationId: string, userId: string): Promise<PersonAccessRows | null>
+  getPersonAccess(
+    organizationId: string,
+    userId: string,
+    addToProjectSlug?: string,
+  ): Promise<PersonAccessRows | null>
   /** One read of every check a write needs: which ids are the organization's, and one person's role in it. */
   checkInOrganization(
     organizationId: string,
@@ -567,8 +587,12 @@ export interface DatabaseAdapter {
   ): Promise<PaginatedResult<SharedWorkflowRow>>
 
   // Your account (B10): the person's own rows, across every organization
-  /** The Profile page: the person, their organizations (role, visible projects, only owner) and linked providers. */
-  getAccount(userId: string): Promise<AccountRow | null>
+  /** Your account › Profile: the person and their organizations (role, visible projects, only owner). */
+  getAccountProfile(userId: string): Promise<AccountProfileRow | null>
+  /** Your account › Sign-in methods: the address and the linked providers. */
+  getSignInLinks(userId: string): Promise<SignInLinksRow | null>
+  /** Your account's second step: the authenticator app and passkeys. */
+  getSecondStep(userId: string): Promise<SecondStepRow | null>
   /**
    * Marks the first-run screens (/welcome) done; answers when they were, the
    * first time's stamp on a repeat, or null for no such person.
@@ -667,8 +691,16 @@ export interface DatabaseAdapter {
     userId: string,
     limit: number,
   ): Promise<NotificationList>
-  /** The shell badge's count: unread rows the person can see in the organization. */
-  countUnreadNotifications(organizationId: string, userId: string): Promise<number>
+  /**
+   * The rail's markers in one statement: the person's unread count, and
+   * whether they have not seen one of `noteIds`. Null when they are not in
+   * the organization.
+   */
+  getRailMarkers(
+    userId: string,
+    org: { id: string } | { slug: string },
+    noteIds: string[],
+  ): Promise<RailMarkersRow | null>
   /** False when the row isn't the person's in this organization. */
   markNotificationRead(
     organizationId: string,
@@ -801,12 +833,6 @@ export interface DatabaseAdapter {
   ): Promise<{ organizationId: string } | null>
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
-  /** A project's setup counts, or null when it isn't the organization's. */
-  getProjectSetup(
-    organizationId: string,
-    projectId: string,
-    now: string,
-  ): Promise<ProjectSetupCounts | null>
   /** Whether a row went: false when it was already gone. */
   deleteConnection(id: string): Promise<boolean>
   /** The project's own account (never a shared one). */

@@ -143,8 +143,8 @@ describe('adding a passkey', () => {
     const taken = t.jar.copy()
     expect((await addPasskey(t, softwarePasskey(BASE))).status).toBe(200)
 
-    expect((await t.call('/api/account')).status).toBe(200)
-    expect((await t.callAs(taken, '/api/account', {})).status).toBe(401)
+    expect((await t.call('/api/account/page/profile')).status).toBe(200)
+    expect((await t.callAs(taken, '/api/account/page/profile', {})).status).toBe(401)
   })
 
   // Security review: the plugin's own `createSession` left the old session
@@ -231,7 +231,7 @@ describe('signing in with a passkey', () => {
     const browser = cookieJar()
     const signedIn = await usePasskey(t, browser, passkey)
     expect(signedIn.status).toBe(200)
-    expect((await t.callAs(browser, '/api/account', {})).status).toBe(200)
+    expect((await t.callAs(browser, '/api/account/page/profile', {})).status).toBe(200)
   })
 
   it('refuses a passkey nobody added', async () => {

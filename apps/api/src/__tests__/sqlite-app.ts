@@ -42,6 +42,7 @@ export function createSqliteApp(
     | 'disabledFeatures'
     | 'cloudflareOAuth'
     | 'remoteNodeRegistry'
+    | 'releaseNotes'
   > & {
     /** Extensions on this database's own tables, as a self-hosted entry builds them. */
     withDatabase?: (database: {

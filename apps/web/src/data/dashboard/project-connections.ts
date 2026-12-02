@@ -1,14 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type {
-  AvailableConnection,
   NewProjectConnectionInput,
-  ProjectConnections,
-  ProjectConnectionSummary,
+  ProjectWorkspaceConnection,
+  WorkspaceAccount,
 } from '../../types/dashboard/project-connections'
+import type { ScopeSlugs } from '../../types/dashboard/scope'
 import { dashKeys, invalidateAll } from './keys'
+import { pagedList } from './paged-list'
 import { useProjectId } from './projects'
+import { useWorkspaceId } from './workspaces'
+import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
+
+type WorkspaceSlugs = Required<ScopeSlugs>
 
 // A project's Cloudflare accounts (23a–23c). On the API they're read and
 // changed by the project's id, which the scope read gives.
@@ -16,13 +21,14 @@ import { useProjectId } from './projects'
 /**
  * What a change to a project's accounts reaches: its page and Add connection
  * (under the org's connections key), the "Cloudflare connected" setup step,
- * Deploy's account list, and the old pages' connection list.
+ * Deploy's account list, items' own pages (what is live where), and the old pages' connection list.
  */
 function projectConnectionKeys(org: string, project: string) {
   return [
     dashKeys.connections(org),
     dashKeys.setup(org, project),
     DEPLOY_CONNECTIONS,
+    ITEM_PAGES_KEY,
     LEGACY_CONNECTIONS,
   ]
 }
@@ -31,45 +37,99 @@ function projectConnectionKeys(org: string, project: string) {
 export const DEPLOY_CONNECTIONS = ['deploy-connections']
 const LEGACY_CONNECTIONS = ['connections']
 
-/** The project's accounts and where each workspace deploys (23a). */
-export function useProjectConnections(org: string, project: string) {
+/** The accounts card (23a): its rows a page at a time, and the totals the first page brings. */
+export function useProjectAccounts(org: string, project: string) {
   const projectId = useProjectId(org, project)
-  return useQuery({
-    queryKey: dashKeys.projectConnections(org, project),
-    queryFn: (): Promise<ProjectConnections> =>
-      dashboardApi.listProjectConnections(org, projectId!),
+  return useInfiniteQuery({
+    queryKey: dashKeys.projectConnections(org, project, 'accounts'),
+    queryFn: ({ pageParam }) => dashboardApi.listProjectAccounts(projectId!, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: projectId !== null,
+    select: (data) => ({
+      rows: data.pages.flatMap((page) => page.data),
+      totals: data.pages[0]?.totals ?? null,
+    }),
   })
 }
 
-/**
- * What the Settings rows show: the project's default account and, with
- * `workspaceId`, where that workspace deploys. The full list stays for the
- * Connections page and the pickers.
- */
-export function useProjectConnectionSummary(
+/** *Deployment Config*: where each workspace deploys; empty while the project has no account. */
+export function useWorkspaceAccounts(org: string, project: string) {
+  const projectId = useProjectId(org, project)
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.projectConnections(org, project, 'workspaces'),
+      fetchPage: (cursor) => dashboardApi.listWorkspaceAccounts(projectId!, cursor),
+      toItem: (row: ProjectWorkspaceConnection) => row,
+      enabled: projectId !== null,
+    }),
+  )
+}
+
+/** A dialog's own read, made when it opens. */
+function useProjectRead<T>(
   org: string,
   project: string,
-  workspaceId?: string,
-  { enabled = true }: { enabled?: boolean } = {},
+  part: string,
+  read: (projectId: string) => Promise<T>,
+  enabled = true,
 ) {
   const projectId = useProjectId(org, project)
   return useQuery({
-    queryKey: dashKeys.connectionSummary(org, project, workspaceId),
-    queryFn: (): Promise<ProjectConnectionSummary> =>
-      dashboardApi.getProjectConnectionSummary(org, projectId!, workspaceId),
+    queryKey: dashKeys.projectConnections(org, project, part),
+    queryFn: () => read(projectId!),
     enabled: enabled && projectId !== null,
   })
 }
 
-/** The org's accounts as Add connection lists them (23b); waits until the dialog opens. */
-export function useAvailableConnections(org: string, project: string, enabled: boolean) {
-  const projectId = useProjectId(org, project)
+/** Where a workspace deploys: the accounts it may be set to. */
+export function useAccountOptions(org: string, project: string) {
+  return useProjectRead(org, project, 'options', (id) =>
+    dashboardApi.listAccountOptions(id).then((res) => res.data),
+  )
+}
+
+/** The project's default: its accounts, then the organization's it may add. */
+export function useDefaultAccountOptions(org: string, project: string) {
+  return useProjectRead(org, project, 'default-options', (id) =>
+    dashboardApi.listDefaultAccountOptions(id).then((res) => res.data),
+  )
+}
+
+/** Add connection's *In {org}* list (23b); waits until that tab shows. */
+export function useAddableAccounts(org: string, project: string, enabled: boolean) {
+  return useProjectRead(
+    org,
+    project,
+    'addable',
+    (id) => dashboardApi.listAddableAccounts(id).then((res) => res.data),
+    enabled,
+  )
+}
+
+/** Removing an account: the workspaces that go back to the default. */
+export function useAccountWorkspaces(org: string, project: string, connectionId: string | null) {
+  return useProjectRead(
+    org,
+    project,
+    `workspaces-of-${connectionId}`,
+    (id) => dashboardApi.listAccountWorkspaces(id, connectionId!).then((res) => res.data),
+    connectionId !== null,
+  )
+}
+
+/** Project settings: the account it deploys to. */
+export function useDefaultAccount(org: string, project: string) {
+  return useProjectRead(org, project, 'default', (id) => dashboardApi.getDefaultAccount(id))
+}
+
+/** Where one workspace deploys: its settings row and its page before it has workflows. */
+export function useWorkspaceAccount(slugs: WorkspaceSlugs, { enabled = true } = {}) {
+  const workspaceId = useWorkspaceId(slugs)
   return useQuery({
-    queryKey: dashKeys.availableConnections(org, project),
-    queryFn: (): Promise<AvailableConnection[]> =>
-      dashboardApi.listAvailableProjectConnections(org, projectId!).then((res) => res.data),
-    enabled: enabled && projectId !== null,
+    queryKey: dashKeys.connectionSummary(slugs.org, slugs.project, workspaceId ?? undefined),
+    queryFn: (): Promise<WorkspaceAccount> => dashboardApi.getWorkspaceAccount(workspaceId!),
+    enabled: enabled && workspaceId !== null,
   })
 }
 

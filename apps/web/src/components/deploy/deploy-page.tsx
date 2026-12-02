@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Cable, XCircle } from 'lucide-react'
 import type { DeploymentConfigUiSchema } from '@awaitstep/codegen'
+import type { ItemDeployLive } from '@awaitstep/ir'
 import { projectPagePath } from '../../lib/dashboard-paths'
 import { useFeatureOn } from '../../lib/feature-switches'
 import { useItemSlugs } from '../../contexts/editor-scope-context'
 import { useWorkflowLinks } from '../../lib/workflows/detail-links'
 import { useDeployStream } from '../../hooks/use-deploy-stream'
-import { useApi, useQueries, useApiReady } from '../../contexts/api-client-context'
+import { useQueries, useApiReady } from '../../contexts/api-client-context'
 import { cn } from '../../lib/utils'
 import { Button, buttonVariants } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -38,6 +39,8 @@ interface DeployPageProps {
   versionId?: string
   /** The number of the version this deploy sends, when known. */
   version?: number
+  /** What each account runs; undefined while it loads. */
+  live: ItemDeployLive[] | undefined
   /** The account to start on (Roll back on one account's row), when it is one offered. */
   connectionId?: string
   kind?: 'workflow' | 'script'
@@ -54,16 +57,16 @@ export function DeployPage({
   workflowId,
   versionId,
   version,
+  live: liveOnAccounts,
   connectionId: linkedConnectionId,
   kind,
 }: DeployPageProps) {
-  const api = useApi()
   const queries = useQueries()
   const capabilities = useProviderCapabilities()
   const ready = useApiReady()
   // Only the project's accounts, with its workspace's (else the project's) default
   // chosen: the API refuses a deploy with any other (23a).
-  const targets = useQuery({ ...queries.connections.forDeploy(workflowId), enabled: ready })
+  const targets = useQuery({ ...queries.itemPage.deployAccounts(workflowId), enabled: ready })
   const slugs = useItemSlugs()
   // The account card stays where the instance switches the Connections pages off; its link goes.
   const connectionsHref = useFeatureOn('connections.ui')
@@ -72,8 +75,14 @@ export function DeployPage({
   const links = useWorkflowLinks(workflowId)
   const accounts = targets.data?.connections
   const [picked, setPicked] = useState<string | null>(null)
+  // Asked beside the accounts, not after them: an account the project no longer
+  // has answers with the default's settings, and the answer says whose they are.
+  const settings = useQuery({
+    ...queries.itemPage.deploySettings(workflowId, picked ?? linkedConnectionId),
+    enabled: ready,
+  })
   const linked = accounts?.some((c) => c.id === linkedConnectionId) ? linkedConnectionId : undefined
-  const connectionId = picked ?? linked ?? targets.data?.defaultId ?? ''
+  const connectionId = settings.data?.accountId ?? picked ?? linked ?? targets.data?.defaultId ?? ''
   // Edits belong to the account they were made for; another account starts from its own.
   const [edits, setEdits] = useState<{ connectionId: string; config: Config } | null>(null)
   const [confirmingRollBack, setConfirmingRollBack] = useState(false)
@@ -81,11 +90,6 @@ export function DeployPage({
   const stream = useDeployStream({ workflowId, versionId })
   const busy = stream.state !== 'idle'
 
-  const settings = useQuery({
-    queryKey: ['deploy-config', workflowId, connectionId],
-    queryFn: () => api.getDeployConfig(workflowId, connectionId),
-    enabled: ready && !!connectionId,
-  })
   // A provider without a settings schema has nothing to show here, but can still deploy.
   const schema = useMemo(
     () => (settings.data ? (settings.data.uiSchema ?? NO_SETTINGS) : undefined),
@@ -100,7 +104,7 @@ export function DeployPage({
     [schema, edited, hints],
   )
   const selected = accounts?.find((c) => c.id === connectionId)
-  const live = targets.data?.deployedWith.find((d) => d.id === connectionId)
+  const live = liveOnAccounts?.find((d) => d.accountId === connectionId)
   const changes = schema && stored ? settingChanges(schema, config, stored, hints) : null
   // An older version than the one live there: its code goes back, but the
   // variables are read as they are now, so Deploy asks first.
@@ -222,7 +226,7 @@ export function DeployPage({
   else if (stream.state === 'cancelled') outcome = 'cancelled'
   else if (stream.state === 'error') outcome = stream.failure === 'connection' ? 'lost' : 'error'
   const verb = kind === 'script' ? 'Publish' : 'Deploy'
-  const blockedReason = live?.versionLocked ? LOCKED_HERE : undefined
+  const blockedReason = live?.locked ? LOCKED_HERE : undefined
   const provider = providerLabel(capabilities, selected?.provider ?? 'cloudflare')
 
   return (
@@ -272,11 +276,12 @@ export function DeployPage({
             workflowId={workflowId}
             version={version}
             live={live}
+            liveKnown={liveOnAccounts !== undefined}
             accountName={selected?.name}
             changes={changes}
             verb={verb}
             blockedReason={blockedReason}
-            pending={!settings.data}
+            pending={!settings.data || !liveOnAccounts}
             cancelHref={links.overview}
             onDeploy={handleDeploy}
           />
@@ -286,7 +291,7 @@ export function DeployPage({
             workflowId={workflowId}
             connectionId={connectionId}
             config={config}
-            filename={settings.data.preview.filename}
+            filename={settings.data.previewFilename}
           />
         )}
       </div>

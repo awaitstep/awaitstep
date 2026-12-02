@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectMembers } from '../../../../types/dashboard/access'
 import type { Person } from '../../../../types/dashboard/session'
-import type { WorkspacePerson } from '../../../../types/dashboard/workspaces'
 import {
   doneCopy,
   doneLine,
@@ -10,102 +8,13 @@ import {
   type AddPeopleContext,
   type Pick,
 } from '../add-people-copy'
-import { inviteCandidate, matchPool, projectPool, workspacePool } from '../people-pool'
 
 function person(id: string, name: string): Person {
   return { id, name, email: `${id}@acme.test`, initials: name.slice(0, 2), image: null }
 }
 
-const lena = person('lena', 'Lena Ortiz')
 const priya = person('priya', 'Priya Shah')
 const sam = person('sam', 'Sam Hall')
-const tom = person('tom', 'Tom Becker')
-const daniel = person('daniel', 'Daniel Kim')
-
-const it_ = { id: 'ws-it', slug: 'it', name: 'IT', colour: 'blue' as const }
-const sales = { id: 'ws-sales', slug: 'sales', name: 'Sales', colour: 'green' as const }
-
-const members: ProjectMembers = {
-  wholeProject: [
-    { person: tom, role: 'project-admin' },
-    { person: priya, role: 'project-member' },
-  ],
-  workspacesOnly: [
-    { person: lena, workspaces: [{ workspace: it_, role: 'editor' }] },
-    { person: daniel, workspaces: [{ workspace: sales, role: 'editor' }] },
-  ],
-}
-
-const inSales: WorkspacePerson[] = [
-  {
-    person: tom,
-    role: 'admin',
-    inherited: true,
-    lastActiveAt: null,
-    projectRole: 'admin',
-    orgRole: null,
-  },
-  {
-    person: daniel,
-    role: 'editor',
-    inherited: false,
-    lastActiveAt: null,
-    projectRole: null,
-    orgRole: null,
-  },
-]
-
-const org = [lena, priya, sam, tom, daniel]
-
-describe('workspacePool (21b)', () => {
-  it('marks who has access, who is in the project, and who joins it too', () => {
-    const pool = workspacePool({
-      orgPeople: org,
-      members,
-      workspacePeople: inSales,
-      orgName: 'Acme Inc',
-      projectName: 'Project 101',
-    })
-    expect(pool.map((p) => [p.person.name, p.tier, p.note, p.joins])).toEqual([
-      ['Lena Ortiz', 'project', 'In Project 101 · IT', false],
-      ['Priya Shah', 'project', 'In Project 101', false],
-      ['Sam Hall', 'org', 'In Acme Inc, not in Project 101', true],
-      ['Tom Becker', 'has', 'Already has access · whole project', false],
-      ['Daniel Kim', 'has', 'Already has access · Editor', false],
-    ])
-  })
-})
-
-describe('projectPool (21a)', () => {
-  it('marks who is already in the project and how, and shows the rest by email', () => {
-    const pool = projectPool({ orgPeople: org, members })
-    expect(pool.map((p) => [p.person.name, p.tier, p.note])).toEqual([
-      ['Lena Ortiz', 'has', 'Already in this project · IT'],
-      ['Priya Shah', 'has', 'Already in this project · Member'],
-      ['Sam Hall', 'org', 'sam@acme.test'],
-      ['Tom Becker', 'has', 'Already in this project · Project admin'],
-      ['Daniel Kim', 'has', 'Already in this project · Sales'],
-    ])
-  })
-})
-
-describe('matchPool and inviteCandidate', () => {
-  const pool = projectPool({ orgPeople: org, members })
-
-  it('filters by name or email', () => {
-    expect(matchPool(pool, 'SAM').map((p) => p.person.id)).toEqual(['sam'])
-    expect(matchPool(pool, 'tom@').map((p) => p.person.id)).toEqual(['tom'])
-    expect(matchPool(pool, ' ')).toHaveLength(5)
-  })
-
-  it('offers an invite only for a full, new, unpicked address', () => {
-    expect(inviteCandidate('jo@new.test', pool, [])).toBe('jo@new.test')
-    expect(inviteCandidate('Jo@New.test ', pool, [])).toBe('jo@new.test')
-    expect(inviteCandidate('jo@new', pool, [])).toBeNull()
-    expect(inviteCandidate('sam@acme.test', pool, [])).toBeNull()
-    expect(inviteCandidate('jo@new.test', pool, ['jo@new.test'])).toBeNull()
-  })
-})
 
 const workspaceCtx: AddPeopleContext = {
   kind: 'workspace',

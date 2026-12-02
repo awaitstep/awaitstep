@@ -83,12 +83,12 @@ function sweepApp() {
 function sessionOnly(method: string, path: string): boolean {
   if (/^\/api\/(members\/:userId|invitations|me\/|access-requests|api-keys)/.test(path)) return true
   // A person's Inbox and What's new visit (B8).
-  if (/^\/api\/(notifications|releases)/.test(path)) return true
+  if (/^\/api\/(notifications|rail|releases)/.test(path)) return true
   // Your account: the person's own rows (B10).
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
   if (path.startsWith('/api/ext/')) return true
-  if (path === '/api/scope' || path === '/api/failing' || path === '/api/providers') return true
+  if (path === '/api/scope' || path === '/api/providers') return true
   // The org list, and an org's logo: set from the dashboard only.
   if (/^\/api\/orgs(\/|$)/.test(path)) return true
   if (/^\/api\/workspaces\/:id\/access-request/.test(path)) return true
@@ -104,8 +104,9 @@ function sessionOnly(method: string, path: string): boolean {
   if (path === '/api/projects/:id/lock' || path === '/api/workspaces/:id/lock') return true
   // Under a project item (project keys refused) and no organization key holds workflows (B6).
   if (path === '/api/projects/:id/shared') return true
-  // The empty-project page's counts are a person's dashboard read (B9).
-  if (path === '/api/projects/:id/setup') return true
+  // A page's own sections change with the screen.
+  if (path.startsWith('/api/org-page/')) return true
+  if (/^\/api\/(workflows\/:workflowId|(projects|workspaces)\/:id)\/page\//.test(path)) return true
   // Page summaries are dashboard reads; the workflow one is the only key-mapped summary.
   if (
     path === '/api/projects/:id/summary' ||
@@ -315,6 +316,7 @@ describe('mutation route guards', () => {
       !path.startsWith('/api/access-requests') &&
       !path.startsWith('/api/notifications') &&
       !path.startsWith('/api/releases') &&
+      !path.startsWith('/api/rail') &&
       !path.startsWith('/api/account') &&
       !path.startsWith('/api/ext/') &&
       !path.startsWith('/api/orgs/') &&

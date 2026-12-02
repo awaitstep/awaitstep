@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { Layers, Plus } from 'lucide-react'
-import { useWorkspaces } from '../../data/dashboard/workspaces'
+import { useSwitcherWorkspaces } from '../../data/dashboard/pickers'
 import {
   projectWorkspacesPath,
   workspacePath,
@@ -29,7 +29,7 @@ const ACTIONS: ScopeAction[] = [
 export function WorkspaceSwitcher({ trigger, slugs, projectName, page }: WorkspaceSwitcherProps) {
   const [open, setOpen] = useState(false)
   // Asked for when the switcher opens: the panel shows its trigger on every page.
-  const workspaces = useWorkspaces(slugs.org, slugs.project, { enabled: open })
+  const workspaces = useSwitcherWorkspaces(slugs.org, slugs.project, { enabled: open })
   const goTo = useGoTo()
 
   function handleSelect(slug: string) {

@@ -1,0 +1,275 @@
+// What a workflow's or function's own page reads (`/workflows/:id/page/…`):
+// one shape per section, each for that section alone.
+
+import type { NodeDefinition } from './node-definition.js'
+import type { DeployConnections } from './connections.js'
+
+/** The page's head and tabs, on screen whichever tab is open. */
+export interface ItemHead {
+  id: string
+  name: string
+  description: string | null
+  kind: 'workflow' | 'script'
+  workspaceId: string
+  currentVersionId: string | null
+  runCount: number
+  /** Every deploy, taken-down and failed ones too. */
+  deployCount: number
+  /** The newest live deploy's version; null while nothing is live. */
+  live: { versionId: string | null; version: number | null; locked: boolean } | null
+  /** Live, and every account runs a locked version: nothing can replace one. */
+  deployBlocked: boolean
+  /** Changes whenever the head would; a tab's answer carries it to show the head is out of date. */
+  stamp: string
+}
+
+export interface ItemRunHour {
+  runs: number
+  complete: number
+  failed: number
+}
+
+/** What is live on one account, as the Overview's band draws it. */
+export interface ItemLiveBand {
+  accountId: string
+  account: string
+  version: number | null
+  versionId: string | null
+  at: string
+  /** Whether a deploy there can go out: an account Deploy offers, its live version not locked. */
+  redeployable: boolean
+}
+
+export interface ItemRunRow {
+  id: string
+  status: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** An older library item an account runs: "redeploy to pick it up". */
+export interface ItemLibraryUpdate {
+  itemId: string
+  name: string
+  kind: 'module' | 'node'
+  latest: string
+  runs: string
+  accountId: string
+  accountName: string
+}
+
+/** The Overview's band and Recent runs. */
+export interface ItemOverview {
+  /** Newest first. */
+  live: ItemLiveBand[]
+  /** The newest live deploy can't be called (a function with no URL the API will call). */
+  notCallable: boolean
+  /** The newest saved version, for the not-deployed line. */
+  latest: { version: number; at: string } | null
+  runs24h: { all: number; failed: number; byHour: ItemRunHour[] }
+  /** The day's runs that finished well: the median and slowest 5%, in ms; null with none. */
+  took: { p50Ms: number | null; p95Ms: number | null }
+  libraryUpdates: ItemLibraryUpdate[]
+  /** Newest first, six at most. */
+  recent: ItemRunRow[]
+  /** Any run at all, however old. */
+  ranEver: boolean
+  headStamp: string
+}
+
+/** A row of the Overview's Versions card. */
+export interface ItemVersionRow {
+  id: string
+  version: number
+  locked: boolean
+  /** On some account. */
+  live: boolean
+  /** Every account runs a locked version: nothing can go out. */
+  deployBlocked: boolean
+  createdAt: string
+  createdByName: string | null
+}
+
+export interface ItemVersions {
+  data: ItemVersionRow[]
+  nextCursor: string | null
+}
+
+export interface ItemRunListRow extends ItemRunRow {
+  /** Kept once its version is deleted; null on runs from before it was. */
+  version: number | null
+}
+
+/** The Runs tab. */
+export interface ItemRuns {
+  data: ItemRunListRow[]
+  nextCursor: string | null
+  /** The whole list's first page only. */
+  first?: { day: { all: number; failed: number }; headStamp: string }
+}
+
+export interface ItemRunStatus {
+  id: string
+  status: string
+}
+
+/** One row of the Deployments tab's history. */
+export interface ItemDeploymentRow {
+  id: string
+  status: string
+  versionId: string | null
+  version: number | null
+  connectionId: string | null
+  /** Null once the account is deleted. */
+  account: string | null
+  createdAt: string
+  createdByName: string | null
+  /** What its account runs now. */
+  live: boolean
+  /** Deploy still offers its account. */
+  offered: boolean
+  /** Its own version is locked. */
+  locked: boolean
+  /** What its account runs now is locked: nothing replaces it there. */
+  accountLocked: boolean
+}
+
+/** A live card above the history. */
+export interface ItemLiveDeployment {
+  accountId: string
+  account: string
+  version: number | null
+  deployedAt: string
+  deployedByName: string | null
+  /** The project no longer deploys to this account. */
+  dropped: boolean
+}
+
+/** The Deployments tab. */
+export interface ItemDeployments {
+  data: ItemDeploymentRow[]
+  nextCursor: string | null
+  /** The first page only. */
+  first?: { live: ItemLiveDeployment[]; headStamp: string }
+}
+
+/** What a history row's drawer adds when it opens. */
+export interface ItemDeploymentDetail {
+  serviceName: string
+  error: string | null
+  startedAt: string | null
+  cancelledByName: string | null
+}
+
+/** Take down's choices: what is live on each account, newest first. */
+export interface ItemLiveAccount {
+  accountId: string
+  account: string
+  version: number | null
+  deployedAt: string
+}
+
+/** What names an item above its page, and the workspace it is in. */
+export interface ItemPlace {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  workspaceId: string
+}
+
+/** What is live on one account, as Deploy compares with it. */
+export interface ItemDeployLive {
+  accountId: string
+  version: number | null
+  /** Its version is locked: nothing can replace it. */
+  locked: boolean
+  deployedAt: string
+}
+
+/** Deploy's head and summary. */
+export interface ItemDeploy {
+  name: string
+  kind: 'workflow' | 'script'
+  /** The version named, else the latest save; null when there is none. */
+  version: {
+    id: string
+    number: number
+    latest: boolean
+    /** The latest save, live on no account. */
+    draft: boolean
+  } | null
+  live: ItemDeployLive[]
+}
+
+/** The accounts Deploy offers. */
+export type ItemDeployAccounts = Pick<DeployConnections, 'connections' | 'defaultId'>
+
+/** An account a run may be started on. */
+export interface ItemRunTarget {
+  accountId: string
+  account: string
+  version: number | null
+}
+
+/** An account a function may be called on. */
+export interface ItemCallTarget extends ItemRunTarget {
+  /** AwaitStep can call it at its URL. */
+  callable: boolean
+}
+
+/** The canvas's open Bindings list. */
+export interface ItemBindings {
+  /** The account its resources are set on; null while the project has none. */
+  account: { id: string; name: string } | null
+  /** The resource each binding uses there, by the binding's name. */
+  resources: Record<string, unknown>
+  /** Queues the project's handler modules consume. */
+  consumedQueues: string[]
+  /** The project uses handler modules, so there is no trigger code to convert. */
+  handlerModules: boolean
+}
+
+/** The editor's environment variables dialog. */
+export interface ItemEnvVars {
+  /** As stored, secrets masked. */
+  envVars: string | null
+  /** Names the latest save declares, while nothing is stored. */
+  declared: { name: string; secret: boolean }[]
+}
+
+/** A published Library node the item's graph may place. */
+export interface ItemCustomNode {
+  itemId: string
+  owner: 'workspace' | 'project'
+  version: string
+  definition: NodeDefinition
+}
+
+/** The nodes an editor offers, beyond the built-in ones it carries itself. */
+export interface ItemNodes {
+  nodes: NodeDefinition[]
+  custom: ItemCustomNode[]
+}
+
+/** The nodes a version places; a type in `types` with no definition is one that no longer exists. */
+export interface ItemPlacedNodes extends ItemNodes {
+  types: string[]
+}
+
+/** What an open Code editor compares itself with, every few seconds. */
+export interface ItemCodeChanges {
+  files: { path: string; hash: string }[]
+  version: {
+    id: string
+    /** Moves with every save of the version. */
+    stamp: string
+    /** Null when `stamp` is the one the caller named. */
+    graphHash: string | null
+  } | null
+}
+
+/** What Delete takes with it. */
+export interface ItemRemoval {
+  versions: number
+  runs: number
+}

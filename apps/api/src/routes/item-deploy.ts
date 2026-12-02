@@ -1,0 +1,127 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import type { ItemDeploySettings } from '@awaitstep/codegen'
+import { hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
+import type {
+  ItemBindings,
+  ItemCallTarget,
+  ItemDeploy,
+  ItemDeployAccounts,
+  ItemEnvVars,
+  ItemPlace,
+  ItemRunTarget,
+} from '@awaitstep/ir'
+import { deployConnections } from '../lib/connection-fields.js'
+import { canCall } from '../lib/live-deployments.js'
+import { resolveProvider } from '../lib/provider-resolver.js'
+import { storedDeployConfig } from '../lib/stored-deploy-config.js'
+import { zValidator } from '../lib/validation.js'
+import { declaredEnvVars, maskedWorkflowEnvVars } from '../lib/workflow-records.js'
+import type { AppEnv } from '../types.js'
+
+// What an item's Deploy page, its breadcrumb and its editor's dialogs read,
+// one route per section. Session only, like the rest of the item's page
+// (`item-page.ts`): no API key is mapped here.
+
+export const itemDeploy = new Hono<AppEnv>()
+
+const optionalId = z.string().max(128).optional()
+
+itemDeploy.get('/:workflowId/page/place', async (c) => {
+  const place: ItemPlace | null = await c.get('db').getItemPlace(c.get('workflow')!.id)
+  return place ? c.json(place) : c.json({ error: 'Not found' }, 404)
+})
+
+itemDeploy.get(
+  '/:workflowId/page/deploy',
+  zValidator('query', z.object({ version: optionalId })),
+  async (c) => {
+    const { version } = c.req.valid('query')
+    const deploy: ItemDeploy | null = await c
+      .get('db')
+      .getItemDeploy(c.get('workflow')!.id, version || null)
+    return deploy ? c.json(deploy) : c.json({ error: 'Not found' }, 404)
+  },
+)
+
+itemDeploy.get('/:workflowId/page/deploy/accounts', async (c) => {
+  const workflow = c.get('workflow')!
+  const rows = await c.get('db').listDeployTargets(workflow.projectId, workflow.workspaceId)
+  const { connections, defaultId } = deployConnections(rows, [])
+  const accounts: ItemDeployAccounts = { connections, defaultId }
+  return c.json(accounts)
+})
+
+itemDeploy.get(
+  '/:workflowId/page/deploy/settings',
+  zValidator('query', z.object({ account: optionalId })),
+  async (c) => {
+    const workflow = c.get('workflow')!
+    const { account } = c.req.valid('query')
+    const row = await c.get('db').getItemDeployAccount(workflow.id, { asked: account || null })
+    // No account chosen: there is nothing to set until one is picked.
+    if (!row) return c.json(null)
+    const provider = resolveProvider(row.provider)
+    const { config, defaults } = storedDeployConfig(provider, workflow.kind, row.config)
+    const settings: ItemDeploySettings = {
+      accountId: row.accountId,
+      config,
+      defaults,
+      previewFilename: provider.buildDeploymentConfigPreview(config).filename,
+      uiSchema: provider.deploymentConfigUiSchema,
+    }
+    return c.json(settings)
+  },
+)
+
+itemDeploy.get('/:workflowId/page/run-targets', async (c) => {
+  const rows = await c.get('db').listItemRunTargets(c.get('workflow')!.id)
+  const targets: ItemRunTarget[] = rows.map(({ accountId, account, version }) => ({
+    accountId,
+    account,
+    version,
+  }))
+  return c.json(targets)
+})
+
+itemDeploy.get('/:workflowId/page/call-targets', async (c) => {
+  const rows = await c.get('db').listItemRunTargets(c.get('workflow')!.id)
+  // The worker's URL stays here: the page learns only whether it can be called.
+  const targets: ItemCallTarget[] = rows.map(({ accountId, account, version, ...at }) => ({
+    accountId,
+    account,
+    version,
+    callable: canCall(at.provider, at.serviceUrl),
+  }))
+  return c.json(targets)
+})
+
+itemDeploy.get('/:workflowId/page/bindings', async (c) => {
+  const workflow = c.get('workflow')!
+  const db = c.get('db')
+  const [row, files] = await Promise.all([
+    db.getItemDeployAccount(workflow.id, { any: true }),
+    db.listWorkflowFileSummaries(workflow.id),
+  ])
+  const handlers = projectHandlerModules(files)
+  const stored = row
+    ? storedDeployConfig(resolveProvider(row.provider), workflow.kind, row.config).config.bindings
+    : undefined
+  const bindings: ItemBindings = {
+    account: row ? { id: row.accountId, name: row.account } : null,
+    resources: (stored as Record<string, unknown> | undefined) ?? {},
+    consumedQueues: handlers.queues.map((queue) => queue.queue),
+    handlerModules: hasHandlerModules(handlers),
+  }
+  return c.json(bindings)
+})
+
+itemDeploy.get('/:workflowId/page/env-vars', async (c) => {
+  const row = await c.get('db').getItemEnvVars(c.get('workflow')!.id)
+  if (!row) return c.json({ error: 'Not found' }, 404)
+  const envVars: ItemEnvVars = {
+    envVars: maskedWorkflowEnvVars(row.envVars),
+    declared: declaredEnvVars(row.ir),
+  }
+  return c.json(envVars)
+})

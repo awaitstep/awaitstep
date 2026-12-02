@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   DANIEL,
+  PlaceAt,
   apiError,
   asProjectRole,
   asWorkspaceRole,
@@ -14,6 +15,13 @@ import { CreateKeyDialog } from '../create-key-dialog'
 
 const ORG = { slug: 'acme', name: 'Acme Inc' }
 const P101 = { slug: 'project-101', name: 'Project 101' }
+const SALES = { org: 'acme', project: 'project-101', workspace: 'sales' }
+/** The page each kind of key is made on: the shell resolved it, and no deeper. */
+const PAGE = {
+  organization: { org: 'acme' },
+  project: { org: 'acme', project: 'project-101' },
+  workspace: SALES,
+}
 /** Daniel: a member of Project 101, not one of its admins. */
 function asMember(): FakeApi {
   const api = installFakeApi({ viewer: DANIEL })
@@ -28,13 +36,15 @@ function renderDialog(
   const onClose = vi.fn()
   const api = options.api ?? installFakeApi()
   renderWithDashboardApi(
-    <CreateKeyDialog
-      org={ORG}
-      start={options.start ?? 'project'}
-      project={P101}
-      workspace="sales"
-      onClose={onClose}
-    />,
+    <PlaceAt slugs={PAGE[options.start ?? 'project']}>
+      <CreateKeyDialog
+        org={ORG}
+        start={options.start ?? 'project'}
+        project={P101}
+        workspace="sales"
+        onClose={onClose}
+      />
+    </PlaceAt>,
     { api },
   )
   return { api, onClose, dialog: screen.getByRole('dialog', { name: 'Create an API key' }) }
@@ -113,13 +123,15 @@ describe('Create an API key', () => {
     asWorkspaceRole(api, 'acme/project-101/sales', 'admin')
     const onClose = vi.fn()
     renderWithDashboardApi(
-      <CreateKeyDialog
-        org={ORG}
-        start="workspace"
-        project={P101}
-        workspace="sales"
-        onClose={onClose}
-      />,
+      <PlaceAt slugs={SALES}>
+        <CreateKeyDialog
+          org={ORG}
+          start="workspace"
+          project={P101}
+          workspace="sales"
+          onClose={onClose}
+        />
+      </PlaceAt>,
       { api },
     )
     const dialog = screen.getByRole('dialog', { name: 'Create an API key' })

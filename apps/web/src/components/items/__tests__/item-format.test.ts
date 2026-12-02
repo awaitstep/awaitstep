@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceItem } from '../../../types/dashboard/items'
-import { filterCounts, lastRunLabel, matchesFilter, runOutcomes, statusLabel } from '../item-format'
+import { lastRunLabel, runOutcomes, statusLabel } from '../item-format'
 
 const NOW = new Date('2026-10-27T12:00:00Z')
 const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000).toISOString()
@@ -10,17 +10,12 @@ function item(overrides: Partial<WorkspaceItem> = {}): WorkspaceItem {
     id: 'i',
     name: 'Lead enrichment',
     kind: 'workflow',
-    workspaceId: 'w',
     description: null,
     status: 'deployed',
     version: 12,
     recentRuns: [],
     lastRun: null,
-    sharing: null,
-    usedBy: [],
-    shareToggle: { allowed: true },
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
+    shared: false,
     ...overrides,
   }
 }
@@ -45,21 +40,5 @@ describe('item labels, in the boards’ words', () => {
       'ok',
       'fail',
     ])
-  })
-})
-
-describe('workflow filters', () => {
-  const list = [
-    item({ id: 'lead', lastRun: { result: 'failed', at: minutesAgo(5) } }),
-    item({ id: 'quote', lastRun: { result: 'succeeded', at: minutesAgo(22) } }),
-    item({ id: 'report', status: 'draft', version: null }),
-  ]
-
-  it('counts All, Deployed, Drafts and Failing', () => {
-    expect(filterCounts(list)).toEqual({ all: 3, deployed: 2, draft: 1, failing: 1 })
-  })
-
-  it('keeps only the failing workflow under Failing', () => {
-    expect(list.filter((i) => matchesFilter(i, 'failing')).map((i) => i.id)).toEqual(['lead'])
   })
 })

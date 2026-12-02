@@ -86,7 +86,7 @@ export function paletteModel(input: PaletteInput): PaletteGroup[] {
   const rail = railModel(
     slugs.org,
     { kind: 'org', page: 'projects' },
-    { here: overlayBase, unread: 0, freshReleases: 0 },
+    { here: overlayBase, unread: 0, whatsNew: false },
     { disabled, extensions },
   )
   const railEntries = [...rail.primary, ...rail.secondary]

@@ -1,23 +1,23 @@
-import type {
-  ApiKeyRow,
-  ApiProjectKeys,
-  ApiWorkspaceKeys,
-  KeySlugs,
-} from '../../../lib/dashboard-api'
+import type { ApiCreatedKey, ApiWorkspaceKeyCount, KeySlugs } from '../../../lib/dashboard-api'
 import type {
   ApiKey,
   CreatedKey,
   KeyExpiry,
   KeyExpiryPreset,
+  KeyTableData,
   NewKeyInput,
-  ProjectKeys,
-  WorkspaceKeys,
+  WorkspaceKeyCount,
 } from '../../../types/dashboard/api-keys'
-import type { KeyLevel, KeyPermissions, WorkspaceColour } from '@awaitstep/ir'
+import type {
+  KeyLevel,
+  KeyPermissions,
+  KeyTablePage,
+  KeyTableRow,
+  WorkspaceColour,
+} from '@awaitstep/ir'
 
-// API key rows → the records the keys pages render: the "ask_xxxxxxxx…a71d"
-// display from the stored prefix and suffix, the creator as a person ref, and
-// the scope set (projects or workspaces) each with its own revoked state.
+// API key rows → what the keys pages render: the "ask_xxxxxxxx…a71d" display
+// from the stored prefix and suffix.
 
 const HOUR_MS = 3_600_000
 
@@ -30,48 +30,31 @@ const EXPIRY_HOURS: Record<KeyExpiryPreset, number | null> = {
   never: null,
 }
 
-export function toApiKey(row: ApiKeyRow): ApiKey {
+export function toApiKey({ keyPrefix, keySuffix, createdByName, ...row }: KeyTableRow): ApiKey {
   return {
-    id: row.id,
-    level: row.level,
-    name: row.name,
-    prefix: row.keySuffix ? `${row.keyPrefix}…${row.keySuffix}` : `${row.keyPrefix}…`,
-    permissions: row.permissions,
-    createdBy: { id: row.createdBy, name: row.createdByName ?? '' },
-    createdAt: row.createdAt,
-    lastUsedAt: row.lastUsedAt,
-    expiresAt: row.expiresAt,
-    projects: row.projects.map((p) => ({
-      id: p.projectId,
-      name: p.projectName,
-      slug: p.projectSlug,
-      revokedAt: p.revokedAt,
-    })),
-    workspaces: row.workspaces.map((w) => ({
-      workspace: { ...w.workspace, colour: w.workspace.colour as WorkspaceColour },
-      revokedAt: w.revokedAt,
-    })),
+    ...row,
+    prefix: `${keyPrefix}…${keySuffix ?? ''}`,
+    createdByName: createdByName ?? '',
   }
 }
 
-export function toProjectKeys(res: ApiProjectKeys): ProjectKeys {
+/** The loaded pages as one table; the counts come with the first. */
+export function toKeyTable(pages: KeyTablePage[]): KeyTableData {
+  const counts = pages[0]?.counts
   return {
-    own: res.own.map(toApiKey),
-    reaching: res.reaching.map(toApiKey),
-    workspaceKeys: res.workspaceCounts.map(({ workspace, count }) => ({
-      workspace: { ...workspace, colour: workspace.colour as WorkspaceColour },
-      count,
-    })),
+    keys: pages.flatMap((page) => page.data.map(toApiKey)),
+    total: counts?.total ?? 0,
+    active: counts?.active ?? 0,
   }
 }
 
-export function toWorkspaceKeys(res: ApiWorkspaceKeys): WorkspaceKeys {
-  return { own: res.own.map(toApiKey), reaching: res.reaching.map(toApiKey) }
+export function toWorkspaceKeyCount({ workspace, count }: ApiWorkspaceKeyCount): WorkspaceKeyCount {
+  return { workspace: { ...workspace, colour: workspace.colour as WorkspaceColour }, count }
 }
 
-export function toCreatedKey(res: ApiKeyRow & { key: string }): CreatedKey {
-  const { key, ...row } = res
-  return { key: toApiKey(row), secret: key }
+export function toCreatedKey(res: ApiCreatedKey): CreatedKey {
+  const { key, name, level, permissions } = res
+  return { key: { name, level, permissions }, secret: key }
 }
 
 /** The dialog's "Expires" choice as the instant the API stores, from `now`. */

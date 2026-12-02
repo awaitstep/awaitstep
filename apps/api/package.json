@@ -40,6 +40,7 @@
     "@awaitstep/email": "workspace:*",
     "@awaitstep/ir": "workspace:*",
     "@awaitstep/provider-cloudflare": "workspace:*",
+    "@awaitstep/release-notes": "workspace:*",
     "@awaitstep/storage": "workspace:*",
     "@better-auth/passkey": "^1.7.29",
     "@cloudflare/sandbox": "^0.12.7",

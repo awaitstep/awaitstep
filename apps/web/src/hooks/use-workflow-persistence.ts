@@ -14,6 +14,7 @@ import { useItemSlugs } from '../contexts/editor-scope-context'
 import { workflowLinks } from '../lib/workflows/detail-links'
 import { useDeployDialogStore } from '../stores/deploy-dialog-store'
 import { useApi } from '../contexts/api-client-context'
+import { itemPageKey } from '../lib/workflows/item-page-cache'
 
 export type AutoSaveOutcome = 'saved' | 'skipped' | 'failed' | 'conflict'
 
@@ -203,7 +204,7 @@ export function useWorkflowPersistence(opts: {
       setRefusal(null)
       queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] })
       queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] })
-      queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-summary', workflowId] })
+      queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
       if (created) {
         window.history.replaceState(null, '', workflowLinks(scope, created.id).editor('canvas'))
         setWorkflowId(created.id)

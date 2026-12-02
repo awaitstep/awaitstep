@@ -1,7 +1,6 @@
 import type { ComponentType } from 'react'
 import type { AccountProviders, OssFeature } from '@awaitstep/ir'
 import type { LucideIcon } from 'lucide-react'
-import type { ReleaseNote } from '../content/releases'
 import type { OrgRole } from '../types/dashboard/session'
 import type { WorkspaceRole } from '../types/dashboard/workspaces'
 
@@ -287,8 +286,6 @@ export interface WebExtension {
   id: string
   slots?: WebExtensionSlots
   pages?: ExtensionPage[]
-  /** What's new notes about the extension, beside the app's own (`loadReleaseNotes`). */
-  releaseNotes?: readonly ReleaseNote[]
   /** Pages of your account, at `/ext/<id>/<path>`. */
   accountPages?: AccountExtensionPage[]
   /** Reads what the extension says about the person signed in, once per page load. Never throws. */

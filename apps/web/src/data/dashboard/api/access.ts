@@ -2,15 +2,25 @@ import type {
   ApiAccessRequest,
   ApiInviteDetails,
   ApiInviteView,
-  ApiInvitation,
-  ApiOrgMember,
   ApiPendingInvite,
   ApiPersonAccess,
-  ApiProjectMembers,
-  ApiWorkspacePerson,
 } from '../../../lib/dashboard-api'
+import type {
+  InvitationItem,
+  MemberPerson,
+  OrgMemberItem,
+  ProjectWideMember,
+  ProjectWorkspaceMember,
+  WorkspaceInheritedMember,
+  WorkspaceOwnMember,
+} from '@awaitstep/ir'
 import { initialOf, initialsOf } from '../../../lib/initials'
-import type { AccessGrant, EditRequest, ProjectMembers } from '../../../types/dashboard/access'
+import type {
+  AccessGrant,
+  EditRequest,
+  ProjectPerson,
+  WorkspacesPerson,
+} from '../../../types/dashboard/access'
 import type {
   AcceptedInvite,
   InviteDetails,
@@ -24,13 +34,16 @@ import type {
   PersonAccess,
 } from '../../../types/dashboard/org-settings'
 import type { Person } from '../../../types/dashboard/session'
-import type { WorkspacePerson } from '../../../types/dashboard/workspaces'
+import type {
+  InheritedWorkspacePerson,
+  OwnWorkspacePerson,
+} from '../../../types/dashboard/workspaces'
 
 // API responses → the records the people pages, the access editor and the
 // invite pages render. The API already resolved every role; this adds what
 // the pages derive (initials, nesting) and nothing else.
 
-function person(row: { id: string; name: string; email?: string; image: string | null }): Person {
+function person(row: MemberPerson): Person {
   const email = row.email ?? ''
   return {
     id: row.id,
@@ -41,18 +54,7 @@ function person(row: { id: string; name: string; email?: string; image: string |
   }
 }
 
-export function toWorkspacePerson(row: ApiWorkspacePerson): WorkspacePerson {
-  return {
-    person: person(row),
-    role: row.role,
-    inherited: row.inherited,
-    lastActiveAt: row.lastActiveAt,
-    projectRole: row.projectRole,
-    orgRole: row.orgRole,
-  }
-}
-
-export function toOrgMember(row: ApiOrgMember): OrgMember {
+export function toOrgMember(row: OrgMemberItem): OrgMember {
   return { person: person(row), role: row.role, places: row.places }
 }
 
@@ -60,6 +62,7 @@ export function toPersonAccess(row: ApiPersonAccess): PersonAccess {
   return {
     person: person(row.person),
     joinedAt: row.joinedAt,
+    addToProjectId: row.addToProjectId,
     projects: row.projects.map((project) => ({
       id: project.id,
       name: project.name,
@@ -79,34 +82,28 @@ export function toAccessGrantBody(grant: AccessGrant): AccessGrant {
   return grant
 }
 
-export function toProjectMembers(row: ApiProjectMembers): ProjectMembers {
-  return {
-    wholeProject: row.wholeProject.map((m) => ({ person: person(m.person), role: m.role })),
-    workspacesOnly: row.workspacesOnly.map((m) => ({
-      person: person(m.person),
-      workspaces: m.workspaces,
-    })),
-  }
+export function toOwnWorkspacePerson(row: WorkspaceOwnMember): OwnWorkspacePerson {
+  const { role, projectRole, lastActiveAt } = row
+  return { person: person(row), role, projectRole, lastActiveAt }
 }
 
-export function toInvitation(row: ApiInvitation): Invitation {
-  return {
-    id: row.id,
-    email: row.email,
-    role: row.role,
-    places: row.places.map((place) =>
-      place.kind === 'workspace'
-        ? {
-            kind: 'workspace' as const,
-            project: place.project,
-            workspace: place.workspace ?? '',
-            role: place.role,
-          }
-        : { kind: 'project' as const, project: place.project, workspace: null, role: place.role },
-    ),
-    sentAt: row.sentAt,
-    invitedBy: row.invitedBy,
-  }
+export function toInheritedWorkspacePerson(
+  row: WorkspaceInheritedMember,
+): InheritedWorkspacePerson {
+  const { role, orgRole, lastActiveAt } = row
+  return { person: person(row), role, orgRole, lastActiveAt }
+}
+
+export function toProjectPerson(row: ProjectWideMember): ProjectPerson {
+  return { person: person(row), role: row.role }
+}
+
+export function toWorkspacesPerson(row: ProjectWorkspaceMember): WorkspacesPerson {
+  return { person: person(row), workspaces: row.workspaces }
+}
+
+export function toInvitation(row: InvitationItem): Invitation {
+  return row
 }
 
 /** The invite dialog's input, as the API takes it: the same shape. */

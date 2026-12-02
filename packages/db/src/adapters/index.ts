@@ -1,4 +1,47 @@
 import type {
+  ItemDeployAccountRow,
+  ItemDeploymentDetailRow,
+  ItemDeploymentsPage,
+  ItemDeployRow,
+  ItemCodeChangesRow,
+  ItemEnvVarsRow,
+  ItemNodeTemplateRows,
+  ItemNodesRow,
+  ItemPlacedNodesRow,
+  ItemHeadRow,
+  ItemLiveAccountRow,
+  ItemOverviewRow,
+  ItemPlaceRow,
+  ItemRunTargetRow,
+  ItemRunsPage,
+  ItemVersionFields,
+} from '../item-page-types.js'
+import type {
+  NewWorkspaceRow,
+  ProjectGeneralRow,
+  ProjectWelcomeRow,
+  WorkspaceGeneralRow,
+  WorkspaceItemFilter,
+  MoveItemsPage,
+  MoveTargetsRow,
+  WorkspaceItemsPage,
+  WorkspaceWelcomeRow,
+} from '../place-page-types.js'
+import type {
+  InvitePlaceRow,
+  MenuWorkspaceRow,
+  MoveOrgRow,
+  OrgAdminRow,
+  PersonOptionRow,
+  PlaceOptionRow,
+  ProjectCandidateRow,
+  SwitcherOrgRow,
+  SwitcherProjectRow,
+  SwitcherWorkspaceRow,
+  WorkspaceCandidateRow,
+  WorkspaceCardRow,
+} from '../picker-types.js'
+import type {
   CreateLibraryItemData,
   DeploymentLibraryVersion,
   LibraryBundle,
@@ -81,7 +124,6 @@ import type {
   CallTargetsOutOfReach,
   WorkspaceConnectionChange,
   NodeUsage,
-  ProjectSetupCounts,
   RunsByWorkflowFilter,
   WorkflowRun,
   RunStepsResult,
@@ -119,7 +161,7 @@ import type {
   ResolvedWorkspaceVariable,
   VariablePlace,
   Project,
-  ProjectOverview,
+  ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
   LockRow,
@@ -133,7 +175,9 @@ import type {
   ProjectGrantRows,
   ProjectMoveOutcome,
   PersonAuditInsert,
-  AccountRow,
+  AccountProfileRow,
+  SecondStepRow,
+  SignInLinksRow,
   ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
@@ -143,6 +187,7 @@ import type {
   NotificationInsert,
   NotificationList,
   NotifiedRecipient,
+  RailMarkersRow,
   ReleaseVisitRow,
   FailureCount,
   ProjectRef,
@@ -203,6 +248,19 @@ import {
 import { TERMINAL_RUN_STATUSES, type OverviewTables } from './overview-fields.js'
 import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
+import { ItemDeployAdapter } from './item-deploy.js'
+import { OrgHomeAdapter } from './org-home.js'
+import { AccountPagesAdapter } from './account-pages.js'
+import type { AccountPageReads } from '../account-page-types.js'
+import { MemberListsAdapter } from './member-lists.js'
+import { KeyListsAdapter } from './key-lists.js'
+import type { MemberListReads } from '../member-list-types.js'
+import type { KeyListOf, KeyListPage, KeyListQuery } from '../key-list-types.js'
+import type { HomeProjectRow, HomeProjectsQuery } from '../org-home-types.js'
+import { PickersAdapter } from './pickers.js'
+import { PlacePagesAdapter } from './place-pages.js'
+import { ItemNodesAdapter } from './item-nodes.js'
+import { ItemPageAdapter } from './item-page.js'
 import { SummaryAdapter } from './summaries.js'
 import { AccessAdapter } from './access.js'
 import { InvitationsAdapter } from './invitations.js'
@@ -343,6 +401,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _libraryCustomNodes: LibraryCustomNodesAdapter
   private _scope: ScopeAdapter
   private _summaries: SummaryAdapter
+  private _itemPage: ItemPageAdapter
+  private _itemDeploy: ItemDeployAdapter
+  private _orgHome: OrgHomeAdapter
+  private _keyLists: KeyListsAdapter
+  private _accountPages: AccountPagesAdapter
+  private _memberLists: MemberListsAdapter
+  private _pickers: PickersAdapter
+  private _placePages: PlacePagesAdapter
+  private _itemNodes: ItemNodesAdapter
   private _access: AccessAdapter
   private _invitations: InvitationsAdapter
   private _accessRequests: AccessRequestsAdapter
@@ -379,21 +446,47 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const roles =
       schema.projectMembers && schema.workspaceMembers ? new RoleFields(tables) : undefined
     this._scope = new ScopeAdapter(db, tables, this._dialect)
-    this._summaries = new SummaryAdapter(
+    const summaryTables = {
+      ...tables,
+      apiKeys: schema.apiKeys,
+      apiKeyProjects: schema.apiKeyProjects,
+      apiKeyWorkspaces: schema.apiKeyWorkspaces,
+      envVars: schema.envVars,
+      envVarProjects: schema.envVarProjects,
+      envVarWorkspaces: schema.envVarWorkspaces,
+      installedNodes: schema.installedNodes,
+      connections: schema.connections,
+      libraryItems: schema.libraryItems,
+      libraryVersions: schema.libraryVersions,
+      deploymentLibraryVersions: schema.deploymentLibraryVersions,
+    }
+    this._summaries = new SummaryAdapter(db, summaryTables, this._dialect)
+    const itemTables = {
+      ...summaryTables,
+      connectionProjects: schema.connectionProjects,
+      projectConnections: schema.projectConnections,
+    }
+    this._itemPage = new ItemPageAdapter(db, itemTables, this._dialect)
+    this._itemDeploy = new ItemDeployAdapter(
       db,
       {
-        ...tables,
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
-        apiKeyWorkspaces: schema.apiKeyWorkspaces,
+        ...itemTables,
+        workspaceConnections: schema.workspaceConnections,
+        deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+    )
+    this._orgHome = new OrgHomeAdapter(db, summaryTables, this._dialect)
+    this._pickers = new PickersAdapter(db, summaryTables, this._dialect)
+    this._placePages = new PlacePagesAdapter(
+      db,
+      {
+        ...itemTables,
         envVars: schema.envVars,
         envVarProjects: schema.envVarProjects,
         envVarWorkspaces: schema.envVarWorkspaces,
-        installedNodes: schema.installedNodes,
-        connections: schema.connections,
-        libraryItems: schema.libraryItems,
-        libraryVersions: schema.libraryVersions,
-        deploymentLibraryVersions: schema.deploymentLibraryVersions,
+        apiKeys: schema.apiKeys,
+        apiKeyProjects: schema.apiKeyProjects,
       },
       this._dialect,
     )
@@ -473,30 +566,34 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         member: schema.member,
         user: schema.user,
         notifications: schema.notifications,
-        envVars: schema.envVars,
-        envVarProjects: schema.envVarProjects,
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
       },
       this._dialect,
       options?.tokenCrypto,
       roles,
       options?.refreshConnection,
     )
+    const accountTables = {
+      connections: schema.connections,
+      connectionProjects: schema.connectionProjects,
+      projectConnections: schema.projectConnections,
+      workspaceConnections: schema.workspaceConnections,
+      projects: schema.projects,
+      workspaces: schema.workspaces,
+      workflows: schema.workflows,
+      deployments: schema.deployments,
+      workflowVersions: schema.workflowVersions,
+      user: schema.user,
+    }
     this._projectConnections = new ProjectConnectionsAdapter(
       db,
-      {
-        connections: schema.connections,
-        connectionProjects: schema.connectionProjects,
-        projectConnections: schema.projectConnections,
-        workspaceConnections: schema.workspaceConnections,
-        projects: schema.projects,
-        workspaces: schema.workspaces,
-        workflows: schema.workflows,
-        deployments: schema.deployments,
-        workflowVersions: schema.workflowVersions,
-        user: schema.user,
-      },
+      accountTables,
+      this._dialect,
+      options?.tokenCrypto,
+      roles,
+    )
+    this._accountPages = new AccountPagesAdapter(
+      db,
+      accountTables,
       this._dialect,
       options?.tokenCrypto,
       roles,
@@ -556,22 +653,20 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.runReportKeys,
       schema.workflowRuns,
     )
-    this._apiKeys = new ApiKeysAdapter(
-      db,
-      {
-        apiKeys: schema.apiKeys,
-        apiKeyProjects: schema.apiKeyProjects,
-        apiKeyWorkspaces: schema.apiKeyWorkspaces,
-        projects: schema.projects,
-        workspaces: schema.workspaces,
-        user: schema.user,
-        member: schema.member,
-        projectMembers: schema.projectMembers,
-        workspaceMembers: schema.workspaceMembers,
-      },
-      this._dialect,
-      roles,
-    )
+    const keyTables = {
+      apiKeys: schema.apiKeys,
+      apiKeyProjects: schema.apiKeyProjects,
+      apiKeyWorkspaces: schema.apiKeyWorkspaces,
+      projects: schema.projects,
+      workspaces: schema.workspaces,
+      user: schema.user,
+      member: schema.member,
+      projectMembers: schema.projectMembers,
+      workspaceMembers: schema.workspaceMembers,
+    }
+    this._apiKeys = new ApiKeysAdapter(db, keyTables, this._dialect, roles)
+    this._keyLists = new KeyListsAdapter(db, keyTables, this._dialect)
+    this._memberLists = new MemberListsAdapter(db, tables, this._dialect)
     this._envVars = new EnvVarsAdapter(
       db,
       {
@@ -633,6 +728,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     this._libraryBundle = new LibraryBundleAdapter(db, this._dialect)
     this._libraryCustomNodes = new LibraryCustomNodesAdapter(db, this._dialect)
+    this._itemNodes = new ItemNodesAdapter(db, this._dialect, this._libraryCustomNodes)
     this._libraryItems = new LibraryItemsAdapter(
       db,
       { ...libraryTables, ...tables },
@@ -705,8 +801,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listOrganizationsForMember(userId: string): Promise<OrgListing[]> {
     return this._scope.listOrganizationsForMember(userId)
   }
-  getScopeBySlugs(userId: string, slugs: ScopeSlugs, now?: Date): Promise<ScopeRows | null> {
-    return this._scope.getScopeBySlugs(userId, slugs, now)
+  getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null> {
+    return this._scope.getScopeBySlugs(userId, slugs)
   }
 
   // Projects
@@ -738,7 +834,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     userId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<ProjectOverview>> {
+  ): Promise<PaginatedResult<ProjectListItem>> {
     return this._projects.listByOrganization(organizationId, userId, pagination)
   }
   moveProjectToOrganization(
@@ -835,6 +931,234 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   workspacePageOverview(workspaceId: string, now: Date): Promise<WorkspacePageOverview | null> {
     return this._summaries.workspaceOverview(workspaceId, now)
   }
+  getItemHead(workflowId: string): Promise<ItemHeadRow | null> {
+    return this._itemPage.head(workflowId)
+  }
+  getItemPlace(workflowId: string): Promise<ItemPlaceRow | null> {
+    return this._itemDeploy.place(workflowId)
+  }
+  getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
+    return this._itemDeploy.deploy(workflowId, versionId)
+  }
+  listItemRunTargets(workflowId: string): Promise<ItemRunTargetRow[]> {
+    return this._itemDeploy.runTargets(workflowId)
+  }
+  getItemDeployAccount(
+    workflowId: string,
+    pick: { asked: string | null } | { any: true },
+  ): Promise<ItemDeployAccountRow | null> {
+    return this._itemDeploy.deployAccount(workflowId, pick)
+  }
+  getItemEnvVars(workflowId: string): Promise<ItemEnvVarsRow | null> {
+    return this._itemDeploy.envVars(workflowId)
+  }
+  getItemPlacedNodes(
+    workflowId: string,
+    versionId: string | null,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemPlacedNodesRow> {
+    return this._itemNodes.placed(workflowId, versionId, reach)
+  }
+  getItemNodes(workflowId: string, reach: WorkflowCustomNodeReach): Promise<ItemNodesRow> {
+    return this._itemNodes.all(workflowId, reach)
+  }
+  getItemNodeTemplates(
+    workflowId: string,
+    named: { nodeIds: string[]; itemIds: string[] },
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemNodeTemplateRows> {
+    return this._itemNodes.templates(workflowId, named, reach)
+  }
+  getItemCodeChanges(workflowId: string, known: string | null): Promise<ItemCodeChangesRow> {
+    return this._itemNodes.codeChanges(workflowId, known)
+  }
+  getItemGraph(workflowId: string, versionId: string): Promise<string | null> {
+    return this._itemNodes.graph(workflowId, versionId)
+  }
+  getItemOverview(workflowId: string, now: Date): Promise<ItemOverviewRow | null> {
+    return this._itemPage.overview(workflowId, now)
+  }
+  listItemVersions(
+    workflowId: string,
+    pagination?: PaginationParams,
+  ): Promise<PaginatedResult<ItemVersionFields>> {
+    return this._itemPage.versions(workflowId, pagination)
+  }
+  listItemRuns(
+    workflowId: string,
+    now: Date,
+    pagination?: PaginationParams,
+    filter?: RunsByWorkflowFilter,
+  ): Promise<ItemRunsPage> {
+    return this._itemPage.runs(workflowId, now, pagination, filter)
+  }
+  listItemRunStatuses(
+    workflowId: string,
+    runIds: string[],
+  ): Promise<{ id: string; status: string }[]> {
+    return this._itemPage.runStatuses(workflowId, runIds)
+  }
+  listSwitcherOrgs(userId: string): Promise<SwitcherOrgRow[]> {
+    return this._pickers.switcherOrgs(userId)
+  }
+  listProjectOptions(organizationId: string, viewerId: string): Promise<PlaceOptionRow[]> {
+    return this._pickers.projectOptions(organizationId, viewerId)
+  }
+  listHomeProjects(
+    organizationId: string,
+    viewerId: string,
+    query: HomeProjectsQuery,
+  ): Promise<PaginatedResult<HomeProjectRow>> {
+    return this._orgHome.projects(organizationId, viewerId, query)
+  }
+  listKeyRows(of: KeyListOf, query: KeyListQuery): Promise<KeyListPage> {
+    return this._keyLists.list(of, query)
+  }
+  listSwitcherProjects(organizationId: string, viewerId: string): Promise<SwitcherProjectRow[]> {
+    return this._pickers.switcherProjects(organizationId, viewerId)
+  }
+  listInvitePlaces(organizationId: string, viewerId: string): Promise<InvitePlaceRow[]> {
+    return this._pickers.invitePlaces(organizationId, viewerId)
+  }
+  getLandingProject(
+    organizationId: string,
+    viewerId: string,
+    recent: string[],
+  ): Promise<string | null> {
+    return this._pickers.landingProject(organizationId, viewerId, recent)
+  }
+  listProjectSlugs(organizationId: string, viewerId: string, prefix: string): Promise<string[]> {
+    return this._pickers.projectSlugs(organizationId, viewerId, prefix)
+  }
+  listPeopleOptions(
+    organizationId: string,
+    viewerId: string,
+    options: { seeAll: boolean; notInWholeProject?: string },
+  ): Promise<PersonOptionRow[]> {
+    return this._pickers.people(organizationId, viewerId, options)
+  }
+  listOrgAdmins(organizationId: string, viewerId: string): Promise<OrgAdminRow[]> {
+    return this._pickers.orgAdmins(organizationId, viewerId)
+  }
+  listWorkspaceOptions(projectId: string, viewerId: string): Promise<PlaceOptionRow[]> {
+    return this._pickers.workspaceOptions(projectId, viewerId)
+  }
+  listSwitcherWorkspaces(projectId: string, viewerId: string): Promise<SwitcherWorkspaceRow[]> {
+    return this._pickers.switcherWorkspaces(projectId, viewerId)
+  }
+  listMenuWorkspaces(projectId: string, viewerId: string): Promise<MenuWorkspaceRow[]> {
+    return this._pickers.menuWorkspaces(projectId, viewerId)
+  }
+  listWorkspaceCards(projectId: string, viewerId: string): Promise<WorkspaceCardRow[]> {
+    return this._pickers.workspaceCards(projectId, viewerId)
+  }
+  listWorkspaceSlugs(projectId: string, prefix: string): Promise<string[]> {
+    return this._pickers.workspaceSlugs(projectId, prefix)
+  }
+  listProjectCandidates(
+    projectId: string,
+    viewerId: string,
+    options: { seeAll: boolean },
+  ): Promise<ProjectCandidateRow[]> {
+    return this._pickers.projectCandidates(projectId, viewerId, options)
+  }
+  listWorkspaceCandidates(
+    workspaceId: string,
+    viewerId: string,
+    options: { seeAll: boolean },
+  ): Promise<WorkspaceCandidateRow[]> {
+    return this._pickers.workspaceCandidates(workspaceId, viewerId, options)
+  }
+  listMoveOrgs(projectId: string, viewerId: string): Promise<MoveOrgRow[]> {
+    return this._pickers.moveOrgs(projectId, viewerId)
+  }
+  getProjectGeneral(projectId: string, viewerId: string): Promise<ProjectGeneralRow | null> {
+    return this._placePages.projectGeneral(projectId, viewerId)
+  }
+  listProjectRemoval(projectId: string, viewerId: string): Promise<string[]> {
+    return this._placePages.projectRemoval(projectId, viewerId)
+  }
+  getProjectWelcome(
+    projectId: string,
+    viewerId: string,
+    now: string,
+  ): Promise<ProjectWelcomeRow | null> {
+    return this._placePages.projectWelcome(projectId, viewerId, now)
+  }
+  getNewWorkspace(projectId: string, now: string): Promise<NewWorkspaceRow | null> {
+    return this._placePages.newWorkspace(projectId, now)
+  }
+  getWorkspaceGeneral(workspaceId: string): Promise<WorkspaceGeneralRow | null> {
+    return this._placePages.workspaceGeneral(workspaceId)
+  }
+  getWorkspaceWelcome(workspaceId: string, now: string): Promise<WorkspaceWelcomeRow | null> {
+    return this._placePages.workspaceWelcome(workspaceId, now)
+  }
+  listWorkspaceItems(
+    workspaceId: string,
+    kind: 'workflow' | 'script',
+    filter: WorkspaceItemFilter,
+    pagination?: PaginationParams,
+  ): Promise<WorkspaceItemsPage | null> {
+    return this._placePages.workspaceItems(workspaceId, kind, filter, pagination)
+  }
+  opensAnotherWorkspace(workspaceId: string, viewerId: string): Promise<boolean | null> {
+    return this._placePages.opensAnotherWorkspace(workspaceId, viewerId)
+  }
+  pageProjectAccounts(...args: Parameters<AccountPageReads['pageProjectAccounts']>) {
+    return this._accountPages.projectAccounts(...args)
+  }
+  pageWorkspaceAccounts(...args: Parameters<AccountPageReads['pageWorkspaceAccounts']>) {
+    return this._accountPages.workspaceAccounts(...args)
+  }
+  listAccountOptions(...args: Parameters<AccountPageReads['listAccountOptions']>) {
+    return this._accountPages.options(...args)
+  }
+  listDefaultAccountOptions(...args: Parameters<AccountPageReads['listDefaultAccountOptions']>) {
+    return this._accountPages.defaultOptions(...args)
+  }
+  listAccountWorkspaces(...args: Parameters<AccountPageReads['listAccountWorkspaces']>) {
+    return this._accountPages.accountWorkspaces(...args)
+  }
+  pageOrgMembers(...args: Parameters<MemberListReads['pageOrgMembers']>) {
+    return this._memberLists.orgMembers(...args)
+  }
+  pageProjectWide(...args: Parameters<MemberListReads['pageProjectWide']>) {
+    return this._memberLists.projectWide(...args)
+  }
+  pageProjectWorkspaceOnly(...args: Parameters<MemberListReads['pageProjectWorkspaceOnly']>) {
+    return this._memberLists.projectWorkspaceOnly(...args)
+  }
+  pageWorkspaceMembers(...args: Parameters<MemberListReads['pageWorkspaceMembers']>) {
+    return this._memberLists.workspaceMembers(...args)
+  }
+  pageInvitations(...args: Parameters<MemberListReads['pageInvitations']>) {
+    return this._invitations.pageByOrganization(...args)
+  }
+  getMoveTargets(workspaceId: string, viewerId: string): Promise<MoveTargetsRow | null> {
+    return this._placePages.moveTargets(workspaceId, viewerId)
+  }
+  listMoveItems(workspaceId: string, pagination?: PaginationParams): Promise<MoveItemsPage | null> {
+    return this._placePages.moveItems(workspaceId, pagination)
+  }
+  listItemDeployments(
+    workflowId: string,
+    pagination?: PaginationParams,
+  ): Promise<ItemDeploymentsPage> {
+    return this._itemPage.deployments(workflowId, pagination)
+  }
+  getItemDeployment(
+    workflowId: string,
+    deploymentId: string,
+  ): Promise<ItemDeploymentDetailRow | null> {
+    return this._itemPage.deployment(workflowId, deploymentId)
+  }
+  listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
+    return this._itemPage.liveAccounts(workflowId)
+  }
+  getItemRemoval(workflowId: string): Promise<{ versions: number; runs: number } | null> {
+    return this._itemPage.removal(workflowId)
+  }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {
     return this._summaries.resourceCounts(organizationId)
   }
@@ -847,8 +1171,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<OrgMemberRow[]> {
     return this._access.listOrgMembers(organizationId, viewerId, options)
   }
-  getPersonAccess(organizationId: string, userId: string): Promise<PersonAccessRows | null> {
-    return this._access.getPersonAccess(organizationId, userId)
+  getPersonAccess(
+    organizationId: string,
+    userId: string,
+    addToProjectSlug?: string,
+  ): Promise<PersonAccessRows | null> {
+    return this._access.getPersonAccess(organizationId, userId, addToProjectSlug)
   }
   checkInOrganization(
     organizationId: string,
@@ -1182,8 +1510,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this._account
   }
 
-  getAccount(userId: string): Promise<AccountRow | null> {
-    return this.account.getAccount(userId)
+  getAccountProfile(userId: string): Promise<AccountProfileRow | null> {
+    return this.account.getProfile(userId)
+  }
+  getSignInLinks(userId: string): Promise<SignInLinksRow | null> {
+    return this.account.getSignInLinks(userId)
+  }
+  getSecondStep(userId: string): Promise<SecondStepRow | null> {
+    return this.account.getSecondStep(userId)
   }
 
   completeOnboarding(userId: string, now: Date = new Date()): Promise<string | null> {
@@ -1283,8 +1617,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<NotificationList> {
     return this._notifications.list(organizationId, userId, limit)
   }
-  countUnreadNotifications(organizationId: string, userId: string): Promise<number> {
-    return this._notifications.countUnread(organizationId, userId)
+  getRailMarkers(
+    userId: string,
+    org: { id: string } | { slug: string },
+    noteIds: string[],
+  ): Promise<RailMarkersRow | null> {
+    return this._notifications.railMarkers(userId, org, noteIds)
   }
   markNotificationRead(
     organizationId: string,
@@ -1429,13 +1767,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
-  }
-  getProjectSetup(
-    organizationId: string,
-    projectId: string,
-    now: string,
-  ): Promise<ProjectSetupCounts | null> {
-    return this._connections.projectSetup(organizationId, projectId, now)
   }
   deleteConnection(id: string): Promise<boolean> {
     return this._connections.delete(id)

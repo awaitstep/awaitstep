@@ -24,6 +24,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const noop = () => {}
+const EDITOR = { allowed: true }
 const VIEWER = { allowed: false, reason: 'Only Editors can share' }
 
 export const WorkflowRows: Story = {
@@ -36,6 +37,7 @@ export const WorkflowRows: Story = {
             item={item}
             href="#"
             projectName="Project 101"
+            share={EDITOR}
             onShareChange={noop}
           />
         ))}
@@ -63,6 +65,7 @@ export const FunctionRows: Story = {
             item={item}
             href="#"
             projectName="Project 101"
+            share={EDITOR}
             onShareChange={noop}
           />
         ))}
@@ -78,9 +81,10 @@ export const ViewerRows: Story = {
         {[LEAD_ENRICHMENT, QUOTE_FOLLOW_UP].map((item) => (
           <WorkflowRow
             key={item.id}
-            item={{ ...item, shareToggle: VIEWER }}
+            item={item}
             href="#"
             projectName="Project 101"
+            share={VIEWER}
             onShareChange={noop}
           />
         ))}

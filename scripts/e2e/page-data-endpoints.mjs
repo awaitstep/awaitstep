@@ -74,9 +74,18 @@ async function main() {
   if (scope.status !== 200) fail('GET /scope')
   if (scope.body?.found) forbidKeys(scope.body.org, ['members'], 'scope.org')
 
-  const count = await call('GET', `/api/notifications/count?org=${encodeURIComponent(org)}`)
-  if (count.status !== 200) fail('GET /notifications/count')
-  expectKeys(count.body, ['unread'], 'notifications/count')
+  const rail = await call('GET', `/api/rail?org=${encodeURIComponent(org)}`)
+  if (rail.status !== 200) fail('GET /rail')
+  if (
+    Object.keys(rail.body ?? {})
+      .sort()
+      .join() !== 'unread,whatsNew'
+  )
+    fail('rail: answers more or less than unread and whatsNew')
+
+  const releases = await call('GET', '/api/releases')
+  if (releases.status !== 200) fail('GET /releases')
+  expectKeys(releases.body, ['lastVisit', 'releases'], 'releases')
 
   const members = await call('GET', `/api/members?org=${encodeURIComponent(org)}`)
   if (members.status !== 200) fail('GET /members?org')
@@ -221,6 +230,66 @@ async function main() {
     if (deployments.status !== 200) fail('GET /workflows/:id/deployments')
     for (const row of only(deployments.body?.data)) {
       forbidKeys(row, ['configSnapshot', 'createdBy'], 'workflow deployment row')
+    }
+
+    // The workflow's own page: one endpoint per section, each with its own fields only.
+    const wf = encodeURIComponent(workflowId)
+    const inProject = `projectId=${encodeURIComponent(resolvedProjectId ?? projectId ?? '')}`
+    const section = (path) => call('GET', `/api/workflows/${wf}/page/${path}`)
+    for (const [path, keys] of [
+      [
+        'head',
+        [
+          'id',
+          'name',
+          'description',
+          'kind',
+          'workspaceId',
+          'currentVersionId',
+          'runCount',
+          'deployCount',
+          'live',
+          'deployBlocked',
+          'stamp',
+        ],
+      ],
+      [
+        'overview',
+        [
+          'live',
+          'notCallable',
+          'latest',
+          'runs24h',
+          'took',
+          'libraryUpdates',
+          'recent',
+          'ranEver',
+          'headStamp',
+        ],
+      ],
+      ['versions', ['data', 'nextCursor']],
+      ['runs', ['data', 'nextCursor', 'first']],
+      ['deployments', ['data', 'nextCursor', 'first']],
+      ['removal', ['versions', 'runs']],
+    ]) {
+      const { status, body } = await section(`${path}?${inProject}`)
+      if (status !== 200) fail(`GET /workflows/:id/page/${path}`)
+      expectKeys(body, keys, `page/${path}`)
+      for (const key of Object.keys(body ?? {})) {
+        if (!keys.includes(key)) fail(`page/${path}: answers ${key} too`)
+      }
+    }
+    const live = await section(`live?${inProject}`)
+    if (live.status !== 200 || !Array.isArray(live.body)) fail('GET /workflows/:id/page/live')
+    const failed = await section(`runs?result=failed&${inProject}`)
+    if (failed.status !== 200 || failed.body?.first) fail('page/runs?result=failed')
+    const noIds = await section(`run-statuses?${inProject}`)
+    if (noIds.status !== 422) fail('page/run-statuses without ids is not refused')
+    const list = await section(`runs?${inProject}`)
+    const runIds = only(list.body?.data).map((run) => run.id)
+    if (runIds.length > 0) {
+      const statuses = await section(`run-statuses?ids=${runIds.join(',')}&${inProject}`)
+      if (statuses.status !== 200) fail('GET /workflows/:id/page/run-statuses')
     }
   }
 

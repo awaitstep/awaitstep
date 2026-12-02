@@ -36,15 +36,21 @@ export interface ApiAccountOrg {
   onlyOwner: boolean
 }
 
-export interface ApiAccount {
+/** Your account › Profile (`GET /account/page/profile`). */
+export interface AccountProfile {
   person: { id: string; name: string; email: string; image: string | null; emailVerified: boolean }
   orgs: ApiAccountOrg[]
   /** Why Delete account is off, or null. */
   deleteBlockedReason: string | null
+}
+
+/** Your account › Sign-in methods (`GET /account/page/sign-in`). */
+export interface AccountSignIn {
+  /** The address Google and GitHub must match. */
+  email: string
   /** One row per provider the instance turns on, plus the email link when it sends them. */
-  signInMethods: SignInMethod[]
+  methods: SignInMethod[]
   providers: AccountProviders
-  secondStep: SecondStep
 }
 
 /** A passkey as Your account lists it: never its key. */

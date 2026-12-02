@@ -6,6 +6,7 @@ import type { SharedItem } from '../../types/dashboard/items'
 import { Banner } from '../ui/banner'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
+import { LoadMoreButton } from '../ui/load-more-button'
 import { DataTable, type DataColumn } from '../ui/data-table'
 import { ShellLink } from '../ui/shell-link'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
@@ -78,6 +79,10 @@ export function SharedLibraryPage({ slugs }: SharedLibraryPageProps) {
 
   function handleUnshare(item: SharedItem) {
     unshare.mutate({ workspace: item.from.slug, itemId: item.id })
+  }
+
+  function handleMore() {
+    void shared.fetchNextPage()
   }
 
   function handleRetry() {
@@ -163,6 +168,11 @@ export function SharedLibraryPage({ slugs }: SharedLibraryPageProps) {
             framed={false}
           />
         </OverviewCard>
+        <LoadMoreButton
+          hasMore={shared.hasNextPage}
+          loading={shared.isFetchingNextPage}
+          onClick={handleMore}
+        />
       </>
     )
   }

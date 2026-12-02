@@ -150,7 +150,12 @@ export interface Authored {
   createdByName: string | null
 }
 
-export type WorkflowVersionListItem = WorkflowVersion & Authored
+/** A version on its list: never the graph, which a list has no use for. */
+export type WorkflowVersionListItem = Pick<
+  WorkflowVersion,
+  'id' | 'workflowId' | 'version' | 'locked' | 'createdAt'
+> &
+  Authored
 
 export interface UpdateVersionData {
   ir?: string
@@ -323,14 +328,6 @@ export interface NodeUsage {
   category: string | null
   description: string | null
   usage: number
-}
-
-/** What a project has set up, for its empty pages. */
-export interface ProjectSetupCounts {
-  cloudflareConnected: boolean
-  orgVariables: number
-  projectVariables: number
-  projectKeys: number
 }
 
 /** A token check as stored on a connection. */
@@ -882,10 +879,11 @@ export interface OrgOverview {
   memberCount: number
 }
 
-/** The caller's own grants in an organization, oldest first; empty for an owner or admin. */
+/** The caller's own grants as an org card names them: the first two, then how many more. */
 export interface OrgGrants {
-  projects: { name: string; role: string }[]
-  workspaces: { name: string; projectName: string; role: string }[]
+  /** Single workspaces first, then project-wide roles, each oldest first. */
+  first: { name: string; role: string; kind: 'workspace' | 'project' }[]
+  more: number
 }
 
 /** An organization on the caller's list: its overview plus their grants and its health. */
@@ -924,6 +922,9 @@ export interface ProjectOverview extends Project {
   /** The viewer's own rows here. */
   viewer: GrantRows
 }
+
+/** A project on an organization's list: the people are the project's own pages' to read. */
+export type ProjectListItem = Omit<ProjectOverview, 'members'>
 
 /**
  * A project's or workspace's deletion lock as a write left it: all null when
@@ -1108,8 +1109,6 @@ export interface RunHour {
 
 export interface WorkspaceOverview extends Workspace {
   counts: WorkspaceCounts
-  /** The last 24 hours, oldest first. Only the scope lookup reads it. */
-  runsByHour?: RunHour[]
   createdByName: string | null
   lockedByName: string | null
   projectName: string
@@ -1123,11 +1122,27 @@ export interface WorkspaceOverview extends Workspace {
   viewer: GrantRows
 }
 
+/** A project as the scope names it: what the rules need, none of what its pages draw. */
+export type ScopeProjectRow = Pick<
+  Project,
+  'id' | 'organizationId' | 'slug' | 'name' | 'lockedBy' | 'lockedAt'
+> &
+  Pick<ProjectOverview, 'lockedByName' | 'lockedWorkspaces' | 'viewer'>
+
+export type ScopeWorkspaceRow = Pick<
+  Workspace,
+  'id' | 'projectId' | 'slug' | 'name' | 'colour' | 'lockedBy' | 'lockedAt'
+> &
+  Pick<
+    WorkspaceOverview,
+    'lockedByName' | 'projectName' | 'projectLockedAt' | 'siblings' | 'viewer'
+  >
+
 export interface ScopeRows {
-  org: OrgOverview
+  org: Pick<OrgOverview, 'id' | 'slug' | 'name' | 'logo' | 'viewerRole' | 'projectCount'>
   /** Null when no project slug was asked for, or none matched. */
-  project: ProjectOverview | null
-  workspace: WorkspaceOverview | null
+  project: ScopeProjectRow | null
+  workspace: ScopeWorkspaceRow | null
 }
 
 export interface WorkspaceIds {
@@ -1261,7 +1276,14 @@ export interface WorkspaceRecentRun {
 
 /** What a workspace's Overview shows, built in one statement. */
 export interface WorkspacePageOverview {
+  description: string | null
+  /** The project's first workspace, the one it was made with. */
+  firstInProject: boolean
   counts: WorkspaceCounts
+  /** The last 24 hours, oldest first. */
+  runsByHour: RunHour[]
+  /** Everyone who can open it, by name, with the rows their role comes from. */
+  people: Omit<WorkspacePersonRow, 'lastActiveAt'>[]
   needsAttention: WorkspaceAttentionItem[]
   recent: WorkspaceRecentRun[]
   shared: {
@@ -1329,6 +1351,10 @@ export interface WorkflowPageSummary {
 
 /** The org home's "Failing now" tile: a count and the first row behind it. */
 export interface OrgHomeSummary {
+  /** The projects the viewer can open. */
+  projects: number
+  /** Workflows live somewhere, in workspaces the viewer can open. */
+  deployed: number
   failing: { count: number; first: FailingSummary | null }
   /** Recent activity: the newest deploys, failures and shares the viewer can see. */
   activity: OrgActivityItem[]
@@ -1468,6 +1494,8 @@ export interface PersonAccessRows {
   person: { id: string; name: string; email: string; image: string | null }
   role: string
   joinedAt: string
+  /** The project named as the one they are being added to, when it is the organization's. */
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: WorkspaceChip[] }[]
   projectGrants: { projectId: string; role: ProjectGrant }[]
   workspaceGrants: { workspaceId: string; role: WorkspaceGrant }[]
@@ -1709,14 +1737,20 @@ export interface NotificationList {
   counts: { all: number; unread: number; action: number }
 }
 
+/** The rail's markers: the Inbox's unread count, and whether What's new has an unseen note. */
+export interface RailMarkersRow {
+  unread: number
+  whatsNew: boolean
+}
+
 /** When someone last closed What's new, and the notes it showed them. */
 export interface ReleaseVisitRow {
   seenAt: string
   seenIds: string[]
 }
 
-/** "Your account" (B10): the person, their organizations and their linked providers, in one row. */
-export interface AccountRow {
+/** Your account › Profile (B10): the person and their organizations. */
+export interface AccountProfileRow {
   person: { id: string; name: string; email: string; image: string | null; emailVerified: boolean }
   orgs: {
     id: string
@@ -1727,13 +1761,19 @@ export interface AccountRow {
     projectCount: number
     onlyOwner: boolean
   }[]
+}
+
+/** Your account › Sign-in methods: the address they sign in with and each linked provider. */
+export interface SignInLinksRow {
+  email: string
   /** Each linked provider (`github`, `google`) and when it was linked. */
   providers: { id: string; providerId: string; connectedAt: string }[]
-  /** Whether an authenticator app is on, and the person's passkeys, oldest first. */
-  secondStep: {
-    authenticator: boolean
-    passkeys: { id: string; name: string | null; createdAt: string | null }[]
-  }
+}
+
+/** Whether an authenticator app is on, and the person's passkeys, oldest first. */
+export interface SecondStepRow {
+  authenticator: boolean
+  passkeys: { id: string; name: string | null; createdAt: string | null }[]
 }
 
 /** What decides whether a session must confirm before a sensitive action. */

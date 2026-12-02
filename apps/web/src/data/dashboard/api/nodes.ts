@@ -1,22 +1,21 @@
-import type { ApiMarketplaceNode } from '../../../lib/dashboard-api'
+import type { MarketplaceCard } from '@awaitstep/ir'
 import type { OrgNode } from '../../../types/dashboard/resources'
 
-// Marketplace entries → the cards on Resources › Nodes. The API has no
+// Marketplace cards → the cards on Resources › Nodes. The API has no
 // org-built nodes (D-B9-10): every node here is the marketplace's.
 
-export function toOrgNode(node: ApiMarketplaceNode): OrgNode {
-  const version = node.installedVersion ?? node.latest
+export function toOrgNode(card: MarketplaceCard): OrgNode {
   return {
-    id: node.id,
-    name: node.name,
-    ...(node.icon && { icon: node.icon }),
-    category: node.category,
-    description: node.description,
-    version,
+    id: card.id,
+    name: card.name,
+    ...(card.icon && { icon: card.icon }),
+    category: card.category,
+    description: card.description,
+    version: card.version,
     source: 'marketplace',
-    installed: node.installed,
-    ...(node.installed && { usage: node.usage ?? 0 }),
-    latestVersion: node.latest,
-    updateAvailable: node.installed && version !== node.latest,
+    installed: card.installed,
+    ...(card.installed && { usage: card.usage ?? 0 }),
+    latestVersion: card.latestVersion,
+    updateAvailable: card.updateAvailable,
   }
 }

@@ -88,7 +88,6 @@ describe('hidden workspaces and projects', () => {
   it('answers Not found for everything in a project a member has no row in', async () => {
     const scope = await (await h.app.request('/api/scope?org=acme', h.as('u-fay'))).json()
     expect(scope.found).toBe(true)
-    expect(scope.org.projectCount).toBe(0)
     const project = await (
       await h.app.request('/api/scope?org=acme&project=project-101', h.as('u-fay'))
     ).json()
@@ -118,7 +117,6 @@ describe('hidden workspaces and projects', () => {
     ).json()
     expect(sales.found).toBe(true)
     expect(sales.project.viewerRole).toBeNull()
-    expect(sales.project.workspaces.map((w: { slug: string }) => w.slug)).toEqual(['sales'])
     expect(sales.workspace.viewerRole).toBe('viewer')
     expect(sales.workspace.viewerCan.edit).toEqual({
       allowed: false,
@@ -158,20 +156,21 @@ describe('hidden workspaces and projects', () => {
       createdAt: '2026-10-28T00:00:00.000Z',
       updatedAt: '2026-10-28T00:00:00.000Z',
     })
-    expect(
-      (await (await h.app.request('/api/failing?org=acme', h.as('u-eve'))).json()).data,
-    ).toEqual([])
-    expect(
-      (await (await h.app.request('/api/failing?org=acme', h.as('u-gus'))).json()).data,
-    ).toHaveLength(1)
+    const failingFor = async (user: string) =>
+      (await (await h.app.request('/api/orgs/acme/home-summary', h.as(user))).json()).failing
+    expect(await failingFor('u-eve')).toEqual({ count: 0, first: null })
+    expect(await failingFor('u-gus')).toMatchObject({
+      count: 1,
+      first: { workflow: { name: expect.any(String) } },
+    })
     expect(
       (await (await h.app.request('/api/runs?projectId=p-101', h.as('u-eve'))).json()).data,
     ).toEqual([])
     // The org card on /dashboard: Ops failing counts for Gus, not for Eve, who only opens Sales.
     const [eve] = (await (await h.app.request('/api/orgs', h.as('u-eve'))).json()).data
     expect(eve.grants).toEqual({
-      projects: [],
-      workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'viewer' }],
+      first: [{ kind: 'workspace', name: 'Sales', role: 'viewer' }],
+      more: 0,
     })
     expect(eve.health).toEqual({ failing: 0, lastRunAt: null })
     const [gus] = (await (await h.app.request('/api/orgs', h.as('u-gus'))).json()).data
@@ -308,7 +307,10 @@ describe('what each role is refused', () => {
     ).json()
     expect(raised.workspace.viewerRole).toBe('admin')
     expect(raised.workspace.viewerCan.manageMembers.allowed).toBe(true)
-    const people = raised.workspace.members as {
+    const listed = await (
+      await h.app.request('/api/workspaces/ws-sales/members?org=acme', h.as('u-ama'))
+    ).json()
+    const people = listed.data as {
       id: string
       role: string
       inherited: boolean

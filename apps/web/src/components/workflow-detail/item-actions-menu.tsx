@@ -9,7 +9,7 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react'
-import type { WorkflowSummary } from '../../lib/api-client'
+import type { ItemHead } from '@awaitstep/ir'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useWorkflowActions } from '../dashboard/use-workflow-actions'
 import { Button } from '../ui/button'
@@ -23,17 +23,13 @@ import {
 import { MoveItemDialog } from './edit-item-dialogs'
 import { DeleteItemDialog, TakeDownDialog } from './remove-item-dialogs'
 import { useLockDeployed } from './use-lock-deployed'
-import type { WorkflowOverview } from './use-workflow-overview'
 import { useEditorAccess } from '../../contexts/editor-scope-context'
 
 type OpenDialog = 'move' | 'takedown' | 'delete' | null
 
 interface ItemActionsMenuProps {
   slugs: WorkspaceSlugs
-  workflow: WorkflowSummary
-  overview: WorkflowOverview
-  /** All its runs, when known: Delete says how many go with it. */
-  runCount?: number
+  head: ItemHead
 }
 
 /**
@@ -42,15 +38,15 @@ interface ItemActionsMenuProps {
  * description are edited in place in the header. Each write needs the right the
  * API checks for it; a Viewer keeps Export, and the menu says why the rest are off.
  */
-export function ItemActionsMenu({ slugs, workflow, overview, runCount }: ItemActionsMenuProps) {
+export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   const [dialog, setDialog] = useState<OpenDialog>(null)
-  const actions = useWorkflowActions(workflow)
+  const actions = useWorkflowActions(head)
   // The newest live version's lock.
-  const lock = useLockDeployed(workflow.id, overview.deployedVersion?.id)
-  const isFunction = workflow.kind === 'script'
-  const hasVersion = !!workflow.currentVersionId
-  const deployed = overview.hasActiveDeployment
-  const locked = overview.deployedVersion?.locked === 1
+  const lock = useLockDeployed(head.id, head.live?.versionId ?? undefined)
+  const isFunction = head.kind === 'script'
+  const hasVersion = !!head.currentVersionId
+  const deployed = head.live !== null
+  const locked = head.live?.locked ?? false
   const word = isFunction ? 'function' : 'workflow'
   const { canEdit, canDeploy, canMove, reason } = useEditorAccess()
 
@@ -156,24 +152,13 @@ export function ItemActionsMenu({ slugs, workflow, overview, runCount }: ItemAct
       </DropdownMenu>
 
       {dialog === 'move' && (
-        <MoveItemDialog workflow={workflow} slugs={slugs} word={word} onClose={close} />
+        <MoveItemDialog workflow={head} slugs={slugs} word={word} onClose={close} />
       )}
       {dialog === 'takedown' && (
-        <TakeDownDialog
-          workflow={workflow}
-          live={overview.live}
-          takedown={actions.takedown}
-          onClose={close}
-        />
+        <TakeDownDialog item={head} takedown={actions.takedown} onClose={close} />
       )}
       {dialog === 'delete' && (
-        <DeleteItemDialog
-          workflow={workflow}
-          overview={overview}
-          runCount={runCount}
-          remove={actions.remove}
-          onClose={close}
-        />
+        <DeleteItemDialog item={head} remove={actions.remove} onClose={close} />
       )}
     </>
   )

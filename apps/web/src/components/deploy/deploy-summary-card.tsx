@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Rocket } from 'lucide-react'
-import type { LiveDeployment } from '@awaitstep/ir'
+import type { ItemDeployLive } from '@awaitstep/ir'
 import { plural } from '../../lib/plural'
 import { timeAgo } from '../../lib/time'
 import { cn } from '../../lib/utils'
@@ -17,7 +17,9 @@ interface DeploySummaryCardProps {
   /** The version this deploy sends. */
   version: number | undefined
   /** What is live on the chosen account; none on a first deploy there. */
-  live: LiveDeployment | undefined
+  live: ItemDeployLive | undefined
+  /** `live` has been read: none means a first deploy. */
+  liveKnown: boolean
   accountName: string | undefined
   /** How the settings differ from those of the deploy live there; null until they load. */
   changes: SettingChange[] | null
@@ -31,7 +33,7 @@ interface DeploySummaryCardProps {
   onDeploy: () => void
 }
 
-function versionLine(version: number | undefined, live: LiveDeployment | undefined): string {
+function versionLine(version: number | undefined, live: ItemDeployLive | undefined): string {
   const v = version !== undefined ? `v${version}` : 'This version'
   if (!live) return `${v}, the first deploy to this account`
   const when = timeAgo(live.deployedAt)
@@ -55,6 +57,7 @@ export function DeploySummaryCard({
   workflowId,
   version,
   live,
+  liveKnown,
   accountName,
   changes,
   verb,
@@ -73,11 +76,11 @@ export function DeploySummaryCard({
   return (
     <OverviewCard title="What this deploy does">
       <div className="flex flex-col gap-3 px-5 py-4">
-        <Row label="Version">{versionLine(version, live)}</Row>
+        <Row label="Version">{liveKnown ? versionLine(version, live) : '—'}</Row>
         <Row label="Runs at">{runsAt}</Row>
         <Row label="Account">{accountName ?? '—'}</Row>
       </div>
-      <ChangesBlock live={live} changes={changes} />
+      <ChangesBlock live={live} changes={liveKnown ? changes : null} />
       <div className="flex flex-col gap-2.5 border-t border-border bg-muted/20 px-5 py-4">
         <Button type="button" size="lg" disabled={disabled} onClick={onDeploy}>
           <Rocket aria-hidden="true" />

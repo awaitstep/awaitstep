@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { defineToast } from '../../lib/action-toast'
 import { useApi } from '../../contexts/api-client-context'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 /**
  * Locks or unlocks the newest live version: while it's locked, no other version
@@ -20,14 +21,12 @@ export function useLockDeployed(workflowId: string, versionId: string | undefine
       if (!versionId) throw new Error('Nothing is deployed yet')
       return api.lockVersion(workflowId, versionId, locked)
     },
-    // The lock shows on the versions list, the deployment rows and what is live on each
-    // account (the banner, the menu and every Deploy/Roll back read it from there).
+    // The lock shows all over the item's page (its banner and menu, the versions, every Deploy
+    // and Roll back) and in Deploy's list of accounts.
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['versions', workflowId] }),
-        queryClient.invalidateQueries({ queryKey: ['deployments', workflowId] }),
+        queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
         queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflowId] }),
-        queryClient.invalidateQueries({ queryKey: ['dash', 'workflow-summary', workflowId] }),
       ]),
   })
 }

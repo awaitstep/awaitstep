@@ -1,9 +1,17 @@
-import { isOrgAdmin, type OrgRole, type ProjectRole, type WorkspaceRole } from '@awaitstep/ir'
+import {
+  isOrgAdmin,
+  type MemberPlace,
+  type OrgRole,
+  type ProjectRole,
+  type ProjectWideRole,
+  type WorkspaceRole,
+} from '@awaitstep/ir'
 import type {
   AccessRequestRow,
   InvitationPlaceRow,
   InvitationRow,
   InvitationView,
+  OrgMemberPlace,
   OrgMemberRow,
   PendingInvitationRow,
   PersonAccessRows,
@@ -35,18 +43,28 @@ function personRecord(
   }
 }
 
-/** One place an org member can work: a project-wide role, or a role in one workspace. */
-export interface AccessPlaceRecord {
-  project: { id: string; name: string; workspaceCount: number }
-  workspace: { id: string; name: string } | null
-  role: ProjectRole | WorkspaceRole
-}
-
 export interface OrgMemberRecord extends PersonRecord {
   role: OrgRole
   joinedAt: string
   /** Empty for owners and admins, who open every project. */
-  places: AccessPlaceRecord[]
+  places: MemberPlace[]
+}
+
+/** Owners and admins open every project, so theirs are not listed. */
+export function memberPlaces(role: OrgRole, places: OrgMemberPlace[]): MemberPlace[] {
+  if (isOrgAdmin(role)) return []
+  return places.map((place) => ({
+    project: {
+      id: place.projectId,
+      name: place.projectName,
+      workspaceCount: place.workspaceCount,
+    },
+    workspace:
+      place.workspaceId && place.workspaceName
+        ? { id: place.workspaceId, name: place.workspaceName }
+        : null,
+    role: place.role as ProjectRole | WorkspaceRole,
+  }))
 }
 
 export function orgMemberRecord(
@@ -59,20 +77,7 @@ export function orgMemberRecord(
     ...personRecord(row, withEmail || row.id === viewerId),
     role,
     joinedAt: row.joinedAt,
-    places: isOrgAdmin(role)
-      ? []
-      : row.places.map((place) => ({
-          project: {
-            id: place.projectId,
-            name: place.projectName,
-            workspaceCount: place.workspaceCount,
-          },
-          workspace:
-            place.workspaceId && place.workspaceName
-              ? { id: place.workspaceId, name: place.workspaceName }
-              : null,
-          role: place.role as ProjectRole | WorkspaceRole,
-        })),
+    places: memberPlaces(role, row.places),
   }
 }
 
@@ -81,6 +86,7 @@ export interface PersonAccessRecord {
   person: PersonRecord
   joinedAt: string
   orgRole: OrgRole
+  addToProjectId: string | null
   projects: { id: string; name: string; workspaces: WorkspaceChip[] }[]
   projectRoles: Record<string, ProjectRole>
   workspaceRoles: Record<string, WorkspaceRole>
@@ -91,14 +97,12 @@ export function personAccessRecord(rows: PersonAccessRows): PersonAccessRecord {
     person: rows.person,
     joinedAt: rows.joinedAt,
     orgRole: parseOrgRole(rows.role),
+    addToProjectId: rows.addToProjectId,
     projects: rows.projects,
     projectRoles: Object.fromEntries(rows.projectGrants.map((g) => [g.projectId, g.role])),
     workspaceRoles: Object.fromEntries(rows.workspaceGrants.map((g) => [g.workspaceId, g.role])),
   }
 }
-
-/** How someone reaches every workspace in a project. */
-export type ProjectWideRole = 'owner' | 'org-admin' | 'project-admin' | 'project-member'
 
 /** Project settings → Members, in the board's two groups. */
 export interface ProjectMembersRecord {
@@ -109,7 +113,9 @@ export interface ProjectMembersRecord {
   }[]
 }
 
-function wideRole(row: ProjectMemberRow): ProjectWideRole | null {
+export function wideRole(
+  row: Pick<ProjectMemberRow, 'orgRole' | 'projectGrant'>,
+): ProjectWideRole | null {
   const orgRole = parseOrgRole(row.orgRole)
   if (orgRole === 'owner') return 'owner'
   if (orgRole === 'admin') return 'org-admin'

@@ -1,6 +1,6 @@
-import { useOrgActivity, useOrgHomeSummary } from '../../data/dashboard/org-home'
-import { useProjects } from '../../data/dashboard/projects'
-import { useScope } from '../../data/dashboard/workspaces'
+import { useMemo } from 'react'
+import { useHomeProjects, useOrgHomeSummary } from '../../data/dashboard/org-home'
+import { useOrgPlace } from '../../data/dashboard/place'
 import { ListCardSkeleton, LoadingRegion, Bone } from '../ui/skeletons'
 import { LoadError } from '../ui/load-error'
 import { PageBody } from '../shell/page-intro'
@@ -42,53 +42,48 @@ function OrgHomeSkeleton() {
 
 /** `/{org}/projects`: the org home, or the welcome for an org with no project yet. */
 export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePageProps) {
-  const scope = useScope({ org })
-  const projects = useProjects(org)
-  const failing = useOrgHomeSummary(org)
-  const activity = useOrgActivity(org)
+  const orgScope = useOrgPlace(org)
+  const summary = useOrgHomeSummary(org)
+  // Read once: opening a project reorders them, and the page is left by then.
+  const recent = useMemo(() => recentProjects(org), [org])
+  // Its first page, asked for beside the summary rather than after it.
+  useHomeProjects(org, '', recent)
 
   function handleRetry() {
-    for (const query of [projects, failing, activity]) {
-      if (query.isError) void query.refetch()
-    }
+    void summary.refetch()
   }
 
   function handleDialogChange(open: boolean) {
     if (!open) onCloseDialog()
   }
 
-  const orgScope = scope.data?.found ? scope.data.org : null
   if (!orgScope) return null
   const orgInfo = { slug: org, name: orgScope.org.name, initial: orgScope.org.initial }
   const canCreate = orgScope.viewerCan.createProject.allowed
 
   let page
-  if (projects.isError || failing.isError || activity.isError) {
+  if (summary.isError) {
     page = (
       <PageBody>
         <LoadError
           title="We couldn’t load your projects"
           detail="Nothing was changed. Your deployed workflows keep running."
           onRetry={handleRetry}
-          retrying={projects.isFetching || failing.isFetching || activity.isFetching}
+          retrying={summary.isFetching}
         />
       </PageBody>
     )
-  } else if (!projects.data || !failing.data || !activity.data) {
+  } else if (!summary.data) {
     page = <OrgHomeSkeleton />
-  } else if (projects.data.length === 0) {
+  } else if (summary.data.projects === 0) {
     page = <EmptyOrg org={orgInfo} />
   } else {
-    const current = recentProjects(org).find((slug) =>
-      projects.data.some((project) => project.slug === slug),
-    )
     page = (
       <OrgHome
+        key={org}
         org={orgInfo}
-        projects={projects.data}
-        failing={failing.data}
-        activity={activity.data}
-        currentProject={current ?? null}
+        summary={summary.data}
+        recent={recent}
         canCreateProject={canCreate}
       />
     )

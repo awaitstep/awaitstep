@@ -1,9 +1,8 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { Cloud } from 'lucide-react'
-import type {
-  ProjectConnection,
-  ProjectWorkspaceConnection,
-} from '../../types/dashboard/project-connections'
+import { useAccountOptions } from '../../data/dashboard/project-connections'
+import type { ProjectSlugs } from '../../lib/dashboard-paths'
+import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
 import { Button } from '../ui/button'
 import { FormField } from '../ui/form-field'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -17,8 +16,8 @@ import { ConnectNewAccount } from '../connections/connect-new-account'
 const PROJECT_DEFAULT = '__default'
 
 interface ChangeWorkspaceDialogProps {
-  workspace: ProjectWorkspaceConnection
-  connections: ProjectConnection[]
+  slugs: ProjectSlugs
+  workspace: Pick<ProjectWorkspaceConnection, 'workspaceId' | 'name' | 'connectionId' | 'source'>
   error?: string
   pending: boolean
   /** Null: back to the project default. */
@@ -29,28 +28,29 @@ interface ChangeWorkspaceDialogProps {
   connectPending?: boolean
   /** Without `onConnectNew`: a link to the page where accounts are connected (Settings). */
   connectLink?: ConnectAccountLink | null
-  /** `connections` is still on its way (Settings fetches it when the dialog opens). */
-  loading?: boolean
-  /** Why `connections` couldn't be read. */
-  loadError?: string
   onClose: () => void
 }
 
-/** *Change* on a workspace's row: one of the project's accounts, or the project default. */
+/**
+ * *Change* on a workspace's row: one of the project's accounts, or the project
+ * default. Mounted only while open, so its choices are fetched when it opens.
+ */
 export function ChangeWorkspaceDialog({
+  slugs,
   workspace,
-  connections,
   error,
   pending,
   onSubmit,
   onConnectNew,
   connectPending = false,
   connectLink = null,
-  loading = false,
-  loadError,
   onClose,
 }: ChangeWorkspaceDialogProps) {
   const formId = useId()
+  const offered = useAccountOptions(slugs.org, slugs.project)
+  const loading = !offered.data && !offered.isError
+  const loadError = offered.error?.message
+  const connections = offered.data ?? []
   const [value, setValue] = useState(
     workspace.source === 'override' && workspace.connectionId
       ? workspace.connectionId
@@ -62,7 +62,7 @@ export function ChangeWorkspaceDialog({
       value: PROJECT_DEFAULT,
       label: fallback ? `Project default (${fallback.name})` : 'Project default (none yet)',
     },
-    ...connections.filter((c) => c.available).map((c) => ({ value: c.id, label: c.name })),
+    ...connections.map((c) => ({ value: c.id, label: c.name })),
   ]
 
   function handleOpenChange(open: boolean) {

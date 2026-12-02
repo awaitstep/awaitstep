@@ -61,10 +61,20 @@ import type { CloudflareOAuthRuntime } from '../lib/cloudflare-oauth-config.js'
 import { projectConnectionRoutes } from './project-connections.js'
 import { audit } from './audit.js'
 import { notifications } from './notifications.js'
+import { rail } from './rail.js'
 import { releases } from './releases.js'
 import { deploy } from './deploy.js'
 import { functionCall } from './function-call.js'
 import { externalRun } from './external-run.js'
+import { itemDeploy } from './item-deploy.js'
+import { orgKeyPages, projectKeyPages, workspaceKeyPages } from './key-pages.js'
+import { orgAccountPages, projectAccountPages, workspaceAccountPages } from './account-pages.js'
+import { orgMemberPages, projectMemberPages, workspaceMemberPages } from './member-pages.js'
+import { orgPages } from './org-pages.js'
+import { orgMarketplacePages } from './marketplace-pages.js'
+import { projectPages, workspacePages } from './place-pages.js'
+import { itemNodes } from './item-nodes.js'
+import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
 import { envVars } from './env-vars.js'
@@ -141,9 +151,6 @@ export function createRouter(
   router.use('/resources/*', requireSessionAuth)
   router.use('/resources/*', requireOrganization)
   router.use('/audit-events', requireOrganization)
-  router.use('/failing', requireOrganization)
-  // Failing runs across the organization answer for a person; a key is pinned narrower.
-  router.use('/failing', requireSessionAuth)
   // A project item carries its own organization; the read also brings the
   // caller's roles. `/x/*` matches `/x` too, so one registration covers both.
   router.use('/projects/:id/*', requireProjectParam)
@@ -173,6 +180,7 @@ export function createRouter(
   router.use('/notifications/*', requireSessionAuth)
   router.use('/notifications/*', requireOrganization)
   router.use('/releases/*', requireSessionAuth)
+  router.use('/rail', requireSessionAuth)
   router.use('/access-requests/*', requireSessionAuth)
   router.post('/workspaces/:id/members', requireSessionAuth)
   router.post('/workspaces/:id/invitations', requireSessionAuth)
@@ -217,6 +225,14 @@ export function createRouter(
   // The dashboard's own reads answer for a person: session only.
   router.use('/providers', requireSessionAuth)
   router.use('/scope', requireSessionAuth)
+  // A workflow's own page: its sections' reads (`routes/item-page.ts`).
+  router.use('/workflows/:workflowId/page/*', requireSessionAuth)
+  // A project's and a workspace's (`routes/place-pages.ts`).
+  router.use('/projects/:id/page/*', requireSessionAuth)
+  router.use('/workspaces/:id/page/*', requireSessionAuth)
+  // An organization's own pages and their dialogs (`routes/org-pages.ts`).
+  router.use('/org-page/*', requireSessionAuth)
+  router.use('/org-page/*', requireOrganization)
   // The org list, and an org's logo (`/orgs/:orgId/logo`).
   router.use('/orgs/*', requireSessionAuth)
   // Your account (B10) is the person's alone: no key reads or changes it.
@@ -264,6 +280,26 @@ export function createRouter(
   router.get('/members/:userId/access', requireOrgCan('manageSettings'))
   router.put('/members/:userId/access', requireOrgCan('manageSettings'))
   router.delete('/members/:userId', requireOrgCan('manageSettings'))
+  // Dialogs that write ask the same of who opens them.
+  router.get('/org-page/people-options', requireOrgCan('manageSettings'))
+  router.get('/org-page/invite-places', requireOrgCan('manageSettings'))
+  router.get('/org-page/keys', requireOrgCan('manageSettings'))
+  // An invitation's id is its link: listed to those who may act on it.
+  router.get('/org-page/invitations', requireOrgCan('manageSettings'))
+  router.get('/org-page/project-slug', requireOrgCan('createProject'))
+  // The dialogs that change accounts: for those who may.
+  for (const dialog of ['account-options', 'default-account-options', 'addable-accounts']) {
+    router.get(`/projects/:id/page/${dialog}`, requireProjectCan('manageSettings'))
+  }
+  router.get(
+    '/projects/:id/page/accounts/:connectionId/workspaces',
+    requireProjectCan('manageSettings'),
+  )
+  router.get('/projects/:id/page/add-people', requireProjectCan('manageMembers'))
+  router.get('/projects/:id/page/new-workspace/people', requireProjectCan('createWorkspace'))
+  router.get('/projects/:id/page/workspace-slug', requireProjectCan('createWorkspace'))
+  router.get('/projects/:id/page/move-orgs', requireProjectCan('move'))
+  router.get('/workspaces/:id/page/add-people', requireWorkspaceCan('manageMembers'))
   // The list carries each invitation's id, which is its link.
   router.get('/invitations', requireOrgCan('manageSettings'))
   router.post('/invitations', requireOrgCan('manageSettings'))
@@ -286,6 +322,7 @@ export function createRouter(
   router.use('/workflows/:id', requireWorkflowAccess)
   router.use('/workflows/:id/full', requireWorkflowAccess)
   router.use('/workflows/:id/summary', requireWorkflowAccess)
+  router.use('/workflows/:workflowId/page/*', requireWorkflowAccess)
   router.use('/workflows/:id/move', requireWorkflowAccess)
   router.use('/workflows/:id/share', requireWorkflowAccess)
   router.use('/workflows/:workflowId/versions/*', requireWorkflowAccess)
@@ -403,8 +440,6 @@ export function createRouter(
   // there) and organization keys never touch workflows: the project's shared
   // library is a person's read. A workspace's "Shared with" list is a key's.
   router.get('/projects/:id/shared', requireSessionAuth)
-  // The empty-project page's counts: a person's dashboard read (B9).
-  router.get('/projects/:id/setup', requireSessionAuth)
   // A project's accounts: an organization key with the connections cells.
   router.get('/projects/:id/connections', key('connections', 'read'))
   router.get('/projects/:id/connections/available', key('connections', 'read'))
@@ -785,6 +820,9 @@ export function createRouter(
     )
   }
   router.route('/workflows', workflows)
+  router.route('/workflows', itemPage)
+  router.route('/workflows', itemDeploy)
+  router.route('/workflows', itemNodes)
   router.route('/workflows', versions)
   router.route('/workflows', source)
   router.route('/workflows', projectFiles)
@@ -799,7 +837,20 @@ export function createRouter(
   router.route('/api-keys', apiKeys)
   router.route('/env-vars', envVars)
   router.route('/projects', projects)
+  router.route('/org-page', orgPages)
+  router.route('/org-page', orgKeyPages)
+  router.route('/org-page', orgMemberPages)
+  router.route('/org-page', orgAccountPages)
+  router.route('/org-page', orgMarketplacePages)
+  router.route('/projects', projectAccountPages)
+  router.route('/workspaces', workspaceAccountPages)
+  router.route('/projects', projectMemberPages)
+  router.route('/workspaces', workspaceMemberPages)
+  router.route('/projects', projectKeyPages)
+  router.route('/workspaces', workspaceKeyPages)
+  router.route('/projects', projectPages)
   router.route('/workspaces', workspaces)
+  router.route('/workspaces', workspacePages)
   router.route('/workspaces/:id/members', workspaceMembers)
   router.route('/workspaces/:id/invitations', workspaceInvitations)
   router.route('/projects/:id', projectPeople)
@@ -819,6 +870,7 @@ export function createRouter(
   router.route('/marketplace', marketplace)
   router.route('/audit-events', audit)
   router.route('/notifications', notifications)
+  router.route('/rail', rail)
   router.route('/releases', releases)
   router.route('/account/confirm', createAccountConfirm(auth))
   router.route('/account', account)

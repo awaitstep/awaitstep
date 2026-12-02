@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import type { AccountExport, ApiAccount, AccountSession } from '@awaitstep/ir'
+import type { AccountExport, AccountProfile, AccountSignIn, AccountSession } from '@awaitstep/ir'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 import { auditSwitchExtension } from './fixtures/audit-switch.js'
 
@@ -52,8 +52,8 @@ beforeEach(async () => {
   await addSession('s-ben', 'u-ben', '2026-10-28T11:30:00.000Z')
 })
 
-describe('GET /api/account', () => {
-  it('answers the person, their orgs, why delete is off and their ways in', async () => {
+describe('your account’s pages', () => {
+  it('answers Profile, and Sign-in methods with the ways in, each on its own', async () => {
     await h.db.insert(h.schema.account).values({
       id: 'a-gh',
       accountId: '1234',
@@ -62,9 +62,10 @@ describe('GET /api/account', () => {
       createdAt: '2026-10-21T00:00:00.000Z',
       updatedAt: '2026-10-21T00:00:00.000Z',
     })
-    const res = await h.app.request('/api/account', h.as('u-ama'))
+    const res = await h.app.request('/api/account/page/profile', h.as('u-ama'))
     expect(res.status).toBe(200)
-    const body = (await res.json()) as ApiAccount
+    const body = (await res.json()) as AccountProfile
+    expect(Object.keys(body).sort()).toEqual(['deleteBlockedReason', 'orgs', 'person'])
     expect(body.person).toEqual({
       id: 'u-ama',
       name: 'Ama Mensah',
@@ -77,7 +78,11 @@ describe('GET /api/account', () => {
       ['Globex', 'member', 0, false],
     ])
     expect(body.deleteBlockedReason).toBe("You're the only owner of Acme")
-    expect(body.signInMethods).toEqual([
+    const signIn = (await (
+      await h.app.request('/api/account/page/sign-in', h.as('u-ama'))
+    ).json()) as AccountSignIn
+    expect(signIn.email).toBe('ama@acme.test')
+    expect(signIn.methods).toEqual([
       {
         provider: 'github',
         connected: true,
@@ -86,7 +91,10 @@ describe('GET /api/account', () => {
       },
       { provider: 'email', connected: true, connectedAt: null, accountId: null },
     ])
-    expect(body.providers).toEqual({ github: true, google: false, emailLink: true })
+    expect(signIn.providers).toEqual({ github: true, google: false, emailLink: true })
+    expect(
+      await (await h.app.request('/api/account/page/second-step', h.as('u-ama'))).json(),
+    ).toEqual({ authenticator: false, passkeys: [] })
   })
 
   it('lists a provider the instance turned off while it is still linked, so it can be disconnected', async () => {
@@ -98,20 +106,32 @@ describe('GET /api/account', () => {
       createdAt: '2026-10-21T00:00:00.000Z',
       updatedAt: '2026-10-21T00:00:00.000Z',
     })
-    const body = (await (await h.app.request('/api/account', h.as('u-ben'))).json()) as ApiAccount
-    expect(body.signInMethods.map((m) => [m.provider, m.connected])).toEqual([
+    const signIn = (await (
+      await h.app.request('/api/account/page/sign-in', h.as('u-ben'))
+    ).json()) as AccountSignIn
+    expect(signIn.methods.map((m) => [m.provider, m.connected])).toEqual([
       ['github', false],
       ['google', true],
       ['email', true],
     ])
-    expect(body.deleteBlockedReason).toBeNull()
+    const profile = (await (
+      await h.app.request('/api/account/page/profile', h.as('u-ben'))
+    ).json()) as AccountProfile
+    expect(profile.deleteBlockedReason).toBeNull()
   })
 
-  it('refuses API keys: the account is the person’s alone', async () => {
-    const key = await h.seed.key('k-1', 'u-ama', { level: 'organization' }, { workflows: ['read'] })
-    const res = await h.app.request('/api/account', key)
-    expect(res.status).toBe(403)
-  })
+  it.each(['profile', 'sign-in', 'second-step'])(
+    'refuses API keys on %s: the account is the person’s alone',
+    async (page) => {
+      const key = await h.seed.key(
+        'k-1',
+        'u-ama',
+        { level: 'organization' },
+        { workflows: ['read'] },
+      )
+      expect((await h.app.request(`/api/account/page/${page}`, key)).status).toBe(403)
+    },
+  )
 })
 
 describe('POST /api/account/onboarding/complete', () => {

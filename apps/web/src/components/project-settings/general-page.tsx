@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import { ArrowRight, Trash2 } from 'lucide-react'
 import { useDeleteProject, useUpdateProject } from '../../data/dashboard/projects'
 import { errorFieldOf } from '../../data/dashboard/errors'
+import { useProjectGeneral, useProjectRemoval } from '../../data/dashboard/setup'
 import { useSetLock } from '../../data/dashboard/locks'
 import {
   orgPath,
@@ -12,8 +13,8 @@ import {
 } from '../../lib/dashboard-paths'
 import { listNames } from '../../lib/name-list'
 import { plural } from '../../lib/plural'
-import type { Project } from '../../types/dashboard/projects'
-import type { ProjectScope } from '../../types/dashboard/scope'
+import type { ProjectScope, ScopeProject } from '../../types/dashboard/scope'
+import type { ProjectGeneral } from '../../types/dashboard/setup'
 import { BlockedAction } from '../ui/blocked-action'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -24,6 +25,7 @@ import { InputGroup } from '../ui/input-group'
 import { LockSwitch } from '../ui/lock-switch'
 import { FormCard } from '../ui/form-card'
 import { PageBody, PageIntro } from '../shell/page-intro'
+import { LoadedQuery } from '../workspaces/loaded-query'
 import { useGoTo } from '../navigation/router-shell-link'
 import { TopBarContent } from '../navigation/top-bar-slot'
 import { MOVE_PROJECT_COPY } from './move-project-copy'
@@ -33,6 +35,8 @@ import { useProjectScope } from './use-project-scope'
 import { Textarea } from '../ui/textarea'
 
 const FORM_ID = 'project-general'
+const INTRO = 'Name, URL and destructive actions.'
+const noBody = () => null
 
 interface GeneralPageProps {
   slugs: ProjectSlugs
@@ -50,8 +54,8 @@ interface FormValues {
   description: string
 }
 
-function valuesOf(project: Project): FormValues {
-  return { name: project.name, slug: project.slug, description: project.description ?? '' }
+function valuesOf(project: ScopeProject, general: ProjectGeneral): FormValues {
+  return { name: project.name, slug: project.slug, description: general.description ?? '' }
 }
 
 /**
@@ -60,13 +64,25 @@ function valuesOf(project: Project): FormValues {
  */
 export function GeneralPage({ slugs }: GeneralPageProps) {
   const scope = useProjectScope(slugs)
+  const general = useProjectGeneral(slugs.org, slugs.project)
   if (!scope) return null
+  if (!general.data) {
+    return (
+      <PageBody>
+        <PageIntro title="General" description={INTRO} />
+        <LoadedQuery query={general} what="these settings">
+          {noBody}
+        </LoadedQuery>
+      </PageBody>
+    )
+  }
   // Keyed so the form starts again from the saved values after a save.
   return (
     <GeneralSettings
-      key={scope.project.project.updatedAt}
+      key={general.data.updatedAt}
       slugs={slugs}
       scope={scope.project}
+      general={general.data}
       orgName={scope.org.org.name}
     />
   )
@@ -75,20 +91,21 @@ export function GeneralPage({ slugs }: GeneralPageProps) {
 interface GeneralSettingsProps {
   slugs: ProjectSlugs
   scope: ProjectScope
+  general: ProjectGeneral
   orgName: string
 }
 
-function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
+function GeneralSettings({ slugs, scope, general, orgName }: GeneralSettingsProps) {
   const project = scope.project
   const can = scope.viewerCan
   const update = useUpdateProject(slugs.org, slugs.project)
   const remove = useDeleteProject(slugs.org, slugs.project)
   const setLock = useSetLock({ level: 'project', ...slugs })
   const goTo = useGoTo()
-  const [values, setValues] = useState(valuesOf(project))
+  const [values, setValues] = useState(valuesOf(project, general))
   const [dialog, setDialog] = useState<'move' | 'delete' | null>(null)
 
-  const saved = valuesOf(project)
+  const saved = valuesOf(project, general)
   // Compared and sent trimmed, as the server stores them, so "Project 101 " isn't a change.
   const trimmed = {
     name: values.name.trim(),
@@ -101,9 +118,11 @@ function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
     trimmed.description !== saved.description
   const readOnly = !can.manageSettings.allowed
   const lock = project.lock.own
-  // Both are already in the project scope: no separate workspace list is fetched.
-  const names = project.workspaces.map((w) => w.name)
-  const workflows = project.health.workflows
+  // Only the delete confirmation names the workspaces.
+  const removal = useProjectRemoval(slugs.org, slugs.project, { open: dialog === 'delete' })
+  const workspaces = plural(general.workspaces, 'workspace')
+  const workflows = plural(general.workflows, 'workflow')
+  const removed = removal.data ? listNames(removal.data.workspaces) : workspaces
 
   function handleChange(field: keyof FormValues, value: string) {
     setValues((v) => ({ ...v, [field]: value }))
@@ -169,8 +188,8 @@ function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
       ? undefined
       : can.toggleLock.reason
   const lockDescription = setLock.error?.message ?? lockText(project.name, lock !== null)
-  const deleteSummary = `Deletes ${plural(names.length, 'workspace')}, ${plural(workflows, 'workflow')}, their run history and every project key.`
-  const deleteWarning = `This removes ${listNames(names)}, ${plural(workflows, 'workflow')} and all their history. It can’t be undone.`
+  const deleteSummary = `Deletes ${workspaces}, ${workflows}, their run history and every project key.`
+  const deleteWarning = `This removes ${removed}, ${workflows} and all their history. It can’t be undone.`
   const deleteDescription = remove.error?.message ?? deleteWarning
 
   return (
@@ -189,7 +208,7 @@ function GeneralSettings({ slugs, scope, orgName }: GeneralSettingsProps) {
         </TopBarContent>
       )}
       <PageBody>
-        <PageIntro title="General" description="Name, URL and destructive actions." />
+        <PageIntro title="General" description={INTRO} />
         <FormCard id={FORM_ID} onSubmit={handleSubmit}>
           <FormField label="Project name" error={nameError}>
             <Input

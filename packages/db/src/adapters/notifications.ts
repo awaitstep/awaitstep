@@ -18,6 +18,7 @@ import type {
   NotificationListRow,
   NotificationRecipients,
   NotifiedRecipient,
+  RailMarkersRow,
   ReleaseVisitRow,
 } from '../types.js'
 import { boundFields } from './insert-where.js'
@@ -343,6 +344,19 @@ export class NotificationsAdapter {
     return rows.length
   }
 
+  /** Whether a row reads as read, and whether the person may see it: the Inbox's and the badge's. */
+  private rowFields(
+    userId: string,
+    organizationId: SQL | unknown,
+    { n, p, w, r }: { n: AnyTable; p: AnyTable; w: AnyTable; r: AnyTable },
+  ): { read: SQL; visible: SQL } {
+    return {
+      read: sql`(${n.readAt} is not null or (${r.id} is not null and ${r.status} <> 'pending'))`,
+      // A gone place stays listed (named as gone); one that exists must be theirs to see.
+      visible: sql`(case when ${n.workspaceId} is not null and ${w.id} is not null then ${this.roles.workspaceRoleOf(userId, { organizationId, projectId: p.id, workspaceId: w.id })} is not null when ${n.workspaceId} is null and ${n.projectId} is not null and ${p.id} is not null then ${this.roles.projectVisible(userId, { organizationId, projectId: p.id })} else true end)`,
+    }
+  }
+
   /**
    * The person's Inbox in the organization, newest first, at most `limit`
    * rows, with the pills' counts over every row they can see — one
@@ -357,10 +371,8 @@ export class NotificationsAdapter {
     const w = aliasedTable(this.t.workspaces, 'nw')
     const r = aliasedTable(this.t.accessRequests, 'nr')
     const asker = aliasedTable(this.t.user, 'na')
-    const read = sql`(${n.readAt} is not null or (${r.id} is not null and ${r.status} <> 'pending'))`
     const needsAction = sql`(case when ${n.accessRequestId} is not null then ${r.status} = 'pending' else ${n.needsAction} end)`
-    // A gone place stays listed (named as gone); one that exists must be theirs to see.
-    const visible = sql`(case when ${n.workspaceId} is not null and ${w.id} is not null then ${this.roles.workspaceRoleOf(userId, { organizationId, projectId: p.id, workspaceId: w.id })} is not null when ${n.workspaceId} is null and ${n.projectId} is not null and ${p.id} is not null then ${this.roles.projectVisible(userId, { organizationId, projectId: p.id })} else true end)`
+    const { read, visible } = this.rowFields(userId, organizationId, { n, p, w, r })
     const rows = (await this.db
       .select({
         id: n.id,
@@ -428,24 +440,52 @@ export class NotificationsAdapter {
     }
   }
 
-  /** The shell badge's one number: unread rows the person can see in the organization. */
-  async countUnread(organizationId: string, userId: string): Promise<number> {
-    const n = aliasedTable(this.t.notifications, 'cn')
-    const p = aliasedTable(this.t.projects, 'cp')
-    const w = aliasedTable(this.t.workspaces, 'cw')
-    const r = aliasedTable(this.t.accessRequests, 'cr')
-    const read = sql`(${n.readAt} is not null or (${r.id} is not null and ${r.status} <> 'pending'))`
-    const visible = sql`(case when ${n.workspaceId} is not null and ${w.id} is not null then ${this.roles.workspaceRoleOf(userId, { organizationId, projectId: p.id, workspaceId: w.id })} is not null when ${n.workspaceId} is null and ${n.projectId} is not null and ${p.id} is not null then ${this.roles.projectVisible(userId, { organizationId, projectId: p.id })} else true end)`
-    const rows = await this.db
-      .select({ unread: sql<number>`count(*)`.mapWith(Number) })
-      .from(n)
-      .leftJoin(p, and(eq(p.id, n.projectId), eq(p.organizationId, n.organizationId)))
-      .leftJoin(w, and(eq(w.id, n.workspaceId), eq(w.projectId, p.id)))
-      .leftJoin(r, eq(r.id, n.accessRequestId))
-      .where(
-        and(eq(n.organizationId, organizationId), eq(n.userId, userId), visible, sql`not ${read}`),
-      )
-    return rows[0]?.unread ?? 0
+  /**
+   * The rail's two markers for a person in an organization, or null when they
+   * are not in it: how many rows they can see are unread, and whether any of
+   * `noteIds` (the release notes of this build) is one they have not seen.
+   */
+  async railMarkers(
+    userId: string,
+    org: { id: string } | { slug: string },
+    noteIds: string[],
+  ): Promise<RailMarkersRow | null> {
+    const o = aliasedTable(this.t.organization, 'rail_o')
+    const me = aliasedTable(this.t.member, 'rail_me')
+    const n = aliasedTable(this.t.notifications, 'rail_n')
+    const p = aliasedTable(this.t.projects, 'rail_p')
+    const w = aliasedTable(this.t.workspaces, 'rail_w')
+    const r = aliasedTable(this.t.accessRequests, 'rail_r')
+    const v = aliasedTable(this.t.releaseVisits, 'rail_v')
+    // Its own subquery, not the outer row's id: the roles in `visible` are then
+    // worked out once for the person, not again for every row.
+    const of = aliasedTable(this.t.organization, 'rail_of')
+    const orgId =
+      'id' in org
+        ? sql`${org.id}`
+        : sql`(select ${of.id} from ${aliasedFrom(of)} where ${of.slug} = ${org.slug})`
+    const { read, visible } = this.rowFields(userId, orgId, { n, p, w, r })
+    const unread = sql`(select count(*) from ${aliasedFrom(n)} left join ${aliasedFrom(p)} on ${p.id} = ${n.projectId} and ${p.organizationId} = ${n.organizationId} left join ${aliasedFrom(w)} on ${w.id} = ${n.workspaceId} and ${w.projectId} = ${p.id} left join ${aliasedFrom(r)} on ${r.id} = ${n.accessRequestId} where ${n.organizationId} = ${orgId} and ${n.userId} = ${userId} and not ${read} and ${visible})`
+    const json = JSON.stringify(noteIds)
+    const notes =
+      this.dialect === 'pg'
+        ? sql`json_array_elements_text(${json}::json) as note(value)`
+        : sql`json_each(${json}) as note`
+    // Looked for as its JSON text, not by unpacking the list: a stored id that
+    // Postgres can't unpack (a NUL, half a surrogate pair) must not fail the rail.
+    const find = sql.raw(this.dialect === 'pg' ? 'strpos' : 'instr')
+    const whatsNew = sql`exists (select 1 from ${notes} where not exists (select 1 from ${aliasedFrom(v)} where ${v.userId} = ${userId} and ${find}(${v.seenIds}, '"' || note.value || '"') > 0))`
+    const rows = (await this.db
+      .select({
+        unread: fieldOf(sql<number>`${unread}`.mapWith(Number)),
+        whatsNew: fieldOf(sql`${whatsNew}`),
+      })
+      .from(o)
+      .innerJoin(me, and(eq(me.organizationId, o.id), eq(me.userId, userId)))
+      .where('id' in org ? eq(o.id, org.id) : eq(o.slug, org.slug))
+      .limit(1)) as { unread: number; whatsNew: unknown }[]
+    const row = rows[0]
+    return row ? { unread: row.unread, whatsNew: truthy(row.whatsNew) } : null
   }
 
   /** Marks the person's own row read; false when it isn't theirs in this org. */

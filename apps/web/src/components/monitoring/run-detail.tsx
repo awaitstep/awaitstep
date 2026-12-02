@@ -17,6 +17,7 @@ import { RunStepPanel } from './run-step-panel'
 import { RunStepsCard } from './run-steps-card'
 import { RunResult } from './run-result'
 import { CallView } from './call-view'
+import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 interface RunDetailProps {
   slugs: WorkspaceSlugs
@@ -38,7 +39,7 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
     if (!run) return
     const wasActive = prevStatus.current && !isTerminalRunStatus(prevStatus.current)
     if (wasActive && isTerminalRunStatus(run.status)) {
-      queryClient.invalidateQueries({ queryKey: ['workflow-runs', workflowId] })
+      queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     }
     prevStatus.current = run.status
   }, [run, queryClient, workflowId])

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '../contexts/api-client-context'
+import { itemPageKeys } from '../lib/workflows/item-page-cache'
 
 /**
  * Asks one of the workflow's running deploys to stop. A refusal (it is already
@@ -12,7 +13,7 @@ export function useCancelDeploy(workflowId: string) {
     meta: { toast: { success: null, error: 'Couldn’t cancel the deploy' } },
     mutationFn: (deploymentId: string) => api.cancelDeployment(workflowId, deploymentId),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['deployments', workflowId] })
+      void queryClient.invalidateQueries({ queryKey: itemPageKeys.deployments(workflowId) })
     },
   })
 }

@@ -16,7 +16,6 @@ import type {
   AccessGrantData,
   GrantRows,
   InOrgCheck,
-  OrgMemberPlace,
   OrgMemberRow,
   PersonAccessRows,
   NamedProjectMember,
@@ -43,6 +42,7 @@ import {
   type Dialect,
 } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
+import { memberPlaces, namedTo, projectGrants, readMemberPlaces } from './org-people.js'
 import { readPeople } from './people.js'
 
 const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
@@ -118,51 +118,8 @@ export class AccessAdapter {
   ): Promise<OrgMemberRow[]> {
     const m = aliasedTable(this.t.member, 'm')
     const u = aliasedTable(this.t.user, 'u')
-    const pm = aliasedTable(this.t.projectMembers, 'lpm')
-    const wide = aliasedTable(this.t.projectMembers, 'lwide')
-    const wm = aliasedTable(this.t.workspaceMembers, 'lwm')
-    const p = aliasedTable(this.t.projects, 'lp')
-    const w = aliasedTable(this.t.workspaces, 'lw')
-    const cw = aliasedTable(this.t.workspaces, 'lcw')
-    const sp = aliasedTable(this.t.projects, 'lsp')
-    const spm = aliasedTable(this.t.projectMembers, 'lspm')
-    const sw = aliasedTable(this.t.workspaces, 'lsw')
-    const swm = aliasedTable(this.t.workspaceMembers, 'lswm')
-    const vp = aliasedTable(this.t.projects, 'lvp')
     const roles = this.fields.roles
-    // People the viewer shares a place with: an org admin is in every place,
-    // and anyone else is named only through a project or workspace the
-    // viewer can open.
-    const sharesProject = sql`exists (select 1 from ${aliasedFrom(spm)} inner join ${aliasedFrom(sp)} on ${sp.id} = ${spm.projectId} where ${spm.userId} = ${u.id} and ${sp.organizationId} = ${m.organizationId} and ${roles.projectVisible(viewerId, { organizationId: sp.organizationId, projectId: sp.id })})`
-    const sharesWorkspace = sql`exists (select 1 from ${aliasedFrom(swm)} inner join ${aliasedFrom(sw)} on ${sw.id} = ${swm.workspaceId} inner join ${aliasedFrom(sp)} on ${sp.id} = ${sw.projectId} where ${swm.userId} = ${u.id} and ${sp.organizationId} = ${m.organizationId} and ${roles.workspaceRoleOf(viewerId, { organizationId: sp.organizationId, projectId: sp.id, workspaceId: sw.id })} is not null)`
-    // An org admin shares every place the viewer can open; with no place at all
-    // there is no shared place to name them through.
-    const viewerHasPlace = sql`exists (select 1 from ${aliasedFrom(vp)} where ${vp.organizationId} = ${organizationId} and ${roles.projectVisible(viewerId, { organizationId: vp.organizationId, projectId: vp.id })})`
-    const viewerOpens = (workspaceId: unknown) =>
-      sql`${roles.workspaceRoleOf(viewerId, { organizationId: p.organizationId, projectId: p.id, workspaceId })} is not null`
-    const workspaceCount = sql`(select count(*) from ${aliasedFrom(cw)} where ${cw.projectId} = ${p.id} and ${viewerOpens(cw.id)})`
-    const visible = roles.projectVisible(viewerId, {
-      organizationId: p.organizationId,
-      projectId: p.id,
-    })
-    const noProjectRow = sql`not exists (select 1 from ${aliasedFrom(wide)} where ${wide.projectId} = ${p.id} and ${wide.userId} = ${u.id})`
-    // Project-wide rows, then workspace rows, as one list; `json_object`'s
-    // keys are what OrgMemberPlace reads.
-    const projectPlaces = sql`select ${p.id} as project_id, ${p.name} as project_name, ${workspaceCount} as workspace_count, null as workspace_id, null as workspace_name, ${pm.role} as role, ${p.name} as sort_name, '' as sort_workspace from ${aliasedFrom(pm)} inner join ${aliasedFrom(p)} on ${p.id} = ${pm.projectId} where ${pm.userId} = ${u.id} and ${p.organizationId} = ${m.organizationId} and ${visible}`
-    const workspacePlaces = sql`select ${p.id}, ${p.name}, ${workspaceCount}, ${w.id}, ${w.name}, ${wm.role}, ${p.name}, ${w.name} from ${aliasedFrom(wm)} inner join ${aliasedFrom(w)} on ${w.id} = ${wm.workspaceId} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} where ${wm.userId} = ${u.id} and ${p.organizationId} = ${m.organizationId} and ${viewerOpens(w.id)} and ${noProjectRow}`
-    const place = jsonArrayOf(
-      this.dialect,
-      {
-        projectId: sql.raw('pl.project_id'),
-        projectName: sql.raw('pl.project_name'),
-        workspaceCount: sql.raw('pl.workspace_count'),
-        workspaceId: sql.raw('pl.workspace_id'),
-        workspaceName: sql.raw('pl.workspace_name'),
-        role: sql.raw('pl.role'),
-      },
-      sql.raw('pl.sort_name, pl.sort_workspace'),
-    )
-    const places = sql`(select ${place} from (${projectPlaces} union all ${workspacePlaces}) as pl)`
+    const places = memberPlaces(viewerId, { t: this.t, roles, dialect: this.dialect, m, u })
     const rows = await this.db
       .select({
         id: u.id,
@@ -180,21 +137,22 @@ export class AccessAdapter {
           eq(m.organizationId, organizationId),
           options?.seeAll
             ? undefined
-            : sql`((${m.role} in ${ORG_ADMINS} and ${viewerHasPlace}) or ${u.id} = ${viewerId} or ${sharesProject} or ${sharesWorkspace})`,
+            : namedTo(viewerId, organizationId, { t: this.t, roles, m, u }),
         ),
       )
       .orderBy(asc(u.name), asc(u.id))
     return rows.map((row: OrgMemberRow & { places: unknown }) => ({
       ...row,
-      places: readJsonArray<OrgMemberPlace>(row.places).map((pl) => ({
-        ...pl,
-        workspaceCount: Number(pl.workspaceCount),
-      })),
+      places: readMemberPlaces(row.places),
     }))
   }
 
   /** What the access editor loads for one person: the org's projects and the person's rows. */
-  async getPersonAccess(organizationId: string, userId: string): Promise<PersonAccessRows | null> {
+  async getPersonAccess(
+    organizationId: string,
+    userId: string,
+    addToProjectSlug?: string,
+  ): Promise<PersonAccessRows | null> {
     const m = aliasedTable(this.t.member, 'm')
     const u = aliasedTable(this.t.user, 'u')
     const p = aliasedTable(this.t.projects, 'ap')
@@ -206,6 +164,7 @@ export class AccessAdapter {
       { id: w.id, slug: w.slug, name: w.name, colour: w.colour },
       sql`${w.createdAt}, ${w.id}`,
     )
+    const addTo = aliasedTable(this.t.projects, 'aap')
     const projects = jsonArrayOf(
       this.dialect,
       {
@@ -231,6 +190,11 @@ export class AccessAdapter {
         image: u.image,
         role: m.role,
         joinedAt: m.createdAt,
+        addToProjectId: addToProjectSlug
+          ? sql<
+              string | null
+            >`(select ${addTo.id} from ${aliasedFrom(addTo)} where ${addTo.organizationId} = ${m.organizationId} and ${addTo.slug} = ${addToProjectSlug})`
+          : sql<string | null>`null`,
         projects: sql`(select ${projects} from ${aliasedFrom(p)} where ${p.organizationId} = ${m.organizationId})`,
         projectGrants: sql`(select ${projectGrants} from ${aliasedFrom(pm)} where ${pm.userId} = ${u.id} and ${pm.projectId} in ${this.orgProjects(organizationId)})`,
         workspaceGrants: sql`(select ${workspaceGrants} from ${aliasedFrom(wm)} where ${wm.userId} = ${u.id} and ${wm.workspaceId} in ${this.orgWorkspaces(organizationId)})`,
@@ -245,6 +209,7 @@ export class AccessAdapter {
       person: { id: row.id, name: row.name, email: row.email, image: row.image },
       role: row.role,
       joinedAt: row.joinedAt,
+      addToProjectId: row.addToProjectId,
       projects: readJsonArray<{ id: string; name: string; workspaces: WorkspaceChip[] }>(
         row.projects,
       ),
@@ -549,20 +514,13 @@ export class AccessAdapter {
     const m = aliasedTable(this.t.member, 'm')
     const u = aliasedTable(this.t.user, 'u')
     const pm = aliasedTable(this.t.projectMembers, 'pm')
-    const wm = aliasedTable(this.t.workspaceMembers, 'jwm')
-    const w = aliasedTable(this.t.workspaces, 'jw')
-    const roles = this.fields.roles
-    const visible = roles.workspaceRoleOf(viewerId, {
-      organizationId: p.organizationId,
-      projectId: p.id,
-      workspaceId: w.id,
+    const grants = projectGrants(viewerId, {
+      t: this.t,
+      roles: this.fields.roles,
+      dialect: this.dialect,
+      p,
+      u,
     })
-    const chips = jsonArrayOf(
-      this.dialect,
-      { id: w.id, slug: w.slug, name: w.name, colour: w.colour, role: wm.role },
-      sql`${w.createdAt}, ${w.id}`,
-    )
-    const workspaces = sql`(select ${chips} from ${aliasedFrom(wm)} inner join ${aliasedFrom(w)} on ${w.id} = ${wm.workspaceId} where ${w.projectId} = ${p.id} and ${wm.userId} = ${u.id} and ${visible} is not null)`
     const rows = await this.db
       .select({
         id: u.id,
@@ -571,7 +529,7 @@ export class AccessAdapter {
         image: u.image,
         orgRole: m.role,
         projectGrant: pm.role,
-        workspaces,
+        workspaces: grants.list,
       })
       .from(p)
       .innerJoin(m, eq(m.organizationId, p.organizationId))
@@ -580,7 +538,7 @@ export class AccessAdapter {
       .where(
         and(
           eq(p.id, projectId),
-          sql`(${m.role} in ${ORG_ADMINS} or ${pm.role} is not null or exists (select 1 from ${aliasedFrom(wm)} inner join ${aliasedFrom(w)} on ${w.id} = ${wm.workspaceId} where ${w.projectId} = ${p.id} and ${wm.userId} = ${u.id} and ${visible} is not null))`,
+          sql`(${m.role} in ${ORG_ADMINS} or ${pm.role} is not null or ${grants.any})`,
         ),
       )
       .orderBy(asc(u.name), asc(u.id))

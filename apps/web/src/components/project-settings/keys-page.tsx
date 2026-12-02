@@ -4,6 +4,7 @@ import {
   useProjectKeys,
   useRevokeProjectKey,
   useRevokeProjectKeyScope,
+  useWorkspaceKeyCounts,
 } from '../../data/dashboard/api-keys'
 import {
   orgPath,
@@ -17,15 +18,13 @@ import { Banner } from '../ui/banner'
 import { buttonVariants } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { ShellLink } from '../ui/shell-link'
-import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { ScopeChip } from '../ui/workspace-dot'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { pickWorkspace, recentWorkspaces } from '../navigation/scope-memory'
 import { TopBarContent } from '../navigation/top-bar-slot'
-import { isExpired, lastUsedLabel } from '../keys/parts/key-format'
+import { lastUsedLabel } from '../keys/parts/key-format'
+import { KeySection } from '../keys/key-section'
 import { KeyLevelCards } from '../keys/parts/key-level-cards'
-import { KeyTable } from '../keys/parts/key-table'
-import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useProjectScope } from './use-project-scope'
 import { CreateKeyDialog } from '../keys/create-key-dialog'
@@ -54,7 +53,9 @@ function revokeText(revoking: Revoking): string {
  */
 export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
   const scope = useProjectScope(slugs)
-  const keys = useProjectKeys(slugs.org, slugs.project)
+  const own = useProjectKeys(slugs.org, slugs.project, 'own')
+  const reaching = useProjectKeys(slugs.org, slugs.project, 'reaching')
+  const workspaceKeys = useWorkspaceKeyCounts(slugs.org, slugs.project).data ?? []
   const revoke = useRevokeProjectKey(slugs.org, slugs.project)
   const revokeScope = useRevokeProjectKeyScope(slugs.org, slugs.project)
   const [revoking, setRevoking] = useState<Revoking | null>(null)
@@ -62,10 +63,8 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
   if (!scope) return null
   const project = scope.project.project
   const canManage = scope.project.viewerCan.manageKeys.allowed
-  // The scope already names the workspaces the viewer can open: one slug is
-  // enough for the key-level link, so no separate workspace list is fetched.
   const lastWorkspace = pickWorkspace(
-    project.workspaces.map((w) => w.slug),
+    workspaceKeys.map(({ workspace }) => workspace.slug),
     recentWorkspaces(slugs.org, slugs.project),
   )
 
@@ -85,10 +84,6 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
     if (!open) setRevoking(null)
   }
 
-  function handleRetry() {
-    void keys.refetch()
-  }
-
   const onRevoke = canManage ? (key: ApiKey) => startRevoke(key, 'whole') : undefined
   const onRevokeScope = canManage ? (key: ApiKey) => startRevoke(key, 'scope') : undefined
   const mutError = (revoke.error ?? revokeScope.error)?.message
@@ -102,80 +97,6 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
         label: 'In Workspace settings',
       },
     }),
-  }
-
-  const active = keys.data?.own.filter((key) => !isExpired(key.expiresAt)).length ?? 0
-
-  let body
-  if (keys.isError) {
-    body = (
-      <WorkspaceLoadError
-        what="API keys"
-        error={keys.error}
-        onRetry={handleRetry}
-        retrying={keys.isFetching}
-      />
-    )
-  } else if (!keys.data) {
-    body = (
-      <LoadingRegion label="Loading API keys">
-        <ListCardSkeleton rows={3} trailing={4} />
-      </LoadingRegion>
-    )
-  } else {
-    body = (
-      <>
-        {mutError && !revoking && <Banner tone="warn">{mutError}</Banner>}
-        <OverviewCard title="Project keys" caption={`${active} active`}>
-          <KeyTable
-            caption={`Project keys for ${project.name}`}
-            keys={keys.data.own}
-            onRevoke={onRevoke}
-            empty={`No project keys in ${project.name} yet.`}
-            framed={false}
-          />
-        </OverviewCard>
-        {keys.data.reaching.length > 0 && (
-          <OverviewCard
-            title="Keys reaching this project"
-            caption={`${keys.data.reaching.length} shared`}
-          >
-            <KeyTable
-              caption={`Keys that reach ${project.name}`}
-              keys={keys.data.reaching}
-              onRevoke={onRevokeScope}
-              revokeLabel="Revoke access"
-              empty="No keys reach this project from the organization."
-              framed={false}
-            />
-          </OverviewCard>
-        )}
-        {keys.data.workspaceKeys.length > 0 && (
-          <section className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded border border-dashed border-border px-5 py-4">
-            <span className="flex min-w-[220px] flex-1 flex-col gap-0.5">
-              <h2 className="text-sm font-semibold text-foreground">Workspace keys</h2>
-              <span className="text-xs text-muted-foreground">
-                Workspace keys are managed in each workspace’s settings
-              </span>
-            </span>
-            <ul className="flex flex-wrap gap-2">
-              {keys.data.workspaceKeys.map(({ workspace, count }) => (
-                <li key={workspace.id}>
-                  <ShellLink
-                    href={workspaceSettingsPath({ ...slugs, workspace: workspace.slug }, 'keys')}
-                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ScopeChip colour={workspace.colour}>
-                      {workspace.name} · {count}
-                    </ScopeChip>
-                  </ShellLink>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </>
-    )
   }
 
   return (
@@ -197,7 +118,58 @@ export function KeysPage({ slugs, createOpen, onCloseCreate }: KeysPageProps) {
           description="Keys that work across every workspace in this project."
         />
         <KeyLevelCards current="project" links={links} />
-        {body}
+        {mutError && !revoking && <Banner tone="warn">{mutError}</Banner>}
+        <KeySection
+          query={own}
+          caption={`Project keys for ${project.name}`}
+          onRevoke={onRevoke}
+          empty={`No project keys in ${project.name} yet.`}
+        >
+          {(table, { active }) => (
+            <OverviewCard title="Project keys" caption={`${active} active`}>
+              {table}
+            </OverviewCard>
+          )}
+        </KeySection>
+        {own.data && (
+          <KeySection
+            query={reaching}
+            caption={`Keys that reach ${project.name}`}
+            onRevoke={onRevokeScope}
+            revokeLabel="Revoke access"
+            hideWhenEmpty
+          >
+            {(table, { total }) => (
+              <OverviewCard title="Keys reaching this project" caption={`${total} shared`}>
+                {table}
+              </OverviewCard>
+            )}
+          </KeySection>
+        )}
+        {workspaceKeys.length > 0 && (
+          <section className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded border border-dashed border-border px-5 py-4">
+            <span className="flex min-w-[220px] flex-1 flex-col gap-0.5">
+              <h2 className="text-sm font-semibold text-foreground">Workspace keys</h2>
+              <span className="text-xs text-muted-foreground">
+                Workspace keys are managed in each workspace’s settings
+              </span>
+            </span>
+            <ul className="flex flex-wrap gap-2">
+              {workspaceKeys.map(({ workspace, count }) => (
+                <li key={workspace.id}>
+                  <ShellLink
+                    href={workspaceSettingsPath({ ...slugs, workspace: workspace.slug }, 'keys')}
+                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ScopeChip colour={workspace.colour}>
+                      {workspace.name} · {count}
+                    </ScopeChip>
+                  </ShellLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </PageBody>
       {createOpen && canManage && (
         <CreateKeyDialog

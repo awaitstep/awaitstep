@@ -8,19 +8,24 @@ import type { RunHour, WorkspaceRole } from '@awaitstep/ir'
 
 export type { RunHour, WorkspaceRole } from '@awaitstep/ir'
 
-/** Someone who can open a workspace, with their effective role there. */
-export interface WorkspacePerson {
+/** Someone with a role in the workspace itself. */
+export interface OwnWorkspacePerson {
   person: Person
   role: WorkspaceRole
-  /** The role comes from the project or org ("Project admin"), not the workspace itself. */
-  inherited: boolean
-  /** When they last opened the org: "Active 2h ago". */
+  /** When they last opened AwaitStep: "Active 2h ago". */
   lastActiveAt: string | null
   /**
    * The role the project alone gives them (project admin → admin, member →
    * editor). A grant here only counts above it, and removing the grant leaves it.
    */
   projectRole: WorkspaceRole | null
+}
+
+/** Someone who opens it through the project or the organization. */
+export interface InheritedWorkspacePerson {
+  person: Person
+  role: WorkspaceRole
+  lastActiveAt: string | null
   /** Org owners and admins open every workspace through the org, not the project. */
   orgRole: 'owner' | 'admin' | null
 }
@@ -33,8 +38,22 @@ export interface WorkspaceAttention {
   total: number
 }
 
+/** Someone who can open a workspace, as the Overview lists them. */
+export interface WorkspaceFace {
+  person: Person
+  role: WorkspaceRole
+  /** The role comes from the project or org ("Project admin"), not the workspace itself. */
+  inherited: boolean
+}
+
 /** Everything a workspace's Overview renders, in one answer. */
 export interface WorkspaceOverviewData {
+  description: string | null
+  /** The project's first workspace. */
+  firstInProject: boolean
+  /** The last 24 hours' runs, oldest first. */
+  runsByHour: RunHour[]
+  people: WorkspaceFace[]
   counts: WorkspaceCounts
   needsAttention: WorkspaceAttention[]
   recent: WorkspaceRun[]
@@ -58,8 +77,6 @@ export interface Workspace {
   counts: WorkspaceCounts
   /** Whether you can build here (Editor or above): where an item may be moved to. */
   viewerCanEdit: boolean
-  /** The last 24 hours' runs, oldest first: only on the workspace a page's URL names. */
-  runsByHour?: RunHour[]
 }
 
 export interface WorkspaceCounts {
