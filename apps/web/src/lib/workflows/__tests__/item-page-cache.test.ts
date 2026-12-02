@@ -1,6 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import type { ItemHead } from '@awaitstep/ir'
 import { describe, expect, it, vi } from 'vitest'
+import { dashKeys } from '../../../data/dashboard/keys'
 import { itemPageKeys, refreshMovedHead, refreshMovedRuns } from '../item-page-cache'
 
 const HEAD: ItemHead = {
@@ -69,6 +70,17 @@ describe('refreshMovedHead', () => {
 })
 
 describe('refreshMovedRuns', () => {
+  it('marks every workspace Overview stale, since it shows the same runs', () => {
+    const client = new QueryClient()
+    const overview = dashKeys.workspaceOverview({ org: 'acme', project: 'core', workspace: 'prod' })
+    const members = dashKeys.inOrg('workspaces', 'acme')
+    client.setQueryData(overview, {})
+    client.setQueryData(members, {})
+    refreshMovedRuns(client, 'wf')
+    expect(client.getQueryState(overview)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(members)?.isInvalidated).toBe(false)
+  })
+
   it('lets a list slower than the poll arrive', async () => {
     const client = new QueryClient()
     const key = [...itemPageKeys.runs('wf'), 'all']

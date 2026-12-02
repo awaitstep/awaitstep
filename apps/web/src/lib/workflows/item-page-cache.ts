@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { ItemHead } from '@awaitstep/ir'
+import { isWorkspaceOverviewKey } from '../../data/dashboard/keys'
 
 /** Every item's page, for a change that may reach any of them (an account, a Library item). */
 export const ITEM_PAGES_KEY = ['dash', 'item'] as const
@@ -61,5 +62,6 @@ export function refreshMovedRuns(client: QueryClient, workflowId: string): void 
   const options = { cancelRefetch: false }
   void client.invalidateQueries({ queryKey: itemPageKeys.runs(workflowId) }, options)
   void client.invalidateQueries({ queryKey: itemPageKeys.overview(workflowId) }, options)
-  void client.invalidateQueries({ queryKey: ['dash', 'workspace-overview'] }, options)
+  // Its Needs attention and Recent runs show the same runs.
+  void client.invalidateQueries({ predicate: (q) => isWorkspaceOverviewKey(q.queryKey) }, options)
 }

@@ -193,6 +193,12 @@ const ORG_DOMAINS = new Set([
   'notifications',
 ])
 
+/** Any workspace's Overview (`dashKeys.workspaceOverview`), for a change that may reach every one. */
+export function isWorkspaceOverviewKey(key: QueryKey): boolean {
+  const [dash, domain, , , , section] = key
+  return dash === 'dash' && domain === 'workspaces' && section === 'overview' && key.length === 6
+}
+
 /** Whether a key is an org's rail (`dashKeys.rail`). */
 export function isRailKey(key: QueryKey): boolean {
   return key[0] === 'dash' && key[1] === 'notifications' && key[3] === 'rail'
