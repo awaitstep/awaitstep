@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { globalEnvRefName, isEnvVarName, isGlobalEnvRef, variableLevelOf } from '../env-vars.js'
+import {
+  globalEnvRefName,
+  isEnvVarName,
+  isGlobalEnvRef,
+  reservedEnvVarIssue,
+  variableLevelOf,
+} from '../env-vars.js'
 
 describe('globalEnvRefName', () => {
   it('reads the project variable a reference points at', () => {
@@ -60,5 +66,16 @@ describe('variableLevelOf', () => {
     expect(variableLevelOf({ projectId: null, workspaceId: null })).toBe('organization')
     expect(variableLevelOf({ projectId: 'p', workspaceId: null })).toBe('project')
     expect(variableLevelOf({ projectId: 'p', workspaceId: 'w' })).toBe('workspace')
+  })
+})
+
+describe('reservedEnvVarIssue', () => {
+  it.each([
+    ['AWAITSTEP_REPORT_TOKEN', true],
+    ['AWAITSTEP_REPORT_URL', true],
+    ['AWAITSTEP_REPORTS', false],
+    ['MY_AWAITSTEP_REPORT_URL', false],
+  ])('%s is kept for the deploy: %s', (name, kept) => {
+    expect(reservedEnvVarIssue(name) !== null).toBe(kept)
   })
 })
