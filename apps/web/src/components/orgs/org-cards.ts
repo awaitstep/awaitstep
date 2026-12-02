@@ -6,8 +6,6 @@ import { shortDay } from '../invites/invite-format'
 // What /dashboard's org cards and invite rows say (D-DB-2), from the records
 // the hooks return. Copy only: the API has already decided grants and health.
 
-/** How many grant chips a member's card shows before "+N more". */
-
 const SHORT_ROLE: Record<string, string> = {
   admin: 'Admin',
   member: 'Member',

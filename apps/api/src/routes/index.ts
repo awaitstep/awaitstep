@@ -151,7 +151,6 @@ export function createRouter(
   router.use('/resources/*', requireSessionAuth)
   router.use('/resources/*', requireOrganization)
   router.use('/audit-events', requireOrganization)
-  // Failing runs across the organization answer for a person; a key is pinned narrower.
   // A project item carries its own organization; the read also brings the
   // caller's roles. `/x/*` matches `/x` too, so one registration covers both.
   router.use('/projects/:id/*', requireProjectParam)

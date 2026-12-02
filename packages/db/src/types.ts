@@ -834,7 +834,6 @@ export interface OrgOverview {
   memberCount: number
 }
 
-/** The caller's own grants in an organization, oldest first; empty for an owner or admin. */
 /** The caller's own grants as an org card names them: the first two, then how many more. */
 export interface OrgGrants {
   /** Single workspaces first, then project-wide roles, each oldest first. */
