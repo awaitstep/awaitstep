@@ -209,8 +209,47 @@ export interface RunDetail {
   updatedAt: string
 }
 
-/** What started a run: a person, a key, its schedule, or another workflow. */
-export type RunTrigger = 'dashboard' | 'api' | 'schedule' | 'workflow'
+/** What started a run: a person, a key, its schedule, another workflow, or something outside (`direct`). */
+export type RunTrigger = 'dashboard' | 'api' | 'schedule' | 'workflow' | 'direct'
+
+/** When a run taken to be looked at now is looked at next. */
+export interface RunCheckTimes {
+  now: string
+  /** For a run whose workflow reports it: by how many looks it has had, then `reportedLater`. */
+  reported: readonly string[]
+  reportedLater: string
+  /** For any other: by when it started, newest first, then `older`. */
+  byAge: readonly { createdAfter: string; at: string }[]
+  older: string
+}
+
+/** An account that can't be read: its runs wait until `until`, those whose read failed until `failedUntil`. */
+export interface PostponedRunChecks {
+  /** Claimed, and not read at all. */
+  unread: string[]
+  /** Claimed, and their read failed. */
+  failed: string[]
+  until: string
+  failedUntil: string
+}
+
+/** A run its own workflow says started or is over, and what its report stands on. */
+export interface ReportedRun {
+  /** Its id, if it is not recorded yet. */
+  id: string
+  organizationId: string
+  workflowId: string
+  connectionId: string
+  /** The workflow's report key on that account, as its deploy was given it. */
+  key: string
+  versionId: string
+  versionNumber: number
+  instanceId: string
+  type: 'start' | 'end'
+  at: string
+  /** When to look at it, should nothing have by then. */
+  checkAt: string
+}
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
@@ -230,6 +269,8 @@ export interface CreateRunData {
   /** A call's body type as sent; null (JSON) for workflow runs and dashboard calls. */
   contentType?: string | null
   status: string
+  /** The background sync never looks at it: its provider tells of its end. */
+  unchecked?: boolean
   /** A finished call's reply / why it failed; runs get theirs from sync. */
   output?: string | null
   error?: string | null
@@ -502,7 +543,11 @@ export interface ExpiringConnectionsCheck {
   warnBefore: string
   lastWarnBefore: string
 }
-export type WorkflowRun = InferSelectModel<typeof workflowRuns>
+/** A run, without when the background sync looks at it next (the adapter's own). */
+export type WorkflowRun = Omit<
+  InferSelectModel<typeof workflowRuns>,
+  'reported' | 'checkAt' | 'checkAttempts'
+>
 export type WorkflowRunStep = InferSelectModel<typeof workflowRunSteps>
 
 /** Provider step record kinds persisted per run ('do' covers plain steps). */

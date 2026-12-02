@@ -18,6 +18,7 @@ export {
   workspaceConnections,
 } from './connections.js'
 export { workflowRuns } from './runs.js'
+export { runReportKeys } from './run-report-keys.js'
 export { workflowRunSteps } from './run-steps.js'
 export { workflowFiles } from './workflow-files.js'
 export { testSessions } from './test-sessions.js'

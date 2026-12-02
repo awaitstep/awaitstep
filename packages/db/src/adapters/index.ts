@@ -54,6 +54,9 @@ import type {
   RunControlTarget,
   RunDetail,
   CreateRunData,
+  ReportedRun,
+  RunCheckTimes,
+  PostponedRunChecks,
   RunStepExtras,
   RunSyncTarget,
   ActiveRunForSync,
@@ -214,6 +217,8 @@ import { VersionsAdapter } from './versions.js'
 import { ConnectionsAdapter } from './connections.js'
 import { ProjectConnectionsAdapter } from './project-connections.js'
 import { RunsAdapter } from './runs.js'
+import { RunChecksAdapter } from './run-checks.js'
+import { RunReportsAdapter } from './run-reports.js'
 import { RunStepsAdapter } from './run-steps.js'
 import { WorkflowFilesAdapter } from './workflow-files.js'
 import { TestSessionsAdapter } from './test-sessions.js'
@@ -247,6 +252,8 @@ export interface SchemaRef {
   projectConnections?: unknown
   workspaceConnections?: unknown
   workflowRuns: unknown
+  /** A test with the app's own tables only leaves it out. */
+  runReportKeys?: unknown
   workflowRunSteps: unknown
   workflowFiles: unknown
   testSessions: unknown
@@ -315,6 +322,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _connections: ConnectionsAdapter
   private _projectConnections: ProjectConnectionsAdapter
   private _runs: RunsAdapter
+  private _runChecks: RunChecksAdapter
+  private _runReports: RunReportsAdapter
   private _runSteps: RunStepsAdapter
   private _workflowFiles: WorkflowFilesAdapter
   private _testSessions: TestSessionsAdapter
@@ -492,11 +501,36 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       options?.tokenCrypto,
       roles,
     )
-    this._runs = new RunsAdapter(db, schema.workflowRuns, schema.workflows, schema.deployments, {
-      projects: schema.projects,
-      workspaces: schema.workspaces,
-      organization: schema.organization,
-    })
+    this._runs = new RunsAdapter(
+      db,
+      schema.workflowRuns,
+      schema.workflows,
+      schema.deployments,
+      {
+        projects: schema.projects,
+        workspaces: schema.workspaces,
+        organization: schema.organization,
+      },
+      this._dialect,
+    )
+    this._runChecks = new RunChecksAdapter(
+      db,
+      schema.workflowRuns,
+      schema.connections,
+      this._dialect,
+    )
+    this._runReports = new RunReportsAdapter(
+      db,
+      {
+        runs: schema.workflowRuns,
+        keys: schema.runReportKeys,
+        workflows: schema.workflows,
+        versions: schema.workflowVersions,
+        projects: schema.projects,
+        connections: schema.connections,
+      },
+      this._dialect,
+    )
     this._runSteps = new RunStepsAdapter(
       db,
       schema.workflowRunSteps,
@@ -519,6 +553,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.workflows,
       schema.projects,
       schema.deploymentLibraryVersions,
+      schema.runReportKeys,
+      schema.workflowRuns,
     )
     this._apiKeys = new ApiKeysAdapter(
       db,
@@ -1480,6 +1516,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null> {
     return this._runs.createForInstance(data)
   }
+  recordReportedRun(run: ReportedRun): Promise<{ id: string; status: string } | null> {
+    return this._runReports.record(run)
+  }
+  getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string> {
+    return this._runReports.keyFor(workflowId, connectionId, key)
+  }
   async getRunForSyncWithAccount(
     runId: string,
     workflowId: string,
@@ -1540,15 +1582,21 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<boolean> {
     return this._runs.updateFromStatus(id, fromStatus, data)
   }
-  async listActiveRunsForSyncWithAccounts(
-    limit?: number,
-    exceptProviders?: readonly string[],
+  postponeRunChecks(connectionId: string, postponed: PostponedRunChecks): Promise<void> {
+    return this._runChecks.postpone(connectionId, postponed)
+  }
+  bringRunChecksForward(ids: string[], at: string): Promise<void> {
+    return this._runChecks.bringForward(ids, at)
+  }
+  async claimDueRuns(
+    times: RunCheckTimes,
+    limit: number,
+    exceptProviders: readonly string[] = [],
+    exceptConnections: readonly string[] = [],
   ): Promise<RunSyncTarget[]> {
-    const rows = await this._runs.listActiveForSyncWithAccounts(
-      this._schema.connections,
-      limit,
-      exceptProviders,
-    )
+    const claimed = await this._runChecks.claim(times, limit, exceptProviders, exceptConnections)
+    if (claimed.length === 0) return []
+    const rows = await this._runs.listForSyncWithAccounts(this._schema.connections, claimed)
     // Each account made usable once, however many of its runs are in the batch.
     const hydrated = new Map<string, Promise<Connection>>()
     return Promise.all(

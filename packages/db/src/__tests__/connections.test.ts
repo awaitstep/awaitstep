@@ -419,7 +419,7 @@ describe.each([
       })
       await h.adapter.createRun({ ...base, id: 'run-old', instanceId: 'i-old' })
       const names = new Map(
-        (await h.adapter.listActiveRunsForSyncWithAccounts()).map((e) => [
+        (await h.adapter.claimDueRuns(CHECK_TIMES, 200)).map((e) => [
           e.entry.run.id,
           e.entry.deployedName,
         ]),
@@ -442,10 +442,10 @@ describe.each([
         .update(h.schema.workflowRuns)
         .set({ connectionId: null })
         .where(eq(h.schema.workflowRuns.id, 'run-lost'))
-      const listed = await h.adapter.listActiveRunsForSyncWithAccounts()
+      const listed = await h.adapter.claimDueRuns(CHECK_TIMES, 200)
       const provider = listed.find((e) => e.entry.run.id === 'run-here')!.connection!.provider
       const ids = async (except: string[]) =>
-        (await h.adapter.listActiveRunsForSyncWithAccounts(undefined, except))
+        (await h.adapter.claimDueRuns(CHECK_TIMES, 200, except))
           .map((e) => e.entry.run.id)
           .filter((id) => id === 'run-here' || id === 'run-lost')
           .sort()
@@ -541,7 +541,7 @@ describe.each([
         instanceId: 'i-l',
         status: 'running',
       })
-      const rows = await h.adapter.listActiveRunsForSyncWithAccounts()
+      const rows = await h.adapter.claimDueRuns(CHECK_TIMES, 200)
       const row = rows.find((r) => r.entry.run.id === 'run-l')
       expect(row?.connection?.credentials).toBe(CREDS)
       // Moved to another organization: the run's account is no longer read with it.
@@ -549,7 +549,7 @@ describe.each([
         .update(h.schema.connections)
         .set({ organizationId: 'org-globex' })
         .where(eq(h.schema.connections.id, 'c-1'))
-      const moved = (await h.adapter.listActiveRunsForSyncWithAccounts()).find(
+      const moved = (await h.adapter.claimDueRuns(CHECK_TIMES, 200)).find(
         (r) => r.entry.run.id === 'run-l',
       )
       expect(moved?.connection).toBeNull()
@@ -1261,6 +1261,15 @@ describe.each([
   })
 })
 
+/** Every run is due, and stays due. */
+const CHECK_TIMES = {
+  now: '2100-01-01T00:00:00.000Z',
+  reported: [],
+  reportedLater: '2026-01-01T00:00:00.000Z',
+  byAge: [],
+  older: '2026-01-01T00:00:00.000Z',
+}
+
 describe('refreshing a connection on read', () => {
   it('renews and persists the credentials through the same read', async () => {
     const h = await sqliteHarness()
@@ -1368,7 +1377,7 @@ describe('refreshing a connection on read', () => {
       dialect: 'sqlite',
       refreshConnection: refresh,
     })
-    const rows = await adapter.listActiveRunsForSyncWithAccounts()
+    const rows = await adapter.claimDueRuns(CHECK_TIMES, 200)
     expect(rows.filter((r) => r.connection?.id === 'c-many')).toHaveLength(3)
     expect(refresh).toHaveBeenCalledTimes(1)
   })
