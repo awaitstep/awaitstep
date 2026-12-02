@@ -123,10 +123,13 @@ export const dashKeys = {
   /** The org's own accounts (`/connections/accounts`); under `connections(org)`, never a project slug. */
   connectionAccounts: (org: string) => ['dash', 'connections', org, null, 'accounts'] as const,
   /** Under `connections(org)`, so a change to any connection refreshes it too. */
-  projectConnections: (org: string, project: string) =>
-    ['dash', 'connections', org, project] as const,
-  availableConnections: (org: string, project: string) =>
-    ['dash', 'connections', org, project, 'available'] as const,
+  /** Without `part`, every read of the project's accounts. */
+  projectConnections: (org: string, project: string, part?: string) =>
+    part === undefined
+      ? (['dash', 'connections', org, project] as const)
+      : (['dash', 'connections', org, project, part] as const),
+  /** Org → Connections' cards. */
+  orgAccountCards: (org: string) => ['dash', 'connections', org, null, 'cards'] as const,
   /** The Settings rows' account(s); under `connections(org)` too. */
   connectionSummary: (org: string, project: string, workspaceId?: string) =>
     ['dash', 'connections', org, project, 'summary', workspaceId ?? null] as const,

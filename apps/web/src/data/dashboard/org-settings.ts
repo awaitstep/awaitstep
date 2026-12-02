@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ConnectionAccount } from '@awaitstep/ir'
 import { defineToast } from '../../lib/action-toast'
 import { authError } from './errors'
@@ -15,6 +15,7 @@ import type {
 } from '../../types/dashboard/org-settings'
 import type { ScopeOrg } from '../../types/dashboard/scope'
 import { toPersonAccess } from './api/access'
+import { pagedList } from './paged-list'
 import {
   oauthStartBody,
   toConnection,
@@ -118,7 +119,7 @@ export function useCancelInvite(org: string) {
   })
 }
 
-/** Org Settings → Connections: the org's Cloudflare accounts. */
+/** The org's Cloudflare accounts in full, for extensions; the dashboard reads `useOrgAccountCards`. */
 export function useConnections(org: string) {
   return useQuery({
     queryKey: dashKeys.connections(org),
@@ -127,6 +128,17 @@ export function useConnections(org: string) {
         res.data.map(toConnection),
       ),
   })
+}
+
+/** Org → Connections: its cards, a page at a time. */
+export function useOrgAccountCards(org: string) {
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: dashKeys.orgAccountCards(org),
+      fetchPage: (cursor) => dashboardApi.listOrgAccountCards(org, cursor),
+      toItem: toConnection,
+    }),
+  )
 }
 
 /**

@@ -1,12 +1,13 @@
 import { plural } from '../../lib/plural'
 import { timeAgoOrDay } from '../../lib/time'
 import type {
-  AvailableConnection,
-  ProjectConnection,
+  AddableAccount,
+  ProjectAccount,
+  ProjectAccountCounts,
 } from '../../types/dashboard/project-connections'
 
-// The sentences on a project's Connections page (boards `ProjectConnections`,
-// `AttachConnection`, `ProjectConnectionsEmpty`).
+// The sentences on a project's Connections page (boards `ProjectAccounts`,
+// `AttachConnection`, `ProjectAccountsEmpty`).
 
 const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 
@@ -16,27 +17,23 @@ function counted(n: number): string {
 
 /** "Two available, one it owns, one no longer available"; "None yet" with none. */
 export function accountsCaption(
-  connections: Pick<ProjectConnection, 'scope' | 'available'>[],
+  totals: Pick<ProjectAccountCounts, 'available' | 'owned' | 'gone'>,
 ): string {
-  if (connections.length === 0) return 'None yet'
-  const shared = connections.filter((c) => c.scope === 'shared')
-  const available = shared.filter((c) => c.available).length
-  const gone = shared.length - available
-  const owned = connections.length - shared.length
   const counts = [
-    [available, 'available'],
-    [owned, 'it owns'],
-    [gone, 'no longer available'],
+    [totals.available, 'available'],
+    [totals.owned, 'it owns'],
+    [totals.gone, 'no longer available'],
   ] as const
-  return counts
-    .filter(([n]) => n > 0)
+  const said = counts.filter(([n]) => n > 0)
+  if (said.length === 0) return 'None yet'
+  return said
     .map(([n, text], i) => `${i === 0 ? counted(n) : counted(n).toLowerCase()} ${text}`)
     .join(', ')
 }
 
 /** "Cloudflare account ••••7f2a · added by Ama Mensah". */
 export function accountMeta(
-  connection: Pick<ProjectConnection, 'accountSuffix' | 'createdByName'>,
+  connection: Pick<ProjectAccount, 'accountSuffix' | 'createdByName'>,
 ): string {
   const account = connection.accountSuffix
     ? `Cloudflare account ••••${connection.accountSuffix}`
@@ -45,7 +42,7 @@ export function accountMeta(
 }
 
 /** The scope chip: "Shared by Acme Inc" or "This project only". */
-export function scopeLabel(connection: Pick<ProjectConnection, 'scope'>, orgName: string): string {
+export function scopeLabel(connection: Pick<ProjectAccount, 'scope'>, orgName: string): string {
   return connection.scope === 'project' ? 'This project only' : `Shared by ${orgName}`
 }
 
@@ -59,7 +56,7 @@ export function deployedFromText(names: string[]): string {
 
 /** "18 deployments · last 22m ago"; "No deployments yet". */
 export function usageText(
-  deployments: ProjectConnection['deployments'],
+  deployments: ProjectAccount['deployments'],
   now: Date = new Date(),
 ): string {
   if (deployments.count === 0 || !deployments.lastAt) return 'No deployments yet'
@@ -67,10 +64,7 @@ export function usageText(
 }
 
 /** Add connection's line above its list (23b). */
-export function availableNote(
-  accounts: Pick<AvailableConnection, 'state'>[],
-  orgName: string,
-): string {
+export function availableNote(accounts: Pick<AddableAccount, 'state'>[], orgName: string): string {
   if (accounts.length === 0) return `${orgName} has no shared accounts yet.`
   const restricted = accounts.filter((a) => a.state === 'restricted').length
   const lead = `${plural(accounts.length, 'account')} in ${orgName}.`
@@ -79,7 +73,7 @@ export function availableNote(
 }
 
 /** A restricted account's line: "Restricted to Data Platform", or to unnamed projects. */
-export function restrictedText(account: Pick<AvailableConnection, 'restrictedTo'>): string {
+export function restrictedText(account: Pick<AddableAccount, 'restrictedTo'>): string {
   const [first, ...rest] = account.restrictedTo
   if (!first) return 'Restricted to other projects'
   return rest.length === 0
@@ -89,7 +83,7 @@ export function restrictedText(account: Pick<AvailableConnection, 'restrictedTo'
 
 /** The confirm's body when an account is removed: what changes (D-PC-6). */
 export function removeText(
-  connection: Pick<ProjectConnection, 'name' | 'scope' | 'isDefault'>,
+  connection: Pick<ProjectAccount, 'name' | 'scope' | 'isDefault'>,
   workspacesUsing: string[],
   projectName: string,
 ): string {

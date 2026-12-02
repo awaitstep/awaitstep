@@ -2,8 +2,7 @@ import { useId, useState, type SubmitEvent } from 'react'
 import { Cloud } from 'lucide-react'
 import {
   useAddProjectConnections,
-  useAvailableConnections,
-  useProjectConnections,
+  useDefaultAccountOptions,
   useSetDefaultConnection,
 } from '../../data/dashboard/project-connections'
 import type { ProjectSlugs } from '../../lib/dashboard-paths'
@@ -13,7 +12,7 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Select } from '../ui/select'
 import { Bone } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
-import { defaultAccountChoices } from '../connections/account-choices'
+import { toAccountChoice } from '../connections/account-choices'
 import { useConnectAccountLink } from '../connections/connect-account-link'
 import { ConnectNewAccount } from '../connections/connect-new-account'
 import { useProjectScope } from './use-project-scope'
@@ -39,20 +38,16 @@ export function DefaultAccountDialog({
   onClose,
 }: DefaultAccountDialogProps) {
   const formId = useId()
-  // Mounted only while open, so both lists are fetched when it opens.
-  const listed = useProjectConnections(slugs.org, slugs.project)
-  const available = useAvailableConnections(slugs.org, slugs.project, true)
+  // Mounted only while open, so its choices are fetched when it opens.
+  const offered = useDefaultAccountOptions(slugs.org, slugs.project)
   const add = useAddProjectConnections(slugs.org, slugs.project)
   const setDefault = useSetDefaultConnection(slugs.org, slugs.project)
   const orgManager = useProjectScope(slugs)?.org.viewerCan.manageSettings.allowed === true
   const connectLink = useConnectAccountLink(slugs, orgManager)
   const [value, setValue] = useState(currentId ?? '')
 
-  const choices =
-    listed.data && available.data
-      ? defaultAccountChoices(listed.data.connections, available.data, orgName)
-      : null
-  const loadError = listed.error ?? available.error
+  const choices = offered.data?.map((option) => toAccountChoice(option, orgName)) ?? null
+  const loadError = offered.error
   const options = (choices ?? []).map((c) => ({
     value: c.id,
     label: c.name,

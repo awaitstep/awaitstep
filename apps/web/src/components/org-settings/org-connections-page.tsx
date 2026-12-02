@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { KeyRound, Lock, Pencil, Plus } from 'lucide-react'
 import {
-  useConnections,
+  useOrgAccountCards,
   useRemoveConnection,
   useReplaceToken,
   useStartCloudflareOAuth,
@@ -12,6 +12,7 @@ import { useFeatureOn } from '../../lib/feature-switches'
 import type { Connection } from '../../types/dashboard/org-settings'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
+import { LoadMoreButton } from '../ui/load-more-button'
 import { ListCardSkeleton, LoadingRegion } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
 import { PageBody, PageIntro } from '../shell/page-intro'
@@ -36,7 +37,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const scope = useOrgScope(org)
   const canManage = scope?.viewerCan.manageSettings.allowed === true
   const tokensOn = useFeatureOn('connections.apiTokens')
-  const connections = useConnections(org)
+  const connections = useOrgAccountCards(org)
   // The picker's list is fetched when a card's project picker opens.
   const [projectsOpen, setProjectsOpen] = useState(false)
   const projects = useProjectOptions(org, { enabled: projectsOpen })
@@ -134,6 +135,10 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
     void connections.refetch()
   }
 
+  function handleMore() {
+    void connections.fetchNextPage()
+  }
+
   let body
   if (connections.isError) {
     body = (
@@ -157,15 +162,24 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
       </p>
     )
   } else {
-    body = connections.data.map((connection) => (
-      <ConnectionCard
-        key={connection.id}
-        connection={connection}
-        addable={addableFor(connection)}
-        onAddingChange={setProjectsOpen}
-        actions={actionsFor(connection)}
-      />
-    ))
+    body = (
+      <>
+        {connections.data.map((connection) => (
+          <ConnectionCard
+            key={connection.id}
+            connection={connection}
+            addable={addableFor(connection)}
+            onAddingChange={setProjectsOpen}
+            actions={actionsFor(connection)}
+          />
+        ))}
+        <LoadMoreButton
+          hasMore={connections.hasNextPage}
+          loading={connections.isFetchingNextPage}
+          onClick={handleMore}
+        />
+      </>
+    )
   }
 
   const removeBody =

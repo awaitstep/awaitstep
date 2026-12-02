@@ -1,8 +1,12 @@
-import { timeAgoOrDay } from '../../../lib/time'
-import { cn } from '../../../lib/utils'
-import type { ProjectWorkspaceConnection } from '../../../types/dashboard/project-connections'
-import { Button } from '../../ui/button'
-import { OverviewCard } from '../../workspaces/parts/overview-card'
+import type { ReactNode } from 'react'
+import { useWorkspaceAccounts } from '../../data/dashboard/project-connections'
+import type { ProjectSlugs } from '../../lib/dashboard-paths'
+import { PagedSection } from '../workspaces/paged-section'
+import { timeAgoOrDay } from '../../lib/time'
+import { cn } from '../../lib/utils'
+import type { ProjectWorkspaceConnection } from '../../types/dashboard/project-connections'
+import { Button } from '../ui/button'
+import { OverviewCard } from '../workspaces/parts/overview-card'
 
 const GRID = 'grid grid-cols-[minmax(150px,1fr)_minmax(190px,1.3fr)_150px_110px] items-center gap-4'
 
@@ -13,18 +17,40 @@ const SOURCE_TAG: Record<ProjectWorkspaceConnection['source'], string> = {
 }
 
 interface WorkspaceDeploysProps {
-  workspaces: ProjectWorkspaceConnection[]
+  slugs: ProjectSlugs
   /** Without it the table is read-only. */
   onChange?: (workspace: ProjectWorkspaceConnection) => void
   now?: Date
 }
 
-/** *Where each workspace deploys* (`ProjectConnections`). */
-export function WorkspaceDeploys({
+/**
+ * *Where each workspace deploys* (`ProjectConnections`): its own read, a page
+ * at a time. Not drawn while the project has no account (the read is empty).
+ */
+export function WorkspaceDeploys({ slugs, onChange, now = new Date() }: WorkspaceDeploysProps) {
+  const query = useWorkspaceAccounts(slugs.org, slugs.project)
+  return (
+    <PagedSection query={query} what="workspaces" quiet>
+      {(workspaces, more) =>
+        workspaces.length > 0 && (
+          <WorkspaceTable workspaces={workspaces} more={more} onChange={onChange} now={now} />
+        )
+      }
+    </PagedSection>
+  )
+}
+
+function WorkspaceTable({
   workspaces,
+  more,
   onChange,
-  now = new Date(),
-}: WorkspaceDeploysProps) {
+  now,
+}: {
+  workspaces: ProjectWorkspaceConnection[]
+  more: ReactNode
+  onChange?: (workspace: ProjectWorkspaceConnection) => void
+  now: Date
+}) {
   return (
     <OverviewCard title="Deployment Config">
       <div className="overflow-x-auto">
@@ -89,6 +115,7 @@ export function WorkspaceDeploys({
           ))}
         </div>
       </div>
+      {more}
     </OverviewCard>
   )
 }

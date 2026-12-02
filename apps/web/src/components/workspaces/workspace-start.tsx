@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Cloud, Plus, Share2, Users, type LucideIcon } from 'lucide-react'
-import { useProjectConnectionSummary } from '../../data/dashboard/project-connections'
+import { useWorkspaceAccount } from '../../data/dashboard/project-connections'
 import { useViewer } from '../../data/dashboard/session'
 import {
   projectPagePath,
@@ -124,13 +124,11 @@ export function WorkspaceStart({
   canManageConnections,
 }: WorkspaceStartProps) {
   const viewer = useViewer()
-  const connections = useProjectConnectionSummary(slugs.org, slugs.project, workspace.id)
+  const connections = useWorkspaceAccount(slugs)
   // The row still says where the workspace deploys; only its link needs the Connections pages.
   const connectionsPages = useFeatureOn('connections.ui')
   const libraryHref = workspacePath(slugs, 'scripts-nodes')
-  const deploys = connections.data
-    ? deploysSentence(connections.data.workspace, projectName)
-    : undefined
+  const deploys = connections.data ? deploysSentence(connections.data, projectName) : undefined
   const deploysAction = deploys === null ? 'Connect' : 'Change'
   const connectionsHref =
     deploys === null

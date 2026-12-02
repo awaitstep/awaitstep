@@ -1,5 +1,5 @@
 import { Cloud, MoreHorizontal } from 'lucide-react'
-import type { ProjectConnection } from '../../../types/dashboard/project-connections'
+import type { ProjectAccount } from '../../../types/dashboard/project-connections'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import {
@@ -13,7 +13,7 @@ import { tokenStatus } from '../../org-settings/parts/connection-card'
 import { accountMeta, deployedFromText, scopeLabel, usageText } from '../project-connections-copy'
 
 interface AccountRowProps {
-  connection: ProjectConnection
+  connection: ProjectAccount
   orgName: string
   /** Without it the row is read-only. */
   actions?: {
@@ -30,7 +30,7 @@ interface AccountRowProps {
   now?: Date
 }
 
-/** One account on a project's Connections page (`ProjectConnections`). */
+/** One account on a project's Connections page (`ProjectAccounts`). */
 export function AccountRow({
   connection,
   orgName,

@@ -1,19 +1,19 @@
 import { Cloud } from 'lucide-react'
 import { cn } from '../../../lib/utils'
-import type { AvailableConnection } from '../../../types/dashboard/project-connections'
+import type { AddableAccount } from '../../../types/dashboard/project-connections'
 import { Badge } from '../../ui/badge'
 import { Tile } from '../../ui/tile'
 import { tokenStatus } from '../../org-settings/parts/connection-card'
 import { restrictedText } from '../project-connections-copy'
 
 interface AvailableListProps {
-  accounts: AvailableConnection[]
+  accounts: AddableAccount[]
   picked: string[]
   onToggle: (id: string) => void
   now?: Date
 }
 
-function metaOf(account: AvailableConnection, now: Date): string {
+function metaOf(account: AddableAccount, now: Date): string {
   if (account.state === 'restricted') return restrictedText(account)
   const suffix = account.accountSuffix ? ` · ••••${account.accountSuffix}` : ''
   return `${tokenStatus(account, now).text}${suffix}`

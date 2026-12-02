@@ -46,9 +46,13 @@ import type {
   WorkspaceGeneral,
   WorkspaceItemList,
   WorkspaceWelcome,
-  AvailableConnection,
-  ProjectConnections,
-  ProjectConnectionSummary,
+  AccountOption,
+  AddableAccount,
+  DefaultAccount,
+  DefaultAccountOption,
+  OrgAccountCard,
+  ProjectAccountsPage,
+  ProjectWorkspaceConnection,
   AccountExport,
   AccountSession,
   ApiAccount,
@@ -56,6 +60,7 @@ import type {
   RunHour,
 } from '@awaitstep/ir'
 import type { ListPage } from '../data/dashboard/paged-list'
+import type { WorkspaceAccount } from '../types/dashboard/project-connections'
 import type { ProjectAccessChoice } from '../types/dashboard/access'
 import {
   request,
@@ -978,27 +983,46 @@ export const dashboardApi = {
     })
   },
 
-  // A project's accounts (23a–23c), by the project's id.
-  listProjectConnections(org: string, projectId: string): Promise<ProjectConnections> {
-    return request(apiPath`/projects/${projectId}/connections` + query({ org }))
+  /** Org → Connections: its cards, a page at a time. */
+  listOrgAccountCards(org: string, cursor?: string): Promise<ListPage<OrgAccountCard>> {
+    return request(apiPath`/org-page/accounts` + query({ org, cursor }))
   },
 
-  /** The default account and, with `workspaceId`, that workspace's: the Settings rows. */
-  getProjectConnectionSummary(
-    org: string,
-    projectId: string,
-    workspaceId?: string,
-  ): Promise<ProjectConnectionSummary> {
-    return request(
-      apiPath`/projects/${projectId}/connections/summary` + query({ org, workspaceId }),
-    )
+  // A project's accounts (23a–23c), by the project's id: one read per section and dialog.
+  listProjectAccounts(projectId: string, cursor?: string): Promise<ProjectAccountsPage> {
+    return request(apiPath`/projects/${projectId}/page/accounts` + query({ cursor }))
   },
 
-  listAvailableProjectConnections(
-    org: string,
+  listWorkspaceAccounts(
     projectId: string,
-  ): Promise<{ data: AvailableConnection[] }> {
-    return request(apiPath`/projects/${projectId}/connections/available` + query({ org }))
+    cursor?: string,
+  ): Promise<ListPage<ProjectWorkspaceConnection>> {
+    return request(apiPath`/projects/${projectId}/page/workspace-accounts` + query({ cursor }))
+  },
+
+  listAccountOptions(projectId: string): Promise<{ data: AccountOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/account-options`)
+  },
+
+  listDefaultAccountOptions(projectId: string): Promise<{ data: DefaultAccountOption[] }> {
+    return request(apiPath`/projects/${projectId}/page/default-account-options`)
+  },
+
+  listAddableAccounts(projectId: string): Promise<{ data: AddableAccount[] }> {
+    return request(apiPath`/projects/${projectId}/page/addable-accounts`)
+  },
+
+  /** Removing an account: the workspaces set to it. */
+  listAccountWorkspaces(projectId: string, connectionId: string): Promise<{ data: string[] }> {
+    return request(apiPath`/projects/${projectId}/page/accounts/${connectionId}/workspaces`)
+  },
+
+  getDefaultAccount(projectId: string): Promise<DefaultAccount> {
+    return request(apiPath`/projects/${projectId}/page/default-account`)
+  },
+
+  getWorkspaceAccount(workspaceId: string): Promise<WorkspaceAccount> {
+    return request(apiPath`/workspaces/${workspaceId}/page/account`)
   },
 
   addProjectConnections(
