@@ -114,6 +114,31 @@ describe('a run page whose stream carries the data', () => {
     expect(api.getWorkflowRun).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['record', 'steps'])(
+    'says the run could not be read until its %s moves',
+    async (what) => {
+      const saved = { id: 'run-a', status: 'running', updatedAt: '2026-12-01T00:00:00.000Z' }
+      api.getWorkflowRun.mockImplementation(async () => saved)
+      const { result, client } = await open()
+      expect(result.current.readFailed).toBe(false)
+      await send('error', { message: 'The run can’t be read right now.' })
+      streams[0]!.end()
+      await settle(RUN_POLL_MS)
+      expect(result.current).toMatchObject({ readFailed: true, run: { status: 'running' } })
+      if (what === 'steps')
+        await act(async () => void client.setQueryData(STEPS, steps('complete')))
+      else {
+        api.getWorkflowRun.mockImplementation(async () => ({
+          ...saved,
+          updatedAt: '2026-12-01T00:01:00.000Z',
+        }))
+        await settle(RUN_POLL_MS)
+      }
+      await settle(10)
+      expect(result.current.readFailed).toBe(false)
+    },
+  )
+
   it('drops a read that was under way when newer data came', async () => {
     const { result, client } = await open()
     let answer!: (run: unknown) => void
