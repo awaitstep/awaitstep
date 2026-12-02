@@ -175,6 +175,8 @@ export interface WorkflowPrepareInput {
    * config to resolve and generates the provider's defaults.
    */
   deploymentConfig?: unknown
+  /** What the deploy itself adds to the env; wins over a variable of the same name. */
+  deployEnv?: NonNullable<ProviderConfig['envVars']>
   /**
    * How strict to be. Defaults to `'deploy'`, where every env var the
    * workflow references must resolve to a value. A read-only view of the
@@ -533,7 +535,9 @@ export async function prepareWorkflow(
   const generateConfig: ProviderConfig = {
     provider: adapter.name,
     credentials: {},
-    ...(envResult.envVars && { envVars: envResult.envVars }),
+    ...((envResult.envVars || input.deployEnv) && {
+      envVars: { ...envResult.envVars, ...input.deployEnv },
+    }),
     options: {
       ...(triggerCode && { triggerCode }),
       ...(input.deploymentConfig !== undefined && { deploymentConfig: input.deploymentConfig }),
@@ -703,7 +707,7 @@ export async function prepareWorkflow(
     graphHash: graphHash(version.ir),
     versionNumber: version.version,
     nodeRegistry,
-    envVars: envResult.envVars,
+    envVars: generateConfig.envVars,
     dependencies,
     diagnostics,
     requirements,

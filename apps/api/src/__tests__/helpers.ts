@@ -1388,9 +1388,37 @@ const mockDb: DatabaseAdapter = {
     )
     return taken ? null : mockDb.createRun(data)
   },
+  async recordReportedRun(data) {
+    const held = [...store.runs.values()].find(
+      (r) =>
+        r.workflowId === data.workflowId &&
+        r.connectionId === data.connectionId &&
+        r.instanceId === data.instanceId,
+    )
+    const run =
+      held ??
+      (await mockDb.createRun({
+        id: data.id,
+        workflowId: data.workflowId,
+        versionId: data.versionId,
+        versionNumber: data.versionNumber,
+        connectionId: data.connectionId,
+        instanceId: data.instanceId,
+        trigger: 'direct',
+        status: 'running',
+        createdAt: data.at,
+      }))
+    return { id: run.id, status: run.status }
+  },
+  async getRunReportKey(_workflowId, _connectionId, key) {
+    return key
+  },
+  async postponeRunChecks() {},
+  async bringRunChecksForward() {},
   async createRun(data) {
+    const { unchecked: _unchecked, ...recorded } = data
     const r: WorkflowRun = {
-      ...data,
+      ...recorded,
       deployedName: data.deployedName ?? null,
       trigger: data.trigger ?? null,
       params: data.params ?? null,
@@ -1405,11 +1433,10 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(r.id, r)
     return r
   },
-  async listActiveRunsForSyncWithAccounts(
-    _limit?: number,
-    exceptProviders: readonly string[] = [],
-  ) {
+  // Every active run is due; the due times are the database's own tests' to cover.
+  async claimDueRuns(_times, _limit, exceptProviders = [], exceptConnections = []) {
     return syncEntries().flatMap((entry) => {
+      if (exceptConnections.includes(entry.run.connectionId ?? '')) return []
       const connection = entry.run.connectionId
         ? store.connections.get(entry.run.connectionId)
         : undefined
@@ -2793,6 +2820,8 @@ export function createTestApp(options?: {
   publicRunUrl?: AppDeps['publicRunUrl']
   accountProviders?: AppDeps['accountProviders']
   openSocket?: AppDeps['openSocket']
+  runReports?: AppDeps['runReports']
+  runInBackground?: AppDeps['runInBackground']
 }) {
   seedTestProject()
 
@@ -2805,6 +2834,8 @@ export function createTestApp(options?: {
     webUrl: options?.webUrl,
     accountProviders: options?.accountProviders,
     openSocket: options?.openSocket,
+    runReports: options?.runReports,
+    runInBackground: options?.runInBackground,
     remoteNodeRegistry: options?.remoteNodeRegistry,
     testSessionRunner: options?.testSessionRunner,
     testSessionLimits: options?.testSessionLimits,

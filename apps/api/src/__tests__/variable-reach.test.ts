@@ -65,6 +65,16 @@ describe('variables that reach several places', () => {
     expect(await read('p-202', 'ws-202')).toHaveLength(0)
   })
 
+  it.each(['POST', 'PATCH'])('refuses a name a deploy sets itself, on %s', async (method) => {
+    const created = (await (await create(P101, { reach: { ids: ['ws-sales'] } })).json()) as {
+      id: string
+    }
+    const path = method === 'POST' ? `?${P101}` : `/${created.id}?${P101}`
+    const res = await send(method, path, { name: 'AWAITSTEP_REPORT_URL', value: 'https://x.test' })
+    expect(res.status).toBe(422)
+    expect(JSON.stringify(await res.json())).toContain('used by AwaitStep')
+  })
+
   it('edits widen only: add places, then everywhere, never fewer', async () => {
     const created = (await (await create(P101, { reach: { ids: ['ws-sales'] } })).json()) as {
       id: string

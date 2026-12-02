@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import { ENV_VAR_NAME, orgCapabilities, variableLevelOf } from '@awaitstep/ir'
+import { ENV_VAR_NAME, orgCapabilities, reservedEnvVarIssue, variableLevelOf } from '@awaitstep/ir'
 import {
   isUniqueViolation,
   type EnvVar,
@@ -30,6 +30,9 @@ const nameSchema = z
   .min(1)
   .max(255)
   .regex(ENV_VAR_NAME, 'Must be uppercase letters, digits, and underscores (e.g. MY_API_KEY)')
+  .refine((name) => !reservedEnvVarIssue(name), {
+    error: (issue) => reservedEnvVarIssue(String(issue.input)) ?? undefined,
+  })
 
 const valueSchema = z.string().min(1).max(10_000)
 

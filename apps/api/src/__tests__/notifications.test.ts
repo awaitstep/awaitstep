@@ -4,7 +4,7 @@ import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type { InboxPage } from '@awaitstep/ir'
 import { runMaintenance } from '../lib/maintenance.js'
 import { tellRunFailed } from '../lib/run-failure.js'
-import { syncActiveRuns } from '../lib/run-sync.js'
+import { syncActiveRuns } from '../lib/run-checks.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The Inbox and What's new (B8) through the API on a real database: who is

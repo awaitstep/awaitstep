@@ -1,3 +1,4 @@
+import type { RunInBackground, RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
@@ -220,6 +221,9 @@ export interface AppEnv {
     emails: AppEmails | undefined
     /** The fetch for a deployment's own URL (the entry's; it refuses private addresses). */
     publicFetch: typeof fetch | undefined
+    /** Where a deploy reports its runs; undefined when deploys of this install report nothing. */
+    runReports: RunReports | undefined
+    runInBackground: RunInBackground
     /** Opens a WebSocket from the server (the entry's); absent, a run's changes are polled. */
     openSocket: SocketOpener | undefined
     /** Whether a run stream's request would still be let in (set on its route alone). */

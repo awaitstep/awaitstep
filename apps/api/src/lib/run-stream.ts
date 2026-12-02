@@ -1,5 +1,5 @@
 import type { SocketOpener, WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
-import type { RunSyncTarget } from '@awaitstep/db'
+import { TERMINAL_RUN_STATUSES, type RunSyncTarget } from '@awaitstep/db'
 import { diffRunDetail } from './run-events.js'
 import { runDataSender } from './run-stream-data.js'
 import type { RunView } from './run-view.js'
@@ -41,14 +41,17 @@ class ReadTooSlow extends Error {
   override name = 'ReadTooSlow'
 }
 
-const TERMINAL_RUN_STATUSES = new Set(['complete', 'errored', 'terminated'])
+/** A read of a run its provider doesn't have yet, and may have soon. */
+export const NOT_YET = 'not-yet'
+
+const ENDED = new Set<string>(TERMINAL_RUN_STATUSES)
 
 export interface RunStreamInput {
-  /** Reads the run from its provider; null when there is nothing more to read. */
-  read(): Promise<WorkflowRunDetail | null>
+  /** Reads the run from its provider; null when there is nothing more to read, NOT_YET when there may be. */
+  read(): Promise<WorkflowRunDetail | typeof NOT_YET | null>
   /**
    * How to follow the run's changes as the provider pushes them, asked once,
-   * after the first read. Absent or null, the run is polled.
+   * after the first read the provider had the run for. Absent or null, the run is polled.
    */
   watch?(): RunWatch | null
   send(event: string, data: unknown): Promise<unknown>
@@ -198,12 +201,18 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
     return { over: true, changed: false }
   }
 
+  // Whether the provider has had the run: there is nothing to watch until it does.
+  let known = false
+
   const readAndSend = async (): Promise<{ over: boolean; changed: boolean }> => {
     let detail: WorkflowRunDetail | null
     let sent: boolean | null
+    let notYet: boolean
     try {
-      detail = await input.read()
+      const found = await input.read()
       if (stopped()) return { over: true, changed: false }
+      notYet = found === NOT_YET
+      detail = found === NOT_YET ? null : found
       sent = sendData ? await sendData(detail) : null
     } catch (err) {
       if (stopped()) return { over: true, changed: false }
@@ -212,12 +221,14 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
       return { over: true, changed: false }
     }
     if (stopped()) return { over: true, changed: false }
+    if (notYet) return { over: false, changed: sent ?? false }
     if (!detail) {
       // No connection to reach the provider through, or the provider no
       // longer has the run: nothing will ever change on this stream.
       await last('done', {})
       return { over: true, changed: false }
     }
+    known = true
     let changed = sent ?? false
     if (sent === null) {
       const events = diffRunDetail(previous, detail)
@@ -229,7 +240,7 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
       previous = detail
       changed = events.length > 0
     }
-    if (TERMINAL_RUN_STATUSES.has(detail.status)) {
+    if (ENDED.has(detail.status)) {
       if (sendData && detail.stepsBehind && behindLeft > 0) {
         behindLeft--
         await pause(WATCH_MIN_GAP_MS, signal)
@@ -243,6 +254,12 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
   }
 
   if ((await readOnce()).over) return
+  while (!known) {
+    await pause(STREAM_TICK_MS, signal)
+    if (signal.aborted) return
+    if (Date.now() >= deadline) return last('timeout', {})
+    if ((await readOnce()).over) return
+  }
 
   const watch = input.watch?.()
   if (watch) {

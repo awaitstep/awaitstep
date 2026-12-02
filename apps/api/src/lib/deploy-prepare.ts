@@ -1,10 +1,18 @@
+import { nanoid } from 'nanoid'
 import type { WorkflowProvider, ProviderConfig, GeneratedBundle } from '@awaitstep/codegen'
-import { PROJECT_CONNECTION_REASONS, type ArtifactIR } from '@awaitstep/ir'
+import {
+  PROJECT_CONNECTION_REASONS,
+  REPORT_TOKEN_VAR,
+  REPORT_URL_VAR,
+  type ArtifactIR,
+} from '@awaitstep/ir'
 import type { DatabaseAdapter, DeploymentLibraryVersion, Workflow } from '@awaitstep/db'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
 import { resolveProvider } from './provider-resolver.js'
+import { signReportToken } from './run-report-token.js'
+import type { RunReports } from './run-reports.js'
 
 /** A deploy, a config read or a preview with an account that isn't one of the project's (23a). */
 export const CONNECTION_NOT_SERVING = PROJECT_CONNECTION_REASONS.notProjects
@@ -41,6 +49,7 @@ interface DeployPrepareInput {
   appName?: string
   deploymentConfig?: unknown
   deployer?: WranglerDeployer
+  runReports?: RunReports
 }
 
 export async function prepareDeploy(
@@ -126,6 +135,26 @@ export async function prepareDeploy(
     provider: connection.provider,
     connectionId: connection.id,
     deploymentConfig: resolvedConfig.config,
+    // A provider that records its own runs' ends needs no report of them.
+    ...(input.runReports &&
+      rawVersion &&
+      workflow.kind !== 'script' &&
+      initialAdapter.reportsRunEnds !== true && {
+        deployEnv: {
+          [REPORT_URL_VAR]: { value: input.runReports.url, isSecret: false },
+          [REPORT_TOKEN_VAR]: {
+            value: await signReportToken(input.runReports.secret, {
+              organizationId,
+              workflowId: workflow.id,
+              connectionId,
+              versionId: rawVersion.id,
+              versionNumber: rawVersion.version,
+              key: await db.getRunReportKey(workflow.id, connectionId, nanoid(32)),
+            }),
+            isSecret: true,
+          },
+        },
+      }),
   })
 
   if (isPrepareError(prepared)) return prepared
