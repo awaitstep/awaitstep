@@ -2,7 +2,7 @@ import { Pause, Play, Square } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../ui/button'
 import { defineToast } from '../../lib/action-toast'
-import { runKey } from '../../lib/run-steps-cache'
+import { runPageKey } from '../../lib/run-page-cache'
 import { useApi } from '../../contexts/api-client-context'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
@@ -34,7 +34,7 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
     meta: { toast: RUN_ACTION_TOAST },
     mutationFn: (action: RunAction) => api.controlWorkflowRun(workflowId, runId, action),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: runKey(workflowId, runId) })
+      queryClient.invalidateQueries({ queryKey: runPageKey(workflowId, runId), exact: true })
       queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) })
     },
   })

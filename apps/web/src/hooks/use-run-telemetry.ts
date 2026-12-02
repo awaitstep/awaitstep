@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import type { WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
-import type { RunStep, RunSummary } from '../lib/api-client'
+import type { RunStep } from '../lib/api-client'
 import {
   buildRunTimeline,
   graphShapeOf,
@@ -10,16 +10,14 @@ import {
   type RunGraphShape,
 } from '../lib/run-steps'
 import { buildStepList, type StepListEntry } from '../lib/run-step-list'
-import { stepsPollInterval, type StreamMode } from '../lib/run-stream'
-import { keepShown, runStepsKey, type HeldSteps } from '../lib/run-steps-cache'
+import { runPageKey, type HeldRunPage } from '../lib/run-page-cache'
 import type { StepStatus } from '../stores/run-overlay-store'
-import { useApi } from '../contexts/api-client-context'
 
 const NO_STEPS: RunStep[] = []
 const NO_COALESCED: Record<string, string> = {}
 
 export interface RunTelemetry {
-  /** The run's version's graph, as text for the canvas; null until read, or when it was deleted. */
+  /** The run's version's graph, as text for the canvas; null when it was deleted. */
   ir: string | null
   steps: RunStep[]
   /** Whether the steps have been read at least once. */
@@ -34,68 +32,40 @@ export interface RunTelemetry {
 }
 
 /**
- * A run's version graph and its steps, live while it runs: the page's stream
- * writes them, and they poll while it does not. Shared by the Path card and the
- * Steps card so they read one copy.
+ * A run's graph and steps as its page holds them, worked into what the Path
+ * and Steps cards draw. Reads nothing itself: the page's one read and its
+ * stream keep them current.
  */
-export function useRunTelemetry(
-  workflowId: string,
-  run: RunSummary,
-  stream: StreamMode,
-): RunTelemetry {
-  const api = useApi()
+export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelemetry {
   const queryClient = useQueryClient()
+  const { run, steps: stepsResponse } = page
+  const ir = page.graph?.ir ?? null
   const isActive = !isTerminalRunStatus(run.status)
 
-  // The run and steps queries poll independently; when the run flips to
-  // terminal, its polling stops but the last steps snapshot may predate the
-  // sync tick that finalized the rows. One final refetch closes the gap, unless
-  // the stream has sent the last of them.
+  // The steps held when the run ends may predate the sync that finalized
+  // them. One more read closes the gap, unless the stream has sent the last.
   const wasActive = useRef(isActive)
   useEffect(() => {
     if (wasActive.current && !isActive) {
-      const queryKey = runStepsKey(workflowId, run.id)
-      if (!queryClient.getQueryData<HeldSteps>(queryKey)?.settled) {
-        void queryClient.invalidateQueries({ queryKey })
+      const queryKey = runPageKey(workflowId, run.id)
+      if (!queryClient.getQueryData<HeldRunPage>(queryKey)?.steps?.settled) {
+        void queryClient.invalidateQueries({ queryKey, exact: true })
       }
     }
     wasActive.current = isActive
   }, [isActive, queryClient, workflowId, run.id])
 
-  const { data: version } = useQuery({
-    queryKey: ['workflow-version', workflowId, run.versionId],
-    queryFn: () => api.getVersion(workflowId, run.versionId ?? ''),
-    // Versions are immutable once a run references them; a run whose version
-    // was deleted (FK set-null) has nothing to draw.
-    enabled: Boolean(run.versionId),
-    staleTime: Infinity,
-  })
-
-  const stepsKey = runStepsKey(workflowId, run.id)
-  const { data: stepsResponse } = useQuery({
-    queryKey: stepsKey,
-    queryFn: async () => {
-      const next = await api.getWorkflowRunSteps(workflowId, run.id)
-      return keepShown(queryClient.getQueryData<HeldSteps>(stepsKey), next)
-    },
-    refetchInterval: (query) =>
-      stepsPollInterval({
-        endedAt: isActive ? null : run.updatedAt,
-        mode: stream,
-        unsettled: Boolean(query.state.data?.behind || query.state.data?.unavailable),
-      }),
-  })
   const steps = stepsResponse?.data ?? NO_STEPS
   const coalescedInto = stepsResponse?.coalescedInto ?? NO_COALESCED
 
   const graph = useMemo(() => {
-    if (!version) return null
+    if (!ir) return null
     try {
-      return JSON.parse(version.ir) as { nodes: WorkflowNode[]; edges: IREdge[] }
+      return JSON.parse(ir) as { nodes: WorkflowNode[]; edges: IREdge[] }
     } catch {
       return null
     }
-  }, [version])
+  }, [ir])
   const shape = useMemo<RunGraphShape | null>(() => (graph ? graphShapeOf(graph) : null), [graph])
 
   const nodeStatuses = useMemo(() => {
@@ -127,7 +97,7 @@ export function useRunTelemetry(
   }, [steps, run.status, endedAt, graph, shape])
 
   return {
-    ir: version?.ir ?? null,
+    ir,
     steps,
     stepsLoaded: Boolean(stepsResponse),
     stepsNotice: stepsResponse?.notice,

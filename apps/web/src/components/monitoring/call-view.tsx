@@ -1,22 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { useApi } from '../../contexts/api-client-context'
-import type { RunSummary } from '../../lib/api-client'
+import type { RunPageRun } from '@awaitstep/ir'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { formatDurationMs } from '../../lib/time'
-import { useQueries } from '../../contexts/api-client-context'
 import { Badge } from '../ui/badge'
 import { Bone, LoadingRegion } from '../ui/skeletons'
 import { prettyBody } from '../workflow-detail/function-call'
 import { RunCard } from './parts/run-card'
-import { runConnection } from './run-connection'
 import { RunBand } from './run-band'
+import { runPayloadKey } from './run-payload-dialog'
 import { RunErrorBlock } from './run-error-block'
 import { RunHead } from './run-head'
 
 interface CallViewProps {
   slugs: WorkspaceSlugs
   workflowId: string
-  run: RunSummary
+  run: RunPageRun
 }
 
 /**
@@ -25,23 +24,10 @@ interface CallViewProps {
  * provider instance to read.
  */
 export function CallView({ slugs, workflowId, run }: CallViewProps) {
-  const queries = useQueries()
-  const { data: deployConnections } = useQuery({
-    ...queries.connections.forDeploy(workflowId),
-    retry: false,
-  })
-  const connection = runConnection(run.connectionId, deployConnections)
-
   return (
     <div className="flex flex-col gap-[18px]">
       <RunHead slugs={slugs} workflowId={workflowId} run={run} call />
-      <RunBand
-        workflowId={workflowId}
-        run={run}
-        connection={connection}
-        whereabouts={callWhereabouts(run)}
-        call
-      />
+      <RunBand workflowId={workflowId} run={run} whereabouts={callWhereabouts(run)} call />
       <div className="flex flex-wrap items-stretch gap-[18px] [&>*]:min-w-0 [&>*]:flex-[1_1_320px]">
         <CallRequest workflowId={workflowId} run={run} />
         <CallResponse run={run} />
@@ -51,7 +37,7 @@ export function CallView({ slugs, workflowId, run }: CallViewProps) {
 }
 
 /** What the call came to, under its duration. */
-export function callWhereabouts(run: RunSummary): string {
+export function callWhereabouts(run: RunPageRun): string {
   if (run.responseStatus != null) return `Answered ${run.responseStatus}`
   return run.status === 'errored' ? 'No answer' : 'Finished'
 }
@@ -60,11 +46,11 @@ const BODY =
   'max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-3 font-mono text-sm leading-relaxed text-foreground/80'
 
 /** The body the call sent, read with the page; a kept string shows as itself. */
-function CallRequest({ workflowId, run }: { workflowId: string; run: RunSummary }) {
+function CallRequest({ workflowId, run }: { workflowId: string; run: RunPageRun }) {
   const api = useApi()
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['workflow-run-params', workflowId, run.id],
-    queryFn: () => api.getWorkflowRunParams(workflowId, run.id),
+    queryKey: runPayloadKey(workflowId, run.id),
+    queryFn: () => api.getRunPagePayload(workflowId, run.id),
     enabled: run.hasParams,
     // A run's payload never changes.
     staleTime: Infinity,
@@ -97,7 +83,7 @@ export function requestText(params: unknown): string {
   return typeof params === 'string' ? params : JSON.stringify(params, null, 2)
 }
 
-function CallResponse({ run }: { run: RunSummary }) {
+function CallResponse({ run }: { run: RunPageRun }) {
   const status = run.responseStatus
   const ok = status != null && status >= 200 && status < 300
   const meta = (

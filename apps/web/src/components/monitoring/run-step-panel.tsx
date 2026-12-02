@@ -66,7 +66,7 @@ function SelectedStep({
   const { data: extras, isError } = useQuery({
     // A step's output and tries change only as it moves; what moves of it keys them.
     queryKey: [
-      'workflow-run-step',
+      'run-page-step',
       workflowId,
       runId,
       step.id,
@@ -79,7 +79,7 @@ function SelectedStep({
       step.stepName,
       step.stepIndex,
     ],
-    queryFn: () => api.getWorkflowRunStep(workflowId, runId, step.id),
+    queryFn: () => api.getRunPageStep(workflowId, runId, step.id),
     staleTime: Infinity,
     refetchInterval: ({ state }) =>
       extrasBehind(step, state.data) && state.dataUpdateCount < EXTRAS_READS

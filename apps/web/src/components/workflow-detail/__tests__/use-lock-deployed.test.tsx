@@ -23,7 +23,6 @@ describe('useLockDeployed', () => {
     }
     const { result } = renderHook(() => useLockDeployed('wf_1', 'v3'), { wrapper })
     await act(() => result.current.mutateAsync(true))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['deploy-connections', 'wf_1'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: itemPageKey('wf_1') })
   })
 })

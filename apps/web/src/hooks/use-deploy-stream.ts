@@ -66,7 +66,6 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
     queryClient.invalidateQueries({ queryKey: ['workflows'] })
     queryClient.invalidateQueries({ queryKey: ['all-deployments'] })
     // What is live on each account: the overview's and the editor's.
-    queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflowId] })
     queryClient.invalidateQueries({ queryKey: ['workflow-full', workflowId] })
     // With the settings each account stores, saved by a successful deploy: Deploy
     // must start from them, not from what it cached before.

@@ -1,9 +1,9 @@
-import type { RunSummary } from '../../lib/api-client'
+import type { RunPageRun } from '@awaitstep/ir'
 import { RunCard } from './parts/run-card'
 import { RunErrorBlock } from './run-error-block'
 
 interface RunResultProps {
-  run: RunSummary
+  run: RunPageRun
   /** A failed step already shows why it stopped. */
   explained: boolean
 }

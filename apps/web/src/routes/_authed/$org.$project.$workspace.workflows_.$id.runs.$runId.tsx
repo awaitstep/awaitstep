@@ -17,7 +17,7 @@ function RunRoute() {
   const { id, runId, ...slugs } = Route.useParams()
   return (
     <ItemFrame slugs={slugs} workflowId={id}>
-      {(workflow) => <RunDetail slugs={slugs} runId={runId} workflowId={id} kind={workflow.kind} />}
+      {() => <RunDetail slugs={slugs} runId={runId} workflowId={id} />}
     </ItemFrame>
   )
 }

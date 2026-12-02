@@ -96,11 +96,6 @@ export async function followRunStream(options: FollowRunStreamOptions): Promise<
 /** Without a live stream, an active run and its steps are read this often. */
 export const RUN_POLL_MS = 5_000
 
-/** How often a run's record is polled: not once it has ended, nor while its stream carries it. */
-export function recordPollInterval(active: boolean, mode: StreamMode): number | false {
-  return active && mode === 'off' ? RUN_POLL_MS : false
-}
-
 /** An ended run whose last steps could not be read yet is asked about again this often… */
 export const UNSETTLED_POLL_MS = 10_000
 /** …for this long after it ended. */
@@ -115,8 +110,8 @@ export interface StepsPoll {
 }
 
 /**
- * How often a run's steps are polled: not while its stream is live, nor once
- * it has ended and they are its last. Where steps are read from the provider
+ * How often a run and its steps are polled: not while its stream is live, nor
+ * once it has ended and the steps held are its last. Where steps are read from the provider
  * each time, a poll beside the stream would cost a provider read every beat.
  */
 export function stepsPollInterval(poll: StepsPoll, now: number = Date.now()): number | false {

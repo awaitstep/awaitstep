@@ -2,7 +2,6 @@ import { secondStepSetupHref } from './second-step-setup'
 import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
-  DeployConnections,
   ItemBindings,
   ItemCallTarget,
   ItemDeploy,
@@ -13,6 +12,8 @@ import type {
   ItemEnvVars,
   ItemNodes,
   ItemPlacedNodes,
+  RunPage,
+  RunPageState,
   ItemHead,
   ItemLiveAccount,
   ItemOverview,
@@ -1046,11 +1047,6 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withOrg('/connections'), { method: 'POST', body: JSON.stringify(data) })
     },
 
-    /** The accounts Deploy offers this workflow (its project's), the one already chosen. */
-    getDeployConnections(workflowId: string): Promise<DeployConnections> {
-      return request(withProject(`/workflows/${pathSegment(workflowId)}/deploy-connections`))
-    },
-
     putDeployConfig(
       workflowId: string,
       connectionId: string,
@@ -1088,29 +1084,41 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withPagination(withProject(path), opts))
     },
 
-    getWorkflowRun(workflowId: string, runId: string): Promise<RunSummary> {
+    /** Everything a run's page opens on. */
+    getRunPage(workflowId: string, runId: string): Promise<RunPage> {
       return request(
-        withProject(`/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}`),
+        withProject(`/workflows/${pathSegment(workflowId)}/page/runs/${pathSegment(runId)}`),
+      )
+    },
+
+    /** What moves on a run's page, while its stream is not carrying it. */
+    getRunPageState(workflowId: string, runId: string): Promise<RunPageState> {
+      return request(
+        withProject(`/workflows/${pathSegment(workflowId)}/page/runs/${pathSegment(runId)}/state`),
+      )
+    },
+
+    /** A step selected on a run's page: its output and tries. */
+    getRunPageStep(workflowId: string, runId: string, stepId: string): Promise<RunStepExtras> {
+      return request(
+        withProject(
+          `/workflows/${pathSegment(workflowId)}/page/runs/${pathSegment(runId)}/steps/${pathSegment(stepId)}`,
+        ),
+      )
+    },
+
+    /** The payload a run was started with, as its page shows it. */
+    getRunPagePayload(workflowId: string, runId: string): Promise<{ params: unknown }> {
+      return request(
+        withProject(
+          `/workflows/${pathSegment(workflowId)}/page/runs/${pathSegment(runId)}/payload`,
+        ),
       )
     },
 
     getWorkflowRunSteps(workflowId: string, runId: string): Promise<RunStepsResponse> {
       return request(
         withProject(`/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}/steps`),
-      )
-    },
-
-    getWorkflowRunStep(workflowId: string, runId: string, stepId: string): Promise<RunStepExtras> {
-      return request(
-        withProject(
-          `/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}/steps/${pathSegment(stepId)}`,
-        ),
-      )
-    },
-
-    getWorkflowRunParams(workflowId: string, runId: string): Promise<{ params: unknown }> {
-      return request(
-        withProject(`/workflows/${pathSegment(workflowId)}/runs/${pathSegment(runId)}/params`),
       )
     },
 

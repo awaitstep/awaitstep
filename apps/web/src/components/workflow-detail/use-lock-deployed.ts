@@ -21,12 +21,8 @@ export function useLockDeployed(workflowId: string, versionId: string | undefine
       if (!versionId) throw new Error('Nothing is deployed yet')
       return api.lockVersion(workflowId, versionId, locked)
     },
-    // The lock shows all over the item's page (its banner and menu, the versions, every Deploy
-    // and Roll back) and in Deploy's list of accounts.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
-        queryClient.invalidateQueries({ queryKey: ['deploy-connections', workflowId] }),
-      ]),
+    // The lock shows all over the item's page: its banner and menu, the versions, every Deploy
+    // and Roll back.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: itemPageKey(workflowId) }),
   })
 }
