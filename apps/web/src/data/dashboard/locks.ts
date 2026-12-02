@@ -3,19 +3,27 @@ import { defineToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
 import type { LockTarget } from '../../types/dashboard/locks'
 import { dashKeys, invalidateAll } from './keys'
-import { useScope } from './workspaces'
+import { usePlace } from './place'
 
 /**
  * Turns the deletion lock on or off. The lock and the `delete` / `toggleLock`
- * capabilities it changes are read back through `useScope`.
+ * capabilities it changes are read back through the shell's scope.
  */
 export function useSetLock(target: LockTarget) {
   const client = useQueryClient()
-  // The scope the page already resolved: the id of what it is on.
-  const { level, ...slugs } = target
-  const scope = useScope(slugs)
-  const found = scope.data?.found ? scope.data : null
-  const id = level === 'project' ? found?.project?.project.id : found?.workspace?.workspace.id
+  // The place the shell resolved: the id of what the page is on.
+  const { level } = target
+  const place = usePlace()
+  const onProject =
+    place?.org.org.slug === target.org && place.project?.project.slug === target.project
+  const id =
+    !place || !onProject
+      ? undefined
+      : level === 'project'
+        ? place.project?.project.id
+        : place.workspace?.workspace.slug === target.workspace
+          ? place.workspace.workspace.id
+          : undefined
   return useMutation({
     meta: {
       toast: defineToast<boolean>({

@@ -79,7 +79,8 @@ export function WorkspacesPage({ slugs, dialogOpen, onDialogChange }: Workspaces
   const runsProject = scope?.project.viewerCan.createWorkspace.allowed ?? false
   const only =
     runsProject && workspaces.data && isNewProject(workspaces.data) ? workspaces.data[0]! : null
-  // The welcome's buttons work in that workspace, as its viewer may.
+  // The welcome's buttons work in that workspace, as its viewer may: a place
+  // the URL doesn't name, so looked up here (with none, the page's own scope).
   const welcomeScope = useScope({ ...slugs, workspace: only?.slug }).data
   const summary = useProjectSummary(slugs.org, slugs.project)
 

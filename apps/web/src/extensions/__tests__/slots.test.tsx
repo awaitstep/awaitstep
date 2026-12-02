@@ -32,7 +32,10 @@ vi.mock('../../components/org-settings/use-org-scope', () => ({
 }))
 // The shell resolved the workspace before the page rendered; the page reads that answer.
 let lookup: unknown = null
-vi.mock('../../data/dashboard/workspaces', () => ({ useScope: () => ({ data: lookup }) }))
+vi.mock('../../data/dashboard/place', () => ({
+  usePlace: () => lookup,
+  useWorkspacePlace: () => lookup,
+}))
 let itemIds: unknown = null
 vi.mock('../../contexts/api-client-context', () => ({ useItemApiScope: () => itemIds }))
 

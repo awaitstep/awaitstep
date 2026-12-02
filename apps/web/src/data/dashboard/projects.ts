@@ -11,7 +11,7 @@ import { projectFromRow, toPerson, toProject, workspaceFromRow } from './api/rec
 import { collectPages } from './export-pages'
 import { dashKeys, invalidateAll } from './keys'
 import { projectSlugQuery } from './pickers'
-import { useScope } from './workspaces'
+import { useProjectPlace } from './place'
 
 /** Every project in the org the viewer can open, for an extension's pages. */
 export function useProjects(org: string, { enabled = true }: { enabled?: boolean } = {}) {
@@ -23,11 +23,6 @@ export function useProjects(org: string, { enabled = true }: { enabled?: boolean
       ),
     enabled,
   })
-}
-
-/** The project scope a URL names (or its not-found result). */
-export function useProject(org: string, project: string) {
-  return useScope({ org, project })
 }
 
 const projectKeys = (org: string) => [dashKeys.projects(org), dashKeys.orgs(), dashKeys.scope()]
@@ -44,10 +39,9 @@ const throughProject = (org: string, project: string) => [
   dashKeys.inProject('members', org, project),
 ]
 
-/** The project's id from the scope the page already resolved; a page edits what it is on. */
+/** The project's id, as the shell resolved it: a page reads and edits what it is on. */
 export function useProjectId(org: string, project: string): string | null {
-  const scope = useScope({ org, project })
-  return scope.data?.found ? (scope.data.project?.project.id ?? null) : null
+  return useProjectPlace({ org, project })?.project.project.id ?? null
 }
 
 /**

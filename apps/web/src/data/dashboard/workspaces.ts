@@ -9,17 +9,18 @@ import type {
   WorkspaceUpdate,
 } from '../../types/dashboard/workspaces'
 import { toScopeLookup, workspaceFromRow } from './api/records'
+import { useProjectPlace, useWorkspacePlace } from './place'
 import { toWorkspaceOverview } from './api/workspace-overview'
 import { dashKeys, invalidateAll } from './keys'
 
 /**
- * What the URL's slugs name, with the viewer's role and `viewerCan` at each
- * level. A missing slug and one the viewer can't open give the same
- * `{ found: false }` result, which pages render as NotFoundView.
- */
-/**
- * The API's scope lookup, as one query: the dashboard shell reads it, and the
- * editor route waits on the same cache entry before it opens.
+ * What slugs name, with the viewer's role and `viewerCan` at each level. A
+ * missing slug and one the viewer can't open give the same `{ found: false }`
+ * result, which pages render as NotFoundView.
+ *
+ * One query: the dashboard shell asks it for the URL's slugs and hands the
+ * answer down (`usePlace`); the editor route waits on the same cache entry
+ * before it opens.
  */
 export function apiScopeQuery(slugs: ScopeSlugs) {
   return {
@@ -28,6 +29,10 @@ export function apiScopeQuery(slugs: ScopeSlugs) {
   }
 }
 
+/**
+ * The lookup itself: for the shell, and for a place the URL doesn't name.
+ * A page reads the place it is on with `usePlace` and its kin instead.
+ */
 export function useScope(slugs: ScopeSlugs) {
   return useQuery(apiScopeQuery(slugs))
 }
@@ -68,10 +73,9 @@ export function useWorkspaceOverview(
   })
 }
 
-/** The workspace's id from the scope the page already resolved; a page edits what it is on. */
+/** The workspace's id, as the shell resolved it: a page reads and edits what it is on. */
 export function useWorkspaceId(slugs: Required<ScopeSlugs>): string | null {
-  const scope = useScope(slugs)
-  return scope.data?.found ? (scope.data.workspace?.workspace.id ?? null) : null
+  return useWorkspacePlace(slugs)?.workspace.workspace.id ?? null
 }
 
 const workspaceKeys = (org: string, project: string) => [
@@ -99,8 +103,7 @@ const workspaceKeys = (org: string, project: string) => [
  */
 export function useCreateWorkspace(org: string, project: string) {
   const client = useQueryClient()
-  const scope = useScope({ org, project })
-  const projectId = scope.data?.found ? (scope.data.project?.project.id ?? null) : null
+  const projectId = useProjectPlace({ org, project })?.project.project.id ?? null
   return useMutation({
     meta: { toast: { success: 'Workspace created', error: 'Couldn’t create the workspace' } },
     mutationFn: async (input: NewWorkspaceInput): Promise<Workspace> => {

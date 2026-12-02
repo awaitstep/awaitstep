@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useHomeProjects, useOrgHomeSummary } from '../../data/dashboard/org-home'
-import { useScope } from '../../data/dashboard/workspaces'
+import { useOrgPlace } from '../../data/dashboard/place'
 import { ListCardSkeleton, LoadingRegion, Bone } from '../ui/skeletons'
 import { LoadError } from '../ui/load-error'
 import { PageBody } from '../shell/page-intro'
@@ -42,7 +42,7 @@ function OrgHomeSkeleton() {
 
 /** `/{org}/projects`: the org home, or the welcome for an org with no project yet. */
 export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePageProps) {
-  const scope = useScope({ org })
+  const orgScope = useOrgPlace(org)
   const summary = useOrgHomeSummary(org)
   // Read once: opening a project reorders them, and the page is left by then.
   const recent = useMemo(() => recentProjects(org), [org])
@@ -57,7 +57,6 @@ export function OrgHomePage({ org, dialog, then, onCloseDialog }: OrgHomePagePro
     if (!open) onCloseDialog()
   }
 
-  const orgScope = scope.data?.found ? scope.data.org : null
   if (!orgScope) return null
   const orgInfo = { slug: org, name: orgScope.org.name, initial: orgScope.org.initial }
   const canCreate = orgScope.viewerCan.createProject.allowed

@@ -25,7 +25,7 @@ import {
 import { allPages } from './api/pages'
 import { DEPLOY_CONNECTIONS } from './project-connections'
 import { dashKeys, invalidateAll } from './keys'
-import { useScope } from './workspaces'
+import { useOrgPlace } from './place'
 import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
 
 /** The access editor's data for one person; waits for a person. */
@@ -294,8 +294,7 @@ function orgAuthError(error: { message?: string; status?: number } | null, fallb
  */
 export function useUpdateOrg(org: string) {
   const client = useQueryClient()
-  const scope = useScope({ org })
-  const current = scope.data?.found ? scope.data.org.org : null
+  const current = useOrgPlace(org)?.org ?? null
   return useMutation({
     meta: { toast: { success: 'Organization saved', error: 'Couldn’t save the organization' } },
     mutationFn: async ({
@@ -327,8 +326,7 @@ export function useUpdateOrg(org: string) {
 /** Deletes an org with no projects left (owners only); better-auth's hook refuses otherwise. */
 export function useDeleteOrg(org: string) {
   const client = useQueryClient()
-  const scope = useScope({ org })
-  const current = scope.data?.found ? scope.data.org.org : null
+  const current = useOrgPlace(org)?.org ?? null
   return useMutation({
     meta: { toast: { success: 'Organization deleted', error: 'Couldn’t delete the organization' } },
     mutationFn: async (): Promise<void> => {

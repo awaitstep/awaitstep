@@ -3,7 +3,7 @@ import { KeyRound } from 'lucide-react'
 import { useCreateKey } from '../../data/dashboard/api-keys'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { useProjectOptions, useWorkspaceOptions } from '../../data/dashboard/pickers'
-import { useScope } from '../../data/dashboard/workspaces'
+import { usePlace } from '../../data/dashboard/place'
 import { cn } from '../../lib/utils'
 import type {
   CreatedKey,
@@ -62,7 +62,8 @@ interface CreateKeyDialogProps {
 
 /**
  * "Create an API key": name, expiry, the scope set it reaches, permissions,
- * then the one-time reveal of the secret.
+ * then the one-time reveal of the secret. It opens on the page of the org,
+ * project or workspace it starts at, and reads the viewer's rights from there.
  */
 export function CreateKeyDialog({
   org,
@@ -93,19 +94,20 @@ export function CreateKeyDialog({
   })
   const workspaces = workspaceList.data ?? []
 
-  const orgScope = useScope({ org: org.slug }).data
-  const projectScope = useScope({ org: org.slug, project: project?.slug }).data
-  const workspaceScope = useScope({
-    org: org.slug,
-    project: project?.slug,
-    workspace: startWorkspace,
-  }).data
+  // The dialog opens on the page of the org, project or workspace it starts
+  // at: what the viewer may do there is in the place the shell resolved.
+  const place = usePlace()
+  const here = place?.org.org.slug === org.slug ? place : null
+  const hereProject =
+    project && here?.project?.project.slug === project.slug ? here.project : undefined
+  const hereWorkspace =
+    hereProject && startWorkspace && here?.workspace?.workspace.slug === startWorkspace
+      ? here.workspace
+      : undefined
 
-  const orgCan = orgScope?.found ? orgScope.org.viewerCan.manageSettings : undefined
-  const projectCan = projectScope?.found ? projectScope.project?.viewerCan.manageKeys : undefined
-  const workspaceCan = workspaceScope?.found
-    ? workspaceScope.workspace?.viewerCan.manageKeys
-    : undefined
+  const orgCan = here?.org.viewerCan.manageSettings
+  const projectCan = hereProject?.viewerCan.manageKeys
+  const workspaceCan = hereWorkspace?.viewerCan.manageKeys
 
   const level = levelOf(mode)
 

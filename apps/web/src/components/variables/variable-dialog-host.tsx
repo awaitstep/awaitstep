@@ -1,5 +1,5 @@
 import { useWorkspaceOptions } from '../../data/dashboard/pickers'
-import { useScope } from '../../data/dashboard/workspaces'
+import { usePlace, useProjectPlace } from '../../data/dashboard/place'
 import { VariableDialog, type VariableDialogMode } from './variable-dialog'
 import type { PlaceChoices } from './parts/reach-picker'
 import { projectVariableTarget, workspaceVariableTarget } from './variable-targets'
@@ -18,7 +18,8 @@ interface VariableDialogHostProps {
  * may change the page's level, the project's workspaces) and opens the dialog
  * at the page's own level. On a project page "Applies to" chooses every
  * workspace or specific ones; on a workspace page there is nothing to choose.
- * Until the answer arrives nothing can be saved.
+ * Until the answer arrives nothing can be saved. It opens on the page of the
+ * project or workspace it sets variables for, and reads the viewer's rights there.
  */
 export function VariableDialogHost({
   org,
@@ -27,17 +28,18 @@ export function VariableDialogHost({
   mode,
   onClose,
 }: VariableDialogHostProps) {
-  const projectScope = useScope({ org, project: project.slug }).data
-  // On a workspace page also its own scope: a workspace admin may set its variables.
-  const workspaceScope = useScope({ org, project: project.slug, workspace: workspace?.slug }).data
+  // The page is on this project, and on the workspace when one is given: the
+  // shell resolved both. A workspace admin may set their workspace's variables.
+  const place = useProjectPlace({ org, project: project.slug })
+  const here = usePlace()?.workspace
   const list = useWorkspaceOptions(org, project.slug, { enabled: workspace === undefined })
 
-  const found = projectScope?.found ? projectScope : null
-  const projectManages = found?.project?.viewerCan.manageVariables.allowed ?? false
+  const projectManages = place?.project.viewerCan.manageVariables.allowed ?? false
   const workspaceManages =
     workspace !== undefined &&
-    workspaceScope?.found === true &&
-    (workspaceScope.workspace?.viewerCan.manageVariables.allowed ?? false)
+    place !== null &&
+    here?.workspace.slug === workspace.slug &&
+    here.viewerCan.manageVariables.allowed
 
   const target = workspace
     ? workspaceManages

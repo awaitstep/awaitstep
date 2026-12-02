@@ -1,11 +1,11 @@
-import { useScope } from '../../data/dashboard/workspaces'
+import { useWorkspacePlace } from '../../data/dashboard/place'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import type { ProjectScope, WorkspaceScope } from '../../types/dashboard/scope'
 
 /**
- * The project and workspace a workspace page is in. The shell has already
- * resolved them before the page renders (or shown Not found), so this reads
- * the cached scope; null only for the moment before it arrives.
+ * The project and workspace a workspace page is in, as the shell resolved
+ * them before the page rendered (or showed Not found); null only for the
+ * moment before that arrives.
  */
 export function useWorkspaceScope(slugs: WorkspaceSlugs): {
   orgName: string
@@ -14,12 +14,12 @@ export function useWorkspaceScope(slugs: WorkspaceSlugs): {
   project: ProjectScope
   workspace: WorkspaceScope
 } | null {
-  const scope = useScope(slugs).data
-  if (!scope?.found || !scope.project || !scope.workspace) return null
+  const place = useWorkspacePlace(slugs)
+  if (!place) return null
   return {
-    orgName: scope.org.org.name,
-    orgManager: scope.org.viewerCan.manageSettings.allowed,
-    project: scope.project,
-    workspace: scope.workspace,
+    orgName: place.org.org.name,
+    orgManager: place.org.viewerCan.manageSettings.allowed,
+    project: place.project,
+    workspace: place.workspace,
   }
 }

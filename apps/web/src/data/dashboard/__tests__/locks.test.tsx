@@ -2,12 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ScopeSlugs } from '../../../types/dashboard/scope'
-import { dashKeys } from '../keys'
 import { useSetLock } from '../locks'
+import { PlaceContext, type Place } from '../place'
 
 // The lock switch on the API: it addresses what the page is on by the id the
-// page's scope already resolved.
+// shell resolved for the page.
 
 const fetchMock = vi.fn()
 
@@ -26,21 +25,25 @@ afterEach(() => {
   fetchMock.mockReset()
 })
 
-function setup(slugs: ScopeSlugs, resolved: unknown) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  })
-  client.setQueryData(dashKeys.scopeOf(slugs), resolved)
+function setup(place: unknown) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    return (
+      <QueryClientProvider client={client}>
+        <PlaceContext.Provider value={place as Place | null}>{children}</PlaceContext.Provider>
+      </QueryClientProvider>
+    )
   }
   return Wrapper
 }
 
+const ORG = { org: { slug: 'acme' } }
+const PROJECT = { project: { id: 'p-1', slug: 'project-101' } }
+
 describe('useSetLock on the API', () => {
   it('turns a project’s lock on through PUT /projects/:id/lock', async () => {
     const slugs = { org: 'acme', project: 'project-101' }
-    const wrapper = setup(slugs, { found: true, project: { project: { id: 'p-1' } } })
+    const wrapper = setup({ found: true, org: ORG, project: PROJECT })
     const { result } = renderHook(() => useSetLock({ level: 'project', ...slugs }), { wrapper })
     await result.current.mutateAsync(true)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -51,10 +54,11 @@ describe('useSetLock on the API', () => {
 
   it('turns a workspace’s lock off through PUT /workspaces/:id/lock', async () => {
     const slugs = { org: 'acme', project: 'project-101', workspace: 'sales' }
-    const wrapper = setup(slugs, {
+    const wrapper = setup({
       found: true,
-      project: { project: { id: 'p-1' } },
-      workspace: { workspace: { id: 'ws-1' } },
+      org: ORG,
+      project: PROJECT,
+      workspace: { workspace: { id: 'ws-1', slug: 'sales' } },
     })
     const { result } = renderHook(() => useSetLock({ level: 'workspace', ...slugs }), { wrapper })
     await result.current.mutateAsync(false)
@@ -63,9 +67,17 @@ describe('useSetLock on the API', () => {
     expect(JSON.parse(init.body as string)).toEqual({ locked: false })
   })
 
+  it('refuses a project the page is not on rather than using its id', async () => {
+    const wrapper = setup({ found: true, org: ORG, project: PROJECT })
+    const other = { level: 'project' as const, org: 'acme', project: 'project-202' }
+    const { result } = renderHook(() => useSetLock(other), { wrapper })
+    await expect(result.current.mutateAsync(true)).rejects.toThrow('The project has not loaded yet')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('refuses before the scope has loaded rather than guessing an id', async () => {
     const slugs = { org: 'acme', project: 'project-101' }
-    const wrapper = setup(slugs, { found: false })
+    const wrapper = setup(null)
     const { result } = renderHook(() => useSetLock({ level: 'project', ...slugs }), { wrapper })
     await expect(result.current.mutateAsync(true)).rejects.toThrow('The project has not loaded yet')
     expect(fetchMock).not.toHaveBeenCalled()

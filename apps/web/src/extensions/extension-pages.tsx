@@ -5,7 +5,7 @@ import { PageNotFound } from '../components/navigation/dashboard-shell'
 import { OrgSettingsIntro } from '../components/org-settings/org-settings-intro'
 import { useOrgScope } from '../components/org-settings/use-org-scope'
 import { PageBody } from '../components/shell/page-intro'
-import { useScope } from '../data/dashboard/workspaces'
+import { usePlace, useWorkspacePlace } from '../data/dashboard/place'
 import type { WorkspaceSlugs } from '../lib/dashboard-paths'
 import { itemScopeFrom } from '../lib/workflows/route-scope'
 import {
@@ -55,10 +55,11 @@ interface ExtensionWorkspacePageProps {
 /** `/{org}/{project}/{workspace}/ext/{id}/{path}`: the page draws its own body, as built-in ones do. */
 export function ExtensionWorkspacePage({ slugs, splat }: ExtensionWorkspacePageProps) {
   const resolved = resolveExtensionPage(useEnabledExtensions(), 'workspace', splat)
-  // The shell resolved these slugs before the page rendered: this reads its cached answer.
-  const lookup = useScope(slugs).data
-  const ids = itemScopeFrom(lookup)
-  const viewerRole = lookup?.found ? lookup.workspace?.viewerRole : undefined
+  // The shell resolved these slugs before the page rendered.
+  const place = useWorkspacePlace(slugs)
+  const here = usePlace()
+  const ids = place && here ? itemScopeFrom(here) : null
+  const viewerRole = place?.workspace.viewerRole
   if (!resolved) return <PageNotFound />
   if (!ids || !viewerRole) return null
   const Page = resolved.page.component
