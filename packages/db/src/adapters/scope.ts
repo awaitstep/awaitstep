@@ -25,6 +25,9 @@ import { OverviewFields, type OverviewTables } from './overview-fields.js'
  * rows, in one statement each. A missing row and a row the caller may not
  * open both come back as null, so nothing above here can tell them apart.
  */
+
+/** The grants an org card on /dashboard names before "+N more". */
+const ORG_CARD_GRANTS = 2
 export class ScopeAdapter {
   private fields: OverviewFields
 
@@ -226,12 +229,16 @@ export class ScopeAdapter {
     }
   }
 
-  /** The caller's organizations with their counts, their own grants and health, by name. */
+  /** The caller's organizations with their counts, their first grants and health, by name. */
   async listOrganizationsForMember(userId: string): Promise<OrgListing[]> {
     const o = aliasedTable(this.t.organization, 'o')
     const me = aliasedTable(this.t.member, 'me')
     const viewer = { userId, organizationId: o.id }
-    const grants = this.fields.orgGrants(viewer, sql`${me.role} not in ('owner', 'admin')`)
+    const grants = this.fields.orgGrants(
+      viewer,
+      sql`${me.role} not in ('owner', 'admin')`,
+      ORG_CARD_GRANTS,
+    )
     const rows = await this.db
       .select({
         id: o.id,
@@ -242,8 +249,8 @@ export class ScopeAdapter {
         viewerRole: me.role,
         projectCount: this.fields.roles.visibleProjectCount(userId, o.id),
         memberCount: this.fields.memberCount(o.id),
-        projectGrants: grants.projects,
-        workspaceGrants: grants.workspaces,
+        firstGrants: grants.first,
+        grantCount: grants.total,
         health: this.fields.orgHealth(viewer),
       })
       .from(o)
@@ -251,14 +258,14 @@ export class ScopeAdapter {
       .orderBy(asc(o.name), asc(o.id))
     return rows.map(
       ({
-        projectGrants,
-        workspaceGrants,
+        firstGrants,
+        grantCount,
         ...row
-      }: Omit<OrgListing, 'grants'> & { projectGrants: unknown; workspaceGrants: unknown }) => ({
+      }: Omit<OrgListing, 'grants'> & { firstGrants: unknown; grantCount: number }) => ({
         ...row,
         grants: {
-          projects: readJsonArray<OrgGrants['projects'][number]>(projectGrants),
-          workspaces: readJsonArray<OrgGrants['workspaces'][number]>(workspaceGrants),
+          first: readJsonArray<OrgGrants['first'][number]>(firstGrants),
+          more: Math.max(0, grantCount - ORG_CARD_GRANTS),
         },
       }),
     )

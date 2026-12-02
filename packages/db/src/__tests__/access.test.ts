@@ -306,10 +306,7 @@ describe.each([
       expect(eve).toMatchObject([
         {
           slug: 'acme',
-          grants: {
-            projects: [],
-            workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'viewer' }],
-          },
+          grants: { first: [{ name: 'Sales', role: 'viewer', kind: 'workspace' }], more: 0 },
           health: { failing: 0, lastRunAt: '2026-10-28T05:00:00.000Z' },
         },
       ])
@@ -324,20 +321,36 @@ describe.each([
       })
       const [dan] = await h.adapter.listOrganizationsForMember('u-dan')
       expect(dan!.grants).toEqual({
-        projects: [{ name: 'Project 101', role: 'member' }],
-        workspaces: [{ name: 'Sales', projectName: 'Project 101', role: 'editor' }],
+        first: [
+          { name: 'Sales', role: 'editor', kind: 'workspace' },
+          { name: 'Project 101', role: 'member', kind: 'project' },
+        ],
+        more: 0,
       })
       expect(dan!.health).toEqual({ failing: 1, lastRunAt: '2026-10-28T09:00:00.000Z' })
+
+      // A card names two grants, single workspaces first and each oldest first, then counts the rest.
+      await h.db.insert(h.schema.workspaceMembers).values({
+        workspaceId: 'ws-ops',
+        userId: 'u-dan',
+        role: 'viewer',
+        createdBy: 'u-ama',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const [danNow] = await h.adapter.listOrganizationsForMember('u-dan')
+      expect(danNow!.grants).toEqual({
+        first: [
+          { name: 'Sales', role: 'editor', kind: 'workspace' },
+          { name: 'Ops', role: 'editor', kind: 'workspace' },
+        ],
+        more: 1,
+      })
 
       // Owners and admins: no grants listed, everything counted. No runs at all reads null.
       const ama = await h.adapter.listOrganizationsForMember('u-ama')
       expect(ama.map((o) => [o.slug, o.grants, o.health])).toEqual([
-        [
-          'acme',
-          { projects: [], workspaces: [] },
-          { failing: 1, lastRunAt: '2026-10-28T09:00:00.000Z' },
-        ],
-        ['globex', { projects: [], workspaces: [] }, { failing: 0, lastRunAt: null }],
+        ['acme', { first: [], more: 0 }, { failing: 1, lastRunAt: '2026-10-28T09:00:00.000Z' }],
+        ['globex', { first: [], more: 0 }, { failing: 0, lastRunAt: null }],
       ])
     })
 

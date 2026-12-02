@@ -295,38 +295,41 @@ export class OverviewFields {
   }
 
   /**
-   * The viewer's own grants in the organization, oldest first: project-wide
-   * roles, and single workspaces with the role they work as there (a project
-   * member's Viewer grant still works as Editor). `applies` is false for an
-   * org owner or admin, whose role already covers everything.
+   * The viewer's own grants in the organization as an org card shows them:
+   * the first `shown` (single workspaces, then project-wide roles, each oldest
+   * first; a workspace with the role they work as there, so a project
+   * member's Viewer grant still reads Editor) and how many there are in all.
+   * `applies` is false for an org owner or admin, whose role covers everything.
    */
-  orgGrants(viewer: Viewer, applies: SQL) {
+  orgGrants(viewer: Viewer, applies: SQL, shown: number) {
     const pm = aliasedTable(this.t.projectMembers, 'gpm')
     const gp = aliasedTable(this.t.projects, 'gp')
     const wm = aliasedTable(this.t.workspaceMembers, 'gwm')
     const gw = aliasedTable(this.t.workspaces, 'gw')
     const wp = aliasedTable(this.t.projects, 'gwp')
-    const projects = jsonArrayOf(
-      this.dialect,
-      { name: gp.name, role: pm.role },
-      sql`${pm.createdAt}, ${gp.name}`,
-    )
-    const workspaces = jsonArrayOf(
+    const workspaceRole = this.roles.workspaceRoleOf(viewer.userId, {
+      organizationId: viewer.organizationId,
+      projectId: wp.id,
+      workspaceId: gw.id,
+    })
+    const workspaceRows = sql`from ${aliasedFrom(wm)} inner join ${aliasedFrom(gw)} on ${gw.id} = ${wm.workspaceId} inner join ${aliasedFrom(wp)} on ${wp.id} = ${gw.projectId} where ${applies} and ${wm.userId} = ${viewer.userId} and ${wp.organizationId} = ${viewer.organizationId}`
+    const projectRows = sql`from ${aliasedFrom(pm)} inner join ${aliasedFrom(gp)} on ${gp.id} = ${pm.projectId} where ${applies} and ${pm.userId} = ${viewer.userId} and ${gp.organizationId} = ${viewer.organizationId}`
+    const both = sql`select ${gw.name} as gname, ${workspaceRole} as grole, 0 as gk, ${wm.createdAt} as gat ${workspaceRows} union all select ${gp.name} as gname, ${pm.role} as grole, 1 as gk, ${pm.createdAt} as gat ${projectRows} order by gk, gat, gname limit ${sql.raw(String(shown))}`
+    const first = jsonArrayOf(
       this.dialect,
       {
-        name: gw.name,
-        projectName: wp.name,
-        role: this.roles.workspaceRoleOf(viewer.userId, {
-          organizationId: viewer.organizationId,
-          projectId: wp.id,
-          workspaceId: gw.id,
-        }),
+        name: sql`og.gname`,
+        role: sql`og.grole`,
+        kind: sql`case og.gk when 0 then 'workspace' else 'project' end`,
       },
-      sql`${wm.createdAt}, ${gw.name}`,
+      sql`og.gk, og.gat, og.gname`,
     )
     return {
-      projects: sql`(select ${projects} from ${aliasedFrom(pm)} inner join ${aliasedFrom(gp)} on ${gp.id} = ${pm.projectId} where ${applies} and ${pm.userId} = ${viewer.userId} and ${gp.organizationId} = ${viewer.organizationId})`,
-      workspaces: sql`(select ${workspaces} from ${aliasedFrom(wm)} inner join ${aliasedFrom(gw)} on ${gw.id} = ${wm.workspaceId} inner join ${aliasedFrom(wp)} on ${wp.id} = ${gw.projectId} where ${applies} and ${wm.userId} = ${viewer.userId} and ${wp.organizationId} = ${viewer.organizationId})`,
+      first: sql`(select ${first} from (${both}) og)`,
+      total:
+        sql<number>`((select count(*) ${workspaceRows}) + (select count(*) ${projectRows}))`.mapWith(
+          Number,
+        ),
     }
   }
 
