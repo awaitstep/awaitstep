@@ -822,14 +822,26 @@ people, runsByHour, needsAttention, recent[≤4], shared: { out, in } }` for a
   opens), `welcome`, `new-workspace`, `workspaces` (its cards), and what its
   switcher, menus and dialogs draw: `workspace-switcher`, `menu`,
   `workspace-options`, `workspace-slug?name=`, `new-workspace/people`,
-  `add-people`, `move-orgs`. Workspace: `general`, `members`,
-  `welcome`, `items?kind=&filter=` (a page of rows, with each filter's count on
-  the first), `shared` (what the project's other workspaces shared, a page at a
-  time), `add-people`, and, read when Move opens, `move` and `move/items`.
+  `add-people`, `move-orgs`. Its settings lists, a page at a time (`?cursor=`):
+  `accounts` (with `accounts/:connectionId/workspaces`), `workspace-accounts`,
+  `keys/own`, `keys/reaching`, `keys/workspaces`, `members/whole`,
+  `members/workspaces`; and what its account pickers draw: `account-options`,
+  `default-account-options`, `addable-accounts`, `default-account`.
+  Workspace: `general`, `welcome`, `items?kind=&filter=` (a page of rows, with
+  each filter's count on the first), `shared` (what the project's other
+  workspaces shared, a page at a time), `add-people`, `account` (its Deploys
+  to), `keys/own`, `keys/shared`, `keys/project`, `members/own`,
+  `members/inherited`, `members/leaving`, and, read when Move opens, `move`
+  and `move/items`.
 - `GET /org-page/…?org=` — an organization's dialogs and pickers, the same way:
   `home-projects?search=&recent=&cursor=` (the org home's cards, 24 a page, the
   first of `recent` leading), `project-options`, `project-switcher`, `invite-places`, `people-options`,
-  `admins`, `landing-project?recent=`, `project-slug?name=`.
+  `admins`, `landing-project?recent=`, `project-slug?name=`; Settings' lists, a
+  page at a time: `accounts`, `keys`, `members`, `invitations`; and
+  Resources › Nodes: `marketplace/filters` (the Show pills' and categories'
+  counts and the chosen registry) and
+  `marketplace/nodes?section=installed|available&category=&q=&cursor=` (24
+  cards a page, by name).
 - `GET /orgs/switcher` — the org switcher's rows.
 - `GET /workspaces/:id/settings-counts` — `{ members, keys, variables }` for
   Workspace Settings' tab pills; a tab's list loads when it opens.
@@ -4355,3 +4367,27 @@ someone else's id, or one in another organization, is `404`.
 Marks every unread row of the caller's in the organization read:
 `{ "updated": 3 }`. `updated` counts the rows marked now, which can include
 answered requests the list already showed as read.
+
+### Rail and What's new
+
+Session only, like the Inbox.
+
+#### `GET /rail?org=`
+
+The rail's two markers, polled while it shows: `{ "unread": 3, "whatsNew": true }`
+— the Inbox's unread count in the organization and whether What's new has a
+note the caller hasn't seen. `404` for an organization they are not in. What
+is behind each is read when it opens.
+
+#### `GET /releases`
+
+What's new: `{ "lastVisit": "2026-10-29T12:00:00.000Z", "releases": [note] }`
+(`lastVisit` is `null` if never), newest first. Each note carries
+`fresh: true` until the caller has seen its id; notes ship with the build.
+
+#### `PUT /releases/visit`
+
+Closing What's new, with `{ "seen": [ids] }` (at most 500, each ≤ 100
+characters; `422` otherwise): records now and those of the ids this build
+ships, ignoring any other. Answers what the rail's dot becomes:
+`{ "whatsNew": false }`.
