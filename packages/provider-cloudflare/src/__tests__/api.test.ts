@@ -108,6 +108,17 @@ describe('CloudflareAPI refusals', () => {
     })
   })
 
+  it('carries the status of a refusal in no words of the API’s', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>error 1015</html>', { status: 429 })),
+    )
+    const api = new CloudflareAPI({ accountId: 'acct', apiToken: 'tok' })
+    const err = await api.getInstanceStatus('my-workflow', 'inst-1').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(CloudflareApiError)
+    expect(err).toMatchObject({ status: 429 })
+  })
+
   it('reads a run as gone only from Cloudflare’s own not_found, on a 404', () => {
     expect(goneFrom(new CloudflareApiError('workflows.api.error.workflow.not_found', 404))).toBe(
       'workflow',

@@ -41,7 +41,7 @@ export class RunGoneError extends Error {
     super(
       what === 'workflow'
         ? 'The workflow is no longer on the account.'
-        : 'The provider no longer has this run. It may have ended after its records were cleared.',
+        : 'The provider has no record of this run.',
     )
     this.name = 'RunGoneError'
   }
@@ -60,6 +60,21 @@ export class ProviderBusyError extends Error {
   ) {
     super(message)
     this.name = 'ProviderBusyError'
+  }
+}
+
+/**
+ * The account can't be read now, whichever of its runs is asked about: it is
+ * at a rate limit, or it turned the credentials away. Thrown from
+ * `getRunDetail`; the caller leaves the account alone for `retryAfterSeconds`.
+ */
+export class ProviderUnreadableError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message)
+    this.name = 'ProviderUnreadableError'
   }
 }
 

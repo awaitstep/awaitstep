@@ -266,7 +266,11 @@ export class CloudflareAPI {
         signal: controller.signal,
       })
 
-      const data = (await response.json()) as {
+      const data = (await response.json().catch((err: unknown) => {
+        // A refusal in no words of the API's (an edge's page): its status is what there is.
+        if (!response.ok) return { result: null, success: false }
+        throw err
+      })) as {
         result: unknown
         success: boolean
         errors?: Array<{ message: string; code?: number }>
