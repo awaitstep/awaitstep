@@ -142,8 +142,9 @@ describe('POST /api/run-reports', () => {
 
   it('is limited per key, and one taken back uses up no other’s', async () => {
     vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({ id: 'r', status: 'running' })
+    app = createTestApp({ runReports: { ...REPORTS, perMinute: 3 }, runInBackground: () => {} })
     const report = { type: 'start', instanceId: 'i-1' }
-    const all = await Promise.all(Array.from({ length: 3_000 }, () => send(report)))
+    const all = await Promise.all(Array.from({ length: 3 }, () => send(report)))
     expect(all.every((res) => res.status === 204)).toBe(true)
     expect((await send(report)).status).toBe(429)
     const other = await signReportToken(SECRET, { ...mine, key: 'its-next-key' })

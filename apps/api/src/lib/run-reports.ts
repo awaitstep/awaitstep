@@ -17,7 +17,11 @@ export interface RunReports {
   /** The endpoint's full URL as a deployed Worker reaches it. */
   url: string
   secret: string
+  /** Reports one workflow may make from one account in a minute; `REPORTS_PER_MINUTE` when unset. */
+  perMinute?: number
 }
+
+export const REPORTS_PER_MINUTE = 3_000
 
 export interface RunReport {
   type: 'start' | 'end'

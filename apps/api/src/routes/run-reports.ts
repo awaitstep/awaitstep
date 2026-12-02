@@ -4,12 +4,10 @@ import { z } from 'zod'
 import type { AppEnv } from '../types.js'
 import { zValidator } from '../lib/validation.js'
 import { createBudget, tooManyRequests } from '../middleware/rate-limit.js'
-import { takeReport, type RunReports } from '../lib/run-reports.js'
+import { REPORTS_PER_MINUTE, takeReport, type RunReports } from '../lib/run-reports.js'
 import { readReportToken, type ReportClaims } from '../lib/run-report-token.js'
 
-/** Reports one workflow may make from one account. By its key, so one taken back uses up no other's. */
 const WINDOW_MS = 60_000
-const REPORTS_PER_WINDOW = 3_000
 const MAX_BODY_BYTES = 1_024
 
 const reportSchema = z.object({
@@ -19,7 +17,11 @@ const reportSchema = z.object({
 
 /** Deployed workflows say here that a run started or is over. Their token is the only way in. */
 export function runReportRoutes(reports: RunReports) {
-  const budget = createBudget({ windowMs: WINDOW_MS, max: REPORTS_PER_WINDOW })
+  // By the token's key, so one taken back uses up no other's.
+  const budget = createBudget({
+    windowMs: WINDOW_MS,
+    max: reports.perMinute ?? REPORTS_PER_MINUTE,
+  })
   const router = new Hono<AppEnv & { Variables: { reportClaims: ReportClaims } }>()
 
   router.use('/', async (c, next) => {
