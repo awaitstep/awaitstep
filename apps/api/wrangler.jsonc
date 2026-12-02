@@ -51,6 +51,7 @@
   //   CF_API_WORKER_NAME           → name
   //   CF_APP_NAME                  → vars.APP_NAME
   //   CF_REGISTRY_URL              → vars.REGISTRY_URL
+  //   CF_RUN_REPORT_URL            → vars.RUN_REPORT_URL
   //   CF_PUBLIC_URL                → vars.BETTER_AUTH_URL  (required: the web Worker's address)
   //   CF_COMPATIBILITY_DATE        → compatibility_date
   //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
