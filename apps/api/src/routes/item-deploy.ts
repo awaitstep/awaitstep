@@ -25,12 +25,7 @@ import type { AppEnv } from '../types.js'
 
 export const itemDeploy = new Hono<AppEnv>()
 
-/** No NUL: Postgres fails the query on one. */
-const optionalId = z
-  .string()
-  .max(128)
-  .refine((id) => !id.includes('\0'), 'Invalid id')
-  .optional()
+const optionalId = z.string().max(128).optional()
 
 itemDeploy.get('/:workflowId/page/place', async (c) => {
   const place: ItemPlace | null = await c.get('db').getItemPlace(c.get('workflow')!.id)

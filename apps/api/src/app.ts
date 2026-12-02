@@ -37,7 +37,7 @@ import { checkPublicRunUrl } from './lib/public-run-url.js'
 import { imageResponseHeaders, images } from './routes/images.js'
 import { databaseImageStore } from './lib/images.js'
 import { resolveTestSessionLimits } from './lib/test-session-policy.js'
-import { MAX_REQUEST_BYTES } from './lib/request-limits.js'
+import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
   compileClientIpPolicy,
@@ -274,6 +274,11 @@ export function createApp(deps: AppDeps) {
       maxSize: MAX_REQUEST_BYTES,
       onError: (c) => c.json({ error: `Request body exceeds ${MAX_REQUEST_BYTES} bytes` }, 413),
     }),
+  )
+
+  // No path segment or query value may hold a NUL (`hasNulInAddress`).
+  app.use('/api/*', async (c, next) =>
+    hasNulInAddress(c.req.url) ? c.json({ error: 'Invalid address' }, 400) : next(),
   )
 
   // A session cookie counts on a write only from the app's own origins,

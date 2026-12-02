@@ -25,10 +25,7 @@ export const itemNodes = new Hono<AppEnv>()
 /** The most node types one templates read names; a graph places far fewer kinds. */
 const MAX_TYPES = 100
 
-const id = z
-  .string()
-  .max(160)
-  .refine((value) => !value.includes('\0'), 'Invalid id')
+const id = z.string().max(160)
 
 /** Built-in nodes: the editor has their definitions in its own bundle. */
 const BUNDLED = new Set(bundledNodeDefinitions.map((definition) => definition.id))

@@ -116,6 +116,16 @@ describe('app', () => {
     expect(await res.json()).toEqual({ error: 'payment required', invoice: 'inv_1' })
   })
 
+  it.each([
+    ['a query value', `/api/org-page/home-projects?org=acme&search=a%00b`],
+    ['a path segment', `/api/projects/p%00/page/accounts/c/workspaces`],
+    ['an upper-case escape', `/api/members/u-1/access?org=acme&add=%00`],
+  ])('refuses a NUL in %s with 400 before any route reads it', async (_, path) => {
+    const res = await app.request(path)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Invalid address' })
+  })
+
   it('refuses an oversized body with 413 and a JSON reason', async () => {
     // The body limit throws an HTTPException. Reported as a 500 it reads as
     // a server fault, and the plain-text default body cannot be parsed by a

@@ -25,11 +25,6 @@ export const itemPage = new Hono<AppEnv>()
 /** The running rows a list can hold; more than a screen's worth of runs. */
 const MAX_STATUS_IDS = 100
 
-/** No NUL: Postgres fails the query on one. */
-function isPlainId(id: string): boolean {
-  return !id.includes('\0')
-}
-
 const runsQuerySchema = paginationQuerySchema.extend({
   result: z.enum(['failed']).optional(),
 })
@@ -38,7 +33,7 @@ const statusesQuerySchema = z.object({
   ids: z
     .string()
     .transform((ids) => [...new Set(ids.split(',').filter(Boolean))])
-    .pipe(z.array(z.string().max(128).refine(isPlainId, 'Invalid id')).min(1).max(MAX_STATUS_IDS)),
+    .pipe(z.array(z.string().max(128)).min(1).max(MAX_STATUS_IDS)),
 })
 
 itemPage.get('/:workflowId/page/head', async (c) => {
@@ -101,7 +96,6 @@ itemPage.get(
 )
 
 itemPage.get('/:workflowId/page/deployments/:deploymentId', async (c) => {
-  if (!isPlainId(c.req.param('deploymentId'))) return c.json({ error: 'Not found' }, 404)
   const detail: ItemDeploymentDetail | null = await c
     .get('db')
     .getItemDeployment(c.get('workflow')!.id, c.req.param('deploymentId'))

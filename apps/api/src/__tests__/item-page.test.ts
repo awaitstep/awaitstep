@@ -176,11 +176,13 @@ describe('an item page', () => {
       'versions?cursor=nope',
       'deployments?cursor=nope',
       'runs?result=other',
-      'run-statuses?ids=%00',
-      'runs?cursor=a%00_2026-10-28T02:00:00.000Z',
     ]) {
       const res = await read(bad)
       expect(res.status, bad).toBe(422)
+    }
+    // A NUL is refused before any route reads it (app.ts).
+    for (const bad of ['run-statuses?ids=%00', 'runs?cursor=a%00_2026-10-28T02:00:00.000Z']) {
+      expect((await read(bad)).status, bad).toBe(400)
     }
   })
 
@@ -192,7 +194,7 @@ describe('an item page', () => {
       cancelledByName: null,
     })
     expect((await read('deployments/d-fn', 'u-ama', 'wf-sales')).status).toBe(404)
-    expect((await read('deployments/%00')).status).toBe(404)
+    expect((await read('deployments/%00')).status).toBe(400)
   })
 
   describe('Deploy and the editor’s dialogs', () => {
@@ -306,8 +308,8 @@ describe('an item page', () => {
       'nodes/placed?version=%00',
       'code/changes?known=%00',
       'deploy/settings?account=%00',
-    ])('refuses %s', async (bad) => {
-      expect((await read(bad)).status).toBe(422)
+    ])('refuses %s before the route reads it', async (bad) => {
+      expect((await read(bad)).status).toBe(400)
     })
   })
 })

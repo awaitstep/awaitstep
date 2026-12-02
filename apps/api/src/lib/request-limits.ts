@@ -12,3 +12,12 @@
  * `PUT /source` body could not carry — that endpoint and that rule are gone.)
  */
 export const MAX_REQUEST_BYTES = 1024 * 1024
+
+/**
+ * Whether an address carries a NUL, raw or percent-encoded. Postgres fails a
+ * query on one, so every path segment and query value the routes hand to SQL
+ * would answer 500; the app refuses such an address once, before routing.
+ */
+export function hasNulInAddress(url: string): boolean {
+  return url.includes('\0') || /%00/i.test(url)
+}
