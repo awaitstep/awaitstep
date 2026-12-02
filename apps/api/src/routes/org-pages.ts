@@ -75,7 +75,9 @@ export const slugQuerySchema = z.object({ name: z.string().max(200) })
 orgPages.get('/project-slug', zValidator('query', slugQuerySchema), async (c) => {
   const base = slugify(c.req.valid('query').name.trim(), 'project')
   const taken = new Set(
-    await c.get('db').listProjectSlugs(c.get('organizationId'), slugSiblingPrefix(base)),
+    await c
+      .get('db')
+      .listProjectSlugs(c.get('organizationId'), c.get('userId'), slugSiblingPrefix(base)),
   )
   return c.json({ slug: availableSlug('project', base, (slug) => taken.has(slug)) })
 })

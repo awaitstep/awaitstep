@@ -131,12 +131,20 @@ export class PickersAdapter {
     return rows[0]?.slug ?? null
   }
 
-  async projectSlugs(organizationId: string, prefix: string): Promise<string[]> {
+  // Only the projects the viewer can open: a slug a hidden one holds is told
+  // by the 409 on create, as before, never by a free read.
+  async projectSlugs(organizationId: string, viewerId: string, prefix: string): Promise<string[]> {
     const p = this.t.projects
     const rows: { slug: string }[] = await this.db
       .select({ slug: p.slug })
       .from(p)
-      .where(and(eq(p.organizationId, organizationId), startsWith(p.slug, prefix)))
+      .where(
+        and(
+          eq(p.organizationId, organizationId),
+          startsWith(p.slug, prefix),
+          this.fields.roles.projectVisible(viewerId, { organizationId, projectId: p.id }),
+        ),
+      )
     return rows.map((row) => row.slug)
   }
 

@@ -112,7 +112,7 @@ export interface PickerReads {
     recent: string[],
   ): Promise<string | null>
   /** Slugs of the organization's projects that begin with `prefix`, seen or not. */
-  listProjectSlugs(organizationId: string, prefix: string): Promise<string[]>
+  listProjectSlugs(organizationId: string, viewerId: string, prefix: string): Promise<string[]>
   /** The organization's people the viewer may be told about, by name. */
   listPeopleOptions(
     organizationId: string,

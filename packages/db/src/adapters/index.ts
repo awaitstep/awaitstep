@@ -991,8 +991,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<string | null> {
     return this._pickers.landingProject(organizationId, viewerId, recent)
   }
-  listProjectSlugs(organizationId: string, prefix: string): Promise<string[]> {
-    return this._pickers.projectSlugs(organizationId, prefix)
+  listProjectSlugs(organizationId: string, viewerId: string, prefix: string): Promise<string[]> {
+    return this._pickers.projectSlugs(organizationId, viewerId, prefix)
   }
   listPeopleOptions(
     organizationId: string,

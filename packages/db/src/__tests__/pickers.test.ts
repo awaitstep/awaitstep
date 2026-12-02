@@ -112,18 +112,25 @@ describe.each([
       createdAt: T0,
       updatedAt: T0,
     })
-    expect(await h.adapter.listProjectSlugs('org-acme', slug)).toEqual([slug])
+    expect(await h.adapter.listProjectSlugs('org-acme', 'u-ama', slug)).toEqual([slug])
     expect(await h.adapter.listWorkspaceSlugs('p-101', slug)).toEqual([])
   })
 
   it('lists the slugs a new one has to step past, within its own place', async () => {
-    expect((await h.adapter.listProjectSlugs('org-acme', 'project-')).sort()).toEqual([
+    expect((await h.adapter.listProjectSlugs('org-acme', 'u-ama', 'project-')).sort()).toEqual([
       'project-101',
       'project-202',
     ])
-    expect(await h.adapter.listProjectSlugs('org-globex', 'project-')).toEqual([])
+    expect(await h.adapter.listProjectSlugs('org-globex', 'u-ama', 'project-')).toEqual([])
     expect(await h.adapter.listWorkspaceSlugs('p-101', 'sal')).toEqual(['sales'])
     expect(await h.adapter.listWorkspaceSlugs('p-202', 'sal')).toEqual([])
+  })
+
+  it('never names the slug of a project the viewer cannot open', async () => {
+    expect(await h.adapter.listProjectSlugs('org-acme', 'u-eve', 'project-')).toEqual([
+      'project-101',
+    ])
+    expect(await h.adapter.listProjectSlugs('org-acme', 'u-fay', 'project-')).toEqual([])
   })
 
   it('names the people the viewer shares a place with, and everyone to an admin', async () => {

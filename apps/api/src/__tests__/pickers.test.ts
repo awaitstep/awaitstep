@@ -143,6 +143,20 @@ describe('the pickers', () => {
     expect(await read(path)).toEqual({ slug })
   })
 
+  it('steps past only the slugs of projects the viewer can open', async () => {
+    const now = new Date().toISOString()
+    await h.db.insert(h.schema.projects).values({
+      id: 'p-payroll',
+      organizationId: 'org-acme',
+      slug: 'payroll',
+      name: 'Payroll',
+      createdAt: now,
+      updatedAt: now,
+    })
+    expect(await read(ORG('project-slug?name=Payroll'))).toEqual({ slug: 'payroll-2' })
+    expect(await read(ORG('project-slug?name=Payroll'), 'u-eve')).toEqual({ slug: 'payroll' })
+  })
+
   it('lands on the latest project still open to the viewer', async () => {
     expect(await read(ORG('landing-project?recent=gone,project-101'))).toEqual({
       slug: 'project-101',
