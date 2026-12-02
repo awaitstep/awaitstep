@@ -50,6 +50,8 @@ import type {
   AddableAccount,
   DefaultAccount,
   DefaultAccountOption,
+  MarketplaceCard,
+  MarketplaceFilters,
   OrgAccountCard,
   ProjectAccountsPage,
   ProjectWorkspaceConnection,
@@ -441,24 +443,6 @@ function query(params: object): string {
   }
   const qs = search.toString()
   return qs ? `?${qs}` : ''
-}
-
-/** A marketplace node as `GET /marketplace` lists it (B9), installed or not. */
-export interface ApiMarketplaceNode {
-  id: string
-  name: string
-  /** The registry's logo URL; absent for a node the registry no longer lists. */
-  icon?: string
-  description: string
-  category: string
-  author: string
-  latest: string
-  installed: boolean
-  installedVersion: string | null
-  /** Workflows using it in their current version; null when not installed. */
-  usage: number | null
-  /** False for an installed node the registry no longer lists: it can only be removed. */
-  inRegistry: boolean
 }
 
 /** Where a connection is used, as `POST`/`PATCH /connections` take it. */
@@ -965,11 +949,22 @@ export const dashboardApi = {
     return request(apiPath`/connections/${id}` + query({ org }), { method: 'DELETE' })
   },
 
-  /** `chosenRegistry` names a registry chosen while running; null for the configured one. */
-  listMarketplace(
+  /** Resources › Nodes' filter bar: Show counts, categories, a chosen registry. */
+  getMarketplaceFilters(org: string): Promise<MarketplaceFilters> {
+    return request(apiPath`/org-page/marketplace/filters` + query({ org }))
+  },
+
+  /** One card section of Resources › Nodes, filtered on the server, a page at a time. */
+  listMarketplaceNodes(
     org: string,
-  ): Promise<{ nodes: ApiMarketplaceNode[]; chosenRegistry?: string | null }> {
-    return request(apiPath`/marketplace` + query({ org }))
+    section: 'installed' | 'available',
+    filter: { category?: string; q?: string },
+    cursor?: string,
+  ): Promise<ListPage<MarketplaceCard>> {
+    return request(
+      apiPath`/org-page/marketplace/nodes` +
+        query({ org, section, category: filter.category, q: filter.q, cursor }),
+    )
   },
 
   changeNode(

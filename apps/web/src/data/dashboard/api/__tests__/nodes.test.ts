@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiMarketplaceNode } from '../../../../lib/dashboard-api'
+import type { MarketplaceCard } from '@awaitstep/ir'
 import { toOrgNode } from '../nodes'
 
-const SLACK: ApiMarketplaceNode = {
+const SLACK: MarketplaceCard = {
   id: 'slack',
   name: 'Slack',
   icon: 'https://registry.test/nodes/slack/icon.svg',
   description: 'Post messages and alerts to a Slack channel',
   category: 'Messaging',
-  author: 'awaitstep',
-  latest: '2.4.0',
+  version: '2.3.0',
+  latestVersion: '2.4.0',
   installed: true,
-  installedVersion: '2.3.0',
   usage: 6,
-  inRegistry: true,
+  updateAvailable: true,
 }
 
 describe('toOrgNode', () => {
@@ -29,6 +28,10 @@ describe('toOrgNode', () => {
 
   it('leaves the logo out for a node the registry no longer lists', () => {
     const { icon: _icon, ...orphan } = SLACK
-    expect(toOrgNode({ ...orphan, inRegistry: false })).not.toHaveProperty('icon')
+    expect(toOrgNode(orphan)).not.toHaveProperty('icon')
+  })
+
+  it('has no usage for a node that is not installed', () => {
+    expect(toOrgNode({ ...SLACK, installed: false, usage: null })).not.toHaveProperty('usage')
   })
 })

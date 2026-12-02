@@ -134,7 +134,11 @@ export const dashKeys = {
   connectionSummary: (org: string, project: string, workspaceId?: string) =>
     ['dash', 'connections', org, project, 'summary', workspaceId ?? null] as const,
   orgKeys: (org: string) => ['dash', 'orgKeys', org] as const,
-  orgNodes: (org: string) => ['dash', 'orgNodes', org] as const,
+  /** Without `part`, every read of the org's marketplace. */
+  orgNodes: (org: string, part?: string) =>
+    part === undefined
+      ? (['dash', 'orgNodes', org] as const)
+      : (['dash', 'orgNodes', org, part] as const),
   resourceCounts: (org: string) => ['dash', 'resources', org, 'counts'] as const,
   notifications: (org: string) => ['dash', 'notifications', org] as const,
   /** Under `notifications(org)`, so a read mark refreshes the badge too. */

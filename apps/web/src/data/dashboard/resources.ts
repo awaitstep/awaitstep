@@ -1,30 +1,34 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ActionToast } from '../../lib/action-toast'
 import { dashboardApi } from '../../lib/dashboard-api'
-import type { OrgNode } from '../../types/dashboard/resources'
 import { toOrgNode } from './api/nodes'
 import { dashKeys, invalidateAll } from './keys'
+import { pagedList } from './paged-list'
 
-/** The org's nodes, and the registry chosen while running (null for the configured one). */
-export interface OrgMarketplace {
-  nodes: OrgNode[]
-  chosenRegistry: string | null
-}
-
-/**
- * Resources → Nodes: what the org built, then the marketplace, installed or
- * not. On the API the marketplace only (D-B9-10); a registry the instance
- * can't reach is a `503` the tab shows as an error.
- */
-export function useOrgNodes(org: string, { enabled = true }: { enabled?: boolean } = {}) {
+/** Resources › Nodes' filter bar; a registry the instance can't reach is a `503`. */
+export function useMarketplaceFilters(org: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: dashKeys.orgNodes(org),
-    queryFn: async (): Promise<OrgMarketplace> => {
-      const res = await dashboardApi.listMarketplace(org)
-      return { nodes: res.nodes.map(toOrgNode), chosenRegistry: res.chosenRegistry ?? null }
-    },
+    queryKey: dashKeys.orgNodes(org, 'filters'),
+    queryFn: () => dashboardApi.getMarketplaceFilters(org),
     enabled,
   })
+}
+
+/** One card section (Installed or Available) under the filters, a page at a time. */
+export function useMarketplaceNodes(
+  org: string,
+  section: 'installed' | 'available',
+  filter: { category?: string; q?: string },
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  return useInfiniteQuery(
+    pagedList({
+      queryKey: [...dashKeys.orgNodes(org, section), filter.category ?? '', filter.q ?? ''],
+      fetchPage: (cursor) => dashboardApi.listMarketplaceNodes(org, section, filter, cursor),
+      toItem: toOrgNode,
+      enabled,
+    }),
+  )
 }
 
 /** Resources' two tab pills, without opening either tab. */
