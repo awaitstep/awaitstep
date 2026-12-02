@@ -8,10 +8,10 @@ import type {
   ItemNodeTemplateRows,
   ItemNodesRow,
   ItemPlacedNodesRow,
+  ItemRunGraphRow,
   ItemHeadRow,
   ItemLiveAccountRow,
   ItemOverviewRow,
-  ItemPlaceRow,
   ItemRunTargetRow,
   ItemRunsPage,
   ItemVersionFields,
@@ -95,6 +95,9 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunPageRow,
+  RunStateRow,
+  RunStateWithSteps,
   RunDetail,
   CreateRunData,
   ReportedRun,
@@ -211,6 +214,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
@@ -633,6 +637,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.workflowRunSteps,
       schema.workflowRuns,
       schema.deployments,
+      this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)
     this._testSessions = new TestSessionsAdapter(
@@ -792,6 +797,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null> {
     return this._scope.getWorkflowForUser(userId, workflowId)
   }
+  getWorkflowInProject(
+    userId: string,
+    workflowId: string,
+    ref: ProjectRef,
+    workspace?: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null> {
+    return this._scope.getWorkflowInProject(userId, workflowId, ref, workspace)
+  }
   getWorkspaceInProject(
     projectId: string,
     ref: WorkspaceInProjectRef,
@@ -934,9 +947,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getItemHead(workflowId: string): Promise<ItemHeadRow | null> {
     return this._itemPage.head(workflowId)
   }
-  getItemPlace(workflowId: string): Promise<ItemPlaceRow | null> {
-    return this._itemDeploy.place(workflowId)
-  }
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
     return this._itemDeploy.deploy(workflowId, versionId)
   }
@@ -958,6 +968,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     reach: WorkflowCustomNodeReach,
   ): Promise<ItemPlacedNodesRow> {
     return this._itemNodes.placed(workflowId, versionId, reach)
+  }
+  getItemRunGraph(
+    workflowId: string,
+    runId: string,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemRunGraphRow> {
+    return this._itemNodes.forRun(workflowId, runId, reach)
   }
   getItemNodes(workflowId: string, reach: WorkflowCustomNodeReach): Promise<ItemNodesRow> {
     return this._itemNodes.all(workflowId, reach)
@@ -1880,6 +1897,20 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getRunDetail(runId: string, workflowId: string): Promise<RunDetail | null> {
     return this._runs.getDetail(runId, workflowId)
+  }
+  getRunState(runId: string, workflowId: string): Promise<RunStateRow | null> {
+    return this._runs.getState(runId, workflowId)
+  }
+  getRunStateWithSteps(runId: string, workflowId: string): Promise<RunStateWithSteps | null> {
+    return this._runSteps.stateWithSteps(runId, workflowId)
+  }
+  getRunPage(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+    projectId: string,
+  ): Promise<RunPageRow | null> {
+    return this._connections.getRunPage(runId, workflowId, organizationId, projectId)
   }
 
   getRunParams(

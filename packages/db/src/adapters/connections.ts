@@ -26,6 +26,7 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunPageRow,
   ExpiringConnectionsCheck,
 } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
@@ -45,6 +46,7 @@ import {
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
+import { liveOnItsAccount } from './live-deployment.js'
 import { latestDeployedName } from './deployment-snapshot.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -426,6 +428,62 @@ export class ConnectionsAdapter {
       connectionId: row.connectionId,
       deployedName: row.deployedName ?? null,
       connection,
+    }
+  }
+
+  /**
+   * A run of that workflow as its page opens on it — one statement. Its
+   * account is named while it is one of the project's, or the workflow is
+   * still live on it (and it is the organization's); its credentials are
+   * read, for the account id's last characters, only while it is the project's.
+   */
+  async getRunPage(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+    projectId: string,
+  ): Promise<RunPageRow | null> {
+    const r = this.t.workflowRuns
+    const c = this.table
+    const d = aliasedTable(this.t.deployments, 'rpd')
+    const newer = aliasedTable(this.t.deployments, 'rpdn')
+    const ofProject = isProjectsAccount(this.dialect, this.t, c, projectId)
+    const liveOn = sql`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${r.workflowId} and ${d.connectionId} = ${c.id} and ${liveOnItsAccount(d, newer)})`
+    const rows = await this.db
+      .select({
+        id: r.id,
+        versionNumber: r.versionNumber,
+        connectionId: r.connectionId,
+        instanceId: r.instanceId,
+        status: r.status,
+        output: r.output,
+        error: r.error,
+        trigger: r.trigger,
+        hasParams: sql<number>`case when ${r.params} is null then 0 else 1 end`,
+        responseStatus: r.responseStatus,
+        durationMs: r.durationMs,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        accountName: sql<string | null>`case when ${ofProject} or ${liveOn} then ${c.name} end`,
+        credentials: sql<string | null>`case when ${ofProject} then ${c.credentials} end`,
+      })
+      .from(r)
+      .leftJoin(c, and(eq(c.id, r.connectionId), eq(c.organizationId, organizationId)))
+      .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    const { accountName, credentials, hasParams, ...run } = row
+    return {
+      ...run,
+      hasParams: Number(hasParams) === 1,
+      account:
+        accountName === null
+          ? null
+          : {
+              name: accountName,
+              credentials: credentials === null ? null : await this.tryDecrypt(credentials),
+            },
     }
   }
 

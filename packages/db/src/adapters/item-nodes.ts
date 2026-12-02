@@ -4,6 +4,7 @@ import type {
   ItemNodeTemplateRows,
   ItemNodesRow,
   ItemPlacedNodesRow,
+  ItemRunGraphRow,
 } from '../item-page-types.js'
 import type {
   WorkflowCustomNode,
@@ -39,6 +40,32 @@ export class ItemNodesAdapter {
     versionId: string | null,
     reach: WorkflowCustomNodeReach,
   ): Promise<ItemPlacedNodesRow> {
+    const { ir: _unread, ...placed } = await this.placedIn(
+      workflowId,
+      reach,
+      this.versionIr(workflowId, versionId),
+      false,
+    )
+    return placed
+  }
+
+  /** The graph a run took and the definitions its nodes need; the version is found from the run. */
+  forRun(
+    workflowId: string,
+    runId: string,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemRunGraphRow> {
+    const ir = sql`(select v.ir from workflow_runs r inner join workflow_versions v on v.id = r.version_id and v.workflow_id = r.workflow_id where r.id = ${runId} and r.workflow_id = ${workflowId} limit 1)`
+    return this.placedIn(workflowId, reach, ir, true)
+  }
+
+  /** The types a graph (`ir`, a scalar subquery) places and their definitions, with the graph itself when asked. */
+  private async placedIn(
+    workflowId: string,
+    reach: WorkflowCustomNodeReach,
+    ir: SQL,
+    withGraph: boolean,
+  ): Promise<ItemRunGraphRow> {
     const types = sql.raw('select type from placed')
     const custom = this.customNodes.definitions(
       workflowId,
@@ -49,17 +76,19 @@ export class ItemNodesAdapter {
       this.dialect === 'pg'
         ? sql`(select coalesce(json_agg(type), '[]'::json) from placed)`
         : sql`(select json_group_array(type) from placed)`
-    const placed = this.db.$with('placed', {}).as(this.placedTypes(workflowId, versionId))
+    const placed = this.db.$with('placed', {}).as(this.typesOf(ir))
     const rows = await this.db
       .with(placed)
       .select({
         types: list,
         installed: this.installedDefinitions(workflowId, sql`i.node_id in (${types})`),
         custom,
+        ...(withGraph && { ir: sql<string | null>`${ir}` }),
       })
       .from(FROM_ONE)
-    const row = rows[0]
-    return { types: readJsonArray<string>(row?.types), ...nodesOf(row) }
+    const row = rows[0] as
+      { types: unknown; installed: unknown; custom: unknown; ir?: string | null } | undefined
+    return { ir: row?.ir ?? null, types: readJsonArray<string>(row?.types), ...nodesOf(row) }
   }
 
   /** Every node the organization installed and the Library offers this workflow. */
@@ -132,9 +161,14 @@ export class ItemNodesAdapter {
     return rows[0]?.ir ?? null
   }
 
-  private placedTypes(workflowId: string, versionId: string | null): SQL {
+  /** The version's graph, else the latest save's, as a scalar subquery. */
+  private versionIr(workflowId: string, versionId: string | null): SQL {
     const which = versionId === null ? sql`` : sql` and v.id = ${versionId}`
-    const ir = sql`(select v.ir from workflow_versions v where v.workflow_id = ${workflowId}${which} order by v.version desc limit 1)`
+    return sql`(select v.ir from workflow_versions v where v.workflow_id = ${workflowId}${which} order by v.version desc limit 1)`
+  }
+
+  /** The distinct node types a graph (`ir`, a scalar subquery) places. */
+  private typesOf(ir: SQL): SQL {
     return this.dialect === 'pg'
       ? sql`select distinct g.n ->> 'type' as type from json_array_elements(${ir}::json -> 'nodes') as g(n) where g.n ->> 'type' is not null`
       : sql`select distinct json_extract(g.value, '$.type') as type from json_each(${ir}, '$.nodes') as g where json_extract(g.value, '$.type') is not null`

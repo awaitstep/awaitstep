@@ -116,14 +116,6 @@ export interface ItemLiveAccountRow {
   deployedAt: string
 }
 
-/** What names an item above its page, and the workspace it is in. */
-export interface ItemPlaceRow {
-  id: string
-  name: string
-  kind: 'workflow' | 'script'
-  workspaceId: string
-}
-
 /** Deploy's head and summary: what goes out, and what it replaces on each account. */
 export interface ItemDeployRow {
   name: string
@@ -169,6 +161,11 @@ export interface ItemPlacedNodesRow extends ItemNodesRow {
   types: string[]
 }
 
+/** The graph a run took, with what its nodes are; `ir` is null once its version is deleted. */
+export interface ItemRunGraphRow extends ItemPlacedNodesRow {
+  ir: string | null
+}
+
 export interface ItemNodeTemplateRows {
   installed: { nodeId: string; templates: Record<string, string | null> }[]
   custom: WorkflowCustomNodeTemplate[]
@@ -184,7 +181,6 @@ export interface ItemCodeChangesRow {
 /** The reads behind a workflow's or function's own page, one statement each. */
 export interface ItemPageReads {
   getItemHead(workflowId: string): Promise<ItemHeadRow | null>
-  getItemPlace(workflowId: string): Promise<ItemPlaceRow | null>
   /** `versionId`: the version to deploy, when it isn't the latest save. */
   getItemDeploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null>
   /** Where the item is live, newest deploy first: what a run or a call may name. */
@@ -205,6 +201,12 @@ export interface ItemPageReads {
     versionId: string | null,
     reach: WorkflowCustomNodeReach,
   ): Promise<ItemPlacedNodesRow>
+  /** A run's version's graph and the nodes it places, found from the run. */
+  getItemRunGraph(
+    workflowId: string,
+    runId: string,
+    reach: WorkflowCustomNodeReach,
+  ): Promise<ItemRunGraphRow>
   /** Every installed and Library node the item may place. */
   getItemNodes(workflowId: string, reach: WorkflowCustomNodeReach): Promise<ItemNodesRow>
   getItemNodeTemplates(

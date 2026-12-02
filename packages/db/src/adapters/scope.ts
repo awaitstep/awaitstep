@@ -11,6 +11,7 @@ import type {
   ScopeSlugs,
   Workflow,
   WorkflowAccess,
+  WorkflowInProjectAccess,
   WorkspaceAccess,
   WorkspaceIds,
   WorkspaceInProjectRef,
@@ -223,6 +224,97 @@ export class ScopeAdapter {
     return {
       workflow: row.workflow as Workflow,
       organizationId: row.organizationId,
+      orgRole: row.orgRole,
+      projectGrant: row.projectGrant,
+      workspaceGrant: row.workspaceGrant,
+    }
+  }
+
+  /**
+   * The workflow inside the project a request names, in one statement: what
+   * {@link getProjectIfMember} and {@link getWorkflowForUser} check, together.
+   * The named workspace (`nw`) is joined as the project read joins it; the
+   * roles are the caller's in the workflow's own workspace.
+   */
+  async getWorkflowInProject(
+    userId: string,
+    workflowId: string,
+    ref: ProjectRef,
+    workspace?: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null> {
+    const wf = aliasedTable(this.t.workflows, 'wf')
+    const o = aliasedTable(this.t.organization, 'o')
+    const me = aliasedTable(this.t.member, 'me')
+    const p = aliasedTable(this.t.projects, 'p')
+    const w = aliasedTable(this.t.workspaces, 'w')
+    const nw = aliasedTable(this.t.workspaces, 'nw')
+    const pm = aliasedTable(this.t.projectMembers, 'mpm')
+    const wm = aliasedTable(this.t.workspaceMembers, 'mwm')
+    const roles = this.fields.roles
+    const rows = await this.db
+      .select({
+        workflow: wf,
+        projectId: p.id,
+        organizationId: p.organizationId,
+        projectName: p.name,
+        namedId: nw.id,
+        namedSlug: nw.slug,
+        namedName: nw.name,
+        namedColour: nw.colour,
+        orgRole: me.role,
+        projectGrant: pm.role,
+        workspaceGrant: wm.role,
+      })
+      .from(wf)
+      .innerJoin(w, eq(w.id, wf.workspaceId))
+      .innerJoin(p, eq(p.id, w.projectId))
+      .innerJoin(o, eq(o.id, p.organizationId))
+      .innerJoin(me, and(eq(me.organizationId, o.id), eq(me.userId, userId)))
+      .leftJoin(
+        nw,
+        and(
+          eq(nw.projectId, p.id),
+          workspace === undefined
+            ? eq(nw.id, '')
+            : 'id' in workspace
+              ? eq(nw.id, workspace.id)
+              : eq(nw.slug, workspace.slug),
+          isNotNull(
+            roles.workspaceRoleOf(userId, {
+              organizationId: o.id,
+              projectId: p.id,
+              workspaceId: nw.id,
+            }),
+          ),
+        ),
+      )
+      .leftJoin(pm, and(eq(pm.projectId, p.id), eq(pm.userId, userId)))
+      .leftJoin(wm, and(eq(wm.workspaceId, w.id), eq(wm.userId, userId)))
+      .where(
+        and(
+          eq(wf.id, workflowId),
+          'id' in ref ? eq(p.id, ref.id) : and(eq(o.slug, ref.org), eq(p.slug, ref.slug)),
+          roles.projectVisible(userId, { organizationId: o.id, projectId: p.id }),
+          isNotNull(roles.workspaceRole(me.role, pm.role, wm.role)),
+        ),
+      )
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    if (workspace !== undefined && row.namedId === null) return null
+    return {
+      workflow: row.workflow as Workflow,
+      organizationId: row.organizationId,
+      project: { id: row.projectId, organizationId: row.organizationId, name: row.projectName },
+      named:
+        row.namedId === null
+          ? null
+          : {
+              id: row.namedId,
+              slug: row.namedSlug,
+              name: row.namedName,
+              colour: row.namedColour,
+            },
       orgRole: row.orgRole,
       projectGrant: row.projectGrant,
       workspaceGrant: row.workspaceGrant,

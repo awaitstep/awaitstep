@@ -71,16 +71,6 @@ describe.each([
     })
   }
 
-  it('names the item and its workspace', async () => {
-    expect(await h.adapter.getItemPlace('wf-enrich')).toEqual({
-      id: 'wf-enrich',
-      name: 'Lead enrichment',
-      kind: 'workflow',
-      workspaceId: 'ws-sales',
-    })
-    expect(await h.adapter.getItemPlace('wf-none')).toBeNull()
-  })
-
   it('says which version goes out and what each account runs', async () => {
     await current('v-enrich-2')
     expect(await h.adapter.getItemDeploy('wf-enrich', null)).toEqual({

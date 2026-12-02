@@ -3,7 +3,6 @@ import type {
   ItemDeployAccountRow,
   ItemDeployRow,
   ItemEnvVarsRow,
-  ItemPlaceRow,
   ItemRunTargetRow,
 } from '../item-page-types.js'
 import { FROM_LIVE, ItemReads, LIVE, NEWEST_LIVE, type ItemPageTables } from './item-reads.js'
@@ -38,16 +37,6 @@ export class ItemDeployAdapter extends ItemReads {
     dialect: Dialect,
   ) {
     super(db, deployTables, dialect)
-  }
-
-  async place(workflowId: string): Promise<ItemPlaceRow | null> {
-    const { wf } = this.item()
-    const rows = await this.db
-      .select({ id: wf.id, name: wf.name, kind: wf.kind, workspaceId: wf.workspaceId })
-      .from(wf)
-      .where(eq(wf.id, workflowId))
-      .limit(1)
-    return rows[0] ?? null
   }
 
   async deploy(workflowId: string, versionId: string | null): Promise<ItemDeployRow | null> {
