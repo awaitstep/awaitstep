@@ -35,6 +35,7 @@ import {
   requireConnectionAccess,
   requireKeyWorkflowAccess,
   requireWorkflowAccess,
+  resolveWorkflowScope,
 } from '../middleware/ownership.js'
 import { requireLevelCan } from '../middleware/level.js'
 import {
@@ -74,6 +75,7 @@ import { orgPages } from './org-pages.js'
 import { orgMarketplacePages } from './marketplace-pages.js'
 import { projectPages, workspacePages } from './place-pages.js'
 import { itemNodes } from './item-nodes.js'
+import { runPage } from './run-page.js'
 import { itemPage } from './item-page.js'
 import { runs } from './runs.js'
 import { apiKeys } from './api-keys.js'
@@ -102,6 +104,37 @@ import {
 import { orgLogo } from './org-logo.js'
 import { runPageRecord, workspaceRunPageRecord } from '../lib/run-records.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
+
+/** Every path a workflow item is addressed by: its access is read on each. */
+const WORKFLOW_ITEM_PATHS = [
+  '/workflows/:id',
+  '/workflows/:id/full',
+  '/workflows/:id/summary',
+  '/workflows/:workflowId/page/*',
+  '/workflows/:id/move',
+  '/workflows/:id/share',
+  '/workflows/:workflowId/versions/*',
+  '/workflows/:workflowId/source/*',
+  '/workflows/:workflowId/project/*',
+  '/workflows/:workflowId/files/*',
+  '/workflows/:workflowId/custom-nodes',
+  '/workflows/:workflowId/custom-nodes/*',
+  '/workflows/:workflowId/deploy',
+  '/workflows/:workflowId/deploy-config/*',
+  '/workflows/:workflowId/deploy-connections',
+  // The preview reads nothing of the workflow yet, but it is addressed by
+  // one: a hidden workflow — another workspace's, for a workspace key — is
+  // not found here as everywhere else.
+  '/workflows/:workflowId/deploy-config-preview',
+  '/workflows/:workflowId/deploy-stream',
+  '/workflows/:workflowId/trigger',
+  '/workflows/:workflowId/call',
+  '/workflows/:workflowId/takedown',
+  '/workflows/:workflowId/runs/*',
+  '/workflows/:workflowId/deployments',
+  '/workflows/:workflowId/deployments/:deploymentId/cancel',
+  '/workflows/:workflowId/test-sessions',
+] as const
 
 export function createRouter(
   auth: Auth,
@@ -206,6 +239,10 @@ export function createRouter(
   // membership checked either way, never an arbitrary id.
   router.use('/nodes/*', resolveOptionalOrganization)
 
+  // A signed-in request for a workflow item reads its project and the workflow
+  // in one statement; `requireProject` and `requireWorkflowAccess` below then
+  // stand aside. Ahead of them, so nothing is read twice.
+  for (const path of WORKFLOW_ITEM_PATHS) router.use(path, resolveWorkflowScope)
   // Project context — required for project-scoped routes (also sets organizationId)
   router.use('/workflows/*', requireProject)
   router.use('/deployments', requireProject)
@@ -319,33 +356,7 @@ export function createRouter(
   router.use('/library/items/:id/*', requireLibraryWrite)
 
   // Ownership — workflow routes
-  router.use('/workflows/:id', requireWorkflowAccess)
-  router.use('/workflows/:id/full', requireWorkflowAccess)
-  router.use('/workflows/:id/summary', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/page/*', requireWorkflowAccess)
-  router.use('/workflows/:id/move', requireWorkflowAccess)
-  router.use('/workflows/:id/share', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/versions/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/source/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/project/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/files/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/custom-nodes', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/custom-nodes/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deploy', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deploy-config/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deploy-connections', requireWorkflowAccess)
-  // The preview reads nothing of the workflow yet, but it is addressed by
-  // one: a hidden workflow — another workspace's, for a workspace key — is
-  // not found here as everywhere else.
-  router.use('/workflows/:workflowId/deploy-config-preview', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deploy-stream', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/trigger', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/call', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/takedown', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/runs/*', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deployments', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/deployments/:deploymentId/cancel', requireWorkflowAccess)
-  router.use('/workflows/:workflowId/test-sessions', requireWorkflowAccess)
+  for (const path of WORKFLOW_ITEM_PATHS) router.use(path, requireWorkflowAccess)
   // The API's own way to run (D-1): a project or workspace key, the workflow
   // found by its id alone; a person runs from the dashboard's routes.
   router.use('/run/:workflowId', requireKeyWorkflowAccess)
@@ -823,6 +834,7 @@ export function createRouter(
   router.route('/workflows', itemPage)
   router.route('/workflows', itemDeploy)
   router.route('/workflows', itemNodes)
+  router.route('/workflows', runPage)
   router.route('/workflows', versions)
   router.route('/workflows', source)
   router.route('/workflows', projectFiles)

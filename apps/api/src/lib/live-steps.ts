@@ -1,3 +1,4 @@
+import { isCallRun } from '@awaitstep/ir'
 import { resolveStepNode, RunGoneError } from '@awaitstep/codegen'
 import type { RunStepDetail, WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type {
@@ -64,6 +65,8 @@ async function liveRun(
   const provider = only ?? resolveProvider(connection.provider)
   if (!provider.liveSteps || !provider.getRunDetail) return null
   if (!entry.run.instanceId) return { provider, entry, detail: 'gone' }
+  // A call was never the provider's to keep: it has no steps there, or anywhere.
+  if (isCallRun(entry.run)) return null
   const credentials = JSON.parse(connection.credentials) as Record<string, string>
   try {
     const detail = await provider.getRunDetail(

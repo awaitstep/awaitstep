@@ -27,7 +27,7 @@ import { applyGrantRows } from './access.js'
 const ORG_KEY_ON_PROJECT = 'An organization-level API key cannot access project resources'
 
 /** `?workspaceId=` or `?workspace=<slug>`, when the request names one. */
-function workspaceParam(c: Context<AppEnv>): WorkspaceInProjectRef | undefined {
+export function workspaceParam(c: Context<AppEnv>): WorkspaceInProjectRef | undefined {
   const id = c.req.query('workspaceId')
   if (id) return { id }
   const slug = c.req.query('workspace')
@@ -62,6 +62,17 @@ function organizationContext(options: { optional: boolean }) {
   })
 }
 
+export const MISSING_PROJECT = 'Missing projectId (or org and project) query parameters'
+
+/** The project a signed-in request names: `?projectId=`, or `?org=` with `?project=`. */
+export function sessionProjectRef(c: Context<AppEnv>): ProjectRef | null {
+  const projectId = c.req.query('projectId')
+  if (projectId) return { id: projectId }
+  const org = c.req.query('org')
+  const project = c.req.query('project')
+  return org && project ? { org, slug: project } : null
+}
+
 export const requireOrganization = organizationContext({ optional: false })
 
 /** A session may omit the organization and get no organization context. */
@@ -69,6 +80,8 @@ export const resolveOptionalOrganization = organizationContext({ optional: true 
 
 /** The project a request names in its query, with the caller's roles there. */
 export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
+  // Already resolved with its workflow, in one read (`resolveWorkflowScope`).
+  if (c.get('workflow')) return next()
   const db = c.get('db')
   const level = apiKeyLevel(c)
 
@@ -136,7 +149,7 @@ export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
     else if (namedSlug) {
       const org = c.req.query('org')
       if (!org) {
-        return c.json({ error: 'Missing projectId (or org and project) query parameters' }, 400)
+        return c.json({ error: MISSING_PROJECT }, 400)
       }
       ref = { org, slug: namedSlug }
     } else {
@@ -150,14 +163,9 @@ export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
       ref = { id: sole }
     }
   } else {
-    const projectId = c.req.query('projectId')
-    const org = c.req.query('org')
-    const project = c.req.query('project')
-    if (projectId) ref = { id: projectId }
-    else if (org && project) ref = { org, slug: project }
-    else {
-      return c.json({ error: 'Missing projectId (or org and project) query parameters' }, 400)
-    }
+    const named = sessionProjectRef(c)
+    if (!named) return c.json({ error: MISSING_PROJECT }, 400)
+    ref = named
   }
 
   const found = await db.getProjectIfMember(c.get('userId'), ref, workspace)

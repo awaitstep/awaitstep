@@ -4,8 +4,8 @@ import { resolveProvider } from '../lib/provider-resolver.js'
 import type { AppEnv } from '../types.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
-import { storedSteps } from '../lib/run-view-read.js'
-import { isLiveStepId, liveRunSteps, liveStepExtras } from '../lib/live-steps.js'
+import { runStepExtras, storedSteps } from '../lib/run-view-read.js'
+import { liveRunSteps } from '../lib/live-steps.js'
 import type { WorkflowProvider } from '@awaitstep/codegen'
 import { RunGoneError } from '@awaitstep/codegen'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
@@ -91,9 +91,13 @@ runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
   const stepId = c.req.param('stepId')
-  const extras = isLiveStepId(stepId)
-    ? await liveStepExtras(db, stepId, c.req.param('runId'), workflow.id, c.get('organizationId'))
-    : await db.getRunStepExtras(stepId, c.req.param('runId'), workflow.id)
+  const extras = await runStepExtras(
+    db,
+    stepId,
+    c.req.param('runId'),
+    workflow.id,
+    c.get('organizationId'),
+  )
   if (!extras) return c.json({ error: 'Step not found' }, 404)
   return c.json(runStepExtrasRecord(extras))
 })

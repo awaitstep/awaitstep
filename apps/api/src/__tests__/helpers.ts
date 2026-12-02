@@ -504,6 +504,13 @@ const mockDb: DatabaseAdapter = {
     if (!project || project.organizationId !== TEST_ORG_ID) return null
     return { workflow, organizationId: project.organizationId, ...testGrantRows() }
   },
+  async getWorkflowInProject(userId, workflowId, ref, workspace) {
+    const found = await this.getWorkflowForUser(userId, workflowId)
+    const scope = await this.getProjectIfMember(userId, ref, workspace)
+    if (!found || !scope || found.workflow.projectId !== scope.project.id) return null
+    const { id, organizationId, name } = scope.project
+    return { ...found, project: { id, organizationId, name }, named: scope.workspace }
+  },
   async getWorkspaceInProject(projectId, ref) {
     const w = workspacesOf(projectId).find((x) =>
       'id' in ref ? x.id === ref.id : x.slug === ref.slug,
@@ -748,9 +755,6 @@ const mockDb: DatabaseAdapter = {
   async getItemHead() {
     return null
   },
-  async getItemPlace() {
-    return null
-  },
   async getItemDeploy() {
     return null
   },
@@ -765,6 +769,12 @@ const mockDb: DatabaseAdapter = {
   },
   async getItemPlacedNodes() {
     return { types: [], installed: [], custom: [] }
+  },
+  async getItemRunGraph(workflowId, runId) {
+    const run = store.runs.get(runId)
+    const version = run?.versionId ? store.versions.get(run.versionId) : undefined
+    const ir = run?.workflowId === workflowId && version ? version.ir : null
+    return { ir, types: [], installed: [], custom: [] }
   },
   async getItemNodes() {
     return { installed: [], custom: [] }
@@ -1639,6 +1649,27 @@ const mockDb: DatabaseAdapter = {
     if (!run || run.workflowId !== workflowId) return null
     const { deployedName: _internal, params, ...detail } = run
     return { ...detail, trigger: detail.trigger as RunTrigger | null, hasParams: params !== null }
+  },
+  async getRunState(runId, workflowId) {
+    const run = store.runs.get(runId)
+    if (!run || run.workflowId !== workflowId) return null
+    return { status: run.status, output: run.output, error: run.error, updatedAt: run.updatedAt }
+  },
+  async getRunStateWithSteps(runId, workflowId) {
+    const record = await this.getRunState(runId, workflowId)
+    if (!record) return null
+    return { record, ...(await this.listRunSteps(runId, workflowId)) }
+  },
+  async getRunPage(runId, workflowId, organizationId) {
+    const run = await this.getRunDetail(runId, workflowId)
+    if (!run) return null
+    const { workflowId: _workflow, versionId: _version, ...page } = run
+    const held = run.connectionId ? store.connections.get(run.connectionId) : undefined
+    const account =
+      held && held.organizationId === organizationId
+        ? { name: held.name, credentials: held.credentials }
+        : null
+    return { ...page, account }
   },
   async getRunParams(runId, workflowId, connectionId) {
     const run = store.runs.get(runId)
