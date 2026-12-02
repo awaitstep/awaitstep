@@ -1,3 +1,4 @@
+import { reservedEnvVarIssue } from '@awaitstep/ir'
 import {
   MASKED_SECRET_VALUE,
   NAME_PATTERN,
@@ -106,6 +107,8 @@ export function envVarsError(rows: readonly EnvRow[]): string | null {
     if (!NAME_PATTERN.test(name)) {
       return `“${name}” isn’t a valid name. Use capital letters, digits and underscores, starting with a letter.`
     }
+    const reserved = reservedEnvVarIssue(name)
+    if (reserved) return `${reserved}. Rename “${name}”.`
     if (seen.has(name)) return `“${name}” is used more than once. Rename one.`
     seen.add(name)
   }

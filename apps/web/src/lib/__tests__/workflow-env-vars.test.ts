@@ -68,6 +68,12 @@ describe('envVarsError', () => {
     expect(envVarsError([{ name: 'my-key', value: '' }])).toMatch(/isn’t a valid name/)
   })
 
+  it('refuses a name a deploy sets itself', () => {
+    expect(envVarsError([{ name: 'SECRET_AWAITSTEP_REPORT_TOKEN', value: 'x' }])).toMatch(
+      /used by AwaitStep/,
+    )
+  })
+
   it('refuses one name used twice, even as a secret and a plain variable', () => {
     expect(
       envVarsError([

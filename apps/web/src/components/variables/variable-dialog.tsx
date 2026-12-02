@@ -1,6 +1,6 @@
 import { useId, useState, type SubmitEvent } from 'react'
 import { Braces, Trash2 } from 'lucide-react'
-import { isEnvVarName } from '@awaitstep/ir'
+import { isEnvVarName, reservedEnvVarIssue } from '@awaitstep/ir'
 import { errorFieldOf } from '../../data/dashboard/errors'
 import { ApiError } from '../../lib/api-client'
 import { useDeleteVariable, useSetVariable } from '../../data/dashboard/variables'
@@ -135,6 +135,11 @@ export function VariableDialog({ org, mode, target, places, onClose }: VariableD
     if (!target) return
     if (!isEnvVarName(name)) {
       setNameIssue(NAME_RULE)
+      return
+    }
+    const reserved = reservedEnvVarIssue(name)
+    if (reserved) {
+      setNameIssue(reserved)
       return
     }
     save.mutate(

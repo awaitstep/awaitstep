@@ -31,7 +31,7 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
   const queryClient = useQueryClient()
   const prevStatus = useRef<string | null>(null)
 
-  const { run, isLoading, isCall, stream } = useRunRecord(workflowId, runId, kind)
+  const { run, isLoading, isCall, stream, readFailed } = useRunRecord(workflowId, runId, kind)
 
   // Refresh run lists once this run transitions into a terminal state.
   useEffect(() => {
@@ -57,7 +57,16 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
     return <CallView slugs={slugs} workflowId={workflowId} run={run} />
   }
   // Keyed by run: Run again opens another, which starts with its own selection.
-  return <RunView key={run.id} slugs={slugs} workflowId={workflowId} run={run} stream={stream} />
+  return (
+    <RunView
+      key={run.id}
+      slugs={slugs}
+      workflowId={workflowId}
+      run={run}
+      stream={stream}
+      readFailed={readFailed}
+    />
+  )
 }
 
 function RunView({
@@ -65,11 +74,13 @@ function RunView({
   workflowId,
   run,
   stream,
+  readFailed,
 }: {
   slugs: WorkspaceSlugs
   workflowId: string
   run: RunSummary
   stream: StreamMode
+  readFailed: boolean
 }) {
   const queries = useQueries()
   const telemetry = useRunTelemetry(workflowId, run, stream)
@@ -110,6 +121,7 @@ function RunView({
             spanMs={telemetry.spanMs}
             loaded={telemetry.stepsLoaded}
             notice={telemetry.stepsNotice}
+            readFailed={readFailed}
             runStatus={run.status}
             selectedId={selected?.id}
             onSelect={setPicked}
