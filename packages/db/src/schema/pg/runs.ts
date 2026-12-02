@@ -34,6 +34,13 @@ export const workflowRuns = pgTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
+    // Its workflow says when it starts and ends, so it is looked at far less often: 1, and 2 once
+    // it said it is over.
+    reported: integer('reported').notNull().default(0),
+    // When the background sync looks at it next; null is never (it ended, or its provider tells).
+    checkAt: isoTimestamp('check_at'),
+    // Looks in a row since it last told anything: a reported run's next one is further off.
+    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: isoTimestamp('created_at')
       .notNull()
       .default(sql`now()`),
@@ -51,5 +58,12 @@ export const workflowRuns = pgTable(
       table.connectionId,
       table.instanceId,
     ),
+    // The runs to look at next, longest due first. Ended runs are never in it.
+    index('idx_workflow_runs_checked')
+      .on(table.workflowId)
+      .where(sql`check_at is not null`),
+    index('idx_workflow_runs_check')
+      .on(table.checkAt)
+      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
 )

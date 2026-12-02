@@ -7,6 +7,15 @@ import type { UpsertRunStepData } from '../types.js'
 
 const now = '2026-10-08T00:00:00.000Z'
 
+/** Every run is due, and stays due. */
+const CHECK_TIMES = {
+  now: '2100-01-01T00:00:00.000Z',
+  reported: [],
+  reportedLater: now,
+  byAge: [],
+  older: now,
+}
+
 function createTestDb() {
   const sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
@@ -19,7 +28,7 @@ function createTestDb() {
     INSERT INTO workspaces VALUES ('ws-1', 'p-1', 'Sales', 'sales');
     CREATE TABLE connections (id text PRIMARY KEY, organization_id text NOT NULL, created_by text, provider text NOT NULL, name text NOT NULL, credentials text NOT NULL, all_projects integer, token_status text NOT NULL DEFAULT 'unchecked', token_expires_at text, token_checked_at text, project_id text, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE workflows (id text PRIMARY KEY, project_id text NOT NULL, workspace_id text, name text NOT NULL, kind text NOT NULL DEFAULT 'workflow', description text, trigger_code text, current_version_id text, created_by text, created_at text NOT NULL, updated_at text NOT NULL, position integer, archived_at text, deleted_at text);
-    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, created_at text NOT NULL, updated_at text NOT NULL);
+    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, reported integer NOT NULL DEFAULT 0, check_at text, check_attempts integer NOT NULL DEFAULT 0, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE deployments (id text PRIMARY KEY, workflow_id text NOT NULL, version_id text, version_number integer, connection_id text, service_name text NOT NULL, service_url text, deployed_name text, status text NOT NULL, error text, created_at text NOT NULL, config_snapshot text);
     CREATE TABLE workflow_run_steps (
       id text PRIMARY KEY, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
@@ -41,7 +50,7 @@ function createTestDb() {
 
 /** The sync loop's rows without their accounts. */
 async function activeEntries(adapter: DrizzleDatabaseAdapter) {
-  return (await adapter.listActiveRunsForSyncWithAccounts()).map((r) => r.entry)
+  return (await adapter.claimDueRuns(CHECK_TIMES, 200)).map((r) => r.entry)
 }
 
 function seedRun(sqlite: Database.Database, runId: string, status = 'running') {
@@ -53,10 +62,10 @@ function seedRun(sqlite: Database.Database, runId: string, status = 'running') {
     .run(now, now)
   sqlite
     .prepare(
-      `INSERT INTO workflow_runs (id, workflow_id, version_id, connection_id, instance_id, status, created_at, updated_at)
-       VALUES (?, 'wf-1', 'v-1', 'conn-1', ?, ?, ?, ?)`,
+      `INSERT INTO workflow_runs (id, workflow_id, version_id, connection_id, instance_id, status, check_at, created_at, updated_at)
+       VALUES (?, 'wf-1', 'v-1', 'conn-1', ?, ?, ?, ?, ?)`,
     )
-    .run(runId, `inst-${runId}`, status, now, now)
+    .run(runId, `inst-${runId}`, status, now, now, now)
 }
 
 function step(overrides: Partial<UpsertRunStepData> = {}): UpsertRunStepData {
@@ -171,7 +180,7 @@ describe('RunStepsAdapter', () => {
   })
 })
 
-describe('listActiveRunsForSync', () => {
+describe('claimDueRuns', () => {
   let adapter: DrizzleDatabaseAdapter
   let sqlite: Database.Database
 

@@ -33,6 +33,7 @@ import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { atomicallyReturning } from './atomic.js'
+import { makeActiveRunsDue } from './run-checks.js'
 import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
@@ -778,13 +779,17 @@ export class ConnectionsAdapter {
     }
   }
 
-  /** Whether a row went: false when it was already gone. */
+  /** Whether a row went: false when it was already gone. Its active runs become due. */
   async delete(id: string): Promise<boolean> {
-    const rows = await this.db
-      .delete(this.table)
-      .where(eq(this.table.id, id))
-      .returning({ id: this.table.id })
-    return rows.length > 0
+    const r = this.t.workflowRuns
+    const [, gone] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      // Nothing can reach them again: their next look closes them.
+      makeActiveRunsDue(tx, r, eq(r.connectionId, id), new Date().toISOString()).returning({
+        id: r.id,
+      }),
+      tx.delete(this.table).where(eq(this.table.id, id)).returning({ id: this.table.id }),
+    ])
+    return gone!.length > 0
   }
 
   /**

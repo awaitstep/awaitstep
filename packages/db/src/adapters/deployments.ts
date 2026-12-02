@@ -5,10 +5,14 @@ import {
   or,
   lt,
   lte,
+  gte,
+  notExists,
+  exists,
   inArray,
   aliasedTable,
   getTableColumns,
   sql,
+  type SQL,
 } from 'drizzle-orm'
 import type { Deployment, DeploymentListItem } from '../types.js'
 import type { DeploymentLibraryVersion } from '../library-types.js'
@@ -22,6 +26,7 @@ import {
   type SettleDeploymentData,
   type StartDeploymentData,
 } from '../deployment-status.js'
+import { makeActiveRunsDue } from './run-checks.js'
 import { atomically } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
@@ -40,6 +45,8 @@ export class DeploymentsAdapter {
     private workflows: AnyTable,
     private projects: AnyTable,
     private libraryVersions: AnyTable,
+    private reportKeys: AnyTable,
+    private runs: AnyTable,
   ) {}
 
   async create(data: {
@@ -218,17 +225,57 @@ export class DeploymentsAdapter {
    * settled, which is what "live" and every history ordering read.
    */
   async settle(id: string, outcome: SettleDeploymentData): Promise<void> {
-    await this.db
-      .update(this.table)
-      .set({
-        status: outcome.status,
-        serviceName: outcome.serviceName ?? '',
-        serviceUrl: outcome.serviceUrl ?? null,
-        deployedName: outcome.deployedName ?? null,
-        error: outcome.error ?? null,
-        createdAt: new Date().toISOString(),
-      })
-      .where(eq(this.table.id, id))
+    const t = this.table
+    const k = this.reportKeys
+    const settled = aliasedTable(t, 'settled')
+    await atomically(this.db, (tx) => {
+      const update = tx
+        .update(t)
+        .set({
+          status: outcome.status,
+          serviceName: outcome.serviceName ?? '',
+          serviceUrl: outcome.serviceUrl ?? null,
+          deployedName: outcome.deployedName ?? null,
+          error: outcome.error ?? null,
+          createdAt: new Date().toISOString(),
+        })
+        .where(eq(t.id, id))
+      if (outcome.status === 'success') return [update]
+      // A takedown meanwhile left the key to this deploy, which didn't come to need it.
+      const its = this.db
+        .select({ one: sql`1` })
+        .from(settled)
+        .where(
+          and(
+            eq(settled.id, id),
+            eq(settled.workflowId, k.workflowId),
+            eq(settled.connectionId, k.connectionId),
+          ),
+        )
+      const held = this.heldBy(eq(t.workflowId, k.workflowId), eq(t.connectionId, k.connectionId))
+      return [update, tx.delete(k).where(and(exists(its), notExists(held)))]
+    })
+  }
+
+  /** A deploy there that is live, or on its way: it holds the report key. */
+  private heldBy(workflow: SQL, connection: SQL) {
+    const t = this.table
+    return this.db
+      .select({ one: sql`1` })
+      .from(t)
+      .where(
+        and(
+          workflow,
+          connection,
+          or(
+            eq(t.status, 'success'),
+            and(
+              inArray(t.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
+              gte(t.startedAt, staleBefore()),
+            ),
+          ),
+        ),
+      )
   }
 
   /**
@@ -302,17 +349,40 @@ export class DeploymentsAdapter {
     before: string,
     takenDownBy: string | null,
   ): Promise<void> {
-    await this.db
-      .update(this.table)
-      .set({ status: 'taken_down', takenDownAt: new Date().toISOString(), takenDownBy })
-      .where(
-        and(
-          eq(this.table.workflowId, workflowId),
-          eq(this.table.connectionId, connectionId),
-          eq(this.table.status, 'success'),
-          lte(this.table.createdAt, before),
+    const k = this.reportKeys
+    const t = this.table
+    const { runs } = this
+    const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, connectionId))
+    await atomically(this.db, (tx) => [
+      tx
+        .update(this.table)
+        .set({ status: 'taken_down', takenDownAt: new Date().toISOString(), takenDownBy })
+        .where(
+          and(
+            eq(this.table.workflowId, workflowId),
+            eq(this.table.connectionId, connectionId),
+            eq(this.table.status, 'success'),
+            lte(this.table.createdAt, before),
+          ),
         ),
-      )
+      // Nothing left there may report any more.
+      tx
+        .delete(k)
+        .where(
+          and(
+            eq(k.workflowId, workflowId),
+            eq(k.connectionId, connectionId),
+            lte(k.createdAt, before),
+            notExists(held),
+          ),
+        ),
+      makeActiveRunsDue(
+        tx,
+        runs,
+        and(eq(runs.workflowId, workflowId), eq(runs.connectionId, connectionId))!,
+        new Date().toISOString(),
+      ),
+    ])
   }
 }
 
