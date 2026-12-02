@@ -94,7 +94,6 @@ function itemKeys(slugs: WorkspaceSlugs) {
     dashKeys.runs(slugs.org, slugs.project),
     dashKeys.inProject('workspaces', slugs.org, slugs.project),
     dashKeys.projects(slugs.org),
-    dashKeys.failing(slugs.org),
     dashKeys.homeSummary(slugs.org),
     dashKeys.setup(slugs.org, slugs.project),
     dashKeys.scope(),

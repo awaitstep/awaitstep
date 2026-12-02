@@ -549,10 +549,6 @@ export const dashboardApi = {
     return request('/orgs')
   },
 
-  listFailing(org: string): Promise<{ data: ApiFailing[] }> {
-    return request(apiPath`/failing` + query({ org }))
-  },
-
   /** The org home's failing count and first row (the list lives behind the tile) and its recent activity. */
   getOrgHomeSummary(org: string): Promise<ApiOrgHomeSummary> {
     return request(apiPath`/orgs/${org}/home-summary`)

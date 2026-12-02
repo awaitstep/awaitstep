@@ -142,12 +142,7 @@ export function useDeleteProject(org: string, project: string) {
     onSuccess: () =>
       invalidateAll(
         client,
-        [
-          ...projectKeys(org),
-          ...throughProject(org, project),
-          dashKeys.failing(org),
-          dashKeys.homeSummary(org),
-        ],
+        [...projectKeys(org), ...throughProject(org, project), dashKeys.homeSummary(org)],
         { org, project },
       ),
   })
@@ -174,10 +169,8 @@ export function useMoveProject(org: string, project: string) {
           ...projectKeys(org),
           ...projectKeys(moved.org),
           ...throughProject(org, project),
-          dashKeys.failing(org),
           dashKeys.homeSummary(org),
           // The org it moved into now shows its failures and activity.
-          dashKeys.failing(moved.org),
           dashKeys.homeSummary(moved.org),
         ],
         { org, project },

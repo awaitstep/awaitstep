@@ -156,12 +156,13 @@ describe('hidden workspaces and projects', () => {
       createdAt: '2026-10-28T00:00:00.000Z',
       updatedAt: '2026-10-28T00:00:00.000Z',
     })
-    expect(
-      (await (await h.app.request('/api/failing?org=acme', h.as('u-eve'))).json()).data,
-    ).toEqual([])
-    expect(
-      (await (await h.app.request('/api/failing?org=acme', h.as('u-gus'))).json()).data,
-    ).toHaveLength(1)
+    const failingFor = async (user: string) =>
+      (await (await h.app.request('/api/orgs/acme/home-summary', h.as(user))).json()).failing
+    expect(await failingFor('u-eve')).toEqual({ count: 0, first: null })
+    expect(await failingFor('u-gus')).toMatchObject({
+      count: 1,
+      first: { workflow: { name: expect.any(String) } },
+    })
     expect(
       (await (await h.app.request('/api/runs?projectId=p-101', h.as('u-eve'))).json()).data,
     ).toEqual([])

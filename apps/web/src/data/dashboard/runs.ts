@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { dashboardApi, type ApiRunFilter } from '../../lib/dashboard-api'
 import type { FailingItem, RunFilter, RunPage, WorkspaceRun } from '../../types/dashboard/runs'
 import type { ScopeSlugs } from '../../types/dashboard/scope'
-import { toFailingItem, toRunPage } from './api/runs'
+import { toRunPage } from './api/runs'
 import { collectPages } from './export-pages'
 import { dashKeys } from './keys'
 
@@ -35,18 +35,10 @@ export function useWorkspaceRuns(slugs: Required<ScopeSlugs>, filter: RunFilter 
   })
 }
 
-/** Org home "Failing now", across every project and workspace the viewer can open. */
 /** The org home's Failing now: a count and the first row, not the list. */
 export interface FailingNowSummary {
   count: number
   first: FailingItem | null
-}
-
-export function useFailingNow(org: string) {
-  return useQuery({
-    queryKey: dashKeys.failing(org),
-    queryFn: () => dashboardApi.listFailing(org).then((res) => res.data.map(toFailingItem)),
-  })
 }
 
 /**

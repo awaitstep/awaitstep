@@ -545,9 +545,11 @@ describe('workspace routes', () => {
       const headers = { Authorization: `Bearer ${PROJECT_KEY}` }
       expect((await app.request(`/api/scope?org=${TEST_ORG_SLUG}`, { headers })).status).toBe(403)
       expect((await app.request('/api/orgs', { headers })).status).toBe(403)
-      // Failing runs span the org, wider than a project key's pin.
-      expect((await app.request('/api/failing', { headers })).status).toBe(403)
-      expect((await app.request(`/api/failing?org=${TEST_ORG_SLUG}`)).status).toBe(200)
+      // The org home's summary spans the org, wider than a project key's pin.
+      expect(
+        (await app.request(`/api/orgs/${TEST_ORG_SLUG}/home-summary`, { headers })).status,
+      ).toBe(403)
+      expect((await app.request(`/api/orgs/${TEST_ORG_SLUG}/home-summary`)).status).toBe(200)
     })
   })
 })

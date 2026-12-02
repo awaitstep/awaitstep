@@ -167,14 +167,3 @@ describe('GET /api/orgs', () => {
     expect(data[0].viewerCan.createProject.allowed).toBe(true)
   })
 })
-
-describe('GET /api/failing', () => {
-  it('answers for the org by slug', async () => {
-    resetStore()
-    const app = createTestApp()
-    const res = await app.request(`/api/failing?org=${TEST_ORG_SLUG}`)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: [] })
-    expect((await app.request('/api/failing?org=elsewhere')).status).toBe(404)
-  })
-})

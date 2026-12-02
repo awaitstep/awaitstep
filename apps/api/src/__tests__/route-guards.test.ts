@@ -80,7 +80,7 @@ function sessionOnly(method: string, path: string): boolean {
   if (/^\/api\/account(\/|$)/.test(path)) return true
   // Extension routes: no key mapping reaches them.
   if (path.startsWith('/api/ext/')) return true
-  if (path === '/api/scope' || path === '/api/failing' || path === '/api/providers') return true
+  if (path === '/api/scope' || path === '/api/providers') return true
   // The org list, and an org's logo: set from the dashboard only.
   if (/^\/api\/orgs(\/|$)/.test(path)) return true
   if (/^\/api\/workspaces\/:id\/access-request/.test(path)) return true

@@ -36,7 +36,6 @@ export const dashKeys = {
   landingProject: (org: string, recent: string[]) =>
     ['dash', 'projects', org, 'landing', recent] as const,
   projectSlug: (org: string, name: string) => ['dash', 'projects', org, 'slug', name] as const,
-  failing: (org: string) => ['dash', 'failing', org] as const,
   /** The org home's Failing now tile and Recent activity: one request. */
   homeSummary: (org: string) => ['dash', 'home-summary', org] as const,
   scope: () => ['dash', 'scope'] as const,

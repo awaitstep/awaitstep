@@ -801,8 +801,8 @@ reads: no whole rows, no emails outside the audience `/scope` and
 `/members` define, and no secret or credential.
 
 - `GET /orgs/:slug/home-summary` — `{ projects, deployed, failing: { count, first }, activity[≤5] }`
-  for the org home; `first` is the same workflow/project/workspace/run record
-  `/failing` returns, or `null`. `activity` is Recent activity, newest first:
+  for the org home; `first` is the most recent failure's workflow, project,
+  workspace and run, or `null`. `activity` is Recent activity, newest first:
   each successful deploy, each workflow's latest failed run and each share to
   the project, in workspaces the viewer can open — `{ id, kind:
 "deployed"|"failed"|"shared", workflow: { name, kind }, version, project: {
@@ -914,13 +914,6 @@ removed image stops showing within it),
 `Content-Security-Policy: default-src 'none'; sandbox` and
 `Cross-Origin-Resource-Policy: same-site`. An image that was replaced or
 cleared, or whose owner was deleted, is `404`.
-
-### `GET /failing`
-
-Session only. Workflows and functions whose latest run failed, across the
-organization's workspaces the caller can open (`?org=` or
-`?organizationId=`), most recent failure first, with the run and where each
-lives.
 
 ---
 
