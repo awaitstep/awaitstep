@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import type { RunSummary } from '../../lib/api-client'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { flatSteps, focusStep, runWhereabouts } from '../../lib/run-step-list'
-import type { StreamMode } from '../../lib/run-stream'
+import type { HeldRunPage } from '../../lib/run-page-cache'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { useRunRecord } from '../../hooks/use-run-record'
 import { useRunTelemetry } from '../../hooks/use-run-telemetry'
-import { useQueries } from '../../contexts/api-client-context'
-import { runConnection } from './run-connection'
 import { RunBand } from './run-band'
 import { RunHead } from './run-head'
 import { RunPathCard } from './run-path-card'
@@ -23,16 +20,15 @@ interface RunDetailProps {
   slugs: WorkspaceSlugs
   runId: string
   workflowId: string
-  /** A function's runs are calls, and read as one. */
-  kind?: 'workflow' | 'script'
 }
 
 /** One run's page (26a–26c), under its workflow; the frame's breadcrumb names the workflow. */
-export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDetailProps) {
+export function RunDetail({ slugs, runId, workflowId }: RunDetailProps) {
   const queryClient = useQueryClient()
   const prevStatus = useRef<string | null>(null)
 
-  const { run, isLoading, isCall, stream, readFailed } = useRunRecord(workflowId, runId, kind)
+  const { page, isLoading, readFailed } = useRunRecord(workflowId, runId)
+  const run = page?.run
 
   // Refresh run lists once this run transitions into a terminal state.
   useEffect(() => {
@@ -51,10 +47,10 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
       </div>
     )
   }
-  if (!run) {
+  if (!page || !run) {
     return <div className="mt-12 text-center text-sm text-muted-foreground">Run not found</div>
   }
-  if (isCall) {
+  if (run.isCall) {
     return <CallView slugs={slugs} workflowId={workflowId} run={run} />
   }
   // Keyed by run: Run again opens another, which starts with its own selection.
@@ -63,8 +59,7 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
       key={run.id}
       slugs={slugs}
       workflowId={workflowId}
-      run={run}
-      stream={stream}
+      page={page}
       readFailed={readFailed}
     />
   )
@@ -73,26 +68,17 @@ export function RunDetail({ slugs, runId, workflowId, kind = 'workflow' }: RunDe
 function RunView({
   slugs,
   workflowId,
-  run,
-  stream,
+  page,
   readFailed,
 }: {
   slugs: WorkspaceSlugs
   workflowId: string
-  run: RunSummary
-  stream: StreamMode
+  page: HeldRunPage
   readFailed: boolean
 }) {
-  const queries = useQueries()
-  const telemetry = useRunTelemetry(workflowId, run, stream)
+  const { run } = page
+  const telemetry = useRunTelemetry(workflowId, page)
   const [picked, setPicked] = useState<string | undefined>(undefined)
-
-  // A project's own accounts, named by the deploy page's answer.
-  const { data: deployConnections } = useQuery({
-    ...queries.connections.forDeploy(workflowId),
-    retry: false,
-  })
-  const connection = runConnection(run.connectionId, deployConnections)
 
   const items = flatSteps(telemetry.entries)
   const focus = focusStep(items, run.status)
@@ -103,16 +89,12 @@ function RunView({
   return (
     <div className="flex flex-col gap-[18px]">
       <RunHead slugs={slugs} workflowId={workflowId} run={run} />
-      <RunBand
-        workflowId={workflowId}
-        run={run}
-        connection={connection}
-        whereabouts={whereabouts}
-      />
+      <RunBand workflowId={workflowId} run={run} whereabouts={whereabouts} />
       <div className="grid items-stretch gap-[18px] lg:grid-cols-[1.15fr_1fr]">
         <RunPathCard
           workflowId={workflowId}
           ir={telemetry.ir}
+          nodes={page.graph?.nodes}
           nodeStatuses={telemetry.nodeStatuses}
           whereabouts={whereabouts}
         />

@@ -1,11 +1,7 @@
 import type { RunStepsResponse, RunSummary } from './api-client'
 import { isTerminalRunStatus } from './run-steps'
 
-/** A run's record as its page holds it. */
-export const runKey = (workflowId: string, runId: string) =>
-  ['workflow-run', workflowId, runId] as const
-
-/** A run's steps as every page that shows them holds them. */
+/** A run's steps as the editor's last-run overlay holds them (the run's own page holds its own). */
 export const runStepsKey = (workflowId: string, runId: string | undefined) =>
   ['workflow-run-steps', workflowId, runId] as const
 
@@ -17,6 +13,8 @@ export function keepShown(shown: HeldSteps | undefined, next: RunStepsResponse):
   return next.unavailable && shown?.data.length ? { ...shown, unavailable: true } : next
 }
 
+const SENT = ['status', 'output', 'error', 'updatedAt'] as const
+
 /** What a stream sends of a run's record. */
 export type RunPatch = Pick<RunSummary, 'status' | 'output' | 'error' | 'updatedAt'>
 
@@ -24,5 +22,6 @@ export type RunPatch = Pick<RunSummary, 'status' | 'output' | 'error' | 'updated
 export function patchRun<T extends RunPatch>(run: T | undefined, patch: RunPatch): T | undefined {
   if (!run) return run
   if (isTerminalRunStatus(run.status) && !isTerminalRunStatus(patch.status)) return run
+  if (SENT.every((field) => run[field] === patch[field])) return run
   return { ...run, ...patch }
 }

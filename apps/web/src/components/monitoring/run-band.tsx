@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { format, isToday } from 'date-fns'
-import type { RunSummary } from '../../lib/api-client'
+import type { RunPageRun } from '@awaitstep/ir'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import { useElapsedSeconds } from '../../hooks/use-elapsed-seconds'
-import type { RunConnection } from './run-connection'
 import { RunPayloadDialog } from './run-payload-dialog'
 
 const LABEL = 'text-xs text-muted-foreground'
@@ -21,8 +20,7 @@ const TRIGGER_NAME: Record<string, string> = {
 
 interface RunBandProps {
   workflowId: string
-  run: RunSummary
-  connection: RunConnection | null
+  run: RunPageRun
   /** Where it is or where it stopped, from its steps (a call: what it answered). */
   whereabouts: string
   /** A function's run is a call: its body shows on the page, not behind a link. */
@@ -30,7 +28,8 @@ interface RunBandProps {
 }
 
 /** The facts across the run page (26a): how long, when, what ran where, how it started. */
-export function RunBand({ workflowId, run, connection, whereabouts, call = false }: RunBandProps) {
+export function RunBand({ workflowId, run, whereabouts, call = false }: RunBandProps) {
+  const { account } = run
   const [payloadOpen, setPayloadOpen] = useState(false)
   const failed = run.status === 'errored'
   const payloadLink = run.hasParams && !call
@@ -64,13 +63,12 @@ export function RunBand({ workflowId, run, connection, whereabouts, call = false
       <Column
         label="Version"
         sub={
-          connection ? (
+          account ? (
             <span className="flex min-w-0 gap-2">
-              <span className="min-w-0 truncate">{connection.name}</span>
-              {connection.account && (
+              <span className="min-w-0 truncate">{account.name}</span>
+              {account.suffix && (
                 <span className="shrink-0">
-                  <span className="sr-only">, account </span>
-                  {connection.account}
+                  <span className="sr-only">, account </span>…{account.suffix}
                 </span>
               )}
             </span>
@@ -119,7 +117,7 @@ function Column({ label, sub, children }: { label: string; sub: ReactNode; child
 }
 
 /** Live while it runs (a second's tick), else from its start to its last update. */
-function RunDuration({ run }: { run: RunSummary }) {
+function RunDuration({ run }: { run: RunPageRun }) {
   const startMs = new Date(run.createdAt).getTime()
   const live = !isTerminalRunStatus(run.status)
   const elapsed = useElapsedSeconds(live ? startMs : null)

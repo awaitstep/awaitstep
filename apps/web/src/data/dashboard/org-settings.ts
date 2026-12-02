@@ -23,7 +23,6 @@ import {
   type OAuthStartOptions,
 } from './api/connections'
 import { allPages } from './api/pages'
-import { DEPLOY_CONNECTIONS } from './project-connections'
 import { dashKeys, invalidateAll } from './keys'
 import { useOrgPlace } from './place'
 import { ITEM_PAGES_KEY } from '../../lib/workflows/item-page-cache'
@@ -205,7 +204,7 @@ export function useStartCloudflareOAuth() {
 
 /**
  * Connections change the cards, each project's accounts (under this key),
- * the "Cloudflare connected" setup step, Deploy's list, items' own pages, and the old pages' list (`queries.connections`, behind the deploy page and the
+ * the "Cloudflare connected" setup step, items' own pages, and the old pages' list (`queries.connections`, behind the deploy page and the
  * canvas dialogs) — always mounted, so a change here reaches it without a reload.
  */
 function connectionKeys(org: string) {
@@ -213,7 +212,6 @@ function connectionKeys(org: string) {
     dashKeys.connections(org),
     dashKeys.inOrg('setup', org),
     LEGACY_CONNECTIONS,
-    DEPLOY_CONNECTIONS,
     ITEM_PAGES_KEY,
   ]
 }

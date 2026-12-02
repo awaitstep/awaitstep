@@ -2,7 +2,7 @@ import { fallbackPosition } from '../../lib/hydrate-workflow'
 import { useEffect, useMemo } from 'react'
 import { ReactFlow, Background, BackgroundVariant, type NodeTypes } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import type { WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
+import type { ItemNodes, WorkflowNode, Edge as IREdge } from '@awaitstep/ir'
 import { nodeTypes } from '../canvas/nodes'
 import { pinnedHandles, withEdgeSides } from '../../lib/canvas/node-sides'
 import { flowingEdgeIds, runningNodeIds, withFlow } from '../../lib/canvas/edge-flow'
@@ -20,11 +20,18 @@ interface RunCanvasPreviewProps {
   /** The run's workflow: its marketplace and Library nodes draw with their own icons. */
   workflowId?: string
   ir: string
+  /** What its marketplace and Library nodes are, already read: nothing is fetched for them. */
+  nodes?: ItemNodes
   /** Per-node run status; node chrome reads it through the overlay store. */
   nodeStatuses?: Record<string, StepStatus>
 }
 
-export function RunCanvasPreview({ workflowId, ir, nodeStatuses }: RunCanvasPreviewProps) {
+export function RunCanvasPreview({
+  workflowId,
+  ir,
+  nodes: given,
+  nodeStatuses,
+}: RunCanvasPreviewProps) {
   const setOverlay = useRunOverlayStore((s) => s.setOverlay)
   const clearOverlay = useRunOverlayStore((s) => s.clearOverlay)
 
@@ -76,7 +83,7 @@ export function RunCanvasPreview({ workflowId, ir, nodeStatuses }: RunCanvasPrev
   )
 
   return (
-    <NodeRegistryProvider workflowId={workflowId}>
+    <NodeRegistryProvider workflowId={workflowId} given={given}>
       <ReactFlow
         nodes={nodes}
         edges={flowEdges}

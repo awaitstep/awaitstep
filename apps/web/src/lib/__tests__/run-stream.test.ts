@@ -3,7 +3,6 @@ import {
   followRunStream,
   MAX_EVENT_CHARS,
   MIN_REOPEN_MS,
-  recordPollInterval,
   RUN_POLL_MS,
   stepsPollInterval,
   STREAM_SILENT_MS,
@@ -142,14 +141,6 @@ describe('a stream being live', () => {
     await expect(following).rejects.toThrow()
     expect(modes.at(-1)).not.toBe('data')
   })
-})
-
-it.each([
-  [true, 'off', RUN_POLL_MS],
-  [true, 'data', false],
-  [false, 'off', false],
-] as const)('record poll (active %s, stream %s) → %s', (active, mode, interval) => {
-  expect(recordPollInterval(active, mode)).toBe(interval)
 })
 
 describe('how often steps are polled', () => {

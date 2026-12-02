@@ -44,12 +44,12 @@ describe('API paths built from ids', () => {
   })
 
   it('encodes nested ids as well', async () => {
-    await api.getWorkflowRun('../projects/p1', 'r/1')
-    expect(requested()).toContain('/workflows/..%2Fprojects%2Fp1/runs/r%2F1?projectId=prj_1')
+    await api.getRunPage('../projects/p1', 'r/1')
+    expect(requested()).toContain('/workflows/..%2Fprojects%2Fp1/page/runs/r%2F1?projectId=prj_1')
   })
 
   it('sends nothing for an id that is a dot segment', () => {
-    expect(() => api.getWorkflowRun('..', 'r1')).toThrow()
+    expect(() => api.getRunPage('..', 'r1')).toThrow()
     expect(() => api.getWorkflowFull('wf_1', undefined)).not.toThrow()
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })

@@ -12,12 +12,16 @@ interface RunPayloadDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
+/** A run's start payload, as its page holds it: the dialog and a call's Request card show the same one. */
+export const runPayloadKey = (workflowId: string, runId: string) =>
+  ['run-page-payload', workflowId, runId] as const
+
 /** "See the payload": what the run was started with, read when it opens. */
 export function RunPayloadDialog({ workflowId, runId, open, onOpenChange }: RunPayloadDialogProps) {
   const api = useApi()
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['workflow-run-params', workflowId, runId],
-    queryFn: () => api.getWorkflowRunParams(workflowId, runId),
+    queryKey: runPayloadKey(workflowId, runId),
+    queryFn: () => api.getRunPagePayload(workflowId, runId),
     enabled: open,
     // A run's payload never changes.
     staleTime: Infinity,

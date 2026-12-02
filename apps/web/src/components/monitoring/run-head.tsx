@@ -1,6 +1,6 @@
 import { Play } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { RunSummary } from '../../lib/api-client'
+import type { RunPageRun } from '@awaitstep/ir'
 import type { ActionToast } from '../../lib/action-toast'
 import { isTerminalRunStatus } from '../../lib/run-steps'
 import { runPath, type WorkspaceSlugs } from '../../lib/dashboard-paths'
@@ -8,7 +8,6 @@ import { useApi } from '../../contexts/api-client-context'
 import { useGoTo } from '../navigation/router-shell-link'
 import { Button } from '../ui/button'
 import { CopyIconButton } from '../ui/copy-icon-button'
-import { isCallRun } from '../../lib/run-call'
 import { RunActions } from './run-actions'
 import { RunStatusBadge } from './run-status-badge'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
@@ -22,7 +21,7 @@ const RETRYABLE = new Set(['errored', 'terminated'])
 interface RunHeadProps {
   slugs: WorkspaceSlugs
   workflowId: string
-  run: RunSummary
+  run: RunPageRun
   /** A function's run is a call: "Call …", and it can be made again whatever came back. */
   call?: boolean
 }
@@ -68,7 +67,7 @@ export function RunHead({ slugs, workflowId, run, call = false }: RunHeadProps) 
         )}
       </div>
       {/* The id an event is sent to (`instanceId`); a call has none of its own. */}
-      {!isCallRun(run) && (
+      {!run.isCall && (
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <span className="min-w-0 truncate font-mono text-foreground" title={run.instanceId}>
             {run.instanceId}

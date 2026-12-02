@@ -1,15 +1,9 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { RunStepsResponse, RunSummary } from '../lib/api-client'
+import type { RunPageRecord, RunPageSteps } from '@awaitstep/ir'
 import { followRunStream, type StreamMode } from '../lib/run-stream'
-import {
-  keepShown,
-  patchRun,
-  runKey,
-  runStepsKey,
-  type HeldSteps,
-  type RunPatch,
-} from '../lib/run-steps-cache'
+import { runPageKey, withRecord, withSteps, type HeldRunPage } from '../lib/run-page-cache'
+import type { HeldSteps } from '../lib/run-steps-cache'
 import { isTerminalRunStatus } from '../lib/run-steps'
 import { useApi } from '../contexts/api-client-context'
 import { pathSegment } from '../lib/api-path'
@@ -47,8 +41,8 @@ function whenVisible(signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Follows the run's live event stream, writing what it sends into the run and
- * steps queries, so a caller's own polling can rest while it does. A close, an
+ * Follows the run's live event stream, writing what it sends into the page as
+ * held, so a caller's own polling can rest while it does. A close, an
  * error or a stall ends that. Only the server's own `timeout` reopens it, and
  * only while the page is in view.
  */
@@ -66,66 +60,68 @@ export function useRunStream({
     if (!enabled) return
     const controller = new AbortController()
     const { signal } = controller
-    const recordKey = runKey(workflowId, runId)
-    const stepsKey = runStepsKey(workflowId, runId)
+    const queryKey = runPageKey(workflowId, runId)
 
-    /** Writes into a query; a read of it begun before would answer with what was there then. */
-    const write = async <T>(
-      queryKey: readonly unknown[],
-      update: (held: T | undefined) => T | undefined,
-    ) => {
+    // How many times the stream has written into the page.
+    let writes = 0
+
+    /** Writes into the page; a read of it begun before would answer with what was there then. */
+    const write = async (update: (held: HeldRunPage | undefined) => HeldRunPage | undefined) => {
       if (signal.aborted) return
+      writes += 1
       await queryClient.cancelQueries({ queryKey, exact: true })
-      if (!signal.aborted) queryClient.setQueryData<T>(queryKey, update)
+      if (signal.aborted) return
+      queryClient.setQueryData<HeldRunPage>(queryKey, update)
     }
-    const writeRecord = (patch: RunPatch) =>
-      write<RunSummary>(recordKey, (run) => patchRun(run, patch))
+    const writeRecord = (patch: RunPageRecord) => write((held) => withRecord(held, patch))
 
     // Whether the steps held are what the stream sent last, rather than read for it.
     let stepsSent = false
     // A record that has ended closes this stream, so it waits for the last of the steps.
-    let last: RunPatch | null = null
+    let last: RunPageRecord | null = null
     const settle = async () => {
       const ended = last
       last = null
       if (ended) await writeRecord(ended)
     }
-    // One read of a part at a time, and one more after it if it was asked for meanwhile:
+    // One read at a time, and one more after it if it was asked for meanwhile:
     // each would otherwise cancel the last, and a busy run's would never finish.
-    const reading = new Map<readonly unknown[], { again: boolean }>()
-    const read = async (queryKey: readonly unknown[], fail: () => void) => {
-      const under = reading.get(queryKey)
-      if (under) {
-        under.again = true
+    let reading: { again: boolean } | null = null
+    const read = async (fail: () => void) => {
+      if (reading) {
+        reading.again = true
         return
       }
       const mine = { again: true }
-      reading.set(queryKey, mine)
+      reading = mine
       while (mine.again && !signal.aborted) {
         mine.again = false
+        const before = writes
         await queryClient.invalidateQueries({ queryKey, exact: true })
+        // The record and the steps are one entry: a write of one cancels a read asked
+        // for the other, which is then made again.
+        if (writes !== before) mine.again = true
         if (queryClient.getQueryState(queryKey)?.status === 'error') fail()
       }
-      reading.delete(queryKey)
+      reading = null
     }
 
     const take = async (name: string | undefined, data: string, fail: () => void) => {
       if (signal.aborted) return
       switch (name) {
-        case 'error':
-          onReadFailed({
-            updatedAt: queryClient.getQueryData<RunSummary>(recordKey)?.updatedAt,
-            steps: queryClient.getQueryData<HeldSteps>(stepsKey),
-          })
+        case 'error': {
+          const held = queryClient.getQueryData<HeldRunPage>(queryKey)
+          onReadFailed({ updatedAt: held?.run.updatedAt, steps: held?.steps })
           return
+        }
         case 'steps': {
           onReadFailed(null)
-          const next = JSON.parse(data) as RunStepsResponse
+          const next = JSON.parse(data) as RunPageSteps
           stepsSent = true
-          return write<HeldSteps>(stepsKey, (shown) => keepShown(shown, next))
+          return write((held) => withSteps(held, next))
         }
         case 'record': {
-          const patch = JSON.parse(data) as RunPatch
+          const patch = JSON.parse(data) as RunPageRecord
           if (isTerminalRunStatus(patch.status)) last = patch
           else {
             last = null
@@ -137,19 +133,22 @@ export function useRunStream({
           const { what } = JSON.parse(data) as { what: string }
           if (what === 'steps') stepsSent = false
           else last = null
-          void read(what === 'steps' ? stepsKey : recordKey, fail)
+          // Either part is read with the other: one poll carries both.
+          void read(fail)
           return
         }
         case 'done':
           if (last) {
             if (stepsSent) {
-              await write<HeldSteps>(stepsKey, (held) => held && { ...held, settled: true })
+              await write(
+                (held) =>
+                  held && { ...held, steps: held.steps && { ...held.steps, settled: true } },
+              )
             }
             return settle()
           }
           // Over without its end having been sent: the page reads it.
-          void queryClient.invalidateQueries({ queryKey: stepsKey })
-          void queryClient.invalidateQueries({ queryKey: recordKey })
+          void queryClient.invalidateQueries({ queryKey, exact: true })
       }
     }
 

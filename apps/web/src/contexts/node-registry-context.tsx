@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NodeRegistry, bundledNodeDefinitions, isBuiltinNodeType } from '@awaitstep/ir'
-import type { ItemCustomNode } from '@awaitstep/ir'
+import type { ItemCustomNode, ItemNodes } from '@awaitstep/ir'
 import { EDITOR_NODES_KEY } from '../lib/workflows/editor-node-keys'
 import { useWorkflowStore } from '../stores/workflow-store'
 import { useApiReady, useQueries } from './api-client-context'
@@ -49,6 +49,8 @@ interface NodeRegistryProviderProps {
   versionParam?: string
   /** Read the nodes the graph places; the rest when a list of them opens. */
   placedOnly?: boolean
+  /** The nodes a graph places, read by whoever shows it: with these, nothing is fetched here. */
+  given?: ItemNodes
   children: ReactNode
 }
 
@@ -56,11 +58,12 @@ export function NodeRegistryProvider({
   workflowId,
   versionParam,
   placedOnly = false,
+  given,
   children,
 }: NodeRegistryProviderProps) {
   const queries = useQueries()
   const ready = useApiReady()
-  const asked = ready && !!workflowId
+  const asked = ready && !!workflowId && !given
   const placedQuery = useQuery({
     ...queries.itemPage.placedNodes(workflowId ?? '', versionParam),
     enabled: asked && placedOnly,
@@ -86,31 +89,36 @@ export function NodeRegistryProvider({
 
   const registry = useMemo(() => {
     const merged = createDefaultRegistry()
-    for (const nodes of [placed, offered]) {
+    for (const nodes of [given, placed, offered]) {
       for (const def of nodes?.nodes ?? []) merged.register(def)
     }
-    for (const nodes of [placed, offered]) {
+    for (const nodes of [given, placed, offered]) {
       for (const entry of nodes?.custom ?? []) merged.register(entry.definition)
     }
     return merged
-  }, [placed, offered])
+  }, [given, placed, offered])
 
   const customNodes = useMemo<ReadonlyMap<string, CustomNodeSource>>(() => {
-    const entries = [...(placed?.custom ?? []), ...(offered?.custom ?? [])]
+    const entries = [
+      ...(given?.custom ?? []),
+      ...(placed?.custom ?? []),
+      ...(offered?.custom ?? []),
+    ]
     return entries.length === 0
       ? NO_CUSTOM_NODES
       : new Map(entries.map(({ definition, ...source }) => [definition.id, source] as const))
-  }, [placed, offered])
+  }, [given, placed, offered])
 
   // A failed refetch keeps the list it had; only a list never loaded is unknown.
   const deciding = !placedOnly || strayType ? offeredQuery : placedQuery
-  const customNodesStatus: CustomNodesStatus = !workflowId
-    ? 'ready'
-    : deciding.data !== undefined
+  const customNodesStatus: CustomNodesStatus =
+    !workflowId || given
       ? 'ready'
-      : deciding.isError
-        ? 'error'
-        : 'loading'
+      : deciding.data !== undefined
+        ? 'ready'
+        : deciding.isError
+          ? 'error'
+          : 'loading'
 
   const queryClient = useQueryClient()
   const refresh = useCallback(() => {

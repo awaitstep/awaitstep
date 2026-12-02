@@ -21,20 +21,17 @@ type WorkspaceSlugs = Required<ScopeSlugs>
 /**
  * What a change to a project's accounts reaches: its page and Add connection
  * (under the org's connections key), the "Cloudflare connected" setup step,
- * Deploy's account list, items' own pages (what is live where), and the old pages' connection list.
+ * items' own pages (what is live where), and the old pages' connection list.
  */
 function projectConnectionKeys(org: string, project: string) {
   return [
     dashKeys.connections(org),
     dashKeys.setup(org, project),
-    DEPLOY_CONNECTIONS,
     ITEM_PAGES_KEY,
     LEGACY_CONNECTIONS,
   ]
 }
 
-/** `useDeployConnections`' key prefix: every workflow's. */
-export const DEPLOY_CONNECTIONS = ['deploy-connections']
 const LEGACY_CONNECTIONS = ['connections']
 
 /** The accounts card (23a): its rows a page at a time, and the totals the first page brings. */
