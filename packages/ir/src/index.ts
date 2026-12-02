@@ -566,6 +566,16 @@ export type {
   WorkspaceItemListRow,
   WorkspaceWelcome,
 } from './place-pages.js'
+export type {
+  AccountOption,
+  AddableAccount,
+  DefaultAccount,
+  DefaultAccountOption,
+  OrgAccountCard,
+  ProjectAccount,
+  ProjectAccountCounts,
+  ProjectAccountsPage,
+} from './account-pages.js'
 export type { KeyTablePage, KeyTableRow } from './key-pages.js'
 export type {
   InvitationItem,

@@ -245,6 +245,8 @@ import { RoleFields } from './role-fields.js'
 import { ScopeAdapter } from './scope.js'
 import { ItemDeployAdapter } from './item-deploy.js'
 import { OrgHomeAdapter } from './org-home.js'
+import { AccountPagesAdapter } from './account-pages.js'
+import type { AccountPageReads } from '../account-page-types.js'
 import { MemberListsAdapter } from './member-lists.js'
 import { KeyListsAdapter } from './key-lists.js'
 import type { MemberListReads } from '../member-list-types.js'
@@ -392,6 +394,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _itemDeploy: ItemDeployAdapter
   private _orgHome: OrgHomeAdapter
   private _keyLists: KeyListsAdapter
+  private _accountPages: AccountPagesAdapter
   private _memberLists: MemberListsAdapter
   private _pickers: PickersAdapter
   private _placePages: PlacePagesAdapter
@@ -558,20 +561,28 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       roles,
       options?.refreshConnection,
     )
+    const accountTables = {
+      connections: schema.connections,
+      connectionProjects: schema.connectionProjects,
+      projectConnections: schema.projectConnections,
+      workspaceConnections: schema.workspaceConnections,
+      projects: schema.projects,
+      workspaces: schema.workspaces,
+      workflows: schema.workflows,
+      deployments: schema.deployments,
+      workflowVersions: schema.workflowVersions,
+      user: schema.user,
+    }
     this._projectConnections = new ProjectConnectionsAdapter(
       db,
-      {
-        connections: schema.connections,
-        connectionProjects: schema.connectionProjects,
-        projectConnections: schema.projectConnections,
-        workspaceConnections: schema.workspaceConnections,
-        projects: schema.projects,
-        workspaces: schema.workspaces,
-        workflows: schema.workflows,
-        deployments: schema.deployments,
-        workflowVersions: schema.workflowVersions,
-        user: schema.user,
-      },
+      accountTables,
+      this._dialect,
+      options?.tokenCrypto,
+      roles,
+    )
+    this._accountPages = new AccountPagesAdapter(
+      db,
+      accountTables,
       this._dialect,
       options?.tokenCrypto,
       roles,
@@ -1055,6 +1066,21 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   opensAnotherWorkspace(workspaceId: string, viewerId: string): Promise<boolean | null> {
     return this._placePages.opensAnotherWorkspace(workspaceId, viewerId)
+  }
+  pageProjectAccounts(...args: Parameters<AccountPageReads['pageProjectAccounts']>) {
+    return this._accountPages.projectAccounts(...args)
+  }
+  pageWorkspaceAccounts(...args: Parameters<AccountPageReads['pageWorkspaceAccounts']>) {
+    return this._accountPages.workspaceAccounts(...args)
+  }
+  listAccountOptions(...args: Parameters<AccountPageReads['listAccountOptions']>) {
+    return this._accountPages.options(...args)
+  }
+  listDefaultAccountOptions(...args: Parameters<AccountPageReads['listDefaultAccountOptions']>) {
+    return this._accountPages.defaultOptions(...args)
+  }
+  listAccountWorkspaces(...args: Parameters<AccountPageReads['listAccountWorkspaces']>) {
+    return this._accountPages.accountWorkspaces(...args)
   }
   pageOrgMembers(...args: Parameters<MemberListReads['pageOrgMembers']>) {
     return this._memberLists.orgMembers(...args)
