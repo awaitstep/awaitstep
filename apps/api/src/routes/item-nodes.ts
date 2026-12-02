@@ -34,7 +34,7 @@ const BUNDLED = new Set(bundledNodeDefinitions.map((definition) => definition.id
  * The instance's own nodes with the installed ones laid over them. An
  * extension's node keeps its id, as in a deploy's registry.
  */
-function offeredNodes(
+export function offeredNodes(
   base: AppNodeRegistry | undefined,
   row: ItemNodesRow,
   own: readonly NodeDefinition[],

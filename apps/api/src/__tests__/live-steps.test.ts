@@ -3,7 +3,7 @@ import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type { RunSyncTarget } from '@awaitstep/db'
 import { RunGoneError } from '@awaitstep/codegen'
 import { isLiveStepId, liveRunSteps, liveStepExtras, STEPS_UNAVAILABLE } from '../lib/live-steps.js'
-import { runView } from '../lib/run-view-read.js'
+import { runPageState, runPageSteps, runView } from '../lib/run-view-read.js'
 import { syncRunById } from '../lib/run-sync.js'
 import {
   mockDb,
@@ -199,6 +199,37 @@ describe('steps read live from their provider', () => {
     })
     expect(view.steps.behind).toBe(true)
     expect(JSON.stringify(view)).not.toContain('"ok":true')
+  })
+
+  it('leaves a page its record and the steps it shows when the provider fails', async () => {
+    await seedRun()
+    const { provider } = live(new Error('503 from the provider'))
+    const unread = { data: [], coalescedInto: {}, notice: STEPS_UNAVAILABLE, unavailable: true }
+    expect(await runPageSteps(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider)).toEqual(unread)
+    expect(await runPageState(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider)).toMatchObject({
+      record: { status: 'running' },
+      steps: unread,
+    })
+  })
+
+  it('asks no provider for the steps of a call, which has none', async () => {
+    await seedRun()
+    await mockDb.createRun({
+      id: 'run-call',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      instanceId: 'call_abc',
+      status: 'running',
+      trigger: 'api',
+    })
+    const { provider, getRunDetail } = live({})
+    expect(await liveRunSteps(mockDb, 'run-call', 'wf-1', TEST_ORG_ID, provider)).toBeNull()
+    expect(await runPageSteps(mockDb, 'run-call', 'wf-1', TEST_ORG_ID, provider)).toMatchObject({
+      data: [],
+    })
+    expect(getRunDetail).not.toHaveBeenCalled()
   })
 
   it('shows a page that the steps are no longer kept', async () => {

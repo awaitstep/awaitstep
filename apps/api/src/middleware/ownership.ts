@@ -5,6 +5,7 @@ import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectScopes, apiKeyWorkspaceScopes, isSession } from './auth.js'
 import { applyGrantRows } from './access.js'
 import { ORG_KEY_ON_PROJECT } from './key-permissions.js'
+import { MISSING_PROJECT, sessionProjectRef, workspaceParam } from './project.js'
 
 /**
  * Whether a scoped key reaches the workflow: a project-level key by the
@@ -18,6 +19,40 @@ function keyReaches(c: Context<AppEnv>, workflow: Workflow): boolean {
 }
 
 /**
+ * A signed-in request for a workflow item: the project it names and the
+ * workflow, checked in one statement in place of `requireProject` then
+ * `requireWorkflowAccess`, which both stand aside once `workflow` is set.
+ * Mounted ahead of them on the same paths. A key is left to those two: how it
+ * addresses a project is its own set of rules.
+ */
+export const resolveWorkflowScope = createMiddleware<AppEnv>(async (c, next) => {
+  if (!isSession(c)) return next()
+  const workflowId = c.req.param('workflowId') ?? c.req.param('id')
+  if (!workflowId) return c.json({ error: 'Not found' }, 404)
+  // Two mounts can match one path (`/x` and `/x/*`): it is resolved once.
+  if (c.get('workflow')?.id === workflowId) return next()
+  const ref = sessionProjectRef(c)
+  if (!ref) return c.json({ error: MISSING_PROJECT }, 400)
+
+  const found = await c
+    .get('db')
+    .getWorkflowInProject(c.get('userId'), workflowId, ref, workspaceParam(c))
+  if (!found) return c.json({ error: 'Not found' }, 404)
+
+  c.set('projectId', found.project.id)
+  c.set('organizationId', found.project.organizationId)
+  c.set('projectName', found.project.name)
+  if (found.named) {
+    c.set('workspace', found.named)
+    c.set('workspaceName', found.named.name)
+  }
+  c.set('workflow', found.workflow)
+  c.set('workspaceId', found.workflow.workspaceId)
+  applyGrantRows(c, found, true)
+  await next()
+})
+
+/**
  * A workflow item route: the workflow, read together with the caller's rows
  * in its workspace. One they may not open — a hidden workspace, another
  * project — is not found, and the roles set here are what the capability
@@ -26,6 +61,8 @@ function keyReaches(c: Context<AppEnv>, workflow: Workflow): boolean {
 export const requireWorkflowAccess = createMiddleware<AppEnv>(async (c, next) => {
   const workflowId = c.req.param('workflowId') ?? c.req.param('id')
   if (!workflowId) return c.json({ error: 'Not found' }, 404)
+  // Already read with its project, in one statement (`resolveWorkflowScope`).
+  if (c.get('workflow')?.id === workflowId) return next()
 
   const found = await c.get('db').getWorkflowForUser(c.get('userId'), workflowId)
   if (

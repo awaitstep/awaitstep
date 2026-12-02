@@ -28,8 +28,10 @@ export const itemDeploy = new Hono<AppEnv>()
 const optionalId = z.string().max(128).optional()
 
 itemDeploy.get('/:workflowId/page/place', async (c) => {
-  const place: ItemPlace | null = await c.get('db').getItemPlace(c.get('workflow')!.id)
-  return place ? c.json(place) : c.json({ error: 'Not found' }, 404)
+  // The access check read the row: nothing is read again for it.
+  const { id, name, kind, workspaceId } = c.get('workflow')!
+  const place: ItemPlace = { id, name, kind, workspaceId }
+  return c.json(place)
 })
 
 itemDeploy.get(

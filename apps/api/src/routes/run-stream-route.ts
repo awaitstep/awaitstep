@@ -37,7 +37,7 @@ export function runStreamRoute(sends: 'signals' | 'data') {
     const organizationId = c.get('organizationId')
 
     // Only that it is this workflow's run: the workflow is checked in the read.
-    if (!(await db.getRunDetail(runId, workflow.id))) {
+    if (!(await db.getRunState(runId, workflow.id))) {
       return c.json({ error: 'Run not found' }, 404)
     }
     // Asked only whether there is a stream: none is opened, since nothing would read it.

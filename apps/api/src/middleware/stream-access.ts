@@ -6,7 +6,7 @@ import { createLogger } from '../lib/logger.js'
 import type { AppEnv } from '../types.js'
 import { createAuthMiddleware, type AcceptedAuth } from './auth.js'
 import { requireKeyPermission } from './key-permissions.js'
-import { requireWorkflowAccess } from './ownership.js'
+import { requireWorkflowAccess, resolveWorkflowScope } from './ownership.js'
 import { requireProject } from './project.js'
 import { requireSecondStepSetup } from './second-step-setup.js'
 
@@ -39,6 +39,8 @@ export function runStreamAccess(auth: Auth, accepts?: AcceptedAuth) {
   })
   gate.use('*', createAuthMiddleware(auth, accepts, { recheck: true }))
   gate.use('*', requireSecondStepSetup)
+  // A session's project, workspace and workflow in one read, as on the route itself.
+  gate.use('/workflows/:workflowId/runs/*', resolveWorkflowScope)
   gate.use('/workflows/*', requireProject)
   gate.use('/workflows/:workflowId/runs/*', requireWorkflowAccess)
   gate.use('/workflows/:workflowId/runs/*', requireKeyPermission('runs', 'read'))
