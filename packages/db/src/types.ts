@@ -287,6 +287,41 @@ export interface CreateRunData {
   updatedAt?: string
 }
 
+/** What of a run moves while its page is open. */
+export type RunStateRow = Pick<RunDetail, 'status' | 'output' | 'error' | 'updatedAt'>
+
+/** A step as a run's page lists it. */
+export type RunStepShown = Pick<
+  RunStepListRow,
+  | 'id'
+  | 'nodeId'
+  | 'stepName'
+  | 'kind'
+  | 'stepIndex'
+  | 'status'
+  | 'attemptCount'
+  | 'error'
+  | 'startedAt'
+  | 'endedAt'
+>
+
+/** What moves on a run's page, read together: its record, its stored steps, and its deploy's snapshot (the manifest). */
+export interface RunStateWithSteps {
+  record: RunStateRow
+  steps: RunStepShown[]
+  configSnapshot: string | null
+}
+
+/** A run as its page opens on it, with the account it went out on. */
+export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> {
+  /**
+   * The account, while it is one of the project's or the workflow is still
+   * live on it. Its credentials, decrypted (for naming it, never sent on),
+   * only while it is one of the project's.
+   */
+  account: { name: string; credentials: string | null } | null
+}
+
 /**
  * What pausing, resuming or terminating a run needs, read together: the run,
  * the name the provider knows its workflow by, and its account — only when
@@ -1443,6 +1478,16 @@ export interface WorkspaceAccess extends GrantRows, WorkspaceIds {
 export interface WorkflowAccess extends GrantRows {
   workflow: Workflow
   organizationId: string
+}
+
+/**
+ * A workflow the caller can open inside the project a request names, with what
+ * that request's scope carries: the project, and the workspace it named, if any.
+ */
+export interface WorkflowInProjectAccess extends WorkflowAccess {
+  project: Pick<Project, 'id' | 'organizationId' | 'name'>
+  /** The workspace the request named (not always the workflow's own); null when it named none. */
+  named: WorkspaceChip | null
 }
 
 /** Someone who can open a workspace, with the rows their role there comes from. */

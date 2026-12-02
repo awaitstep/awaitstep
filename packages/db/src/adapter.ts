@@ -57,6 +57,9 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunPageRow,
+  RunStateRow,
+  RunStateWithSteps,
   RunDetail,
   CreateRunData,
   ReportedRun,
@@ -150,6 +153,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
@@ -258,6 +262,17 @@ export interface DatabaseAdapter
   getWorkspaceInProject(projectId: string, ref: WorkspaceInProjectRef): Promise<WorkspaceIds | null>
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null>
+  /**
+   * {@link getProjectIfMember} and {@link getWorkflowForUser} as one statement:
+   * the workflow if it is that project's and the caller can open both, and,
+   * with `workspace`, only if that workspace is the project's and theirs to open.
+   */
+  getWorkflowInProject(
+    userId: string,
+    workflowId: string,
+    ref: ProjectRef,
+    workspace?: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null>
   listOrganizationsForMember(userId: string): Promise<OrgListing[]>
   /** What `/{org}/{project}/{workspace}` names, with the rows the caller's roles come from. */
   getScopeBySlugs(userId: string, slugs: ScopeSlugs): Promise<ScopeRows | null>
@@ -933,6 +948,20 @@ export interface DatabaseAdapter
   ): Promise<Pick<ActiveRunForSync, 'workflowName' | 'place'> | null>
   /** One run of that workflow in the columns its page shows; null when it isn't that workflow's. */
   getRunDetail(runId: string, workflowId: string): Promise<RunDetail | null>
+  /** What of that workflow's run moves while its page is open; one read. */
+  getRunState(runId: string, workflowId: string): Promise<RunStateRow | null>
+  /** What moves on that workflow's run's page, its stored steps with it; one read. */
+  getRunStateWithSteps(runId: string, workflowId: string): Promise<RunStateWithSteps | null>
+  /**
+   * A run as its page opens on it, with its account when that is the
+   * organization's and whether it is still one of `projectId`'s; one read.
+   */
+  getRunPage(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+    projectId: string,
+  ): Promise<RunPageRow | null>
   /**
    * The payload a run was started with, and a call's body type; with an account, only a run
    * started on it.

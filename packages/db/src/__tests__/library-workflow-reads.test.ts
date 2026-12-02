@@ -173,6 +173,35 @@ describe.each([
       expect(older.installed).toEqual([{ id: 'slack', name: 'slack' }])
     })
 
+    it('answers the graph a run took and what its nodes are, found from the run', async () => {
+      await place('v-enrich-2', 'step', 'stripe')
+      await place('v-enrich-1', 'slack', 'custom:digest')
+      await h.adapter.createRun({
+        id: 'run-g',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-1',
+        versionNumber: 1,
+        connectionId: null,
+        instanceId: 'i-g',
+        status: 'complete',
+      })
+      const graph = await h.adapter.getItemRunGraph('wf-enrich', 'run-g', 'workspace-and-project')
+      expect(JSON.parse(graph.ir!).nodes.map((node: { type: string }) => node.type)).toEqual([
+        'slack',
+        'custom:digest',
+      ])
+      expect(graph.types.sort()).toEqual(['custom:digest', 'slack'])
+      expect(graph.installed).toEqual([{ id: 'slack', name: 'slack' }])
+      expect(graph.custom.map((node) => node.itemId)).toEqual(['digest'])
+      // Another workflow's run, or none: no graph, and no node of this one's.
+      expect(await h.adapter.getItemRunGraph('wf-sync', 'run-g', 'workspace-and-project')).toEqual({
+        ir: null,
+        types: [],
+        installed: [],
+        custom: [],
+      })
+    })
+
     it('answers everything the palette offers, of its own organization only', async () => {
       const all = await h.adapter.getItemNodes('wf-enrich', 'workspace-and-project')
       expect(all.installed.map((node) => node.id).sort()).toEqual(['slack', 'stripe'])

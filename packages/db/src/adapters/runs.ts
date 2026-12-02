@@ -4,6 +4,7 @@ import type {
   Connection,
   CreateRunData,
   RunDetail,
+  RunStateRow,
   RunsByWorkflowFilter,
   RunTrigger,
   WorkflowRun,
@@ -299,6 +300,17 @@ export class RunsAdapter {
       trigger: row.trigger as RunTrigger | null,
       hasParams: Number(row.hasParams) === 1,
     }
+  }
+
+  /** What of that workflow's run moves while its page is open. */
+  async getState(runId: string, workflowId: string): Promise<RunStateRow | null> {
+    const r = this.table
+    const rows = await this.db
+      .select({ status: r.status, output: r.output, error: r.error, updatedAt: r.updatedAt })
+      .from(r)
+      .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
+      .limit(1)
+    return (rows[0] as RunStateRow | undefined) ?? null
   }
 
   /**

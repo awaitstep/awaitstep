@@ -371,6 +371,46 @@ describe.each([
       expect(await h.adapter.getWorkflowForUser('u-cleo', 'wf-ops')).toBeNull()
     })
 
+    it.each([
+      ['by the project’s id', { id: 'p-101' }, undefined, 'found'],
+      ['by its slugs', { org: 'acme', slug: 'project-101' }, undefined, 'found'],
+      ['naming its own workspace', { id: 'p-101' }, { slug: 'sales' }, 'named'],
+      ['naming it by id', { id: 'p-101' }, { id: 'ws-sales' }, 'named'],
+      ['under another project', { id: 'p-nope' }, undefined, null],
+      [
+        'under another organization’s slug',
+        { org: 'globex', slug: 'project-101' },
+        undefined,
+        null,
+      ],
+      ['naming a workspace they cannot open', { id: 'p-101' }, { slug: 'ops' }, null],
+      ['naming a workspace that is not there', { id: 'p-101' }, { slug: 'nope' }, null],
+    ] as const)(
+      'finds a workflow inside the project a request names, %s',
+      async (_name, ref, workspace, expected) => {
+        const found = await h.adapter.getWorkflowInProject('u-eve', 'wf-sales', ref, workspace)
+        if (expected === null) return expect(found).toBeNull()
+        expect(found).toMatchObject({
+          workflow: { id: 'wf-sales' },
+          organizationId: 'org-acme',
+          project: { id: 'p-101', organizationId: 'org-acme' },
+          orgRole: 'member',
+          projectGrant: null,
+          workspaceGrant: 'viewer',
+        })
+        expect(found?.named?.id ?? null).toBe(expected === 'named' ? 'ws-sales' : null)
+      },
+    )
+
+    it('finds no workflow in a workspace the caller cannot open, whatever project is named', async () => {
+      expect(await h.adapter.getWorkflowInProject('u-eve', 'wf-ops', { id: 'p-101' })).toBeNull()
+      expect(await h.adapter.getWorkflowInProject('u-cleo', 'wf-ops', { id: 'p-101' })).toBeNull()
+      // The roles are the workflow's workspace's, the named workspace only has to open.
+      expect(
+        await h.adapter.getWorkflowInProject('u-dan', 'wf-ops', { id: 'p-101' }, { slug: 'sales' }),
+      ).toMatchObject({ named: { slug: 'sales' }, projectGrant: 'member', workspaceGrant: null })
+    })
+
     it('lists only workflows, runs and deployments in workspaces the viewer can open', async () => {
       const eve = await h.adapter.listWorkflowsWithStatus('p-101', undefined, {
         visibleTo: 'u-eve',
@@ -508,6 +548,17 @@ describe.each([
             workspace: 'sales',
           }),
         () => h.adapter.getWorkflowForUser('u-eve', 'wf-sales'),
+        () =>
+          h.adapter.getWorkflowInProject(
+            'u-eve',
+            'wf-sales',
+            { org: 'acme', slug: 'project-101' },
+            { slug: 'sales' },
+          ),
+        () => h.adapter.getRunPage('run-none', 'wf-sales', 'org-acme', 'p-101'),
+        () => h.adapter.getRunState('run-none', 'wf-sales'),
+        () => h.adapter.getRunStateWithSteps('run-none', 'wf-sales'),
+        () => h.adapter.getItemRunGraph('wf-sales', 'run-none', 'workspace-and-project'),
         () => h.adapter.listWorkspacePeople('ws-sales'),
         () => h.adapter.listProjectMembers('p-101', 'u-ama'),
         () => h.adapter.listOrgMembers('org-acme', 'u-ama'),

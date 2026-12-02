@@ -1,5 +1,12 @@
 import { eq, and, asc, or, sql } from 'drizzle-orm'
-import type { RunStepExtras, RunStepsResult, UpsertRunStepData } from '../types.js'
+import type {
+  RunStateWithSteps,
+  RunStepExtras,
+  RunStepShown,
+  RunStepsResult,
+  UpsertRunStepData,
+} from '../types.js'
+import { fieldOf, jsonArrayOf, readJsonArray, type Dialect } from './json-array.js'
 import { latestDeploymentSnapshot } from './deployment-snapshot.js'
 import { atomically } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
@@ -13,6 +20,7 @@ export class RunStepsAdapter {
     private table: AnyTable,
     private runsTable: AnyTable,
     private deploymentsTable: AnyTable,
+    private dialect: Dialect = 'sqlite',
   ) {}
 
   /**
@@ -129,6 +137,53 @@ export class RunStepsAdapter {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       steps: rows.map((r: any) => r.step),
       configSnapshot: rows[0]?.configSnapshot ?? null,
+    }
+  }
+
+  /**
+   * What moves on a run's page — its record, its steps in the list's columns
+   * and order, and its deploy's snapshot — in one statement, each sent once:
+   * the steps are aggregated on the run's row. Null when the run isn't that
+   * workflow's.
+   */
+  async stateWithSteps(runId: string, workflowId: string): Promise<RunStateWithSteps | null> {
+    const r = this.runsTable
+    const t = this.table
+    const list = jsonArrayOf(
+      this.dialect,
+      {
+        id: t.id,
+        nodeId: t.nodeId,
+        stepName: t.stepName,
+        kind: t.kind,
+        stepIndex: t.stepIndex,
+        status: t.status,
+        attemptCount: t.attemptCount,
+        error: t.error,
+        startedAt: t.startedAt,
+        endedAt: t.endedAt,
+      },
+      sql`${t.startedAt}, ${t.stepIndex}`,
+    )
+    const rows = await this.db
+      .select({
+        status: r.status,
+        output: r.output,
+        error: r.error,
+        updatedAt: r.updatedAt,
+        steps: fieldOf(sql`(select ${list} from ${t} where ${t.runId} = ${r.id})`),
+        configSnapshot: fieldOf(latestDeploymentSnapshot(this.deploymentsTable, r)),
+      })
+      .from(r)
+      .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    const { steps, configSnapshot, ...record } = row
+    return {
+      record,
+      steps: readJsonArray<RunStepShown>(steps),
+      configSnapshot: (configSnapshot as string | null) ?? null,
     }
   }
 

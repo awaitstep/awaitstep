@@ -590,6 +590,135 @@ describe.each([
       expect(await h.adapter.getRunDetail('run-d', 'wf-sync')).toBeNull()
     })
 
+    it('reads the run its page opens on with its account, in one statement', async () => {
+      await h.adapter.createConnection(write())
+      await addToProjects(h, ['p-101'])
+      await h.adapter.createRun({
+        id: 'run-p',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        connectionId: 'c-1',
+        instanceId: 'i-p',
+        deployedName: 'Internal',
+        status: 'running',
+        params: '{"a":1}',
+      })
+      const page = await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-101')
+      expect(page).toEqual({
+        id: 'run-p',
+        versionNumber: 2,
+        connectionId: 'c-1',
+        instanceId: 'i-p',
+        status: 'running',
+        output: null,
+        error: null,
+        trigger: null,
+        hasParams: true,
+        responseStatus: null,
+        durationMs: null,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+        account: { name: 'Acme production', credentials: CREDS },
+      })
+      expect(await h.adapter.getRunPage('run-p', 'wf-sync', 'org-acme', 'p-101')).toBeNull()
+      // A project that never added it is not told of it; another organization does not have it at all.
+      expect(
+        (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-202'))?.account,
+      ).toBeNull()
+      // Still live on it: named, its credentials left unread.
+      await h.adapter.createDeployment({
+        id: 'dep-run-page',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        connectionId: 'c-1',
+        serviceName: 'svc',
+        status: 'success',
+      })
+      expect(
+        (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-202'))?.account,
+      ).toEqual({ name: 'Acme production', credentials: null })
+      expect(
+        (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-globex', 'p-101'))?.account,
+      ).toBeNull()
+    })
+
+    it('reads what moves of a run, only for its workflow', async () => {
+      await h.adapter.createRun({
+        id: 'run-s',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        connectionId: null,
+        instanceId: 'i-s',
+        status: 'running',
+      })
+      expect(await h.adapter.getRunState('run-s', 'wf-enrich')).toEqual({
+        status: 'running',
+        output: null,
+        error: null,
+        updatedAt: expect.any(String),
+      })
+      expect(await h.adapter.getRunState('run-s', 'wf-sync')).toBeNull()
+    })
+
+    it('reads what moves with its steps in one statement, each sent once and in order', async () => {
+      await h.adapter.createRun({
+        id: 'run-m',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        connectionId: null,
+        instanceId: 'i-m',
+        status: 'running',
+      })
+      expect(await h.adapter.getRunStateWithSteps('run-m', 'wf-enrich')).toMatchObject({
+        record: { status: 'running', output: null, error: null },
+        steps: [],
+      })
+      const step = {
+        kind: 'do' as const,
+        stepIndex: 1,
+        status: 'complete' as const,
+        attemptCount: 2,
+      }
+      await h.adapter.upsertRunSteps('run-m', [
+        { ...step, id: 's-2', stepName: 'Second', startedAt: '2026-12-01T00:00:02.000Z' },
+        {
+          ...step,
+          id: 's-1',
+          nodeId: 'n1',
+          stepName: 'First',
+          startedAt: '2026-12-01T00:00:01.000Z',
+          endedAt: '2026-12-01T00:00:01.500Z',
+          error: '{"message":"once"}',
+          output: '{"never":"listed"}',
+        },
+      ])
+      const found = await h.adapter.getRunStateWithSteps('run-m', 'wf-enrich')
+      expect(found?.steps).toEqual([
+        {
+          id: 's-1',
+          nodeId: 'n1',
+          stepName: 'First',
+          kind: 'do',
+          stepIndex: 1,
+          status: 'complete',
+          attemptCount: 2,
+          error: '{"message":"once"}',
+          startedAt: '2026-12-01T00:00:01.000Z',
+          endedAt: '2026-12-01T00:00:01.500Z',
+        },
+        expect.objectContaining({ id: 's-2', nodeId: null, endedAt: null }),
+      ])
+      // The same steps, and the same snapshot, as the list read by itself.
+      const listed = await h.adapter.listRunSteps('run-m', 'wf-enrich')
+      expect(found?.steps.map((s) => s.id)).toEqual(listed.steps.map((s) => s.id))
+      expect(found?.configSnapshot).toBe(listed.configSnapshot)
+      expect(await h.adapter.getRunStateWithSteps('run-m', 'wf-sync')).toBeNull()
+    })
+
     it('names what is live on that account as its deploy named it', async () => {
       await h.adapter.createConnection(write())
       await h.db
