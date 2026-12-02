@@ -83,4 +83,25 @@ describe('marketplace catalog', () => {
   ])('gives the section %o by name: %o', (query, expected) => {
     expect(names(catalogSection(CATALOG, query))).toEqual(expected)
   })
+
+  it('orders names as read, case and accents aside, and pages on from the same place', () => {
+    const catalog = joinCatalog(
+      {
+        ...INDEX,
+        nodes: [
+          entry('zendesk', 'Zendesk', 'Support'),
+          entry('airtable', 'airtable', 'Data'),
+          entry('emoji', 'Émoji', 'Fun'),
+          entry('bolt', 'Bolt', 'Data'),
+        ],
+      },
+      [],
+    )
+    const all = catalogSection(catalog, { installed: false })
+    expect(names(all)).toEqual(['airtable', 'Bolt', 'Émoji', 'Zendesk'])
+    expect(names(catalogSection(catalog, { installed: false, after: all[1] }))).toEqual([
+      'Émoji',
+      'Zendesk',
+    ])
+  })
 })

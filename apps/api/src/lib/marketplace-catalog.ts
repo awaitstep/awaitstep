@@ -102,7 +102,10 @@ export function catalogSection(catalog: CatalogEntry[], query: CatalogQuery): Ma
     .filter((card) => !after || compareKey(card, after) > 0)
 }
 
+// By name as a person reads it (case and accents aside), the id breaking ties:
+// a total order, so the cursor lands where the last page stopped.
+const BY_NAME = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
+
 function compareKey(a: { name: string; id: string }, b: { name: string; id: string }): number {
-  if (a.name !== b.name) return a.name < b.name ? -1 : 1
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  return BY_NAME.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
