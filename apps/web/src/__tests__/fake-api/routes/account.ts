@@ -5,7 +5,24 @@ import { viewerFixture } from './fixture-lookup'
 /** Your account (`/account/*`): reads from the viewer's fixtures; writes answer as the API does. */
 export function accountRoutes(api: FakeApiContext): RouteTable {
   return {
-    'GET /account': () => viewerFixture(api.data.accounts, api.viewer, 'account'),
+    'GET /account/page/profile': () => {
+      const { person, orgs, deleteBlockedReason } = viewerFixture(
+        api.data.accounts,
+        api.viewer,
+        'account',
+      )
+      return { person, orgs, deleteBlockedReason }
+    },
+    'GET /account/page/sign-in': () => {
+      const account = viewerFixture(api.data.accounts, api.viewer, 'account')
+      return {
+        email: account.person.email,
+        methods: account.signInMethods,
+        providers: account.providers,
+      }
+    },
+    'GET /account/page/second-step': () =>
+      viewerFixture(api.data.accounts, api.viewer, 'account').secondStep,
     'POST /account/orgs/:orgId/leave': { ok: true },
     'PUT /account/photo': () => ({ image: `/api/images/${api.viewer}-photo.webp` }),
     'DELETE /account/photo': { image: null },

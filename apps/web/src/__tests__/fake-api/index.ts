@@ -14,7 +14,7 @@
  * The page asks on its first render, so anything that render needs is set up
  * before it: pass `routes`, or install the fake first and hand it over.
  *
- *   renderWithDashboardApi(ui, { routes: { 'GET /account': apiError(500, 'Down') } })
+ *   renderWithDashboardApi(ui, { routes: { 'GET /account/page/profile': apiError(500, 'Down') } })
  *   const api = installFakeApi({ viewer: DANIEL })
  *   api.data.accounts[DANIEL]!.person.emailVerified = false
  *   renderWithDashboardApi(ui, { api })
@@ -40,10 +40,10 @@
  *
  * Errors and loading:
  *
- *   api.fail('GET /account', 503, 'The service didn’t answer in time.')   // `{ error }`
+ *   api.fail('GET /account/page/profile', 503, 'The service didn’t answer in time.')   // `{ error }`
  *   api.on('POST /auth/update-user', authError(400, 'Name too long'))    // better-auth's `{ message }`
  *   api.on('POST /x', reply(409, { error: 'Taken', field: 'slug' }))
- *   api.hang('GET /account')                                             // stays loading
+ *   api.hang('GET /account/page/profile')                                             // stays loading
  *
  * Routes are `'METHOD /path/:param'`, the path as `dashboardApi` writes it
  * (no `/api`, no query; handlers read `req.query`). A call no route answers

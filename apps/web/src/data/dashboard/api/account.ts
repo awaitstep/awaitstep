@@ -1,11 +1,11 @@
-import type { ApiAccount } from '@awaitstep/ir'
+import type { AccountProfile } from '@awaitstep/ir'
 import { initialOf, initialsOf } from '../../../lib/initials'
-import type { Account, SignInMethods } from '../../../types/dashboard/account'
+import type { Account } from '../../../types/dashboard/account'
 
-// `GET /account` → Your account's pages. The API decided every rule (only
+// `GET /account/page/*` → Your account's pages. The API decided every rule (only
 // owner, delete blocked, which providers are listed); this adds initials.
 
-export function toAccount(row: ApiAccount): Account {
+export function toAccount(row: AccountProfile): Account {
   const { person } = row
   return {
     person: {
@@ -18,13 +18,5 @@ export function toAccount(row: ApiAccount): Account {
     emailVerified: person.emailVerified,
     orgs: row.orgs.map((org) => ({ ...org, initial: initialOf(org.name) })),
     deleteBlockedReason: row.deleteBlockedReason,
-  }
-}
-
-export function toSignInMethods(row: ApiAccount): SignInMethods {
-  return {
-    methods: row.signInMethods,
-    providers: row.providers,
-    email: row.person.email,
   }
 }

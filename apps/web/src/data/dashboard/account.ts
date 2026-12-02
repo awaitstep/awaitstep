@@ -5,7 +5,6 @@ import {
 } from '../../lib/ide/draft-persistence'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../lib/api-client'
-import type { ApiAccount } from '@awaitstep/ir'
 import { authClient } from '../../lib/auth-client'
 import { withConfirm } from '../../lib/confirm-gate'
 import { dashboardApi } from '../../lib/dashboard-api'
@@ -16,14 +15,13 @@ import { useOrgStore } from '../../stores/org-store'
 import { announceSignOut } from '../../lib/auth-signal'
 import { forgetRememberedInputs } from '../../stores/remembered-inputs'
 import type {
-  Account,
   AccountExport,
   ProfileUpdate,
   SignInMethod,
   SignInMethods,
   SignInProvider,
 } from '../../types/dashboard/account'
-import { toAccount, toSignInMethods } from './api/account'
+import { toAccount } from './api/account'
 import { authError, needsFreshSignIn } from './errors'
 import { dashKeys, invalidateAll } from './keys'
 
@@ -39,10 +37,10 @@ function signInAgain(what: string): ApiError {
 }
 
 export function useAccount() {
-  return useQuery<ApiAccount | Account, Error, Account>({
+  return useQuery({
     queryKey: dashKeys.account(),
-    queryFn: () => dashboardApi.getAccount(),
-    select: (row) => toAccount(row as ApiAccount),
+    queryFn: () => dashboardApi.getAccountProfile(),
+    select: toAccount,
   })
 }
 
@@ -137,11 +135,9 @@ export function useExportAccount() {
 }
 
 export function useSignInMethods() {
-  // The API answers both from `GET /account`: one request, two `select`s.
-  return useQuery<ApiAccount | SignInMethods, Error, SignInMethods>({
-    queryKey: dashKeys.account(),
-    queryFn: () => dashboardApi.getAccount(),
-    select: (row) => toSignInMethods(row as ApiAccount),
+  return useQuery({
+    queryKey: dashKeys.signInMethods(),
+    queryFn: (): Promise<SignInMethods> => dashboardApi.getAccountSignIn(),
   })
 }
 
@@ -170,7 +166,7 @@ export function useConnectProvider() {
       })
       if (res.error) throw authError(res.error, 'Could not connect the account')
     },
-    onSuccess: () => invalidateAll(client, [dashKeys.signInMethods(), dashKeys.account()]),
+    onSuccess: () => invalidateAll(client, [dashKeys.signInMethods()]),
   })
 }
 
@@ -187,7 +183,7 @@ export function useDisconnectProvider() {
         throw authError(res.error, 'Could not disconnect the account')
       }
     },
-    onSuccess: () => invalidateAll(client, [dashKeys.signInMethods(), dashKeys.account()]),
+    onSuccess: () => invalidateAll(client, [dashKeys.signInMethods()]),
   })
 }
 

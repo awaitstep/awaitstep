@@ -1,4 +1,4 @@
-import type { AccountSession, ApiAccount } from '@awaitstep/ir'
+import type { AccountSession } from '@awaitstep/ir'
 import type {
   ApiInviteView,
   ApiOrg,
@@ -7,7 +7,7 @@ import type {
   ApiProject,
   ApiWorkspace,
 } from '../../../lib/dashboard-api'
-import { accounts, sessions } from './account'
+import { accounts, sessions, type AccountFixture } from './account'
 import { ACCEPTED, inviteViews, myInvites } from './invites'
 import { amaOrgListings, amaOrgs } from './orgs'
 import type { PersonId } from './people'
@@ -37,8 +37,8 @@ export interface FakeApiData {
   workspaces: Record<string, ApiWorkspace>
   /** `GET /orgs`, by viewer. */
   orgListings: Partial<Record<PersonId, ApiOrgListing[]>>
-  /** `GET /account`, by viewer. */
-  accounts: Partial<Record<PersonId, ApiAccount>>
+  /** `GET /account/page/*`, by viewer. */
+  accounts: Partial<Record<PersonId, AccountFixture>>
   /** `GET /account/sessions`, by viewer. */
   sessions: Partial<Record<PersonId, AccountSession[]>>
   /** `GET /invitations/:token`, by token. */

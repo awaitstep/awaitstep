@@ -57,7 +57,9 @@ import type {
   ProjectWorkspaceConnection,
   AccountExport,
   AccountSession,
-  ApiAccount,
+  AccountProfile,
+  AccountSignIn,
+  SecondStep,
   KeyTablePage,
   RunHour,
 } from '@awaitstep/ir'
@@ -1382,9 +1384,19 @@ export const dashboardApi = {
     return request(apiPath`/runs` + query({ ...slugs, ...filter }))
   },
 
-  /** Your account (B10): the person, their orgs and their ways in — the same in every org. */
-  getAccount(): Promise<ApiAccount> {
-    return request('/account')
+  /** Your account › Profile: the person, their orgs and why Delete is off. */
+  getAccountProfile(): Promise<AccountProfile> {
+    return request('/account/page/profile')
+  },
+
+  /** Your account › Sign-in methods: the ways in and which are linked. */
+  getAccountSignIn(): Promise<AccountSignIn> {
+    return request('/account/page/sign-in')
+  },
+
+  /** The authenticator app and passkeys: Your account's section and the welcome step. */
+  getSecondStep(): Promise<SecondStep> {
+    return request('/account/page/second-step')
   },
 
   /** The first-run screens (/welcome) are done; a repeat answers the first time's stamp. */
