@@ -244,7 +244,7 @@ describe('a copy of the session cookie, taken before confirming', () => {
 
     const off = await t.callAs(taken, '/api/auth/two-factor/disable', { body: {} })
     expect(off.status).toBe(401)
-    expect((await t.callAs(taken, '/api/account', {})).status).toBe(401)
+    expect((await t.callAs(taken, '/api/account/page/profile', {})).status).toBe(401)
   })
 
   it('is signed out by a recovery code too, and no sign-in is recorded for the swap', async () => {
@@ -259,7 +259,7 @@ describe('a copy of the session cookie, taken before confirming', () => {
       body: { code: started.backupCodes[1] },
     })
     expect(confirmed.status).toBe(200)
-    expect((await t.callAs(taken, '/api/account', {})).status).toBe(401)
+    expect((await t.callAs(taken, '/api/account/page/profile', {})).status).toBe(401)
     expect((await signIns()).length).toBe(before)
   })
 
@@ -277,7 +277,7 @@ describe('a copy of the session cookie, taken before confirming', () => {
 
     const out = await t.call('/api/account/sessions?scope=others', { method: 'DELETE' })
     expect(out.status).toBe(200)
-    expect((await t.callAs(other.jar, '/api/account', {})).status).toBe(401)
+    expect((await t.callAs(other.jar, '/api/account/page/profile', {})).status).toBe(401)
   })
 })
 

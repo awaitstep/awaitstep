@@ -12,7 +12,14 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm'
-import type { AccountExportRow, AccountRow, AccountSessionRow, ConfirmStateRow } from '../types.js'
+import type {
+  AccountExportRow,
+  AccountProfileRow,
+  AccountSessionRow,
+  ConfirmStateRow,
+  SecondStepRow,
+  SignInLinksRow,
+} from '../types.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -77,8 +84,8 @@ export class AccountAdapter {
     return sql`(select ${list} from ${aliasedFrom(p)} where ${p.userId} = ${userId})`
   }
 
-  /** The Profile page's read, or null for no such person. */
-  async getAccount(userId: string): Promise<AccountRow | null> {
+  /** Your account › Profile: the person and their organizations; null for no such person. */
+  async getProfile(userId: string): Promise<AccountProfileRow | null> {
     const u = aliasedTable(this.t.user, 'acc_u')
     const m = aliasedTable(this.t.member, 'acc_m')
     const o = aliasedTable(this.t.organization, 'acc_o')
@@ -108,9 +115,6 @@ export class AccountAdapter {
         orgs: fieldOf(
           sql`(select ${orgs} from ${aliasedFrom(m)} inner join ${aliasedFrom(o)} on ${o.id} = ${m.organizationId} where ${m.userId} = ${u.id})`,
         ),
-        providers: fieldOf(this.providerList(u.id)),
-        authenticator: u.twoFactorEnabled,
-        passkeys: fieldOf(this.passkeyList(u.id)),
       })
       .from(u)
       .where(eq(u.id, userId))
@@ -126,12 +130,33 @@ export class AccountAdapter {
         emailVerified: Boolean(row.emailVerified),
       },
       orgs: readJsonArray(row.orgs),
-      providers: readJsonArray(row.providers),
-      secondStep: {
-        authenticator: Boolean(row.authenticator),
-        passkeys: readJsonArray(row.passkeys),
-      },
     }
+  }
+
+  /** Your account › Sign-in methods: the address and the linked providers; null for no such person. */
+  async getSignInLinks(userId: string): Promise<SignInLinksRow | null> {
+    const u = aliasedTable(this.t.user, 'acc_u')
+    const rows = await this.db
+      .select({ email: u.email, providers: fieldOf(this.providerList(u.id)) })
+      .from(u)
+      .where(eq(u.id, userId))
+      .limit(1)
+    const row = rows[0]
+    return row ? { email: row.email, providers: readJsonArray(row.providers) } : null
+  }
+
+  /** Your account's second step: the authenticator app and passkeys; null for no such person. */
+  async getSecondStep(userId: string): Promise<SecondStepRow | null> {
+    const u = aliasedTable(this.t.user, 'acc_u')
+    const rows = await this.db
+      .select({ authenticator: u.twoFactorEnabled, passkeys: fieldOf(this.passkeyList(u.id)) })
+      .from(u)
+      .where(eq(u.id, userId))
+      .limit(1)
+    const row = rows[0]
+    return row
+      ? { authenticator: Boolean(row.authenticator), passkeys: readJsonArray(row.passkeys) }
+      : null
   }
 
   /** The organizations `userId` is the only owner of, by name: what blocks deleting the account. */

@@ -305,7 +305,7 @@ describe('your account (B10)', () => {
         expect(res.status, image).toBe(400)
         expect((await res.json()).message).toBe('Upload the photo with PUT /api/account/photo')
       }
-      expect((await h.adapter.getAccount('u-ama'))?.person.image).toBeNull()
+      expect((await h.adapter.getAccountProfile('u-ama'))?.person.image).toBeNull()
       expect((await update(null)).status).toBe(200)
     })
 
@@ -340,7 +340,7 @@ describe('your account (B10)', () => {
         const res = await auth.handler(post('/update-user', { name }, cookie))
         expect(res.status, JSON.stringify(name)).toBe(400)
       }
-      expect((await h.adapter.getAccount('u-ama'))?.person.name).toBe('Ama Mensah')
+      expect((await h.adapter.getAccountProfile('u-ama'))?.person.name).toBe('Ama Mensah')
     })
 
     it('never changes an email address, through any path', async () => {
@@ -355,7 +355,7 @@ describe('your account (B10)', () => {
       await expect(
         context.internalAdapter.updateUser('u-ama', { email: 'x@y.test' }),
       ).rejects.toThrow(/can't be changed/)
-      expect(await h.adapter.getAccount('u-ama')).toMatchObject({
+      expect(await h.adapter.getAccountProfile('u-ama')).toMatchObject({
         person: { email: 'ama@acme.test' },
       })
     })
@@ -463,12 +463,12 @@ describe('your account (B10)', () => {
         ...google('ama@acme.test', false),
       })
       expect(unverified).toMatchObject({ linked: false })
-      expect((await h.adapter.getAccount('u-ama'))?.providers).toEqual([])
+      expect((await h.adapter.getSignInLinks('u-ama'))?.providers).toEqual([])
       const same = await linkOAuthAccount(c as never, { link, ...google('AMA@acme.test', true) })
       expect(same).toMatchObject({ linked: true })
-      expect((await h.adapter.getAccount('u-ama'))?.providers.map((p) => p.providerId)).toEqual([
-        'google',
-      ])
+      expect((await h.adapter.getSignInLinks('u-ama'))?.providers.map((p) => p.providerId)).toEqual(
+        ['google'],
+      )
     })
 
     it('joins Google at sign-in to the account with that verified address, never an unverified one', async () => {
@@ -484,9 +484,9 @@ describe('your account (B10)', () => {
         callbackURL: '/',
       })
       expect(signedIn.data?.user.id).toBe('u-ama')
-      expect((await h.adapter.getAccount('u-ama'))?.providers.map((p) => p.providerId)).toEqual([
-        'google',
-      ])
+      expect((await h.adapter.getSignInLinks('u-ama'))?.providers.map((p) => p.providerId)).toEqual(
+        ['google'],
+      )
     })
 
     it('asks for a fresh sign-in before a disconnect, as before a delete', async () => {
@@ -531,7 +531,7 @@ describe('your account (B10)', () => {
       const { auth, cookie } = await signIn(h, 'ama@acme.test')
       const res = await auth.handler(post('/unlink-account', { accountId: 'a-gh-u-ama' }, cookie))
       expect(res.status).toBe(200)
-      expect(await h.adapter.getAccount('u-ama')).toMatchObject({ providers: [] })
+      expect(await h.adapter.getSignInLinks('u-ama')).toMatchObject({ providers: [] })
       expect(events(h)).toEqual([
         {
           event: 'account.method_disconnect',
@@ -550,7 +550,7 @@ describe('your account (B10)', () => {
         post('/unlink-account', { accountId: 'a-gh-u-ama' }, cookie),
       )
       expect(res.status).toBe(400)
-      expect((await h.adapter.getAccount('u-ama'))?.providers).toHaveLength(1)
+      expect((await h.adapter.getSignInLinks('u-ama'))?.providers).toHaveLength(1)
       expect(events(h)).toEqual([])
     })
 

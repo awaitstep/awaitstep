@@ -125,14 +125,14 @@ describe('routes that ask to confirm first', () => {
   })
 
   it.each([
-    ['GET', '/api/account'],
+    ['GET', '/api/account/page/profile'],
     ['GET', '/api/account/sessions'],
     ['POST', '/api/account/onboarding/complete'],
     ['GET', `/api/members?${ORG}`],
     ['GET', `/api/api-keys?${ORG}`],
   ])('never ask for %s %s', async (method, path) => {
     const { h, state } = await unconfirmed()
-    vi.spyOn(h.adapter, 'getAccount').mockResolvedValue(null)
+    vi.spyOn(h.adapter, 'getAccountProfile').mockResolvedValue(null)
     vi.spyOn(h.adapter, 'listAccountSessions').mockResolvedValue([])
     vi.spyOn(h.adapter, 'completeOnboarding').mockResolvedValue('2026-11-29T00:00:00.000Z')
     const res = await send(h, 'u-ama', method, path)

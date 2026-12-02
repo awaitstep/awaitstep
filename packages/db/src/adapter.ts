@@ -171,7 +171,9 @@ import type {
   ProjectGrantRows,
   ProjectMoveOutcome,
   PersonAuditInsert,
-  AccountRow,
+  AccountProfileRow,
+  SecondStepRow,
+  SignInLinksRow,
   ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
@@ -582,8 +584,12 @@ export interface DatabaseAdapter
   ): Promise<PaginatedResult<SharedWorkflowRow>>
 
   // Your account (B10): the person's own rows, across every organization
-  /** The Profile page: the person, their organizations (role, visible projects, only owner) and linked providers. */
-  getAccount(userId: string): Promise<AccountRow | null>
+  /** Your account › Profile: the person and their organizations (role, visible projects, only owner). */
+  getAccountProfile(userId: string): Promise<AccountProfileRow | null>
+  /** Your account › Sign-in methods: the address and the linked providers. */
+  getSignInLinks(userId: string): Promise<SignInLinksRow | null>
+  /** Your account's second step: the authenticator app and passkeys. */
+  getSecondStep(userId: string): Promise<SecondStepRow | null>
   /**
    * Marks the first-run screens (/welcome) done; answers when they were, the
    * first time's stamp on a repeat, or null for no such person.

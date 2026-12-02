@@ -1005,8 +1005,14 @@ const mockDb: DatabaseAdapter = {
   },
   // Your account (B10) runs through the real database in packages/db; a
   // route test spies on the read it needs.
-  async getAccount() {
-    return notMocked('getAccount')
+  async getAccountProfile() {
+    return notMocked('getAccountProfile')
+  },
+  async getSignInLinks() {
+    return notMocked('getSignInLinks')
+  },
+  async getSecondStep() {
+    return notMocked('getSecondStep')
   },
   async completeOnboarding() {
     return notMocked('completeOnboarding')

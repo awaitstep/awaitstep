@@ -146,14 +146,15 @@ export async function setUpSecondStep(email = 'ama@acme.test') {
     await h.db.update(h.schema.session).set({ createdAt: LONG_AGO })
   }
 
-  const account = async () =>
-    (await (await call('/api/account')).json()) as {
-      person: { id: string }
-      secondStep: {
-        authenticator: boolean
-        passkeys: { id: string; name: string | null; createdAt: string | null }[]
-      }
-    }
+  /** The Profile page's person and the second-step section, read as the pages read them. */
+  const account = async () => ({
+    person: ((await (await call('/api/account/page/profile')).json()) as { person: { id: string } })
+      .person,
+    secondStep: (await (await call('/api/account/page/second-step')).json()) as {
+      authenticator: boolean
+      passkeys: { id: string; name: string | null; createdAt: string | null }[]
+    },
+  })
 
   async function auditEvents() {
     const rows = await h.db.select({ event: h.schema.auditEvents.event }).from(h.schema.auditEvents)

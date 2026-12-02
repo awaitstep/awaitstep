@@ -4016,7 +4016,10 @@ owner.
 The person's own rows, the same in every organization (B10): no `?org=`, and
 no key reads or changes them (`403`).
 
-#### `GET /account`
+Each section of the Your account pages reads its own part; they are the
+dashboard's reads, shaped for those sections.
+
+#### `GET /account/page/profile`
 
 ```json
 {
@@ -4038,8 +4041,20 @@ no key reads or changes them (`403`).
       "onlyOwner": true
     }
   ],
-  "deleteBlockedReason": "You're the only owner of Acme Inc",
-  "signInMethods": [
+  "deleteBlockedReason": "You're the only owner of Acme Inc"
+}
+```
+
+`projectCount` counts the projects the person can open. `onlyOwner` is true
+where nobody else owns the organization; `deleteBlockedReason` names every
+such organization.
+
+#### `GET /account/page/sign-in`
+
+```json
+{
+  "email": "ama@acme.test",
+  "methods": [
     {
       "provider": "github",
       "connected": true,
@@ -4049,21 +4064,25 @@ no key reads or changes them (`403`).
     { "provider": "google", "connected": false, "connectedAt": null, "accountId": null },
     { "provider": "email", "connected": true, "connectedAt": null, "accountId": null }
   ],
-  "providers": { "github": true, "google": true, "emailLink": true },
-  "secondStep": {
-    "authenticator": true,
-    "passkeys": [{ "id": "…", "name": "Chrome on macOS", "createdAt": "2026-11-29T10:00:00.000Z" }]
-  }
+  "providers": { "github": true, "google": true, "emailLink": true }
 }
 ```
 
-`projectCount` counts the projects the person can open. `onlyOwner` is true
-where nobody else owns the organization; `deleteBlockedReason` names every
-such organization. `signInMethods` lists the providers the instance turns on
-(and any still linked after it turned one off), then the email link when the
-instance sends magic links. `providers` is what the instance turns on.
-`secondStep` is what the person can confirm sensitive changes with: whether
-an authenticator app is on, and their passkeys (never a key or a credential).
+`methods` lists the providers the instance turns on (and any still linked
+after it turned one off), then the email link when the instance sends magic
+links. `providers` is what the instance turns on.
+
+#### `GET /account/page/second-step`
+
+```json
+{
+  "authenticator": true,
+  "passkeys": [{ "id": "…", "name": "Chrome on macOS", "createdAt": "2026-11-29T10:00:00.000Z" }]
+}
+```
+
+What the person can confirm sensitive changes with: whether an authenticator
+app is on, and their passkeys (never a key or a credential).
 
 #### `POST /account/onboarding/complete`
 
@@ -4158,7 +4177,7 @@ better-auth's `/two-factor/verify-totp`, `/two-factor/verify-backup-code`,
 `/two-factor/get-totp-uri`, `/two-factor/generate-backup-codes`,
 `/two-factor/send-otp`, `/two-factor/verify-otp`
 and `/passkey/list-user-passkeys` are closed: codes are checked only here,
-and passkeys are listed by `GET /account`. Recovery codes are given once, in
+and passkeys are listed by `GET /account/page/second-step`. Recovery codes are given once, in
 the answer to `/two-factor/enable`; new ones mean turning the authenticator
 off and on again. A passkey's name is 1 to 60
 characters.
@@ -4239,7 +4258,7 @@ cross-site page can't write audit rows (see "Calling from a browser").
   verified address — at sign-in, and through `POST /api/auth/link-social`.
   Another address is refused, and the browser goes to `errorCallbackURL` with
   `?error=email_does_not_match` (or `account_already_linked_to_different_user`).
-  `POST /api/auth/unlink-account` takes the `accountId` from `GET /account` and
+  `POST /api/auth/unlink-account` takes the `accountId` from `GET /account/page/sign-in` and
   needs a sign-in within the last day (`403` `SESSION_NOT_FRESH` otherwise).
   The last way in that works may go only while the instance sends email
   links; a provider the instance turned off doesn't count as one. Otherwise it

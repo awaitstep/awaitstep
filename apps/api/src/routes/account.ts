@@ -6,7 +6,9 @@ import {
   maskIp,
   type AccountProviders,
   type AccountSession,
-  type ApiAccount,
+  type AccountProfile,
+  type AccountSignIn,
+  type SecondStep,
   type SignInMethod,
 } from '@awaitstep/ir'
 import type { AccountSessionRow } from '@awaitstep/db'
@@ -63,20 +65,38 @@ function sessionOf(row: AccountSessionRow): AccountSession {
 
 export const account = new Hono<AppEnv>()
 
-account.get('/', async (c) => {
-  const providers = c.get('accountProviders') ?? NO_PROVIDERS
-  const row = await c.get('db').getAccount(c.get('userId'))
+/** Your account › Profile: the person, their organizations and why Delete is off. */
+account.get('/page/profile', async (c) => {
+  const row = await c.get('db').getAccountProfile(c.get('userId'))
   if (!row) return c.json({ error: 'Not found' }, 404)
-  const body: ApiAccount = {
+  const body: AccountProfile = {
     person: row.person,
     orgs: row.orgs.map((org) => ({ ...org, role: parseOrgRole(org.role) })),
     deleteBlockedReason: deleteBlockedReason(
       row.orgs.filter((org) => org.onlyOwner).map((org) => org.name),
     ),
-    signInMethods: signInMethods(providers, row.providers),
-    providers,
-    secondStep: row.secondStep,
   }
+  return c.json(body)
+})
+
+/** Your account › Sign-in methods: the ways in the instance turns on, and which are linked. */
+account.get('/page/sign-in', async (c) => {
+  const providers = c.get('accountProviders') ?? NO_PROVIDERS
+  const row = await c.get('db').getSignInLinks(c.get('userId'))
+  if (!row) return c.json({ error: 'Not found' }, 404)
+  const body: AccountSignIn = {
+    email: row.email,
+    methods: signInMethods(providers, row.providers),
+    providers,
+  }
+  return c.json(body)
+})
+
+/** The authenticator app and passkeys: Your account's section and the welcome step. */
+account.get('/page/second-step', async (c) => {
+  const row = await c.get('db').getSecondStep(c.get('userId'))
+  if (!row) return c.json({ error: 'Not found' }, 404)
+  const body: SecondStep = row
   return c.json(body)
 })
 

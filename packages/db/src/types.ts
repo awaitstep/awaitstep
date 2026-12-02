@@ -1705,8 +1705,8 @@ export interface ReleaseVisitRow {
   seenIds: string[]
 }
 
-/** "Your account" (B10): the person, their organizations and their linked providers, in one row. */
-export interface AccountRow {
+/** Your account › Profile (B10): the person and their organizations. */
+export interface AccountProfileRow {
   person: { id: string; name: string; email: string; image: string | null; emailVerified: boolean }
   orgs: {
     id: string
@@ -1717,13 +1717,19 @@ export interface AccountRow {
     projectCount: number
     onlyOwner: boolean
   }[]
+}
+
+/** Your account › Sign-in methods: the address they sign in with and each linked provider. */
+export interface SignInLinksRow {
+  email: string
   /** Each linked provider (`github`, `google`) and when it was linked. */
   providers: { id: string; providerId: string; connectedAt: string }[]
-  /** Whether an authenticator app is on, and the person's passkeys, oldest first. */
-  secondStep: {
-    authenticator: boolean
-    passkeys: { id: string; name: string | null; createdAt: string | null }[]
-  }
+}
+
+/** Whether an authenticator app is on, and the person's passkeys, oldest first. */
+export interface SecondStepRow {
+  authenticator: boolean
+  passkeys: { id: string; name: string | null; createdAt: string | null }[]
 }
 
 /** What decides whether a session must confirm before a sensitive action. */

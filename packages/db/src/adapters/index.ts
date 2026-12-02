@@ -172,7 +172,9 @@ import type {
   ProjectGrantRows,
   ProjectMoveOutcome,
   PersonAuditInsert,
-  AccountRow,
+  AccountProfileRow,
+  SecondStepRow,
+  SignInLinksRow,
   ConfirmStateRow,
   AccountSessionRow,
   AccountExportRow,
@@ -1472,8 +1474,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this._account
   }
 
-  getAccount(userId: string): Promise<AccountRow | null> {
-    return this.account.getAccount(userId)
+  getAccountProfile(userId: string): Promise<AccountProfileRow | null> {
+    return this.account.getProfile(userId)
+  }
+  getSignInLinks(userId: string): Promise<SignInLinksRow | null> {
+    return this.account.getSignInLinks(userId)
+  }
+  getSecondStep(userId: string): Promise<SecondStepRow | null> {
+    return this.account.getSecondStep(userId)
   }
 
   completeOnboarding(userId: string, now: Date = new Date()): Promise<string | null> {
