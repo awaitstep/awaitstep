@@ -459,8 +459,6 @@ export const workflowRuns = pgTable(
     output: text('output'),
     error: text('error'),
     reported: integer('reported').notNull().default(0),
-    checkAt: timestamp('check_at', { mode: 'string' }),
-    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
@@ -471,9 +469,6 @@ export const workflowRuns = pgTable(
       table.connectionId,
       table.instanceId,
     ),
-    index('idx_workflow_runs_check')
-      .on(table.checkAt)
-      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
 )
 

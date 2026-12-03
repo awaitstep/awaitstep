@@ -217,29 +217,8 @@ export interface RunDetail {
 /** What started a run: a person, a key, its schedule, another workflow, or something outside (`direct`). */
 export type RunTrigger = 'dashboard' | 'api' | 'schedule' | 'workflow' | 'direct'
 
-/** When a run taken to be looked at now is looked at next. */
-export interface RunCheckTimes {
-  now: string
-  /** For a run whose workflow reports it: by how many looks it has had, then `reportedLater`. */
-  reported: readonly string[]
-  reportedLater: string
-  /** For any other: by when it started, newest first, then `older`. */
-  byAge: readonly { createdAfter: string; at: string }[]
-  older: string
-}
-
-/** An account that can't be read: its runs wait until `until`, those whose read failed until `failedUntil`. */
-export interface PostponedRunChecks {
-  /** Claimed, and not read at all. */
-  unread: string[]
-  /** Claimed, and their read failed. */
-  failed: string[]
-  until: string
-  failedUntil: string
-}
-
-/** A run its own workflow says started or is over, and what its report stands on. */
-export interface ReportedRun {
+/** A run its own workflow says started, or is over and how, and what its report stands on. */
+export type ReportedRun = {
   /** Its id, if it is not recorded yet. */
   id: string
   organizationId: string
@@ -250,10 +229,30 @@ export interface ReportedRun {
   versionId: string
   versionNumber: number
   instanceId: string
-  type: 'start' | 'end'
   at: string
-  /** When to look at it, should nothing have by then. */
-  checkAt: string
+} & (
+  | { type: 'start' }
+  | {
+      type: 'end'
+      /** How it ended: written as the run's status. */
+      status: 'complete' | 'errored'
+      /** What it failed with, as JSON text (`{ name, message }`). */
+      error?: string
+    }
+)
+
+/**
+ * `reported` of a run whose end is its own report's: its provider has yet to
+ * confirm it, and a failure has yet to be told.
+ */
+export const RUN_END_REPORTED = 2
+
+/** A run as a report of it left it. */
+export interface RecordedRun {
+  id: string
+  status: string
+  /** Its end is only its own report's; false for one that has not ended, or whose end was confirmed. */
+  endUnconfirmed: boolean
 }
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
@@ -274,8 +273,6 @@ export interface CreateRunData {
   /** A call's body type as sent; null (JSON) for workflow runs and dashboard calls. */
   contentType?: string | null
   status: string
-  /** The background sync never looks at it: its provider tells of its end. */
-  unchecked?: boolean
   /** A finished call's reply / why it failed; runs get theirs from sync. */
   output?: string | null
   error?: string | null
@@ -310,6 +307,8 @@ export interface RunStateWithSteps {
   record: RunStateRow
   steps: RunStepShown[]
   configSnapshot: string | null
+  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
+  endUnconfirmed: boolean
 }
 
 /** A run as its page opens on it, with the account it went out on. */
@@ -320,6 +319,8 @@ export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> 
    * only while it is one of the project's.
    */
   account: { name: string; credentials: string | null } | null
+  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
+  endUnconfirmed: boolean
 }
 
 /**
@@ -575,11 +576,8 @@ export interface ExpiringConnectionsCheck {
   warnBefore: string
   lastWarnBefore: string
 }
-/** A run, without when the background sync looks at it next (the adapter's own). */
-export type WorkflowRun = Omit<
-  InferSelectModel<typeof workflowRuns>,
-  'reported' | 'checkAt' | 'checkAttempts'
->
+/** A run, without whether its workflow reported it (the adapter's own). */
+export type WorkflowRun = Omit<InferSelectModel<typeof workflowRuns>, 'reported'>
 export type WorkflowRunStep = InferSelectModel<typeof workflowRunSteps>
 
 /** Provider step record kinds persisted per run ('do' covers plain steps). */
@@ -626,16 +624,19 @@ export interface RunStepExtras {
 export interface RunStepsResult {
   steps: RunStepListRow[]
   configSnapshot: string | null
+  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
+  endUnconfirmed: boolean
 }
 
 /**
- * An active (non-terminal) run joined with everything one sync tick needs:
- * the provider workflow name and the deployed version's config snapshot
- * (which carries the step manifest). Credentials stay out — they decrypt
- * through the connections adapter, once per connection group.
+ * A run joined with everything a read of it from its provider needs: the
+ * provider workflow name and the deployed version's config snapshot (which
+ * carries the step manifest). Credentials stay out: its account comes beside it.
  */
 export interface ActiveRunForSync {
   run: WorkflowRun
+  /** `RUN_END_REPORTED` while the run's end is only its own report's. */
+  reported: number
   workflowName: string
   /** 'script' for a function, whose runs are calls: recorded with their answer, never read back. */
   workflowKind?: string

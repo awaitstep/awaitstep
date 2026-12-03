@@ -14,11 +14,10 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
 import { PG_FOLDER, SQLITE_FOLDER } from './fixtures/workspaces-db.js'
 
-// Runs recorded before due checks are still looked at, by the index made for it.
+// Runs are no longer looked at on a schedule: the times kept for it go, with their indexes.
 
-const TAG = 'run_checks'
+const TAG = 'drop_run_checks'
 const AT = '2026-10-20T00:00:00.000Z'
-const INDEX = 'idx_workflow_runs_check'
 
 const temps: string[] = []
 afterEach(() => {
@@ -50,34 +49,54 @@ const seed = (pg: boolean) => `
     ('run-on', 'wf-1', 'i-2', 'running', '${AT}', '${AT}');
 `
 
-const DUE = `SELECT id FROM workflow_runs WHERE check_at is not null AND check_at <= '2026-12-01T00:00:00.000Z' AND status not in ('complete', 'errored', 'terminated') ORDER BY check_at LIMIT 10`
+// Before ends were confirmed, a run that said it was over kept that mark for good.
+const SAID = `UPDATE workflow_runs SET reported = 2`
+const MARKS = `SELECT id, reported FROM workflow_runs ORDER BY id`
+const LEFT = [
+  { id: 'run-done', reported: 1 },
+  { id: 'run-on', reported: 1 },
+]
+const GONE = /check/
 
-describe('run checks on an existing database', () => {
-  it('makes active runs due and leaves ended ones, on sqlite, through its index', () => {
+describe('dropping run checks from an existing database', () => {
+  it('takes their columns and indexes off runs, and leaves no end waiting to be confirmed, on sqlite', () => {
     const sqlite = new Database(':memory:')
     const db = drizzleSqlite(sqlite)
     migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER) })
-    sqlite.exec(seed(false))
+    sqlite.exec(seed(false) + SAID)
     migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
-    expect(sqlite.prepare(DUE).all()).toEqual([{ id: 'run-on' }])
+    expect(sqlite.prepare(MARKS).all()).toEqual(LEFT)
+    const names = (sql: string) =>
+      (sqlite.prepare(sql).all() as { name: string }[]).map((r) => r.name)
+    expect(names(`PRAGMA table_info(workflow_runs)`).filter((n) => GONE.test(n))).toEqual([])
     expect(
-      sqlite.prepare(`SELECT check_at AS at FROM workflow_runs WHERE id = 'run-done'`).get(),
-    ).toEqual({ at: null })
-    const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${DUE}`).all() as { detail: string }[]
-    expect(plan.map((p) => p.detail).join('\n')).toContain(INDEX)
+      names(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'workflow_runs'`,
+      ).filter((n) => GONE.test(n)),
+    ).toEqual([])
   })
 
-  it('makes active runs due and leaves ended ones, on pg', async () => {
+  it('takes their columns and indexes off runs, and leaves no end waiting to be confirmed, on pg', async () => {
     const client = new PGlite()
     const db = drizzlePg(client)
     await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER) })
-    await client.exec(seed(true))
+    await client.exec(seed(true) + SAID)
     await migratePg(db, { migrationsFolder: PG_FOLDER })
-    expect((await client.query(DUE)).rows).toEqual([{ id: 'run-on' }])
-    // Two rows would be read whole whatever is indexed: ask only whether it can be used.
-    await client.exec('SET enable_seqscan = off')
-    const plan = await client.query<{ 'QUERY PLAN': string }>(`EXPLAIN ${DUE}`)
-    expect(plan.rows.map((r) => r['QUERY PLAN']).join('\n')).toContain(INDEX)
+    expect((await client.query(MARKS)).rows).toEqual(LEFT)
+    const names = async (sql: string) =>
+      (await client.query<{ name: string }>(sql)).rows.map((r) => r.name)
+    expect(
+      (
+        await names(
+          `SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'workflow_runs'`,
+        )
+      ).filter((n) => GONE.test(n)),
+    ).toEqual([])
+    expect(
+      (
+        await names(`SELECT indexname AS name FROM pg_indexes WHERE tablename = 'workflow_runs'`)
+      ).filter((n) => GONE.test(n)),
+    ).toEqual([])
     await client.close()
   })
 })

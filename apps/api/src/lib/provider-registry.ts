@@ -141,11 +141,6 @@ export function useExtensionProviders(
   strictCalls = extensions.some((extension) => extension.strictCallTargets === true)
 }
 
-/** Providers that tell the app when their runs end: the background sync leaves their runs alone. */
-export function selfReportingProviders(): string[] {
-  return providerIds().filter((id) => createProvider(id, {}).reportsRunEnds === true)
-}
-
 /** Whether any provider's steps are read live instead of stored: none on a self-hosted install. */
 export function hasLiveStepProviders(): boolean {
   return providerIds().some(isLiveStepProvider)

@@ -1,4 +1,5 @@
 import type { RunInBackground, RunReports } from './lib/run-reports.js'
+import type { EndedRunQueue } from './lib/ended-runs.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
@@ -226,6 +227,8 @@ export interface AppEnv {
     /** Where a deploy reports its runs; undefined when deploys of this install report nothing. */
     runReports: RunReports | undefined
     runInBackground: RunInBackground
+    /** Where runs that reported their end wait to be read from their provider. */
+    endedRuns: EndedRunQueue
     /** Opens a WebSocket from the server (the entry's); absent, a run's changes are polled. */
     openSocket: SocketOpener | undefined
     /** Whether a run stream's request would still be let in (set on its route alone). */

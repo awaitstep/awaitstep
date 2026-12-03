@@ -78,11 +78,20 @@ async function pageLiveSteps(
   }
 }
 
-function storedOf(found: Pick<RunStateWithSteps, 'steps' | 'configSnapshot'>) {
+function storedOf(found: Omit<RunStateWithSteps, 'record'>) {
   return {
     data: found.steps,
     coalescedInto: coalescedMembers(parseStepManifest(found.configSnapshot)),
+    ...behindWhile(found.endUnconfirmed),
   }
+}
+
+/**
+ * Stored steps are behind while their run's end is only its own report's:
+ * the read that confirms it saves the last of them, so the page asks again.
+ */
+export function behindWhile(endUnconfirmed: boolean): Pick<LiveSteps, 'behind'> {
+  return endUnconfirmed ? { behind: true } : {}
 }
 
 /** The record with the provider's steps, or the record and its stored steps in one statement. */
@@ -144,6 +153,10 @@ export async function storedSteps(
   runId: string,
   workflowId: string,
 ): Promise<LiveSteps> {
-  const { steps, configSnapshot } = await db.listRunSteps(runId, workflowId)
-  return { data: steps, coalescedInto: coalescedMembers(parseStepManifest(configSnapshot)) }
+  const { steps, configSnapshot, endUnconfirmed } = await db.listRunSteps(runId, workflowId)
+  return {
+    data: steps,
+    coalescedInto: coalescedMembers(parseStepManifest(configSnapshot)),
+    ...behindWhile(endUnconfirmed),
+  }
 }

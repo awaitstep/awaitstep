@@ -34,7 +34,6 @@ import { createAppEmails, createEmailService, type EmailService } from '../lib/e
 import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-sender.js'
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { runReportsAt } from '../lib/run-report-address.js'
-import { startRunSyncLoop } from '../lib/run-checks.js'
 import {
   NodeWranglerDeployer,
   NodeTestSessionRunner,
@@ -259,9 +258,6 @@ async function start() {
   serve({ fetch: apiApp.fetch, port: apiPort })
   logger.info(`API running on http://localhost:${apiPort}`)
 
-  // Background reconciliation: run status + per-step telemetry sync off the
-  // request path (API run reads are pure DB queries).
-  const stopRunSync = startRunSyncLoop(db, 5000, { emails })
   const stopMaintenance = startMaintenanceLoop(db, imageStore)
   // Disposable workers cost nothing here, but they still hold ports and
   // directories; the same loop keeps them from outliving their window.
@@ -297,7 +293,6 @@ async function start() {
   logger.info(`Open ${baseURL}`)
 
   const shutdown = () => {
-    stopRunSync()
     stopMaintenance()
     stopTestSessionReaper()
     // Claims only describe this process's in-flight starts.

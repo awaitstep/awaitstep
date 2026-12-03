@@ -7,8 +7,8 @@ import { hashApiKey } from '../lib/api-key-hash.js'
 import { ACCESS_LOST, READ_FAILED, STREAM_TICK_MS } from '../lib/run-stream.js'
 import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
 import { STREAM_PLACE_MS, STREAMS_PER_USER } from '../lib/stream-places.js'
-import { syncActiveRuns } from '../lib/run-checks.js'
-import { STEP_OUTPUT_LIMIT, syncRunById } from '../lib/run-sync.js'
+import { STEP_OUTPUT_LIMIT } from '../lib/run-detail-save.js'
+import { syncRunById } from '../lib/run-sync.js'
 import {
   createTestApp,
   mockDb,
@@ -79,6 +79,11 @@ async function aged(runId: string) {
   Object.assign(storedRun(runId)!, { createdAt: '2026-01-01T00:00:00.000Z' })
 }
 
+/** Reads the seeded run from its provider and saves what it says, as its page's stream does. */
+function readRun(options: { provider: WorkflowProvider }) {
+  return syncRunById(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, options)
+}
+
 function stubProvider(detail: Partial<WorkflowRunDetail>): WorkflowProvider {
   return {
     getRunDetail: async () =>
@@ -99,7 +104,7 @@ it('stores a failed run’s steps without waiting for its watchers to be told', 
     () => new Promise((resolve) => (told = () => resolve([]))),
   )
   const step = { name: 'step-1', kind: 'do', index: 0, status: 'errored', attemptCount: 1 }
-  const tick = syncActiveRuns(mockDb, {
+  const tick = readRun({
     provider: stubProvider({ status: 'errored', steps: [step] as WorkflowRunDetail['steps'] }),
   })
   await vi.waitFor(async () => {
@@ -110,7 +115,7 @@ it('stores a failed run’s steps without waiting for its watchers to be told', 
   await tick
 })
 
-describe('syncActiveRuns', () => {
+describe('reading a run from its provider', () => {
   beforeEach(() => {
     resetStore()
   })
@@ -137,7 +142,7 @@ describe('syncActiveRuns', () => {
       ],
     })
 
-    await syncActiveRuns(mockDb, { provider })
+    await readRun({ provider })
 
     const run = await storedRun('run-1')
     expect(run!.status).toBe('complete')
@@ -185,7 +190,7 @@ describe('syncActiveRuns', () => {
       ],
     })
 
-    await syncActiveRuns(mockDb, { provider })
+    await readRun({ provider })
 
     const { steps } = await mockDb.listRunSteps('run-1', 'wf-1')
     // The list stays small: output and tries are read one step at a time.
@@ -213,8 +218,8 @@ describe('syncActiveRuns', () => {
       steps: [{ name: 'step-1', kind: 'do', index: 1, status: 'complete', attemptCount: 2 }],
     })
 
-    await syncActiveRuns(mockDb, { provider: running })
-    await syncActiveRuns(mockDb, { provider: done })
+    await readRun({ provider: running })
+    await readRun({ provider: done })
 
     const { steps } = await mockDb.listRunSteps('run-1', 'wf-1')
     expect(steps).toHaveLength(1)
@@ -224,7 +229,7 @@ describe('syncActiveRuns', () => {
 
   it('tells the workflow’s watchers when a run moves to errored, folding by the hour', async () => {
     await seedActiveRun()
-    await syncActiveRuns(mockDb, {
+    await readRun({
       provider: stubProvider({
         status: 'errored',
         steps: [
@@ -250,14 +255,14 @@ describe('syncActiveRuns', () => {
   it('tells nobody when another sync moved the run first', async () => {
     await seedActiveRun()
     const beaten = vi.spyOn(mockDb, 'updateRunFromStatus').mockResolvedValueOnce(false)
-    await syncActiveRuns(mockDb, { provider: stubProvider({ status: 'errored' }) })
+    await readRun({ provider: stubProvider({ status: 'errored' }) })
     beaten.mockRestore()
     expect(sentNotifications()).toEqual([])
   })
 
   it('tells nobody of a run a person terminated', async () => {
     await seedActiveRun()
-    await syncActiveRuns(mockDb, { provider: stubProvider({ status: 'terminated' }) })
+    await readRun({ provider: stubProvider({ status: 'terminated' }) })
     expect((await storedRun('run-1'))!.status).toBe('terminated')
     expect(sentNotifications()).toEqual([])
   })
@@ -277,7 +282,7 @@ describe('syncActiveRuns', () => {
       },
     } as unknown as WorkflowProvider
     // A row from before the name was recorded: the workflow's own name stands in.
-    await syncActiveRuns(mockDb, { provider })
+    await readRun({ provider })
     expect(asked).toEqual(['Renamed since'])
 
     // Recorded at deploy: that name, whatever the workflow is called now, and never the worker's.
@@ -291,14 +296,14 @@ describe('syncActiveRuns', () => {
       deployedName: 'My-Flow',
       status: 'success',
     })
-    await syncActiveRuns(mockDb, { provider })
+    await readRun({ provider })
     expect(asked.at(-1)).toBe('My-Flow')
   })
 
   it('closes a run the provider no longer has, with the reason, without a failure notice', async () => {
     await seedActiveRun()
     await aged('run-1')
-    await syncActiveRuns(mockDb, { provider: goneProvider('workflow') })
+    await readRun({ provider: goneProvider('workflow') })
     const run = await storedRun('run-1')
     expect(run!.status).toBe('errored')
     expect(JSON.parse(run!.error!)).toEqual({
@@ -311,7 +316,7 @@ describe('syncActiveRuns', () => {
   it('says a cleared instance may have ended out of sight, not that its workflow went', async () => {
     await seedActiveRun()
     await aged('run-1')
-    await syncActiveRuns(mockDb, { provider: goneProvider('instance') })
+    await readRun({ provider: goneProvider('instance') })
     expect(JSON.parse((await storedRun('run-1'))!.error!).message).toMatch(
       /has no record of this run/,
     )
@@ -319,12 +324,8 @@ describe('syncActiveRuns', () => {
 
   it('leaves a run just started alone: the provider may not know it yet', async () => {
     await seedActiveRun()
-    const forward = vi.spyOn(mockDb, 'bringRunChecksForward')
-    await syncActiveRuns(mockDb, { provider: goneProvider('workflow') })
+    await readRun({ provider: goneProvider('workflow') })
     expect((await storedRun('run-1'))!.status).toBe('running')
-    // Looked at again as it turns a minute old.
-    const aMinuteOld = Date.parse(storedRun('run-1')!.createdAt) + 60_000
-    expect(forward).toHaveBeenCalledWith(['run-1'], new Date(aMinuteOld).toISOString())
   })
 
   it('never rewrites a run that ended, when its records are gone', async () => {
@@ -341,29 +342,7 @@ describe('syncActiveRuns', () => {
     expect(run!.error).toBeNull()
   })
 
-  it('closes a run whose account can’t be reached any more, once it is old enough', async () => {
-    await seedActiveRun()
-    // Its account was deleted (or isn't its workflow's organization's any more).
-    Object.assign(storedRun('run-1')!, { connectionId: 'conn-deleted' })
-    const provider = stubProvider({ status: 'complete' })
-    const forward = vi.spyOn(mockDb, 'bringRunChecksForward')
-    await syncActiveRuns(mockDb, { provider })
-    // Just started: left alone, to be looked at as it turns a minute old.
-    expect(storedRun('run-1')!.status).toBe('running')
-    const aMinuteOld = Date.parse(storedRun('run-1')!.createdAt) + 60_000
-    expect(forward).toHaveBeenCalledWith(['run-1'], new Date(aMinuteOld).toISOString())
-    await aged('run-1')
-    await syncActiveRuns(mockDb, { provider })
-    const run = storedRun('run-1')!
-    expect(run.status).toBe('errored')
-    expect(JSON.parse(run.error!)).toEqual({
-      name: 'AccountGone',
-      message: 'The account this run used is no longer available.',
-    })
-    expect(sentNotifications()).toEqual([])
-  })
-
-  it('keeps asking about a run on any other failure', async () => {
+  it('leaves a run as it is on any other failure', async () => {
     await seedActiveRun()
     await aged('run-1')
     const down = {
@@ -371,7 +350,7 @@ describe('syncActiveRuns', () => {
         throw new Error('Internal error')
       },
     } as unknown as WorkflowProvider
-    await syncActiveRuns(mockDb, { provider: down })
+    await expect(readRun({ provider: down })).rejects.toThrow('Internal error')
     expect((await storedRun('run-1'))!.status).toBe('running')
   })
 
@@ -400,40 +379,14 @@ describe('syncActiveRuns', () => {
         } as unknown as WorkflowRunDetail
       },
     } as unknown as WorkflowProvider
-    await syncActiveRuns(mockDb, { provider })
+    await readRun({ provider })
     expect(asked).toEqual(['Old-name'])
   })
 
   it('is a no-op for providers without getRunDetail', async () => {
     await seedActiveRun()
     const provider = {} as WorkflowProvider
-    await syncActiveRuns(mockDb, { provider })
-    expect((await storedRun('run-1'))!.status).toBe('running')
-  })
-
-  it('a failing run detail call does not block other runs', async () => {
-    await seedActiveRun()
-    await mockDb.createRun({
-      id: 'run-2',
-      workflowId: 'wf-1',
-      versionId: 'v-1',
-      versionNumber: 1,
-      connectionId: 'conn-1',
-      instanceId: 'inst-2',
-      status: 'running',
-    })
-    let calls = 0
-    const provider = {
-      getRunDetail: async (instanceId: string) => {
-        calls++
-        if (instanceId === 'inst-1') throw new Error('CF unavailable')
-        return { instanceId, status: 'complete', steps: [] } as unknown as WorkflowRunDetail
-      },
-    } as unknown as WorkflowProvider
-
-    await syncActiveRuns(mockDb, { provider })
-    expect(calls).toBe(2)
-    expect((await storedRun('run-2'))!.status).toBe('complete')
+    await readRun({ provider })
     expect((await storedRun('run-1'))!.status).toBe('running')
   })
 })
@@ -469,6 +422,28 @@ describe('GET /api/workflows/:workflowId/runs/:runId/steps', () => {
     expect(body.data[0]!.nodeId).toBe('step-1')
     // Members of a merged step link to the leader through the deploy manifest.
     expect(body.coalescedInto).toEqual({ 'step-2': 'step-1' })
+  })
+
+  it('says the steps are behind, though none are saved yet, until the end its run reported is confirmed', async () => {
+    const app = createTestApp()
+    await seedActiveRun()
+    await mockDb.recordReportedRun({
+      id: 'run-other',
+      organizationId: TEST_ORG_ID,
+      workflowId: 'wf-1',
+      connectionId: 'conn-1',
+      key: 'key',
+      versionId: 'v-1',
+      versionNumber: 1,
+      instanceId: 'inst-1',
+      at: new Date().toISOString(),
+      type: 'end',
+      status: 'errored',
+    })
+    const url = `/api/workflows/wf-1/runs/run-1/steps?projectId=${TEST_PROJECT_ID}`
+    expect(await (await app.request(url)).json()).toMatchObject({ data: [], behind: true })
+    await mockDb.confirmRunEnd('run-1', 'errored')
+    expect(await (await app.request(url)).json()).not.toHaveProperty('behind')
   })
 
   it('reads as empty for a run that is not in the workflow', async () => {
@@ -851,7 +826,6 @@ describe('GET /api/workflows/:workflowId/runs/:runId/live', () => {
     await seedActiveRun()
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('sk-planted-secret')))
     await (await app.request(STREAM)).text()
-    await syncActiveRuns(mockDb)
     const logged = JSON.stringify(warn.mock.calls)
     expect(logged).toContain('TypeError')
     expect(logged).not.toContain('sk-planted-secret')

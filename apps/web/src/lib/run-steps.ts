@@ -16,8 +16,9 @@ function isInFlight(step: RunStep): boolean {
 /**
  * A step still marked running or waiting after its run ended was
  * interrupted (the instance errored or was terminated mid-step): the
- * provider reports a step finished once it ends, and the sync loop stops
- * revisiting terminal runs, so the mark is final. Its end time does not
+ * provider reports a step finished once it ends. Steps held from before
+ * the read that confirms a reported end carry the mark until that read
+ * lands. Its end time does not
  * matter: a sleep is reported with the time it would wake, which a run
  * terminated mid-sleep never reached. Such a step must not keep animating
  * or growing.

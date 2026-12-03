@@ -2634,7 +2634,7 @@ List runs for a specific workflow, newest first.
 
 ### `GET /workflows/:workflowId/runs/:runId`
 
-Get a specific run. Run status is reconciled from the provider by a background sync loop (every 5 seconds on the Node server, every minute via cron on Workers), so reads are immediate and never block on provider round-trips.
+Get a specific run, as saved: its status is written when its workflow reports it and when its provider is read (the run's live stream, or the read made once it ends), so this read never waits on the provider.
 
 **Permission:** `runs:read`
 
@@ -2671,10 +2671,9 @@ API key) — and `null` on runs from before it was kept. `hasParams` says whethe
 payload it was started with was kept; read it with `GET …/runs/:runId/params`.
 
 A run its provider no longer has (its workflow taken down or deleted there, its
-records cleared) is closed by the sync loop as `errored`, once it is more than a
-minute old and hadn't ended, with `error` `{"name":"RunGoneError","message":…}`;
-one whose account was deleted, or no longer belongs to its workflow's
-organization, with `{"name":"AccountGone","message":"The account this run used is no longer available."}`.
+records cleared) is closed as `errored` when it is next read from the provider, once
+it is more than a minute old and hadn't ended, with `error`
+`{"name":"RunGoneError","message":…}`.
 
 ### `GET /workflows/:workflowId/runs/:runId/params`
 
@@ -2692,7 +2691,7 @@ before payloads were kept. A run of another workflow answers `404`
 
 ### `GET /workflows/:workflowId/runs/:runId/steps`
 
-Per-step telemetry for a run, collected by the background sync loop: each durable step's label, kind (`do` / `sleep` / `waitForEvent` / `rollback`), status, timing, attempt count, and last error. Steps are attributed to canvas nodes (`nodeId`) through the step manifest recorded at deploy time; generated step labels are derived from node ids, so attribution survives node renames. Loop iterations appear as separate entries (`stepIndex` is the 1-based occurrence per label). Coalesced steps (adjacent plain nodes merged into one billable step) report one record attributed to the group's leader node; the response's `coalescedInto` map (`memberNodeId → leaderNodeId`, read from the deploy manifest) links each member node to that leader, so UIs can show members as having run inside the leader's step. Response shape: `{ data: RunStep[], coalescedInto: Record<string, string> }`. Returns an empty list for runs synced before a manifest-bearing deploy existed or when no steps have been reported yet. On AwaitStep Cloud, steps are read from the runtime each time and not stored: step ids there look like `live-0`, and once the runtime no longer keeps a run's steps the list is empty and `notice` says how long they are kept. When the runtime can't be read at that moment the response carries `unavailable: true` with a `notice`, and an empty list that does not mean the run has no steps.
+Per-step telemetry for a run, as last read from its provider: each durable step's label, kind (`do` / `sleep` / `waitForEvent` / `rollback`), status, timing, attempt count, and last error. Steps are attributed to canvas nodes (`nodeId`) through the step manifest recorded at deploy time; generated step labels are derived from node ids, so attribution survives node renames. Loop iterations appear as separate entries (`stepIndex` is the 1-based occurrence per label). Coalesced steps (adjacent plain nodes merged into one billable step) report one record attributed to the group's leader node; the response's `coalescedInto` map (`memberNodeId → leaderNodeId`, read from the deploy manifest) links each member node to that leader, so UIs can show members as having run inside the leader's step. Response shape: `{ data: RunStep[], coalescedInto: Record<string, string> }`. While the end its run reported has yet to be confirmed by a read of its provider, the response carries `behind: true`: what is saved is from before that read, so ask again. Returns an empty list for runs synced before a manifest-bearing deploy existed or when no steps have been reported yet. On AwaitStep Cloud, steps are read from the runtime each time and not stored: step ids there look like `live-0`, and once the runtime no longer keeps a run's steps the list is empty and `notice` says how long they are kept. When the runtime can't be read at that moment the response carries `unavailable: true` with a `notice`, and an empty list that does not mean the run has no steps.
 
 **Permission:** `runs:read`
 
@@ -2703,7 +2702,7 @@ Per-step telemetry for a run, collected by the background sync loop: each durabl
 
 ### `GET /workflows/:workflowId/runs/:runId/steps/:stepId`
 
-One step's output and tries, as the sync loop last read them from the provider. The step list leaves these out so it stays small; read them when a step is selected. `stepId` is the `id` of an entry from `GET …/steps`.
+One step's output and tries, as last read from the provider. The step list leaves these out so it stays small; read them when a step is selected. `stepId` is the `id` of an entry from `GET …/steps`.
 
 **Permission:** `runs:read`
 
@@ -2735,7 +2734,7 @@ One step's output and tries, as the sync loop last read them from the provider. 
 
 ### `GET /workflows/:workflowId/runs/:runId/stream`
 
-Live run events as a Server-Sent Events stream. The run is read from its provider when the provider says it changed (on Cloudflare, over the instance's event socket), at most once a second and at least every 30s; where the provider can't say, or its socket is refused or drops, the run is read every 2s instead. Each read is written through to the same store the background sync loop and `GET …/steps` read, and the stream pushes only what changed:
+Live run events as a Server-Sent Events stream. The run is read from its provider when the provider says it changed (on Cloudflare, over the instance's event socket), at most once a second and at least every 30s; where the provider can't say, or its socket is refused or drops, the run is read every 2s instead. Each read is written through to the same store `GET …/steps` reads, and the stream pushes only what changed:
 
 | Event     | Data                                          | Meaning                                                                     |
 | --------- | --------------------------------------------- | --------------------------------------------------------------------------- |

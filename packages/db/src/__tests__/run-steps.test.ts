@@ -7,15 +7,6 @@ import type { UpsertRunStepData } from '../types.js'
 
 const now = '2026-10-08T00:00:00.000Z'
 
-/** Every run is due, and stays due. */
-const CHECK_TIMES = {
-  now: '2100-01-01T00:00:00.000Z',
-  reported: [],
-  reportedLater: now,
-  byAge: [],
-  older: now,
-}
-
 function createTestDb() {
   const sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
@@ -28,7 +19,7 @@ function createTestDb() {
     INSERT INTO workspaces VALUES ('ws-1', 'p-1', 'Sales', 'sales');
     CREATE TABLE connections (id text PRIMARY KEY, organization_id text NOT NULL, created_by text, provider text NOT NULL, name text NOT NULL, credentials text NOT NULL, all_projects integer, token_status text NOT NULL DEFAULT 'unchecked', token_expires_at text, token_checked_at text, project_id text, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE workflows (id text PRIMARY KEY, project_id text NOT NULL, workspace_id text, name text NOT NULL, kind text NOT NULL DEFAULT 'workflow', description text, trigger_code text, current_version_id text, created_by text, created_at text NOT NULL, updated_at text NOT NULL, position integer, archived_at text, deleted_at text);
-    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, reported integer NOT NULL DEFAULT 0, check_at text, check_attempts integer NOT NULL DEFAULT 0, created_at text NOT NULL, updated_at text NOT NULL);
+    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, reported integer NOT NULL DEFAULT 0, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE deployments (id text PRIMARY KEY, workflow_id text NOT NULL, version_id text, version_number integer, connection_id text, service_name text NOT NULL, service_url text, deployed_name text, status text NOT NULL, error text, created_at text NOT NULL, config_snapshot text);
     CREATE TABLE workflow_run_steps (
       id text PRIMARY KEY, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
@@ -48,9 +39,9 @@ function createTestDb() {
   return { adapter, sqlite, params }
 }
 
-/** The sync loop's rows without their accounts. */
-async function activeEntries(adapter: DrizzleDatabaseAdapter) {
-  return (await adapter.claimDueRuns(CHECK_TIMES, 200)).map((r) => r.entry)
+/** The seeded run's sync row, without its account. */
+async function syncEntry(adapter: DrizzleDatabaseAdapter) {
+  return (await adapter.getRunForSyncWithAccount('run-1', 'wf-1', 'org-1'))!.entry
 }
 
 function seedRun(sqlite: Database.Database, runId: string, status = 'running') {
@@ -62,10 +53,10 @@ function seedRun(sqlite: Database.Database, runId: string, status = 'running') {
     .run(now, now)
   sqlite
     .prepare(
-      `INSERT INTO workflow_runs (id, workflow_id, version_id, connection_id, instance_id, status, check_at, created_at, updated_at)
-       VALUES (?, 'wf-1', 'v-1', 'conn-1', ?, ?, ?, ?, ?)`,
+      `INSERT INTO workflow_runs (id, workflow_id, version_id, connection_id, instance_id, status, created_at, updated_at)
+       VALUES (?, 'wf-1', 'v-1', 'conn-1', ?, ?, ?, ?)`,
     )
-    .run(runId, `inst-${runId}`, status, now, now, now)
+    .run(runId, `inst-${runId}`, status, now, now)
 }
 
 function step(overrides: Partial<UpsertRunStepData> = {}): UpsertRunStepData {
@@ -143,7 +134,7 @@ describe('RunStepsAdapter', () => {
     )
     await adapter.upsertRunSteps('run-1', [step()])
     expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"own":true}')
-    expect((await activeEntries(adapter))[0]!.configSnapshot).toBe('{"own":true}')
+    expect((await syncEntry(adapter)).configSnapshot).toBe('{"own":true}')
     // Taken down on conn-1: the row stays, and still says what the run ran.
     sqlite.exec(`UPDATE deployments SET status = 'taken_down' WHERE id = 'd-own'`)
     expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"own":true}')
@@ -171,16 +162,43 @@ describe('RunStepsAdapter', () => {
     sqlite.exec(`UPDATE workflow_runs SET version_id = NULL, version_number = 3 WHERE id = 'run-1'`)
     await adapter.upsertRunSteps('run-1', [step()])
     expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"v3":true}')
-    expect((await activeEntries(adapter))[0]!.configSnapshot).toBe('{"v3":true}')
+    expect((await syncEntry(adapter)).configSnapshot).toBe('{"v3":true}')
   })
 
   it('yields a null snapshot and no rows for a run with no steps yet', async () => {
     const result = await adapter.listRunSteps('run-1', 'wf-1')
-    expect(result).toEqual({ steps: [], configSnapshot: null })
+    expect(result).toEqual({ steps: [], configSnapshot: null, endUnconfirmed: false })
   })
+
+  it.each([
+    { steps: 0, reported: 2, endUnconfirmed: true },
+    { steps: 2, reported: 2, endUnconfirmed: true },
+    { steps: 0, reported: 1, endUnconfirmed: false },
+    { steps: 2, reported: 1, endUnconfirmed: false },
+  ])(
+    'says whether the run’s end is unconfirmed, with $steps steps saved (reported $reported)',
+    async ({ steps, reported, endUnconfirmed }) => {
+      sqlite.exec(
+        `INSERT INTO deployments (id, workflow_id, version_id, connection_id, service_name, status, created_at, config_snapshot)
+         VALUES ('d-1', 'wf-1', 'v-1', 'conn-1', 'svc', 'success', '2026-02-01T00:00:00Z', '{"own":true}')`,
+      )
+      sqlite.exec(`UPDATE workflow_runs SET status = 'errored', reported = ${reported}`)
+      const saved = [step({ stepIndex: 1 }), step({ stepIndex: 2 })].slice(0, steps)
+      if (saved.length) await adapter.upsertRunSteps('run-1', saved)
+      const result = await adapter.listRunSteps('run-1', 'wf-1')
+      expect(result.steps).toHaveLength(steps)
+      expect(result.configSnapshot).toBe('{"own":true}')
+      expect(result.endUnconfirmed).toBe(endUnconfirmed)
+      expect(await adapter.listRunSteps('run-1', 'other-wf')).toEqual({
+        steps: [],
+        configSnapshot: null,
+        endUnconfirmed: false,
+      })
+    },
+  )
 })
 
-describe('claimDueRuns', () => {
+describe('a run’s sync row', () => {
   let adapter: DrizzleDatabaseAdapter
   let sqlite: Database.Database
 
@@ -188,7 +206,7 @@ describe('claimDueRuns', () => {
     ;({ adapter, sqlite } = createTestDb())
   })
 
-  it('returns non-terminal runs with workflow name and the deployed version snapshot', async () => {
+  it('carries the workflow’s name, its place and the deployed version’s snapshot', async () => {
     seedRun(sqlite, 'run-1', 'running')
     sqlite.exec(
       `INSERT INTO deployments (id, workflow_id, version_id, service_name, status, created_at, config_snapshot)
@@ -196,13 +214,12 @@ describe('claimDueRuns', () => {
               ('d-new', 'wf-1', 'v-1', 'svc', 'success', '2026-02-01T00:00:00Z', '{"stepManifest":{"steps":[]}}'),
               ('d-fail', 'wf-1', 'v-1', 'svc', 'failed', '2026-03-01T00:00:00Z', '{"failed":true}')`,
     )
-    const active = await activeEntries(adapter)
-    expect(active).toHaveLength(1)
-    expect(active[0]!.run.id).toBe('run-1')
-    expect(active[0]!.workflowName).toBe('My Flow')
-    expect(active[0]!.place).toMatchObject({ organizationId: 'org-1', workspaceSlug: 'sales' })
+    const entry = await syncEntry(adapter)
+    expect(entry.run.id).toBe('run-1')
+    expect(entry.workflowName).toBe('My Flow')
+    expect(entry.place).toMatchObject({ organizationId: 'org-1', workspaceSlug: 'sales' })
     // Latest SUCCESSFUL deployment of the run's version wins.
-    expect(active[0]!.configSnapshot).toBe('{"stepManifest":{"steps":[]}}')
+    expect(entry.configSnapshot).toBe('{"stepManifest":{"steps":[]}}')
   })
 
   it('names the run’s workflow as its deploy named it, never by the worker', async () => {
@@ -211,10 +228,10 @@ describe('claimDueRuns', () => {
       `INSERT INTO deployments (id, workflow_id, version_id, connection_id, service_name, deployed_name, status, created_at)
        VALUES ('d-1', 'wf-1', 'v-1', 'conn-1', 'awaitstep-wf-1', 'My-Flow', 'success', '2026-02-01T00:00:00Z')`,
     )
-    expect((await activeEntries(adapter))[0]!.deployedName).toBe('My-Flow')
+    expect((await syncEntry(adapter)).deployedName).toBe('My-Flow')
     // A row from before the name was kept: none, so the workflow's own name stands in.
     sqlite.exec(`UPDATE deployments SET deployed_name = NULL`)
-    expect((await activeEntries(adapter))[0]!.deployedName).toBeNull()
+    expect((await syncEntry(adapter)).deployedName).toBeNull()
   })
 
   it('prefers the name the run itself was started under', async () => {
@@ -224,21 +241,12 @@ describe('claimDueRuns', () => {
        VALUES ('d-1', 'wf-1', 'v-1', 'conn-1', 'awaitstep-wf-1', 'Renamed-and-redeployed', 'success', '2026-02-01T00:00:00Z')`,
     )
     sqlite.exec(`UPDATE workflow_runs SET deployed_name = 'Started-under' WHERE id = 'run-1'`)
-    expect((await activeEntries(adapter))[0]!.deployedName).toBe('Started-under')
-  })
-
-  it('excludes terminal runs', async () => {
-    seedRun(sqlite, 'run-1', 'complete')
-    seedRun(sqlite, 'run-2', 'errored')
-    seedRun(sqlite, 'run-3', 'waiting')
-    const active = await activeEntries(adapter)
-    expect(active.map((a) => a.run.id)).toEqual(['run-3'])
+    expect((await syncEntry(adapter)).deployedName).toBe('Started-under')
   })
 
   it('yields a null snapshot when the run version was never successfully deployed', async () => {
     seedRun(sqlite, 'run-1', 'running')
-    const active = await activeEntries(adapter)
-    expect(active[0]!.configSnapshot).toBeNull()
+    expect((await syncEntry(adapter)).configSnapshot).toBeNull()
   })
 })
 

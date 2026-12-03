@@ -33,7 +33,6 @@ import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-s
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
 import { runReportsAt } from '../lib/run-report-address.js'
-import { syncActiveRuns } from '../lib/run-checks.js'
 import {
   settleRun,
   tellFunctionsFailed,
@@ -476,8 +475,7 @@ export function createWorker(
       return database.run(() => app.fetch(request, env, ctx))
     },
 
-    // Cron-driven counterpart of serve.ts's interval loop: reconciles run
-    // status and per-step telemetry so API reads stay pure DB queries.
+    // Cron-driven counterpart of serve.ts's interval loops.
     async scheduled(
       controller: ScheduledController,
       env: Env,
@@ -496,9 +494,6 @@ export function createWorker(
       ctx.waitUntil(
         database.run(() =>
           Promise.allSettled([
-            // No request here, so no origin to fall back on: without a configured
-            // web origin the links would be relative, and failures go to the Inbox only.
-            syncActiveRuns(db, { emails: backgroundEmails(env) }),
             // The cron runs every minute; the purges and the expiry check need an hour.
             isTopOfHour(controller.scheduledTime)
               ? runMaintenance(db, new Date(), workerImageStore(env, db))

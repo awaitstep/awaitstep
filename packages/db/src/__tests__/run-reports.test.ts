@@ -19,7 +19,6 @@ import type { ReportedRun } from '../types.js'
 // while its key is good and its workflow and account are its organization's.
 
 const AT = '2026-11-01T12:00:00.000Z'
-const CHECK = '2026-11-01T12:01:00.000Z'
 
 describe.each([
   ['sqlite', sqliteHarness],
@@ -39,7 +38,7 @@ describe.each([
     await h.dispose?.()
   })
 
-  const report = (more: Partial<ReportedRun> = {}): ReportedRun => ({
+  const told = {
     id: 'r-new',
     organizationId: 'org-acme',
     workflowId: 'wf-enrich',
@@ -48,9 +47,18 @@ describe.each([
     versionId: 'v-enrich-2',
     versionNumber: 2,
     instanceId: 'order-42',
-    type: 'start',
     at: AT,
-    checkAt: CHECK,
+  }
+  type Start = Extract<ReportedRun, { type: 'start' }>
+  type End = Extract<ReportedRun, { type: 'end' }>
+  const report = (more: Partial<Start> = {}): ReportedRun => ({
+    ...told,
+    type: 'start',
+    ...more,
+  })
+  const end = (more: Partial<End> & Pick<End, 'status'>): ReportedRun => ({
+    ...told,
+    type: 'end',
     ...more,
   })
   const held = async (id = 'r-new') =>
@@ -59,7 +67,11 @@ describe.each([
   const total = () => h.count('workflow_runs')
 
   it('records a run nothing here started', async () => {
-    expect(await h.adapter.recordReportedRun(report())).toEqual({ id: 'r-new', status: 'running' })
+    expect(await h.adapter.recordReportedRun(report())).toEqual({
+      id: 'r-new',
+      status: 'running',
+      endUnconfirmed: false,
+    })
     expect(await held()).toMatchObject({
       workflowId: 'wf-enrich',
       versionId: 'v-enrich-2',
@@ -69,8 +81,6 @@ describe.each([
       trigger: 'direct',
       status: 'running',
       reported: 1,
-      checkAt: CHECK,
-      checkAttempts: 1,
       params: null,
       createdAt: AT,
     })
@@ -93,52 +103,120 @@ describe.each([
     expect(await total()).toBe(before)
   })
 
-  it('takes one start however often it is said, and keeps to its waits', async () => {
+  it('takes one start however often it is said', async () => {
     await h.adapter.recordReportedRun(report())
-    const later = '2026-11-01T18:00:00.000Z'
-    expect(await h.adapter.recordReportedRun(report({ id: 'r-again', checkAt: later }))).toEqual({
+    expect(await h.adapter.recordReportedRun(report({ id: 'r-again' }))).toEqual({
       id: 'r-new',
       status: 'running',
+      endUnconfirmed: false,
     })
     expect(await held('r-again')).toBeUndefined()
-    expect((await held())!.checkAt).toBe(CHECK)
   })
 
-  it('looks at a run at once, from the first wait, when it says it is over', async () => {
+  it('takes a start said after the end as nothing new: the end is still to be confirmed', async () => {
     await h.adapter.recordReportedRun(report())
-    const soon = '2026-11-01T12:00:10.000Z'
-    await h.adapter.recordReportedRun(report({ type: 'end', checkAt: soon }))
-    expect(await held()).toMatchObject({ status: 'running', checkAt: soon, checkAttempts: 0 })
-  })
-
-  it('says once that it is over: said again, when it is looked at stays', async () => {
-    await h.adapter.recordReportedRun(report())
-    const soon = '2026-11-01T12:00:10.000Z'
-    await h.adapter.recordReportedRun(report({ type: 'end', checkAt: soon }))
-    // Looked at since, and found going still.
-    await h.db
-      .update(h.schema.workflowRuns)
-      .set({ checkAt: CHECK, checkAttempts: 1 })
-      .where(eq(h.schema.workflowRuns.id, 'r-new'))
-    for (const type of ['end', 'start'] as const) {
-      await h.adapter.recordReportedRun(report({ type, checkAt: '2026-11-01T12:00:20.000Z' }))
-      expect(await held()).toMatchObject({ checkAt: CHECK, checkAttempts: 1, reported: 2 })
-    }
-    // Ended, then set going again outside: it has yet to say that it is over.
-    await h.adapter.updateRunFromStatus('r-new', 'running', { status: 'errored' })
-    await h.adapter.updateRunFromStatus('r-new', 'errored', { status: 'running' })
-    await h.adapter.recordReportedRun(report({ type: 'end', checkAt: soon }))
-    expect(await held()).toMatchObject({ checkAt: soon, checkAttempts: 0, reported: 2 })
-  })
-
-  it('never looks again at a run that ended before it said so', async () => {
-    await h.adapter.recordReportedRun(report())
-    await h.adapter.updateRunFromStatus('r-new', 'running', { status: 'complete' })
-    expect(await h.adapter.recordReportedRun(report({ type: 'end' }))).toEqual({
+    await h.adapter.recordReportedRun(end({ status: 'complete' }))
+    expect(await h.adapter.recordReportedRun(report())).toEqual({
       id: 'r-new',
       status: 'complete',
+      endUnconfirmed: true,
     })
-    expect(await held()).toMatchObject({ status: 'complete', checkAt: null })
+    expect(await held()).toMatchObject({ status: 'complete', reported: 2 })
+  })
+
+  it('leaves a run that ended before it said so as it ended, with nothing to confirm', async () => {
+    await h.adapter.recordReportedRun(report())
+    await h.adapter.updateRunFromStatus('r-new', 'running', { status: 'terminated' })
+    expect(await h.adapter.recordReportedRun(end({ status: 'complete' }))).toEqual({
+      id: 'r-new',
+      status: 'terminated',
+      endUnconfirmed: false,
+    })
+    expect(await held()).toMatchObject({ status: 'terminated', reported: 1 })
+  })
+
+  const LATER = '2026-11-01T12:00:05.000Z'
+  const THREW = JSON.stringify({ name: 'TypeError', message: 'no such order' })
+
+  it.each([
+    ['complete', undefined, null],
+    ['errored', THREW, THREW],
+  ] as const)(
+    'ends a run as %s when its end says so, still to be confirmed',
+    async (status, error, kept) => {
+      await h.adapter.recordReportedRun(report())
+      expect(await h.adapter.recordReportedRun(end({ status, error, at: LATER }))).toEqual({
+        id: 'r-new',
+        status,
+        endUnconfirmed: true,
+      })
+      expect(await held()).toMatchObject({
+        status,
+        error: kept,
+        reported: 2,
+        updatedAt: LATER,
+      })
+    },
+  )
+
+  it('records a run it never heard the start of as it ended, to be confirmed', async () => {
+    expect(await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW }))).toEqual({
+      id: 'r-new',
+      status: 'errored',
+      endUnconfirmed: true,
+    })
+    expect(await held()).toMatchObject({
+      status: 'errored',
+      error: THREW,
+      reported: 2,
+    })
+  })
+
+  it('leaves a run that had ended as it ended, whatever its end says after', async () => {
+    await h.adapter.recordReportedRun(report())
+    await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW }))
+    const again = end({ status: 'complete', at: LATER })
+    expect(await h.adapter.recordReportedRun(again)).toEqual({
+      id: 'r-new',
+      status: 'errored',
+      endUnconfirmed: true,
+    })
+    expect(await held()).toMatchObject({
+      status: 'errored',
+      error: THREW,
+      updatedAt: AT,
+      reported: 2,
+    })
+  })
+
+  it('has nothing to confirm a second time, however often the end is said after', async () => {
+    await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW }))
+    expect(await h.adapter.confirmRunEnd('r-new', 'errored')).toBe(true)
+    // Said again, it is known for one whose end was confirmed: read again only so often.
+    expect(
+      await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW, at: LATER })),
+    ).toMatchObject({ endUnconfirmed: false })
+    expect(await held()).toMatchObject({ reported: 1, updatedAt: AT })
+    expect(await h.adapter.confirmRunEnd('r-new', 'errored')).toBe(false)
+  })
+
+  it('has nothing to confirm once its provider set it going, until it says again that it is over', async () => {
+    await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW }))
+    await h.adapter.updateRunFromStatus('r-new', 'errored', { status: 'running' })
+    expect(await held()).toMatchObject({ status: 'running', error: null, reported: 1 })
+    expect(await h.adapter.confirmRunEnd('r-new', 'errored')).toBe(false)
+    await h.adapter.recordReportedRun(end({ status: 'complete', at: LATER }))
+    expect(await held()).toMatchObject({ status: 'complete', reported: 2 })
+  })
+
+  it('keeps the label and params of a run started here when its end says how it ended', async () => {
+    await h.adapter.createRunForInstance(started)
+    expect(await h.adapter.recordReportedRun(end({ status: 'complete', at: LATER }))).toEqual({
+      id: 'r-ours',
+      status: 'complete',
+      endUnconfirmed: true,
+    })
+    expect(await held('r-ours')).toMatchObject({ trigger: 'dashboard', status: 'complete' })
   })
 
   const started = {
@@ -156,13 +234,16 @@ describe.each([
 
   it('marks a run started here as reported, its own label and params kept', async () => {
     await h.adapter.createRunForInstance(started)
-    expect(await h.adapter.recordReportedRun(report())).toEqual({ id: 'r-ours', status: 'running' })
+    expect(await h.adapter.recordReportedRun(report())).toEqual({
+      id: 'r-ours',
+      status: 'running',
+      endUnconfirmed: false,
+    })
     expect(await held('r-ours')).toMatchObject({
       trigger: 'dashboard',
       params: '{"a":1}',
       status: 'running',
       reported: 1,
-      checkAt: CHECK,
     })
   })
 
@@ -211,21 +292,31 @@ describe.each([
     expect(await h.adapter.recordReportedRun(report())).not.toBeNull()
   })
 
-  it.each(['takedown', 'removed account'])(
-    'looks at its active runs again after a %s',
-    async (how) => {
-      await h.adapter.recordReportedRun(report({ checkAt: '2036-01-01T00:00:00.000Z' }))
-      if (how === 'takedown') {
-        await h.adapter.takeDownDeploymentsOnConnection('wf-enrich', 'c-seed', AT, null)
-      } else {
-        expect(await h.adapter.deleteConnection('c-seed')).toBe(true)
-        expect(await h.adapter.deleteConnection('c-seed')).toBe(false)
-      }
-      const run = (await held())!
-      expect(run.status).toBe('running')
-      expect(Date.parse(run.checkAt as string)).toBeLessThanOrEqual(Date.now())
-    },
-  )
+  it('says on its page that its end is only its own word, until that is confirmed', async () => {
+    await h.adapter.recordReportedRun(end({ status: 'complete' }))
+    const said = async () => [
+      (await h.adapter.getRunPage('r-new', 'wf-enrich', 'org-acme', 'p-101'))?.endUnconfirmed,
+      (await h.adapter.getRunStateWithSteps('r-new', 'wf-enrich'))?.endUnconfirmed,
+      // No steps are saved yet: the list says so all the same.
+      (await h.adapter.listRunSteps('r-new', 'wf-enrich')).endUnconfirmed,
+    ]
+    expect(await said()).toEqual([true, true, true])
+    await h.adapter.confirmRunEnd('r-new', 'complete')
+    expect(await said()).toEqual([false, false, false])
+  })
+
+  it('confirms an end with what its provider had of it, in the one statement', async () => {
+    await h.adapter.recordReportedRun(end({ status: 'errored', error: THREW }))
+    const said = { output: '{"sent":3}', error: '{"name":"Error"}', updatedAt: LATER }
+    expect(await h.adapter.confirmRunEnd('r-new', 'errored', said)).toBe(true)
+    expect(await held()).toMatchObject({ ...said, status: 'errored', reported: 1 })
+  })
+
+  it('confirms nothing for an end the run has moved on from, and saves nothing of it', async () => {
+    await h.adapter.recordReportedRun(end({ status: 'complete' }))
+    expect(await h.adapter.confirmRunEnd('r-new', 'errored', { error: '"late"' })).toBe(false)
+    expect(await held()).toMatchObject({ status: 'complete', error: null, reported: 2 })
+  })
 
   it('drops the old failure of a run that was set going again', async () => {
     await h.adapter.recordReportedRun(report())
@@ -254,7 +345,7 @@ describe.each([
     expect((await h.adapter.recordReportedRun(report())) !== null).toBe(good)
   })
 
-  const limitedTo = (active: number, perMinute: number) => {
+  const limitedTo = (perMinute: number) => {
     const { workflowRuns, runReportKeys, workflows, workflowVersions, projects, connections } =
       h.schema
     return new RunReportsAdapter(
@@ -268,34 +359,12 @@ describe.each([
         connections,
       },
       dialect === 'pg' ? 'pg' : 'sqlite',
-      active,
       perMinute,
     )
   }
 
-  it('adds no run past its workflow’s limit, and still takes those recorded', async () => {
-    const limited = limitedTo(2, 100)
-    expect(await limited.record(report({ instanceId: 'i-1', id: 'r-a' }))).not.toBeNull()
-    expect(await limited.record(report({ instanceId: 'i-2', id: 'r-b' }))).not.toBeNull()
-    expect(await limited.record(report({ instanceId: 'i-3', id: 'r-c' }))).toBeNull()
-    expect(await limited.record(report({ instanceId: 'i-2', type: 'end' }))).not.toBeNull()
-    // The limit is the account's: another of the workflow's accounts takes up none of it.
-    await h.db
-      .update(h.schema.workflowRuns)
-      .set({ connectionId: null })
-      .where(eq(h.schema.workflowRuns.id, 'r-a'))
-    expect(await limited.record(report({ instanceId: 'i-3', id: 'r-c' }))).not.toBeNull()
-    await h.db.delete(h.schema.workflowRuns).where(eq(h.schema.workflowRuns.id, 'r-c'))
-    await h.db
-      .update(h.schema.workflowRuns)
-      .set({ connectionId: 'c-seed' })
-      .where(eq(h.schema.workflowRuns.id, 'r-a'))
-    await h.adapter.updateRunFromStatus('r-a', 'running', { status: 'complete' })
-    expect(await limited.record(report({ instanceId: 'i-3', id: 'r-c' }))).not.toBeNull()
-  })
-
   it('adds no more than its workflow’s share of runs in a minute, ended or not', async () => {
-    const limited = limitedTo(100, 2)
+    const limited = limitedTo(2)
     const later = (seconds: number) => new Date(Date.parse(AT) + seconds * 1_000).toISOString()
     expect(await limited.record(report({ instanceId: 'i-1', id: 'r-a' }))).not.toBeNull()
     expect(
@@ -305,7 +374,7 @@ describe.each([
     expect(await limited.record(report({ instanceId: 'i-3', id: 'r-c', at: later(40) }))).toBeNull()
     // One recorded already says so still.
     expect(
-      await limited.record(report({ instanceId: 'i-2', type: 'end', at: later(40) })),
+      await limited.record(end({ instanceId: 'i-2', status: 'complete', at: later(40) })),
     ).not.toBeNull()
     // Nor does one on another of the workflow's accounts take up this one's share.
     await h.db

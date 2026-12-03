@@ -32,7 +32,6 @@ import { createMagicLinkSender, logEmailLinksFromEnv } from '../lib/magic-link-s
 import { authSecretFrom } from '../lib/auth-secret.js'
 import { devAuthSecret } from './dev-auth-secret.js'
 import { runReportsAt } from '../lib/run-report-address.js'
-import { startRunSyncLoop } from '../lib/run-checks.js'
 import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
@@ -267,9 +266,6 @@ async function start() {
 
   serve({ fetch: app.fetch, port })
 
-  // Background reconciliation: run status + per-step telemetry sync off the
-  // request path, same as the production serve entry.
-  const stopRunSync = startRunSyncLoop(db, 5000, { emails })
   const stopMaintenance = startMaintenanceLoop(db, imageStore)
   // The dev entry reaps too: without it a session started here outlives its
   // window, keeps its port, and holds the developer's own concurrency slot.
@@ -284,7 +280,6 @@ async function start() {
 
   // Clean up local dev sessions on shutdown
   const stopBackground = () => {
-    stopRunSync()
     stopMaintenance()
     stopTestSessionReaper()
     releaseClaimedPorts()

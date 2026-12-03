@@ -1,5 +1,7 @@
 import { runReportRoutes } from './routes/run-reports.js'
 import { RUN_REPORTS_PATH, type RunInBackground, type RunReports } from './lib/run-reports.js'
+import type { EndedRunQueue } from './lib/ended-runs.js'
+import { createLocalRunQueue } from './lib/local-run-queue.js'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
@@ -147,6 +149,8 @@ export interface AppDeps {
   runReports?: RunReports
   /** Keeps work going past the response it began in; absent, nothing cuts it off (Node). */
   runInBackground?: RunInBackground
+  /** Where runs that reported their end wait to be read; absent, a queue in this process. */
+  endedRuns?: EndedRunQueue
 }
 
 const unheld: RunInBackground = (work) => void work.catch(() => {})
@@ -157,6 +161,7 @@ export function createApp(deps: AppDeps) {
   // them on every request would be work with one answer.
   const resolvedTestSessionLimits = resolveTestSessionLimits(deps.testSessionLimits)
   const imageStore = deps.imageStore ?? databaseImageStore(deps.db)
+  const endedRuns = deps.endedRuns ?? createLocalRunQueue()
   const webUrl =
     deps.webUrl ?? (Array.isArray(deps.corsOrigin) ? deps.corsOrigin[0] : deps.corsOrigin) ?? ''
   const extensions = deps.extensions ?? []
@@ -328,6 +333,7 @@ export function createApp(deps: AppDeps) {
     c.set('emails', deps.emails)
     c.set('runReports', deps.runReports)
     c.set('runInBackground', deps.runInBackground ?? unheld)
+    c.set('endedRuns', endedRuns)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
     c.set('openSocket', deps.openSocket)
     c.set('imageStore', imageStore)

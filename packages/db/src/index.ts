@@ -15,9 +15,8 @@ export type {
   RunStepShown,
   RunDetail,
   CreateRunData,
+  RecordedRun,
   ReportedRun,
-  RunCheckTimes,
-  PostponedRunChecks,
   RunTrigger,
   RunStepExtras,
   RunStepListRow,
@@ -209,6 +208,7 @@ export type {
   WorkflowListFilter,
 } from './adapter.js'
 export { FAILED_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './adapters/overview-fields.js'
+export { RUN_END_REPORTED } from './types.js'
 export { isUniqueViolation } from './db-errors.js'
 export type { Dialect } from './adapters/json-array.js'
 export type { TokenCrypto } from './crypto.js'

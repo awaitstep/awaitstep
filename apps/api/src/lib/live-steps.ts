@@ -9,7 +9,8 @@ import type {
 } from '@awaitstep/db'
 import { hasLiveStepProviders, isLiveStepProvider } from './provider-registry.js'
 import { resolveProvider } from './provider-resolver.js'
-import { runProviderConfig, storedOutput } from './run-sync.js'
+import { storedOutput } from './run-detail-save.js'
+import { runProviderConfig } from './run-sync.js'
 import { coalescedMembers, parseStepManifest } from './step-manifest.js'
 
 /** Shown when the provider cannot be read right now; the steps are still there. */
