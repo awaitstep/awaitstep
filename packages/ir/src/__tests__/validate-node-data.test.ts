@@ -88,6 +88,25 @@ describe('validateNodeData', () => {
     expect(errors.map((e) => e.path)).toEqual(['nodes.n1.data.workflowId'])
   })
 
+  it.each([
+    ['an expression', { timestamp: '{{trigger.at}}' }],
+    ['empty text', { timestamp: '' }],
+    ['no timestamp', {}],
+    ['a date with no time zone', { timestamp: '2026-06-01T09:30:00' }],
+  ])('refuses a Sleep Until with %s', (_, data) => {
+    const errors = validateNodeData(makeNode('sleep_until', data))
+    expect(errors.map((e) => e.path)).toEqual(['nodes.n1.data.timestamp'])
+    expect(errors[0]!.message).toBe(
+      'Sleep Until "Node" needs a fixed date and time with a time zone, like 2026-01-01T09:00:00Z',
+    )
+  })
+
+  it('accepts a Sleep Until with the date the canvas writes', () => {
+    expect(
+      validateNodeData(makeNode('sleep_until', { timestamp: '2026-06-01T09:30:00.000Z' })),
+    ).toEqual([])
+  })
+
   it('skips custom (non-builtin) node types entirely', () => {
     expect(validateNodeData(makeNode('google-gemini', { anything: 1 }))).toEqual([])
   })

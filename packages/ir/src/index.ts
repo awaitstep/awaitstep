@@ -86,6 +86,7 @@ export {
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'
+export { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 export {
   CONTINUE_LABEL,
   WAIT_ARM_FIELDS,

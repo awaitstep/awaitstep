@@ -47,6 +47,28 @@ describe('validateIR', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('rejects a Sleep Until whose date is an expression, which save and deploy both run through', () => {
+    const sleepUntil = {
+      id: 'until-1',
+      type: 'sleep_until',
+      name: 'Until',
+      position: { x: 0, y: 200 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { timestamp: '{{trigger.at}}' },
+    }
+    const last = simpleWorkflow.nodes[simpleWorkflow.nodes.length - 1]!
+    const result = validateIR({
+      ...simpleWorkflow,
+      nodes: [...simpleWorkflow.nodes, sleepUntil],
+      edges: [...simpleWorkflow.edges, { id: 'e-until', source: last.id, target: 'until-1' }],
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.map((e) => e.path)).toEqual(['nodes.until-1.data.timestamp'])
+    }
+  })
+
   it('rejects workflow with missing entry node', () => {
     const result = validateIR({
       ...simpleWorkflow,
