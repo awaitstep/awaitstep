@@ -26,7 +26,6 @@ import {
   type SettleDeploymentData,
   type StartDeploymentData,
 } from '../deployment-status.js'
-import { makeActiveRunsDue } from './run-checks.js'
 import { atomically } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
@@ -46,7 +45,6 @@ export class DeploymentsAdapter {
     private projects: AnyTable,
     private libraryVersions: AnyTable,
     private reportKeys: AnyTable,
-    private runs: AnyTable,
   ) {}
 
   async create(data: {
@@ -351,7 +349,6 @@ export class DeploymentsAdapter {
   ): Promise<void> {
     const k = this.reportKeys
     const t = this.table
-    const { runs } = this
     const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, connectionId))
     await atomically(this.db, (tx) => [
       tx
@@ -376,12 +373,6 @@ export class DeploymentsAdapter {
             notExists(held),
           ),
         ),
-      makeActiveRunsDue(
-        tx,
-        runs,
-        and(eq(runs.workflowId, workflowId), eq(runs.connectionId, connectionId))!,
-        new Date().toISOString(),
-      ),
     ])
   }
 }

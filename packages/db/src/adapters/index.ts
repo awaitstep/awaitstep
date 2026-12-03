@@ -100,9 +100,8 @@ import type {
   RunStateWithSteps,
   RunDetail,
   CreateRunData,
+  RecordedRun,
   ReportedRun,
-  RunCheckTimes,
-  PostponedRunChecks,
   RunStepExtras,
   RunSyncTarget,
   ActiveRunForSync,
@@ -279,7 +278,6 @@ import { VersionsAdapter } from './versions.js'
 import { ConnectionsAdapter } from './connections.js'
 import { ProjectConnectionsAdapter } from './project-connections.js'
 import { RunsAdapter } from './runs.js'
-import { RunChecksAdapter } from './run-checks.js'
 import { RunReportsAdapter } from './run-reports.js'
 import { RunStepsAdapter } from './run-steps.js'
 import { WorkflowFilesAdapter } from './workflow-files.js'
@@ -384,7 +382,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _connections: ConnectionsAdapter
   private _projectConnections: ProjectConnectionsAdapter
   private _runs: RunsAdapter
-  private _runChecks: RunChecksAdapter
   private _runReports: RunReportsAdapter
   private _runSteps: RunStepsAdapter
   private _workflowFiles: WorkflowFilesAdapter
@@ -602,24 +599,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       options?.tokenCrypto,
       roles,
     )
-    this._runs = new RunsAdapter(
-      db,
-      schema.workflowRuns,
-      schema.workflows,
-      schema.deployments,
-      {
-        projects: schema.projects,
-        workspaces: schema.workspaces,
-        organization: schema.organization,
-      },
-      this._dialect,
-    )
-    this._runChecks = new RunChecksAdapter(
-      db,
-      schema.workflowRuns,
-      schema.connections,
-      this._dialect,
-    )
+    this._runs = new RunsAdapter(db, schema.workflowRuns, schema.workflows, schema.deployments, {
+      projects: schema.projects,
+      workspaces: schema.workspaces,
+      organization: schema.organization,
+    })
     this._runReports = new RunReportsAdapter(
       db,
       {
@@ -656,7 +640,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.projects,
       schema.deploymentLibraryVersions,
       schema.runReportKeys,
-      schema.workflowRuns,
     )
     const keyTables = {
       apiKeys: schema.apiKeys,
@@ -1864,7 +1847,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null> {
     return this._runs.createForInstance(data)
   }
-  recordReportedRun(run: ReportedRun): Promise<{ id: string; status: string } | null> {
+  recordReportedRun(run: ReportedRun): Promise<RecordedRun | null> {
     return this._runReports.record(run)
   }
   getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string> {
@@ -1944,36 +1927,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<boolean> {
     return this._runs.updateFromStatus(id, fromStatus, data)
   }
-  postponeRunChecks(connectionId: string, postponed: PostponedRunChecks): Promise<void> {
-    return this._runChecks.postpone(connectionId, postponed)
-  }
-  bringRunChecksForward(ids: string[], at: string): Promise<void> {
-    return this._runChecks.bringForward(ids, at)
-  }
-  async claimDueRuns(
-    times: RunCheckTimes,
-    limit: number,
-    exceptProviders: readonly string[] = [],
-    exceptConnections: readonly string[] = [],
-  ): Promise<RunSyncTarget[]> {
-    const claimed = await this._runChecks.claim(times, limit, exceptProviders, exceptConnections)
-    if (claimed.length === 0) return []
-    const rows = await this._runs.listForSyncWithAccounts(this._schema.connections, claimed)
-    // Each account made usable once, however many of its runs are in the batch.
-    const hydrated = new Map<string, Promise<Connection>>()
-    return Promise.all(
-      rows.map(async ({ entry, connection }) => {
-        if (!connection) return { entry, connection: null }
-        let ready = hydrated.get(connection.id)
-        if (!ready) {
-          // `hydrate` doesn't reject (a failed decrypt keeps the stored value, a failed
-          // renewal the old token): a null account here always means none was joined.
-          ready = this._connections.hydrate(connection)
-          hydrated.set(connection.id, ready)
-        }
-        return { entry, connection: await ready }
-      }),
-    )
+  confirmRunEnd(
+    id: string,
+    endedAs: string,
+    said?: { output?: string; error?: string; updatedAt?: string },
+  ): Promise<boolean> {
+    return this._runs.confirmEnd(id, endedAs, said)
   }
   upsertRunSteps(runId: string, steps: UpsertRunStepData[]): Promise<void> {
     return this._runSteps.upsertMany(runId, steps)

@@ -1,8 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { runReportsAt } from '../lib/run-report-address.js'
 import { readReportToken, signReportToken } from '../lib/run-report-token.js'
-import { createTestApp, mockDb, resetStore, TEST_ORG_ID } from './helpers.js'
-import * as runSync from '../lib/run-sync.js'
+import {
+  createTestApp,
+  endUnconfirmed,
+  mockDb,
+  resetStore,
+  sentNotifications,
+  TEST_ORG_ID,
+} from './helpers.js'
+import type { EndedRun, ReadEndedRun } from '../lib/ended-runs.js'
+import * as endedRuns from '../lib/ended-runs.js'
 
 const SECRET = 'a-test-secret'
 const REPORTS = { url: 'https://api.example.com/api/run-reports', secret: SECRET }
@@ -81,6 +89,10 @@ describe('where reports are sent', () => {
 
 describe('POST /api/run-reports', () => {
   let background: Promise<unknown>[]
+  let queued: { run: EndedRun; read: ReadEndedRun }[]
+  const queue = {
+    add: async (run: EndedRun, read: ReadEndedRun) => void queued.push({ run, read }),
+  }
   let app: ReturnType<typeof createTestApp>
   let mine: ReturnType<typeof claims>
   let token: string
@@ -89,14 +101,15 @@ describe('POST /api/run-reports', () => {
     resetStore()
     vi.restoreAllMocks()
     background = []
-    app = createTestApp({ runReports: REPORTS, runInBackground: (work) => background.push(work) })
+    queued = []
+    app = createTestApp({
+      runReports: REPORTS,
+      runInBackground: (work) => background.push(work),
+      endedRuns: queue,
+    })
     mine = claims()
     token = await signReportToken(SECRET, mine)
   })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
   const send = (body: unknown, bearer = token) =>
     app.request('/api/run-reports', {
       method: 'POST',
@@ -111,9 +124,7 @@ describe('POST /api/run-reports', () => {
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ ...mine, instanceId: 'order-42', type: 'start' }),
     )
-    const { at, checkAt } = record.mock.calls[0]![0]
-    expect(Date.parse(checkAt) - Date.parse(at)).toBe(60_000)
-    expect(background).toEqual([])
+    expect(queued).toEqual([])
   })
 
   it.each([
@@ -125,13 +136,25 @@ describe('POST /api/run-reports', () => {
 
   it('refuses a token whose key no longer holds', async () => {
     vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue(null)
-    expect((await send({ type: 'end', instanceId: 'i-1' })).status).toBe(401)
-    expect(background).toEqual([])
+    expect((await send({ type: 'end', instanceId: 'i-1', status: 'complete' })).status).toBe(401)
+    expect(queued).toEqual([])
   })
 
   it.each([
     ['another type', { type: 'pause', instanceId: 'i-1' }, 422],
     ['an id no provider gives', { type: 'start', instanceId: '../x' }, 422],
+    ['an end that doesn’t say how', { type: 'end', instanceId: 'i-1' }, 422],
+    ['an end no run has', { type: 'end', instanceId: 'i-1', status: 'paused' }, 422],
+    [
+      'an error past its length',
+      {
+        type: 'end',
+        instanceId: 'i-1',
+        status: 'errored',
+        error: { name: 'E', message: 'x'.repeat(501) },
+      },
+      422,
+    ],
     ['no JSON', '{', 400],
     ['a long body', { type: 'start', instanceId: 'i-1', more: 'x'.repeat(1_100) }, 413],
   ])('takes nothing of %s', async (_what, body, status) => {
@@ -141,7 +164,11 @@ describe('POST /api/run-reports', () => {
   })
 
   it('is limited per key, and one taken back uses up no other’s', async () => {
-    vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({ id: 'r', status: 'running' })
+    vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({
+      id: 'r',
+      status: 'running',
+      endUnconfirmed: false,
+    })
     app = createTestApp({ runReports: { ...REPORTS, perMinute: 3 }, runInBackground: () => {} })
     const report = { type: 'start', instanceId: 'i-1' }
     const all = await Promise.all(Array.from({ length: 3 }, () => send(report)))
@@ -162,78 +189,77 @@ describe('POST /api/run-reports', () => {
   })
 
   describe('the end of a run', () => {
-    const end = { type: 'end', instanceId: 'i-1' }
-    const detail = (status: string) => ({ instanceId: 'i-1', status, steps: [] }) as never
-
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    })
-
-    it('is read shortly after, and again when the provider didn’t have it', async () => {
-      const read = vi
-        .spyOn(runSync, 'syncRunById')
-        .mockResolvedValueOnce(detail('running'))
-        .mockResolvedValueOnce(detail('complete'))
-      const record = vi.spyOn(mockDb, 'recordReportedRun')
-      expect((await send(end)).status).toBe(204)
-      expect(read).not.toHaveBeenCalled()
-      const { at, checkAt } = record.mock.calls[0]![0]
-      expect(Date.parse(checkAt) - Date.parse(at)).toBe(10_000)
-      await vi.advanceTimersByTimeAsync(5_000)
-      await Promise.all(background)
-      expect(read).toHaveBeenCalledTimes(2)
-      expect(read.mock.calls[0]!.slice(2, 4)).toEqual(['wf-1', TEST_ORG_ID])
-    })
+    const threw = { name: 'TypeError', message: 'no such order' }
 
     it.each([
-      ['has ended', () => Promise.resolve(detail('complete'))],
-      ['is gone', () => Promise.resolve(null)],
-      ['could not be read', () => Promise.reject(new Error('down'))],
-    ])('is read once when the run %s', async (_what, answer) => {
-      const read = vi.spyOn(runSync, 'syncRunById').mockImplementation(answer)
-      await send(end)
-      await vi.advanceTimersByTimeAsync(60_000)
+      ['complete', undefined],
+      ['errored', threw],
+    ] as const)('is saved as %s, to be confirmed, and the run queued', async (status, error) => {
+      await send({ type: 'start', instanceId: 'i-1' })
+      const res = await send({ type: 'end', instanceId: 'i-1', status, ...(error && { error }) })
+      expect(res.status).toBe(204)
+      const [run] = await mockDb.listRunsByWorkflow('wf-1', { limit: 10 }).then((page) => page.data)
+      expect(run).toMatchObject({ status })
+      expect(endUnconfirmed(run!.id)).toBe(true)
+      await Promise.all(background)
+      expect(queued.map((one) => one.run)).toEqual([
+        {
+          runId: run!.id,
+          workflowId: 'wf-1',
+          organizationId: TEST_ORG_ID,
+          connectionId: mine.connectionId,
+        },
+      ])
+      // Nobody is told of a failure until its provider has it.
+      expect(sentNotifications()).toEqual([])
+    })
+
+    it('keeps what was thrown with a failed run', async () => {
+      const record = vi.spyOn(mockDb, 'recordReportedRun')
+      await send({ type: 'end', instanceId: 'i-1', status: 'errored', error: threw })
+      const told = record.mock.calls[0]![0]
+      expect(told).toMatchObject({ type: 'end', status: 'errored', error: JSON.stringify(threw) })
+    })
+
+    it('queues a read when said again of a run that had ended', async () => {
+      // One set going again outside AwaitStep ends a second time: only its provider knows how.
+      await send({ type: 'end', instanceId: 'i-1', status: 'errored', error: threw })
+      expect((await send({ type: 'end', instanceId: 'i-1', status: 'complete' })).status).toBe(204)
+      expect(queued).toHaveLength(2)
+      expect(queued[1]!.run.runId).toBe(queued[0]!.run.runId)
+    })
+
+    it('reads a run again only so often once its end was confirmed, however often that is said', async () => {
+      await send({ type: 'end', instanceId: 'i-1', status: 'complete' })
+      await mockDb.confirmRunEnd(queued[0]!.run.runId, 'complete')
+      const again = { type: 'end', instanceId: 'i-1', status: 'errored' }
+      for (let n = 0; n < 15; n++) expect((await send(again)).status).toBe(204)
+      expect(queued).toHaveLength(1 + 10)
+      // Another run's end, still to be confirmed, is not one of those.
+      await send({ type: 'end', instanceId: 'i-2', status: 'complete' })
+      expect(queued).toHaveLength(1 + 10 + 1)
+    })
+
+    it('hands the queue a read of that run', async () => {
+      const read = vi.spyOn(endedRuns, 'readEndedRun').mockResolvedValue(true)
+      await send({ type: 'end', instanceId: 'i-1', status: 'complete' })
+      const [one] = queued as [(typeof queued)[number]]
+      expect(await one.read()).toBe(true)
+      expect(read).toHaveBeenCalledWith(mockDb, one.run, undefined)
+    })
+
+    it('answers the report though the queue refuses the run, which stays to be confirmed', async () => {
+      app = createTestApp({
+        runReports: REPORTS,
+        runInBackground: (work) => background.push(work),
+        endedRuns: { add: () => Promise.reject(new Error('full')) },
+      })
+      const res = await send({ type: 'end', instanceId: 'i-1', status: 'errored', error: threw })
+      expect(res.status).toBe(204)
       await expect(Promise.all(background)).resolves.toBeDefined()
-      expect(read).toHaveBeenCalledTimes(1)
-    })
-
-    it.each(['errored', 'terminated'])('is read for a run recorded as %s', async (status) => {
-      vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({ id: 'r', status })
-      const read = vi.spyOn(runSync, 'syncRunById').mockResolvedValue(detail('complete'))
-      await send(end)
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(read).toHaveBeenCalledTimes(1)
-    })
-
-    it('is not read for a run recorded as complete', async () => {
-      vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({ id: 'r', status: 'complete' })
-      await send(end)
-      expect(background).toEqual([])
-    })
-
-    it('is left to the due checks past an account’s share of reads', async () => {
-      const read = vi.spyOn(runSync, 'syncRunById').mockResolvedValue(detail('complete'))
-      for (const key of ['k-1', 'k-2', 'k-3']) {
-        const its = await signReportToken(SECRET, { ...mine, key })
-        await Promise.all(Array.from({ length: 45 }, () => send(end, its)))
-      }
-      await vi.advanceTimersByTimeAsync(10_000)
-      await Promise.all(background)
-      expect(read).toHaveBeenCalledTimes(100)
-    })
-
-    it('is read again ten times a minute for runs recorded as failed', async () => {
-      vi.spyOn(mockDb, 'recordReportedRun').mockResolvedValue({ id: 'r', status: 'errored' })
-      await Promise.all(Array.from({ length: 15 }, () => send(end)))
-      expect(background).toHaveLength(10)
-    })
-
-    it('is left to the due checks past a workflow’s share of reads', async () => {
-      const read = vi.spyOn(runSync, 'syncRunById').mockResolvedValue(detail('complete'))
-      await Promise.all(Array.from({ length: 120 }, () => send(end)))
-      await vi.advanceTimersByTimeAsync(10_000)
-      await Promise.all(background)
-      expect(read).toHaveBeenCalledTimes(50)
+      const [run] = await mockDb.listRunsByWorkflow('wf-1', { limit: 10 }).then((page) => page.data)
+      expect(endUnconfirmed(run!.id)).toBe(true)
+      expect(sentNotifications()).toEqual([])
     })
   })
 })

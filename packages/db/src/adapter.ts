@@ -62,9 +62,8 @@ import type {
   RunStateWithSteps,
   RunDetail,
   CreateRunData,
+  RecordedRun,
   ReportedRun,
-  RunCheckTimes,
-  PostponedRunChecks,
   RunStepExtras,
   RunSyncTarget,
   ActiveRunForSync,
@@ -924,10 +923,22 @@ export interface DatabaseAdapter
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null>
   /**
    * Records a run its own workflow reported, or marks it reported when it is
-   * recorded already. Null, with nothing written, unless the report's key is
-   * the workflow's own on that account and both are still the organization's.
+   * recorded already; an end writes how it ended onto one that hasn't. Null,
+   * with nothing written, unless the report's key is the workflow's own on
+   * that account and both are still the organization's.
    */
-  recordReportedRun(run: ReportedRun): Promise<{ id: string; status: string } | null>
+  recordReportedRun(run: ReportedRun): Promise<RecordedRun | null>
+  /**
+   * Confirms an end that was only the run's own report's, saving what its
+   * provider had of it (`said`): it is looked at no more. Only while the run
+   * still has the end the caller read (`endedAs`). True for the one caller
+   * that confirmed it, who tells its failure.
+   */
+  confirmRunEnd(
+    id: string,
+    endedAs: string,
+    said?: { output?: string; error?: string; updatedAt?: string },
+  ): Promise<boolean>
   /** The workflow's report key on that account: the one it has, else `key`, kept. */
   getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string>
   /**
@@ -1000,23 +1011,6 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     visibleTo?: string,
   ): Promise<PaginatedResult<WorkflowRun>>
-  /**
-   * Takes the runs due a look, longest due first, each with its account (its
-   * workflow's organization's), and moves each to its next time: two at once
-   * take no run twice.
-   */
-  claimDueRuns(
-    times: RunCheckTimes,
-    limit: number,
-    /** Runs on these providers' accounts are left out. */
-    exceptProviders?: readonly string[],
-    /** As are the runs of these accounts: ones still being read. */
-    exceptConnections?: readonly string[],
-  ): Promise<RunSyncTarget[]>
-  /** Looks at none of an account's runs for a while; the looks spent on the claimed ones are given back. */
-  postponeRunChecks(connectionId: string, postponed: PostponedRunChecks): Promise<void>
-  /** Brings forward to `at` any of these runs that would be looked at later. */
-  bringRunChecksForward(ids: string[], at: string): Promise<void>
 
   // Run steps (per-step telemetry)
   upsertRunSteps(runId: string, steps: UpsertRunStepData[]): Promise<void>

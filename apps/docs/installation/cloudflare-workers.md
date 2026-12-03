@@ -21,7 +21,7 @@ flowchart LR
 
 - **The web Worker** is the address people open. It serves the dashboard and passes `/api` to the API Worker over a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
 - **The API Worker** has no public address of its own (`workers_dev: false`). It holds the D1 database bindings and a **Sandbox** container, which runs `wrangler` to deploy workflows and runs test sessions. Deploys and test sessions share the container's `max_instances`.
-- **A cron trigger** runs the API Worker every minute: it syncs run status, stops expired test sessions, and once an hour does maintenance (purges and expiry checks). Keep it in the config.
+- **A cron trigger** runs the API Worker every minute: it stops expired test sessions, and once an hour does maintenance (purges and expiry checks). Keep it in the config.
 - **Images** (photos and logos) are kept in the database unless you set up R2 (below).
 - **Visitor addresses** come from `CF-Connecting-IP`, which Cloudflare sets. `TRUSTED_PROXY_*` settings are for the Node image only.
 - **Local-dev routes** are off on Workers.

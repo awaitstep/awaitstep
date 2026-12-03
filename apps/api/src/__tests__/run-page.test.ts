@@ -159,6 +159,31 @@ describe('a run’s page', () => {
     })
   })
 
+  it.each(['', '/state'])(
+    'says the steps it holds are behind until the end its run reported is confirmed (%s)',
+    async (path) => {
+      const now = new Date().toISOString()
+      await mockDb.recordReportedRun({
+        id: 'run-other',
+        organizationId: TEST_ORG_ID,
+        workflowId: 'wf-1',
+        connectionId: 'conn-1',
+        key: 'key',
+        versionId,
+        versionNumber: 1,
+        instanceId: 'inst-1',
+        at: now,
+        type: 'end',
+        status: 'complete',
+      })
+      const reported = await (await app.request(at(path))).json()
+      expect(reported.steps).toMatchObject({ behind: true, data: [{ stepName: 'Fetch' }] })
+      await mockDb.confirmRunEnd('run-1', 'complete')
+      const confirmed = await (await app.request(at(path))).json()
+      expect(confirmed.steps).not.toHaveProperty('behind')
+    },
+  )
+
   it('reads a step’s output and the payload when they are opened', async () => {
     const { steps } = await (await app.request(at())).json()
     const step = await app.request(at(`/steps/${steps.data[0].id}`))

@@ -23,7 +23,7 @@ const keyPlaces = streamPlaces()
  * the run has, or `timeout` at the stream's cap.
  *
  * Every event comes from a read of the run through its provider, written
- * through to the DB so the stream and the background loop share one truth.
+ * through to the DB, which every other read of the run answers from.
  * Where the provider can push a run's changes and this runtime can open a
  * socket, the run is read when it changes; otherwise every 2 s
  * (lib/run-stream.ts).

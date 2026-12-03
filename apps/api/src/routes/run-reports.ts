@@ -10,12 +10,18 @@ import { readReportToken, type ReportClaims } from '../lib/run-report-token.js'
 const WINDOW_MS = 60_000
 const MAX_BODY_BYTES = 1_024
 
-const reportSchema = z.object({
-  type: z.enum(['start', 'end']),
-  instanceId: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/),
-})
+const instanceId = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/)
+const reportSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), instanceId }),
+  z.object({
+    type: z.literal('end'),
+    instanceId,
+    status: z.enum(['complete', 'errored']),
+    error: z.object({ name: z.string().max(100), message: z.string().max(500) }).optional(),
+  }),
+])
 
-/** Deployed workflows say here that a run started or is over. Their token is the only way in. */
+/** Deployed workflows say here that a run started, or is over and how. Their token is the only way in. */
 export function runReportRoutes(reports: RunReports) {
   // By the token's key, so one taken back uses up no other's.
   const budget = createBudget({
@@ -43,7 +49,12 @@ export function runReportRoutes(reports: RunReports) {
     zValidator('json', reportSchema),
     async (c) => {
       const taken = await takeReport(
-        { db: c.get('db'), emails: c.get('emails'), runInBackground: c.get('runInBackground') },
+        {
+          db: c.get('db'),
+          emails: c.get('emails'),
+          runInBackground: c.get('runInBackground'),
+          queue: c.get('endedRuns'),
+        },
         c.get('reportClaims'),
         c.req.valid('json'),
       )

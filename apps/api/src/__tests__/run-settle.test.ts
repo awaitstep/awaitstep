@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowProvider } from '@awaitstep/codegen'
 import { settleRun, tellFunctionsFailed } from '../lib/run-settle.js'
-import { syncActiveRuns } from '../lib/run-checks.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import {
   mockDb,
@@ -58,13 +57,6 @@ describe('a provider that reports its own runs’ ends', () => {
     ])
   })
   afterEach(() => useExtensionProviders([]))
-
-  it('is not asked about its runs by the background sync', async () => {
-    await seed({ instanceId: 'inst-1', status: 'running' })
-    await syncActiveRuns(mockDb)
-    expect(getRunDetail).not.toHaveBeenCalled()
-    expect(storedRun('run-1')!.status).toBe('running')
-  })
 
   it('has one run read on demand, and its watchers told when it failed', async () => {
     await seed({ instanceId: 'inst-1', status: 'running' })

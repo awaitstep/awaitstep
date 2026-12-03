@@ -1,16 +1,5 @@
-import {
-  aliasedTable,
-  and,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  notExists,
-  or,
-  sql,
-  type SQL,
-} from 'drizzle-orm'
-import type { ReportedRun } from '../types.js'
+import { aliasedTable, and, eq, exists, inArray, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { RUN_END_REPORTED, type RecordedRun, type ReportedRun } from '../types.js'
 import { boundFields } from './insert-where.js'
 import { TERMINAL_RUN_STATUSES } from './overview-fields.js'
 import type { Dialect } from './json-array.js'
@@ -27,14 +16,11 @@ interface ReportTables {
   connections: AnyTable
 }
 
-/** A workflow's active runs on one account past which a report adds no other; its recorded ones go on. */
-export const REPORTED_RUNS_LIMIT = 5_000
 /** The runs a workflow's reports may add in a minute on one account; the reports of its recorded ones go on. */
 export const NEW_REPORTED_RUNS_PER_MINUTE = 120
 
-/** `reported` of a run that said it started, and of one that said it is over. */
-const STARTED = 1
-const OVER = 2
+/** `reported` of a run its own workflow tells of. */
+const REPORTED = 1
 
 /** Runs their own workflow reported, and the keys its reports are taken under. */
 export class RunReportsAdapter {
@@ -42,7 +28,6 @@ export class RunReportsAdapter {
     private db: AnyTable,
     private t: ReportTables,
     private dialect: Dialect,
-    private limit = REPORTED_RUNS_LIMIT,
     private perMinute = NEW_REPORTED_RUNS_PER_MINUTE,
   ) {}
 
@@ -65,13 +50,15 @@ export class RunReportsAdapter {
    * Records the run, or marks the one that is recorded as reported, only
    * while the report's key is the workflow's own on that account and both are
    * still that organization's. Null otherwise, with nothing written, as when
-   * it would add a run past the workflow's limit of active runs, or of new
-   * ones in a minute. A run says once that it is over: said again, nothing
-   * of when it is looked at changes.
+   * it would add a run past the workflow's limit of new ones in a minute. A
+   * start has the run running. An end writes how the run ended onto one that
+   * hasn't ended: it stays unconfirmed until a read of its provider agrees.
    */
-  async record(run: ReportedRun): Promise<{ id: string; status: string } | null> {
+  async record(run: ReportedRun): Promise<RecordedRun | null> {
     const { runs: r, keys: k, workflows: w, versions: v, projects: p, connections: c } = this.t
-    const over = run.type === 'end'
+    const end = run.type === 'end' ? run : null
+    const error = (end?.status === 'errored' && end.error) || null
+    const time = (iso: string) => (this.dialect === 'pg' ? sql`${iso}::timestamp` : sql`${iso}`)
     const row = {
       ...boundFields(r, {
         id: run.id,
@@ -80,18 +67,15 @@ export class RunReportsAdapter {
         connectionId: run.connectionId,
         instanceId: run.instanceId,
         trigger: 'direct',
-        status: 'running',
-        reported: over ? OVER : STARTED,
-        checkAt: run.checkAt,
-        // An end is looked at from the first step of the waits, a start from the second.
-        checkAttempts: over ? 0 : 1,
+        status: end?.status ?? 'running',
+        error,
+        reported: end ? RUN_END_REPORTED : REPORTED,
         createdAt: run.at,
         updatedAt: run.at,
       }),
       // Null once the version is deleted; its number is kept.
       versionId: sql`${v.id}`,
     }
-    const at = this.dialect === 'pg' ? sql`${run.checkAt}::timestamp` : sql`${run.checkAt}`
     const ended = inArray(r.status, [...TERMINAL_RUN_STATUSES])
     const other = aliasedTable(r, 'other')
     const others = (condition: SQL | undefined, offset: number) =>
@@ -108,18 +92,16 @@ export class RunReportsAdapter {
         .limit(1)
         .offset(offset)
     const aMinuteAgo = new Date(Date.parse(run.at) - 60_000).toISOString()
-    const since = this.dialect === 'pg' ? sql`${aMinuteAgo}::timestamp` : sql`${aMinuteAgo}`
-    const addedLately = and(eq(other.trigger, 'direct'), sql`${other.createdAt} > ${since}`)
+    const addedLately = and(
+      eq(other.trigger, 'direct'),
+      sql`${other.createdAt} > ${time(aMinuteAgo)}`,
+    )
     const room = or(
-      and(
-        notExists(others(isNotNull(other.checkAt), this.limit - 1)),
-        notExists(others(addedLately, this.perMinute - 1)),
-      ),
+      notExists(others(addedLately, this.perMinute - 1)),
       exists(others(eq(other.instanceId, run.instanceId), 0)),
     )
-    const saidOver = sql`${r.reported} = ${OVER}`
-    // What this report says was said before: when the run is looked at stays as it is.
-    const known = over ? saidOver : sql`${r.reported} >= ${STARTED}`
+    // Every right-hand side reads the run as it was before this report.
+    const known = sql`${r.reported} >= ${REPORTED}`
     const rows = await this.db
       .insert(r)
       .select(
@@ -141,14 +123,23 @@ export class RunReportsAdapter {
       )
       .onConflictDoUpdate({
         target: [r.workflowId, r.connectionId, r.instanceId],
-        set: {
-          reported: over ? OVER : sql`case when ${saidOver} then ${r.reported} else ${STARTED} end`,
-          status: sql`case when ${r.status} = 'queued' then 'running' else ${r.status} end`,
-          checkAt: sql`case when ${ended} then null when ${known} then ${r.checkAt} else ${at} end`,
-          checkAttempts: sql`case when ${known} then ${r.checkAttempts} else ${over ? 0 : 1} end`,
-        },
+        set: end
+          ? {
+              // One that had ended stays as it ended.
+              reported: sql`case when ${ended} then (case when ${known} then ${r.reported} else ${REPORTED} end) else ${RUN_END_REPORTED} end`,
+              status: sql`case when ${ended} then ${r.status} else ${end.status} end`,
+              error: sql`case when ${ended} then ${r.error} else ${error} end`,
+              updatedAt: sql`case when ${ended} then ${r.updatedAt} else ${time(run.at)} end`,
+            }
+          : {
+              reported: sql`case when ${known} then ${r.reported} else ${REPORTED} end`,
+              status: sql`case when ${r.status} = 'queued' then 'running' else ${r.status} end`,
+            },
       })
-      .returning({ id: r.id, status: r.status })
-    return (rows[0] as { id: string; status: string } | undefined) ?? null
+      .returning({ id: r.id, status: r.status, reported: r.reported })
+    const left = rows[0] as { id: string; status: string; reported: number } | undefined
+    return left
+      ? { id: left.id, status: left.status, endUnconfirmed: left.reported === RUN_END_REPORTED }
+      : null
   }
 }

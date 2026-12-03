@@ -1,4 +1,4 @@
-import { eq, desc, and, or, lt, inArray, notInArray, sql } from 'drizzle-orm'
+import { eq, desc, and, or, lt, inArray, sql } from 'drizzle-orm'
 import type {
   ActiveRunForSync,
   Connection,
@@ -11,8 +11,8 @@ import type {
 } from '../types.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
+import { RUN_END_REPORTED } from '../types.js'
 import { latestDeployedName, latestDeploymentSnapshot } from './deployment-snapshot.js'
-import { idList, type Dialect } from './json-array.js'
 import { FAILED_RUN_STATUSES } from './overview-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,15 +27,14 @@ export class RunsAdapter {
     private workflowsTable?: AnyTable,
     private deploymentsTable?: AnyTable,
     private placeTables?: { projects: AnyTable; workspaces: AnyTable; organization: AnyTable },
-    private dialect: Dialect = 'sqlite',
   ) {}
 
   /**
-   * The sync rows' select list and joins: the run, its workflow's name and
-   * place, its snapshot — and, when asked, its account, joined only when that
-   * account is the given organization's.
+   * The sync row's select list and joins: the run, its workflow's name and
+   * place, its snapshot, and its account, joined only when that account is
+   * the given organization's.
    */
-  private syncQuery(account?: { connections: AnyTable; organizationId?: string }) {
+  private syncQuery(connections: AnyTable, organizationId: string) {
     const runs = this.table
     const workflows = this.workflowsTable
     const deployments = this.deploymentsTable
@@ -44,9 +43,10 @@ export class RunsAdapter {
       throw new Error('RunsAdapter needs workflows, deployments and place tables for sync queries')
     }
     const { projects: p, workspaces: w, organization: o } = place
-    const query = this.db
+    return this.db
       .select({
         run: runs,
+        reported: runs.reported,
         workflowName: workflows.name,
         workflowKind: workflows.kind,
         // The run's own record of the name it started under; for older runs, its deploy's.
@@ -64,23 +64,22 @@ export class RunsAdapter {
           workspaceSlug: w.slug,
           workspaceName: w.name,
         },
-        ...(account && { connection: account.connections }),
+        connection: connections,
       })
       .from(runs)
       .innerJoin(workflows, eq(runs.workflowId, workflows.id))
       .leftJoin(p, eq(p.id, workflows.projectId))
       .leftJoin(o, eq(o.id, p.organizationId))
       .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
-    if (!account) return query
-    const c = account.connections
-    // The caller's organization when one asks; else the workflow's own (the background loop).
-    const owner = account.organizationId ?? p.organizationId
-    return query.leftJoin(c, and(eq(c.id, runs.connectionId), eq(c.organizationId, owner)))
+      .leftJoin(
+        connections,
+        and(eq(connections.id, runs.connectionId), eq(connections.organizationId, organizationId)),
+      )
   }
 
   async create(data: CreateRunData): Promise<WorkflowRun> {
     const row = this.rowOf(data)
-    await this.db.insert(this.table).values({ ...row, checkAt: this.firstCheck(row, data) })
+    await this.db.insert(this.table).values(row)
     return row
   }
 
@@ -95,7 +94,7 @@ export class RunsAdapter {
     const row = this.rowOf(data)
     const written = await this.db
       .insert(t)
-      .values({ ...row, checkAt: this.firstCheck(row, data) })
+      .values(row)
       .onConflictDoUpdate({
         target: [t.workflowId, t.connectionId, t.instanceId],
         set: {
@@ -126,11 +125,6 @@ export class RunsAdapter {
         updatedAt: t.updatedAt,
       })
     return written[0] ?? null
-  }
-
-  /** Due at once, unless it has ended or its provider tells of its end. */
-  private firstCheck(row: WorkflowRun, data: CreateRunData): string | null {
-    return data.unchecked || TERMINAL_RUN_STATUSES.includes(row.status) ? null : row.createdAt
   }
 
   private rowOf(data: CreateRunData): WorkflowRun {
@@ -189,30 +183,6 @@ export class RunsAdapter {
   }
 
   /**
-   * Runs by id, oldest first, each with its account (only one of its
-   * workflow's own organization), in the same statement — credentials as
-   * stored. An account that is not there comes back null, so its run can be
-   * closed.
-   */
-  async listForSyncWithAccounts(
-    connections: AnyTable,
-    ids: string[],
-  ): Promise<Array<{ entry: ActiveRunForSync; connection: Connection | null }>> {
-    const rows = (await this.syncQuery({ connections })
-      .where(
-        and(
-          sql`${this.table.id} in ${idList(this.dialect, ids)}`,
-          notInArray(this.table.status, TERMINAL_RUN_STATUSES),
-        ),
-      )
-      .orderBy(this.table.createdAt)) as Array<ActiveRunForSync & { connection: Connection | null }>
-    return rows.map(({ connection, ...entry }) => ({
-      entry,
-      connection: connection?.id ? connection : null,
-    }))
-  }
-
-  /**
    * One run's sync row with its account, read together — the account only
    * when it is the organization's (null otherwise), credentials as stored.
    */
@@ -222,7 +192,7 @@ export class RunsAdapter {
     organizationId: string,
     connections: AnyTable,
   ): Promise<{ entry: ActiveRunForSync; connection: Connection | null } | null> {
-    const rows = await this.syncQuery({ connections, organizationId })
+    const rows = await this.syncQuery(connections, organizationId)
       .where(and(eq(this.table.id, runId), eq(this.table.workflowId, workflowId)))
       .limit(1)
     const row = rows[0] as (ActiveRunForSync & { connection: Connection | null }) | undefined
@@ -344,7 +314,8 @@ export class RunsAdapter {
     const updates = {
       ...data,
       updatedAt: data.updatedAt ?? new Date().toISOString(),
-      ...(data.status !== undefined && this.checkAfterControl(data.status)),
+      // A status set here stands: an end the run reported is no longer waiting to be confirmed.
+      ...(data.status !== undefined && { reported: this.confirmed() }),
     }
     // One statement: the write says whether the run exists, no read back.
     const rows = await this.db
@@ -355,22 +326,30 @@ export class RunsAdapter {
     if (rows.length === 0) throw new Error(`WorkflowRun ${id} not found`)
   }
 
-  /** As `checkAfter`, leaving alone an active run that is never looked at. */
-  private checkAfterControl(status: string) {
-    const next = this.checkAfter(status)
-    if (next.checkAt === null) return next
-    const t = this.table
-    const now = this.dialect === 'pg' ? sql`${next.checkAt}::timestamp` : sql`${next.checkAt}`
-    return {
-      ...next,
-      checkAt: sql`case when ${t.checkAt} is null and ${notInArray(t.status, TERMINAL_RUN_STATUSES)} then null else ${now} end`,
-    }
+  /** `reported` without an end waiting to be confirmed. */
+  private confirmed() {
+    const { reported } = this.table
+    return sql`case when ${reported} >= ${RUN_END_REPORTED} then 1 else ${reported} end`
   }
 
-  /** Never again for a run that ended; at once, and from the start, for one set going. */
-  private checkAfter(status: string): { checkAt: string | null; checkAttempts: number } {
-    const ended = TERMINAL_RUN_STATUSES.includes(status)
-    return { checkAt: ended ? null : new Date().toISOString(), checkAttempts: 0 }
+  /**
+   * Confirms an end that was only the run's own report's, with what its
+   * provider had of it, in one guarded statement: of two that read the run at
+   * once, one confirms it, and neither does when the run has moved on from
+   * the end they read.
+   */
+  async confirmEnd(
+    id: string,
+    endedAs: string,
+    said: { output?: string; error?: string; updatedAt?: string } = {},
+  ): Promise<boolean> {
+    const t = this.table
+    const rows = await this.db
+      .update(t)
+      .set({ ...said, reported: 1 })
+      .where(and(eq(t.id, id), eq(t.status, endedAs), eq(t.reported, RUN_END_REPORTED)))
+      .returning({ id: t.id })
+    return rows.length > 0
   }
 
   /**
@@ -387,14 +366,10 @@ export class RunsAdapter {
       // One set going again after it failed no longer has that failure, and has yet to say it is over.
       ...(TERMINAL_RUN_STATUSES.includes(fromStatus) && {
         error: null,
-        reported: sql`case when ${this.table.reported} > 1 then 1 else ${this.table.reported} end`,
+        reported: this.confirmed(),
       }),
       ...data,
       updatedAt: data.updatedAt ?? new Date().toISOString(),
-      // One that has only moved keeps its time; one that had ended starts over.
-      ...((TERMINAL_RUN_STATUSES.includes(data.status) ||
-        TERMINAL_RUN_STATUSES.includes(fromStatus)) &&
-        this.checkAfter(data.status)),
     }
     const rows = await this.db
       .update(this.table)

@@ -131,11 +131,10 @@ export function runOnInstance(live: LiveWorkflow, instanceId: string, payload: R
     // Found again under this name, whatever is deployed or renamed later.
     deployedName: live.deployedName,
     trigger: deps.trigger,
-    unchecked: live.adapter.reportsRunEnds === true,
     // Kept so the run page can show it and start the run again (already capped at 100 KB).
     ...keptPayload(payload),
-    // The background sync moves a run out of `queued`; it never asks about a
-    // provider that reports its own ends, whose instance exists by now.
+    // A run leaves `queued` when its start is reported or its provider is read; one on a
+    // provider that reports its own ends has its instance by now.
     status: live.adapter.reportsRunEnds === true ? ('running' as const) : ('queued' as const),
   }
 }

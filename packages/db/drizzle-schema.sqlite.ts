@@ -455,8 +455,6 @@ export const workflowRuns = sqliteTable(
     output: text('output'),
     error: text('error'),
     reported: integer('reported').notNull().default(0),
-    checkAt: text('check_at'),
-    checkAttempts: integer('check_attempts').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -467,9 +465,6 @@ export const workflowRuns = sqliteTable(
       table.connectionId,
       table.instanceId,
     ),
-    index('idx_workflow_runs_check')
-      .on(table.checkAt)
-      .where(sql`check_at is not null and status not in ('complete', 'errored', 'terminated')`),
   ],
 )
 

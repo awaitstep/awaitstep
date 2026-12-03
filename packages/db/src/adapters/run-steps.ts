@@ -1,10 +1,11 @@
 import { eq, and, asc, or, sql } from 'drizzle-orm'
-import type {
-  RunStateWithSteps,
-  RunStepExtras,
-  RunStepShown,
-  RunStepsResult,
-  UpsertRunStepData,
+import {
+  RUN_END_REPORTED,
+  type RunStateWithSteps,
+  type RunStepExtras,
+  type RunStepShown,
+  type RunStepsResult,
+  type UpsertRunStepData,
 } from '../types.js'
 import { fieldOf, jsonArrayOf, readJsonArray, type Dialect } from './json-array.js'
 import { latestDeploymentSnapshot } from './deployment-snapshot.js'
@@ -97,12 +98,13 @@ export class RunStepsAdapter {
   }
 
   /**
-   * Steps for one run, ownership-checked in the same query: the INNER JOIN
-   * on workflow_runs filters by workflowId so a run from another workflow
-   * reads as empty rather than needing a prior fetch-then-check round trip.
-   * The deployed version's config snapshot rides along (scalar subquery:
-   * latest successful deployment of the run's version) because it carries
-   * the step manifest that links coalesced members to their leader.
+   * Steps for one run, ownership-checked in the same query: the run is read
+   * by its id and workflowId with its steps LEFT JOINed onto it, so a run of
+   * another workflow reads as empty, and a run with no steps yet still says
+   * whether its end is confirmed. The deployed version's config snapshot
+   * rides along (scalar subquery: latest successful deployment of the run's
+   * version) because it carries the step manifest that links coalesced
+   * members to their leader.
    */
   async listByRun(runId: string, workflowId: string): Promise<RunStepsResult> {
     const runs = this.runsTable
@@ -111,6 +113,7 @@ export class RunStepsAdapter {
     const t = this.table
     const rows = await this.db
       .select({
+        reported: runs.reported,
         // The list's columns: a step's output and tries are read when it is selected.
         step: {
           id: t.id,
@@ -129,14 +132,17 @@ export class RunStepsAdapter {
         },
         configSnapshot: snapshotExpr,
       })
-      .from(this.table)
-      .innerJoin(runs, eq(this.table.runId, runs.id))
-      .where(and(eq(this.table.runId, runId), eq(runs.workflowId, workflowId)))
-      .orderBy(asc(this.table.startedAt), asc(this.table.stepIndex))
+      .from(runs)
+      .leftJoin(t, eq(t.runId, runs.id))
+      .where(and(eq(runs.id, runId), eq(runs.workflowId, workflowId)))
+      .orderBy(asc(t.startedAt), asc(t.stepIndex))
+    const first = rows[0]
     return {
+      // A run with no steps is one row, its step columns all null.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      steps: rows.map((r: any) => r.step),
-      configSnapshot: rows[0]?.configSnapshot ?? null,
+      steps: rows.flatMap((r: any) => (r.step?.id ? [r.step] : [])),
+      configSnapshot: first?.configSnapshot ?? null,
+      endUnconfirmed: first?.reported === RUN_END_REPORTED,
     }
   }
 
@@ -171,6 +177,7 @@ export class RunStepsAdapter {
         output: r.output,
         error: r.error,
         updatedAt: r.updatedAt,
+        reported: r.reported,
         steps: fieldOf(sql`(select ${list} from ${t} where ${t.runId} = ${r.id})`),
         configSnapshot: fieldOf(latestDeploymentSnapshot(this.deploymentsTable, r)),
       })
@@ -179,11 +186,12 @@ export class RunStepsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { steps, configSnapshot, ...record } = row
+    const { steps, configSnapshot, reported, ...record } = row
     return {
       record,
       steps: readJsonArray<RunStepShown>(steps),
       configSnapshot: (configSnapshot as string | null) ?? null,
+      endUnconfirmed: reported === RUN_END_REPORTED,
     }
   }
 

@@ -140,10 +140,9 @@ export interface WorkflowProvider {
   readonly nodeProviders?: readonly string[]
 
   /**
-   * The provider tells the app itself when a run of its ends, so the
-   * background sync does not ask about its runs. A run is still read on
-   * demand (its page, {@link getRunDetail}). Its runs are recorded as
-   * `running` when started, since no sync moves them out of `queued`.
+   * The provider tells the app itself when a run of its ends. A run is
+   * still read on demand (its page, {@link getRunDetail}). Its runs are
+   * recorded as `running` when started, since nothing reports their start.
    */
   readonly reportsRunEnds?: boolean
 

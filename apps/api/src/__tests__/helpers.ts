@@ -32,7 +32,7 @@ import type {
   DeploymentLibraryVersion,
   CancelDeploymentOutcome,
 } from '@awaitstep/db'
-import { STALE_DEPLOY_MS } from '@awaitstep/db'
+import { RUN_END_REPORTED, STALE_DEPLOY_MS, TERMINAL_RUN_STATUSES } from '@awaitstep/db'
 import type {
   GeneratedBundle,
   ProcessLogEntry,
@@ -48,6 +48,8 @@ const store = {
   versions: new Map<string, WorkflowVersion>(),
   connections: new Map<string, Connection>(),
   runs: new Map<string, WorkflowRun>(),
+  /** Runs whose end is only their own report's. */
+  unconfirmedEnds: new Set<string>(),
   runSteps: new Map<string, WorkflowRunStep>(),
   files: new Map<string, WorkflowFile>(),
   testSessions: new Map<string, TestSession>(),
@@ -136,6 +138,7 @@ export function resetStore() {
   store.versions.clear()
   store.connections.clear()
   store.runs.clear()
+  store.unconfirmedEnds.clear()
   store.runSteps.clear()
   store.files.clear()
   store.testSessions.clear()
@@ -381,54 +384,37 @@ function liveByAccount(workflowId: string): Deployment[] {
   )
 }
 
-/** The active runs' sync rows, picked as the SQL picks them. */
-function syncEntries(): ActiveRunForSync[] {
-  const terminal = new Set(['complete', 'errored', 'terminated'])
-  return [...store.runs.values()]
-    .filter((r) => !terminal.has(r.status))
-    .map((run) => {
-      // As the SQL picks it: this version's deploys that went out, the run's own account
-      // first, newest first.
-      const deployment = [...store.deployments.values()]
-        .filter(
-          (d) =>
-            d.workflowId === run.workflowId &&
-            d.versionId === run.versionId &&
-            (d.status === 'success' || d.status === 'taken_down'),
-        )
-        .sort((a, b) => {
-          const own =
-            Number(b.connectionId === run.connectionId) -
-            Number(a.connectionId === run.connectionId)
-          return own !== 0 ? own : a.createdAt < b.createdAt ? 1 : -1
-        })[0]
-      return {
-        run,
-        workflowName: store.workflows.get(run.workflowId)?.name ?? '',
-        deployedName: run.deployedName ?? deployment?.deployedName ?? null,
-        configSnapshot: deployment?.configSnapshot ?? null,
-        place: syncPlace(run.workflowId),
-      }
-    })
-}
-
-/** One run's sync row, whether or not it has ended. */
+/** One run's sync row, whether or not it has ended, picked as the SQL picks it. */
 function syncEntry(runId: string, workflowId: string): ActiveRunForSync | null {
   const run = store.runs.get(runId)
   if (!run || run.workflowId !== workflowId) return null
-  const [entry] = syncEntries().filter((e) => e.run.id === runId)
-  const workflowKind = store.workflows.get(run.workflowId)?.kind ?? 'workflow'
-  return (
-    (entry && { ...entry, workflowKind }) ?? {
-      run,
-      workflowKind,
-      workflowName: store.workflows.get(run.workflowId)?.name ?? '',
-      // A run that ended keeps its own name, as the SQL reads it for any run.
-      deployedName: run.deployedName ?? null,
-      configSnapshot: null,
-      place: syncPlace(run.workflowId),
-    }
-  )
+  // This version's deploys that went out, the run's own account first, newest first.
+  const deployment = [...store.deployments.values()]
+    .filter(
+      (d) =>
+        d.workflowId === run.workflowId &&
+        d.versionId === run.versionId &&
+        (d.status === 'success' || d.status === 'taken_down'),
+    )
+    .sort((a, b) => {
+      const own =
+        Number(b.connectionId === run.connectionId) - Number(a.connectionId === run.connectionId)
+      return own !== 0 ? own : a.createdAt < b.createdAt ? 1 : -1
+    })[0]
+  return {
+    run,
+    reported: store.unconfirmedEnds.has(run.id) ? RUN_END_REPORTED : 0,
+    workflowKind: store.workflows.get(run.workflowId)?.kind ?? 'workflow',
+    workflowName: store.workflows.get(run.workflowId)?.name ?? '',
+    deployedName: run.deployedName ?? deployment?.deployedName ?? null,
+    configSnapshot: deployment?.configSnapshot ?? null,
+    place: syncPlace(run.workflowId),
+  }
+}
+
+/** Whether a run's end is still only its own report's, for tests to look at after a call. */
+export function endUnconfirmed(id: string): boolean {
+  return store.unconfirmedEnds.has(id)
 }
 
 /** A run as the store holds it, for tests to look at after a call. */
@@ -1584,17 +1570,24 @@ const mockDb: DatabaseAdapter = {
         status: 'running',
         createdAt: data.at,
       }))
-    return { id: run.id, status: run.status }
+    if (data.type === 'end' && !(TERMINAL_RUN_STATUSES as readonly string[]).includes(run.status)) {
+      Object.assign(run, { status: data.status, error: data.error ?? null, updatedAt: data.at })
+      store.unconfirmedEnds.add(run.id)
+    }
+    return { id: run.id, status: run.status, endUnconfirmed: store.unconfirmedEnds.has(run.id) }
+  },
+  async confirmRunEnd(id, endedAs, said = {}) {
+    const run = store.runs.get(id)
+    if (!run || run.status !== endedAs || !store.unconfirmedEnds.delete(id)) return false
+    store.runs.set(id, { ...run, ...said, updatedAt: said.updatedAt ?? run.updatedAt })
+    return true
   },
   async getRunReportKey(_workflowId, _connectionId, key) {
     return key
   },
-  async postponeRunChecks() {},
-  async bringRunChecksForward() {},
   async createRun(data) {
-    const { unchecked: _unchecked, ...recorded } = data
     const r: WorkflowRun = {
-      ...recorded,
+      ...data,
       deployedName: data.deployedName ?? null,
       trigger: data.trigger ?? null,
       params: data.params ?? null,
@@ -1608,23 +1601,6 @@ const mockDb: DatabaseAdapter = {
     }
     store.runs.set(r.id, r)
     return r
-  },
-  // Every active run is due; the due times are the database's own tests' to cover.
-  async claimDueRuns(_times, _limit, exceptProviders = [], exceptConnections = []) {
-    return syncEntries().flatMap((entry) => {
-      if (exceptConnections.includes(entry.run.connectionId ?? '')) return []
-      const connection = entry.run.connectionId
-        ? store.connections.get(entry.run.connectionId)
-        : undefined
-      const owner = store.workflows.get(entry.run.workflowId)
-      const sameOrg =
-        connection &&
-        (!owner?.projectId ||
-          connection.organizationId ===
-            (store.projects.get(owner.projectId)?.organizationId ?? connection.organizationId))
-      if (sameOrg && exceptProviders.includes(connection!.provider)) return []
-      return [{ entry, connection: sameOrg ? connection! : null }]
-    })
   },
   async getRunForSyncWithAccount(runId, workflowId, organizationId, forProvider) {
     const entry = syncEntry(runId, workflowId)
@@ -1658,7 +1634,11 @@ const mockDb: DatabaseAdapter = {
   async getRunStateWithSteps(runId, workflowId) {
     const record = await this.getRunState(runId, workflowId)
     if (!record) return null
-    return { record, ...(await this.listRunSteps(runId, workflowId)) }
+    return {
+      record,
+      ...(await this.listRunSteps(runId, workflowId)),
+      endUnconfirmed: store.unconfirmedEnds.has(runId),
+    }
   },
   async getRunPage(runId, workflowId, organizationId) {
     const run = await this.getRunDetail(runId, workflowId)
@@ -1669,7 +1649,7 @@ const mockDb: DatabaseAdapter = {
       held && held.organizationId === organizationId
         ? { name: held.name, credentials: held.credentials }
         : null
-    return { ...page, account }
+    return { ...page, account, endUnconfirmed: store.unconfirmedEnds.has(runId) }
   },
   async getRunParams(runId, workflowId, connectionId) {
     const run = store.runs.get(runId)
@@ -1704,11 +1684,13 @@ const mockDb: DatabaseAdapter = {
     const r = store.runs.get(id)
     if (!r) throw new Error('Not found')
     store.runs.set(id, { ...r, ...data, updatedAt: now() })
+    if (data.status !== undefined) store.unconfirmedEnds.delete(id)
   },
   async updateRunFromStatus(id, fromStatus, data) {
     const r = store.runs.get(id)
     if (!r || r.status !== fromStatus) return false
     store.runs.set(id, { ...r, ...data, updatedAt: data.updatedAt ?? now() })
+    store.unconfirmedEnds.delete(id)
     return true
   },
   async listRecentRunsByProject(projectId) {
@@ -1758,7 +1740,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listRunSteps(runId, workflowId) {
     const run = store.runs.get(runId)
-    if (!run || run.workflowId !== workflowId) return { steps: [], configSnapshot: null }
+    if (!run || run.workflowId !== workflowId) {
+      return { steps: [], configSnapshot: null, endUnconfirmed: false }
+    }
     const deployment = [...store.deployments.values()]
       .filter(
         (d) =>
@@ -1772,8 +1756,8 @@ const mockDb: DatabaseAdapter = {
       .map(({ output: _o, outputTruncated: _t, attempts: _a, ...row }) => row)
     return {
       steps,
-      // The adapter's scalar subquery rides on step rows: no rows, no snapshot.
-      configSnapshot: steps.length > 0 ? (deployment?.configSnapshot ?? null) : null,
+      configSnapshot: deployment?.configSnapshot ?? null,
+      endUnconfirmed: store.unconfirmedEnds.has(runId),
     }
   },
 
@@ -3019,6 +3003,7 @@ export function createTestApp(options?: {
   openSocket?: AppDeps['openSocket']
   runReports?: AppDeps['runReports']
   runInBackground?: AppDeps['runInBackground']
+  endedRuns?: AppDeps['endedRuns']
 }) {
   seedTestProject()
 
@@ -3033,6 +3018,7 @@ export function createTestApp(options?: {
     openSocket: options?.openSocket,
     runReports: options?.runReports,
     runInBackground: options?.runInBackground,
+    ...(options?.endedRuns && { endedRuns: options.endedRuns }),
     remoteNodeRegistry: options?.remoteNodeRegistry,
     testSessionRunner: options?.testSessionRunner,
     testSessionLimits: options?.testSessionLimits,

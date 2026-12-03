@@ -32,9 +32,8 @@ runs.get('/:workflowId/runs', zValidator('query', workflowRunsQuerySchema), asyn
   return c.json(runPageRecord(result))
 })
 
-// Pure DB read — the background run-sync loop (lib/run-checks.ts) reconciles
-// status and per-step telemetry from the provider; requests never block on
-// provider round-trips.
+// Pure DB read: a run's status and steps are saved as it reports and as its
+// provider is read; this request never waits on the provider.
 runs.get('/:workflowId/runs/:runId', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
@@ -47,7 +46,7 @@ runs.get('/:workflowId/runs/:runId', async (c) => {
 })
 
 /**
- * Per-step telemetry for a run, synced by the background loop, or read from
+ * Per-step telemetry for a run, as saved when its provider was read, or read from
  * the provider where its steps are live (then `notice` says why there are
  * none, when it has none to give). Ownership is
  * enforced inside the query (steps JOIN runs filtered by workflowId), so an

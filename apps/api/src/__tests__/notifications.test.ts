@@ -4,7 +4,7 @@ import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
 import type { InboxPage } from '@awaitstep/ir'
 import { runMaintenance } from '../lib/maintenance.js'
 import { tellRunFailed } from '../lib/run-failure.js'
-import { syncActiveRuns } from '../lib/run-checks.js'
+import { syncRunById } from '../lib/run-sync.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The Inbox and What's new (B8) through the API on a real database: who is
@@ -304,8 +304,10 @@ describe('the Inbox', () => {
       })
     })
 
-    const run = (id: string) =>
-      h.adapter.createRun({
+    let latest = ''
+    const run = (id: string) => {
+      latest = id
+      return h.adapter.createRun({
         id,
         workflowId: 'wf-sales',
         versionId: 'v-1',
@@ -314,8 +316,13 @@ describe('the Inbox', () => {
         instanceId: `inst-${id}`,
         status: 'running',
       })
+    }
+    /** Reads the run just started from its provider, as its page's stream does. */
     const sync = (detail: Partial<WorkflowRunDetail> = {}) =>
-      syncActiveRuns(h.adapter, { provider: provider(detail), emails: h.emails })
+      syncRunById(h.adapter, latest, 'wf-sales', 'org-acme', {
+        provider: provider(detail),
+        emails: h.emails,
+      })
 
     it('tell the creator and the workspace’s admins, folding repeats, emailing once', async () => {
       // Mid-hour, so both failures land in one clock hour however long the test takes.
