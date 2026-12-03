@@ -13,6 +13,7 @@ import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './sche
 import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
+import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 
 /**
  * Names a loop item cannot take: the step module's own parameters, the
@@ -188,14 +189,16 @@ export interface ValidateNodeDataOptions {
    * v2-authoring paths — they must NOT gate saving or deploying, because
    * stored v1 rows predate any data validation and may hold shapes the
    * schemas reject (e.g. string counts, branch arms without a condition).
+   * The always-on rules do gate them: each refuses data the generated code
+   * cannot run (a Sleep Until date that would be an Invalid Date).
    */
   strict?: boolean
 }
 
 /**
  * Per-node data validation for builtin types. Always applies the semantic
- * rules that were historically enforced server-side (loop variants,
- * sub-workflow identity); `strict` adds schema-driven shape checks on top.
+ * rules that save and deploy enforce (loop variants, sub-workflow identity,
+ * a Sleep Until's fixed date); `strict` adds schema-driven shape checks on top.
  * Errors are collected, never thrown.
  */
 export function validateNodeData(
@@ -265,6 +268,14 @@ export function validateNodeData(
         })
       }
     }
+  }
+
+  if (node.type === 'sleep_until' && !isSleepUntilTimestamp(node.data.timestamp)) {
+    errors.push({
+      path: `nodes.${node.id}.data.timestamp`,
+      message: `Sleep Until "${node.name}" ${SLEEP_UNTIL_TIMESTAMP_RULE}`,
+      nodeId: node.id,
+    })
   }
 
   if (node.type === 'sub_workflow') {
