@@ -1,5 +1,5 @@
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { collectChain, stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
+import { collectChain, stepLabel, type GenerationContext } from '../internal.js'
 import { armContext, inlineChain, prepareContainerContext, joinTarget } from './container-utils.js'
 
 export function generateWaitForEvent(
@@ -7,7 +7,6 @@ export function generateWaitForEvent(
   ir: WorkflowIR,
   ctx: GenerationContext,
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
-  mode: GenerateMode = 'workflow',
 ): string {
   const eventType = String(node.data.eventType ?? '')
   // Every wait has a timeout. Older nodes without one get the product default
@@ -45,12 +44,10 @@ export function generateWaitForEvent(
         generateNode,
         ir,
         2,
-        ctx,
-        mode,
         armContext(ir, ctx, node.id, join.id),
       )
     }
-    const code = inlineChain(target, containers, generateNode, ir, 2, ctx, mode)
+    const code = inlineChain(target, containers, generateNode, ir, 2)
     if (!join) return code
     const chain = collectChain(
       target,
@@ -66,8 +63,6 @@ export function generateWaitForEvent(
       generateNode,
       ir,
       2,
-      ctx,
-      mode,
       armContext(ir, ctx, armLast, join.id),
     )
     return [code, merged].filter(Boolean).join('\n')

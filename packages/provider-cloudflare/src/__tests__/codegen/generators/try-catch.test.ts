@@ -78,7 +78,7 @@ describe('generateTryCatch', () => {
     expect(code).toContain('flow.step("Cleanup (cleanup)"')
   })
 
-  it('coalesces an adjacent plain-step chain within the try path', () => {
+  it('runs each step of a plain chain in the try path as its own step', () => {
     const step1 = node('s1', 'Step 1')
     const step2 = node('s2', 'Step 2')
     const ir = makeTryCatchIR(
@@ -90,10 +90,9 @@ describe('generateTryCatch', () => {
     )
     ir.nodes.push(step2)
     const code = generateTryCatch(ir.nodes[0]!, ir, ctx, generateNodeCode)
-    // One merged billable step under the leader's label; both results stay
-    // referenceable (container children never lean-prune their returns).
-    expect(code).toContain('const { s1, s2 } = await flow.step("Step 1 (s1)"')
-    expect(code).not.toContain('flow.step("s2"')
+    expect(code).toContain('await flow.step("Step 1 (s1)"')
+    expect(code).toContain('await flow.step("Step 2 (s2)"')
+    expect(code).not.toContain('const { s1, s2 } =')
   })
 
   it('handles empty catch path gracefully', () => {

@@ -465,8 +465,8 @@ describe('insertStep — a wait’s arms', () => {
       (n) => `/* ${n.name} */`,
     )
     const onEvent = code.slice(code.indexOf('} else {'))
-    expect(onEvent).toContain('$Charge_card(')
-    expect(onEvent.indexOf('$Charge_card(')).toBeLessThan(onEvent.indexOf('$Sunny('))
+    expect(onEvent).toContain('/* Charge card */')
+    expect(onEvent.indexOf('/* Charge card */')).toBeLessThan(onEvent.indexOf('/* Sunny */'))
   })
 
   it('moves a field that already named the arm’s node', () => {

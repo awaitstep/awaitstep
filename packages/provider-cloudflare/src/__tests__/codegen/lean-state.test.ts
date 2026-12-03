@@ -50,10 +50,6 @@ describe('buildOutputConsumption', () => {
     expect(consumption.isConsumed('b')).toBe(false)
   })
 
-  it('honors the exclude set for group-scoped analysis', () => {
-    expect(consumption.isConsumed('a', new Set(['b']))).toBe(false)
-  })
-
   it('always keeps EXPORT_-marked nodes', () => {
     expect(consumption.isConsumed('keep')).toBe(true)
   })
@@ -72,7 +68,6 @@ describe('buildOutputConsumption', () => {
 
 describe('lean stored state in generated workflows', () => {
   it('stores a step a whole-inputs reader receives', () => {
-    // The sleep keeps the two steps from coalescing into one group.
     const demo = ir(
       [
         node('producer', 'step', { code: 'return 1;' }),
@@ -90,8 +85,6 @@ describe('lean stored state in generated workflows', () => {
   })
 
   it('a sleep-separated unreferenced step swallows its return; a referenced one stores it', () => {
-    // The sleep keeps used/unused from coalescing into one group, so both
-    // singleton emission paths are exercised.
     const demo = ir(
       [
         node('used', 'step', { code: 'return 1;' }),

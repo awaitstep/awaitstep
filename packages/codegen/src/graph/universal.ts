@@ -34,10 +34,8 @@ import {
 } from './generate-helpers.js'
 import { builtinGenerators } from './generator-registry.js'
 import { collectBranchInlineTargets } from './generators/branch.js'
-import { generateStepGroup } from './generators/step.js'
 import { importOrigin, mergeImports, type ImportSource } from '../imports.js'
 import { hasTemplateExpressions } from './generators/state-tracking.js'
-import { groupChain } from './coalesce.js'
 import { assertStepPathsFree, modulePathOf } from './module-files.js'
 
 /** The core runtime module every generated bundle carries. */
@@ -151,8 +149,8 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
     ir.nodes.filter((node) => node.type === 'step' && !inlineTargets.has(node.id)).map((n) => n.id),
   )
   const consumption = buildOutputConsumption(resolvedIR, varNameFor, upstream)
-  const mustStore = (nodeId: string, exclude?: ReadonlySet<string>): boolean =>
-    !leanCandidates.has(nodeId) || consumption.isConsumed(nodeId, exclude)
+  const mustStore = (nodeId: string): boolean =>
+    !leanCandidates.has(nodeId) || consumption.isConsumed(nodeId)
 
   const ctx = createGenerationContext(ir.nodes, {
     emitModules: true,
@@ -161,27 +159,16 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   })
 
   const bodyParts: string[] = []
-  const emittedGroups: WorkflowNode[][] = []
   const classDefinitions = new Map<string, string>()
 
   const resolvedNodeMap = new Map(resolvedIR.nodes.map((node) => [node.id, node]))
   const resolvedSorted = sorted.map((node) => resolvedNodeMap.get(node.id) ?? node)
   const topLevel = resolvedSorted.filter((node) => !inlineTargets.has(node.id))
 
-  for (const group of groupChain(topLevel, resolvedIR)) {
-    emittedGroups.push(group)
-    if (group.length > 1) {
-      const groupIds: ReadonlySet<string> = new Set(group.map((node) => node.id))
-      bodyParts.push(
-        generateStepGroup(group, ctx, {
-          includeInReturn: (nodeId) => mustStore(nodeId, groupIds),
-        }),
-      )
-      continue
-    }
+  for (const node of topLevel) {
     bodyParts.push(
       generateNodeCode(
-        group[0]!,
+        node,
         resolvedIR,
         ctx,
         templateResolver,
@@ -195,7 +182,7 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
   const workflowImports: ImportSource[] = []
   const strippedParts = bodyParts.map((part, i) => {
     const { imports, body } = extractImports(part)
-    const origin = importOrigin(emittedGroups[i]?.[0])
+    const origin = importOrigin(topLevel[i])
     workflowImports.push(...imports.map((statement) => ({ statement, origin })))
     return body
   })
@@ -229,27 +216,20 @@ ${indent(bodyLines, 4)}
 
   const manifest: StepManifest = {
     irHash: contentHash(JSON.stringify(ir)),
-    steps: emittedGroups.flatMap((group, i) => {
-      const part = bodyParts[i]!
-      return group.map((node) => {
-        const entry: StepManifestEntry = {
-          nodeId: node.id,
-          varName: ctx.varName(node.id),
-        }
-        const path = modulePathOf(ctx.files, node, ctx.varName(node.id))
-        if (path !== null) entry.filePath = path
-        const member = group.length > 1 && node.id !== group[0]!.id
-        if (member) entry.coalescedInto = group[0]!.id
-        const label = stepLabel(node)
-        // Only the group leader's part carries the label; a member runs
-        // inside it and is linked through `coalescedInto`.
-        const kind = member ? undefined : detectKind(part, label)
-        if (kind !== undefined) {
-          entry.stepName = label
-          entry.kind = kind
-        }
-        return entry
-      })
+    steps: topLevel.map((node, i) => {
+      const entry: StepManifestEntry = {
+        nodeId: node.id,
+        varName: ctx.varName(node.id),
+      }
+      const path = modulePathOf(ctx.files, node, ctx.varName(node.id))
+      if (path !== null) entry.filePath = path
+      const label = stepLabel(node)
+      const kind = detectKind(bodyParts[i]!, label)
+      if (kind !== undefined) {
+        entry.stepName = label
+        entry.kind = kind
+      }
+      return entry
     }),
   }
   // Container children are modules too. Their label is claimed only when

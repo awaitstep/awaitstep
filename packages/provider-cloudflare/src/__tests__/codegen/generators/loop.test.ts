@@ -124,34 +124,20 @@ describe('generateLoop', () => {
     expect(code).not.toContain('flow.step("work"')
   })
 
-  it('coalesces adjacent config-less body steps into one billable step per iteration', () => {
+  it.each([
+    ['plain', {}],
+    ['with retry config', { config: { retries: { limit: 3, delay: '5 seconds' } } }],
+  ])('runs each adjacent body step as its own step per iteration (%s)', (_, extra) => {
     const ir = makeLoopIR({ loopType: 'forEach', collection: 'items', itemVar: 'item' }, [
       step('s1', 'Step 1'),
-      step('s2', 'Step 2'),
-    ])
-    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    // One suffixed step.do under the leader's label; the member label is gone.
-    expect(code).toContain('Step 1 (s1) [${_loop_i}]')
-    expect(code).not.toContain('Step 2 (s2) [${_loop_i}]')
-    // Two step.do total: the loop's own durable wrapper + the merged group.
-    expect(code.match(/flow\.step\(/g)).toHaveLength(2)
-    // Both member results stay referenceable via the destructured return.
-    expect(code).toContain('const { s1, s2 } =')
-    expect(code).toContain('return { s1, s2 };')
-  })
-
-  it('does not coalesce body steps that carry retry config', () => {
-    const configured = {
-      ...step('s2', 'Step 2'),
-      config: { retries: { limit: 3, delay: '5 seconds' } },
-    }
-    const ir = makeLoopIR({ loopType: 'forEach', collection: 'items', itemVar: 'item' }, [
-      step('s1', 'Step 1'),
-      configured,
+      { ...step('s2', 'Step 2'), ...extra },
     ])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('Step 1 (s1) [${_loop_i}]')
     expect(code).toContain('Step 2 (s2) [${_loop_i}]')
+    // The loop's own durable wrapper + one step per body node.
+    expect(code.match(/flow\.step\(/g)).toHaveLength(3)
+    expect(code).not.toContain('const { s1, s2 } =')
   })
 
   it('assigns result when _output is used in body', () => {

@@ -3,7 +3,6 @@ import { stepSourcePath } from '@awaitstep/ir'
 import {
   GenerateInputError,
   stepLabel,
-  indent,
   moduleInputReads,
   normalizeStepModule,
   stepReturnsValue,
@@ -139,37 +138,4 @@ export function stepModuleCall(
     call: `${STEP_ARGS}({ env, event, inputs: ${inputsArg}, ctx })`,
     hasReturn: stepReturnsValue(code),
   }
-}
-
-/**
- * Emits a run of adjacent config-less step nodes as ONE durable step —
- * Cloudflare bills per durable step, so a linear chain of plain steps costs one
- * step instead of N. The group runs under the first node's label; member
- * results are declared inside the callback (keeping intra-group references
- * working) and returned as an object the callsite destructures, so
- * downstream nodes reference the same vars as in uncoalesced output.
- */
-export function generateStepGroup(
-  nodes: WorkflowNode[],
-  ctx: GenerationContext,
-  options?: { includeInReturn?: (nodeId: string) => boolean },
-): string {
-  const members = nodes.map((node) => {
-    const { varName, call, hasReturn } = stepModuleCall(node, ctx)
-    const stmt = hasReturn
-      ? `const ${varName} = await $${varName}(${call});`
-      : `await $${varName}(${call});`
-    // The callback-local const stays for intra-group references; only
-    // membership in the stored return object is subject to lean analysis.
-    const include = options?.includeInReturn?.(node.id) ?? true
-    return { stmt, returnsVar: hasReturn && include ? varName : undefined }
-  })
-
-  const returned = members.map((m) => m.returnsVar).filter((v): v is string => v !== undefined)
-  const body = members.map((m) => m.stmt).join('\n')
-  const ret = returned.length > 0 ? `\n  return { ${returned.join(', ')} };` : ''
-  const prefix = returned.length > 0 ? `const { ${returned.join(', ')} } = ` : ''
-  return `${prefix}await flow.step("${stepLabel(nodes[0]!)}", ${generateStepConfig(DEFAULT_STEP_CONFIG)}, async (ctx) => {
-${indent(body, 2)}${ret}
-});`
 }

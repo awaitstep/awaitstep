@@ -11,7 +11,6 @@ import {
 } from '../internal.js'
 import { collectChain, computeInDegree } from './branch.js'
 import { boundVarNames } from '../export-plan.js'
-import { emitGroupedChain } from '../coalesce.js'
 
 export interface ContainerContext {
   adj: Map<string, string[]>
@@ -114,8 +113,6 @@ export function inlineChain(
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
   ir: WorkflowIR,
   spaces: number,
-  ctx: GenerationContext,
-  mode: GenerateMode = 'workflow',
   /** The children's context when the container binds something for them (a catch arm's error). */
   override?: GenerationContext,
 ): string {
@@ -126,13 +123,7 @@ export function inlineChain(
     containers.nodeMap,
     containers.edgeLabels,
   )
-  // Workflow-mode chains coalesce adjacent plain steps (F9 billing); script
-  // mode has no step primitives to merge.
-  const parts =
-    mode === 'workflow'
-      ? emitGroupedChain(chain, ir, ctx, generateNode, override)
-      : chain.map((n) => generateNode(n, ir, override))
-  return parts.map((code) => indentCode(code, spaces)).join('\n')
+  return chain.map((n) => indentCode(generateNode(n, ir, override), spaces)).join('\n')
 }
 
 /**

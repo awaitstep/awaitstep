@@ -1,5 +1,5 @@
 import type { WorkflowIR, WorkflowNode, BranchCondition } from '@awaitstep/ir'
-import type { GenerateMode, GenerationContext } from '../internal.js'
+import type { GenerationContext } from '../internal.js'
 import { CONTAINER_TYPES, collectChain, computeInDegree } from '../internal.js'
 import { prepareContainerContext, inlineChain, joinTarget, armContext } from './container-utils.js'
 
@@ -10,7 +10,6 @@ export function generateBranch(
   ir: WorkflowIR,
   ctx: GenerationContext,
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
-  mode: GenerateMode = 'workflow',
 ): string {
   const branches = (node.data.branches ?? []) as BranchCondition[]
   const containers = prepareContainerContext(ir)
@@ -49,13 +48,11 @@ export function generateBranch(
           generateNode,
           ir,
           2,
-          ctx,
-          mode,
           armContext(ir, ctx, node.id, join.id),
         ),
       )
     } else if (target) {
-      const arm = inlineChain(target, containers, generateNode, ir, 2, ctx, mode)
+      const arm = inlineChain(target, containers, generateNode, ir, 2)
       if (!join) {
         lines.push(arm)
       } else {
@@ -73,8 +70,6 @@ export function generateBranch(
           generateNode,
           ir,
           2,
-          ctx,
-          mode,
           armContext(ir, ctx, armLast, join.id),
         )
         lines.push([arm, merged].filter(Boolean).join('\n'))
