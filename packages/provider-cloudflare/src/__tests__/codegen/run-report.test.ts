@@ -45,7 +45,7 @@ function runWorkflow(work: () => Promise<unknown>, env: object = ENV, timestamp 
 }
 
 describe('a workflow that reports its runs', () => {
-  let sent: { url: string; init: RequestInit; body: { type: string; instanceId: string } }[]
+  let sent: { url: string; init: RequestInit; body: Record<string, unknown> }[]
   let answer: () => Promise<Response>
 
   beforeEach(() => {
@@ -62,11 +62,11 @@ describe('a workflow that reports its runs', () => {
 
   const types = () => sent.map(({ body }) => body.type)
 
-  it('says it started and that it is over, with its id, and nothing else', async () => {
+  it('says it started and that it completed, with its id, and nothing it returned', async () => {
     const result = await runWorkflow(async () => ({ secret: 'what a step returned' }))
     expect(sent.map(({ body }) => body)).toEqual([
       { type: 'start', instanceId: 'order-42' },
-      { type: 'end', instanceId: 'order-42' },
+      { type: 'end', instanceId: 'order-42', status: 'complete' },
     ])
     expect(sent[0]!.url).toBe(URL)
     expect(sent[0]!.init.headers).toMatchObject({ authorization: 'Bearer a-token' })
@@ -74,10 +74,49 @@ describe('a workflow that reports its runs', () => {
     expect(result).toEqual(await runWorkflow(async () => ({ secret: 'what a step returned' }), {}))
   })
 
-  it('says so of a run that fails, and fails as it did', async () => {
-    const work = () => Promise.reject(new Error('the step’s own'))
+  it('says a run that throws failed, and with what, and fails as it did', async () => {
+    const work = () => Promise.reject(new TypeError('the step’s own'))
     await expect(runWorkflow(work)).rejects.toThrow('the step’s own')
-    expect(types()).toEqual(['start', 'end'])
+    expect(sent.map(({ body }) => body)).toEqual([
+      { type: 'start', instanceId: 'order-42' },
+      {
+        type: 'end',
+        instanceId: 'order-42',
+        status: 'errored',
+        error: { name: 'TypeError', message: 'the step’s own' },
+      },
+    ])
+  })
+
+  it.each([
+    ['a long error', new Error('x'.repeat(5_000)), { name: 'Error', message: 'x'.repeat(300) }],
+    ['a thrown string', 'no such order', { name: 'Error', message: 'no such order' }],
+    ['nothing at all', undefined, { name: 'Error', message: 'undefined' }],
+    [
+      'a value that can’t be read',
+      Object.create(null),
+      { name: 'Error', message: 'The run threw a value that could not be read.' },
+    ],
+  ])(
+    'says what was thrown of %s, cut to fit, and fails as it did',
+    async (_what, thrown, error) => {
+      await expect(runWorkflow(() => Promise.reject(thrown))).rejects.toBe(thrown)
+      expect(sent.at(-1)!.body).toEqual({
+        type: 'end',
+        instanceId: 'order-42',
+        status: 'errored',
+        error,
+      })
+    },
+  )
+
+  it('says only that it failed when what was thrown would not fit', async () => {
+    // Three bytes a character: a full name and message are past the endpoint's 1,000.
+    const thrown = Object.assign(new Error('€'.repeat(400)), { name: '€'.repeat(80) })
+    const work = () => Promise.reject(thrown)
+    await expect(runWorkflow(work)).rejects.toThrow()
+    expect(sent.at(-1)!.body).toEqual({ type: 'end', instanceId: 'order-42', status: 'errored' })
+    expect(String(sent.at(-1)!.init.body).length).toBeLessThan(1_000)
   })
 
   it.each([
