@@ -68,9 +68,25 @@ export class RunStepsAdapter {
               attempts: sql`excluded.attempts`,
               updatedAt: sql`excluded.updated_at`,
             },
-            // A step that says what it said before is not written again.
-            setWhere: this.moved(),
+            // A step that says what it said before is not written again, nor one a later read already has further on.
+            setWhere: and(this.moved(), this.notBehind()),
           }),
+      ),
+    )
+  }
+
+  /**
+   * A read that started before another may finish after it: its copy of a
+   * step must not take the step back. A step ends once (complete or errored)
+   * and its attempts only grow.
+   */
+  private notBehind() {
+    const t = this.table
+    return and(
+      sql`${t.attemptCount} <= excluded.attempt_count`,
+      or(
+        sql`${t.status} not in ('complete', 'errored')`,
+        sql`excluded.status in ('complete', 'errored')`,
       ),
     )
   }

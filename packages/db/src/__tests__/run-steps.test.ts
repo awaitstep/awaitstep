@@ -106,6 +106,31 @@ describe('RunStepsAdapter', () => {
     expect(steps[0]!.endedAt).toBe(now)
   })
 
+  it.each([
+    ['a step that ended back to running', { status: 'running', attemptCount: 2 }],
+    ['a step to fewer attempts', { status: 'complete', attemptCount: 1, output: 'old' }],
+  ] as const)('never takes %s, for a read that finished late', async (_, late) => {
+    await adapter.upsertRunSteps('run-1', [
+      step({ status: 'complete', attemptCount: 2, endedAt: now, output: '"done"' }),
+    ])
+    await adapter.upsertRunSteps('run-1', [step({ ...late, endedAt: null })])
+    expect((await adapter.listRunSteps('run-1', 'wf-1')).steps[0]).toMatchObject({
+      status: 'complete',
+      attemptCount: 2,
+      endedAt: now,
+    })
+  })
+
+  it('takes a step that failed and is tried again', async () => {
+    await adapter.upsertRunSteps('run-1', [step({ status: 'running', attemptCount: 1 })])
+    await adapter.upsertRunSteps('run-1', [step({ status: 'running', attemptCount: 2 })])
+    await adapter.upsertRunSteps('run-1', [step({ status: 'errored', attemptCount: 3 })])
+    expect((await adapter.listRunSteps('run-1', 'wf-1')).steps[0]).toMatchObject({
+      status: 'errored',
+      attemptCount: 3,
+    })
+  })
+
   it('keeps loop iterations distinct via stepIndex', async () => {
     await adapter.upsertRunSteps('run-1', [
       step({ stepIndex: 1, status: 'complete' }),
