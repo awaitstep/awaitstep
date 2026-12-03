@@ -104,11 +104,33 @@ Inline code runs in the surrounding body. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 
+## One step node or several
+
+Every step node is its own durable step: it retries on its own, shows as its
+own row in a run, and once it succeeds its value is kept, so a later failure
+never runs it again. Each one is also a billed step. Steps are never merged
+for you; decide by what a retry would rerun.
+
+- **Merge into one step node** when rerunning all of the work together is cheap
+  and safe: reads, lookups and pure computation, e.g. fetch the order, fetch the
+  customer and compute the total. One retry repeats a few GETs, which costs
+  less than the extra steps.
+- **Keep separate step nodes** when a failure in one would rerun something
+  expensive or with side effects: charging a card, sending an email or message,
+  writing a record, a slow, paid or rate-limited call. If `send_receipt` shares
+  a step with `charge_card` and the send fails, the retry charges the card again.
+- When a combined step must end with one side effect, put it last, so nothing
+  after it can fail and rerun it. Two side effects belong in two steps.
+- Glue between steps (renaming fields, a small sum) is an inline step, not a
+  step of its own.
+
 ## Returning a value
 
 `return` sets the step's value in the run and for downstream expressions. The
 value must be serializable (JSON types). A step that returns nothing has no
-value; do not reference it downstream.
+value; do not reference it downstream. A returned value is stored and shown in the
+run, so never return a secret or an `env` value; read `env` in each step
+that needs it.
 
 A step module may import:
 
