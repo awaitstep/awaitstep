@@ -53,7 +53,6 @@ describe('mapRunStepsToNodeStatuses', () => {
         step({ nodeId: null, stepName: 'work [0]', status: 'running' }),
         step({ nodeId: null, stepName: 'sub-1--await', status: 'complete' }),
       ],
-      {},
       'running',
     )
     expect(statuses.fetch).toBe('complete')
@@ -69,41 +68,39 @@ describe('mapRunStepsToNodeStatuses', () => {
         step({ stepName: 'work [1]', status: 'errored' }),
         step({ stepName: 'work [2]', status: 'complete' }),
       ],
-      {},
       'errored',
     )
     expect(statuses.work).toBe('errored')
   })
 
-  it('mirrors the leader status onto coalesced members', () => {
+  it('gives a node only its own steps, never a neighbour’s', () => {
     const statuses = mapRunStepsToNodeStatuses(
       nodeIds,
-      [step({ nodeId: 'fetch', status: 'running' })],
-      { follow: 'fetch' },
-      'running',
+      [step({ nodeId: 'fetch', status: 'complete' })],
+      'complete',
     )
-    expect(statuses.follow).toBe('running')
+    expect(statuses.fetch).toBe('complete')
+    expect(statuses.follow).toBeUndefined()
   })
 
   it('marks unreported nodes pending while active and leaves them unstyled when terminal', () => {
-    const active = mapRunStepsToNodeStatuses(nodeIds, [step({ nodeId: 'fetch' })], {}, 'running')
+    const active = mapRunStepsToNodeStatuses(nodeIds, [step({ nodeId: 'fetch' })], 'running')
     expect(active.branch).toBe('pending')
-    const done = mapRunStepsToNodeStatuses(nodeIds, [step({ nodeId: 'fetch' })], {}, 'complete')
+    const done = mapRunStepsToNodeStatuses(nodeIds, [step({ nodeId: 'fetch' })], 'complete')
     expect(done.branch).toBeUndefined()
     expect(done.fetch).toBe('complete')
   })
 
   it('reads interrupted steps as pending, not running, once the run is terminal', () => {
     const rows = [step({ nodeId: 'fetch', status: 'running', endedAt: null })]
-    expect(mapRunStepsToNodeStatuses(nodeIds, rows, {}, 'running').fetch).toBe('running')
-    expect(mapRunStepsToNodeStatuses(nodeIds, rows, {}, 'terminated').fetch).toBe('pending')
+    expect(mapRunStepsToNodeStatuses(nodeIds, rows, 'running').fetch).toBe('running')
+    expect(mapRunStepsToNodeStatuses(nodeIds, rows, 'terminated').fetch).toBe('pending')
   })
 
   it('ignores rows that map to no known node', () => {
     const statuses = mapRunStepsToNodeStatuses(
       nodeIds,
       [step({ nodeId: null, stepName: 'ghost' })],
-      {},
       'complete',
     )
     expect(Object.keys(statuses)).toEqual([])
@@ -147,7 +144,7 @@ describe('the canvas overlay of a run', () => {
 
   it('colours nothing for a run that reported no steps (it never started, or is gone)', () => {
     // Nothing is guessed from the graph: both arms of a wait were painted done before.
-    expect(mapRunStepsToNodeStatuses(ids, [], {}, 'errored', containment)).toEqual({})
+    expect(mapRunStepsToNodeStatuses(ids, [], 'errored', containment)).toEqual({})
   })
 
   it('colours the nodes that report no step but certainly ran — never an arm nothing says ran', () => {
@@ -179,7 +176,6 @@ describe('the canvas overlay of a run', () => {
         }),
         step({ stepName: 'after-1' }),
       ],
-      {},
       'complete',
       graphShapeOf(example),
     )
@@ -219,7 +215,6 @@ describe('the canvas overlay of a run', () => {
           error: 'WorkflowTimeoutError: Execution timed out after 30000ms',
         }),
       ],
-      {},
       'complete',
       graphShapeOf(graph),
     )
@@ -253,7 +248,6 @@ describe('the canvas overlay of a run', () => {
           error: 'WorkflowTimeoutError: Execution timed out after 30000ms',
         }),
       ],
-      {},
       'running',
       graphShapeOf(graph),
     )
@@ -280,7 +274,6 @@ describe('the canvas overlay of a run', () => {
     const statuses = mapRunStepsToNodeStatuses(
       ['entry', 'br', 'a', 'b', 'j'],
       [],
-      {},
       'complete',
       graphShapeOf(graph),
     )
@@ -293,7 +286,6 @@ describe('the canvas overlay of a run', () => {
     const statuses = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'entry' })],
-      {},
       'complete',
       containment,
     )
@@ -302,14 +294,13 @@ describe('the canvas overlay of a run', () => {
   })
 
   it('reads the entry of a completed run as done even when no step was durable', () => {
-    expect(mapRunStepsToNodeStatuses(ids, [], {}, 'complete', containment).entry).toBe('complete')
+    expect(mapRunStepsToNodeStatuses(ids, [], 'complete', containment).entry).toBe('complete')
   })
 
   it('names a step Cloudflare reported with its occurrence count', () => {
     const statuses = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'entry-1', status: 'complete' })],
-      {},
       'complete',
     )
     expect(statuses.entry).toBe('complete')
@@ -326,25 +317,17 @@ describe('the canvas overlay of a run', () => {
           error: 'WorkflowTimeoutError: Execution timed out after 30000ms',
         }),
       ],
-      {},
       'complete',
     )
     expect(statuses.w).toBe('timed_out')
   })
 
   it('colours a container from its children: green done, red failed, blue running', () => {
-    const done = mapRunStepsToNodeStatuses(
-      ids,
-      [step({ stepName: 'a' })],
-      {},
-      'complete',
-      containment,
-    )
+    const done = mapRunStepsToNodeStatuses(ids, [step({ stepName: 'a' })], 'complete', containment)
     expect(done.br).toBe('complete')
     const failed = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'a', status: 'errored' })],
-      {},
       'errored',
       containment,
     )
@@ -352,7 +335,6 @@ describe('the canvas overlay of a run', () => {
     const running = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'a', status: 'running', endedAt: null })],
-      {},
       'running',
       containment,
     )
@@ -363,7 +345,6 @@ describe('the canvas overlay of a run', () => {
     const statuses = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'c', status: 'errored' }), step({ stepName: 'h' })],
-      {},
       'complete',
       containment,
     )
@@ -375,7 +356,6 @@ describe('the canvas overlay of a run', () => {
     const statuses = mapRunStepsToNodeStatuses(
       ids,
       [step({ stepName: 'entry' })],
-      {},
       'complete',
       containment,
     )
@@ -472,7 +452,7 @@ describe('a sleep the run never woke from', () => {
 
   it('reads as interrupted, whatever end it was given', () => {
     expect(isInterruptedStep(sleep, 'terminated')).toBe(true)
-    expect(mapRunStepsToNodeStatuses(['nap'], [sleep], {}, 'terminated')).toEqual({
+    expect(mapRunStepsToNodeStatuses(['nap'], [sleep], 'terminated')).toEqual({
       nap: 'pending',
     })
   })

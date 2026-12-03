@@ -229,20 +229,19 @@ function depthOf(id: string, containment: Containment): number {
  * Folds provider step records onto canvas nodes for the run overlay. A node
  * with several records (loop iterations) shows its most urgent status
  * (errored > running > timed out > complete). A wait that timed out reads as
- * timed out, not failed. Coalesced members mirror their leader. With the
+ * timed out, not failed. With the
  * workflow's containment, containers (branch, parallel, loop, try/catch) take
  * their children's status, and nodes with no step of their own that certainly
  * ran (by the evidence in `inferStepless`) read as done.
  * Nodes without any record are pending while the run is active and left
- * unstyled once it is terminal — control-flow nodes, inline steps and lean
- * members legitimately never report a durable step, so dimming them as
+ * unstyled once it is terminal — control-flow nodes and inline steps
+ * legitimately never report a durable step, so dimming them as
  * "skipped" would misread normal runs. Interrupted steps read as pending
  * rather than running once the run is over.
  */
 export function mapRunStepsToNodeStatuses(
   nodeIds: string[],
   steps: RunStep[],
-  coalescedInto: Record<string, string>,
   runStatus: string,
   shape?: RunGraphShape,
 ): Record<string, StepStatus> {
@@ -258,10 +257,6 @@ export function mapRunStepsToNodeStatuses(
         : stepToNodeStatus(step.status)
     const prev = byNode.get(nodeId)
     if (!prev || STATUS_RANK[next] > STATUS_RANK[prev]) byNode.set(nodeId, next)
-  }
-  for (const [member, leader] of Object.entries(coalescedInto)) {
-    const leaderStatus = byNode.get(leader)
-    if (leaderStatus && known.has(member) && !byNode.has(member)) byNode.set(member, leaderStatus)
   }
 
   // Nodes that report no step of their own but certainly ran.

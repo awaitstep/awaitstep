@@ -115,16 +115,6 @@ describe('RunStepsAdapter', () => {
     expect(steps).toHaveLength(2)
   })
 
-  it('carries the deployed version snapshot alongside the steps', async () => {
-    sqlite.exec(
-      `INSERT INTO deployments (id, workflow_id, version_id, service_name, status, created_at, config_snapshot)
-       VALUES ('d-1', 'wf-1', 'v-1', 'svc', 'success', '2026-02-01T00:00:00Z', '{"stepManifest":{"steps":[]}}')`,
-    )
-    await adapter.upsertRunSteps('run-1', [step()])
-    const result = await adapter.listRunSteps('run-1', 'wf-1')
-    expect(result.configSnapshot).toBe('{"stepManifest":{"steps":[]}}')
-  })
-
   it('takes the snapshot from the run’s own account, another one only once its deploy is gone', async () => {
     // The same version on two accounts, conn-2's deploy newer.
     sqlite.exec(
@@ -133,14 +123,13 @@ describe('RunStepsAdapter', () => {
               ('d-other', 'wf-1', 'v-1', 'conn-2', 'svc', 'success', '2026-03-01T00:00:00Z', '{"other":true}')`,
     )
     await adapter.upsertRunSteps('run-1', [step()])
-    expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"own":true}')
     expect((await syncEntry(adapter)).configSnapshot).toBe('{"own":true}')
     // Taken down on conn-1: the row stays, and still says what the run ran.
     sqlite.exec(`UPDATE deployments SET status = 'taken_down' WHERE id = 'd-own'`)
-    expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"own":true}')
+    expect((await syncEntry(adapter)).configSnapshot).toBe('{"own":true}')
     // A takedown from before rows were kept left nothing on conn-1.
     sqlite.exec(`DELETE FROM deployments WHERE id = 'd-own'`)
-    expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"other":true}')
+    expect((await syncEntry(adapter)).configSnapshot).toBe('{"other":true}')
   })
 
   it('ignores a failed deploy of the run’s version for the snapshot', async () => {
@@ -149,7 +138,7 @@ describe('RunStepsAdapter', () => {
        VALUES ('d-failed', 'wf-1', 'v-1', 'conn-1', 'svc', 'failed', '2026-02-01T00:00:00Z', '{"failed":true}')`,
     )
     await adapter.upsertRunSteps('run-1', [step()])
-    expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBeNull()
+    expect((await syncEntry(adapter)).configSnapshot).toBeNull()
   })
 
   it('finds the snapshot by the kept number once the run’s version is deleted', async () => {
@@ -161,13 +150,12 @@ describe('RunStepsAdapter', () => {
     )
     sqlite.exec(`UPDATE workflow_runs SET version_id = NULL, version_number = 3 WHERE id = 'run-1'`)
     await adapter.upsertRunSteps('run-1', [step()])
-    expect((await adapter.listRunSteps('run-1', 'wf-1')).configSnapshot).toBe('{"v3":true}')
     expect((await syncEntry(adapter)).configSnapshot).toBe('{"v3":true}')
   })
 
-  it('yields a null snapshot and no rows for a run with no steps yet', async () => {
+  it('yields no rows for a run with no steps yet', async () => {
     const result = await adapter.listRunSteps('run-1', 'wf-1')
-    expect(result).toEqual({ steps: [], configSnapshot: null, endUnconfirmed: false })
+    expect(result).toEqual({ steps: [], endUnconfirmed: false })
   })
 
   it.each([
@@ -187,11 +175,10 @@ describe('RunStepsAdapter', () => {
       if (saved.length) await adapter.upsertRunSteps('run-1', saved)
       const result = await adapter.listRunSteps('run-1', 'wf-1')
       expect(result.steps).toHaveLength(steps)
-      expect(result.configSnapshot).toBe('{"own":true}')
+      expect(result).not.toHaveProperty('configSnapshot')
       expect(result.endUnconfirmed).toBe(endUnconfirmed)
       expect(await adapter.listRunSteps('run-1', 'other-wf')).toEqual({
         steps: [],
-        configSnapshot: null,
         endUnconfirmed: false,
       })
     },

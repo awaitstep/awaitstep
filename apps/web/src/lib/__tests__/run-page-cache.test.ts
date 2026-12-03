@@ -9,7 +9,6 @@ const record = (status: string, updatedAt = 'a') => ({
 })
 const steps = (...ids: string[]) => ({
   data: ids.map((id) => ({ id })) as NonNullable<HeldRunPage['steps']>['data'],
-  coalescedInto: {},
 })
 const held = (status = 'running'): HeldRunPage =>
   ({

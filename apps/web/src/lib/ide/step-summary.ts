@@ -234,14 +234,9 @@ export interface LastRunSummary {
   occurrences: number
 }
 
-/** The run steps that belong to a node: its own, or its merge leader's when it ran inside one. */
-export function stepsForNode(
-  steps: readonly RunStep[],
-  coalescedInto: Readonly<Record<string, string>>,
-  nodeId: string,
-): RunStep[] {
-  const owner = Object.hasOwn(coalescedInto, nodeId) ? coalescedInto[nodeId]! : nodeId
-  return steps.filter((step) => step.nodeId === owner)
+/** The run steps that belong to a node. */
+export function stepsForNode(steps: readonly RunStep[], nodeId: string): RunStep[] {
+  return steps.filter((step) => step.nodeId === nodeId)
 }
 
 const SEVERITY: Record<RunStep['status'], number> = {

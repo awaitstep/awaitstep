@@ -50,10 +50,7 @@ runs.get('/:workflowId/runs/:runId', async (c) => {
  * the provider where its steps are live (then `notice` says why there are
  * none, when it has none to give). Ownership is
  * enforced inside the query (steps JOIN runs filtered by workflowId), so an
- * unknown or foreign run reads as an empty list. `coalescedInto` maps each
- * node whose code ran inside a merged step to that step's leader node, from
- * the deploy manifest — the provider reports one record per merged step,
- * and the UI needs the linkage to show members as executed.
+ * unknown or foreign run reads as an empty list.
  */
 runs.get('/:workflowId/runs/:runId/steps', async (c) => {
   const db = c.get('db')

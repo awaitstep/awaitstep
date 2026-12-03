@@ -302,11 +302,10 @@ export type RunStepShown = Pick<
   | 'endedAt'
 >
 
-/** What moves on a run's page, read together: its record, its stored steps, and its deploy's snapshot (the manifest). */
+/** What moves on a run's page, read together: its record and its stored steps. */
 export interface RunStateWithSteps {
   record: RunStateRow
   steps: RunStepShown[]
-  configSnapshot: string | null
   /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
   endUnconfirmed: boolean
 }
@@ -620,10 +619,9 @@ export interface RunStepExtras {
   attempts: string | null
 }
 
-/** A run's step rows plus the deployed version's config snapshot (manifest carrier). */
+/** A run's step rows, and whether its end is confirmed. */
 export interface RunStepsResult {
   steps: RunStepListRow[]
-  configSnapshot: string | null
   /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
   endUnconfirmed: boolean
 }

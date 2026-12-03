@@ -10,8 +10,6 @@ export interface StepFileInfo {
   filePath: string | null
   /** The editable body of a step node, `steps/<id>.ts`, when the workspace has it; null for other nodes. */
   sourcePath: string | null
-  /** The leader whose labelled step this node's code runs inside, when merged. */
-  coalescedInto: string | null
   /** The key a function returns this node's value under; null when it is not returned. */
   exportKey: string | null
   /** The project files the step imports directly, read from its source when the workspace has one, else from its module. */
@@ -82,7 +80,6 @@ export function buildStepMap(input: BuildInput): StepMap {
       nodeId,
       filePath,
       sourcePath,
-      coalescedInto: entry?.coalescedInto ?? null,
       exportKey: entry?.exportKey ?? null,
       uses: read === null ? [] : importsFor(read),
     })

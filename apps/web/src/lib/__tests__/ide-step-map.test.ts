@@ -8,7 +8,6 @@ const manifest: StepManifest = {
     { nodeId: 'validate', varName: 'validate_order', filePath: 'nodes/validate_order.ts' },
     { nodeId: 'charge', varName: 'charge_card', filePath: 'nodes/charge_card.ts' },
     { nodeId: 'wait', varName: 'wait_2_days' },
-    { nodeId: 'member', varName: 'member', coalescedInto: 'charge' },
   ],
 }
 
@@ -34,11 +33,11 @@ const projectPaths = new Set([
   'lib/money.ts',
   'lib/lonely.ts',
 ])
-const nodeIds = ['validate', 'charge', 'wait', 'member']
+const nodeIds = ['validate', 'charge', 'wait', 'notify']
 const sourcePaths = new Map([
   ['validate', 'steps/validate.ts'],
   ['charge', 'steps/charge.ts'],
-  ['member', 'steps/member.ts'],
+  ['notify', 'steps/notify.ts'],
 ])
 
 function build(overrides: Partial<Parameters<typeof buildStepMap>[0]> = {}) {
@@ -78,8 +77,8 @@ describe('buildStepMap', () => {
     // Both files belong to the step.
     expect(map.byFile.get('steps/charge.ts')).toEqual(['charge'])
     expect(map.byFile.get('nodes/charge_card.ts')).toEqual(['charge'])
-    // A source the workspace does not show (the merged member's) is no file.
-    expect(map.byNode.get('member')?.sourcePath).toBeNull()
+    // A source the workspace does not show is no file.
+    expect(map.byNode.get('notify')?.sourcePath).toBeNull()
     expect(map.usedBy.get('lib/format.ts')).toEqual(['charge'])
     expect(map.usedBy.has('lib/payments/charge.ts')).toBe(false)
   })
@@ -98,11 +97,7 @@ describe('buildStepMap', () => {
 
   it('gives a node with no module no file, and says nothing is used', () => {
     const wait = build().byNode.get('wait')
-    expect(wait).toMatchObject({ filePath: null, uses: [], coalescedInto: null })
-  })
-
-  it('records the leader of a node merged into another step', () => {
-    expect(build().byNode.get('member')).toMatchObject({ filePath: null, coalescedInto: 'charge' })
+    expect(wait).toMatchObject({ filePath: null, uses: [] })
   })
 
   it('treats a manifest file that is not in the bundle as no file', () => {

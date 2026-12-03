@@ -620,7 +620,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       db,
       schema.workflowRunSteps,
       schema.workflowRuns,
-      schema.deployments,
       this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)

@@ -7,7 +7,7 @@ import { useRunTelemetry } from '../use-run-telemetry'
 
 afterEach(cleanup)
 
-const NONE = { data: [], coalescedInto: {} }
+const NONE = { data: [] }
 const page = (status: string, steps: HeldRunPage['steps'] = NONE) =>
   ({ run: { id: 'run-a', status, updatedAt: '2026-12-01T00:00:00.000Z' }, steps }) as HeldRunPage
 

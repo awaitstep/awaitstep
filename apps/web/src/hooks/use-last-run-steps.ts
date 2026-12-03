@@ -6,7 +6,6 @@ import { keepShown, runStepsKey, type HeldSteps } from '../lib/run-steps-cache'
 import { useApi } from '../contexts/api-client-context'
 
 const NO_STEPS: RunStep[] = []
-const NO_MERGES: Record<string, string> = {}
 const ACTIVE_POLL_MS = 5_000
 /** A run this old is most likely paused on a sleep or an event, so it is polled less often. */
 const SLOW_AFTER_MS = 10 * 60_000
@@ -29,7 +28,6 @@ function lastRunKey(workflowId: string) {
 export interface LastRunSteps {
   run: RunSummary | null
   steps: RunStep[]
-  coalescedInto: Record<string, string>
   /** Neither query has answered yet. */
   loading: boolean
   failed: boolean
@@ -103,7 +101,6 @@ export function useLastRunSteps(
   return {
     run,
     steps: steps.data?.data ?? NO_STEPS,
-    coalescedInto: steps.data?.coalescedInto ?? NO_MERGES,
     loading: enabled && (runs.isPending || (run !== null && steps.isPending)),
     failed: runs.isError || steps.isError,
   }

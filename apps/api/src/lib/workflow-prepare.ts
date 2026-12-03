@@ -721,9 +721,8 @@ export async function prepareWorkflow(
 
 /**
  * Generated module path → the node whose code it carries. Every node with a
- * module has one of its own (a coalesced member included: it runs under its
- * leader's step label but from its own file), and var names are unique, so
- * a path names exactly one node.
+ * module has one of its own, and var names are unique, so a path names
+ * exactly one node.
  */
 function stepNodesByModule(bundle: GeneratedBundle): Map<string, string> {
   const byModule = new Map<string, string>()

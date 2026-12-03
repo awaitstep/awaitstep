@@ -106,7 +106,6 @@ describe('a run’s page', () => {
             endedAt: '2026-12-01T00:00:01.000Z',
           },
         ],
-        coalescedInto: {},
       },
       graph: { ir: IR, nodes: { nodes: [], custom: [] } },
     })
@@ -155,7 +154,7 @@ describe('a run’s page', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       record: { status: 'running', output: null, error: null, updatedAt: expect.any(String) },
-      steps: { data: [expect.objectContaining({ stepName: 'Fetch' })], coalescedInto: {} },
+      steps: { data: [expect.objectContaining({ stepName: 'Fetch' })] },
     })
   })
 
