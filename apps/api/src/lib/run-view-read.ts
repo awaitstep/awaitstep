@@ -17,7 +17,6 @@ import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
 import { resolveProvider } from './provider-resolver.js'
 import { runRecordView, runStepsView, type RunStepsView, type RunView } from './run-view.js'
-import { coalescedMembers, parseStepManifest } from './step-manifest.js'
 
 const log = createLogger('run-view')
 
@@ -74,14 +73,13 @@ async function pageLiveSteps(
     return await liveRunSteps(db, runId, workflowId, organizationId, only)
   } catch (error) {
     log.warn('Run steps read failed', { runId, ...errorForLog(error) })
-    return { data: [], coalescedInto: {}, notice: STEPS_UNAVAILABLE, unavailable: true }
+    return { data: [], notice: STEPS_UNAVAILABLE, unavailable: true }
   }
 }
 
 function storedOf(found: Omit<RunStateWithSteps, 'record'>) {
   return {
     data: found.steps,
-    coalescedInto: coalescedMembers(parseStepManifest(found.configSnapshot)),
     ...behindWhile(found.endUnconfirmed),
   }
 }
@@ -147,16 +145,15 @@ export function runStepExtras(
     : db.getRunStepExtras(stepId, runId, workflowId)
 }
 
-/** A run's stored steps, and the nodes merged into others, as `GET …/steps` answers them. */
+/** A run's stored steps, as `GET …/steps` answers them. */
 export async function storedSteps(
   db: DatabaseAdapter,
   runId: string,
   workflowId: string,
 ): Promise<LiveSteps> {
-  const { steps, configSnapshot, endUnconfirmed } = await db.listRunSteps(runId, workflowId)
+  const { steps, endUnconfirmed } = await db.listRunSteps(runId, workflowId)
   return {
     data: steps,
-    coalescedInto: coalescedMembers(parseStepManifest(configSnapshot)),
     ...behindWhile(endUnconfirmed),
   }
 }

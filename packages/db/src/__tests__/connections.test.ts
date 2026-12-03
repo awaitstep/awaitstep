@@ -659,10 +659,9 @@ describe.each([
         },
         expect.objectContaining({ id: 's-2', nodeId: null, endedAt: null }),
       ])
-      // The same steps, and the same snapshot, as the list read by itself.
+      // The same steps as the list read by itself.
       const listed = await h.adapter.listRunSteps('run-m', 'wf-enrich')
       expect(found?.steps.map((s) => s.id)).toEqual(listed.steps.map((s) => s.id))
-      expect(found?.configSnapshot).toBe(listed.configSnapshot)
       expect(await h.adapter.getRunStateWithSteps('run-m', 'wf-sync')).toBeNull()
     })
 

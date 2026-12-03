@@ -8,7 +8,6 @@ import {
   type UpsertRunStepData,
 } from '../types.js'
 import { fieldOf, jsonArrayOf, readJsonArray, type Dialect } from './json-array.js'
-import { latestDeploymentSnapshot } from './deployment-snapshot.js'
 import { atomically } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 
@@ -20,7 +19,6 @@ export class RunStepsAdapter {
     private db: AnyTable,
     private table: AnyTable,
     private runsTable: AnyTable,
-    private deploymentsTable: AnyTable,
     private dialect: Dialect = 'sqlite',
   ) {}
 
@@ -101,15 +99,10 @@ export class RunStepsAdapter {
    * Steps for one run, ownership-checked in the same query: the run is read
    * by its id and workflowId with its steps LEFT JOINed onto it, so a run of
    * another workflow reads as empty, and a run with no steps yet still says
-   * whether its end is confirmed. The deployed version's config snapshot
-   * rides along (scalar subquery: latest successful deployment of the run's
-   * version) because it carries the step manifest that links coalesced
-   * members to their leader.
+   * whether its end is confirmed.
    */
   async listByRun(runId: string, workflowId: string): Promise<RunStepsResult> {
     const runs = this.runsTable
-    const deployments = this.deploymentsTable
-    const snapshotExpr = latestDeploymentSnapshot(deployments, runs)
     const t = this.table
     const rows = await this.db
       .select({
@@ -130,7 +123,6 @@ export class RunStepsAdapter {
           createdAt: t.createdAt,
           updatedAt: t.updatedAt,
         },
-        configSnapshot: snapshotExpr,
       })
       .from(runs)
       .leftJoin(t, eq(t.runId, runs.id))
@@ -141,14 +133,13 @@ export class RunStepsAdapter {
       // A run with no steps is one row, its step columns all null.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       steps: rows.flatMap((r: any) => (r.step?.id ? [r.step] : [])),
-      configSnapshot: first?.configSnapshot ?? null,
       endUnconfirmed: first?.reported === RUN_END_REPORTED,
     }
   }
 
   /**
-   * What moves on a run's page — its record, its steps in the list's columns
-   * and order, and its deploy's snapshot — in one statement, each sent once:
+   * What moves on a run's page — its record and its steps in the list's
+   * columns and order — in one statement, each sent once:
    * the steps are aggregated on the run's row. Null when the run isn't that
    * workflow's.
    */
@@ -179,18 +170,16 @@ export class RunStepsAdapter {
         updatedAt: r.updatedAt,
         reported: r.reported,
         steps: fieldOf(sql`(select ${list} from ${t} where ${t.runId} = ${r.id})`),
-        configSnapshot: fieldOf(latestDeploymentSnapshot(this.deploymentsTable, r)),
       })
       .from(r)
       .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { steps, configSnapshot, reported, ...record } = row
+    const { steps, reported, ...record } = row
     return {
       record,
       steps: readJsonArray<RunStepShown>(steps),
-      configSnapshot: (configSnapshot as string | null) ?? null,
       endUnconfirmed: reported === RUN_END_REPORTED,
     }
   }

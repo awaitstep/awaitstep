@@ -25,6 +25,7 @@ const MANIFEST = {
   irHash: 'x',
   steps: [
     { nodeId: 'step-1', stepName: 'step-1', kind: 'do', varName: 'Hello' },
+    // Written by a deploy from before steps stopped being merged: still reads.
     { nodeId: 'step-2', coalescedInto: 'step-1', varName: 'Follow' },
     { nodeId: 'loop-1', stepName: 'work', kind: 'do', varName: 'Work' },
   ],
@@ -416,12 +417,11 @@ describe('GET /api/workflows/:workflowId/runs/:runId/steps', () => {
     expect(res.status).toBe(200)
     const body = (await res.json()) as {
       data: { stepName: string; nodeId: string | null }[]
-      coalescedInto: Record<string, string>
     }
     expect(body.data).toHaveLength(1)
     expect(body.data[0]!.nodeId).toBe('step-1')
-    // Members of a merged step link to the leader through the deploy manifest.
-    expect(body.coalescedInto).toEqual({ 'step-2': 'step-1' })
+    // Steps are no longer merged: an old manifest's member links are not sent.
+    expect(body).not.toHaveProperty('coalescedInto')
   })
 
   it('says the steps are behind, though none are saved yet, until the end its run reported is confirmed', async () => {

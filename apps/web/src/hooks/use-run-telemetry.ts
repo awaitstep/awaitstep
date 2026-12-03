@@ -14,7 +14,6 @@ import { runPageKey, type HeldRunPage } from '../lib/run-page-cache'
 import type { StepStatus } from '../stores/run-overlay-store'
 
 const NO_STEPS: RunStep[] = []
-const NO_COALESCED: Record<string, string> = {}
 
 export interface RunTelemetry {
   /** The run's version's graph, as text for the canvas; null when it was deleted. */
@@ -56,7 +55,6 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
   }, [isActive, queryClient, workflowId, run.id])
 
   const steps = stepsResponse?.data ?? NO_STEPS
-  const coalescedInto = stepsResponse?.coalescedInto ?? NO_COALESCED
 
   const graph = useMemo(() => {
     if (!ir) return null
@@ -76,11 +74,10 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
     return mapRunStepsToNodeStatuses(
       graph.nodes.map((n) => n.id),
       steps,
-      coalescedInto,
       run.status,
       shape,
     )
-  }, [graph, shape, stepsResponse, steps, coalescedInto, run.status])
+  }, [graph, shape, stepsResponse, steps, run.status])
 
   const endedAt = isActive ? null : run.updatedAt
   const { entries, spanMs } = useMemo(() => {

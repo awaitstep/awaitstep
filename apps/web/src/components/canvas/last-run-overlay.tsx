@@ -37,11 +37,10 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
     return mapRunStepsToNodeStatuses(
       graph.nodes.map((n) => n.id),
       lastRun.steps,
-      lastRun.coalescedInto,
       lastRun.run.status,
       graphShapeOf(graph),
     )
-  }, [on, lastRun.run, lastRun.steps, lastRun.coalescedInto, nodes, edges])
+  }, [on, lastRun.run, lastRun.steps, nodes, edges])
 
   // The overlay store is shared by every canvas: owned while this is on, and released after.
   useEffect(() => {

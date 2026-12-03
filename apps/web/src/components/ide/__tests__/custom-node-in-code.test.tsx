@@ -27,7 +27,7 @@ vi.mock('../../../lib/api-client', async (importOriginal) => {
     api: {
       ...actual.api,
       listWorkflowRuns: async () => ({ data: [], nextCursor: null }),
-      getWorkflowRunSteps: async () => ({ data: [], coalescedInto: {} }),
+      getWorkflowRunSteps: async () => ({ data: [] }),
     },
   }
 })

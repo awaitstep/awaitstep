@@ -4,7 +4,6 @@ import { keepShown, patchRun } from '../run-steps-cache'
 
 const rows = (...ids: string[]) => ({
   data: ids.map((id) => ({ id }) as RunStep),
-  coalescedInto: {},
 })
 
 describe('keepShown', () => {

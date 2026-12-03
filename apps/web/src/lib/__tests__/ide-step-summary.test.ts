@@ -288,15 +288,11 @@ describe('stepsForNode', () => {
   const steps = [runStep({ nodeId: 'leader' }), runStep({ id: 's2', nodeId: 'other' })]
 
   it('takes the node’s own rows', () => {
-    expect(stepsForNode(steps, {}, 'other').map((s) => s.id)).toEqual(['s2'])
-  })
-
-  it('takes the leader’s rows for a node whose code ran inside a merged step', () => {
-    expect(stepsForNode(steps, { member: 'leader' }, 'member').map((s) => s.id)).toEqual(['s1'])
+    expect(stepsForNode(steps, 'other').map((s) => s.id)).toEqual(['s2'])
   })
 
   it('has nothing for a node the run did not report', () => {
-    expect(stepsForNode(steps, {}, 'absent')).toEqual([])
+    expect(stepsForNode(steps, 'absent')).toEqual([])
   })
 })
 
@@ -408,7 +404,7 @@ describe('stepsForNode with prototype-named node ids', () => {
     'finds the steps of a node whose id is %s',
     (id) => {
       const steps = [runStep({ id: 's1', nodeId: id })]
-      expect(stepsForNode(steps, {}, id).map((s) => s.id)).toEqual(['s1'])
+      expect(stepsForNode(steps, id).map((s) => s.id)).toEqual(['s1'])
     },
   )
 })

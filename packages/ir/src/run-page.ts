@@ -32,8 +32,6 @@ export interface RunPageStep {
 
 export interface RunPageSteps {
   data: RunPageStep[]
-  /** Member node id → leader node id, for nodes whose code ran inside a merged step. */
-  coalescedInto: Record<string, string>
   /** Why there are no steps to show, where the provider says. */
   notice?: string
   /** The steps could not be read this time; the ones already shown still stand. */

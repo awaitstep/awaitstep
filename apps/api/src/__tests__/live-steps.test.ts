@@ -18,6 +18,7 @@ const MANIFEST = {
   irHash: 'x',
   steps: [
     { nodeId: 'step-1', stepName: 'step-1', kind: 'do', varName: 'Hello' },
+    // Written by a deploy from before steps stopped being merged: still reads.
     { nodeId: 'step-2', coalescedInto: 'step-1', varName: 'Follow' },
   ],
 }
@@ -116,7 +117,6 @@ describe('steps read live from their provider', () => {
         },
         expect.objectContaining({ id: 'live-1', nodeId: null, stepName: 'nap', status: 'waiting' }),
       ],
-      coalescedInto: { 'step-2': 'step-1' },
     })
     expect((await mockDb.listRunSteps('run-1', 'wf-1')).steps).toEqual([])
   })
@@ -141,7 +141,6 @@ describe('steps read live from their provider', () => {
     const { provider } = live(new RunGoneError('instance'))
     expect(await liveRunSteps(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider)).toEqual({
       data: [],
-      coalescedInto: { 'step-2': 'step-1' },
       notice: KEPT_FOR,
     })
     expect(
@@ -204,7 +203,7 @@ describe('steps read live from their provider', () => {
   it('leaves a page its record and the steps it shows when the provider fails', async () => {
     await seedRun()
     const { provider } = live(new Error('503 from the provider'))
-    const unread = { data: [], coalescedInto: {}, notice: STEPS_UNAVAILABLE, unavailable: true }
+    const unread = { data: [], notice: STEPS_UNAVAILABLE, unavailable: true }
     expect(await runPageSteps(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider)).toEqual(unread)
     expect(await runPageState(mockDb, 'run-1', 'wf-1', TEST_ORG_ID, provider)).toMatchObject({
       record: { status: 'running' },

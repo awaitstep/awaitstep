@@ -61,10 +61,6 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
         registryVersion: definition?.version,
       })
     : kindLabel(node.type)
-  const leader = info.coalescedInto ? nodes.get(info.coalescedInto) : undefined
-  const leaderFile = info.coalescedInto
-    ? (map.byNode.get(info.coalescedInto)?.filePath ?? null)
-    : null
 
   function handleClose() {
     useIdeStore.getState().selectNode(null)
@@ -103,10 +99,6 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
       </>
     ) : !map.hasManifest ? (
       <span className="text-muted-foreground">No step files in this version</span>
-    ) : leader && leaderFile ? (
-      <span className="text-muted-foreground">
-        Runs inside {leader.name}, in <FileLink path={leaderFile} />
-      </span>
     ) : (
       <span className="text-muted-foreground">
         {sync.workflowFile ? (
@@ -296,7 +288,7 @@ function LastRun({
   data: ReturnType<typeof useLastRunSteps>
   versions: ReturnType<typeof useStepSync>['versions']
 }) {
-  const { run, steps, coalescedInto, loading, failed } = data
+  const { run, steps, loading, failed } = data
   if (failed) return <span className="text-muted-foreground">Couldn’t load the last run</span>
   if (loading) return <span className="text-muted-foreground">Loading…</span>
   if (run === null) return <span className="text-muted-foreground">No runs yet</span>
@@ -304,7 +296,7 @@ function LastRun({
   const version =
     run.versionNumber != null ? `v${run.versionNumber}` : versionLabel(run.versionId, versions)
   const when = [timeAgoOrDay(run.createdAt), version].filter(Boolean).join(' · ')
-  const summary = summarizeNodeRun(stepsForNode(steps, coalescedInto, nodeId))
+  const summary = summarizeNodeRun(stepsForNode(steps, nodeId))
   if (summary === null) {
     return <span className="text-muted-foreground">Nothing recorded in the last run · {when}</span>
   }

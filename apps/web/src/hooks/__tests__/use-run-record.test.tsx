@@ -66,7 +66,7 @@ async function open() {
 }
 
 const PAGE = ['run-page', 'wf', 'run-a']
-const NONE = { data: [], coalescedInto: {} }
+const NONE = { data: [] }
 const STARTED = {
   status: 'running',
   output: null,
@@ -88,7 +88,6 @@ const record = (status: string, over = {}) => ({
 })
 const steps = (...statuses: string[]) => ({
   data: statuses.map((status, i) => ({ id: `s${i}`, status })),
-  coalescedInto: {},
 })
 
 /** Sends one event down the newest stream. */

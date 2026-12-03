@@ -64,7 +64,6 @@ function view(read: WorkflowRunDetail | null): RunView {
         attemptCount: step.attemptCount,
         error: step.error ? JSON.stringify(step.error) : null,
       })) as RunView['steps']['data'],
-      coalescedInto: {},
     },
   }
 }

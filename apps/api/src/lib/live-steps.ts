@@ -11,7 +11,7 @@ import { hasLiveStepProviders, isLiveStepProvider } from './provider-registry.js
 import { resolveProvider } from './provider-resolver.js'
 import { storedOutput } from './run-detail-save.js'
 import { runProviderConfig } from './run-sync.js'
-import { coalescedMembers, parseStepManifest } from './step-manifest.js'
+import { parseStepManifest } from './step-manifest.js'
 
 /** Shown when the provider cannot be read right now; the steps are still there. */
 export const STEPS_UNAVAILABLE = 'Step detail can’t be read right now. Try again in a moment.'
@@ -25,7 +25,6 @@ export function isLiveStepId(stepId: string): boolean {
 
 export interface LiveSteps {
   data: RunStepListRow[]
-  coalescedInto: Record<string, string>
   /** Why there are no steps to show, when the provider has none to give. */
   notice?: string
   /** The steps are there but could not be read this time: a page keeps the ones it has. */
@@ -129,12 +128,10 @@ export function liveStepsOf(
   entry: ActiveRunForSync,
   detail: WorkflowRunDetail | 'gone',
 ): LiveSteps {
+  if (detail === 'gone') return { data: [], notice: liveSteps.keptFor }
   const manifest = parseStepManifest(entry.configSnapshot)
-  const coalescedInto = coalescedMembers(manifest)
-  if (detail === 'gone') return { data: [], coalescedInto, notice: liveSteps.keptFor }
   return {
     data: detail.steps.map((step, position) => rowOf(step, position, entry, manifest)),
-    coalescedInto,
     ...(detail.stepsUnavailable && { notice: STEPS_UNAVAILABLE, unavailable: true as const }),
     ...(detail.stepsBehind && { behind: true as const }),
   }
