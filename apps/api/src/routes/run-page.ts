@@ -3,7 +3,7 @@ import { isCallRun, type RunPage, type RunPageRun, type RunPageState } from '@aw
 import type { RunPageRow } from '@awaitstep/db'
 import { accountSuffixOf } from '../lib/connection-fields.js'
 import { runStepExtrasRecord } from '../lib/run-records.js'
-import { behindWhile, runPageState, runPageSteps, runStepExtras } from '../lib/run-view-read.js'
+import { behindWhile, runView, runPageSteps, runStepExtras } from '../lib/run-view-read.js'
 import { libraryReachOf } from '../middleware/auth.js'
 import type { AppEnv } from '../types.js'
 import { offeredNodes } from './item-nodes.js'
@@ -63,7 +63,7 @@ runPage.get('/:workflowId/page/runs/:runId', async (c) => {
 
   const [row, steps, graph] = await Promise.all([
     db.getRunPage(runId, workflow.id, organizationId, workflow.projectId),
-    runPageSteps(db, runId, workflow.id, organizationId),
+    runPageSteps(db, runId, workflow.id),
     db.getItemRunGraph(workflow.id, runId, libraryReachOf(c)),
   ])
   if (!row) return c.json({ error: 'Run not found' }, 404)
@@ -84,7 +84,7 @@ runPage.get('/:workflowId/page/runs/:runId/state', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')!
   const runId = c.req.param('runId')
-  const state = await runPageState(db, runId, workflow.id, c.get('organizationId'))
+  const state = await runView(db, runId, workflow.id)
   if (!state) return c.json({ error: 'Run not found' }, 404)
   return c.json(state satisfies RunPageState)
 })
@@ -96,7 +96,6 @@ runPage.get('/:workflowId/page/runs/:runId/steps/:stepId', async (c) => {
     c.req.param('stepId'),
     c.req.param('runId'),
     c.get('workflow')!.id,
-    c.get('organizationId'),
   )
   if (!extras) return c.json({ error: 'Step not found' }, 404)
   return c.json(runStepExtrasRecord(extras))

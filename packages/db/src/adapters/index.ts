@@ -101,6 +101,7 @@ import type {
   RunDetail,
   CreateRunData,
   RecordedRun,
+  RunMove,
   ReportedRun,
   RunStepExtras,
   RunSyncTarget,
@@ -1856,7 +1857,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     runId: string,
     workflowId: string,
     organizationId: string,
-    forProvider?: (provider: string) => boolean,
   ): Promise<RunSyncTarget | null> {
     const found = await this._runs.getForSyncWithAccount(
       runId,
@@ -1865,10 +1865,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._schema.connections,
     )
     if (!found) return null
-    const wanted = found.connection && (forProvider?.(found.connection.provider) ?? true)
     return {
       entry: found.entry,
-      connection: wanted ? await this._connections.hydrate(found.connection!) : null,
+      connection: found.connection ? await this._connections.hydrate(found.connection) : null,
     }
   }
   getWorkflowFailurePlace(
@@ -1919,11 +1918,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   updateRun(id: string, data: { status?: string; output?: string; error?: string }): Promise<void> {
     return this._runs.update(id, data)
   }
-  updateRunFromStatus(
-    id: string,
-    fromStatus: string,
-    data: { status: string; output?: string; error?: string; updatedAt?: string },
-  ): Promise<boolean> {
+  updateRunFromStatus(id: string, fromStatus: string, data: RunMove): Promise<boolean> {
     return this._runs.updateFromStatus(id, fromStatus, data)
   }
   confirmRunEnd(

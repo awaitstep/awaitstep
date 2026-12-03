@@ -3,6 +3,7 @@ import type { WorkflowProvider } from '@awaitstep/codegen'
 import { settleRun, tellFunctionsFailed } from '../lib/run-settle.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import {
+  endUnconfirmed,
   mockDb,
   resetStore,
   sentNotifications,
@@ -74,6 +75,60 @@ describe('a provider that reports its own runs’ ends', () => {
     expect(await settleRun(mockDb, ref)).toBe('errored')
     expect(sentNotifications()).toHaveLength(told)
   })
+
+  it.each([{ stepsUnavailable: true }, { stepsBehind: true }])(
+    'answers nothing settled, and tells nobody, for a read without the run’s steps (%o)',
+    async (flag) => {
+      await seed({ instanceId: 'inst-1', status: 'running' })
+      getRunDetail.mockResolvedValue({
+        instanceId: 'inst-1',
+        status: 'errored',
+        steps: [],
+        ...flag,
+      })
+      expect(await settleRun(mockDb, ref)).toBeNull()
+      expect(storedRun('run-1')!.status).toBe('errored')
+      expect(sentNotifications()).toHaveLength(0)
+    },
+  )
+
+  it('confirms and tells an end without its steps on the last read there will be', async () => {
+    await seed({ instanceId: 'inst-1', status: 'running' })
+    getRunDetail.mockResolvedValue({
+      instanceId: 'inst-1',
+      status: 'errored',
+      steps: [],
+      stepsUnavailable: true,
+    })
+    expect(await settleRun(mockDb, { ...ref, lastRead: true })).toBe('errored')
+    expect(endUnconfirmed('run-1')).toBe(false)
+    expect(sentNotifications()).toHaveLength(1)
+  })
+
+  it.each([
+    ['confirms and tells the end it has steps for', 'errored', 'errored', 1],
+    ['answers nothing settled for an end it does not have', 'complete', null, 0],
+  ] as const)(
+    'beaten to the move by a read without the steps, %s',
+    async (_, movedTo, answer, told) => {
+      await seed({ instanceId: 'inst-1', status: 'running' })
+      getRunDetail.mockImplementationOnce(async () => {
+        // A live stream's read, out at the same time, moves the run first, without its steps.
+        await mockDb.updateRunFromStatus('run-1', 'running', {
+          status: movedTo,
+          endUnconfirmed: true,
+        })
+        return {
+          instanceId: 'inst-1',
+          status: 'errored',
+          steps: [{ name: 'work', kind: 'do', index: 1, status: 'errored', attemptCount: 1 }],
+        }
+      })
+      expect(await settleRun(mockDb, ref)).toBe(answer)
+      expect(endUnconfirmed('run-1')).toBe(answer === null)
+      expect(sentNotifications()).toHaveLength(told)
+    },
+  )
 
   it('tells a failed call’s watchers without asking the provider, and nothing for one that answered', async () => {
     await seed(

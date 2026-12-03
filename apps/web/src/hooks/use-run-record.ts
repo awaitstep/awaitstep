@@ -44,7 +44,7 @@ export function useRunRecord(workflowId: string, runId: string): RunRecord {
       return stepsPollInterval({
         endedAt: active ? null : held.run.updatedAt,
         mode: stream,
-        unsettled: Boolean(held.steps?.behind || held.steps?.unavailable),
+        unsettled: Boolean(held.steps?.behind),
       })
     },
   })

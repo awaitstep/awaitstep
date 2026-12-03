@@ -8,11 +8,6 @@ export const runStepsKey = (workflowId: string, runId: string | undefined) =>
 /** The steps as held: `settled` once the run's stream has sent the last of them. */
 export type HeldSteps = RunStepsResponse & { settled?: true }
 
-/** A read that failed this once takes nothing off the page. */
-export function keepShown(shown: HeldSteps | undefined, next: RunStepsResponse): HeldSteps {
-  return next.unavailable && shown?.data.length ? { ...shown, unavailable: true } : next
-}
-
 const SENT = ['status', 'output', 'error', 'updatedAt'] as const
 
 /** What a stream sends of a run's record. */

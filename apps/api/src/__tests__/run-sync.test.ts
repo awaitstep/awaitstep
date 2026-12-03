@@ -7,7 +7,7 @@ import { hashApiKey } from '../lib/api-key-hash.js'
 import { ACCESS_LOST, READ_FAILED, STREAM_TICK_MS } from '../lib/run-stream.js'
 import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
 import { STREAM_PLACE_MS, STREAMS_PER_USER } from '../lib/stream-places.js'
-import { STEP_OUTPUT_LIMIT } from '../lib/run-detail-save.js'
+import { STEP_OUTPUT_LIMIT, STEP_OUTPUTS_PER_RUN_LIMIT } from '../lib/run-detail-save.js'
 import { syncRunById } from '../lib/run-sync.js'
 import {
   createTestApp,
@@ -207,6 +207,31 @@ describe('reading a run from its provider', () => {
     expect(cut!.outputTruncated).toBe(true)
     expect(cut!.output).toHaveLength(STEP_OUTPUT_LIMIT)
     expect(cut!.attempts).toBeNull()
+  })
+
+  it('keeps no more than its limit of one run’s step outputs, cutting the steps past it', async () => {
+    await seedActiveRun()
+    const big = 'x'.repeat(STEP_OUTPUT_LIMIT - 2)
+    const count = STEP_OUTPUTS_PER_RUN_LIMIT / STEP_OUTPUT_LIMIT + 2
+    await readRun({
+      provider: stubProvider({
+        steps: Array.from({ length: count }, (_, i) => ({
+          name: `step-${i}`,
+          kind: 'do' as const,
+          index: 1,
+          status: 'complete' as const,
+          attemptCount: 1,
+          output: big,
+        })),
+      }),
+    })
+    const { steps } = await mockDb.listRunSteps('run-1', 'wf-1')
+    const extras = await Promise.all(
+      steps.map((step) => mockDb.getRunStepExtras(step.id, 'run-1', 'wf-1')),
+    )
+    const kept = extras.reduce((sum, e) => sum + (e!.output?.length ?? 0), 0)
+    expect(kept).toBe(STEP_OUTPUTS_PER_RUN_LIMIT)
+    expect(extras.filter((e) => e!.outputTruncated)).toHaveLength(2)
   })
 
   it('converges across ticks instead of duplicating step rows', async () => {

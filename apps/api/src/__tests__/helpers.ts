@@ -1602,16 +1602,13 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(r.id, r)
     return r
   },
-  async getRunForSyncWithAccount(runId, workflowId, organizationId, forProvider) {
+  async getRunForSyncWithAccount(runId, workflowId, organizationId) {
     const entry = syncEntry(runId, workflowId)
     if (!entry) return null
     const connection = entry.run.connectionId
       ? store.connections.get(entry.run.connectionId)
       : undefined
-    const wanted =
-      connection &&
-      connection.organizationId === organizationId &&
-      (forProvider?.(connection.provider) ?? true)
+    const wanted = connection && connection.organizationId === organizationId
     return { entry, connection: wanted ? connection : null }
   },
   async getWorkflowFailurePlace(workflowId, organizationId) {
@@ -1686,11 +1683,12 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(id, { ...r, ...data, updatedAt: now() })
     if (data.status !== undefined) store.unconfirmedEnds.delete(id)
   },
-  async updateRunFromStatus(id, fromStatus, data) {
+  async updateRunFromStatus(id, fromStatus, { endUnconfirmed, ...data }) {
     const r = store.runs.get(id)
     if (!r || r.status !== fromStatus) return false
     store.runs.set(id, { ...r, ...data, updatedAt: data.updatedAt ?? now() })
-    store.unconfirmedEnds.delete(id)
+    if (endUnconfirmed) store.unconfirmedEnds.add(id)
+    else store.unconfirmedEnds.delete(id)
     return true
   },
   async listRecentRunsByProject(projectId) {

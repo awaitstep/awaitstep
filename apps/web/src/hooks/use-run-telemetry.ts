@@ -21,8 +21,6 @@ export interface RunTelemetry {
   steps: RunStep[]
   /** Whether the steps have been read at least once. */
   stepsLoaded: boolean
-  /** Why there are no steps, where the provider says. */
-  stepsNotice: string | undefined
   /** Per-node status for the canvas; undefined until the steps are in. */
   nodeStatuses: Record<string, StepStatus> | undefined
   entries: StepListEntry[]
@@ -97,7 +95,6 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
     ir,
     steps,
     stepsLoaded: Boolean(stepsResponse),
-    stepsNotice: stepsResponse?.notice,
     nodeStatuses,
     entries,
     spanMs,

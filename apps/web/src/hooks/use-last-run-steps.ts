@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { RunStep, RunSummary } from '../lib/api-client'
 import { isTerminalRunStatus } from '../lib/run-steps'
 import { stepsPollInterval } from '../lib/run-stream'
-import { keepShown, runStepsKey, type HeldSteps } from '../lib/run-steps-cache'
+import { runStepsKey } from '../lib/run-steps-cache'
 import { useApi } from '../contexts/api-client-context'
 
 const NO_STEPS: RunStep[] = []
@@ -82,17 +82,14 @@ export function useLastRunSteps(
   const stepsKey = runStepsKey(workflowId, run?.id)
   const steps = useQuery({
     queryKey: stepsKey,
-    queryFn: async () => {
-      const next = await api.getWorkflowRunSteps(workflowId, run!.id)
-      return keepShown(queryClient.getQueryData<HeldSteps>(stepsKey), next)
-    },
+    queryFn: () => api.getWorkflowRunSteps(workflowId, run!.id),
     enabled: enabled && run !== null,
     refetchInterval: (query) => {
       if (active && run) return pollIntervalFor(run, pollMs)
       return stepsPollInterval({
         endedAt: run?.updatedAt ?? '',
         mode: 'off',
-        unsettled: Boolean(query.state.data?.behind || query.state.data?.unavailable),
+        unsettled: Boolean(query.state.data?.behind),
       })
     },
     retry: false,

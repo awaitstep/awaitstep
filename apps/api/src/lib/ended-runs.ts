@@ -35,7 +35,8 @@ export interface EndedRunQueue {
 /**
  * The queue's work on one run: reads it from its provider and saves its
  * status, output, error and steps, as any read of a run does. False while
- * the provider has not noted the end, or does not know the run yet. An
+ * the provider has not noted the end, does not know the run yet, or the end
+ * is still to be confirmed (read without its steps, here or by another read). An
  * account that can't be read for now is left to rest.
  */
 export async function readEndedRun(
@@ -44,14 +45,18 @@ export async function readEndedRun(
   emails?: AppEmails,
 ): Promise<boolean | { restMs: number }> {
   let notYet = false
+  let pending = true
   try {
     const detail = await syncRunById(db, run.runId, run.workflowId, run.organizationId, {
       emails,
       onNotYet: () => {
         notYet = true
       },
+      onSaved: (endPending) => {
+        pending = endPending
+      },
     })
-    return detail ? endNoted(detail) : !notYet
+    return detail ? endNoted(detail) && !pending : !notYet
   } catch (err) {
     if (err instanceof ProviderUnreadableError) return { restMs: err.retryAfterSeconds * 1_000 }
     throw err

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { presetPermissions } from '@awaitstep/ir'
+import { runView } from '../lib/run-view-read.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
 import {
   createTestApp,
@@ -156,6 +157,18 @@ describe('a run’s page', () => {
       record: { status: 'running', output: null, error: null, updatedAt: expect.any(String) },
       steps: { data: [expect.objectContaining({ stepName: 'Fetch' })] },
     })
+  })
+
+  it('gives a stream the record and the stored steps in one read, and nothing for another workflow', async () => {
+    const both = vi.spyOn(mockDb, 'getRunStateWithSteps')
+    const view = await runView(mockDb, 'run-1', 'wf-1')
+    expect(both).toHaveBeenCalledTimes(1)
+    expect(view).toMatchObject({
+      record: { status: 'running' },
+      steps: { data: [{ id: 'step-1', stepName: 'Fetch' }] },
+    })
+    expect(JSON.stringify(view)).not.toContain('big')
+    expect(await runView(mockDb, 'run-1', 'wf-other')).toBeNull()
   })
 
   it.each(['', '/state'])(

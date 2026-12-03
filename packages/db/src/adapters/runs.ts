@@ -4,6 +4,7 @@ import type {
   Connection,
   CreateRunData,
   RunDetail,
+  RunMove,
   RunStateRow,
   RunsByWorkflowFilter,
   RunTrigger,
@@ -360,7 +361,7 @@ export class RunsAdapter {
   async updateFromStatus(
     id: string,
     fromStatus: string,
-    data: { status: string; output?: string; error?: string; updatedAt?: string },
+    { endUnconfirmed, ...data }: RunMove,
   ): Promise<boolean> {
     const updates = {
       // One set going again after it failed no longer has that failure, and has yet to say it is over.
@@ -369,6 +370,7 @@ export class RunsAdapter {
         reported: this.confirmed(),
       }),
       ...data,
+      ...(endUnconfirmed && { reported: RUN_END_REPORTED }),
       updatedAt: data.updatedAt ?? new Date().toISOString(),
     }
     const rows = await this.db
