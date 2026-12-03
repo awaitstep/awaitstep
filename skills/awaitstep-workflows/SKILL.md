@@ -137,7 +137,7 @@ Deep references:
 - `references/ir.md` — every field, edges, versions, conflicts.
 - `references/node-data.md` — the 14 built-in nodes, data keys, outputs, arm
   labels, custom nodes.
-- `references/step-code.md` — the step module contract, `inputs`, inline steps,
+- `references/step-code.md` — step modules, `inputs`, inline steps, step size,
   retries, exports.
 - `references/expressions.md` — the expression grammar and scope.
 - `references/operate.md` — triggers, runs, deploy cancel, rollback, take-down,

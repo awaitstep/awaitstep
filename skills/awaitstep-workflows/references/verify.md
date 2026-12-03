@@ -81,18 +81,17 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
     - `output` is the workflow's return value. A graph workflow returns
       nothing, so it is `null`.
     - `__LOCAL_DEV_STEP_OUTPUTS` has one entry per durable step that ran, in
-      order, not one per node. A run of plain steps in a straight line (no
-      retry or timeout settings) is grouped into one durable step. A
-      durable HTTP Request is one too; sleep, branch and a non-durable HTTP
-      Request have no entry.
-    - An entry keeps only what later nodes read: a group's entry holds those
-      values by node name (`{ "validate_order": { … } }`), a single step's
-      its value. Anything nothing reads is `null`, so a chain of steps that
-      only feed each other shows `[null]`. A loop records each body run, then
-      its own entry (the last body value): two items give three entries.
+      order. Every step node that is not inline is one, and so are custom and
+      marketplace nodes and a durable HTTP Request; sleep, branch, inline
+      steps and a non-durable HTTP Request have no entry.
+    - A top-level step's entry holds its value only when a later node reads
+      it (or its name starts with `EXPORT_`), else `null`. A step inside a
+      branch, wait, try/catch or loop always keeps its value. A loop records
+      each body run, then its own entry (the last body value): two items give
+      three entries.
     - The `flow.step("<name> (<id>)", …)` calls in `awaitstep/workflow.ts`
-      (`GET /workflows/$WF/source`) show the grouping. To check one node's
-      value, `console.log` it and read the `logs` event.
+      (`GET /workflows/$WF/source`) show the durable steps. To check one
+      node's value, `console.log` it and read the `logs` event.
     - This is the only record of a test run: it never appears under
       `GET /workflows/$WF/runs`.
   - `closed` with `final: true`: the session ended.
