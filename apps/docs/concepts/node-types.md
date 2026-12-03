@@ -178,13 +178,13 @@ await step.sleep('wait', '5 minutes')
 
 Pause workflow execution until a specific ISO 8601 timestamp.
 
-| Field       | Type     | Required | Description                                                                        |
-| ----------- | -------- | -------- | ---------------------------------------------------------------------------------- |
-| `timestamp` | `string` | yes      | ISO 8601 datetime (e.g. `2025-12-31T09:00:00Z`). Must be at least 1 hour from now. |
+| Field       | Type     | Required | Description                                                                                                                   |
+| ----------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp` | `string` | yes      | ISO 8601 datetime with a time zone (e.g. `2025-12-31T09:00:00Z`); an expression is refused. Must be at least 1 hour from now. |
 
 ```typescript
 // Generated code
-await step.sleepUntil('wait_until', '2025-12-31T09:00:00Z')
+await step.sleepUntil('wait_until', new Date('2025-12-31T09:00:00Z'))
 ```
 
 ---
