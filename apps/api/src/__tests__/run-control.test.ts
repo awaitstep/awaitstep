@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
+import type { EndedRun } from '../lib/ended-runs.js'
 import {
   createTestApp,
+  endUnconfirmed,
   mockDb,
   resetStore,
   TEST_ORG_ID,
@@ -16,6 +18,7 @@ import {
 const controlled = vi.hoisted(() => ({
   calls: [] as Array<[string, string]>,
   gone: false,
+  readsTerminated: false,
 }))
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
@@ -26,6 +29,7 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       const adapter = actual.resolveProvider(...args)
       return new Proxy(adapter, {
         get(target, property, receiver) {
+          if (property === 'readsTerminatedRuns') return controlled.readsTerminated
           if (property === 'controlRun') {
             return async (action: string, input: { workflowName: string }) => {
               controlled.calls.push([action, input.workflowName])
@@ -55,6 +59,7 @@ describe('run control', () => {
     resetStore()
     controlled.calls = []
     controlled.gone = false
+    controlled.readsTerminated = false
     app = createTestApp()
     await mockDb.createWorkflow({
       id: 'wf-1',
@@ -135,6 +140,75 @@ describe('run control', () => {
     expect((await storedRun('run-1'))!.status).toBe('running')
     expect((await post(app, 'terminate')).status).toBe(200)
     expect((await storedRun('run-1'))!.status).toBe('terminated')
+  })
+
+  it('has a terminated run’s steps read after it stops, its end waiting on that read; a gone one’s stands', async () => {
+    const queued: EndedRun[] = []
+    const reading = createTestApp({
+      runInBackground: () => {},
+      endedRuns: { add: async (run) => void queued.push(run) },
+    })
+    await mockDb.createRun({
+      id: 'run-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      instanceId: 'inst-1',
+      status: 'running',
+    })
+    expect((await post(reading, 'terminate')).status).toBe(200)
+    expect(storedRun('run-1')!.status).toBe('terminated')
+    expect(endUnconfirmed('run-1')).toBe(true)
+    expect(queued).toEqual([
+      { runId: 'run-1', workflowId: 'wf-1', organizationId: TEST_ORG_ID, connectionId: 'conn-1' },
+    ])
+    controlled.gone = true
+    await mockDb.updateRunFromStatus('run-1', 'terminated', { status: 'running' })
+    expect((await post(reading, 'terminate')).status).toBe(200)
+    expect(endUnconfirmed('run-1')).toBe(false)
+    expect(queued).toHaveLength(1)
+  })
+
+  it.each(['complete', 'errored', 'terminated'])(
+    'refuses to terminate a run that is already %s, and leaves it as it was',
+    async (status) => {
+      await mockDb.createRun({
+        id: 'run-1',
+        workflowId: 'wf-1',
+        versionId: 'v-1',
+        versionNumber: 1,
+        connectionId: 'conn-1',
+        instanceId: 'inst-1',
+        status,
+      })
+      const res = await post(app, 'terminate')
+      expect(res.status).toBe(409)
+      expect(storedRun('run-1')!.status).toBe(status)
+      expect(endUnconfirmed('run-1')).toBe(false)
+      expect(controlled.calls).toEqual([])
+    },
+  )
+
+  it('queues no read of a terminated run whose provider reads it itself', async () => {
+    const queued: EndedRun[] = []
+    const reading = createTestApp({
+      runInBackground: () => {},
+      endedRuns: { add: async (run) => void queued.push(run) },
+    })
+    controlled.readsTerminated = true
+    await mockDb.createRun({
+      id: 'run-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      instanceId: 'inst-1',
+      status: 'running',
+    })
+    expect((await post(reading, 'terminate')).status).toBe(200)
+    expect(endUnconfirmed('run-1')).toBe(true)
+    expect(queued).toEqual([])
   })
 
   it('refuses an account that isn’t the organization’s', async () => {

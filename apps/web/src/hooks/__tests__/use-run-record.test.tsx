@@ -200,13 +200,6 @@ describe('a run page whose stream carries the data', () => {
     expect(result.current.page!.run.status).toBe('terminated')
   })
 
-  it('keeps the steps shown when a later read of them failed', async () => {
-    const { result } = await open()
-    await send('steps', steps('running'))
-    await send('steps', { ...steps(), notice: 'cannot', unavailable: true })
-    expect(result.current.page!.steps).toEqual({ ...steps('running'), unavailable: true })
-  })
-
   it('reads the run when the stream is over without having sent its end', async () => {
     await open()
     await send('record', record('running'))
@@ -334,7 +327,7 @@ describe('a run page without a stream', () => {
     expect(api.getRunPageState).not.toHaveBeenCalled()
   })
 
-  it.each([{ behind: true }, { unavailable: true }])(
+  it.each([{ behind: true }])(
     'asks again for an ended run’s steps while they are not its last (%o), for a while',
     async (flag) => {
       const ended = { ...STARTED, status: 'complete', updatedAt: new Date().toISOString() }

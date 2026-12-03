@@ -63,6 +63,7 @@ import type {
   RunDetail,
   CreateRunData,
   RecordedRun,
+  RunMove,
   ReportedRun,
   RunStepExtras,
   RunSyncTarget,
@@ -941,16 +942,11 @@ export interface DatabaseAdapter
   ): Promise<boolean>
   /** The workflow's report key on that account: the one it has, else `key`, kept. */
   getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string>
-  /**
-   * One run's sync row with its account (only the organization's), read together.
-   * With `forProvider`, an account of a provider it turns down comes back as
-   * null, its credentials never opened.
-   */
+  /** One run's sync row with its account (only the organization's), read together. */
   getRunForSyncWithAccount(
     runId: string,
     workflowId: string,
     organizationId: string,
-    forProvider?: (provider: string) => boolean,
   ): Promise<RunSyncTarget | null>
   /** A workflow's name and place, for a failure notice with no run behind it; null when it isn't that organization's. */
   getWorkflowFailurePlace(
@@ -1000,11 +996,7 @@ export interface DatabaseAdapter
     data: { status?: string; output?: string; error?: string; updatedAt?: string },
   ): Promise<void>
   /** Writes `data` only while the run is in `fromStatus`; whether it did — one statement. */
-  updateRunFromStatus(
-    id: string,
-    fromStatus: string,
-    data: { status: string; output?: string; error?: string; updatedAt?: string },
-  ): Promise<boolean>
+  updateRunFromStatus(id: string, fromStatus: string, data: RunMove): Promise<boolean>
   /** With `visibleTo`, only runs of workflows in workspaces that person can open. */
   listRecentRunsByProject(
     projectId: string,

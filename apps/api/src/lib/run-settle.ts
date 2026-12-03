@@ -8,13 +8,19 @@ export interface RecordedRun {
   runId: string
   workflowId: string
   organizationId: string
+  /**
+   * No read will follow this one: an end it finds is confirmed, and a failure
+   * told, without the run's steps when they can't be read.
+   */
+  lastRead?: boolean
 }
 
 /**
  * Brings one recorded run up to date now, for whoever recorded it outside a
  * request: a run is read from its provider (and its watchers told when it
  * failed), a failed call's watchers are told. Answers the run's status, or
- * null when the run isn't that organization's or can't be read.
+ * null when the run isn't that organization's, can't be read, or its end is
+ * still to be confirmed (read without its steps, by this read or another).
  */
 export async function settleRun(
   db: DatabaseAdapter,
@@ -27,8 +33,16 @@ export async function settleRun(
   const { run, place, workflowName, workflowKind } = found.entry
   // By what the workflow is, not by the run's id: a run may be named anything.
   if (workflowKind !== 'script') {
-    const detail = await syncRunById(db, ref.runId, ref.workflowId, ref.organizationId, { emails })
-    return detail?.status ?? null
+    let pending = true
+    const detail = await syncRunById(db, ref.runId, ref.workflowId, ref.organizationId, {
+      emails,
+      endWithoutSteps: ref.lastRead,
+      onSaved: (endPending) => {
+        pending = endPending
+      },
+    })
+    // An end still to be confirmed waits for a read that has its steps.
+    return detail && !pending ? detail.status : null
   }
   if (run.status === 'errored') {
     await tellRunFailed(

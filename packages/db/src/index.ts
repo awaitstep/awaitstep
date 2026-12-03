@@ -16,6 +16,7 @@ export type {
   RunDetail,
   CreateRunData,
   RecordedRun,
+  RunMove,
   ReportedRun,
   RunTrigger,
   RunStepExtras,

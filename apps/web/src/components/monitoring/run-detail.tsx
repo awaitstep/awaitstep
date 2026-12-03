@@ -103,8 +103,8 @@ function RunView({
             entries={telemetry.entries}
             spanMs={telemetry.spanMs}
             loaded={telemetry.stepsLoaded}
-            notice={telemetry.stepsNotice}
             readFailed={readFailed}
+            behind={Boolean(page.steps?.behind)}
             runStatus={run.status}
             selectedId={selected?.id}
             onSelect={setPicked}

@@ -86,6 +86,16 @@ describe('the queue’s read of a run that reported its end', () => {
     },
   )
 
+  it.each([{ stepsUnavailable: true }, { stepsBehind: true }])(
+    'is tried again when its provider has the end without its steps (%o)',
+    async (flag) => {
+      await seedReported('complete')
+      says({ status: 'complete', ...flag })
+      expect(await readEndedRun(mockDb, RUN)).toBe(false)
+      expect(endUnconfirmed('run-1')).toBe(true)
+    },
+  )
+
   it.each([
     ['is tried again for a run started just now', Date.now(), false, 'complete'],
     ['is done with one old enough to be known, closed as gone', undefined, true, 'errored'],

@@ -247,6 +247,19 @@ export type ReportedRun = {
  */
 export const RUN_END_REPORTED = 2
 
+/** What a guarded move writes onto a run (`updateRunFromStatus`). */
+export interface RunMove {
+  status: string
+  output?: string
+  error?: string
+  updatedAt?: string
+  /**
+   * The move ends the run but the read that saw it could not read its steps:
+   * the end waits, as a reported one does, for a read that confirms it.
+   */
+  endUnconfirmed?: boolean
+}
+
 /** A run as a report of it left it. */
 export interface RecordedRun {
   id: string

@@ -318,6 +318,22 @@ describe.each([
     expect(await held()).toMatchObject({ status: 'complete', error: null, reported: 2 })
   })
 
+  it.each([
+    ['running', () => report()],
+    ['an end it reported', () => end({ status: 'complete' })],
+  ] as const)(
+    'moves a run from %s to an end that waits to be confirmed, when its steps were not read',
+    async (_, said) => {
+      await h.adapter.recordReportedRun(said())
+      const from = (await held())!.status
+      const moved = { status: 'errored', error: '"x"', endUnconfirmed: true }
+      expect(await h.adapter.updateRunFromStatus('r-new', from, moved)).toBe(true)
+      expect(await held()).toMatchObject({ status: 'errored', reported: 2 })
+      expect(await h.adapter.confirmRunEnd('r-new', 'errored')).toBe(true)
+      expect(await held()).toMatchObject({ status: 'errored', reported: 1 })
+    },
+  )
+
   it('drops the old failure of a run that was set going again', async () => {
     await h.adapter.recordReportedRun(report())
     await h.adapter.updateRunFromStatus('r-new', 'running', { status: 'errored', error: '"x"' })

@@ -185,3 +185,54 @@ describe('a read of a run whose end is only its own report’s', () => {
     expect(sentNotifications()).toEqual([])
   })
 })
+
+describe('a read that has a run’s end but not its steps', () => {
+  beforeEach(() => {
+    resetStore()
+  })
+
+  const unread = [
+    ['could not read them', { stepsUnavailable: true }],
+    ['has them from before the end', { stepsBehind: true }],
+  ] as const
+
+  it.each(unread)(
+    'leaves a reported end unconfirmed and untold when its provider %s',
+    async (_, flag) => {
+      await seedReported('errored')
+      await read(saying({ status: 'errored', steps: [], ...flag }))
+      expect(storedRun('run-1')!.status).toBe('errored')
+      expect(endUnconfirmed('run-1')).toBe(true)
+      expect(sentNotifications()).toEqual([])
+      // The read that has them confirms it and tells, with the step it failed at.
+      await read(saying({ status: 'errored', steps: STEPS }))
+      expect(endUnconfirmed('run-1')).toBe(false)
+      expect(await steps()).toHaveLength(2)
+      expect(sentNotifications()).toHaveLength(1)
+      expect(sentNotifications()[0]).toMatchObject({ meta: { step: 'work' } })
+    },
+  )
+
+  it.each(unread)(
+    'moves a running run to its end, unconfirmed and untold, when its provider %s',
+    async (_, flag) => {
+      await seedReported('errored')
+      await mockDb.updateRunFromStatus('run-1', 'errored', { status: 'running' })
+      await read(saying({ status: 'errored', steps: [], ...flag }))
+      expect(storedRun('run-1')!.status).toBe('errored')
+      expect(endUnconfirmed('run-1')).toBe(true)
+      expect(sentNotifications()).toEqual([])
+      await read(saying({ status: 'errored', steps: STEPS }))
+      expect(endUnconfirmed('run-1')).toBe(false)
+      expect(sentNotifications()).toHaveLength(1)
+    },
+  )
+
+  it('moves a run that is still going as any read does', async () => {
+    await seedReported('errored')
+    await mockDb.updateRunFromStatus('run-1', 'errored', { status: 'queued' })
+    await read(saying({ status: 'running', steps: [], stepsUnavailable: true }))
+    expect(storedRun('run-1')!.status).toBe('running')
+    expect(endUnconfirmed('run-1')).toBe(false)
+  })
+})

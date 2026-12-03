@@ -22,10 +22,10 @@ interface RunStepsCardProps {
   entries: StepListEntry[]
   spanMs: number
   loaded: boolean
-  /** Said instead of "No steps yet" when the provider gives a reason there are none. */
-  notice?: string | undefined
   /** The run couldn't be read: what is shown is what was last saved. */
   readFailed?: boolean
+  /** The run has ended and its steps are still to be read. */
+  behind?: boolean
   runStatus: string
   selectedId: string | undefined
   onSelect: (id: string) => void
@@ -40,8 +40,8 @@ export function RunStepsCard({
   entries,
   spanMs,
   loaded,
-  notice,
   readFailed = false,
+  behind = false,
   runStatus,
   selectedId,
   onSelect,
@@ -115,12 +115,13 @@ export function RunStepsCard({
         <p className="px-4 py-6 text-sm text-muted-foreground">Loading steps…</p>
       ) : all.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
-          {notice ??
-            (readFailed
-              ? READ_FAILED
-              : isTerminalRunStatus(runStatus)
-                ? 'No steps were recorded.'
-                : 'No steps yet. They appear as Cloudflare reports them.')}
+          {readFailed
+            ? READ_FAILED
+            : !isTerminalRunStatus(runStatus)
+              ? 'No steps yet. They appear as Cloudflare reports them.'
+              : behind
+                ? 'Reading the steps from Cloudflare…'
+                : 'No steps were recorded.'}
         </p>
       ) : (
         <>

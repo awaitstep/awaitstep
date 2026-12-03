@@ -5,11 +5,12 @@ import type { AppEnv } from '../types.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
 import { runStepExtras, storedSteps } from '../lib/run-view-read.js'
-import { liveRunSteps } from '../lib/live-steps.js'
 import type { WorkflowProvider } from '@awaitstep/codegen'
 import { RunGoneError } from '@awaitstep/codegen'
+import { TERMINAL_RUN_STATUSES } from '@awaitstep/db'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
 import { runStreamRoute } from './run-stream-route.js'
+import { queueEndRead } from '../lib/run-reports.js'
 
 export const runs = new Hono<AppEnv>()
 
@@ -46,9 +47,7 @@ runs.get('/:workflowId/runs/:runId', async (c) => {
 })
 
 /**
- * Per-step telemetry for a run, as saved when its provider was read, or read from
- * the provider where its steps are live (then `notice` says why there are
- * none, when it has none to give). Ownership is
+ * Per-step telemetry for a run, as saved when its provider was read. Ownership is
  * enforced inside the query (steps JOIN runs filtered by workflowId), so an
  * unknown or foreign run reads as an empty list.
  */
@@ -56,10 +55,6 @@ runs.get('/:workflowId/runs/:runId/steps', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
-
-  // A provider whose steps are read live answers for its own runs; nothing is stored of them.
-  const live = await liveRunSteps(db, c.req.param('runId'), workflow.id, c.get('organizationId'))
-  if (live) return c.json(live)
 
   return c.json(await storedSteps(db, c.req.param('runId'), workflow.id))
 })
@@ -87,13 +82,7 @@ runs.get('/:workflowId/runs/:runId/steps/:stepId', async (c) => {
   if (!workflow) return c.json({ error: 'Not found' }, 404)
 
   const stepId = c.req.param('stepId')
-  const extras = await runStepExtras(
-    db,
-    stepId,
-    c.req.param('runId'),
-    workflow.id,
-    c.get('organizationId'),
-  )
+  const extras = await runStepExtras(db, stepId, c.req.param('runId'), workflow.id)
   if (!extras) return c.json({ error: 'Step not found' }, 404)
   return c.json(runStepExtrasRecord(extras))
 })
@@ -124,6 +113,7 @@ async function controlOrGone(
 }
 
 const CONTROLLED_STATUS = { pause: 'paused', resume: 'running', terminate: 'terminated' } as const
+const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_STATUSES)
 
 /**
  * Pause, resume or terminate a run on its provider, then record the status
@@ -150,6 +140,10 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     if (!adapter.controlRun) {
       return c.json({ error: `${adapter.name} does not support run control` }, 501)
     }
+    // An end stands: terminating one would set it going again, and its failure be told twice.
+    if (action === 'terminate' && TERMINAL.has(target.status)) {
+      return c.json({ error: 'The run has already ended' }, 409)
+    }
     const gone = await controlOrGone(adapter, action, {
       workflowName: target.deployedName ?? workflow.name,
       instanceId: target.instanceId,
@@ -160,7 +154,31 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     })
     // Gone from the provider: it can't be paused or resumed; a terminate stands, it has stopped.
     if (gone && action !== 'terminate') return c.json({ error: gone.message }, 409)
-    await db.updateRun(target.runId, { status: CONTROLLED_STATUS[action] })
+    if (gone || action !== 'terminate') {
+      await db.updateRun(target.runId, { status: CONTROLLED_STATUS[action] })
+      return c.json({ ok: true })
+    }
+    // Stopped where it was: its steps so far are read and saved after, as a
+    // reported end's are, and its end waits on that read.
+    await db.updateRunFromStatus(target.runId, target.status, {
+      status: 'terminated',
+      endUnconfirmed: true,
+    })
+    if (adapter.readsTerminatedRuns) return c.json({ ok: true })
+    queueEndRead(
+      {
+        db,
+        emails: c.get('emails'),
+        runInBackground: c.get('runInBackground'),
+        queue: c.get('endedRuns'),
+      },
+      {
+        runId: target.runId,
+        workflowId: workflow.id,
+        organizationId: c.get('organizationId'),
+        connectionId: target.connectionId,
+      },
+    )
     return c.json({ ok: true })
   }
 }

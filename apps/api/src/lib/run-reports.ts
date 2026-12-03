@@ -94,13 +94,23 @@ export async function takeReport(
     organizationId: claims.organizationId,
     connectionId: claims.connectionId,
   }
+  queueEndRead({ db, emails, runInBackground, queue }, ended)
+  return true
+}
+
+/**
+ * Has the queue read an ended run's steps and output, and confirm its end. A
+ * run it does not take keeps its end as it is, unconfirmed.
+ */
+export function queueEndRead(
+  { db, emails, runInBackground, queue }: TakeReportDeps,
+  ended: EndedRun,
+): void {
   runInBackground(
     queue
       .add(ended, () => readEndedRun(db, ended, emails))
-      // Not taken: its end stays as reported, unconfirmed.
       .catch((err) =>
-        log.warn('An ended run was not queued', { runId: run.id, ...errorForLog(err) }),
+        log.warn('An ended run was not queued', { runId: ended.runId, ...errorForLog(err) }),
       ),
   )
-  return true
 }

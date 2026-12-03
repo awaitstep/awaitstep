@@ -147,12 +147,10 @@ export interface WorkflowProvider {
   readonly reportsRunEnds?: boolean
 
   /**
-   * A run's steps are read from the provider each time they are shown
-   * ({@link getRunDetail}) and never stored by the app. `keptFor` is one
-   * sentence saying how long the provider keeps them, shown once they are
-   * gone.
+   * The provider has a run it terminated read again itself (its own queue),
+   * steps and all: the app queues no read of it.
    */
-  readonly liveSteps?: { keptFor: string }
+  readonly readsTerminatedRuns?: boolean
 
   /**
    * Requirements this provider detects beyond the shared analyzer: inferred

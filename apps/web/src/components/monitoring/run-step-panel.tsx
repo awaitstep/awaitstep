@@ -75,9 +75,6 @@ function SelectedStep({
       step.startedAt,
       step.endedAt,
       step.error,
-      // A live step's id is its place in the list, which another may come to hold.
-      step.stepName,
-      step.stepIndex,
     ],
     queryFn: () => api.getRunPageStep(workflowId, runId, step.id),
     staleTime: Infinity,

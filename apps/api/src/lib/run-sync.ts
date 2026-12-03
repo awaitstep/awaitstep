@@ -20,6 +20,10 @@ export interface RunSyncOptions {
    * have it yet. `null` is returned, and the run left as it is.
    */
   onNotYet?(): void
+  /** Told whether the read left the run's end waiting on another (`saveRunDetail`'s answer). */
+  onSaved?(endPending: boolean): void
+  /** The last read of the run there will be: an end it has is confirmed even without its steps. */
+  endWithoutSteps?: boolean
 }
 
 /**
@@ -45,7 +49,7 @@ export async function syncRunById(
   if (!provider.getRunDetail) return null
   const credentials = parsedCredentials(connection.credentials)
   try {
-    return await syncRun(db, provider, connection.provider, credentials, entry, options?.emails)
+    return await syncRun(db, provider, connection.provider, credentials, entry, options)
   } catch (err) {
     if (!(err instanceof RunGoneError)) throw err
     if (tooYoung(entry)) options?.onNotYet?.()
@@ -123,10 +127,13 @@ async function syncRun(
   providerName: string,
   credentials: Record<string, string>,
   entry: ActiveRunForSync,
-  emails?: AppEmails,
+  options?: RunSyncOptions,
 ): Promise<WorkflowRunDetail> {
   const config = runProviderConfig(providerName, credentials, entry)
   const detail = await provider.getRunDetail!(entry.run.instanceId, config)
-  await saveRunDetail(db, provider, entry, detail, emails)
+  const endPending = await saveRunDetail(db, entry, detail, options?.emails, {
+    endWithoutSteps: options?.endWithoutSteps,
+  })
+  options?.onSaved?.(endPending)
   return detail
 }

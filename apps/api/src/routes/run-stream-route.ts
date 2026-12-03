@@ -77,7 +77,7 @@ export function runStreamRoute(sends: 'signals' | 'data') {
           signal: viewer.signal,
           mayRead: stillAllowed,
           ...(sends === 'data' && {
-            data: { view: (detail) => runView(db, runId, workflow.id, target, detail) },
+            data: { view: () => runView(db, runId, workflow.id) },
           }),
           onError: (error) => log.warn('Run stream read failed', { runId, ...errorForLog(error) }),
           onFallback: (reason, error) =>
