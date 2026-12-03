@@ -7,14 +7,13 @@ import { upstreamVarNames } from '../dag.js'
 export interface OutputConsumption {
   /**
    * True when the node's output must be stored: its name carries the
-   * EXPORT_ marker, or any node outside `exclude` (and other than itself)
-   * references its variable name as a whole identifier in node data — code,
+   * EXPORT_ marker, or any other node references its variable name as a whole identifier in node data — code,
    * expressions, conditions, inputs. Identifier-token matching over node
    * data is the same contract module `inputs` filtering uses: dynamic
    * access the generator cannot see is out of scope by design, and false
    * positives only keep a value that lean emission would have dropped.
    */
-  isConsumed(nodeId: string, exclude?: ReadonlySet<string>): boolean
+  isConsumed(nodeId: string): boolean
 }
 
 const IDENTIFIER_RE = /[A-Za-z_$][A-Za-z0-9_$]*/g
@@ -50,16 +49,15 @@ export function buildOutputConsumption(
   }
 
   return {
-    isConsumed(nodeId: string, exclude?: ReadonlySet<string>): boolean {
+    isConsumed(nodeId: string): boolean {
       const name = nameById.get(nodeId)
       if (name !== undefined && isExportedName(name)) return true
       const varName = varNameFor(nodeId)
       for (const [otherId, tokens] of nodeTokens) {
-        if (otherId === nodeId || exclude?.has(otherId)) continue
+        if (otherId === nodeId) continue
         if (tokens.has(varName)) return true
       }
       for (const reader of wholeReaders) {
-        if (exclude?.has(reader.id)) continue
         if (reader.names.includes(varName)) return true
       }
       return false

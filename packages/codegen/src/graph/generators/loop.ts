@@ -12,9 +12,7 @@ import {
 } from '../internal.js'
 import { collectChain } from './branch.js'
 import { enterLoop, exitLoop } from './break.js'
-import { groupChain } from '../coalesce.js'
 import { nodeYieldsValue } from '../export-plan.js'
-import { generateStepGroup } from './step.js'
 import { prepareContainerContext, indentCode } from './container-utils.js'
 
 // Pre-compiled regex for step name suffixing (hot path in large workflows)
@@ -62,19 +60,12 @@ export function generateLoop(
   // and whatever it returns becomes the loop's value (the last one wins).
   const bodyCtx = childContext(ctx, loopBindings(node))
   enterLoop()
-  // Loop bodies multiply step cost by iteration count, so adjacent
-  // config-less steps coalesce here too (script mode has no steps to merge).
-  const groups = mode === 'workflow' ? groupChain(bodyChain, ir) : bodyChain.map((n) => [n])
   const parts: string[] = []
-  for (const group of groups) {
-    parts.push(
-      group.length > 1 ? generateStepGroup(group, bodyCtx) : generateNode(group[0]!, ir, bodyCtx),
-    )
-    for (const member of group) {
-      if (member.type !== 'step' || !nodeYieldsValue(ir, member, arms)) continue
-      const varName = ctx.varName(member.id)
-      parts.push(`if (${varName} !== undefined) _output = ${varName};`)
-    }
+  for (const child of bodyChain) {
+    parts.push(generateNode(child, ir, bodyCtx))
+    if (child.type !== 'step' || !nodeYieldsValue(ir, child, arms)) continue
+    const varName = ctx.varName(child.id)
+    parts.push(`if (${varName} !== undefined) _output = ${varName};`)
   }
   exitLoop()
   const rawBody = parts.join('\n')

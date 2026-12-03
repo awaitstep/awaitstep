@@ -297,10 +297,9 @@ describe('source routes', () => {
       expect(body.diagnostics.some((d) => d.message.includes('call stack'))).toBe(false)
     })
 
-    it('names the member of a merged step whose module fails to compile, not its leader', async () => {
-      // Two adjacent plain steps coalesce into one durable step under the
-      // leader's label; each still has its own module, and the broken one
-      // is the file the person has to open.
+    it('names the second of two adjacent plain steps when its module fails to compile', async () => {
+      // Two adjacent plain steps are two durable steps, each with its own
+      // label and module; the broken one is the file the person has to open.
       const chain = {
         ...validIR,
         nodes: [
@@ -326,11 +325,12 @@ describe('source routes', () => {
 
       const res = await app.request(url('/api/workflows/wf-1/source'))
       const body = (await res.json()) as {
-        manifest: { steps: { nodeId: string; coalescedInto?: string; filePath?: string }[] }
+        manifest: { steps: { nodeId: string; stepName?: string; filePath?: string }[] }
         diagnostics: { source: string; path?: string; nodeId?: string }[]
       }
       const member = body.manifest.steps.find((s) => s.nodeId === 'step-2')
-      expect(member?.coalescedInto).toBe('step-1')
+      expect(member?.stepName).toBe('World (step-2)')
+      expect(member).not.toHaveProperty('coalescedInto')
       const compile = body.diagnostics.filter((d) => d.source === 'compile')
       expect(compile).toEqual([
         expect.objectContaining({ path: member?.filePath, nodeId: 'step-2' }),

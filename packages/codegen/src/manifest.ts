@@ -18,12 +18,6 @@ export interface StepManifestEntry {
   /** The primitive the label is attached to; present exactly when stepName is. */
   kind?: StepKind
   /**
-   * For a coalesced group member: the leader node whose labeled step this
-   * node's code runs inside. Run telemetry attributes the provider's single
-   * step record for the leader's label to every member through this link.
-   */
-  coalescedInto?: string
-  /**
    * The key this node's value is returned under from a function's graph
    * (`graph.<exportKey>`); present only for a node that is returned.
    */
@@ -69,11 +63,9 @@ export function stepLabelBase(label: string): string {
  * (`<label>-1`), loop iteration suffixes (`<label> [<i>]`) and derived
  * multi-step labels (`<nodeId>--<suffix>`); the label as reported is tried
  * first, as a node id may itself end in `-<digits>`. An entry with no step
- * name of its own (a wait, a container child) is found by its node id. A
- * coalesced group's single record maps to its leader; members link to the
- * leader through their entries' `coalescedInto`. Returns undefined for
- * labels the manifest can't claim — callers keep the step with no node
- * attribution rather than guessing.
+ * name of its own (a wait, a container child) is found by its node id.
+ * Returns undefined for labels the manifest can't claim — callers keep the
+ * step with no node attribution rather than guessing.
  */
 export function resolveStepNode(manifest: StepManifest, label: string): string | undefined {
   for (const candidate of [label.replace(LOOP_SUFFIX, ''), bareLabel(label)]) {

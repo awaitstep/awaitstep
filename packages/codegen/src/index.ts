@@ -233,18 +233,12 @@ export { deepestBracket, maskNonCode, mentionsIdentifier } from './code-text.js'
 // ── Provider-neutral graph emission ──
 // The per-node emitters and their shared helpers. Provider packages compose
 // these with their own primitives; the universal generator uses them alone.
-export {
-  DEFAULT_STEP_CONFIG,
-  generateStep,
-  generateStepGroup,
-  resolveStepConfig,
-} from './graph/generators/step.js'
+export { DEFAULT_STEP_CONFIG, generateStep, resolveStepConfig } from './graph/generators/step.js'
 export { generateStepConfig } from './graph/generators/config.js'
 export { collectBranchInlineTargets } from './graph/generators/branch.js'
 export { hasTemplateExpressions } from './graph/generators/state-tracking.js'
 export { appliedStepSettings } from './graph/generators/step-settings.js'
 export type { AppliedStepSettings } from './graph/generators/step-settings.js'
-export { groupChain, emitGroupedChain } from './graph/coalesce.js'
 export { assertStepPathsFree, moduleImportLine, modulePathOf } from './graph/module-files.js'
 export { boundVarNames, exportPlan, nodeYieldsValue } from './graph/export-plan.js'
 export type { ExportPlanEntry } from './graph/export-plan.js'
@@ -292,7 +286,6 @@ export {
   prepareContainerContext,
 } from './graph/generators/container-utils.js'
 export type { ContainerContext } from './graph/generators/container-utils.js'
-export { isCoalescible } from './graph/coalesce.js'
 export {
   extractTemplateBody,
   resolveCtxConfig,
