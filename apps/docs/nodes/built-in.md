@@ -222,16 +222,16 @@ Pause execution until a specific timestamp. Does not count against the 100-step 
 
 **Config:**
 
-| Field       | Type     | Required | Description                                                                             |
-| ----------- | -------- | -------- | --------------------------------------------------------------------------------------- |
-| `timestamp` | `string` | yes      | ISO 8601 datetime (e.g. `2025-12-31T09:00:00Z`). Must be at least 1 hour in the future. |
+| Field       | Type     | Required | Description                                                                                                                        |
+| ----------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp` | `string` | yes      | ISO 8601 datetime with a time zone (e.g. `2025-12-31T09:00:00Z`); an expression is refused. Must be at least 1 hour in the future. |
 
 **Output:** None.
 
 **Generated code:**
 
 ```typescript
-await flow.sleepUntil('wait_until', '2025-12-31T09:00:00Z')
+await flow.sleepUntil('wait_until', new Date('2025-12-31T09:00:00Z'))
 ```
 
 ---

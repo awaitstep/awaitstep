@@ -74,8 +74,9 @@ Refused in a Function.
 
 ### `sleep_until`
 
-`data.timestamp` — ISO 8601, at least one hour from now. No output. Refused in a
-Function.
+`data.timestamp` — a fixed ISO 8601 date-time with a time zone
+(`2026-01-01T09:00:00Z`), at least one hour from now; a `{{…}}` expression is
+refused on save. No output. Refused in a Function.
 
 ### `branch`
 
