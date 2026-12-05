@@ -299,10 +299,21 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
   readonly deploymentConfigUiSchema = cloudflareDeploymentConfigUiSchema
   private templateResolver?: TemplateResolver
   private deployer?: WranglerDeployer
+  private hostTracksRuns: boolean
 
-  constructor(options?: { templateResolver?: TemplateResolver; deployer?: WranglerDeployer }) {
+  constructor(options?: {
+    templateResolver?: TemplateResolver
+    deployer?: WranglerDeployer
+    /**
+     * The generated code is run by a Worker that keeps each run's journal and tracker itself (a runner of
+     * many workflows): its bundle carries neither, and tells that Worker of its inline nodes through the
+     * step object it is handed (`step.mark`).
+     */
+    hostTracksRuns?: boolean
+  }) {
     this.templateResolver = options?.templateResolver
     this.deployer = options?.deployer
+    this.hostTracksRuns = options?.hostTracksRuns === true
   }
 
   getDefaultDeploymentConfig(kind: 'workflow' | 'script' = 'workflow'): CloudflareDeploymentConfig {
@@ -533,10 +544,13 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       schedules,
       // Every deployed workflow carries the tracker's class; its runs are journaled when they have
       // somewhere to report. A test session's are journaled too: its entry prints what the journal says,
-      // which is where the session's steps come from (`test-sessions/test-entry.ts`).
-      runTracker: true,
+      // which is where the session's steps come from (`test-sessions/test-entry.ts`). None of it where the
+      // Worker that runs the code tracks its runs itself.
+      runTracker: !this.hostTracksRuns,
       reportRuns:
-        Boolean(config?.envVars?.[REPORT_TOKEN_VAR]) || config?.options?.['testSession'] === true,
+        !this.hostTracksRuns &&
+        (Boolean(config?.envVars?.[REPORT_TOKEN_VAR]) || config?.options?.['testSession'] === true),
+      stepMarks: this.hostTracksRuns,
     })
   }
 

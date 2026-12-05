@@ -16,10 +16,17 @@
     "./oauth-permissions": {
       "types": "./dist/oauth-permissions.d.ts",
       "import": "./dist/oauth-permissions.js"
+    },
+    "./run-tracker": {
+      "types": "./dist/run-tracker.d.ts",
+      "import": "./dist/run-tracker.js"
     }
   },
+  "imports": {
+    "#awaitstep/run-tracker/index": "@awaitstep/sdk"
+  },
   "scripts": {
-    "build": "node scripts/emit-runtime-source.mjs && tsup",
+    "build": "node scripts/emit-runtime-source.mjs && rm -rf dist && tsup",
     "dev": "node scripts/emit-runtime-source.mjs && tsup --watch",
     "test": "vitest run --passWithNoTests",
     "type-check": "node scripts/emit-runtime-source.mjs && tsc --noEmit && tsc --noEmit -p src/runtime/tracker",

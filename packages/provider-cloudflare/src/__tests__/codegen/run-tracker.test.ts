@@ -127,6 +127,61 @@ describe('a workflow that reports its own runs', () => {
   })
 })
 
+// Where one Worker runs many workflows' code (a managed runtime), that Worker keeps each run's journal and
+// hosts its tracker: the code it is handed carries neither, and nothing to report with.
+describe('a workflow whose host Worker tracks its runs', () => {
+  const inline: WorkflowNode = {
+    ...step,
+    id: 'tidy',
+    name: 'Tidy',
+    data: { code: 'const tidied = 1;', inline: true },
+  }
+  const withInline: WorkflowIR = {
+    ...ir,
+    nodes: [step, inline],
+    edges: [{ id: 'e1', source: 'step', target: 'tidy' }],
+  }
+  const reporting = {
+    provider: 'cloudflare',
+    credentials: {},
+    // Even a deploy that was given somewhere to report.
+    envVars: { AWAITSTEP_REPORT_TOKEN: { value: 'token', isSecret: true } },
+  }
+  const hosted = new CloudflareWorkflowsAdapter({ hostTracksRuns: true }).generate(
+    withInline,
+    reporting,
+  )
+  const entry = providerEntrySource(hosted)
+
+  it('carries no tracker, no journal and no route of its own, whatever its deploy was given', () => {
+    expect(hosted.runTracker).toBeUndefined()
+    expect(trackerPaths(hosted.files.map((file) => file.path))).toEqual([])
+    expect(entry).not.toMatch(/awaitstepTrackedHandlers|awaitstepJournaled|awaitstepTrackerSink/)
+    expect(entry).not.toContain(RUN_TRACKER_CLASS)
+    expect(entry).not.toContain(RUN_FLUSH_PATH)
+    expect(entry).toContain('return workflow.run(flow);')
+    expect(bundleSource(hosted, 'awaitstep/env.ts')).not.toContain(RUN_TRACKER_BINDING)
+  })
+
+  it('says an inline node’s marks to the step object its host handed it, in a call that cannot fail the run', () => {
+    expect(entry).toContain('mark(name: string, what: "start" | "end" | "failed", error?: unknown): void {') // prettier-ignore
+    expect(entry).toMatch(/\.mark\(name, what, said\);\n\s+Promise\.resolve\(told\)\.catch\(\(\) => \{\}\);\n\s+\} catch \{/) // prettier-ignore
+    // Only an error's name and message cross to the host, never the thrown value itself.
+    expect(entry).toContain('said = {')
+  })
+
+  it('has no such call where the code keeps its own journal, or keeps none', () => {
+    const own = new CloudflareWorkflowsAdapter().generate(withInline, reporting)
+    expect(own.runTracker).toBe(true)
+    expect(providerEntrySource(own)).not.toContain('.mark(name, what, said)')
+    const idle = new CloudflareWorkflowsAdapter().generate(withInline, {
+      provider: 'cloudflare',
+      credentials: {},
+    })
+    expect(providerEntrySource(idle)).not.toContain('.mark(name, what, said)')
+  })
+})
+
 describe('the config of a Worker that carries the tracker', () => {
   const base = {
     workerName: 'awaitstep-orders',
