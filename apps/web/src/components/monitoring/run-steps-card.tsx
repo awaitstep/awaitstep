@@ -14,7 +14,7 @@ import { SegmentedFilter } from '../ui/segmented-filter'
 /** Past this many rows the list gets its filter, jump and scroll (26c). */
 const LONG_LIST = 10
 
-const READ_FAILED = 'Couldn’t read this run from Cloudflare. Reload to try again.'
+const READ_FAILED = 'Couldn’t read this run. Reload to try again.'
 
 type Filter = 'all' | 'failed'
 
@@ -24,8 +24,6 @@ interface RunStepsCardProps {
   loaded: boolean
   /** The run couldn't be read: what is shown is what was last saved. */
   readFailed?: boolean
-  /** The run has ended and its steps are still to be read. */
-  behind?: boolean
   runStatus: string
   selectedId: string | undefined
   onSelect: (id: string) => void
@@ -41,7 +39,6 @@ export function RunStepsCard({
   spanMs,
   loaded,
   readFailed = false,
-  behind = false,
   runStatus,
   selectedId,
   onSelect,
@@ -118,10 +115,8 @@ export function RunStepsCard({
           {readFailed
             ? READ_FAILED
             : !isTerminalRunStatus(runStatus)
-              ? 'No steps yet. They appear as Cloudflare reports them.'
-              : behind
-                ? 'Reading the steps from Cloudflare…'
-                : 'No steps were recorded.'}
+              ? 'No steps yet. They appear as the run reports them.'
+              : 'No steps were recorded.'}
         </p>
       ) : (
         <>

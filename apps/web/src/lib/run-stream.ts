@@ -96,28 +96,24 @@ export async function followRunStream(options: FollowRunStreamOptions): Promise<
 /** Without a live stream, an active run and its steps are read this often. */
 export const RUN_POLL_MS = 5_000
 
-/** An ended run whose last steps could not be read yet is asked about again this often… */
-export const UNSETTLED_POLL_MS = 10_000
+/** A run that has just ended is read again this often: its tracker may still deliver the last of its steps… */
+export const LATE_STEPS_POLL_MS = 10_000
 /** …for this long after it ended. */
-export const UNSETTLED_FOR_MS = 5 * 60_000
+export const LATE_STEPS_FOR_MS = 60_000
 
 export interface StepsPoll {
   /** When the run ended; null while it can still change. */
   endedAt: string | null
   mode: StreamMode
-  /** The steps held are not the run's last. */
-  unsettled: boolean
 }
 
 /**
- * How often a run and its steps are polled: not while its stream is live, nor
- * once it has ended and the steps held are its last. Where steps are read from the provider
- * each time, a poll beside the stream would cost a provider read every beat.
+ * How often a run and its steps are polled: not while its stream is live, and for a minute after it has
+ * ended (a tracker sends steps it learns of late, after the end).
  */
 export function stepsPollInterval(poll: StepsPoll, now: number = Date.now()): number | false {
   if (poll.endedAt === null) return poll.mode === 'off' ? RUN_POLL_MS : false
-  const recent = now - Date.parse(poll.endedAt) < UNSETTLED_FOR_MS
-  return poll.unsettled && recent ? UNSETTLED_POLL_MS : false
+  return now - Date.parse(poll.endedAt) < LATE_STEPS_FOR_MS ? LATE_STEPS_POLL_MS : false
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {

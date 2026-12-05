@@ -112,6 +112,14 @@ describe('stepsMeta', () => {
     ],
     ['a rollback only', 'errored', true, ['rollback'], '0 billable steps · 1 rollback'],
     [
+      'inline nodes, not billed',
+      'complete',
+      true,
+      ['do', 'inline', 'inline'],
+      '1 billable step · 2 inline',
+    ],
+    ['inline nodes in a test run', 'complete', false, ['do', 'inline'], '2 steps'],
+    [
       'rollbacks while running',
       'running',
       true,
@@ -168,6 +176,14 @@ describe('failedOnly', () => {
 })
 
 describe('focusStep and runWhereabouts', () => {
+  it('says a run its tracker went quiet on stopped reporting, and holds its step still', () => {
+    const items = flatSteps(
+      list([step({ nodeId: 'fetch', status: 'running', endedAt: null })], 'lost'),
+    )
+    expect(runWhereabouts(items, 'lost')).toBe('Stopped reporting')
+    expect(items[0]?.state).toBe('interrupted')
+  })
+
   it('opens a failed run on the step it stopped at', () => {
     const items = flatSteps(
       list([step({ nodeId: 'fetch' }), step({ nodeId: 'crm', status: 'errored' })], 'errored'),

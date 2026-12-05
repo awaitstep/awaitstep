@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { RunStep } from '../api-client'
 import {
+  attemptsLabel,
   buildRunTimeline,
   graphShapeOf,
   isInterruptedStep,
@@ -24,11 +25,23 @@ function step(overrides: Partial<RunStep> = {}): RunStep {
   }
 }
 
+describe('attemptsLabel', () => {
+  it.each([
+    ['a step tried again', 'do', 3, '3 attempts'],
+    ['an inline node run again by replays', 'inline', 3, 'Ran 3 times'],
+  ] as const)('says how often %s ran', (_name, kind, attemptCount, label) => {
+    expect(attemptsLabel({ kind, attemptCount })).toBe(label)
+  })
+})
+
 describe('isInterruptedStep', () => {
   it('flags in-flight steps only once the run is over', () => {
     const inFlight = step({ status: 'running', endedAt: null })
     expect(isInterruptedStep(inFlight, 'running')).toBe(false)
     expect(isInterruptedStep(inFlight, 'terminated')).toBe(true)
+    // Paused is still going; a run that stopped reporting is not known to be.
+    expect(isInterruptedStep(inFlight, 'paused')).toBe(false)
+    expect(isInterruptedStep(inFlight, 'lost')).toBe(true)
     expect(isInterruptedStep(step({ status: 'complete' }), 'terminated')).toBe(false)
   })
 })

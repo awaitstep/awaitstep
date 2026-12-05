@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import type { RunStepAttempt } from '@awaitstep/codegen'
 import type { RunStep, RunStepExtras } from '../../lib/api-client'
 import type { StepItem, StepRowState } from '../../lib/run-step-list'
+import { attemptsLabel } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import { useApi } from '../../contexts/api-client-context'
@@ -109,7 +110,12 @@ export function StepDetail({ item, extras, failed = false, cutAt }: StepDetailPr
         <div className="flex flex-wrap gap-2">
           <Badge variant={chip.variant}>{chip.label}</Badge>
           <Badge variant="neutral">{formatDurationMs(row.durationMs)}</Badge>
-          {step.attemptCount > 1 && <Badge variant="warning">{step.attemptCount} attempts</Badge>}
+          {step.kind === 'inline' && <Badge variant="neutral">Inline</Badge>}
+          {step.attemptCount > 1 && (
+            <Badge variant={step.kind === 'inline' ? 'neutral' : 'warning'}>
+              {attemptsLabel(step)}
+            </Badge>
+          )}
         </div>
 
         {error && (
@@ -221,7 +227,7 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
         const stopped = open && item.state === 'interrupted'
         const word = failed ? 'failed' : stopped ? 'interrupted' : open ? 'running' : 'succeeded'
         return {
-          label: `Attempt ${i + 1} · ${word}`,
+          label: `Attempt ${a.number ?? i + 1} · ${word}`,
           at: a.end ?? a.start,
           tone: failed ? 'fail' : stopped ? 'stopped' : open ? 'wait' : 'ok',
         }
@@ -254,7 +260,8 @@ function errorHint(item: StepItem): string | null {
   if (item.state === 'timedOut') {
     return 'No event arrived inside the timeout, so the run took the onTimeout branch.'
   }
-  if (item.step.attemptCount > 1)
+  // An inline node runs again whenever the run's code does: those are not tries of it.
+  if (item.step.attemptCount > 1 && item.step.kind !== 'inline')
     return `Tried ${item.step.attemptCount} times; this is the last error.`
   return null
 }

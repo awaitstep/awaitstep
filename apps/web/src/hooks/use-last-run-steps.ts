@@ -84,13 +84,9 @@ export function useLastRunSteps(
     queryKey: stepsKey,
     queryFn: () => api.getWorkflowRunSteps(workflowId, run!.id),
     enabled: enabled && run !== null,
-    refetchInterval: (query) => {
+    refetchInterval: () => {
       if (active && run) return pollIntervalFor(run, pollMs)
-      return stepsPollInterval({
-        endedAt: run?.updatedAt ?? '',
-        mode: 'off',
-        unsettled: Boolean(query.state.data?.behind),
-      })
+      return stepsPollInterval({ endedAt: run?.updatedAt ?? '', mode: 'off' })
     },
     retry: false,
   })

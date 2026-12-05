@@ -67,6 +67,18 @@ describe('attemptLines', () => {
       tone: 'stopped',
     })
   })
+
+  it('numbers a try by what it says it is, when only the last tries are kept', () => {
+    const step = { ...SLEEP, kind: 'do' as const, status: 'complete' as const }
+    const lines = attemptLines(itemOf(step, 'complete'), [
+      { number: 11, start: 'a', end: 'b', error: { name: 'E', message: 'x' } },
+      { number: 12, start: 'c', end: 'd' },
+    ])
+    expect(lines.map((line) => line.label)).toEqual([
+      'Attempt 12 · succeeded',
+      'Attempt 11 · failed',
+    ])
+  })
 })
 
 describe('a step’s output read a moment before it ended', () => {
