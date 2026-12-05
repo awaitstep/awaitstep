@@ -1,5 +1,13 @@
 import type { Schedule, WorkflowIR } from '@awaitstep/ir'
-import { runReportHelper } from './run-report.js'
+import {
+  journaledRunBody,
+  RUN_TRACKER_CLASS_EXPORT,
+  RUN_TRACKER_CLASS_IMPORT,
+  RUN_TRACKER_ENTRY_IMPORTS,
+  RUN_TRACKER_ENV_FIELD,
+  runTrackerFiles,
+  trackedDefaultExport,
+} from './run-tracker.js'
 import { PROJECT_IMPORT_PREFIX, hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
 import type {
   GeneratedBundle,
@@ -178,7 +186,17 @@ export interface GenerateOptions {
   generators?: GeneratorLookup
   /** The schedules the deployment config declares; each one's run is generated. */
   schedules?: readonly Schedule[]
-  /** The workflow says when a run starts and ends, to where its env names (see run-report.ts). */
+  /**
+   * The Worker carries the run tracker's class (see run-tracker.ts), which its config must then bind. Every
+   * deployed workflow does, whether or not its runs report anywhere: once a Worker has the class, a deploy
+   * without it is refused.
+   */
+  runTracker?: boolean
+  /**
+   * The Worker reports its own runs: its entry journals each run to the tracker, which delivers to the
+   * address its env names. Carries the tracker whatever `runTracker` says. Set for a test session as well,
+   * whose entry stands a printer in for the tracker.
+   */
   reportRuns?: boolean
 }
 
@@ -209,7 +227,7 @@ export function generateWorkflowBundle(
   ir: WorkflowIR,
   templateResolverOrOptions?: TemplateResolver | GenerateOptions,
 ): GeneratedBundle {
-  const { worker, files, manifest, className } = generateWorkflowInternal(
+  const { worker, files, manifest, className, runTracker } = generateWorkflowInternal(
     ir,
     templateResolverOrOptions,
   )
@@ -225,6 +243,7 @@ export function generateWorkflowBundle(
     }),
     manifest,
     entryClass: className,
+    ...(runTracker && { runTracker }),
   }
 }
 
@@ -237,6 +256,7 @@ function generateWorkflowInternal(
   files: GeneratedFile[]
   manifest: StepManifest
   className: string
+  runTracker: boolean
 } {
   const opts: GenerateOptions = templateResolverOrOptions
     ? 'getTemplate' in templateResolverOrOptions
@@ -274,6 +294,8 @@ function generateWorkflowInternal(
   // Cloudflare-shaped Env: the self-binding, sub-workflow/service bindings,
   // resource bindings, then plain string variables.
   const envFields = ['  WORKFLOW: Workflow;']
+  const tracked = opts.runTracker === true || opts.reportRuns === true
+  if (tracked) envFields.push(RUN_TRACKER_ENV_FIELD)
   const subWorkflowBindings = getSubWorkflowBindings(ir.nodes)
   for (const binding of subWorkflowBindings) {
     envFields.push(`  ${envFieldName(binding.binding)}: Workflow;`)
@@ -439,9 +461,10 @@ ${indent(scheduledHandler.body, 8)}
       .join('\n')
     handlerBlocks.push(scheduledMember(scheduled, cases))
   }
-  const exportDefault = `export default {
+  const handlers = `{
 ${handlerBlocks.join('\n')}
-};${wiring && wiring.reexports.length > 0 ? `\n\n${wiring.reexports.join('\n')}` : ''}`
+}`
+  const exportDefault = `${opts.reportRuns ? trackedDefaultExport(handlers) : `export default ${handlers};`}${wiring && wiring.reexports.length > 0 ? `\n\n${wiring.reexports.join('\n')}` : ''}`
 
   const moduleCodeBlock = collapseBlankLines(moduleCode).trim()
 
@@ -531,6 +554,7 @@ export {
     `import workflow${graphNames.length > 0 ? `, { ${graphNames.join(', ')} }` : ''} from "#awaitstep/workflow";`,
     'import type { Env } from "#awaitstep/env";',
     ...(scheduled?.imports ?? []),
+    ...(opts.reportRuns ? RUN_TRACKER_ENTRY_IMPORTS : tracked ? [RUN_TRACKER_CLASS_IMPORT] : []),
   ]
   const entryImportBlock = mergeImports([
     ...entryGenerated.map((statement) => ({ statement })),
@@ -593,15 +617,19 @@ function awaitstepRequestEnv(request: Request, env: Env): Env {
   const entrySource = `${entryImportBlock}
 
 ${requestEnvHelper}${sendEventHelper}${cloudflareHostHelper()}
-${opts.reportRuns ? runReportHelper() : ''}${scheduled ? `\n${scheduled.helpers}\n` : ''}
+${scheduled ? `\n${scheduled.helpers}\n` : ''}
 ${moduleCodeBlock.length > 0 ? moduleCodeBlock + '\n' : ''}
 export class ${className} extends WorkflowEntrypoint<Env> {
   async run(workflowEvent, hostStep) {
-    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env) });
-    return ${opts.reportRuns ? 'awaitstepReported(this.env, workflowEvent, async () => workflow.run(flow))' : 'workflow.run(flow)'};
+${
+  opts.reportRuns
+    ? journaledRunBody()
+    : `    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env) });
+    return workflow.run(flow);`
+}
   }
 }
-
+${tracked ? `\n${RUN_TRACKER_CLASS_EXPORT}\n` : ''}
 ${exportDefault}
 `
   // The entry is provider-neutral: it only re-exports the provider entry the
@@ -643,6 +671,7 @@ ${envFields.join('\n')}
     ...stepModules,
     ...(usesCloudflarePrimitives ? [cloudflarePrimitivesModuleFile()] : []),
     runtimeModuleFile(),
+    ...(tracked ? runTrackerFiles() : []),
     ...(scheduled?.files ?? []),
   ]
 
@@ -652,5 +681,6 @@ ${envFields.join('\n')}
     files,
     manifest: portable.manifest,
     className,
+    runTracker: tracked,
   }
 }

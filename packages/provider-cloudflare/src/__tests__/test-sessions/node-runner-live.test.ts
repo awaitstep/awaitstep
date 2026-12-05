@@ -28,6 +28,15 @@ const ir: WorkflowIR = {
       data: { code: 'return { ok: true };' },
     },
     {
+      id: 'tidy',
+      type: 'step',
+      name: 'Tidy',
+      position: { x: 0, y: 50 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data: { code: 'const tidied = 1;', inline: true },
+    },
+    {
       id: 'nap',
       type: 'sleep',
       name: 'Nap',
@@ -47,7 +56,8 @@ const ir: WorkflowIR = {
     },
   ],
   edges: [
-    { id: 'e1', source: 'fetch', target: 'nap' },
+    { id: 'e1', source: 'fetch', target: 'tidy' },
+    { id: 'e0', source: 'tidy', target: 'nap' },
     { id: 'e2', source: 'nap', target: 'approve' },
   ],
   entryNodeId: 'fetch',
@@ -71,7 +81,12 @@ const statusOf = (steps: TestInstanceSteps | null) =>
 describe.skipIf(process.platform === 'win32')('a self-hosted test session, live', () => {
   beforeAll(async () => {
     const adapter = new CloudflareWorkflowsAdapter()
-    const bundle = adapter.generate(ir)
+    // As the API generates for a test session: the workflow journals its run, and the entry prints it.
+    const bundle = adapter.generate(ir, {
+      provider: 'cloudflare',
+      credentials: {},
+      options: { testSession: true },
+    })
     const target = {
       sessionId: 'live-steps-1',
       workflowId: 'traced',
@@ -100,13 +115,19 @@ describe.skipIf(process.platform === 'win32')('a self-hosted test session, live'
       () => runner.instanceSteps(handle, instanceId),
       (steps) => statusOf(steps).includes('sleep:waiting'),
     )
-    expect(statusOf(napping)).toEqual(['do:complete', 'sleep:waiting'])
+    // The inline node between them is listed too, as a deployed run lists it.
+    expect(statusOf(napping)).toEqual(['do:complete', 'inline:complete', 'sleep:waiting'])
 
     const waiting = await until(
       () => runner.instanceSteps(handle, instanceId),
       (steps) => statusOf(steps).includes('waitForEvent:waiting'),
     )
-    expect(statusOf(waiting)).toEqual(['do:complete', 'sleep:complete', 'waitForEvent:waiting'])
+    expect(statusOf(waiting)).toEqual([
+      'do:complete',
+      'inline:complete',
+      'sleep:complete',
+      'waitForEvent:waiting',
+    ])
     const fetched = waiting!.steps[0]!
     expect(fetched.attemptCount).toBe(1)
     // Nothing reads its return, so nothing of it is kept: as Cloudflare keeps it.
@@ -122,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('a self-hosted test session, live'
       () => runner.instanceSteps(handle, instanceId),
       (steps) => statusOf(steps).includes('waitForEvent:complete'),
     )
-    const event = approved!.steps[2]!
+    const event = approved!.steps[3]!
     // What it took, without the session's secret, cut to what a step keeps.
     expect(event.outputTruncated).toBe(true)
     expect(event.output).toContain('"by":"ada"')

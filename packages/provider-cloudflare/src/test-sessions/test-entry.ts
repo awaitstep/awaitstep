@@ -1,4 +1,5 @@
 import { TEST_STEP_ERROR_LIMIT, TEST_STEP_OUTPUT_LIMIT } from '@awaitstep/codegen'
+import { RUN_TRACKER_BINDING } from '../codegen/run-tracker.js'
 import { MARKER_LINE_BUDGET, MAX_NAME, stepMarker } from './step-records.js'
 
 /** Where a test session's entry module is written; the session's `main`. */
@@ -34,10 +35,10 @@ export interface TestEntryOptions {
  * The module a self-hosted test session runs in place of the workflow's own
  * entry, never part of a deploy. It re-exports the entry, with two changes:
  *
- * - the workflow class runs with its `step` wrapped, so each step's events
- *   (a wait began, an attempt began or failed, it finished or failed) are
- *   printed as one marker line each, which the runner turns into the
- *   instance's steps, as Cloud's runner records them;
+ * - the workflow journals its run as a deployed one does, and what would be
+ *   its run tracker is stood in for by one that prints each of the journal's
+ *   events as a marker line, which the runner turns into the instance's
+ *   steps by the tracker's own rules (`step-records.ts`);
  * - its `fetch` ends one instance when the runner asks
  *   (`x-awaitstep-test-action: terminate`, `?instanceId=`).
  *
@@ -67,6 +68,7 @@ const ERROR_LIMIT = ${TEST_STEP_ERROR_LIMIT};
 const ACTION_HEADER = ${JSON.stringify(TEST_ACTION_HEADER)};
 const LINE_BUDGET = ${MARKER_LINE_BUDGET};
 const MAX_NAME = ${MAX_NAME};
+const TRACKER = ${JSON.stringify(RUN_TRACKER_BINDING)};
 
 function secretsOf(env) {
   return SECRET_NAMES.map((name) => env?.[name]).filter((value) => typeof value === "string" && value.length >= 6);
@@ -89,37 +91,31 @@ function cutBytes(text, limit) {
 }
 
 function errorOf(error, secrets) {
-  const thrown = error instanceof Error ? error : new Error(String(error));
-  const message = redact(String(thrown.message ?? ""), secrets);
+  const message = redact(String(error.message ?? ""), secrets);
   const cut = cutBytes(message, ERROR_LIMIT);
-  const name = typeof thrown.name === "string" ? redact(thrown.name, secrets).slice(0, 100) : "Error";
+  const name = typeof error.name === "string" ? redact(error.name, secrets).slice(0, 100) : "Error";
   return { name: name || "Error", message: cut === message ? cut : cut + "…" };
 }
 
-function outputOf(value, secrets) {
-  if (value === undefined) return {};
-  let text;
+/** One of the journal's events as a line: its name, output and error as a test keeps them. */
+function report(run, given, secrets) {
   try {
-    text = JSON.stringify(value) ?? "null";
-  } catch {
-    return { output: "[output that cannot be shown as JSON]" };
-  }
-  text = redact(text, secrets);
-  const cut = cutBytes(text, OUTPUT_LIMIT);
-  if (cut !== text) return { output: cut, outputTruncated: true };
-  try {
-    return { output: JSON.parse(text) };
-  } catch {
-    return { output: text, outputTruncated: true };
-  }
-}
-
-function report(record) {
-  try {
-    let line = JSON.stringify(record);
+    const event = { ...given };
+    let cut = false;
+    if (typeof event.name === "string") event.name = redact(event.name, secrets).slice(0, MAX_NAME);
+    if (typeof event.output === "string") {
+      const text = redact(event.output, secrets);
+      event.output = cutBytes(text, OUTPUT_LIMIT);
+      cut = event.output !== text;
+    }
+    if (event.error && typeof event.error === "object") event.error = errorOf(event.error, secrets);
+    // The steps a run's end lists are for a tracker that may have missed some; every line of a test's is read.
+    delete event.stepKeys;
+    const of = { runId: run.runId, createdAt: run.createdAt, codeAt: run.codeAt };
+    let line = JSON.stringify({ ...of, cut, event });
     // Escaping can double cut output: past the budget, the step keeps its state, not its output.
-    if (line.length > LINE_BUDGET && record.output !== undefined) {
-      line = JSON.stringify({ ...record, output: undefined, outputTruncated: true });
+    if (line.length > LINE_BUDGET && event.output !== undefined) {
+      line = JSON.stringify({ ...of, cut: true, event: { ...event, output: undefined } });
     }
     log(MARKER + line);
   } catch {
@@ -127,78 +123,32 @@ function report(record) {
   }
 }
 
-function traced(step, instanceId, env) {
-  const seen = new Map();
-  const secrets = () => secretsOf(env);
-  const next = (kind, name) => {
-    const key = kind + ":" + name;
-    const index = (seen.get(key) ?? 0) + 1;
-    seen.set(key, index);
-    const label = redact(String(name), secrets()).slice(0, MAX_NAME);
-    return (event, extra) => report({ instanceId, name: label, kind, index, event, at: Date.now(), ...extra });
-  };
-  const wait = async (record, run, withOutput) => {
-    record("waiting");
-    let value;
-    try {
-      value = await run();
-    } catch (error) {
-      record("failed", { error: errorOf(error, secrets()) });
-      throw error;
-    }
-    record("done", withOutput ? outputOf(value, secrets()) : {});
-    return value;
-  };
-  const wrapped = {
-    async do(name, ...rest) {
-      const record = next("do", name);
-      const at = rest.findIndex((arg) => typeof arg === "function");
-      if (at >= 0) {
-        const callback = rest[at];
-        rest[at] = async (context) => {
-          const attempt = context?.attempt ?? 1;
-          record("attempt", { attempt });
-          let value;
-          try {
-            value = await callback(context);
-          } catch (error) {
-            record("attemptFailed", { attempt, error: errorOf(error, secrets()) });
-            throw error;
-          }
-          record("done", outputOf(value, secrets()));
-          return value;
-        };
-      }
-      try {
-        return await step.do(name, ...rest);
-      } catch (error) {
-        record("failed", { error: errorOf(error, secrets()) });
-        throw error;
-      }
+/**
+ * What stands in for the run tracker's namespace: a tracker for every run, which prints what the journal
+ * tells it. Printing is none of the calls the platform counts, so the journal's limit on them is lifted.
+ */
+function printer(env) {
+  const tracker = {
+    async events(run, events) {
+      if (!run || typeof run.runId !== "string" || !Array.isArray(events)) return;
+      const secrets = secretsOf(env);
+      for (const event of events) if (event && typeof event === "object") report(run, event, secrets);
     },
-    sleep(name, duration) {
-      return wait(next("sleep", name), () => step.sleep(name, duration), false);
-    },
-    sleepUntil(name, at) {
-      return wait(next("sleep", name), () => step.sleepUntil(name, at), false);
-    },
-    waitForEvent(name, options) {
-      return wait(next("waitForEvent", name), () => step.waitForEvent(name, options), true);
+    async flush() {
+      return null;
     },
   };
-  return new Proxy(step, {
-    get(target, prop) {
-      if (Object.prototype.hasOwnProperty.call(wrapped, prop)) return wrapped[prop];
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  return { unmetered: true, idFromName: (name) => name, get: () => tracker };
+}
+
+/** The Worker's env with the printer where the tracker's binding would be. */
+function traced(env) {
+  return { ...env, [TRACKER]: printer(env) };
 }
 
 export class ${className} extends entry.${className} {
-  async run(event, step) {
-    const instanceId = typeof event?.instanceId === "string" ? event.instanceId : "";
-    return super.run(event, instanceId ? traced(step, instanceId, this.env) : step);
+  constructor(ctx, env) {
+    super(ctx, traced(env));
   }
 }
 
@@ -230,13 +180,18 @@ async function terminate(request, env) {
 }
 
 const base = entry.default;
+/** A handler that can start a run, given the env that prints the run's first word. */
+const starting = (name) =>
+  typeof base?.[name] === "function" ? { [name]: (first, env, ctx) => base[name](first, traced(env), ctx) } : {};
 export default base && typeof base === "object"
   ? {
       ...base,
+      ...starting("scheduled"),
+      ...starting("queue"),
       async fetch(request, env, ctx) {
         if (request.headers.get(ACTION_HEADER) === "terminate") return terminate(request, env);
         if (typeof base.fetch !== "function") return new Response("Not found", { status: 404 });
-        return base.fetch(request, env, ctx);
+        return base.fetch(request, traced(env), ctx);
       },
     }
   : base;

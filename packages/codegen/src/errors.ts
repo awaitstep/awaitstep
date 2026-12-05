@@ -33,8 +33,8 @@ export class GenerateInputError extends Error {
 /**
  * The provider no longer has the run: its workflow is gone from the account
  * (taken down, deleted there), or the instance is (its records aged out).
- * Thrown from `getRunDetail` and `controlRun` so the caller can stop asking —
- * any other failure there is worth retrying.
+ * Thrown from `controlRun` so the caller can say so — any other failure
+ * there is worth retrying.
  */
 export class RunGoneError extends Error {
   constructor(readonly what: 'workflow' | 'instance') {
@@ -60,21 +60,6 @@ export class ProviderBusyError extends Error {
   ) {
     super(message)
     this.name = 'ProviderBusyError'
-  }
-}
-
-/**
- * The account can't be read now, whichever of its runs is asked about: it is
- * at a rate limit, or it turned the credentials away. Thrown from
- * `getRunDetail`; the caller leaves the account alone for `retryAfterSeconds`.
- */
-export class ProviderUnreadableError extends Error {
-  constructor(
-    message: string,
-    readonly retryAfterSeconds: number,
-  ) {
-    super(message)
-    this.name = 'ProviderUnreadableError'
   }
 }
 

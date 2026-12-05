@@ -11,6 +11,7 @@ import {
 import { withoutComments } from '../../requirements.js'
 import { mentionsIdentifier } from '../../code-text.js'
 import { generateStepConfig } from './config.js'
+import { inlineCall } from './inline.js'
 import { DEFAULT_STEP_CONFIG } from './step.js'
 
 const TEMPLATE_HEAD = /export\s+default\s+async\s+function\b/
@@ -516,7 +517,7 @@ export function generateCustomNodeModule(
   node: WorkflowNode,
   templateSource: string,
   ctx: GenerationContext,
-  _mode: GenerateMode = 'workflow',
+  mode: GenerateMode = 'workflow',
   options: CustomNodeOptions = {},
 ): string {
   const imports = hoistableImports(templateSource, node)
@@ -589,7 +590,11 @@ ${fieldEntries}
     entries.size > 0
       ? `$${varName}({ env, inputs: { ${[...entries].map(([key, expr]) => (key === expr ? key : `${key}: ${expr}`)).join(', ')} } })`
       : `$${varName}({ env })`
-  if (isInlineTemplateNode(node)) return `${prefix}await ${invoke};`
+  if (isInlineTemplateNode(node)) {
+    // In a workflow the run still says the node ran; a function reports no steps.
+    const made = mode === 'script' ? invoke : inlineCall(stepLabel(node), invoke)
+    return `${prefix}await ${made};`
+  }
   const config = generateStepConfig(templateStepConfig(node, options.runtime))
   const configArg = config ? `, ${config}` : ''
   return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, () => ${invoke});`
@@ -647,8 +652,10 @@ ${paramsEntries}
 })`
 
   let stepCode: string
-  if (mode === 'script' || isInlineTemplateNode(node)) {
+  if (mode === 'script') {
     stepCode = `${prefix}await ${call};`
+  } else if (isInlineTemplateNode(node)) {
+    stepCode = `${prefix}await ${inlineCall(stepLabel(node), call)};`
   } else {
     const config = generateStepConfig(templateStepConfig(node, options.runtime))
     const configArg = config ? `, ${config}` : ''

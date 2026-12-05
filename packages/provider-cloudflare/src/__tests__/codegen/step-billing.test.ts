@@ -111,7 +111,8 @@ describe('step billing audit', () => {
 
   it('the manifest claims every top-level labeled step', () => {
     for (const step of bundle.manifest!.steps) {
-      if (step.stepName === undefined) continue
+      // An inline node reports under its label and is no step: nothing is billed for it.
+      if (step.stepName === undefined || step.kind === 'inline') continue
       // A loop body's label carries the iteration suffix in the text.
       expect(labels.map(withoutLoopSuffix)).toContain(step.stepName)
     }

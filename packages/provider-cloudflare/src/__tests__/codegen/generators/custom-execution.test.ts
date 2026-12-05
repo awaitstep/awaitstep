@@ -118,7 +118,7 @@ describe('a custom node as its own module', () => {
     expect(module.source).not.toContain('class ')
   })
 
-  it('calls an Inline node directly, and never passes `inline` to the template', () => {
+  it('calls an Inline node with no step, as an inline node the run reports, and never passes `inline` to the template', () => {
     const ctx = createGenerationContext([node()], { emitModules: true })
     const call = generateCustomNodeModule(
       node({ name: 'x', inline: true }),
@@ -129,7 +129,14 @@ describe('a custom node as its own module', () => {
         runtime: { defaultRetries: 3 },
       },
     )
-    expect(call).toBe('const Say_hello = await $Say_hello({ env });')
+    expect(call).toBe(
+      'const Say_hello = await flow.inline("Say hello (say)", () => $Say_hello({ env }));',
+    )
+    // A function reports no steps: the call is made bare.
+    const inFunction = createGenerationContext([node()], { emitModules: true })
+    expect(
+      generateCustomNodeModule(node({ name: 'x', inline: true }), SCAFFOLD, inFunction, 'script'),
+    ).toBe('const Say_hello = await $Say_hello({ env });')
     const module = ctx.files.find((f) => f.path === 'nodes/Say_hello.ts')!
     expect(module.source).not.toContain('"inline"')
   })

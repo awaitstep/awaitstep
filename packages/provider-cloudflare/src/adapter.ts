@@ -22,13 +22,13 @@ import {
 import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
 import type {
   FunctionCallRequest,
+  RunFlushRequest,
   FunctionCallResult,
   HandlerConversionResult,
-  RunChange,
-  WatchRunOptions,
 } from '@awaitstep/codegen'
 import { InstanceExistsError } from '@awaitstep/codegen'
 import { callFunction, isCallableUrl } from './call-function.js'
+import { flushRun } from './run-flush.js'
 import { deployedWorkerUrl } from './deploy/worker-url.js'
 import { compileBundle } from './compile-bundle.js'
 import { generateScriptBundle, generateWorkflowBundle } from './codegen/generate.js'
@@ -36,7 +36,6 @@ import {
   describeProvider,
   importSpecifiers,
   providerFromSpecifier,
-  ProviderUnreadableError,
   RunGoneError,
   withoutComments,
 } from '@awaitstep/codegen'
@@ -50,8 +49,6 @@ import type {
   DeployResult,
   DeployRunOptions,
   ProviderConfig,
-  WorkflowRunStatus,
-  WorkflowRunDetail,
   LocalDevSession,
   LocalDevOptions,
   ProcessLogEntry,
@@ -68,11 +65,8 @@ import {
   stopLocalDev,
 } from './local-dev.js'
 import { workerName, sanitizedWorkflowName } from './naming.js'
-import { mapCFStatus } from './status-map.js'
-import { toRunDetail } from './run-detail.js'
-import { watchInstance } from './run-watch.js'
 import { CloudflareAPI } from './api.js'
-import { CloudflareApiError, goneFrom, unreadableSeconds } from './api-error.js'
+import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
@@ -537,7 +531,12 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       triggerCode,
       retention,
       schedules,
-      reportRuns: Boolean(config?.envVars?.[REPORT_TOKEN_VAR]),
+      // Every deployed workflow carries the tracker's class; its runs are journaled when they have
+      // somewhere to report. A test session's are journaled too: its entry prints what the journal says,
+      // which is where the session's steps come from (`test-sessions/test-entry.ts`).
+      runTracker: true,
+      reportRuns:
+        Boolean(config?.envVars?.[REPORT_TOKEN_VAR]) || config?.options?.['testSession'] === true,
     })
   }
 
@@ -827,6 +826,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return isCallableUrl(url)
   }
 
+  flushRun(request: RunFlushRequest, fetcher?: typeof fetch): Promise<boolean> {
+    return flushRun(request, fetcher)
+  }
+
   runUrl(recordedUrl: string | null, deploySettings: unknown): string | null {
     if (!recordedUrl || !isCallableUrl(recordedUrl)) return null
     // Wrangler printed it: the worker's own address, whatever its routes.
@@ -901,53 +904,6 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       if (goneFrom(err) === 'instance') return false
       throw err
     }
-  }
-
-  async getStatus(instanceId: string, config: ProviderConfig): Promise<WorkflowRunStatus> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — getStatus is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-
-    const api = new CloudflareAPI({ accountId, apiToken })
-    const status = await api.getInstanceStatus(workflowName, instanceId)
-
-    return {
-      instanceId: status.id,
-      status: mapCFStatus(status.status),
-      output: status.output,
-      error: status.error,
-    }
-  }
-
-  async getRunDetail(instanceId: string, config: ProviderConfig): Promise<WorkflowRunDetail> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — getRunDetail is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-    const api = new CloudflareAPI({ accountId, apiToken })
-    try {
-      return toRunDetail(await api.getInstanceStatus(workflowName, instanceId))
-    } catch (err) {
-      const seconds = unreadableSeconds(err)
-      if (seconds !== null) throw new ProviderUnreadableError((err as Error).message, seconds)
-      throw goneOr(err)
-    }
-  }
-
-  watchRun(
-    instanceId: string,
-    config: ProviderConfig,
-    options: WatchRunOptions,
-  ): AsyncIterable<RunChange> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — watchRun is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-    return watchInstance({ accountId, apiToken, workflowName, instanceId, ...options })
   }
 
   async controlRun(

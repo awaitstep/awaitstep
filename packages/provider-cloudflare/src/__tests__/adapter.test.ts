@@ -157,6 +157,18 @@ describe('CloudflareWorkflowsAdapter', () => {
         'env.WORKFLOW.create({ params, retention: AWAITSTEP_RETENTION })',
       )
     })
+
+    it('journals the workflow’s runs for a test session only', () => {
+      const session: ProviderConfig = {
+        provider: 'cloudflare',
+        credentials: {},
+        options: { testSession: true },
+      }
+      expect(providerEntrySource(adapter.generate(simpleIR, session))).toContain(
+        'awaitstepJournaledRun',
+      )
+      expect(providerEntrySource(adapter.generate(simpleIR))).not.toContain('awaitstepJournaledRun')
+    })
   })
 
   describe('deploy', () => {
@@ -198,7 +210,7 @@ describe('CloudflareWorkflowsAdapter', () => {
         // The deployers name the Workflow sanitizedWorkflowName(name), once. A run lookup
         // with the stored name must ask Cloudflare for that same Workflow.
         lookedUp.names = []
-        await adapter.getRunDetail('i-1', {
+        await adapter.hasInstance('i-1', {
           ...providerConfig,
           options: { workflowName: result.deployedName },
         })
@@ -208,39 +220,22 @@ describe('CloudflareWorkflowsAdapter', () => {
 
     it('says a run is gone when Cloudflare has no such Workflow or instance, and nothing else', async () => {
       const config = { ...providerConfig, options: { workflowName: 'Lead enrichment' } }
+      const pause = () =>
+        adapter.controlRun('pause', { workflowName: 'Lead enrichment', instanceId: 'i-1', config })
       lookedUp.fail = new CloudflareApiError('workflows.api.error.workflow.not_found', 404)
-      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({
-        name: 'RunGoneError',
-        what: 'workflow',
-      })
+      await expect(pause()).rejects.toMatchObject({ name: 'RunGoneError', what: 'workflow' })
       lookedUp.fail = new CloudflareApiError('workflows.api.error.instance.not_found', 404)
-      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({ what: 'instance' })
-      // Run control says so too, instead of failing with Cloudflare's text.
-      await expect(
-        adapter.controlRun('pause', { workflowName: 'Lead enrichment', instanceId: 'i-1', config }),
-      ).rejects.toBeInstanceOf(RunGoneError)
+      await expect(pause()).rejects.toMatchObject({ what: 'instance' })
+      // An instance that is not there is an answer to whether there is one; a missing Workflow is not.
+      expect(await adapter.hasInstance('i-1', config)).toBe(false)
       // An outage, a refused token, or a 404 about something else is worth asking again.
       for (const fail of [
         new CloudflareApiError('Internal error', 500),
         new CloudflareApiError('Could not route to /accounts/x', 404),
       ]) {
         lookedUp.fail = fail
-        await expect(adapter.getRunDetail('i-1', config)).rejects.not.toBeInstanceOf(RunGoneError)
+        await expect(pause()).rejects.not.toBeInstanceOf(RunGoneError)
       }
-      lookedUp.fail = null
-    })
-
-    it.each([
-      [429, 60],
-      [401, 300],
-      [403, 300],
-    ])('says the account can’t be read on a %i, and for how long', async (status, seconds) => {
-      const config = { ...providerConfig, options: { workflowName: 'Lead enrichment' } }
-      lookedUp.fail = new CloudflareApiError('no', status)
-      await expect(adapter.getRunDetail('i-1', config)).rejects.toMatchObject({
-        name: 'ProviderUnreadableError',
-        retryAfterSeconds: seconds,
-      })
       lookedUp.fail = null
     })
 
@@ -444,14 +439,6 @@ describe('CloudflareWorkflowsAdapter', () => {
     it('returns an instance ID', async () => {
       const result = await adapter.trigger('awaitstep-test', { input: 1 }, providerConfig)
       expect(result.instanceId).toBe('instance-abc')
-    })
-  })
-
-  describe('getStatus', () => {
-    it('returns mapped workflow status', async () => {
-      const result = await adapter.getStatus('instance-abc', providerConfig)
-      expect(result.status).toBe('complete')
-      expect(result.output).toEqual({ result: 42 })
     })
   })
 })

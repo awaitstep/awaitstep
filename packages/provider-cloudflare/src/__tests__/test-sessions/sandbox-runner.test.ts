@@ -289,8 +289,9 @@ describe('SandboxTestSessionRunner', () => {
 
   describe('steps and terminate', () => {
     const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
-    const line = (event: Record<string, unknown>) =>
-      `${stepMarker('p')}${JSON.stringify({ instanceId: 'i-1', kind: 'do', index: 1, at: 0, ...event })}`
+    const line = (event: Record<string, unknown>, runId = 'i-1', mark = 'p') =>
+      `${stepMarker(mark)}${JSON.stringify({ runId, createdAt: 1, codeAt: 1, cut: false, event: { expectBy: 99, ...event } })}`
+    const fetchRef = { name: 'Fetch', kind: 'do', index: 0 }
 
     it('runs a workflow session through its test entry; a script keeps its own', async () => {
       const sandbox = makeFakeSandbox()
@@ -321,11 +322,11 @@ describe('SandboxTestSessionRunner', () => {
       const logs = {
         stdout: [
           'hello',
-          line({ name: 'Fetch', event: 'attempt', attempt: 1 }),
-          line({ name: 'Fetch', event: 'done', output: { ok: true } }),
-          line({ instanceId: 'i-2', name: 'Other', event: 'attempt', attempt: 1 }),
+          line({ t: 'step-start', ...fetchRef, attempt: 1, at: 1 }),
+          line({ t: 'step-end', ...fetchRef, attempt: 1, status: 'complete', output: '{"ok":true}', at: 2 }), // prettier-ignore
+          line({ t: 'step-start', name: 'Other', kind: 'do', index: 0, attempt: 1, at: 1 }, 'i-2'),
           // A line the code printed with a marker it guessed: not a step here.
-          `${stepMarker('s')}${JSON.stringify({ instanceId: 'i-1', name: 'Forged', kind: 'do', index: 1, at: 0, event: 'done' })}`,
+          line({ t: 'step-end', name: 'Forged', kind: 'do', index: 0, attempt: 1, status: 'complete', at: 2 }, 'i-1', 's'), // prettier-ignore
           'bye',
           '',
         ].join('\n'),

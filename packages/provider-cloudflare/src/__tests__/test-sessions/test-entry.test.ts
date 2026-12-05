@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { TEST_STEP_OUTPUT_LIMIT } from '@awaitstep/codegen'
 import {
   MAX_MARKER_LINE,
   MAX_NAME,
   parseStepMarker,
   stepMarker,
-  type StepEvent,
+  stepsFromLines,
 } from '../../test-sessions/step-records.js'
 import {
   TEST_ACTION_HEADER,
@@ -20,29 +20,82 @@ import {
 } from '../../test-sessions/test-entry.js'
 
 /**
- * The generated entry, run in Node against a stand-in for the compiled
- * workflow: what it prints for each step, and how it ends an instance.
+ * The generated entry, run in Node against a stand-in for the compiled workflow. The stand-in journals its
+ * run as a generated workflow does (the real SDK's journal, with a sink like `trackerSink`), so what the
+ * entry's printer is told is what a deployed run's tracker would be.
  */
 
 const SECRET = 'hunter2-very-secret'
+const QUOTED_SECRET = 'pa"ss\\word-long'
 const token = 'a'.repeat(32)
 const marker = stepMarker(token)
+const SDK_URL = pathToFileURL(
+  join(dirname(fileURLToPath(import.meta.url)), '../../../../sdk/dist/index.js'),
+).href
 
-// The workflow the entry wraps: its `run` does whatever the test hands it.
-const WORKER = `
-export class Flow {
-  constructor(env) { this.env = env; }
-  async run(event, step) { return globalThis.__body(event, step); }
+/** The stand-in's workflow class: a copy of what a generated workflow's `run` does with the journal. */
+const flowSource = (sdk: string) => `
+import { RunJournal, journaledHost, journaledRun, createWorkflowContext } from ${JSON.stringify(sdk)};
+
+// As \`trackerSink\` in run-tracker-object.ts.
+function trackerSink(ns) {
+  return {
+    unmetered: ns?.unmetered === true,
+    emit: async (run, events) => {
+      if (ns) await ns.get(ns.idFromName(run.runId)).events(run, events);
+    },
+  };
 }
+
+function hostOf(step) {
+  const refuse = async () => { throw new Error("not in this test"); };
+  return {
+    do: (name, config, fn) => (config ? step.do(name, config, fn) : step.do(name, fn)),
+    sleep: (name, duration) => step.sleep(name, duration),
+    sleepUntil: (name, at) => step.sleepUntil(name, at),
+    waitForEvent: (name, options) => step.waitForEvent(name, options),
+    startWorkflow: refuse,
+    workflowStatus: refuse,
+    getInstance: refuse,
+    callScript: refuse,
+  };
+}
+
+export class Flow {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async run(event, step) {
+    const journal = new RunJournal(
+      trackerSink(this.env.AWAITSTEP_RUN_TRACKER),
+      { workflow: "workflow", runId: event.instanceId, createdAt: new Date(event.timestamp).getTime() },
+      (promise) => this.ctx.waitUntil(promise),
+      globalThis.__journalOptions,
+    );
+    const flow = createWorkflowContext({ env: this.env, event, host: journaledHost(hostOf(step), journal) });
+    return journaledRun(journal, async () => globalThis.__body(flow, step));
+  }
+}
+`
+
+const WORKER = `${flowSource(SDK_URL)}
 export const other = 42;
 export default {
-  async fetch() { return new Response("from the workflow"); },
-  async scheduled() { return "scheduled"; },
+  async fetch(request, env) { return Response.json({ unmetered: env.AWAITSTEP_RUN_TRACKER?.unmetered }); },
+  async scheduled(controller, env) { return { unmetered: env.AWAITSTEP_RUN_TRACKER?.unmetered }; },
+  async queue(batch, env) { return { unmetered: env.AWAITSTEP_RUN_TRACKER?.unmetered }; },
+  async email() { return "email"; },
 };
 `
 
+type Global = {
+  __printed?: string[]
+  __body?: unknown
+  __journalOptions?: unknown
+  __seen?: string[]
+}
+const g = globalThis as Global
+
 let dir: string
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the generated module is untyped
 let mod: any
 
 beforeAll(async () => {
@@ -86,136 +139,234 @@ function fakeStep(maxAttempts = 3) {
     async waitForEvent(_name: string, options: { type: string }) {
       return { type: options.type, payload: { by: 'ada', token: SECRET } }
     },
-    extra() {
-      return 'kept'
-    },
   }
+}
+
+type Flow = {
+  step: <T>(name: string, config: unknown, fn: () => Promise<T>) => Promise<T>
+} & Record<string, (...args: never[]) => unknown>
+interface Wanted {
+  step: <T>(name: string, fn: (c: { attempt: number }) => Promise<T>) => Promise<T>
+  sleep: (name: string, duration: string) => Promise<void>
+  sleepUntil: (name: string, at: Date) => Promise<void>
+  waitForEvent: (name: string, options: { type: string }) => Promise<unknown>
+  mark: (name: string, what: 'start' | 'end') => void
+  inline: <T>(name: string, fn: () => T | Promise<T>) => Promise<T>
 }
 
 async function run(
-  body: (step: ReturnType<typeof fakeStep>) => Promise<unknown>,
-  options: { instanceId?: string; env?: Record<string, unknown> } = {},
+  body: (flow: Wanted) => Promise<unknown>,
+  options: {
+    instanceId?: string
+    env?: Record<string, unknown>
+    journal?: Record<string, unknown>
+  } = {},
 ) {
   const printed: string[] = []
-  ;(globalThis as { __printed?: string[] }).__printed = printed
-  ;(globalThis as { __body?: unknown }).__body = (_event: unknown, step: never) => body(step)
-  const flow = new mod.Flow(options.env ?? { API_TOKEN: SECRET, SHORT: 'abc' })
+  g.__printed = printed
+  g.__journalOptions = options.journal
+  g.__body = (flow: Flow) => body(flow as unknown as Wanted)
+  const instanceId = options.instanceId ?? 'i-1'
+  const flow = new mod.Flow({ waitUntil() {} }, options.env ?? { API_TOKEN: SECRET, SHORT: 'abc' })
   let thrown: unknown
   try {
-    await flow.run({ instanceId: options.instanceId ?? 'i-1', payload: {} }, fakeStep())
+    await flow.run({ instanceId, payload: {}, timestamp: new Date() }, fakeStep())
   } catch (error) {
     thrown = error
   } finally {
-    delete (globalThis as { __printed?: string[] }).__printed
+    delete g.__printed
+    delete g.__journalOptions
   }
-  const events = printed
-    .map((text) => parseStepMarker(text, marker))
-    .filter((e): e is StepEvent => e !== null)
-  return { printed, events, thrown }
+  const events = printed.map((text) => parseStepMarker(text, marker)).filter((e) => e !== null)
+  return { printed, events, thrown, steps: stepsFromLines(printed, marker, instanceId).steps }
 }
 
 describe('the test entry', () => {
-  it('re-exports the workflow’s module, its own default handlers kept', async () => {
+  it('re-exports the workflow’s module, its other default handlers kept', async () => {
     expect(mod.other).toBe(42)
-    expect(await mod.default.scheduled()).toBe('scheduled')
-    const res = await mod.default.fetch(new Request('http://x/'), {}, {})
-    expect(await res.text()).toBe('from the workflow')
+    expect(await mod.default.email()).toBe('email')
   })
 
-  it('reports a step’s retries with their errors, then its output', async () => {
+  it.each(['fetch', 'scheduled', 'queue'])(
+    'hands the printer, not the run tracker, to the wrapped %s handler',
+    async (name) => {
+      const env = { AWAITSTEP_RUN_TRACKER: { unmetered: false } }
+      const out =
+        name === 'fetch'
+          ? await (await mod.default.fetch(new Request('http://x/'), env, {})).json()
+          : await mod.default[name]({}, env, {})
+      expect(out).toEqual({ unmetered: true })
+    },
+  )
+
+  it('lists a step’s retries with their errors, then its output', async () => {
     let tries = 0
-    const { events } = await run((step) =>
-      step.do('Flaky', async () => {
-        tries += 1
-        if (tries < 3) throw new Error(`try ${tries} with ${SECRET}`)
-        return { ok: true }
-      }),
+    const { steps } = await run((flow) =>
+      flow.step(
+        'Flaky',
+        { retries: { limit: 3 } } as never,
+        (async () => {
+          tries += 1
+          if (tries < 3) throw new Error(`try ${tries} with ${SECRET}`)
+          return { ok: true }
+        }) as never,
+      ),
     )
-    expect(events.map((e) => [e.event, e.attempt])).toEqual([
-      ['attempt', 1],
-      ['attemptFailed', 1],
-      ['attempt', 2],
-      ['attemptFailed', 2],
-      ['attempt', 3],
-      ['done', undefined],
+    expect(steps).toHaveLength(1)
+    expect(steps[0]).toMatchObject({
+      name: 'Flaky',
+      kind: 'do',
+      status: 'complete',
+      attemptCount: 3,
+      output: { ok: true },
+    })
+    expect(steps[0]!.attempts!.map((a) => a.error?.message)).toEqual([
+      'try 1 with [secret]',
+      'try 2 with [secret]',
+      undefined,
     ])
-    expect(events[1]!.error).toEqual({ name: 'Error', message: 'try 1 with [secret]' })
-    expect(events.at(-1)!.output).toEqual({ ok: true })
   })
 
-  it('reports a step that gives up as failed, and rethrows', async () => {
-    const { events, thrown } = await run((step) =>
-      step.do('Broken', async () => {
-        throw new TypeError('nope')
-      }),
+  it('lists a step that gives up as errored, and rethrows', async () => {
+    const { steps, thrown } = await run((flow) =>
+      flow.step(
+        'Broken',
+        { retries: { limit: 0 } } as never,
+        (async () => {
+          throw new TypeError('nope')
+        }) as never,
+      ),
     )
-    expect(events.at(-1)).toMatchObject({ event: 'failed', error: { name: 'TypeError' } })
+    expect(steps[0]).toMatchObject({ name: 'Broken', status: 'errored', error: { name: 'TypeError', message: 'nope' } }) // prettier-ignore
     expect((thrown as Error).message).toBe('nope')
   })
 
-  it('names each occurrence of a step, and reports sleeps and waits', async () => {
-    const { events } = await run(async (step) => {
-      await step.do('Same', async () => 1)
-      await step.do('Same', async () => 2)
-      await step.sleep('Nap', '1 second')
-      await step.sleepUntil('Later', new Date())
-      return step.waitForEvent('Approve', { type: 'approve' })
+  it('lists each occurrence of a name as its own step, with its sleeps and waits', async () => {
+    const { steps } = await run(async (flow) => {
+      await flow.step('Same', async () => 1)
+      await flow.step('Same', async () => 2)
+      await flow.sleep('Nap', '1 second')
+      await flow.sleepUntil('Later', new Date())
+      return flow.waitForEvent('Approve', { type: 'approve' })
     })
-    const done = events.filter((e) => e.event === 'done').map((e) => [e.kind, e.name, e.index])
-    expect(done).toEqual([
-      ['do', 'Same', 1],
-      ['do', 'Same', 2],
-      ['sleep', 'Nap', 1],
-      ['sleep', 'Later', 1],
-      ['waitForEvent', 'Approve', 1],
+    expect(steps.map((s) => [s.kind, s.name, s.index, s.status])).toEqual([
+      ['do', 'Same', 1, 'complete'],
+      ['do', 'Same', 2, 'complete'],
+      ['sleep', 'Nap', 1, 'complete'],
+      ['sleep', 'Later', 1, 'complete'],
+      ['waitForEvent', 'Approve', 1, 'complete'],
     ])
-    expect(events.filter((e) => e.event === 'waiting').map((e) => e.name)).toEqual([
-      'Nap',
-      'Later',
-      'Approve',
+    expect(steps.map((s) => s.output)).toEqual([
+      1,
+      2,
+      undefined,
+      undefined,
+      // What the wait took, without the secret; a short secret is left alone.
+      { type: 'approve', payload: { by: 'ada', token: '[secret]' } },
     ])
-    // What the wait took, without the secret; a short secret is left alone.
-    expect(events.at(-1)!.output).toEqual({
-      type: 'approve',
-      payload: { by: 'ada', token: '[secret]' },
+  })
+
+  it('lists the marks and runs of inline code as inline steps', async () => {
+    const { steps } = await run(async (flow) => {
+      flow.mark('Tidy', 'start')
+      flow.mark('Tidy', 'end')
+      await flow.inline('Calc', () => 7)
+      await flow.step('Fetch', async () => 1)
     })
+    expect(steps.map((s) => [s.kind, s.name, s.status, s.attempts])).toEqual([
+      ['inline', 'Tidy', 'complete', undefined],
+      ['inline', 'Calc', 'complete', undefined],
+      ['do', 'Fetch', 'complete', expect.any(Array)],
+    ])
   })
 
   it('cuts output past the limit and marks it cut', async () => {
-    const { events } = await run((step) =>
-      step.do('Big', async () => 'é'.repeat(TEST_STEP_OUTPUT_LIMIT)),
+    const { steps } = await run((flow) =>
+      flow.step('Big', async () => 'é'.repeat(TEST_STEP_OUTPUT_LIMIT)),
     )
-    const done = events.at(-1)!
-    expect(done.outputTruncated).toBe(true)
-    expect(new TextEncoder().encode(done.output as string).length).toBeLessThanOrEqual(
-      TEST_STEP_OUTPUT_LIMIT,
-    )
-    expect(done.output as string).not.toContain('�')
+    const [big] = steps
+    expect(big!.outputTruncated).toBe(true)
+    const output = String(big!.output)
+    expect(new TextEncoder().encode(output).length).toBeLessThanOrEqual(TEST_STEP_OUTPUT_LIMIT)
+    expect(output).not.toContain('�')
   })
 
   // Escaping can double a cut output: a line past the reader's limit would hide the step for good.
   it('keeps every line readable, however its output escapes or its name runs', async () => {
-    const { printed, events } = await run(async (step) => {
-      await step.do('Slashes', async () => '\\'.repeat(9000))
-      await step.do('n'.repeat(5000), async () => 1)
+    const { printed, steps } = await run(async (flow) => {
+      await flow.step('Slashes', async () => '\\'.repeat(9000))
+      await flow.step('n'.repeat(5000), async () => 1)
     })
     expect(printed.every((text) => text.length <= MAX_MARKER_LINE)).toBe(true)
-    const slashes = events.filter((e) => e.name === 'Slashes').at(-1)!
-    expect(slashes).toMatchObject({ event: 'done', outputTruncated: true })
-    const named = events.filter((e) => e.kind === 'do' && e.name.startsWith('n'))
-    expect(named.map((e) => e.name.length)).toEqual([MAX_NAME, MAX_NAME])
+    expect(steps.map((s) => [s.name.length, s.status])).toEqual([
+      ['Slashes'.length, 'complete'],
+      [MAX_NAME, 'complete'],
+    ])
+    expect(steps[0]!.outputTruncated).toBe(true)
   })
 
-  it('leaves the rest of step as it was', async () => {
-    const { events } = await run(async (step) => {
-      expect(step.extra()).toBe('kept')
+  it('never prints a secret of the session, raw or escaped, but leaves a short one', async () => {
+    for (const secret of [SECRET, QUOTED_SECRET]) {
+      const { printed, steps } = await run(
+        async (flow) => {
+          await flow.step(`call ${secret}`, async () => ({ got: secret, list: [secret] }))
+          await flow.step(
+            'Fails',
+            { retries: { limit: 0 } } as never,
+            (async () => {
+              throw new Error(`bad ${secret} and abc`)
+            }) as never,
+          )
+        },
+        { env: { API_TOKEN: secret, SHORT: 'abc' } },
+      )
+      expect(printed.length).toBeGreaterThan(0)
+      for (const form of [
+        secret,
+        JSON.stringify(secret).slice(1, -1),
+        JSON.stringify(JSON.stringify(secret)).slice(1, -1),
+      ]) {
+        // prettier-ignore
+        expect(printed.some((text) => text.includes(form))).toBe(false)
+      }
+      expect(steps.map((s) => s.name)).toEqual(['call [secret]', 'Fails'])
+      expect(steps[0]!.output).toEqual({ got: '[secret]', list: ['[secret]'] })
+      // The short secret is below the floor for hiding: it stays.
+      expect(steps[1]!.error!.message).toBe('bad [secret] and abc')
+    }
+  })
+
+  it('prints no step keys of the run', async () => {
+    const { printed } = await run((flow) => flow.step('Fetch', async () => 1))
+    expect(printed.length).toBeGreaterThan(0)
+    expect(printed.some((text) => text.includes('stepKeys'))).toBe(false)
+  })
+
+  it('prints every call of a run past the journal’s limit on them', async () => {
+    const { steps } = await run(
+      async (flow) => {
+        for (let i = 0; i < 30; i++) await flow.step(`s${i}`, async () => i)
+      },
+      { journal: { maxCalls: 2 } },
+    )
+    expect(steps).toHaveLength(30)
+    expect(steps.every((s) => s.status === 'complete')).toBe(true)
+  })
+
+  it('lists a run of 450 steps in full', async () => {
+    const { steps } = await run(async (flow) => {
+      for (let i = 0; i < 450; i++) await flow.step(`s${i}`, async () => i)
+    })
+    expect(steps).toHaveLength(450)
+    expect(steps.at(-1)).toMatchObject({ name: 's449', status: 'complete', output: 449 })
+  })
+
+  it('lists nothing for a run with no instance id', async () => {
+    const { steps, events } = await run((flow) => flow.step('Fetch', async () => 1), {
+      instanceId: '',
     })
     expect(events).toEqual([])
-  })
-
-  it('reports nothing for a run with no instance id', async () => {
-    const { printed } = await run((step) => step.do('Fetch', async () => 1), { instanceId: '' })
-    expect(printed).toEqual([])
+    expect(steps).toEqual([])
   })
 
   describe('terminate', () => {
@@ -267,18 +418,13 @@ describe('the test entry', () => {
     })
   })
 
-  it('refuses a class name that is not one', () => {
+  it('refuses a class name that is not one, and a bad token', () => {
     expect(() =>
       testEntrySource({ entry: 'worker.js', className: 'X; evil()', token, secretNames: [] }),
     ).toThrow(/Not a class name/)
     expect(() =>
       testEntrySource({ entry: 'worker.js', className: 'Flow', token: '"; x', secretNames: [] }),
     ).toThrow(/Not a session token/)
-  })
-
-  it('keeps a secret out of a step’s name', async () => {
-    const { events } = await run((step) => step.do(`call ${SECRET}`, async () => 1))
-    expect(events.every((e) => e.name === 'call [secret]')).toBe(true)
   })
 })
 
@@ -289,13 +435,11 @@ describe('the test entry, with the held console.log', () => {
     realDir = await mkdtemp(join(tmpdir(), 'awaitstep-test-entry-log-'))
     await writeFile(
       join(realDir, 'worker.js'),
-      `const original = console.log;
+      `${flowSource(SDK_URL).replace('export class Flow', 'class Inner')}
+const original = console.log;
 globalThis.__seen = [];
 console.log = (...args) => { globalThis.__seen.push(String(args[0])); };
-export class Flow {
-  constructor(env) { this.env = env; }
-  async run(event, step) { return step.do("Fetch", async () => 1); }
-}
+export class Flow extends Inner {}
 export const restore = () => { console.log = original; };
 export default {};
 `,
@@ -313,20 +457,19 @@ export default {};
 
   it('prints through the console.log held before the workflow’s code ran', async () => {
     const printed = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the generated module is untyped
     const entry: any = await import(pathToFileURL(join(realDir, 'entry.mjs')).href)
+    g.__body = (flow: Wanted) => flow.step('Fetch', async () => 1)
     try {
-      await new entry.Flow({}).run(
-        { instanceId: 'i-1' },
-        {
-          do: async (_name: string, callback: (c: unknown) => unknown) => callback({ attempt: 1 }),
-        },
+      await new entry.Flow({ waitUntil() {} }, {}).run(
+        { instanceId: 'i-1', payload: {}, timestamp: new Date() },
+        fakeStep(),
       )
     } finally {
       entry.restore()
       printed.mockRestore()
     }
-    const seen = (globalThis as { __seen?: string[] }).__seen ?? []
+    const seen = g.__seen ?? []
     expect(seen.some((text) => text.includes('awaitstep-step'))).toBe(false)
   })
 })

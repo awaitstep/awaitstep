@@ -1,6 +1,11 @@
 import { deriveQueueName, toCFQueueName, type BindingRequirement } from './codegen/bindings.js'
 import type { SubWorkflowBinding } from './codegen/generators/sub-workflow.js'
 import type { SubScriptBinding } from './codegen/generators/sub-script.js'
+import {
+  RUN_TRACKER_BINDING,
+  RUN_TRACKER_CLASS,
+  RUN_TRACKER_MIGRATION_TAG,
+} from './codegen/run-tracker.js'
 
 /**
  * The newest compatibility date the local runtime of the pinned wrangler
@@ -108,6 +113,11 @@ export interface WranglerWorkflowConfig {
     maxConcurrency?: number
   }>
   localDev?: boolean
+  /**
+   * The Worker carries the run tracker (the bundle's `runTracker`): its Durable Object class is bound, and
+   * created by a migration whose tag never changes, so a second deploy changes nothing. Generator-owned.
+   */
+  runTracker?: boolean
 }
 
 export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
@@ -145,6 +155,14 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
   }
   if (workflowsEntries.length > 0) {
     wranglerConfig.workflows = workflowsEntries
+  }
+  if (config.runTracker && !isScript) {
+    wranglerConfig.durable_objects = {
+      bindings: [{ name: RUN_TRACKER_BINDING, class_name: RUN_TRACKER_CLASS }],
+    }
+    wranglerConfig.migrations = [
+      { tag: RUN_TRACKER_MIGRATION_TAG, new_sqlite_classes: [RUN_TRACKER_CLASS] },
+    ]
   }
   if (config.previewUrls !== undefined) {
     wranglerConfig.preview_urls = config.previewUrls

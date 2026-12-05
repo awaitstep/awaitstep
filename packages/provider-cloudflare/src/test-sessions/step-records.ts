@@ -1,12 +1,26 @@
 import { TEST_STEP_ERROR_LIMIT, type TestInstanceSteps, type TestRunStep } from '@awaitstep/codegen'
+import {
+  applyEvents,
+  applyProbe,
+  cleanEvent,
+  isOpen,
+  stepKey,
+  TRACKER_DEFAULTS,
+  type ErrorInfo,
+  type JournalEvent,
+  type RunIdentity,
+  type RunState,
+  type StepRow,
+  type StepTry,
+  type TrackerStore,
+} from '@awaitstep/sdk'
+import { TRACKED_WORKFLOW } from '../codegen/run-tracker.js'
 
 /** The newest instances, and steps of one instance, a session keeps. */
 export const MAX_INSTANCES = 20
 export const MAX_STEPS = 500
 /** What a session's records may hold in all; the oldest instances go first. */
 export const MAX_BYTES = 2_000_000
-/** Tries of one step kept with their errors; later ones still count. */
-export const MAX_ATTEMPTS = 25
 /** A step's name as kept: the workflow's code names its steps. */
 export const MAX_NAME = 200
 /**
@@ -23,36 +37,29 @@ const MAX_DROPPED = 1_000
 const MAX_INSTANCE_ID = 100
 /** An error's name as kept. */
 const MAX_ERROR_NAME = 100
-/** The range a `Date` can hold, in ms either side of the epoch. */
-const MAX_TIME = 8.64e15
 
-const KINDS = new Set(['do', 'sleep', 'waitForEvent'])
-const EVENTS = new Set(['attempt', 'attemptFailed', 'done', 'failed', 'waiting'])
-const SETTLED = new Set(['complete', 'errored'])
+const KIND = { do: 'do', sleep: 'sleep', event: 'waitForEvent', inline: 'inline' } as const
 
-/** What a test run's step wrapper reports of one step, one marker line each. */
+/**
+ * One of the journal's events as a test session's entry printed it: whose run it is, the event, and whether
+ * the entry cut the output it carries.
+ */
 export interface StepEvent {
-  instanceId: string
-  name: string
-  kind: 'do' | 'sleep' | 'waitForEvent'
-  /** 1-based occurrence of (kind, name) in the run. */
-  index: number
-  /** An attempt began or failed, the step finished or failed, or a wait began. */
-  event: 'attempt' | 'attemptFailed' | 'done' | 'failed' | 'waiting'
-  at: number
-  attempt?: number
-  error?: { name: string; message: string }
-  output?: unknown
-  outputTruncated?: boolean
+  run: RunIdentity
+  event: JournalEvent
+  cut: boolean
 }
 
 /**
- * The start of a line a session's step wrapper writes to stdout. `token` is
+ * The start of a line a session's entry writes to stdout for one of its journal's events. `token` is
  * a random value the runner makes when the session starts and writes only
  * into the test entry, which prints through a `console.log` held before the
  * workflow's code runs. So that code never sees the token (it is in no API
- * response either) and cannot print a line that reads as a step. A line is
- * still bounded field by field, as one the entry did not write.
+ * response either). It can still reach the printer the entry puts where the
+ * tracker's binding would be, as a deployed workflow's code can reach its own
+ * tracker, so a marked line is no proof the journal wrote it: every line is
+ * bounded field by field, and says something only of the session's own runs
+ * to the person whose session it is.
  */
 export function stepMarker(token: string): string {
   return `\u001eawaitstep-step:${token} `
@@ -70,9 +77,9 @@ export function isStepLine(line: string, marker: string): boolean {
 }
 
 /**
- * The step event a line carries, or null when it is not a well-formed one for
- * this marker. The marker may follow whatever the runtime puts before a
- * logged line.
+ * The journal event a line carries, or null when it is not a well-formed one for this marker. The marker may
+ * follow whatever the runtime puts before a logged line. The event comes back as the tracker's own rules keep
+ * one (`cleanEvent`), with its name and its error held to a test's limits.
  */
 export function parseStepMarker(line: string, marker: string): StepEvent | null {
   const at = line.indexOf(marker)
@@ -84,57 +91,67 @@ export function parseStepMarker(line: string, marker: string): StepEvent | null 
     return null
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const e = value as Record<string, unknown>
-  const instanceId = e['instanceId']
-  if (typeof instanceId !== 'string' || instanceId.length === 0) return null
-  if (instanceId.length > MAX_INSTANCE_ID) return null
-  if (typeof e['name'] !== 'string') return null
-  if (typeof e['kind'] !== 'string' || !KINDS.has(e['kind'])) return null
-  if (typeof e['event'] !== 'string' || !EVENTS.has(e['event'])) return null
-  if (!Number.isInteger(e['index']) || (e['index'] as number) < 1) return null
-  // A time a `Date` cannot hold would throw when the record is read.
-  if (typeof e['at'] !== 'number' || !(Math.abs(e['at']) <= MAX_TIME)) return null
-  const attempt = e['attempt']
-  if (attempt !== undefined && (!Number.isInteger(attempt) || (attempt as number) < 1)) return null
-  const error = errorOf(e['error'])
-  if (e['error'] !== undefined && !error) return null
-  return {
-    instanceId,
-    name: e['name'].slice(0, MAX_NAME),
-    kind: e['kind'] as StepEvent['kind'],
-    index: e['index'] as number,
-    event: e['event'] as StepEvent['event'],
-    at: e['at'],
-    ...(attempt !== undefined && { attempt: attempt as number }),
-    ...(error && { error }),
-    ...(e['output'] !== undefined && { output: e['output'] }),
-    ...(e['outputTruncated'] === true && { outputTruncated: true }),
-  }
-}
-
-function errorOf(value: unknown): { name: string; message: string } | null {
-  if (!value || typeof value !== 'object') return null
-  const { name, message } = value as Record<string, unknown>
-  if (typeof name !== 'string' || typeof message !== 'string') return null
+  const given = value as Record<string, unknown>
+  const { runId, createdAt, codeAt } = given
+  if (typeof runId !== 'string' || runId.length === 0 || runId.length > MAX_INSTANCE_ID) return null
+  if (typeof createdAt !== 'number' || !Number.isFinite(createdAt)) return null
+  if (codeAt !== undefined && (typeof codeAt !== 'number' || !Number.isFinite(codeAt))) return null
+  const said = given['event']
+  if (!said || typeof said !== 'object' || Array.isArray(said)) return null
+  const event = cleanEvent(said as JournalEvent, Date.now())
+  if (!event) return null
   // The entry cuts them already; a line it did not write is held to the same.
+  if ('name' in event) event.name = event.name.slice(0, MAX_NAME) || 'step'
+  if ('error' in event && event.error) {
+    event.error = {
+      name: event.error.name.slice(0, MAX_ERROR_NAME),
+      message: event.error.message.slice(0, TEST_STEP_ERROR_LIMIT + 1),
+    }
+  }
   return {
-    name: name.slice(0, MAX_ERROR_NAME),
-    message: message.slice(0, TEST_STEP_ERROR_LIMIT + 1),
+    run: { workflow: TRACKED_WORKFLOW, runId, createdAt, ...(codeAt !== undefined && { codeAt }) },
+    event,
+    cut: given['cut'] === true,
   }
 }
 
 interface Kept {
   /** Steps were reported before this record began (the instance was dropped as one of the oldest). */
   incomplete: boolean
-  steps: Map<string, TestRunStep>
+  /** The run as its tracker would hold it, and its steps in the order they were first heard of. */
+  run: RunState | undefined
+  steps: Map<string, StepRow>
+  store: TrackerStore
+  /** The steps whose output the entry cut. */
+  cut: Set<string>
   bytes: number
 }
 
+/** A run's steps where a tracker keeps them, in memory, and no more of them than a test keeps. */
+function storeOf(kept: Pick<Kept, 'steps' | 'incomplete'>): TrackerStore {
+  const { steps } = kept
+  return {
+    step: (key) => steps.get(key),
+    saveStep(row) {
+      if (!steps.has(row.key) && steps.size >= MAX_STEPS) {
+        kept.incomplete = true
+        return
+      }
+      steps.set(row.key, row)
+    },
+    openSteps: () => [...steps.values()].filter(isOpen),
+    changedSince: (rev) => [...steps.values()].filter((s) => s.rev > rev).sort((a, b) => a.rev - b.rev), // prettier-ignore
+    stepsWithError: (error) => [...steps.values()].filter((s) => s.error === error),
+    // Outputs are cleared once the app has them; a test's are read from here.
+    clearOutputs: () => {},
+    clear: () => steps.clear(),
+  }
+}
+
 /**
- * A test session's step records, in memory, by instance. A record is keyed
- * by its step's kind, name and occurrence in the run, so the engine replaying
- * `run` after a suspension reports the same record again and changes nothing
- * that has settled. Its shape and limits are Cloud's test runner's.
+ * A test session's step records, in memory, by instance. Each instance is kept as the run tracker of a
+ * deployed workflow keeps a run: the journal's events are merged by the tracker's own rules, so a test run
+ * lists the steps the same run would list when deployed. Its limits are Cloud's test runner's.
  */
 export class StepRecords {
   #instances = new Map<string, Kept>()
@@ -142,7 +159,9 @@ export class StepRecords {
   #dropped = new Set<string>()
 
   #keep(instanceId: string): Kept {
-    const kept: Kept = { incomplete: this.#dropped.has(instanceId), steps: new Map(), bytes: 0 }
+    const steps = new Map<string, StepRow>()
+    const kept: Kept = { incomplete: this.#dropped.has(instanceId), run: undefined, steps, store: undefined as never, cut: new Set(), bytes: 0 } // prettier-ignore
+    kept.store = storeOf(kept)
     this.#instances.set(instanceId, kept)
     while (this.#instances.size > MAX_INSTANCES) this.#dropOldest()
     return kept
@@ -159,31 +178,26 @@ export class StepRecords {
   }
 
   write(given: StepEvent): void {
-    const kept = this.#instances.get(given.instanceId) ?? this.#keep(given.instanceId)
+    const instanceId = given.run.runId
+    const kept = this.#instances.get(instanceId) ?? this.#keep(instanceId)
     // Past the whole budget an instance keeps its steps' states only: not
     // what they returned, nor their errors, so it never grows past it.
-    const write =
-      kept.bytes + sizeOf(given) > MAX_BYTES
-        ? { ...given, output: undefined, outputTruncated: undefined, error: undefined }
-        : given
-    const name = write.name.slice(0, MAX_NAME)
-    const key = `${write.kind}:${name}:${write.index}`
-    let step = kept.steps.get(key)
-    if (!step) {
-      if (kept.steps.size >= MAX_STEPS) {
-        kept.incomplete = true
-        return
-      }
-      step = { name, kind: write.kind, index: write.index, status: 'running', attemptCount: 0 }
-      kept.steps.set(key, step)
+    const full = kept.bytes + sizeOf(given.event) > MAX_BYTES
+    const event = full ? bare(given.event) : given.event
+    const now = Date.now()
+    kept.run = applyEvents(kept.run, kept.store, given.run, [event], now, TRACKER_DEFAULTS)
+    // A tracker holds an errored end until the platform says the run was not paused instead. Nothing
+    // pauses a test session's run: the end is the run's own.
+    if (kept.run?.heldEnd) {
+      applyProbe(kept.run, kept.store, { kind: 'ended', status: 'errored' }, now, TRACKER_DEFAULTS)
     }
-    apply(step, write)
-    const added = sizeOf(write)
+    if (given.cut && 'name' in event) kept.cut.add(stepKey(event))
+    const added = sizeOf(event)
     kept.bytes += added
     this.#bytes += added
     // The instance written to stays; older ones go until the records fit.
     while (this.#bytes > MAX_BYTES && this.#instances.size > 1) {
-      if (this.#instances.keys().next().value === write.instanceId) break
+      if (this.#instances.keys().next().value === instanceId) break
       this.#dropOldest()
     }
   }
@@ -193,7 +207,7 @@ export class StepRecords {
     if (!kept)
       return this.#dropped.has(instanceId) ? { steps: [], incomplete: true } : { steps: [] }
     return {
-      steps: [...kept.steps.values()],
+      steps: [...kept.steps.values()].map((row) => testStep(row, kept.cut.has(row.key))),
       ...(kept.incomplete && { incomplete: true }),
     }
   }
@@ -207,74 +221,67 @@ export function stepsFromLines(
 ): TestInstanceSteps {
   const records = new StepRecords()
   // Most lines are other instances' or not steps: skip them before parsing.
-  const mine = `"instanceId":${JSON.stringify(instanceId)}`
+  const mine = `"runId":${JSON.stringify(instanceId)}`
   for (const line of lines) {
     if (!line.includes(mine)) continue
     const event = parseStepMarker(line, marker)
-    if (event && event.instanceId === instanceId) records.write(event)
+    if (event && event.run.runId === instanceId) records.write(event)
   }
   return records.read(instanceId)
 }
 
 /** About what an event adds to the records: its output and error, as text. */
-function sizeOf(write: StepEvent): number {
-  let size = Math.min(write.name.length, MAX_NAME) + 64
-  if (write.output !== undefined) size += JSON.stringify(write.output)?.length ?? 0
-  if (write.error) size += write.error.name.length + write.error.message.length
+function sizeOf(event: JournalEvent): number {
+  let size = 64
+  if ('name' in event) size += event.name.length
+  if ('output' in event && event.output) size += event.output.length
+  if ('error' in event && event.error) size += event.error.name.length + event.error.message.length
   return size
+}
+
+/** An event with what it says happened, and nothing of what was returned or thrown. */
+function bare(event: JournalEvent): JournalEvent {
+  const kept = { ...event }
+  if ('output' in kept) delete kept.output
+  if ('error' in kept && kept.t !== 'mark') delete kept.error
+  return kept
 }
 
 const iso = (at: number) => new Date(at).toISOString()
 
-function apply(step: TestRunStep, write: StepEvent): void {
-  const at = iso(write.at)
-  if (write.event === 'attempt' || write.event === 'attemptFailed') {
-    const n = Math.max(1, write.attempt ?? 1)
-    if (n > MAX_ATTEMPTS) {
-      if (write.event === 'attempt') step.attemptCount = Math.max(step.attemptCount, n)
-      else if (write.error) step.error = write.error
-      return
+/** A step as its tracker keeps it, in the shape a test run's pane reads. */
+function testStep(row: StepRow, cut: boolean): TestRunStep {
+  const step: TestRunStep = {
+    name: row.name,
+    kind: KIND[row.kind],
+    // The tracker counts a name's uses from 0; a shown step's place among them starts at 1.
+    index: row.idx + 1,
+    status: row.status === 'retrying' ? 'running' : row.status,
+    attemptCount: Math.max(1, row.attempt),
+  }
+  if (row.started_at !== null) step.start = iso(row.started_at)
+  if (row.ended_at !== null) step.end = iso(row.ended_at)
+  if (row.error) step.error = JSON.parse(row.error) as ErrorInfo
+  if (row.output !== null) {
+    try {
+      step.output = JSON.parse(row.output)
+      if (cut) step.outputTruncated = true
+    } catch {
+      // A cut output no longer parses: it is shown as the text it is.
+      step.output = row.output
+      step.outputTruncated = true
     }
-    const attempts = (step.attempts ??= [])
-    const attempt = (attempts[n - 1] ??= {})
-    if (write.event === 'attempt') {
-      attempt.start = at
-      step.start ??= at
-      step.attemptCount = Math.max(step.attemptCount, n)
-      if (!SETTLED.has(step.status)) step.status = 'running'
-    } else {
-      attempt.end = at
-      if (write.error) {
-        attempt.error = write.error
-        step.error = write.error
-      }
-    }
-    // Dense, oldest first, whatever order the events came in.
-    for (let i = 0; i < attempts.length; i++) attempts[i] ??= {}
-    return
+  } else if (cut) step.outputTruncated = true
+  // An inline node's are the tracker's count of the times it ran, not tries of a step.
+  const tries = row.kind === 'do' && row.attempts ? (JSON.parse(row.attempts) as StepTry[]) : []
+  if (tries.length > 0) {
+    step.attempts = tries.map((t) => ({
+      // Only the last tries are kept, so each says which it is.
+      number: t.n,
+      ...(t.startedAt !== null && { start: iso(t.startedAt) }),
+      ...(t.endedAt !== null && { end: iso(t.endedAt) }),
+      ...(t.error && { error: t.error }),
+    }))
   }
-  if (write.event === 'waiting') {
-    // A replayed wait is called again: what it ended as stands.
-    if (SETTLED.has(step.status)) return
-    step.status = 'waiting'
-    step.start ??= at
-    step.attemptCount = Math.max(step.attemptCount, 1)
-    return
-  }
-  // A replay calls a settled sleep or wait again, and rethrows a failed step
-  // its code caught: when and how it ended stands.
-  if (SETTLED.has(step.status)) return
-  step.end = at
-  step.attemptCount = Math.max(step.attemptCount, 1)
-  const last = step.attempts?.at(-1)
-  if (last && !last.end) last.end = at
-  if (write.event === 'done') {
-    step.status = 'complete'
-    delete step.error
-    if (write.output !== undefined) step.output = write.output
-    if (write.outputTruncated) step.outputTruncated = true
-  } else {
-    step.status = 'errored'
-    if (write.error) step.error = write.error
-  }
+  return step
 }

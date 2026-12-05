@@ -232,23 +232,21 @@ ${indent(bodyLines, 4)}
       return entry
     }),
   }
-  // Container children are modules too. Their label is claimed only when
+  // Container children report their steps too, whatever they are (a step module, a wait, an HTTP request,
+  // an inline node): each gets an entry, so a run's step finds its node. Their label is claimed only when
   // the emitted container body actually carries it on a primitive.
   const workflowBodyText = bodyParts.join('\n')
   for (const node of resolvedSorted) {
     if (!inlineTargets.has(node.id)) continue
-    const path = modulePathOf(ctx.files, node, ctx.varName(node.id))
-    if (path === null) continue
     if (manifest.steps.some((entry) => entry.nodeId === node.id)) continue
+    const path = modulePathOf(ctx.files, node, ctx.varName(node.id))
     const label = stepLabel(node)
-    const labeled =
-      workflowBodyText.includes(`flow.step("${label}"`) ||
-      workflowBodyText.includes(`flow.step(\`${label} [`)
+    const kind = detectKind(workflowBodyText, label)
     manifest.steps.push({
       nodeId: node.id,
-      ...(labeled && { stepName: label, kind: 'do' as const }),
+      ...(kind && { stepName: label, kind }),
       varName: ctx.varName(node.id),
-      filePath: path,
+      ...(path !== null && { filePath: path }),
     })
   }
 

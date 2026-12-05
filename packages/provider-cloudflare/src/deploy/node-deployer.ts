@@ -102,6 +102,7 @@ async function stage(
     observability: options.observability,
     logpush: options.logpush,
     queueConsumers: options.queueConsumers,
+    runTracker: bundle.runTracker,
   })
   await writeFile(join(deployDir, 'wrangler.json'), wranglerConfig, 'utf-8')
 

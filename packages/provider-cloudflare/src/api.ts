@@ -184,43 +184,6 @@ export class CloudflareAPI {
     )
   }
 
-  async listInstances(
-    workflowName: string,
-    options?: CFListInstancesOptions,
-  ): Promise<CFInstanceListItem[]> {
-    validatePathSegment(workflowName, 'workflowName')
-
-    const params = new URLSearchParams()
-    if (options?.page) params.set('page', String(options.page))
-    if (options?.per_page) params.set('per_page', String(options.per_page))
-    if (options?.status) params.set('status', options.status)
-
-    const qs = params.toString()
-    const path = `/accounts/${this.config.accountId}/workflows/${workflowName}/instances${qs ? `?${qs}` : ''}`
-    const response = await this.request('GET', path)
-    return response.result as CFInstanceListItem[]
-  }
-
-  async getInstanceStatuses(
-    workflowName: string,
-    instanceIds: string[],
-  ): Promise<Map<string, CFInstanceStatus>> {
-    const results = new Map<string, CFInstanceStatus>()
-    if (instanceIds.length === 0) return results
-
-    const settled = await Promise.allSettled(
-      instanceIds.map((id) => this.getInstanceStatus(workflowName, id)),
-    )
-
-    for (const result of settled) {
-      if (result.status === 'fulfilled') {
-        results.set(result.value.id, result.value)
-      }
-    }
-
-    return results
-  }
-
   async deleteWorker(scriptName: string): Promise<void> {
     validatePathSegment(scriptName, 'scriptName')
     await this.request('DELETE', `/accounts/${this.config.accountId}/workers/scripts/${scriptName}`)
