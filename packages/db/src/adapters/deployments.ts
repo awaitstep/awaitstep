@@ -9,6 +9,7 @@ import {
   notExists,
   exists,
   inArray,
+  isNotNull,
   aliasedTable,
   getTableColumns,
   sql,
@@ -198,6 +199,21 @@ export class DeploymentsAdapter {
           ),
         ),
       tx.insert(this.table).values(row),
+      // A first deploy there has no key yet for its reports to be read under: its own stands until one is
+      // live. Where a key exists it is the live deploy's, and this deploy's is good by its row (`keyHolds`).
+      ...(data.reports
+        ? [
+            tx
+              .insert(this.reportKeys)
+              .values({
+                workflowId: data.workflowId,
+                connectionId: data.connectionId,
+                key: data.id,
+                createdAt: now,
+              })
+              .onConflictDoNothing(),
+          ]
+        : []),
       ...chunked(library, rowsPerInsert(this.libraryVersions)).map((some) =>
         tx.insert(this.libraryVersions).values(some),
       ),
@@ -238,7 +254,6 @@ export class DeploymentsAdapter {
           createdAt: new Date().toISOString(),
         })
         .where(eq(t.id, id))
-      if (outcome.status === 'success') return [update]
       // A takedown meanwhile left the key to this deploy, which didn't come to need it.
       const its = this.db
         .select({ one: sql`1` })
@@ -250,7 +265,34 @@ export class DeploymentsAdapter {
             eq(settled.connectionId, k.connectionId),
           ),
         )
+      if (outcome.status === 'success') {
+        if (!outcome.reports) return [update]
+        // Live: this deploy's key is the workflow's only one there. What the deploy before was given, and
+        // anyone who read it, reports no more. Written whether or not a key is there: a takedown or another
+        // deploy's failure may have taken it while this one was on its way.
+        const live = tx
+          .insert(k)
+          .select(
+            this.db
+              .select({
+                workflowId: settled.workflowId,
+                connectionId: settled.connectionId,
+                key: settled.id,
+                createdAt: sql`${new Date().toISOString()}`.as('created_at'),
+              })
+              .from(settled)
+              // Its account deleted meanwhile: nothing there to report to.
+              .where(and(eq(settled.id, id), isNotNull(settled.connectionId))),
+          )
+          .onConflictDoUpdate({
+            target: [k.workflowId, k.connectionId],
+            set: { key: sql`excluded.key` },
+          })
+        return [update, live]
+      }
       const held = this.heldBy(eq(t.workflowId, k.workflowId), eq(t.connectionId, k.connectionId))
+      // Not live: its own key reports no more from here on (a key holds only for a deploy on its way or
+      // live). The row goes when no other deploy there has a use for it.
       return [update, tx.delete(k).where(and(exists(its), notExists(held)))]
     })
   }

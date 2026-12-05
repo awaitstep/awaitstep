@@ -55,6 +55,11 @@ export interface StartDeploymentData {
   createdBy?: string
   /** The library versions it bundles, written with the row. */
   libraryVersions?: DeploymentLibraryVersion[]
+  /**
+   * Its code reports its runs, signed under a key that is the deploy's own id: good while the deploy is on
+   * its way, and the workflow's only one on that account once it is live.
+   */
+  reports?: boolean
 }
 
 /** How a deploy ended, and what the provider named it. */
@@ -65,6 +70,8 @@ export interface SettleDeploymentData {
   /** The provider's name for what was deployed, which its runs are found under. */
   deployedName?: string
   error?: string
+  /** Its code reports its runs: with `success` its key (its id) becomes the workflow's only one there. */
+  reports?: boolean
 }
 
 /** The reason a deploy left running by a server that stopped is given. */

@@ -9,6 +9,7 @@ import {
   primaryKey,
   customType,
   type AnyPgColumn,
+  bigint,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
@@ -458,7 +459,16 @@ export const workflowRuns = pgTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
-    reported: integer('reported').notNull().default(0),
+    generation: bigint('generation', { mode: 'number' }).notNull().default(0),
+    instanceAt: bigint('instance_at', { mode: 'number' }).notNull().default(0),
+    runRev: integer('run_rev').notNull().default(0),
+    stepsRev: integer('steps_rev').notNull().default(0),
+    statusAt: bigint('status_at', { mode: 'number' }).notNull().default(0),
+    controlAt: bigint('control_at', { mode: 'number' }).notNull().default(0),
+    heardAt: bigint('heard_at', { mode: 'number' }),
+    startedAt: text('started_at'),
+    endedAt: text('ended_at'),
+    endedBy: text('ended_by'),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
@@ -508,6 +518,8 @@ export const workflowRunSteps = pgTable(
     outputTruncated: integer('output_truncated').notNull().default(0),
     // Each try, oldest first: [{ start, end, error }] as JSON text.
     attempts: text('attempts'),
+    waitUntil: text('wait_until'),
+    rev: integer('rev').notNull().default(0),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },

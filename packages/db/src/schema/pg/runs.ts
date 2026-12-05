@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, integer, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, bigint, integer, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { workflows } from './workflows.js'
 import { workflowVersions } from './versions.js'
@@ -34,9 +34,27 @@ export const workflowRuns = pgTable(
     status: text('status').notNull().default('queued'),
     output: text('output'),
     error: text('error'),
-    // 1 once its workflow has reported it; 2 while its end is only its own report's, until a read
-    // of its provider confirms it.
-    reported: integer('reported').notNull().default(0),
+    // What the run's own tracker (a part of its deployed Worker) has said of it. All zero and null for a run no
+    // tracker reports. Times are the tracker's, in milliseconds.
+    // Which tracker: its clock when it first saw the run. A higher one takes over from a lower one.
+    generation: bigint('generation', { mode: 'number' }).notNull().default(0),
+    // The platform's creation time for the instance: another under the same id is another run.
+    instanceAt: bigint('instance_at', { mode: 'number' }).notNull().default(0),
+    // The tracker's revision of the run's own fields as stored: an older one changes nothing.
+    runRev: integer('run_rev').notNull().default(0),
+    // The tracker's revision of the run as a whole (its steps included) the stored record is at: it moves
+    // with every delivery that brings something, so a page knows when to read the steps again.
+    stepsRev: integer('steps_rev').notNull().default(0),
+    // When the stored status was established, and when a button last set it: a status from before a press
+    // does not undo the press.
+    statusAt: bigint('status_at', { mode: 'number' }).notNull().default(0),
+    controlAt: bigint('control_at', { mode: 'number' }).notNull().default(0),
+    // When the tracker last heard from the run or the platform. Null: no tracker reports this run.
+    heardAt: bigint('heard_at', { mode: 'number' }),
+    // When the run's code first ran and when it ended (ISO), and who said it ended ('workflow' | 'platform').
+    startedAt: text('started_at'),
+    endedAt: text('ended_at'),
+    endedBy: text('ended_by'),
     createdAt: isoTimestamp('created_at')
       .notNull()
       .default(sql`now()`),

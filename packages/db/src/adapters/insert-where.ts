@@ -1,4 +1,4 @@
-import { getTableColumns, sql, type Column, type SQL } from 'drizzle-orm'
+import { getTableColumns, is, SQL, sql, type Column } from 'drizzle-orm'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -50,8 +50,19 @@ export function boundFields(table: AnyTable, row: Record<string, unknown>): Reco
   return Object.fromEntries(
     Object.entries(getTableColumns(table) as Record<string, Column>).map(([key, column]) => [
       key,
-      // Null bypasses the encoder: some map it to a value (a boolean to 0).
-      row[key] == null ? sql`null` : sql`${sql.param(row[key], column)}`,
+      row[key] == null ? unset(row[key], column) : sql`${sql.param(row[key], column)}`,
     ]),
   )
+}
+
+/**
+ * What a column the row leaves out is written as. An `INSERT … SELECT` names every column, so the database
+ * never applies a default itself: a column that must have a value gets its own default here, as a plain
+ * insert would give it. Everything else is null, which bypasses the encoder: some map it to a value (a
+ * boolean to 0).
+ */
+function unset(value: unknown, column: Column): SQL {
+  const fallback: unknown = column.default
+  if (value !== undefined || !column.notNull || fallback === undefined) return sql`null`
+  return is(fallback, SQL) ? fallback : sql`${sql.param(fallback, column)}`
 }
