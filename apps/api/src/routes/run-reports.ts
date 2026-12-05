@@ -1,18 +1,17 @@
 import { Hono, type Context } from 'hono'
-import { boundedText, checkDelivery, verifiedKey } from '@awaitstep/sdk'
+import { boundedText, verifiedKey } from '@awaitstep/sdk'
 import type { AppEnv } from '../types.js'
 import { createBudget, tooManyRequests } from '../middleware/rate-limit.js'
 import {
   DELIVERY_BODY_BYTES,
   REPORTS_PER_MINUTE,
   takeDelivery,
+  trackerDelivery,
   type RunReports,
 } from '../lib/run-reports.js'
 import { reportClaimsOf, reportSigningSecret } from '../lib/run-report-token.js'
 
 const WINDOW_MS = 60_000
-/** What a provider lets an instance be named. */
-const INSTANCE_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/
 
 /**
  * Deployed workflows' run trackers deliver their runs here: each run and the steps that changed since the
@@ -49,8 +48,8 @@ export function runReportRoutes(reports: RunReports) {
     } catch {
       return c.json({ error: 'The delivery is not JSON.' }, 400)
     }
-    const delivery = checkDelivery(parsed, now)
-    if (!delivery || !INSTANCE_ID.test(delivery.runId)) {
+    const delivery = trackerDelivery(parsed, now)
+    if (!delivery) {
       return c.json({ error: 'The delivery is not one a run tracker sends.' }, 400)
     }
     const taken = await takeDelivery(

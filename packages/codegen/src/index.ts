@@ -26,6 +26,7 @@ export type {
   DeployConfigResponse,
   ItemDeploySettings,
   FunctionCallRequest,
+  OwnRunRef,
   RunFlushRequest,
   FunctionCallResult,
   FunctionCallResponse,

@@ -13,6 +13,7 @@ import type {
   DeploymentConfigPreview,
   FunctionCallRequest,
   FunctionCallResult,
+  OwnRunRef,
   RunFlushRequest,
 } from './types.js'
 
@@ -213,6 +214,19 @@ export interface WorkflowProvider {
    * Absent = this provider's deploys carry no tracker to ask.
    */
   flushRun?(request: RunFlushRequest, fetcher?: typeof fetch): Promise<boolean>
+
+  /**
+   * This provider runs its workflows' code in a runtime of its own, which keeps every run's journal and
+   * tracker itself. A deploy's code is then given no reporting address and no token, and a run's tracker is
+   * asked through `flushOwnRun`. Absent = each deploy carries its own tracker.
+   */
+  readonly tracksRuns?: boolean
+
+  /**
+   * `flushRun` for a provider that `tracksRuns`: nothing to sign, since the tracker is the provider's own.
+   * Never throws; answers whether a tracker took the call.
+   */
+  flushOwnRun?(run: OwnRunRef): Promise<boolean>
 
   /**
    * The URL a run or call from AwaitStep goes to: the deploy's recorded URL,

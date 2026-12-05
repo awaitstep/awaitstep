@@ -81,11 +81,17 @@ function stepRow(step: DeliveredStep, manifest: StepManifest | undefined): RunDe
 }
 
 /**
+ * Whose delivery it is: the claims its token was signed under or, from a runtime that is the app's own and
+ * signs nothing, the same with no key (see `RunDeliveryRecord.key`).
+ */
+export type DeliverySource = Omit<ReportClaims, 'key'> & { key: string | null }
+
+/**
  * A delivery as the database takes it. Whose run it is comes from the claims it was signed under, never
  * from what it says of itself.
  */
 export function deliveryRecord(
-  claims: ReportClaims,
+  claims: DeliverySource,
   delivery: RunDelivery,
   manifest: StepManifest | undefined,
   now: number,

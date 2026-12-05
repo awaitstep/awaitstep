@@ -7,6 +7,7 @@ import {
   runReportsAt,
 } from '../lib/run-report-address.js'
 import { reportClaimsOf, reportSigningSecret, signReportToken } from '../lib/run-report-token.js'
+import { takeOwnDeliveries, type OwnRunDelivery } from '../lib/run-reports.js'
 import {
   createTestApp,
   mockDb,
@@ -258,5 +259,145 @@ describe('POST /api/run-reports', () => {
       expect((await send(failed())).status).toBe(202)
       await expect(Promise.all(background)).resolves.toBeDefined()
     })
+  })
+})
+
+// A provider whose own runtime hosts its runs' trackers hands their deliveries over by a way of its own (a
+// queue): no deploy's key vouches for them, and whoever hands them over says whose runs they are.
+describe('deliveries from the app’s own runtime', () => {
+  let now: number
+  const of = {
+    organizationId: TEST_ORG_ID,
+    workflowId: 'wf-1',
+    connectionId: 'conn-own',
+    versionId: 'v-1',
+    versionNumber: 1,
+  }
+  const own = (delivery: unknown, more: Partial<OwnRunDelivery> = {}): OwnRunDelivery => ({
+    ...of,
+    delivery,
+    ...more,
+  })
+  const take = (...deliveries: OwnRunDelivery[]) =>
+    takeOwnDeliveries({ db: mockDb, emails: undefined }, deliveries, now)
+  const started = () =>
+    mockDb.createRun({ id: 'run-1', workflowId: 'wf-1', versionId: 'v-1', versionNumber: 1, connectionId: 'conn-own', instanceId: 'order-42', status: 'queued', trigger: 'api' }) // prettier-ignore
+  const run = async () =>
+    (await mockDb.listRunsByWorkflow('wf-1', { limit: 10 }).then((page) => page.data))[0]
+
+  beforeEach(async () => {
+    resetStore()
+    vi.restoreAllMocks()
+    now = Date.now()
+    await mockDb.createWorkflow({ id: 'wf-1', projectId: TEST_PROJECT_ID, createdBy: TEST_USER_ID, name: 'My Flow' }) // prettier-ignore
+    await mockDb.createConnection({ id: 'conn-own', organizationId: TEST_ORG_ID, createdBy: TEST_USER_ID, provider: 'cloudflare', name: 'Own', credentials: '{}' }) // prettier-ignore
+  })
+
+  it('are written onto the runs their starts recorded, with no key asked for, each answered in order', async () => {
+    await started()
+    const record = vi.spyOn(mockDb, 'recordRunDelivery')
+    const taken = await take(
+      own(runDelivery(now, { steps: [deliveredStep('fetch', now)] })),
+      own({ not: 'a delivery' }),
+      // Checked as a signed one is, down to an id no provider gives a run.
+      own(runDelivery(now, { runId: '../x' })),
+      own(runDelivery(now, { runId: 'never-started' })),
+    )
+    expect(taken).toEqual([
+      { taken: true },
+      { taken: false, why: 'malformed' },
+      { taken: false, why: 'malformed' },
+      // A delivery adds no run here: its run's start has not been recorded yet.
+      { taken: false, why: 'unrecorded' },
+    ])
+    expect(record).toHaveBeenCalledTimes(2)
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ ...of, key: null, instanceId: 'order-42' }),
+    )
+    expect(await run()).toMatchObject({ id: 'run-1', instanceId: 'order-42', status: 'running' })
+    expect((await mockDb.listRunsByWorkflow('wf-1', { limit: 10 })).data).toHaveLength(1)
+  })
+
+  it('answers null for one that could not be written now, and still takes the rest', async () => {
+    await started()
+    const real = mockDb.recordRunDelivery.bind(mockDb)
+    vi.spyOn(mockDb, 'recordRunDelivery').mockImplementation(async (record) => {
+      if (record.instanceId === 'order-43') throw new Error('the database is away')
+      return real(record)
+    })
+    expect(await take(own(runDelivery(now, { runId: 'order-43' })), own(runDelivery(now)))).toEqual(
+      [null, { taken: true }],
+    )
+  })
+
+  it('have told a failed run’s watchers by the time they are answered, once', async () => {
+    await started()
+    const threw = { name: 'TypeError', message: 'no such order' }
+    const failed = runDelivery(now, {
+      runRev: 2,
+      status: 'errored',
+      endedBy: 'workflow',
+      endedAt: now - 1_000,
+      error: threw,
+      steps: [deliveredStep('charge', now, { status: 'errored', error: threw })],
+    })
+    expect(await take(own(failed))).toEqual([{ taken: true }])
+    // Nothing is left running behind the answer: a queue's batch ends with it.
+    expect(sentNotifications()).toHaveLength(1)
+    expect(sentNotifications()[0]).toMatchObject({ event: 'run.failed', meta: { workflow: 'My Flow', step: 'charge' } }) // prettier-ignore
+    await take(own(failed))
+    expect(sentNotifications()).toHaveLength(1)
+    // Telling that fails costs the delivery nothing.
+    vi.spyOn(mockDb, 'getRunFailure').mockRejectedValue(new Error('down'))
+    await mockDb.createRun({ id: 'run-2', workflowId: 'wf-1', versionId: 'v-1', versionNumber: 1, connectionId: 'conn-own', instanceId: 'order-44', status: 'queued', trigger: 'api' }) // prettier-ignore
+    expect(await take(own({ ...failed, runId: 'order-44' }))).toEqual([{ taken: true }])
+  })
+
+  // A queue hands over what it has, and a run's deliveries that were handed back come together with its
+  // newest one. Written at once, each would find the run as it was before the other.
+  it('are written one after the other for one run, in the order given, and side by side for different runs', async () => {
+    await started()
+    await mockDb.createRun({ id: 'run-2', workflowId: 'wf-1', versionId: 'v-1', versionNumber: 1, connectionId: 'conn-own', instanceId: 'order-43', status: 'queued', trigger: 'api' }) // prettier-ignore
+    const real = mockDb.recordRunDelivery.bind(mockDb)
+    const writing = new Map<string, number>()
+    const most = { ofOneRun: 0, atOnce: 0 }
+    const order: string[] = []
+    vi.spyOn(mockDb, 'recordRunDelivery').mockImplementation(async (record) => {
+      order.push(`${record.instanceId}:${record.runRev}`)
+      writing.set(record.instanceId, (writing.get(record.instanceId) ?? 0) + 1)
+      most.ofOneRun = Math.max(most.ofOneRun, writing.get(record.instanceId)!)
+      most.atOnce = Math.max(
+        most.atOnce,
+        [...writing.values()].reduce((a, b) => a + b, 0),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      try {
+        return await real(record)
+      } finally {
+        writing.set(record.instanceId, writing.get(record.instanceId)! - 1)
+      }
+    })
+    const threw = { name: 'Error', message: 'boom' }
+    const failed = (rev: number) =>
+      runDelivery(now, { rev, runRev: rev, status: 'errored', endedBy: 'workflow', endedAt: now - 1_000, error: threw }) // prettier-ignore
+    const taken = await take(
+      own(runDelivery(now, { rev: 1, runRev: 1 })),
+      own(runDelivery(now, { runId: 'order-43', rev: 1, runRev: 1 })),
+      own(failed(2)),
+      own(failed(3)),
+    )
+    expect(taken).toEqual([{ taken: true }, { taken: true }, { taken: true }, { taken: true }])
+    expect(most).toEqual({ ofOneRun: 1, atOnce: 2 })
+    expect(order.filter((o) => o.startsWith('order-42'))).toEqual(['order-42:1', 'order-42:2', 'order-42:3']) // prettier-ignore
+    // Told once that it failed, though two deliveries said so.
+    expect(sentNotifications()).toHaveLength(1)
+  })
+
+  it('change nothing for a workflow that is not the organization’s', async () => {
+    await started()
+    expect(await take(own(runDelivery(now), { organizationId: 'org-other' }))).toEqual([
+      { taken: false, why: 'key' },
+    ])
+    expect(await run()).toMatchObject({ status: 'queued' })
   })
 })

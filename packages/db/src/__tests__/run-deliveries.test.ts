@@ -557,6 +557,70 @@ describe.each([
     })
   })
 
+  // Where one Worker of the app's own runs every workflow's code and hosts its runs' trackers, a delivery
+  // comes with no deploy's key. It is the organization's workflow and account or it is nothing, and it only
+  // moves on a run that whoever started it recorded.
+  describe('a delivery from the app’s own runtime, with no key', () => {
+    const own = (more: Partial<RunDeliveryRecord> = {}) => take({ key: null, ...more })
+    const startHere = () =>
+      h.adapter.createRun({ id: 'r-api', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: 'order-42', status: 'queued', trigger: 'api', params: '{"a":1}' }) // prettier-ignore
+
+    it('adds no run: one that outruns its run’s start changes nothing, and says the run is not recorded', async () => {
+      expect(await own({ steps: [step('fetch', 1)] })).toEqual({ taken: false, why: 'unrecorded' })
+      expect(await runOf()).toBeUndefined()
+      expect(await h.count('workflow_run_steps')).toBe(0)
+      // Once the start is there, the same delivery is the run's.
+      await startHere()
+      expect(await own({ steps: [step('fetch', 1)] })).toMatchObject({
+        taken: true,
+        runId: 'r-api',
+      })
+    })
+
+    it('moves the recorded run on, steps and all, where no deploy has a key', async () => {
+      await h.db.delete(h.schema.runReportKeys)
+      await startHere()
+      expect(await own({ status: 'waiting', steps: [step('fetch', 1, { output: '{"n":1}' })] })).toEqual({ taken: true, runId: 'r-api', becameErrored: false }) // prettier-ignore
+      expect(await own({ at: LATER, runRev: 2, rev: 2, status: 'errored', endedBy: 'workflow', endedAt: LATER, error: '{"name":"Error","message":"boom"}' })).toEqual({ taken: true, runId: 'r-api', becameErrored: true }) // prettier-ignore
+      expect(await runOf()).toMatchObject({ id: 'r-api', trigger: 'api', params: '{"a":1}', status: 'errored', runRev: 2 }) // prettier-ignore
+      expect(await stepsOf('r-api')).toMatchObject([{ stepName: 'fetch', status: 'complete', output: '{"n":1}' }]) // prettier-ignore
+      // Sent again, or an older one after it: nothing new.
+      const before = await everything()
+      expect(await own({ runRev: 1, status: 'running' })).toMatchObject({ taken: true })
+      expect(await everything()).toBe(before)
+    })
+
+    it('is still taken for a run of a deploy that has been replaced since, which a key of that deploy is not', async () => {
+      await startHere()
+      await h.adapter.startDeployment(
+        { id: 'd-new', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', reports: true }, // prettier-ignore
+        '2020-01-01T00:00:00.000Z',
+      )
+      await h.adapter.settleDeployment('d-new', { status: 'success', serviceName: 'x', reports: true }) // prettier-ignore
+      expect(await take({ key: 'key-1', runRev: 2 })).toEqual({ taken: false, why: 'key' })
+      expect(await own({ runRev: 2, status: 'complete', endedBy: 'workflow', endedAt: AT })).toMatchObject({ taken: true, runId: 'r-api' }) // prettier-ignore
+      expect(await runOf()).toMatchObject({ status: 'complete' })
+    })
+
+    it.each<[string, Partial<RunDeliveryRecord>]>([
+      ['a workflow of another organization', { organizationId: 'org-globex' }],
+      ['an account of another organization', { connectionId: 'c-other' }],
+      ['a workflow that is not there', { workflowId: 'wf-none' }],
+      ['another workflow’s run of the same id', { workflowId: 'wf-sync' }],
+      ['a run on another account', { connectionId: 'c-second' }],
+    ])('changes nothing when it names %s', async (_, wrong) => {
+      await startHere()
+      await h.db.insert(h.schema.connections).values([
+        { id: 'c-other', organizationId: 'org-globex', provider: 'cloudflare', name: 'Theirs', credentials: '{}', createdBy: 'u-cleo', createdAt: AT, updatedAt: AT }, // prettier-ignore
+        { id: 'c-second', organizationId: 'org-acme', provider: 'cloudflare', name: 'Second', credentials: '{}', createdBy: 'u-ama', createdAt: AT, updatedAt: AT }, // prettier-ignore
+      ])
+      const before = await everything()
+      const taken = await own({ ...wrong, status: 'errored', runRev: 5 })
+      expect(taken.taken).toBe(false)
+      expect(await everything()).toBe(before)
+    })
+  })
+
   it('reads the snapshot a version went out with on the account, newest first', async () => {
     const of = { workflowId: 'wf-enrich', connectionId: 'c-seed', versionId: 'v-enrich-2', versionNumber: 2 } // prettier-ignore
     expect(await h.adapter.getDeployedSnapshot({ ...of, versionId: 'v-none', versionNumber: 99 })).toBeNull() // prettier-ignore

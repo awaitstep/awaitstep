@@ -34,6 +34,11 @@ import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
 import { runReportsAt } from '../lib/run-report-address.js'
 import {
+  takeOwnDeliveries,
+  type OwnDeliveryTaken,
+  type OwnRunDelivery,
+} from '../lib/run-reports.js'
+import {
   settleRun,
   tellFunctionsFailed,
   type FailedCall,
@@ -368,6 +373,24 @@ export async function settleRecordedRuns(
     Promise.all(runs.map((run) => settleRun(database.db, run, emails).catch(() => null))),
   )
 }
+
+/**
+ * Records run deliveries from a runtime that is this app's own (a provider that `tracksRuns`), which reach
+ * its entry by a way no one outside can write to (a queue): nothing is signed, so the caller answers for
+ * whose runs they are. Such a delivery moves a recorded run on and adds none. Answers each in order: taken,
+ * why not, or null for one that could not be written and is worth handing over again.
+ */
+export async function takeRunDeliveries(
+  env: Env,
+  deliveries: readonly OwnRunDelivery[],
+): Promise<Array<OwnDeliveryTaken | null>> {
+  if (deliveries.length === 0) return []
+  const database = await backgroundDatabase(env)
+  const emails = backgroundEmails(env)
+  return database.run(() => takeOwnDeliveries({ db: database.db, emails }, deliveries))
+}
+
+export type { OwnDeliveryTaken, OwnRunDelivery }
 
 /**
  * Tells the watchers of functions whose calls failed, for an entry that

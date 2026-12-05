@@ -10,12 +10,18 @@ export interface FlushDeps {
   publicFetch: typeof fetch | undefined
 }
 
+/** Whether a provider has a way to ask a run's tracker to deliver now, either of the two. */
+export function canFlush(provider: WorkflowProvider): boolean {
+  return provider.tracksRuns ? !!provider.flushOwnRun : !!provider.flushRun
+}
+
 /**
- * Has a run's tracker ask its platform and deliver now, after a control button or while its page is open:
- * the call is signed with the
- * token the workflow's deploy on that account was given, made again here from what that deploy was (the
- * token is stored nowhere). Never throws, and says nothing back: a tracker that can't be reached (no public
- * URL, a version since deleted, an older deploy's token) delivers at its own pace.
+ * Has a run's tracker ask its platform and deliver now, after a control button or while its page is open.
+ * A provider whose own runtime holds the tracker is asked for the run, with nothing signed. Otherwise the
+ * workflow's own Worker is called, signed with the token its deploy on that account was given, made again
+ * here from what that deploy was (the token is stored nowhere). Never throws, and says nothing back: a
+ * tracker that can't be reached (no public URL, a version since deleted, an older deploy's token) delivers
+ * at its own pace.
  */
 export async function flushTracker(
   deps: FlushDeps,
@@ -28,6 +34,20 @@ export async function flushTracker(
 ): Promise<void> {
   const { reports } = deps
   const { connectionId, instanceId, live, reportKey } = of.target
+  // The provider's own runtime holds the tracker: asked directly, with nothing to sign.
+  if (provider.tracksRuns) {
+    if (!provider.flushOwnRun || !connectionId) return
+    try {
+      await provider.flushOwnRun({
+        organizationId: of.organizationId,
+        workflowId: of.workflowId,
+        instanceId,
+      })
+    } catch {
+      // Nothing waits on it: the tracker's own delivery follows.
+    }
+    return
+  }
   // The token names the version that was deployed: without it (the version deleted since) none can be made.
   if (!provider.flushRun || !reports || !connectionId || !reportKey) return
   if (!live.versionId || live.versionNumber === null) return

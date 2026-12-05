@@ -17,6 +17,10 @@ import {
 
 const provider = vi.hoisted(() => ({
   flushes: [] as unknown[],
+  /** Runs asked for as a provider whose own runtime holds the trackers is asked. */
+  ownFlushes: [] as unknown[],
+  /** Whether the provider is one such. */
+  tracks: false,
   otherCalls: [] as string[],
 }))
 
@@ -28,6 +32,17 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       const adapter = actual.resolveProvider(...args)
       return new Proxy(adapter, {
         get(target, property, receiver) {
+          if (provider.tracks) {
+            // Such a provider has no Worker of the workflow's to call.
+            if (property === 'tracksRuns') return true
+            if (property === 'flushRun') return undefined
+            if (property === 'flushOwnRun') {
+              return async (run: unknown) => {
+                provider.ownFlushes.push(run)
+                return true
+              }
+            }
+          }
           if (property === 'flushRun') {
             return async (request: unknown) => {
               provider.flushes.push(request)
@@ -76,6 +91,8 @@ describe('a run’s stream', () => {
   beforeEach(async () => {
     resetStore()
     provider.flushes = []
+    provider.ownFlushes = []
+    provider.tracks = false
     provider.otherCalls = []
     app = createTestApp({ runReports: reports, runInBackground: () => {} })
     await mockDb.createWorkflow({
@@ -145,6 +162,19 @@ describe('a run’s stream', () => {
       }),
     })
     expect(JSON.stringify(provider.flushes)).not.toMatch(/secret-token|apiToken|credentials/)
+  })
+
+  it('asks a provider that tracks its runs itself for the run, where there is no Worker to call', async () => {
+    provider.tracks = true
+    await seedRun('conn-1')
+    await (await app.request(at('live'))).text()
+    await vi.waitFor(() => expect(provider.ownFlushes).toHaveLength(1))
+    expect(provider.ownFlushes[0]).toEqual({
+      organizationId: TEST_ORG_ID,
+      workflowId: 'wf-1',
+      instanceId: 'inst-1',
+    })
+    expect(provider.flushes).toEqual([])
   })
 
   it('does not ask a tracker of an account that is another organization’s', async () => {

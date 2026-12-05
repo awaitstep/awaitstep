@@ -6,7 +6,7 @@ import type { AppEnv } from '../types.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
-import { flushTracker } from '../lib/run-flush.js'
+import { canFlush, flushTracker } from '../lib/run-flush.js'
 import { streamRun } from '../lib/run-stream.js'
 import { streamPlaces } from '../lib/stream-places.js'
 
@@ -81,12 +81,12 @@ export function runStreamRoute(sends: 'signals' | 'data') {
   }
 }
 
-/** The provider whose deploys carry the run's tracker; none when the run has no account to ask through. */
+/** The provider the run's tracker is asked through; none when the run has no account, or no way to ask. */
 function trackerProvider(tracker: RunTrackerTarget): WorkflowProvider | null {
   if (!tracker.provider) return null
   try {
     const provider = resolveProvider(tracker.provider)
-    return provider.flushRun ? provider : null
+    return canFlush(provider) ? provider : null
   } catch {
     return null
   }
