@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyAck,
+  applyEvents,
   applySendFailure,
   checkDelivery,
   isSafeText,
   nextAlarm,
   sendDue,
+  TRACKER_DEFAULTS,
   trackerName,
   type JournalEvent,
   type RunDelivery,
 } from '../../index.js'
-import { bytes, CFG, step, tracker, want } from '../fixtures/tracker.js'
+import { bytes, CFG, ID, memory, step, tracker, want } from '../fixtures/tracker.js'
 
 describe('deliveries', () => {
   it('sends what does not fit in parts, each output once, and names the missing with the last', () => {
@@ -145,6 +148,32 @@ describe('deliveries', () => {
     want(t.run.nextSendAt === 5 + CFG.paceMs, `a step is sent after ${t.run.nextSendAt} ms`)
     t.events([{ t: 'run-end', status: 'complete', at: 20 }], 20)
     want(t.run.nextSendAt === 20, 'the end waits for the pace')
+  })
+
+  // The pace has a spread. Rolled again for every event, a send's time crept sooner, and the tracker set its alarm again each time (a row written on Cloudflare: three in ten slow steps, seen in a count of its writes).
+  it('keeps the time of a send already asked for, whatever a later event would have rolled', () => {
+    const cfg = { ...TRACKER_DEFAULTS, jitter: 0.5 }
+    const store = memory()
+    const rolls = [1, 0, 0]
+    const rand = () => rolls.shift() ?? 0
+    const first: JournalEvent = { t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }
+    let run = applyEvents(undefined, store, ID, [first], 0, cfg, rand)!
+    const events = (list: JournalEvent[], now: number) =>
+      applyEvents(run, store, ID, list, now, cfg, rand)!
+    applyAck(run, store, run.rev, { rev: run.rev, runRev: run.runRev }, 5, cfg, rand)
+    run = events(
+      [{ t: 'step-end', ...step, attempt: 1, status: 'complete', at: 10, expectBy: 100 }],
+      10,
+    )
+    const asked = run.nextSendAt
+    expect(asked).toBe(5 + cfg.paceMs * 1.5)
+    run = events([{ t: 'step-start', ...step, index: 1, attempt: 1, at: 20, expectBy: 100 }], 20)
+    expect(run.nextSendAt).toBe(asked)
+    run = events([{ t: 'step-end', ...step, index: 1, attempt: 1, status: 'complete', at: 25, expectBy: 100 }], 25) // prettier-ignore
+    expect(run.nextSendAt).toBe(asked)
+    // The end still goes at once.
+    run = events([{ t: 'run-end', status: 'complete', at: 30 }], 30)
+    expect(run.nextSendAt).toBe(30)
   })
 
   it("measures a delivery in the bytes that are sent, the run's own output included", () => {

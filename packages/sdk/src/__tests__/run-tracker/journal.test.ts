@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   RunJournal,
   expectedMs,
@@ -76,7 +76,7 @@ describe('the journal', () => {
   })
 
   // A replay runs the code from the top: every wait the run is past answers at once. Their starts are not reported again, and their ends travel with the run's first line and the next real event, in one call (found on a real account: a 5-minute sleep is replayed, and each replay re-sent every earlier wait).
-  it('reports a replay past six waits in three calls, and nothing the tracker did not have', async () => {
+  it('reports a replay past six waits in two calls, and nothing the tracker did not have', async () => {
     const { journal, groups } = capture({ ...ID, createdAt: Date.now() - 3_600_000 })
     const host = journaledHost(passthrough, journal)
     await journaledRun(journal, async () => {
@@ -86,8 +86,8 @@ describe('the journal', () => {
     })
     await held()
     const kinds = groups.map((g) => g.map((e) => e.t).join(','))
-    want(groups.length === 3, `a replay past 6 waits made ${groups.length} calls, want 3: ${kinds}`)
-    want(kinds[0] === `run-start,${Array(6).fill('wait-end').join(',')},step-start`, `a replay's first call: ${kinds[0]}`) // prettier-ignore
+    want(groups.length === 2, `a replay past 6 waits made ${groups.length} calls, want 2: ${kinds}`)
+    want(kinds[0] === `run-start,${Array(6).fill('wait-end').join(',')},step-start,step-end`, `a replay's first call: ${kinds[0]}`) // prettier-ignore
     want(
       !groups.flat().some((e) => e.t === 'wait-start'),
       'a replayed wait reported its start again',
@@ -137,7 +137,7 @@ describe('the journal', () => {
     await host.do('next', {}, async () => 1)
     await held()
     const kinds = groups.map((g) => g.map((e) => e.t).join(','))
-    want(kinds[0] === 'wait-end,step-start' && !groups.flat().some((e) => e.t === 'wait-start'), `a replayed sleepUntil: ${kinds}`) // prettier-ignore
+    want(kinds[0] === 'wait-end,step-start,step-end' && !groups.flat().some((e) => e.t === 'wait-start'), `a replayed sleepUntil: ${kinds}`) // prettier-ignore
   })
 
   // A run with more steps than it has calls for: the journal goes quiet, but its end still goes and names every step, so the tracker knows which to look up (found on a real account: the calls count against the workflow's own, and a run that used them up lost its end as well).
@@ -322,7 +322,7 @@ describe('the journal', () => {
     await journaledHost(passthrough, past.journal).sleep('nap', 'a while' as never)
     await journaledHost(passthrough, past.journal).do('next', undefined, async () => 1)
     await held()
-    expect(past.groups.map((g) => g.map((e) => e.t).join())).toEqual(['wait-end,step-start', 'step-end']) // prettier-ignore
+    expect(past.groups.map((g) => g.map((e) => e.t).join())).toEqual(['wait-end,step-start,step-end']) // prettier-ignore
     const going = capture()
     const began = Date.now()
     const never: WorkflowHost = { ...passthrough, sleep: () => new Promise<void>(() => {}) }
@@ -382,5 +382,88 @@ describe('the journal', () => {
       const end = groups.flat().find((e) => e.t === 'run-end')
       expect(end?.t === 'run-end' && end.stepKeys?.length).toBe(listed ? steps : undefined)
     }
+  })
+})
+
+describe("a durable step's start", () => {
+  afterEach(() => vi.useRealTimers())
+  const kinds = (groups: JournalEvent[][]) => groups.map((g) => g.map((e) => e.t).join(','))
+
+  // What the tracker's bill is made of: a quick step is one call, and a run of ten is eleven with its end.
+  it('travels with its end when the step is over within a second: ten quick steps are eleven calls', async () => {
+    const { journal, groups } = capture()
+    const host = journaledHost(passthrough, journal)
+    await journaledRun(journal, async () => {
+      for (let i = 0; i < 10; i++) await host.do(`s${i}`, {}, async () => i)
+    })
+    await held()
+    expect(kinds(groups)).toEqual([
+      'run-start,step-start,step-end',
+      ...Array<string>(9).fill('step-start,step-end'),
+      'run-end',
+    ])
+  })
+
+  it('goes on its own after a second when the step is still running', async () => {
+    vi.useFakeTimers()
+    const { journal, groups } = capture()
+    const step = journaledHost(passthrough, journal).do('long', {}, () => new Promise((r) => setTimeout(() => r(1), 5_000))) // prettier-ignore
+    await vi.advanceTimersByTimeAsync(999)
+    expect(groups).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(kinds(groups)).toEqual(['step-start'])
+    await vi.advanceTimersByTimeAsync(4_000)
+    await step
+    expect(kinds(groups)).toEqual(['step-start', 'step-end'])
+  })
+
+  it('goes with a wait that begins while it is held, ahead of it, and is not sent again', async () => {
+    const { journal, groups } = capture()
+    const never: WorkflowHost = { ...passthrough, sleep: () => new Promise<void>(() => {}) }
+    const gate: { open?: () => void } = {}
+    const a = journaledHost(passthrough, journal).do('a', {}, () => new Promise<number>((r) => (gate.open = () => r(1)))) // prettier-ignore
+    await tick()
+    expect(groups).toEqual([])
+    void journaledHost(never, journal).sleep('nap', 60_000)
+    // A wait is told from a replayed one before it is reported: longer than a tick, far less than the hold.
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(kinds(groups)).toEqual(['step-start,wait-start'])
+    gate.open?.()
+    await a
+    await held()
+    expect(kinds(groups)).toEqual(['step-start,wait-start', 'step-end'])
+    expect(groups.flat().map((e) => ('name' in e ? e.name : ''))).toEqual(['a', 'nap', 'a'])
+  })
+
+  it('goes with the end of a step beside it, and its own end follows alone', async () => {
+    const { journal, groups } = capture()
+    const host = journaledHost(passthrough, journal)
+    const gate: { open?: () => void } = {}
+    const a = host.do('a', {}, () => new Promise<number>((r) => (gate.open = () => r(1))))
+    const b = host.do('b', {}, async () => 2)
+    await b
+    expect(kinds(groups)).toEqual(['step-start,step-start,step-end'])
+    gate.open?.()
+    await a
+    await held()
+    expect(kinds(groups)).toEqual(['step-start,step-start,step-end', 'step-end'])
+    expect(groups.flat().map((e) => ('name' in e ? e.name : ''))).toEqual(['a', 'b', 'b', 'a'])
+  })
+
+  // A test session's printer costs nothing to call, and the editor shows a step as it starts.
+  it('is told at once to a sink whose calls cost nothing', async () => {
+    const groups: JournalEvent[][] = []
+    const sink: RunSink = {
+      unmetered: true,
+      emit: async (_run, events) => void groups.push(events),
+    }
+    const journal = new RunJournal(sink, ID, () => {})
+    const gate: { open?: () => void } = {}
+    const step = journaledHost(passthrough, journal).do('s', {}, () => new Promise<number>((r) => (gate.open = () => r(1)))) // prettier-ignore
+    await tick()
+    expect(kinds(groups)).toEqual(['step-start'])
+    gate.open?.()
+    await step
+    expect(kinds(groups)).toEqual(['step-start', 'step-end'])
   })
 })
