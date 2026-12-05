@@ -1,25 +1,20 @@
-import { eq, desc, and, or, lt, inArray, sql } from 'drizzle-orm'
+import { eq, desc, and, or, lt, inArray, notInArray, sql } from 'drizzle-orm'
 import type {
-  ActiveRunForSync,
-  Connection,
   CreateRunData,
+  FailurePlace,
   RunDetail,
-  RunMove,
-  RunStateRow,
+  RunOutcome,
   RunsByWorkflowFilter,
   RunTrigger,
   WorkflowRun,
 } from '../types.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
-import { RUN_END_REPORTED } from '../types.js'
-import { latestDeployedName, latestDeploymentSnapshot } from './deployment-snapshot.js'
-import { FAILED_RUN_STATUSES } from './overview-fields.js'
+import type { RunFailure } from '../types.js'
+import { FAILED_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './overview-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
-
-const TERMINAL_RUN_STATUSES = ['complete', 'errored', 'terminated']
 
 export class RunsAdapter {
   constructor(
@@ -28,55 +23,8 @@ export class RunsAdapter {
     private workflowsTable?: AnyTable,
     private deploymentsTable?: AnyTable,
     private placeTables?: { projects: AnyTable; workspaces: AnyTable; organization: AnyTable },
+    private stepsTable?: AnyTable,
   ) {}
-
-  /**
-   * The sync row's select list and joins: the run, its workflow's name and
-   * place, its snapshot, and its account, joined only when that account is
-   * the given organization's.
-   */
-  private syncQuery(connections: AnyTable, organizationId: string) {
-    const runs = this.table
-    const workflows = this.workflowsTable
-    const deployments = this.deploymentsTable
-    const place = this.placeTables
-    if (!workflows || !deployments || !place) {
-      throw new Error('RunsAdapter needs workflows, deployments and place tables for sync queries')
-    }
-    const { projects: p, workspaces: w, organization: o } = place
-    return this.db
-      .select({
-        run: runs,
-        reported: runs.reported,
-        workflowName: workflows.name,
-        workflowKind: workflows.kind,
-        // The run's own record of the name it started under; for older runs, its deploy's.
-        deployedName: sql<
-          string | null
-        >`coalesce(${runs.deployedName}, ${latestDeployedName(deployments, runs)})`,
-        configSnapshot: latestDeploymentSnapshot(deployments, runs),
-        place: {
-          organizationId: p.organizationId,
-          orgSlug: o.slug,
-          projectId: p.id,
-          projectSlug: p.slug,
-          projectName: p.name,
-          workspaceId: w.id,
-          workspaceSlug: w.slug,
-          workspaceName: w.name,
-        },
-        connection: connections,
-      })
-      .from(runs)
-      .innerJoin(workflows, eq(runs.workflowId, workflows.id))
-      .leftJoin(p, eq(p.id, workflows.projectId))
-      .leftJoin(o, eq(o.id, p.organizationId))
-      .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
-      .leftJoin(
-        connections,
-        and(eq(connections.id, runs.connectionId), eq(connections.organizationId, organizationId)),
-      )
-  }
 
   async create(data: CreateRunData): Promise<WorkflowRun> {
     const row = this.rowOf(data)
@@ -184,22 +132,22 @@ export class RunsAdapter {
   }
 
   /**
-   * One run's sync row with its account, read together — the account only
-   * when it is the organization's (null otherwise), credentials as stored.
+   * How one recorded run came out, with its workflow's kind, name and place: what telling of its failure
+   * takes, in one read. Null when the run is not that workflow's, or the workflow not that organization's.
    */
-  async getForSyncWithAccount(
+  async getOutcome(
     runId: string,
     workflowId: string,
     organizationId: string,
-    connections: AnyTable,
-  ): Promise<{ entry: ActiveRunForSync; connection: Connection | null } | null> {
-    const rows = await this.syncQuery(connections, organizationId)
-      .where(and(eq(this.table.id, runId), eq(this.table.workflowId, workflowId)))
-      .limit(1)
-    const row = rows[0] as (ActiveRunForSync & { connection: Connection | null }) | undefined
-    if (!row) return null
-    const { connection, ...entry } = row
-    return { entry, connection: connection?.id ? connection : null }
+  ): Promise<RunOutcome | null> {
+    const r = this.table
+    const rows = await this.failureQuery(
+      workflowId,
+      organizationId,
+      { status: r.status, error: r.error, workflowKind: this.workflowsTable!.kind },
+      runId,
+    )
+    return (rows[0] as RunOutcome | undefined) ?? null
   }
 
   /**
@@ -207,19 +155,51 @@ export class RunsAdapter {
    * read them from (a function call counted, not recorded); null when the
    * workflow is not that organization's.
    */
-  async getFailurePlace(
+  async getFailurePlace(workflowId: string, organizationId: string): Promise<FailurePlace | null> {
+    const rows = await this.failureQuery(workflowId, organizationId, {})
+    return (rows[0] as FailurePlace | undefined) ?? null
+  }
+
+  /**
+   * The same for a run that failed, with the step it stopped at: the last of its steps to fail, null when
+   * none did. Null when the run's workflow is not that organization's.
+   */
+  async getRunFailure(
+    runId: string,
     workflowId: string,
     organizationId: string,
-  ): Promise<Pick<ActiveRunForSync, 'workflowName' | 'place'> | null> {
+  ): Promise<RunFailure | null> {
+    const s = this.stepsTable
+    if (!s) throw new Error('RunsAdapter needs the steps table for run failures')
+    const rows = await this.failureQuery(workflowId, organizationId, {
+      step: sql<
+        string | null
+      >`(select ${s.stepName} from ${s} where ${s.runId} = ${runId} and ${s.status} = 'errored' order by ${s.endedAt} desc, ${s.id} desc limit 1)`,
+    })
+    return (rows[0] as RunFailure | undefined) ?? null
+  }
+
+  /**
+   * A workflow's name and place with `more` beside them, only when it is that organization's. With `runId`
+   * the run is joined too, and there is a row only when it is that workflow's.
+   */
+  private failureQuery(
+    workflowId: string,
+    organizationId: string,
+    more: Record<string, unknown>,
+    runId?: string,
+  ) {
     const workflows = this.workflowsTable
     const place = this.placeTables
     if (!workflows || !place) {
       throw new Error('RunsAdapter needs workflows and place tables for failure places')
     }
+    const r = this.table
     const { projects: p, workspaces: w, organization: o } = place
-    const rows = await this.db
+    const from = this.db
       .select({
         workflowName: workflows.name,
+        ...more,
         place: {
           organizationId: p.organizationId,
           orgSlug: o.slug,
@@ -233,11 +213,15 @@ export class RunsAdapter {
       })
       .from(workflows)
       .innerJoin(p, and(eq(p.id, workflows.projectId), eq(p.organizationId, organizationId)))
+    const joined =
+      runId === undefined
+        ? from
+        : from.innerJoin(r, and(eq(r.id, runId), eq(r.workflowId, workflows.id)))
+    return joined
       .leftJoin(o, eq(o.id, p.organizationId))
       .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
       .where(eq(workflows.id, workflowId))
       .limit(1)
-    return (rows[0] as Pick<ActiveRunForSync, 'workflowName' | 'place'> | undefined) ?? null
   }
 
   /** One run of that workflow, in the columns its page shows; the workflow is checked in the WHERE. */
@@ -273,17 +257,6 @@ export class RunsAdapter {
     }
   }
 
-  /** What of that workflow's run moves while its page is open. */
-  async getState(runId: string, workflowId: string): Promise<RunStateRow | null> {
-    const r = this.table
-    const rows = await this.db
-      .select({ status: r.status, output: r.output, error: r.error, updatedAt: r.updatedAt })
-      .from(r)
-      .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
-      .limit(1)
-    return (rows[0] as RunStateRow | undefined) ?? null
-  }
-
   /**
    * The payload a run was started with — only when the run is that workflow's
    * and, given an account, was started on it. Null when no such run.
@@ -308,75 +281,15 @@ export class RunsAdapter {
     return rows[0] ?? null
   }
 
-  async update(
-    id: string,
-    data: { status?: string; output?: string; error?: string; updatedAt?: string },
-  ): Promise<void> {
-    const updates = {
-      ...data,
-      updatedAt: data.updatedAt ?? new Date().toISOString(),
-      // A status set here stands: an end the run reported is no longer waiting to be confirmed.
-      ...(data.status !== undefined && { reported: this.confirmed() }),
-    }
-    // One statement: the write says whether the run exists, no read back.
+  /**
+   * A control button's status, with when it was pressed. False when the run has ended, or is not there: an
+   * end stands, whatever was pressed after it. One statement, so a run that ends meanwhile is not written over.
+   */
+  async control(id: string, status: string, at: number): Promise<boolean> {
     const rows = await this.db
       .update(this.table)
-      .set(updates)
-      .where(eq(this.table.id, id))
-      .returning({ id: this.table.id })
-    if (rows.length === 0) throw new Error(`WorkflowRun ${id} not found`)
-  }
-
-  /** `reported` without an end waiting to be confirmed. */
-  private confirmed() {
-    const { reported } = this.table
-    return sql`case when ${reported} >= ${RUN_END_REPORTED} then 1 else ${reported} end`
-  }
-
-  /**
-   * Confirms an end that was only the run's own report's, with what its
-   * provider had of it, in one guarded statement: of two that read the run at
-   * once, one confirms it, and neither does when the run has moved on from
-   * the end they read.
-   */
-  async confirmEnd(
-    id: string,
-    endedAs: string,
-    said: { output?: string; error?: string; updatedAt?: string } = {},
-  ): Promise<boolean> {
-    const t = this.table
-    const rows = await this.db
-      .update(t)
-      .set({ ...said, reported: 1 })
-      .where(and(eq(t.id, id), eq(t.status, endedAs), eq(t.reported, RUN_END_REPORTED)))
-      .returning({ id: t.id })
-    return rows.length > 0
-  }
-
-  /**
-   * Writes `data` only while the run is still in `fromStatus` — one guarded
-   * statement — and says whether it did: of two syncs seeing the same
-   * change, one moves the run and the other learns it was beaten.
-   */
-  async updateFromStatus(
-    id: string,
-    fromStatus: string,
-    { endUnconfirmed, ...data }: RunMove,
-  ): Promise<boolean> {
-    const updates = {
-      // One set going again after it failed no longer has that failure, and has yet to say it is over.
-      ...(TERMINAL_RUN_STATUSES.includes(fromStatus) && {
-        error: null,
-        reported: this.confirmed(),
-      }),
-      ...data,
-      ...(endUnconfirmed && { reported: RUN_END_REPORTED }),
-      updatedAt: data.updatedAt ?? new Date().toISOString(),
-    }
-    const rows = await this.db
-      .update(this.table)
-      .set(updates)
-      .where(and(eq(this.table.id, id), eq(this.table.status, fromStatus)))
+      .set({ status, controlAt: at, updatedAt: new Date(at).toISOString() })
+      .where(and(eq(this.table.id, id), notInArray(this.table.status, [...TERMINAL_RUN_STATUSES])))
       .returning({ id: this.table.id })
     return rows.length > 0
   }

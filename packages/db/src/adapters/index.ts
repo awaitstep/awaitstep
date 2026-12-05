@@ -95,17 +95,19 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunStepListRow,
+  RunTrackerTarget,
   RunPageRow,
-  RunStateRow,
   RunStateWithSteps,
+  RunStepsMark,
   RunDetail,
   CreateRunData,
-  RecordedRun,
-  RunMove,
-  ReportedRun,
+  RunDeliveryOutcome,
+  RunDeliveryRecord,
+  RunFailure,
   RunStepExtras,
-  RunSyncTarget,
-  ActiveRunForSync,
+  RunOutcome,
+  FailurePlace,
   VersionDeleteCheck,
   LatestVersionForSave,
   LiveDeploymentRow,
@@ -129,8 +131,6 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
-  RunStepsResult,
-  UpsertRunStepData,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -279,7 +279,7 @@ import { VersionsAdapter } from './versions.js'
 import { ConnectionsAdapter } from './connections.js'
 import { ProjectConnectionsAdapter } from './project-connections.js'
 import { RunsAdapter } from './runs.js'
-import { RunReportsAdapter } from './run-reports.js'
+import { RunDeliveriesAdapter } from './run-deliveries.js'
 import { RunStepsAdapter } from './run-steps.js'
 import { WorkflowFilesAdapter } from './workflow-files.js'
 import { TestSessionsAdapter } from './test-sessions.js'
@@ -383,7 +383,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _connections: ConnectionsAdapter
   private _projectConnections: ProjectConnectionsAdapter
   private _runs: RunsAdapter
-  private _runReports: RunReportsAdapter
+  private _runDeliveries: RunDeliveriesAdapter
   private _runSteps: RunStepsAdapter
   private _workflowFiles: WorkflowFilesAdapter
   private _testSessions: TestSessionsAdapter
@@ -565,6 +565,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         deployments: schema.deployments,
         deploymentConfigs: schema.deploymentConfigs,
         workflowRuns: schema.workflowRuns,
+        runReportKeys: schema.runReportKeys,
         member: schema.member,
         user: schema.user,
         notifications: schema.notifications,
@@ -600,20 +601,29 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       options?.tokenCrypto,
       roles,
     )
-    this._runs = new RunsAdapter(db, schema.workflowRuns, schema.workflows, schema.deployments, {
-      projects: schema.projects,
-      workspaces: schema.workspaces,
-      organization: schema.organization,
-    })
-    this._runReports = new RunReportsAdapter(
+    this._runs = new RunsAdapter(
+      db,
+      schema.workflowRuns,
+      schema.workflows,
+      schema.deployments,
+      {
+        projects: schema.projects,
+        workspaces: schema.workspaces,
+        organization: schema.organization,
+      },
+      schema.workflowRunSteps,
+    )
+    this._runDeliveries = new RunDeliveriesAdapter(
       db,
       {
         runs: schema.workflowRuns,
+        steps: schema.workflowRunSteps,
         keys: schema.runReportKeys,
         workflows: schema.workflows,
         versions: schema.workflowVersions,
         projects: schema.projects,
         connections: schema.connections,
+        deployments: schema.deployments,
       },
       this._dialect,
     )
@@ -1847,43 +1857,49 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null> {
     return this._runs.createForInstance(data)
   }
-  recordReportedRun(run: ReportedRun): Promise<RecordedRun | null> {
-    return this._runReports.record(run)
+  recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
+    return this._runDeliveries.record(delivery)
   }
-  getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string> {
-    return this._runReports.keyFor(workflowId, connectionId, key)
+  markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
+    return this._runDeliveries.markNotHeardFrom(before, neverBefore, at)
   }
-  async getRunForSyncWithAccount(
+  getDeployedSnapshot(of: {
+    workflowId: string
+    connectionId: string
+    versionId: string
+    versionNumber: number
+  }): Promise<string | null> {
+    return this._runDeliveries.deployedSnapshot(of)
+  }
+  getRunFailure(
     runId: string,
     workflowId: string,
     organizationId: string,
-  ): Promise<RunSyncTarget | null> {
-    const found = await this._runs.getForSyncWithAccount(
-      runId,
-      workflowId,
-      organizationId,
-      this._schema.connections,
-    )
-    if (!found) return null
-    return {
-      entry: found.entry,
-      connection: found.connection ? await this._connections.hydrate(found.connection) : null,
-    }
+  ): Promise<RunFailure | null> {
+    return this._runs.getRunFailure(runId, workflowId, organizationId)
+  }
+  getRunOutcome(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+  ): Promise<RunOutcome | null> {
+    return this._runs.getOutcome(runId, workflowId, organizationId)
   }
   getWorkflowFailurePlace(
     workflowId: string,
     organizationId: string,
-  ): Promise<Pick<ActiveRunForSync, 'workflowName' | 'place'> | null> {
+  ): Promise<FailurePlace | null> {
     return this._runs.getFailurePlace(workflowId, organizationId)
   }
   getRunDetail(runId: string, workflowId: string): Promise<RunDetail | null> {
     return this._runs.getDetail(runId, workflowId)
   }
-  getRunState(runId: string, workflowId: string): Promise<RunStateRow | null> {
-    return this._runs.getState(runId, workflowId)
-  }
-  getRunStateWithSteps(runId: string, workflowId: string): Promise<RunStateWithSteps | null> {
-    return this._runSteps.stateWithSteps(runId, workflowId)
+  getRunStateWithSteps(
+    runId: string,
+    workflowId: string,
+    seen?: RunStepsMark,
+  ): Promise<RunStateWithSteps | null> {
+    return this._runSteps.stateWithSteps(runId, workflowId, seen)
   }
   getRunPage(
     runId: string,
@@ -1901,6 +1917,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<{ params: string | null; contentType: string | null } | null> {
     return this._runs.getParams(runId, workflowId, connectionId)
   }
+  getRunTracker(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+  ): Promise<RunTrackerTarget | null> {
+    return this._connections.getRunTracker(runId, workflowId, organizationId)
+  }
   getRunControl(
     runId: string,
     workflowId: string,
@@ -1915,21 +1938,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<PaginatedResult<WorkflowRun>> {
     return this._runs.listByWorkflow(workflowId, pagination, filter)
   }
-  updateRun(id: string, data: { status?: string; output?: string; error?: string }): Promise<void> {
-    return this._runs.update(id, data)
-  }
-  updateRunFromStatus(id: string, fromStatus: string, data: RunMove): Promise<boolean> {
-    return this._runs.updateFromStatus(id, fromStatus, data)
-  }
-  confirmRunEnd(
-    id: string,
-    endedAs: string,
-    said?: { output?: string; error?: string; updatedAt?: string },
-  ): Promise<boolean> {
-    return this._runs.confirmEnd(id, endedAs, said)
-  }
-  upsertRunSteps(runId: string, steps: UpsertRunStepData[]): Promise<void> {
-    return this._runSteps.upsertMany(runId, steps)
+  recordRunControl(id: string, status: string, at: number): Promise<boolean> {
+    return this._runs.control(id, status, at)
   }
   getRunStepExtras(
     stepId: string,
@@ -1938,7 +1948,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<RunStepExtras | null> {
     return this._runSteps.getExtras(stepId, runId, workflowId)
   }
-  listRunSteps(runId: string, workflowId: string): Promise<RunStepsResult> {
+  listRunSteps(runId: string, workflowId: string): Promise<RunStepListRow[]> {
     return this._runSteps.listByRun(runId, workflowId)
   }
 

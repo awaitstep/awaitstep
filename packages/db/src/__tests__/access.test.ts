@@ -556,7 +556,6 @@ describe.each([
             { slug: 'sales' },
           ),
         () => h.adapter.getRunPage('run-none', 'wf-sales', 'org-acme', 'p-101'),
-        () => h.adapter.getRunState('run-none', 'wf-sales'),
         () => h.adapter.getRunStateWithSteps('run-none', 'wf-sales'),
         () => h.adapter.getItemRunGraph('wf-sales', 'run-none', 'workspace-and-project'),
         () => h.adapter.listWorkspacePeople('ws-sales'),
