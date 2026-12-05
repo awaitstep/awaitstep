@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applySendFailure,
   checkDelivery,
   isSafeText,
   nextAlarm,
@@ -58,26 +59,80 @@ describe('deliveries', () => {
     want(last.missingSteps.length === 0 && last.steps.some((x) => x.key === 'do:0:gone') && last.stepCount === 6, `after the missing step reported: ${last.missingSteps}, ${last.stepCount} steps`) // prettier-ignore
   })
 
-  // Sends that fail: gaps double to the cap; a 429 waits as long as it was told; a refused key waits the longest.
-  it('backs off failed sends: doubling gaps, a 429 for as long as told, a refused key slowly', async () => {
-    const cfg = { ...CFG, sendDelayMs: 5000, maxSendDelayMs: 3_600_000 }
+  // Sends that fail: gaps double to a minute and stay there through an outage, then double on to the cap; a
+  // 429 waits as long as it was told.
+  it('backs off failed sends: a minute apart through an outage, then doubling; a 429 for as long as told', async () => {
+    const cfg = { ...CFG, sendDelayMs: 5000, outageSendDelayMs: 60_000, outageSendTries: 30, maxSendDelayMs: 3_600_000 } // prettier-ignore
     const t = tracker(cfg)
     t.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
     const gaps: number[] = []
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 40; i++) {
       t.fail({}, 0)
       gaps.push(t.run.nextSendAt! / 1000)
     }
-    want(gaps[0] === 5 && gaps[1] === 10 && gaps.at(-1) === 3600, `send retry gaps ${gaps}`)
+    want(
+      gaps.slice(0, 6).join() === '5,10,20,40,60,60',
+      `first send retry gaps ${gaps.slice(0, 6)}`,
+    )
+    // An app down for 20 minutes (on a real account its return went unheard for 9): every gap of the first
+    // half hour is short, so with the spread a run is at most two minutes behind.
+    want(
+      gaps.slice(0, 30).every((g) => g <= 60),
+      `gaps of an outage ${gaps.slice(0, 30)}`,
+    )
+    want(
+      gaps.slice(0, 30).reduce((a, b) => a + b) >= 27 * 60,
+      'the short gaps cover under 27 minutes',
+    )
+    want(
+      gaps.slice(30, 37).join() === '120,240,480,960,1920,3600,3600',
+      `later gaps ${gaps.slice(30, 37)}`,
+    )
+    want(gaps.at(-1) === 3600, `the longest gap ${gaps.at(-1)}`)
     t.fail({ retryAfterMs: 7000 }, 0)
     want(t.run.nextSendAt === 7000, 'Retry-After not kept')
     t.fail({ refused: true }, 0)
-    want(t.run.nextSendAt === 3_600_000, 'a refused key is retried soon')
+    want(
+      t.run.nextSendAt === 3_600_000,
+      'a refusal after 41 failures is retried sooner than the longest gap',
+    )
     // An urgent change does not jump the backoff.
     t.events([{ t: 'run-end', status: 'complete', at: 10 }], 20)
     want(t.run.nextSendAt === 3_600_000, 'an end jumped the backoff')
     t.ack(t.run.rev, 3_600_001)
     want(t.run.sendFailures === 0 && t.run.nextSendAt === null, 'an ack did not clear the backoff')
+  })
+
+  // On a real account a run busy across a redeploy kept the token of the deploy before: refused, its tracker
+  // waited an hour, though a minute idle is enough for it to come back with the live deploy's token.
+  it('tries a refused send again in a minute or two, not sooner, and backs off as after any failure', async () => {
+    const t = tracker()
+    t.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
+    const gaps: number[] = []
+    for (let i = 0; i < 34; i++) {
+      t.fail({ refused: true }, 0)
+      gaps.push(t.run.nextSendAt! / 1000)
+    }
+    want(
+      gaps.slice(0, 30).every((g) => g === 60),
+      `the first gaps after a refusal ${gaps.slice(0, 6)}`,
+    )
+    want(
+      gaps.slice(30).join() === '120,240,480,960',
+      `later gaps after a refusal ${gaps.slice(30)}`,
+    )
+    // With its spread a gap is at most twice that, and a flush does not jump it.
+    const u = tracker({ ...CFG, jitter: 0.2 })
+    u.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
+    applySendFailure(u.run, { refused: true }, 0, CFG, () => 0.999)
+    want(
+      u.run.sendAfter > 119_000 && u.run.sendAfter <= 120_000,
+      `the longest first gap ${u.run.sendAfter}`,
+    )
+    want(
+      !sendDue(u.run, 60_000) && sendDue(u.run, 120_000),
+      'a refused send was due before its gap',
+    )
   })
 
   // Pace: the first word goes at once; steps of a run in progress go at most once a pace; the end at once.

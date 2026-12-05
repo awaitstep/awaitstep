@@ -20,8 +20,14 @@ export interface TrackerConfig {
   jitter: number
   /** How long an end waits for steps still open or missing before it is sent. */
   settleMs: number
-  /** The first gap after a failed send; it doubles up to `maxSendDelayMs`. */
+  /**
+   * The first gap after a failed send. It doubles up to `outageSendDelayMs` and stays there for the first
+   * `outageSendTries` failures (an app that is down for a while is tried again soon after it is back), then
+   * doubles on up to `maxSendDelayMs` (an address that never answers costs little).
+   */
   sendDelayMs: number
+  outageSendDelayMs: number
+  outageSendTries: number
   maxSendDelayMs: number
   sendTimeoutMs: number
   /** The least time between two flush calls that are acted on: a flush is a platform check and a send. */
@@ -46,6 +52,9 @@ export const TRACKER_DEFAULTS: TrackerConfig = {
   jitter: 0.2,
   settleMs: 2_000,
   sendDelayMs: 5_000,
+  // With the gap's own spread (up to twice): a try at least every two minutes for about half an hour.
+  outageSendDelayMs: 60_000,
+  outageSendTries: 30,
   maxSendDelayMs: 3_600_000,
   sendTimeoutMs: 10_000,
   minFlushGapMs: 1_000,
@@ -69,6 +78,11 @@ export interface StepRow {
   started_at: number | null
   ended_at: number | null
   wait_until: number | null
+  /**
+   * JSON of the step's last tries (`StepTry[]`), oldest first; null for none. For an inline node, JSON of how
+   * often it ran and when it last began and ended (`InlineRuns`).
+   */
+  attempts: string | null
   /** The pause (the run's `pausedAt`) this wait's end was last moved for; 0 for none. */
   paused_for: number
   rev: number
@@ -111,6 +125,11 @@ export interface RunState {
   revive: number
   /** The end the run was reopened after (a restart): what its steps reported before then is the life before. */
   restartedAt: number
+  /**
+   * The durable step this life of the run reached first: the earliest started the tracker has heard of. A
+   * restart of a run that had not ended is known by it running again ({@link applyEvents}).
+   */
+  firstStep: { key: string; at: number } | null
   /** When the run's code last started from the top: the latest first line it reported. */
   codeStartedAt: number
   /** When the run was last paused, as far as the tracker knows; 0 when it never was. */
@@ -132,11 +151,18 @@ export interface RunState {
   alarmAt: number | null
 }
 
+/**
+ * Whether a step is still going as far as the tracker knows: it has no end, or it is an inline node that has an
+ * end from an earlier run of the code and is running again.
+ */
+export const isOpen = (s: StepRow): boolean =>
+  s.ended_at === null || (s.kind === 'inline' && s.status === 'running')
+
 /** Where the tracker keeps its run's steps. */
 export interface TrackerStore {
   step(key: string): StepRow | undefined
   saveStep(row: StepRow): void
-  /** Steps with no end. */
+  /** The steps that are open ({@link isOpen}). */
   openSteps(): StepRow[]
   /** Steps changed after `rev`, oldest change first. */
   changedSince(rev: number): Iterable<StepRow>
@@ -194,6 +220,7 @@ export function newRun(id: RunIdentity, now: number, cfg: TrackerConfig): RunSta
     ackedRunRev: 0,
     revive: 0,
     restartedAt: 0,
+    firstStep: null,
     codeStartedAt: 0,
     pausedAt: 0,
     resumedAt: 0,

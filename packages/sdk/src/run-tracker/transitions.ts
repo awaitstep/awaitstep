@@ -1,6 +1,7 @@
 // The moves a run's state makes, shared by what brings them about: the journal's events, the platform's
 // answers and the app's acks.
 import { FINAL, type ErrorInfo, type RunStatus } from './wire.js'
+import { closedInline, inlineRuns } from './inline-runs.js'
 import {
   REVIVE_SLACK_MS,
   type RunState,
@@ -41,6 +42,11 @@ export function reopenStepsOf(run: RunState, store: TrackerStore): void {
   const error = run.heldEnd?.error
   if (!error) return
   for (const s of store.stepsWithError(JSON.stringify(error))) {
+    if (s.kind === 'inline') {
+      // Its first end and how often it ran are its own; only how it is doing now is taken back.
+      store.saveStep({ ...s, status: 'running', error: null, rev: ++run.rev })
+      continue
+    }
     // Its attempts start over: the platform may count them from 1 again when the run goes on.
     const status = s.kind === 'do' ? 'running' : 'waiting'
     store.saveStep({ ...s, status, attempt: 0, ended_at: null, error: null, rev: ++run.rev })
@@ -83,12 +89,62 @@ export function finish(
   run.expectBy = null
   run.nextCheckAt = null
   run.runRev = ++run.rev
+  if (end.by === 'workflow' && end.status !== 'terminated')
+    closeInline(run, store, end.status, end.at, end.error)
   // A step with no end reads differently once its run is over (`unknown`): it is sent again with the end.
   const open = store.openSteps()
   for (const s of open) store.saveStep({ ...s, rev: ++run.rev })
   // Steps still open or not seen at all may yet land: give them a moment before the end is sent.
   const unsettled = open.length > 0 || missingSteps(run, store).length > 0
   run.nextSendAt = Math.max(now + (unsettled ? cfg.settleMs : 0), run.sendAfter)
+}
+
+/**
+ * An inline node reports its end only by reaching it, so one that is open when the run's own code says the run
+ * is over never will. In a run that completed it ended. In one that failed it is where the code stopped,
+ * provided nothing else of the run was said after it began: with a step heard from since, the node was left
+ * without reaching its end (a `continue`, a `return`) or its end was lost, and how it came out is not known.
+ * "After" is by the code's own clock, not by what reached the tracker last: two calls made in the same
+ * instant can land in either order.
+ */
+function closeInline(
+  run: RunState,
+  store: TrackerStore,
+  status: 'complete' | 'errored',
+  at: number,
+  error: ErrorInfo | undefined,
+): void {
+  const open = store.openSteps().filter((s) => s.kind === 'inline')
+  if (!open.length) return
+  if (status === 'complete') {
+    for (const s of open)
+      store.saveStep({ ...closedInline(s, at, { status, error: null }), rev: ++run.rev })
+    return
+  }
+  const last = open.reduce((a, b) => (beganLater(b, a) ? b : a))
+  const began = lastBegan(last)
+  if (run.lastEventAt > began) return
+  const failure = JSON.stringify(error ?? { name: 'Error', message: '' })
+  // In the same instant as a step that ended with this very error: the failure is that step's.
+  const theirs = (s: StepRow) =>
+    s.key !== last.key && s.kind !== 'inline' && (s.ended_at ?? 0) >= began
+  if (store.stepsWithError(failure).some(theirs)) return
+  store.saveStep({ ...closedInline(last, at, { status, error: failure }), rev: ++run.rev })
+}
+
+/** When an inline node last began, by its marks' clock. */
+const lastBegan = (s: StepRow) => inlineRuns(s).lastStart ?? s.started_at ?? 0
+const beganLater = (a: StepRow, b: StepRow) =>
+  lastBegan(a) > lastBegan(b) || (lastBegan(a) === lastBegan(b) && a.rev > b.rev)
+
+/**
+ * An inline row as a mark has just left it, in a run whose own code has already said it completed: what is
+ * open then ended, as it would have had the mark landed before the run's end.
+ */
+export function lateInline(run: RunState, row: StepRow): StepRow {
+  const over = run.status === 'complete' && run.endedBy === 'workflow' && run.endedAt !== null
+  if (!over || row.kind !== 'inline' || row.status !== 'running') return row
+  return closedInline(row, run.endedAt!, { status: 'complete', error: null })
 }
 
 /**
@@ -103,6 +159,7 @@ export function reopenRun(
   at: number = now,
 ): void {
   run.restartedAt = Math.max(run.restartedAt, run.endedAt ?? 0)
+  run.firstStep = null
   run.revive = 0
   Object.assign(run, { endedBy: null, endedAt: null, output: null, error: null, stepKeys: null })
   run.history = null

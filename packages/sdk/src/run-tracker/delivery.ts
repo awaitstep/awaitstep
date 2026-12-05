@@ -8,8 +8,9 @@ import {
   type ErrorInfo,
   type RunDelivery,
 } from './wire.js'
-import type { RunState, StepRow, TrackerStore, TrackerConfig } from './tracker-state.js'
-import { jittered, missingSteps, sendBy, sendPaced } from './transitions.js'
+import { isOpen, type RunState, type StepRow, type TrackerStore, type TrackerConfig } from './tracker-state.js' // prettier-ignore
+import { parseAttempts } from './attempts.js'
+import { missingSteps, sendBy, sendPaced } from './transitions.js'
 
 function delivered(s: StepRow, runOver: boolean): DeliveredStep {
   return {
@@ -18,13 +19,15 @@ function delivered(s: StepRow, runOver: boolean): DeliveredStep {
     kind: s.kind,
     index: s.idx,
     // A step with no end in a run that is over: its end never reached the tracker.
-    status: runOver && s.ended_at === null ? 'unknown' : s.status,
+    status: runOver && isOpen(s) ? 'unknown' : s.status,
     attempt: s.attempt,
     output: s.output,
     error: s.error ? (JSON.parse(s.error) as ErrorInfo) : null,
     startedAt: s.started_at,
     endedAt: s.ended_at,
     waitUntil: s.wait_until,
+    // An inline node's are the tracker's own count of the times it ran, not tries of a step.
+    attempts: s.kind === 'inline' ? [] : parseAttempts(s.attempts),
     rev: s.rev,
   }
 }
@@ -91,6 +94,11 @@ export function buildDelivery(run: RunState, store: TrackerStore, cfg: TrackerCo
       // A single step too large for any delivery: its output is cut to what fits.
       step = { ...step, output: cut(step.output, Math.max(0, max - bytes - (size - jsonBytes(step.output)))) } // prettier-ignore
       size = jsonBytes(step) + 1
+      // Still too large with no output at all: its tries are what is left to give up.
+      if (bytes + size > max) {
+        step = { ...step, attempts: [] }
+        size = jsonBytes(step) + 1
+      }
     }
     bytes += size
     d.steps.push(step)
@@ -145,7 +153,17 @@ export function applyAck(
 /** A wait the app named that can be kept to: a header that is no number of seconds is no wait at all. */
 const isWait = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
-/** A send that failed: `retryAfterMs` when the app said when (429), `refused` when it won't take it (401, 400). */
+/**
+ * The gap after the nth failed send in a row. Short for the first `outageSendTries`: on a real account an app
+ * down for 20 minutes was heard by a waiting run 9 minutes after it was back, when the gap only doubled.
+ */
+function failureGap(n: number, cfg: TrackerConfig): number {
+  const short = Math.min(cfg.outageSendDelayMs, cfg.maxSendDelayMs)
+  if (n <= cfg.outageSendTries) return Math.min(cfg.sendDelayMs * 2 ** (n - 1), short)
+  return Math.min(short * 2 ** (n - cfg.outageSendTries), cfg.maxSendDelayMs)
+}
+
+/** A send that failed: `retryAfterMs` when the app said when (429), `refused` when it did not take it (401, 400). */
 export function applySendFailure(
   run: RunState,
   failure: { retryAfterMs?: number; refused?: boolean },
@@ -154,9 +172,14 @@ export function applySendFailure(
   rand: () => number = Math.random,
 ): void {
   run.sendFailures++
-  const backoff = Math.min(cfg.sendDelayMs * 2 ** (run.sendFailures - 1), cfg.maxSendDelayMs)
+  const backoff = failureGap(run.sendFailures, cfg)
   let wait: number
-  if (failure.refused) wait = jittered(cfg.maxSendDelayMs, cfg, rand)
+  // Refused: tried again as after any failure, but never sooner than an idle tracker takes to be put away.
+  // A refusal is not always for good: a tracker that stayed busy across a redeploy still holds the token of
+  // the deploy before, which the app takes no more, and once it has been idle a while the platform starts
+  // it again with the live deploy's (seen on a real account). One that waited an hour after a refusal left
+  // the app without the run's end for that long.
+  if (failure.refused) wait = Math.max(backoff, cfg.outageSendDelayMs) * (1 + rand())
   else if (isWait(failure.retryAfterMs)) {
     // Everyone the app turned away was told the same wait. Coming back together they are turned away again,
     // so each picks its own moment in a window that doubles with every refusal.

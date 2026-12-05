@@ -308,6 +308,17 @@ export interface WorkflowContext<Env = Record<string, unknown>, Payload = unknow
     options: WorkflowCallOptions,
   ): Promise<void>
   callScript(options: ScriptCallOptions): Promise<unknown>
+  /**
+   * Notes where a stretch of the run's own code that is not a step (an inline
+   * node) begins and ends, so the run's page can show it. Generated code calls
+   * it. Nothing about it is durable, and it never throws.
+   */
+  mark(name: string, what: InlineMark): void
+  /**
+   * Runs `fn` as the inline node `name`, noting its start and its end or its
+   * failure. Not a step: `fn` runs again on every replay.
+   */
+  inline<T>(name: string, fn: () => T | Promise<T>): Promise<T>
 }
 
 /** One generated workflow. */
@@ -322,11 +333,19 @@ export interface WorkflowDefinition<Env = Record<string, unknown>, Payload = unk
   readonly run: (flow: WorkflowContext<Env, Payload>) => Promise<unknown>
 }
 
+/** The two ends of an inline node's code, as {@link WorkflowContext.mark} is told of them. */
+export type InlineMark = 'start' | 'end'
+
 /**
  * The provider half of the contract: what a runtime has to be able to do.
  * One small adapter implements it per provider.
  */
 export interface WorkflowHost extends PlatformHost {
+  /**
+   * Notes that code of the run's body that is not a step (an inline node) began, ended or threw. Optional:
+   * a host that keeps no account of a run's steps has nothing to note. It must never throw.
+   */
+  mark?(name: string, what: InlineMark | 'failed', error?: unknown): void
   do<T>(name: string, config: StepConfig | undefined, fn: StepCallback<T>): Promise<T>
   sleep(name: string, duration: Duration): Promise<void>
   sleepUntil(name: string, at: Date | number): Promise<void>
@@ -373,10 +392,30 @@ export function createWorkflowContext<Env, Payload>(
     return requireHost('step', name).do(name, config, callback)
   }) as WorkflowContext<Env, Payload>['step']
 
+  const mark = (name: string, what: InlineMark | 'failed', error?: unknown): void => {
+    try {
+      host?.mark?.(name, what, error)
+    } catch {
+      // A run never fails over what is noted about it.
+    }
+  }
+
   return {
     env,
     event,
     step,
+    mark,
+    async inline(name, fn) {
+      mark(name, 'start')
+      try {
+        const out = await fn()
+        mark(name, 'end')
+        return out
+      } catch (err) {
+        mark(name, 'failed', err)
+        throw err
+      }
+    },
     sleep: (name, duration) => requireHost('sleep', name).sleep(name, duration),
     sleepUntil: async (name, at) =>
       requireHost('sleepUntil', name).sleepUntil(name, toDate(name, at)),

@@ -27,6 +27,12 @@ const FLUSH_MS = 5_000
 const END_MS = 2_000
 /** How long an event that is no news on a replay is kept back, so that a replay's events travel in one call. */
 const HOLD_MS = 50
+/**
+ * How long an inline node's mark waits for the next event to take it along. Inline code is not a step: the
+ * platform makes no call for it, so its marks cost a call to the tracker only when nothing else is said for
+ * this long (a node that takes its time), and a loop of them costs one call for each such stretch.
+ */
+const RIDE_MS = 1_000
 
 /** Whether `p` settles, either way, within `ms`. Leaves no timer set behind it. */
 export function settlesWithin(p: Promise<unknown>, ms: number): Promise<boolean> {
@@ -71,6 +77,8 @@ export class RunJournal {
   private timer: ReturnType<typeof setTimeout> | undefined
   /** Resolves when the batch being held has been sent. */
   private held: Promise<void> | undefined
+  /** When the batch being held goes. */
+  private heldUntil = 0
   private heldResolve: (() => void) | undefined
   readonly options: JournalOptions
   /** Calls made to the sink, and how many failed. */
@@ -110,7 +118,8 @@ export class RunJournal {
 
   private send(events: JournalEvent[]): Promise<void> {
     // Out of calls: only the end still goes. The steps it names that never reported are the tracker's to find.
-    if (this.sent >= this.options.maxCalls && !events.some((e) => e.t === 'run-end')) {
+    const spent = !this.sink.unmetered && this.sent >= this.options.maxCalls
+    if (spent && !events.some((e) => e.t === 'run-end')) {
       this.dropped += events.length
       return Promise.resolve()
     }
@@ -155,15 +164,24 @@ export class RunJournal {
    * Sends an event without waiting. `now` skips the batching hold. `hold` keeps it back a moment even with no
    * batching, for the next event to take along. Resolves once it has landed or failed.
    */
-  private emit(event: JournalEvent, when: 'now' | 'batch' | 'hold' = 'batch'): Promise<void> {
+  private emit(
+    event: JournalEvent,
+    when: 'now' | 'batch' | 'hold' | 'ride' = 'batch',
+  ): Promise<void> {
     this.buffer.push(event)
     const { batchMs } = this.options
-    const holdMs = when === 'hold' ? Math.max(batchMs, HOLD_MS) : batchMs
+    const own = when === 'ride' ? RIDE_MS : when === 'hold' ? HOLD_MS : 0
+    const holdMs = Math.max(batchMs, own)
     if (when === 'now' || holdMs <= 0) return this.flushBuffer()
-    // One timer per batch: the first event starts it, later ones ride along.
+    // One timer per batch: the first event starts it, later ones ride along. One that may be held less long
+    // than the batch still has to wait brings the batch forward.
+    const dueAt = Date.now() + holdMs
+    if (this.held && dueAt >= this.heldUntil) return this.held
+    if (this.timer) clearTimeout(this.timer)
+    this.heldUntil = dueAt
+    this.timer = setTimeout(() => void this.flushBuffer(), holdMs)
     this.held ??= new Promise<void>((resolve) => {
       this.heldResolve = resolve
-      this.timer = setTimeout(() => void this.flushBuffer(), holdMs)
     })
     return this.held
   }
@@ -269,6 +287,29 @@ export class RunJournal {
           expectBy: at + this.options.graceMs,
         },
         replayed ? 'hold' : 'batch',
+      )
+    })
+  }
+
+  /**
+   * An inline node began, ended or threw. It waits for the next event to take it along ({@link RIDE_MS}).
+   * `ref`: the place `ref(name, 'inline')` gave when the node began.
+   */
+  marked(ref: StepRef, what: 'start' | 'end' | 'failed', error?: unknown): void {
+    this.guarded(() => {
+      const at = Date.now()
+      void this.emit(
+        {
+          t: 'mark',
+          ...ref,
+          what,
+          error: what === 'failed' ? errorInfo(error) : undefined,
+          at,
+          // Nothing bounds how long inline code takes; a step's own limit is as good a guess as there is.
+          expectBy:
+            what === 'start' ? this.due(at, this.options.stepTimeoutMs) : at + this.options.graceMs,
+        },
+        'ride',
       )
     })
   }

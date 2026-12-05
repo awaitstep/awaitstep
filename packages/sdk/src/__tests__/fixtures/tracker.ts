@@ -8,6 +8,7 @@ import {
   applyProbe,
   applySendFailure,
   buildDelivery,
+  isOpen,
   nudge,
   RunJournal,
   startHistory,
@@ -34,7 +35,7 @@ export function memory(): TrackerStore & { rows: Map<string, StepRow> } {
     rows,
     step: (key) => rows.get(key),
     saveStep: (row) => void rows.set(row.key, row),
-    openSteps: () => [...rows.values()].filter((s) => s.ended_at === null),
+    openSteps: () => [...rows.values()].filter(isOpen),
     changedSince: (rev) =>
       [...rows.values()].filter((s) => s.rev > rev).sort((a, b) => a.rev - b.rev),
     stepsWithError: (error) => [...rows.values()].filter((s) => s.error === error),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alarmToSet } from '../../index.js'
+import { alarmToSet, MAX_RUN_STEPS } from '../../index.js'
 import {
   ERRORED_NO_ERROR,
   LATER_ATTEMPT,
@@ -177,11 +177,11 @@ describe("the platform's record", () => {
     const t = tracker()
     t.events([{ t: 'step-start', ...step, attempt: 1, at: 10, expectBy: 99 }], 11)
     t.probe({ kind: 'ended', status: 'terminated' }, 1000)
-    t.run.stepCount = 200_000
+    t.run.stepCount = MAX_RUN_STEPS
     const base = { kind: 'do' as const, idx: 0, status: 'complete' as const, attempt: 1, output: null, error: null, startedAt: 20, endedAt: 30, waitUntil: null } // prettier-ignore
     t.history({ steps: [{ ...base, key: 'do:0:new', name: 'new' }, { ...base, key: KEY, name: 's' }], endedAt: 900 }, 2000) // prettier-ignore
     expect(t.store.rows.has('do:0:new')).toBe(false)
     expect(t.store.rows.get(KEY)?.status).toBe('complete')
-    expect(t.run.stepCount).toBe(200_000)
+    expect(t.run.stepCount).toBe(MAX_RUN_STEPS)
   })
 })

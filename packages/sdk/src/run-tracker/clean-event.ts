@@ -1,4 +1,5 @@
 import {
+  MAX_ATTEMPT,
   ERROR_MESSAGE_CHARS,
   ERROR_NAME_CHARS,
   isSafeText,
@@ -14,8 +15,12 @@ import {
   type JournalEvent,
 } from './wire.js'
 
+/** The kinds a platform keeps a record of. An inline node is the journal's alone, and has its own event. */
 export const STEP_KINDS: ReadonlySet<string> = new Set(['do', 'sleep', 'event'])
+const MARKS: ReadonlySet<string> = new Set(['start', 'end', 'failed'])
 const STEP_ENDS: ReadonlySet<string> = new Set(['complete', 'errored', 'retrying'])
+/** What a failure that came with no error is kept as. */
+const NO_ERROR: ErrorInfo = { name: 'Error', message: '' }
 
 /** A kept text, cut to the most that is kept; undefined stays undefined, anything else is no text. */
 export const cleanText = (v: unknown): string | null | undefined =>
@@ -77,17 +82,23 @@ export function cleanEvent(given: JournalEvent, now: number): JournalEvent | nul
     }
   }
   const index = whole(e.index, 999_999_999)
-  if (!STEP_KINDS.has(e.kind) || index === null || index !== e.index) return null
+  if (index === null || index !== e.index) return null
+  if (e.t === 'mark') {
+    if (e.kind !== 'inline' || !MARKS.has(e.what)) return null
+    const error = e.what === 'failed' ? (cleanError(e.error) ?? NO_ERROR) : undefined
+    return { t: 'mark', name: stepName(e.name), kind: 'inline', index, what: e.what, error, at, expectBy } // prettier-ignore
+  }
+  if (!STEP_KINDS.has(e.kind)) return null
   const ref = { name: stepName(e.name), kind: e.kind, index }
   switch (e.t) {
     case 'step-start':
-      return { t: e.t, ...ref, attempt: whole(e.attempt, 1_000_000) || 1, at, expectBy }
+      return { t: e.t, ...ref, attempt: whole(e.attempt, MAX_ATTEMPT) || 1, at, expectBy }
     case 'step-end':
       if (!STEP_ENDS.has(e.status)) return null
       return {
         t: e.t,
         ...ref,
-        attempt: whole(e.attempt, 1_000_000) || 1,
+        attempt: whole(e.attempt, MAX_ATTEMPT) || 1,
         status: e.status,
         output: cleanText(e.output),
         error: cleanError(e.error),

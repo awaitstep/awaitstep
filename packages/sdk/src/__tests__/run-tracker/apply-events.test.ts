@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkDelivery, type JournalEvent } from '../../index.js'
+import { checkDelivery, MAX_RUN_STEPS, type JournalEvent } from '../../index.js'
 import { CFG, everyOrder, ID, KEY, permutations, step, tracker, want } from '../fixtures/tracker.js'
 
 describe('applyEvents', () => {
@@ -251,6 +251,118 @@ describe('applyEvents', () => {
       5100,
     )
     expect(t.run).toMatchObject({ status: 'waiting', statusAt: 5050, restartedAt: 20 })
+  })
+
+  it('has a wait of the life before a restart as waiting, not running, when the new life reaches it', () => {
+    const nap = { name: 'nap', kind: 'sleep' as const, index: 0 }
+    const t = tracker()
+    t.events(
+      [
+        { t: 'run-start', at: 10, expectBy: 99 },
+        { t: 'wait-start', ...nap, until: 15, at: 11, expectBy: 99 },
+        { t: 'wait-end', ...nap, at: 15, expectBy: 99 },
+        { t: 'run-end', status: 'complete', at: 20 },
+      ],
+      21,
+    )
+    t.events(
+      [
+        { t: 'run-start', at: 5000, expectBy: 35_000 },
+        { t: 'wait-start', ...nap, until: 65_050, at: 5050, expectBy: 95_050 },
+      ],
+      5100,
+    )
+    expect(t.store.rows.get('sleep:0:nap')).toMatchObject({ status: 'waiting', started_at: 5050, ended_at: null, wait_until: 65_050 }) // prettier-ignore
+  })
+
+  describe('a durable step that had completed, run again by a later run of the code', () => {
+    const nap = { name: 'nap', kind: 'sleep' as const, index: 0 }
+    const later = { name: 'later', kind: 'do' as const, index: 0 }
+    const first = { ...ID, codeAt: 5 }
+    const second = { ...ID, codeAt: 5000 }
+    const life1: JournalEvent[] = [
+      { t: 'run-start', at: 5, expectBy: 99 },
+      { t: 'step-start', ...step, attempt: 1, at: 10, expectBy: 99 },
+      { t: 'step-end', ...step, attempt: 1, status: 'complete', output: '"old"', at: 20, expectBy: 99 }, // prettier-ignore
+      { t: 'step-start', ...later, attempt: 1, at: 22, expectBy: 99 },
+      { t: 'step-end', ...later, attempt: 1, status: 'complete', output: '"old"', at: 26, expectBy: 99 }, // prettier-ignore
+      { t: 'wait-start', ...nap, until: 60_030, at: 30, expectBy: 90_030 },
+    ]
+    /** Ran two steps, went into a sleep and was paused there. */
+    const paused = (events = life1) => {
+      const t = tracker()
+      for (const e of events) t.events([e], 31, first)
+      t.probe({ kind: 'paused' }, 1000)
+      return t
+    }
+    const again = (which: typeof step): JournalEvent[] => [
+      { t: 'step-start', ...which, attempt: 1, at: 5010, expectBy: 9000 },
+      { t: 'step-end', ...which, attempt: 1, status: 'complete', output: '"new"', at: 5020, expectBy: 9000 }, // prettier-ignore
+    ]
+    const row = (t: ReturnType<typeof tracker>, key = KEY) => {
+      const r = t.store.rows.get(key)
+      return `${r?.status}/${r?.attempt}/${r?.output}/${r?.started_at}/${r?.ended_at}`
+    }
+
+    // On a real account a paused run restarted from the platform's side went on as if resumed: its first step
+    // kept the start of its first life with the end of its second, 94 seconds apart.
+    it('is a restart when it is the run’s first step: its steps start over, whichever event lands first', () => {
+      for (const order of permutations([0, 1])) {
+        const t = paused()
+        t.events([{ t: 'run-start', at: 5000, expectBy: 9000 }], 5001, second)
+        for (const i of order) t.events([again(step)[i]!], 5100, second)
+        want(row(t) === 'complete/1/"new"/5010/5020', `order ${order}: ${row(t)}`)
+        want(t.run.restartedAt === 4999, `order ${order}: restarted at ${t.run.restartedAt}`)
+        // The wait it comes to next is this life's, not the one it was paused in.
+        t.events([{ t: 'wait-start', ...nap, until: 65_030, at: 5030, expectBy: 95_030 }], 5101, second) // prettier-ignore
+        expect(t.store.rows.get('sleep:0:nap')).toMatchObject({ status: 'waiting', started_at: 5030, wait_until: 65_030 }) // prettier-ignore
+      }
+    })
+
+    // One step run twice is no restart: 1 run in 10,000 on a real account lost a step when it was taken for one.
+    it('starts that step alone over when it is a later one: nothing is dropped, and the run is not restarted', () => {
+      const t = paused()
+      t.events([{ t: 'run-start', at: 5000, expectBy: 9000 }, ...again(later)], 5100, second)
+      expect(row(t, 'do:0:later')).toBe('complete/1/"new"/5010/5020')
+      expect(t.run.restartedAt).toBe(0)
+      expect(row(t)).toBe('complete/1/"old"/10/20')
+      expect(t.store.rows.get('sleep:0:nap')).toMatchObject({ status: 'waiting', started_at: 30 })
+      // A step of the run of the code before, landing late, is still taken.
+      const late = { name: 'late', kind: 'do' as const, index: 0 }
+      t.events([{ t: 'step-end', ...late, attempt: 1, status: 'complete', at: 25, expectBy: 99 }], 5101, first) // prettier-ignore
+      expect(t.store.rows.get('do:0:late')).toMatchObject({ status: 'complete', ended_at: 25 })
+    })
+
+    it('knows the first step by when it started, not by which was heard of first', () => {
+      const t = paused([life1[0]!, life1[3]!, life1[4]!, life1[1]!, life1[2]!, life1[5]!])
+      t.events([{ t: 'run-start', at: 5000, expectBy: 9000 }, ...again(later)], 5100, second)
+      expect(t.run.restartedAt).toBe(0)
+      t.events(again(step), 5101, second)
+      expect(t.run.restartedAt).toBe(4999)
+    })
+
+    // The code run from the top again is how a run goes on after a pause: its kept steps say nothing.
+    it('is not what a resume is: a wait reported again starts nothing over', () => {
+      const t = paused()
+      t.events(
+        [
+          { t: 'run-start', at: 5000, expectBy: 9000 },
+          { t: 'wait-start', ...nap, until: 64_030, at: 5030, expectBy: 94_030 },
+        ],
+        5100,
+        second,
+      )
+      expect(row(t)).toBe('complete/1/"old"/10/20')
+      expect(t.run.restartedAt).toBe(0)
+      expect(t.store.rows.get('sleep:0:nap')).toMatchObject({ started_at: 30 })
+    })
+
+    it('is not seen in a step’s own late events from the run of the code it ran in', () => {
+      const t = paused()
+      t.events([{ ...again(step)[0]!, at: 12 }], 5100, first)
+      expect(row(t)).toBe('complete/1/"old"/10/20')
+      expect(t.run.restartedAt).toBe(0)
+    })
   })
 
   // A platform stops a wait's clock while its run is paused (seen on a Cloudflare account for a sleep), so the
@@ -515,11 +627,11 @@ describe('applyEvents', () => {
       const t = tracker()
       const batch = (from: number, n: number): JournalEvent[] =>
         Array.from({ length: n }, (_, i) => ({ t: 'step-start', name: 's', kind: 'do', index: from + i, attempt: 1, at: 2000, expectBy: 2100 })) // prettier-ignore
-      t.events(batch(0, 200_000), 2000)
-      t.events(batch(200_000, 5), 2001)
+      t.events(batch(0, MAX_RUN_STEPS), 2000)
+      t.events(batch(MAX_RUN_STEPS, 5), 2001)
       t.events([{ t: 'step-start', name: 'late', kind: 'do', index: 0, attempt: 1, at: 5000, expectBy: 5100 }], 5001) // prettier-ignore
-      expect(t.run.stepCount).toBe(200_000)
-      expect(t.store.rows.size).toBe(200_000)
+      expect(t.run.stepCount).toBe(MAX_RUN_STEPS)
+      expect(t.store.rows.size).toBe(MAX_RUN_STEPS)
       // The run is still followed.
       expect(t.run.lastEventAt).toBe(5000)
       expect(checkDelivery(JSON.parse(JSON.stringify(t.delivery())), 5001)).not.toBeNull()

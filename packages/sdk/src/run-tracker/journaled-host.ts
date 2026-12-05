@@ -3,7 +3,7 @@
 import type { StepAttempt, WorkflowHost } from '../runtime.js'
 import { expectedMs } from './expected-ms.js'
 import { settlesWithin, type RunJournal } from './journal.js'
-import type { StepRef } from './wire.js'
+import { stepName, type StepRef } from './wire.js'
 
 /**
  * A wait answered this quickly was answered from the platform's record: the run's code is being run again from
@@ -32,7 +32,21 @@ export function journaledHost(host: WorkflowHost, journal: RunJournal): Workflow
     if (!replayed) journal.waiting(ref, until)
     return replayed
   }
+  /** The inline nodes that have begun and not ended, by name: an end is the end of the one begun last. */
+  const begun = new Map<string, StepRef[]>()
   return {
+    mark(name, what, error) {
+      if (what === 'start') {
+        const ref = journal.ref(name, 'inline')
+        const open = begun.get(ref.name) ?? []
+        begun.set(ref.name, open)
+        open.push(ref)
+        journal.marked(ref, 'start')
+        return
+      }
+      const ref = begun.get(stepName(name))?.pop()
+      if (ref) journal.marked(ref, what, error)
+    },
     startWorkflow: (options) => host.startWorkflow(options),
     workflowStatus: (instanceId, options) => host.workflowStatus(instanceId, options),
     getInstance: (instanceId, options) => host.getInstance(instanceId, options),
