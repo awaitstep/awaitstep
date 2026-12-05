@@ -166,7 +166,8 @@ function plural(n: number, word: string): string {
 /**
  * The step count beside the card's title. Cloudflare bills each step it runs,
  * sleeps and waits included, but not rollbacks or retries (a step tried three
- * times is one record): `billable` counts the same way. A test run's steps
+ * times is one record), and not inline nodes, which are no steps of its own:
+ * `billable` counts the same way. A test run's steps
  * aren't the person's usage, so its pane says only how many there are. A long
  * list adds how many failed.
  */
@@ -175,12 +176,16 @@ export function stepsMeta(
   { runStatus, long, billable }: { runStatus: string; long: boolean; billable: boolean },
 ): string {
   const soFar = isTerminalRunStatus(runStatus) ? '' : ' so far'
-  const rollbacks = billable ? items.filter((i) => i.step.kind === 'rollback').length : 0
+  const ofKind = (kind: StepItem['step']['kind']) =>
+    billable ? items.filter((i) => i.step.kind === kind).length : 0
+  const rollbacks = ofKind('rollback')
+  const inline = ofKind('inline')
   const parts = [
     billable
-      ? `${plural(items.length - rollbacks, 'billable step')}${soFar}`
+      ? `${plural(items.length - rollbacks - inline, 'billable step')}${soFar}`
       : `${plural(items.length, 'step')}${soFar}`,
   ]
+  if (inline > 0) parts.push(`${inline} inline`)
   if (rollbacks > 0) parts.push(plural(rollbacks, 'rollback'))
   if (long) parts.push(`${items.filter((i) => i.state === 'failed').length} failed`)
   return parts.join(' · ')
@@ -221,6 +226,8 @@ export function runWhereabouts(items: StepItem[], runStatus: string): string {
       return 'Terminated'
     case 'paused':
       return 'Paused'
+    case 'lost':
+      return 'Stopped reporting'
     case 'queued':
       return 'Queued'
   }

@@ -9,6 +9,19 @@ export function isTerminalRunStatus(runStatus: string): boolean {
   return TERMINAL_RUN_STATUSES.has(runStatus)
 }
 
+/**
+ * A run its own tracker has not been heard from for too long: not over, and not known to be going. It may
+ * yet report again.
+ */
+export function isLostRunStatus(runStatus: string): boolean {
+  return runStatus === 'lost'
+}
+
+/** Whether the run is going, as far as is known: its clock ticks and its steps move. */
+export function isGoingRunStatus(runStatus: string): boolean {
+  return !isTerminalRunStatus(runStatus) && !isLostRunStatus(runStatus)
+}
+
 function isInFlight(step: RunStep): boolean {
   return step.status === 'running' || step.status === 'waiting'
 }
@@ -21,10 +34,11 @@ function isInFlight(step: RunStep): boolean {
  * lands. Its end time does not
  * matter: a sleep is reported with the time it would wake, which a run
  * terminated mid-sleep never reached. Such a step must not keep animating
- * or growing.
+ * or growing. Nor one of a run that stopped reporting: where it is now is
+ * not known.
  */
 export function isInterruptedStep(step: RunStep, runStatus: string): boolean {
-  return isTerminalRunStatus(runStatus) && isInFlight(step)
+  return !isGoingRunStatus(runStatus) && isInFlight(step)
 }
 
 export function stepToNodeStatus(status: RunStepStatus): StepStatus {
@@ -46,6 +60,14 @@ const STATUS_RANK: Record<StepStatus, number> = {
   complete: 2,
   pending: 1,
   skipped: 0,
+}
+
+/**
+ * How often a step ran, as its panel says it. A step is tried again when it
+ * fails; an inline node is no step and runs again whenever the run's code does.
+ */
+export function attemptsLabel(step: Pick<RunStep, 'kind' | 'attemptCount'>): string {
+  return step.kind === 'inline' ? `Ran ${step.attemptCount} times` : `${step.attemptCount} attempts`
 }
 
 /**

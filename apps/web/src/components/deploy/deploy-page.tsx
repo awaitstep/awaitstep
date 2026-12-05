@@ -259,6 +259,7 @@ export function DeployPage({
             finishedAt={stream.finishedAt}
             workflowId={workflowId}
             dashboardUrl={stream.result?.dashboardUrl}
+            warnings={stream.result?.warnings}
             kind={kind}
             error={stream.error}
             liveVersion={live?.version ?? null}

@@ -39,8 +39,8 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
   const ir = page.graph?.ir ?? null
   const isActive = !isTerminalRunStatus(run.status)
 
-  // The steps held when the run ends may predate the sync that finalized
-  // them. One more read closes the gap, unless the stream has sent the last.
+  // The steps held when the run ends may predate the delivery that carried
+  // its last ones. One more read closes the gap, unless the stream has sent them.
   const wasActive = useRef(isActive)
   useEffect(() => {
     if (wasActive.current && !isActive) {
@@ -65,7 +65,7 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
   const shape = useMemo<RunGraphShape | null>(() => (graph ? graphShapeOf(graph) : null), [graph])
 
   const nodeStatuses = useMemo(() => {
-    // Only what the provider reported: no overlay until the steps are in, and a run that
+    // Only what the run reported: no overlay until the steps are in, and a run that
     // reported none (it never started, or its records are gone) colours nothing — a guess
     // from the graph would paint paths that never ran.
     if (!graph || !shape || !stepsResponse) return undefined
