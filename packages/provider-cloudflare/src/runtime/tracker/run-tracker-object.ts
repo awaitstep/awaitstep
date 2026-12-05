@@ -1,6 +1,6 @@
-// The run tracker on Cloudflare: one SQLite Durable Object per run, exported by the workflow's own Worker. It
-// keeps the run's journal, asks the platform about a run that has gone quiet, and delivers what changed to
-// the app. One alarm drives all of it, and nothing here calls Cloudflare's REST API. Emitted into a deployed
+// The run tracker on Cloudflare: one SQLite Durable Object per run, exported by the workflow's own Worker or
+// by a Worker that hosts many workflows' runs (`TrackerHost`). It keeps the run's journal, asks the platform
+// about a run that has gone quiet, and delivers what changed to the app. One alarm drives all of it, and nothing here calls Cloudflare's REST API. Emitted into a deployed
 // bundle as it is; the rules it follows are the provider-neutral ones in `#awaitstep/run-tracker`.
 import { DurableObject } from 'cloudflare:workers'
 import {
@@ -30,6 +30,7 @@ import {
   type RunIdentity,
   type RunSink,
   type RunState,
+  type TrackerConfig,
   type TrackerStore,
 } from '#awaitstep/run-tracker/index'
 import { probeInstance, readHistory, type WorkflowBinding } from './platform-reader.js'
@@ -67,9 +68,29 @@ const MAX_TURNS = 8
 /** How long a run this Worker created may sit before its first line runs. */
 const START_GRACE_MS = 30_000
 
+/** What became of a delivery: the revision the app has, or that it took none (and whether to stop trying). */
+export type DeliveryAnswer = { ack: number } | { retryAfterMs?: number; refused?: boolean }
+
+/**
+ * How a Worker that hosts the trackers of many workflows' runs differs from one that carries its own
+ * workflow's. Whatever is left out is as a deployed workflow's Worker has it.
+ */
+export interface TrackerHost<Env> {
+  /** The trackers' own namespace in `env`: a tracker takes only the events of the run it is named for there. */
+  namespace?(env: Env): DurableObjectNamespace | undefined
+  /** What the run's instance is asked through. The run's `runId` is what it is asked for. */
+  workflow?(env: Env, run: RunState): WorkflowBinding | undefined
+  /** False: the platform's record of a run is not read (it holds what the host does not let out). */
+  history?: boolean
+  /** Hands a delivery to the app. A throw is a delivery not taken, tried again later. */
+  deliver?(env: Env, delivery: RunDelivery): Promise<DeliveryAnswer>
+  /** Settings that are not the defaults: a queue's limit on a message, say. */
+  config?: Partial<TrackerConfig>
+}
+
 export function trackerFor(
   ns: DurableObjectNamespace,
-  run: { workflow: string; runId: string },
+  run: { tenant?: string; workflow: string; runId: string },
 ): TrackerStub {
   return ns.get(ns.idFromName(trackerName(run))) as unknown as TrackerStub
 }
@@ -203,11 +224,30 @@ export function trackedHandlers<Env extends TrackerEnv>(
   }
 }
 
-/** The tracker's class for a Worker: exported by its entry under the name its config binds. */
-export function runTracker<Env extends TrackerEnv>() {
+/** The tracker's class as a Worker exports it. */
+/** The limits a host set: one it names without a value keeps the tracker's own. */
+function given(config: Partial<TrackerConfig> | undefined): Partial<TrackerConfig> {
+  const set = Object.entries(config ?? {}).filter(([, value]) => value !== undefined)
+  return Object.fromEntries(set) as Partial<TrackerConfig>
+}
+
+export type RunTrackerClass<Env> = new (
+  ctx: DurableObjectState,
+  env: Env,
+) => DurableObject<Env> & TrackerStub
+
+/**
+ * The tracker's class for a Worker: exported by its entry under the name its config binds. A Worker that
+ * hosts trackers has an `env` of its own, and says through `host` where its parts are in it.
+ */
+export function runTracker<Env extends object = TrackerEnv>(
+  host: TrackerHost<Env> = {},
+): RunTrackerClass<Env> {
+  /** What a deployed workflow's own Worker has: read only where `host` does not say otherwise. */
+  const own = (env: Env) => env as TrackerEnv
   return class AwaitstepRunTracker extends DurableObject<Env> implements TrackerStub {
     run: RunState | undefined
-    readonly cfg = TRACKER_DEFAULTS
+    readonly cfg: TrackerConfig = { ...TRACKER_DEFAULTS, ...given(host.config) }
     readonly storage: RunStorage
     readonly store: TrackerStore
     busy = false
@@ -240,7 +280,7 @@ export function runTracker<Env extends TrackerEnv>() {
      */
     names(id: RunIdentity): boolean {
       try {
-        const ns = this.env.AWAITSTEP_RUN_TRACKER
+        const ns = host.namespace ? host.namespace(this.env) : own(this.env).AWAITSTEP_RUN_TRACKER
         return !!ns && ns.idFromName(trackerName(id)).equals(this.ctx.id)
       } catch {
         return false
@@ -364,11 +404,10 @@ export function runTracker<Env extends TrackerEnv>() {
               unsaved = false
               if (!tried) continue
               const life = run.restartedAt
-              const slice = await readHistory(
-                this.env.WORKFLOW,
-                run.runId,
-                run.history?.cursor ?? 0,
-              )
+              const slice =
+                host.history === false
+                  ? null
+                  : await readHistory(this.binding(run), run.runId, run.history?.cursor ?? 0)
               // Not if the run was replaced or restarted meanwhile: the record read is then another life's.
               const current = this.run
               if (current?.generation === run.generation && current.restartedAt === life) {
@@ -393,11 +432,16 @@ export function runTracker<Env extends TrackerEnv>() {
       this.save()
     }
 
+    /** What the run's instance is asked through. */
+    binding(run: RunState): WorkflowBinding | undefined {
+      return host.workflow ? host.workflow(this.env, run) : own(this.env).WORKFLOW
+    }
+
     async probe(run: RunState): Promise<PlatformAnswer> {
       let timer: ReturnType<typeof setTimeout> | null = null
       try {
         return await Promise.race([
-          probeInstance(this.env.WORKFLOW, run.runId),
+          probeInstance(this.binding(run), run.runId),
           new Promise<PlatformAnswer>((resolve) => {
             timer = setTimeout(() => resolve({ kind: 'unread' }), PROBE_TIMEOUT_MS)
           }),
@@ -412,9 +456,13 @@ export function runTracker<Env extends TrackerEnv>() {
 
     async send(run: RunState): Promise<void> {
       const delivery = buildDelivery(run, this.store, this.cfg)
-      let result: { ack: number } | { retryAfterMs?: number; refused?: boolean }
+      let result: DeliveryAnswer
       try {
-        result = await this.deliver(delivery)
+        const answer = host.deliver
+          ? await this.handOver(host.deliver, delivery)
+          : await this.deliver(delivery)
+        // Anything that is not an answer is a delivery not taken.
+        result = typeof answer === 'object' && answer !== null ? answer : {}
       } catch {
         result = {}
       }
@@ -425,11 +473,32 @@ export function runTracker<Env extends TrackerEnv>() {
       else applySendFailure(current, result, now, this.cfg)
     }
 
-    async deliver(
+    /**
+     * The host's way, given as long as a send of the tracker's own: a host that never answers would leave
+     * the tracker at work for good, and every alarm after it with nothing to do.
+     */
+    async handOver(
+      deliver: NonNullable<TrackerHost<Env>['deliver']>,
       delivery: RunDelivery,
-    ): Promise<{ ack: number } | { retryAfterMs?: number; refused?: boolean }> {
-      const url = this.env.AWAITSTEP_REPORT_URL
-      const credentials = reportCredentials(this.env.AWAITSTEP_REPORT_TOKEN)
+    ): Promise<DeliveryAnswer> {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      try {
+        return await Promise.race([
+          deliver(this.env, delivery),
+          new Promise<DeliveryAnswer>((resolve) => {
+            timer = setTimeout(() => resolve({}), this.cfg.sendTimeoutMs)
+          }),
+        ])
+      } finally {
+        // No timer left behind: the tracker must be free to sleep.
+        clearTimeout(timer)
+      }
+    }
+
+    /** A deployed workflow's own way: a signed POST to the address its deploy was given. */
+    async deliver(delivery: RunDelivery): Promise<DeliveryAnswer> {
+      const url = own(this.env).AWAITSTEP_REPORT_URL
+      const credentials = reportCredentials(own(this.env).AWAITSTEP_REPORT_TOKEN)
       if (!url || !credentials) return { refused: true }
       const body = JSON.stringify(delivery)
       // Not `AbortSignal.timeout`: its timer stays set after the answer has come, and a tracker with a timer

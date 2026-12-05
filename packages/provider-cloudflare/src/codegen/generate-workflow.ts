@@ -198,6 +198,11 @@ export interface GenerateOptions {
    * whose entry stands a printer in for the tracker.
    */
   reportRuns?: boolean
+  /**
+   * The Worker that runs this code keeps the run's journal itself: an inline node's marks are passed to the
+   * step object it handed over (`step.mark`). Not with `reportRuns`, whose journal takes them in the bundle.
+   */
+  stepMarks?: boolean
 }
 
 /**
@@ -616,7 +621,7 @@ function awaitstepRequestEnv(request: Request, env: Env): Env {
 `
   const entrySource = `${entryImportBlock}
 
-${requestEnvHelper}${sendEventHelper}${cloudflareHostHelper()}
+${requestEnvHelper}${sendEventHelper}${cloudflareHostHelper(opts.stepMarks === true && !opts.reportRuns)}
 ${scheduled ? `\n${scheduled.helpers}\n` : ''}
 ${moduleCodeBlock.length > 0 ? moduleCodeBlock + '\n' : ''}
 export class ${className} extends WorkflowEntrypoint<Env> {
