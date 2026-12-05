@@ -446,29 +446,31 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {
     const { accountId, apiToken } = extractCredentials(config)
-    // An OAuth access token is not an API token; `/user/tokens/verify` refuses
-    // it. Its health is the account it can still reach.
-    if (config.credentials['authKind'] === 'oauth') {
-      const inspection = await checkCloudflareToken(apiToken, accountId, {
-        authKind: 'oauth',
-        expiresAt: config.credentials['expiresAt'] ?? null,
-      })
-      if (inspection.status === 'active') return { valid: true }
+    // An OAuth access token has no verify endpoint (its health is the account it can still
+    // reach), and an account-owned API token verifies at its account, not at the user's.
+    const oauth = config.credentials['authKind'] === 'oauth'
+    const inspection = await checkCloudflareToken(
+      apiToken,
+      accountId,
+      oauth
+        ? { authKind: 'oauth', expiresAt: config.credentials['expiresAt'] ?? null }
+        : { checkAccount: false },
+    )
+    if (inspection.status === 'active') return { valid: true }
+    const invalid = inspection.status === 'invalid'
+    if (oauth) {
       return {
         valid: false,
-        error:
-          inspection.status === 'invalid'
-            ? 'The OAuth connection is no longer authorized'
-            : 'Failed to reach Cloudflare to check the OAuth connection',
+        error: invalid
+          ? 'The OAuth connection is no longer authorized'
+          : 'Failed to reach Cloudflare to check the OAuth connection',
       }
     }
-    const api = new CloudflareAPI({ accountId, apiToken })
-    try {
-      const verified = await api.verifyToken()
-      if (!verified) return { valid: false, error: 'API token is invalid or expired' }
-      return { valid: true }
-    } catch {
-      return { valid: false, error: 'Failed to verify API token with Cloudflare' }
+    return {
+      valid: false,
+      error: invalid
+        ? 'API token is invalid or expired'
+        : 'Failed to verify API token with Cloudflare',
     }
   }
 
