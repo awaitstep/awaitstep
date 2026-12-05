@@ -93,6 +93,8 @@ export interface RunState {
   workflow: string
   runId: string
   tenant?: string
+  /** The deploy the run is pinned to, where whoever hosts the tracker says so. */
+  deploy?: string
   /** Set by the tracker when it first sees a run under this id; higher replaces at the app. */
   generation: number
   /** The platform's creation time for the instance; 0 until the run's own code reports. */
@@ -195,6 +197,7 @@ export function newRun(id: RunIdentity, now: number, cfg: TrackerConfig): RunSta
     workflow: id.workflow,
     runId: id.runId,
     tenant: id.tenant,
+    deploy: id.deploy,
     generation: now,
     instanceAt: id.createdAt,
     status: 'queued',

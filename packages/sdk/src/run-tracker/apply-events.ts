@@ -92,6 +92,8 @@ export function applyEvents(
   }
   const fresh = !run
   run ??= newRun(id, now, cfg)
+  // Said by whoever hosts the tracker, and the same for as long as the run lives: kept from the first that says it.
+  if (id.deploy && !run.deploy) run.deploy = id.deploy
   const before = run.rev
   const statusBefore = run.status
   // Which run of the code is speaking. A newer one than the tracker has heard from means the code has started
