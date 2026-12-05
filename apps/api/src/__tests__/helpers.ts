@@ -1608,21 +1608,34 @@ const mockDb: DatabaseAdapter = {
   async recordRunDelivery(d) {
     // As the real statements: the key is the workflow's on that account, the live deploy's or one on its way.
     const at = `${d.workflowId}:${d.connectionId}`
-    const itsDeploy = store.deployments.get(d.key)
-    const onItsWay =
-      itsDeploy?.workflowId === d.workflowId &&
-      itsDeploy.connectionId === d.connectionId &&
-      ['deploying', 'uploading', 'cancelling'].includes(itsDeploy.status) &&
-      Date.parse(itsDeploy.startedAt ?? '') >= Date.now() - STALE_DEPLOY_MS
-    const live =
-      store.reportKeys.get(at) === d.key && (itsDeploy?.status ?? 'success') === 'success'
-    if (!store.reportKeys.has(at) || (!onItsWay && !live)) return { taken: false, why: 'key' }
+    if (d.key === null) {
+      // From the app's own runtime: no key, only whose workflow and account they are.
+      const workflow = store.workflows.get(d.workflowId)
+      const project = workflow ? store.projects.get(workflow.projectId) : undefined
+      const connection = store.connections.get(d.connectionId)
+      const theirs =
+        project?.organizationId === d.organizationId &&
+        connection?.organizationId === d.organizationId
+      if (!theirs) return { taken: false, why: 'key' }
+    } else {
+      const itsDeploy = store.deployments.get(d.key)
+      const onItsWay =
+        itsDeploy?.workflowId === d.workflowId &&
+        itsDeploy.connectionId === d.connectionId &&
+        ['deploying', 'uploading', 'cancelling'].includes(itsDeploy.status) &&
+        Date.parse(itsDeploy.startedAt ?? '') >= Date.now() - STALE_DEPLOY_MS
+      const live =
+        store.reportKeys.get(at) === d.key && (itsDeploy?.status ?? 'success') === 'success'
+      if (!store.reportKeys.has(at) || (!onItsWay && !live)) return { taken: false, why: 'key' }
+    }
     const held = [...store.runs.values()].find(
       (r) =>
         r.workflowId === d.workflowId &&
         r.connectionId === d.connectionId &&
         r.instanceId === d.instanceId,
     )
+    // Such a delivery adds no run: whoever started it records it.
+    if (!held && d.key === null) return { taken: false, why: 'unrecorded' }
     const run =
       held ??
       (await mockDb.createRun({

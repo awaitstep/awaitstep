@@ -340,6 +340,13 @@ export interface RunFlushRequest {
   token: string
 }
 
+/** One run, to a provider whose own runtime tracks it (`WorkflowProvider.tracksRuns`). */
+export interface OwnRunRef {
+  organizationId: string
+  workflowId: string
+  instanceId: string
+}
+
 /** One call of a deployed function (24i): a POST of `body` to its URL. */
 export interface FunctionCallRequest {
   /** The deployment's URL, as the deploy recorded it. */

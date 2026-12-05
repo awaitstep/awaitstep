@@ -1,12 +1,12 @@
 import type { DatabaseAdapter } from '@awaitstep/db'
-import type { RunDelivery } from '@awaitstep/sdk'
+import { isInstanceId } from '@awaitstep/codegen'
+import { checkDelivery, type RunDelivery } from '@awaitstep/sdk'
 import type { AppEmails } from '../types.js'
 import type { RunInBackground } from '../types.js'
 import { errorForLog } from './log-error.js'
 import { createLogger } from './logger.js'
-import { deliveryRecord } from './run-delivery-rows.js'
+import { deliveryRecord, type DeliverySource } from './run-delivery-rows.js'
 import { tellRunFailed } from './run-failure.js'
-import type { ReportClaims } from './run-report-token.js'
 import { createStepManifestCache } from './step-manifest-cache.js'
 
 const log = createLogger('run-reports')
@@ -40,10 +40,22 @@ export interface TakeDeliveryDeps {
   runInBackground: RunInBackground
 }
 
-/** Taken, or why not: its key no longer holds, or it would add one run more than its workflow may. */
-export type DeliveryTaken = { taken: true } | { taken: false; why: 'key' | 'cap' }
+/**
+ * Taken, or why not: its key no longer holds, it would add one run more than its workflow may, or (a
+ * delivery that adds no run) its run is not recorded yet.
+ */
+export type DeliveryTaken = { taken: true } | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
 
 const manifestOf = createStepManifestCache()
+
+/**
+ * What arrived, as a delivery a run tracker sends for a run the platform could have: null for anything else.
+ * The one check for every way a delivery reaches the app.
+ */
+export function trackerDelivery(given: unknown, now: number): RunDelivery | null {
+  const delivery = checkDelivery(given, now)
+  return delivery && isInstanceId(delivery.runId) ? delivery : null
+}
 
 /**
  * Records what a run's tracker delivered: the run and the steps that changed, each kept only where it is
@@ -51,7 +63,7 @@ const manifestOf = createStepManifestCache()
  */
 export async function takeDelivery(
   { db, emails, runInBackground }: TakeDeliveryDeps,
-  claims: ReportClaims,
+  claims: DeliverySource,
   delivery: RunDelivery,
   now = Date.now(),
 ): Promise<DeliveryTaken> {
@@ -69,10 +81,58 @@ export async function takeDelivery(
   return { taken: true }
 }
 
+/** A run delivery that reached the app from its own runtime, and whose run it says it is of. */
+export interface OwnRunDelivery {
+  organizationId: string
+  workflowId: string
+  connectionId: string
+  /** The version the run's deploy went out with. */
+  versionId: string
+  versionNumber: number
+  /** The delivery as it arrived: checked here before anything of it is written. */
+  delivery: unknown
+}
+
+/** `malformed`: not a delivery a run tracker sends. */
+export type OwnDeliveryTaken = DeliveryTaken | { taken: false; why: 'malformed' }
+
+/**
+ * Records deliveries no key vouches for: whoever hands them over answers for whose runs they are. Each is
+ * checked as a signed one is, moves a recorded run on and adds none. Answers each in order: taken, why not,
+ * or null for one that could not be written now. One run's are written in the order they are given. A failed run's watchers have been told when this returns:
+ * nothing is left running behind it.
+ */
+export async function takeOwnDeliveries(
+  { db, emails }: Pick<TakeDeliveryDeps, 'db' | 'emails'>,
+  deliveries: readonly OwnRunDelivery[],
+  now = Date.now(),
+): Promise<Array<OwnDeliveryTaken | null>> {
+  const telling: Promise<unknown>[] = []
+  const deps = { db, emails, runInBackground: (work: Promise<unknown>) => void telling.push(work) }
+  // One run's deliveries are written one after the other, in the order given: two of them written at once
+  // would each find the run as it was before either, and a run that failed would be told twice. Different
+  // runs' are written side by side.
+  const lanes = new Map<string, Promise<unknown>>()
+  const taken = await Promise.all(
+    deliveries.map(({ delivery: given, ...of }): Promise<OwnDeliveryTaken | null> => {
+      const delivery = trackerDelivery(given, now)
+      if (!delivery) return Promise.resolve({ taken: false, why: 'malformed' })
+      const lane = JSON.stringify([of.workflowId, of.connectionId, delivery.runId])
+      const turn = (lanes.get(lane) ?? Promise.resolve()).then(() =>
+        takeDelivery(deps, { ...of, key: null }, delivery, now).catch(() => null),
+      )
+      lanes.set(lane, turn)
+      return turn
+    }),
+  )
+  await Promise.allSettled(telling)
+  return taken
+}
+
 /** Tells a failed run's watchers, with the step it stopped at. */
 async function tellFailed(
   db: DatabaseAdapter,
-  claims: ReportClaims,
+  claims: DeliverySource,
   runId: string,
   delivery: RunDelivery,
   emails: AppEmails | undefined,

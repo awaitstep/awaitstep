@@ -129,8 +129,10 @@ export async function prepareDeploy(
   // bundle — the deployable one: the connection's provider and the resolved
   // deployment config are generation's remaining inputs, so they go in here
   // rather than into a second generate pass whose output nothing had checked.
-  // Where this deploy's runs report, when they do: a function has no runs.
-  const reports = workflow.kind !== 'script' ? input.runReports : undefined
+  // Where this deploy's runs report, when they do: a function has no runs, and a provider whose own runtime
+  // tracks them hands its code neither address nor token.
+  const reports =
+    workflow.kind !== 'script' && initialAdapter.tracksRuns !== true ? input.runReports : undefined
   // This deploy's id, made here because its report token names it: the deploy's own key. The token works
   // while the deploy is on its way and, once it is live, is the workflow's only one on that account, so what
   // an earlier deploy was given stops with that deploy. No secret: the token is this API's signature over it.

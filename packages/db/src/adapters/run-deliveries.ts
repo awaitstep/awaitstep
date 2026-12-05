@@ -79,13 +79,16 @@ export class RunDeliveriesAdapter {
    * was cancelled reports no more, whichever row its key is in, and neither does one a later deploy replaced.
    */
   private keyHolds(d: RunDeliveryRecord): SQL {
-    const { keys: k, deployments } = this.t
+    const { keys: k, deployments, workflows: w } = this.t
+    // No key to hold: the delivery is from the app's own runtime. `fromKey` has checked whose it is.
+    if (d.key === null) return eq(w.id, d.workflowId)
+    const key = d.key
     const own = aliasedTable(deployments, 'kd')
     const itsDeploy = (...more: SQL[]) =>
       this.db
         .select({ one: sql`1` })
         .from(own)
-        .where(and(eq(own.id, d.key), ...more))
+        .where(and(eq(own.id, key), ...more))
     // On its way, and not left so by a server that stopped: past the time a deploy takes its row is one
     // that was interrupted, as everywhere else, and what it uploaded reports no more.
     const onItsWay = itsDeploy(
@@ -97,13 +100,22 @@ export class RunDeliveriesAdapter {
     return and(
       eq(k.workflowId, d.workflowId),
       eq(k.connectionId, d.connectionId),
-      or(exists(onItsWay), and(eq(k.key, d.key), notExists(itsDeploy(ne(own.status, 'success'))))),
+      or(exists(onItsWay), and(eq(k.key, key), notExists(itsDeploy(ne(own.status, 'success'))))),
     )!
   }
 
-  /** `keys` joined to what makes a key hold: the workflow's project and the account, both the organization's. */
+  /**
+   * `keys` joined to what makes a key hold: the workflow's project and the account, both the organization's.
+   * A delivery with no key starts from the workflow itself, held to the same two.
+   */
   private fromKey(query: AnyTable, d: RunDeliveryRecord): AnyTable {
     const { keys: k, workflows: w, projects: p, connections: c } = this.t
+    if (d.key === null) {
+      return query
+        .from(w)
+        .innerJoin(p, and(eq(p.id, w.projectId), eq(p.organizationId, d.organizationId)))
+        .innerJoin(c, and(eq(c.id, d.connectionId), eq(c.organizationId, d.organizationId)))
+    }
     return query
       .from(k)
       .innerJoin(w, eq(w.id, k.workflowId))
@@ -115,12 +127,14 @@ export class RunDeliveriesAdapter {
     return this.dialect === 'pg' ? sql`${iso}::timestamp` : sql`${iso}`
   }
 
-  /** The run the delivery is of, joined to its key: no row unless the key holds. */
+  /** The run the delivery is of, joined to what vouches for it: no row unless that holds. */
   private ofRun(d: RunDeliveryRecord, ...more: (SQL | undefined)[]): SQL {
-    const { runs: r, keys: k } = this.t
+    const { runs: r, keys: k, workflows: w, connections: c } = this.t
+    // Whose run: the key's workflow and account or, with no key, the rows `fromKey` started from.
+    const of = d.key === null ? { workflowId: w.id, connectionId: c.id } : k
     return and(
-      eq(r.workflowId, k.workflowId),
-      eq(r.connectionId, k.connectionId),
+      eq(r.workflowId, of.workflowId),
+      eq(r.connectionId, of.connectionId),
       eq(r.instanceId, d.instanceId),
       ...more,
     )!
@@ -131,6 +145,9 @@ export class RunDeliveriesAdapter {
    * it holds. A run the app has not heard of is added, unless that would be one more than its workflow may
    * add in a minute. One it has is moved on only by what is newer than what is stored, and only by the
    * tracker the run is on: an earlier tracker's steps are not kept.
+   *
+   * A delivery with no key (`key: null`, from the app's own runtime) has no key to check: every statement
+   * checks that the workflow and the account are the organization's, and it adds no run at all.
    */
   async record(d: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
@@ -143,8 +160,12 @@ export class RunDeliveriesAdapter {
     if (!before) return { taken: false, why: 'key' }
     const upsertAt = d.steps.length > 0 ? results.length - 2 : results.length - 1
     const run = results[upsertAt]?.[0] as RunAfter | undefined
-    // Not added: the workflow has added its minute's worth. (For a run that was there, the key went since.)
-    if (!run) return { taken: false, why: before.runId === null ? 'cap' : 'key' }
+    // Not added: the workflow has added its minute's worth, or the delivery is one that adds no run. (For a
+    // run that was there, the key went since.)
+    if (!run) {
+      if (before.runId !== null) return { taken: false, why: 'key' }
+      return { taken: false, why: d.key === null ? 'unrecorded' : 'cap' }
+    }
     // An earlier tracker of a run that has a later one, still sending: taken, so it stops, and not kept.
     const applied = run.runRev === d.runRev && run.generation === d.generation
     return {
@@ -257,10 +278,10 @@ export class RunDeliveriesAdapter {
       eq(other.trigger, 'direct'),
       sql`${other.createdAt} > ${this.time(aMinuteAgo)}`,
     )
-    const room = or(
-      notExists(others(addedLately, this.perMinute - 1)),
-      exists(others(eq(other.instanceId, d.instanceId), 0)),
-    )
+    const there = exists(others(eq(other.instanceId, d.instanceId), 0))
+    // The app's own runtime records every run it starts: its delivery moves that run on and adds none.
+    const room =
+      d.key === null ? there : or(notExists(others(addedLately, this.perMinute - 1)), there)
 
     // What the delivery says is read from the row it would have inserted (`excluded`), so the statement binds
     // each value once. A later tracker's revisions count from the start; an earlier one's change nothing.

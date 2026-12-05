@@ -11,6 +11,8 @@ import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from '
  * actually produces.
  */
 const generated: { config: ProviderConfig | undefined; bundle: GeneratedBundle }[] = []
+/** Switched on by the case that needs it. `vi.hoisted`: the mock below is set up before this file runs. */
+const tracks = vi.hoisted(() => ({ on: false }))
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderResolver>()
@@ -20,6 +22,8 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       const adapter = actual.resolveProvider(...args)
       return new Proxy(adapter, {
         get(target, property, receiver) {
+          // As a provider whose own runtime keeps its runs' journals and trackers.
+          if (property === 'tracksRuns') return tracks.on ? true : undefined
           if (property === 'generate') {
             return (ir: Parameters<typeof adapter.generate>[0], config?: ProviderConfig) => {
               const bundle = adapter.generate(ir, config)
@@ -155,6 +159,17 @@ describe('prepareDeploy', () => {
       const { providerConfig, adapter: _adapter, ...kept } = prepared
       expect(JSON.stringify(kept)).not.toContain(value)
       expect(JSON.stringify(providerConfig.options)).not.toContain(value)
+    })
+
+    it('is not given to a provider that tracks its runs itself: its code gets no address and no token', async () => {
+      tracks.on = true
+      try {
+        const prepared = await deployOf()
+        expect(prepared.providerConfig.envVars ?? {}).toEqual({})
+        expect(prepared.reports).toBe(false)
+      } finally {
+        tracks.on = false
+      }
     })
 
     it('is not given where nothing is reported', async () => {

@@ -240,7 +240,12 @@ export interface RunDeliveryRecord {
   organizationId: string
   workflowId: string
   connectionId: string
-  key: string
+  /**
+   * The key of the deploy that signed it. Null for a delivery from the app's own runtime, which signs
+   * nothing: no key is checked (the workflow and the account are still held to the organization), and it
+   * adds no run, since that runtime's runs are recorded by whoever starts them.
+   */
+  key: string | null
   versionId: string
   versionNumber: number
   /** The id the run gets if the app has not heard of it. */
@@ -283,8 +288,12 @@ export type RunDeliveryOutcome =
       /** This delivery is what moved the run to `errored`. */
       becameErrored: boolean
     }
-  /** `key`: its key no longer holds. `cap`: it would add one run more than its workflow may in a minute. */
-  | { taken: false; why: 'key' | 'cap' }
+  /**
+   * `key`: its key no longer holds, or with no key, the workflow or the account is not the organization's.
+   * `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no run, and
+   * its run is not recorded yet.
+   */
+  | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
