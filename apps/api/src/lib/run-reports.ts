@@ -1,116 +1,96 @@
-import { nanoid } from 'nanoid'
 import type { DatabaseAdapter } from '@awaitstep/db'
-import { createBudget } from '../middleware/rate-limit.js'
+import type { RunDelivery } from '@awaitstep/sdk'
 import type { AppEmails } from '../types.js'
-import { readEndedRun, type EndedRun, type EndedRunQueue } from './ended-runs.js'
-import { createLogger } from './logger.js'
+import type { RunInBackground } from '../types.js'
 import { errorForLog } from './log-error.js'
+import { createLogger } from './logger.js'
+import { deliveryRecord } from './run-delivery-rows.js'
+import { tellRunFailed } from './run-failure.js'
 import type { ReportClaims } from './run-report-token.js'
+import { createStepManifestCache } from './step-manifest-cache.js'
 
 const log = createLogger('run-reports')
 
 export const RUN_REPORTS_PATH = '/api/run-reports'
 
-/** Where deploys say their runs started and ended, and the key their tokens are signed with. */
+/** Where deployed workflows' trackers deliver their runs, and the key their tokens are signed with. */
 export interface RunReports {
   /** The endpoint's full URL as a deployed Worker reaches it. */
   url: string
   secret: string
-  /** Reports one workflow may make from one account in a minute; `REPORTS_PER_MINUTE` when unset. */
+  /** Deliveries one workflow may make from one account in a minute; `REPORTS_PER_MINUTE` when unset. */
   perMinute?: number
+  /** A deployed Worker, out on the internet, can't reach the address: its runs will not update. */
+  unreachable?: boolean
+  /** The address is public and not https: what is delivered to it can be read on the way. */
+  unencrypted?: boolean
 }
 
 export const REPORTS_PER_MINUTE = 3_000
 
-/** What a deployed workflow says of one run: that it started, or that it is over and how. */
-export type RunReport = { instanceId: string } & (
-  | { type: 'start' }
-  | {
-      type: 'end'
-      status: 'complete' | 'errored'
-      /** What it failed with. */
-      error?: { name: string; message: string }
-    }
-)
-
-/** Lets work outlive the response it began in; the runtime's own where it would cut it off. */
-export type RunInBackground = (work: Promise<unknown>) => void
-
 /**
- * An end said of a run whose end was confirmed already is read again, since
- * one set going again outside ends a second time: this many a minute for a
- * workflow on an account, so a report said over and over costs no more reads.
+ * A delivery's body may be this long. A tracker builds one to fit under 512 KiB; past this the body is
+ * refused before it is read to its end or parsed.
  */
-const REREADS_PER_MINUTE = 10
-const rereads = createBudget({ windowMs: 60_000, max: REREADS_PER_MINUTE })
+export const DELIVERY_BODY_BYTES = 600 * 1024
 
-export interface TakeReportDeps {
+export interface TakeDeliveryDeps {
   db: DatabaseAdapter
   emails: AppEmails | undefined
   runInBackground: RunInBackground
-  queue: EndedRunQueue
 }
 
+/** Taken, or why not: its key no longer holds, or it would add one run more than its workflow may. */
+export type DeliveryTaken = { taken: true } | { taken: false; why: 'key' | 'cap' }
+
+const manifestOf = createStepManifestCache()
+
 /**
- * Records the run a report is about, if nothing has yet, with the status it
- * says: running at its start, and how it ended at its end. A run that says it
- * ended waits on the queue for its provider to be read: that confirms the
- * end, and saves its steps and output. False when the token's key no longer
- * holds, or the run would be one more than its workflow may add.
+ * Records what a run's tracker delivered: the run and the steps that changed, each kept only where it is
+ * newer than what is stored. A run this moved to `errored` is told to its workflow's watchers, once.
  */
-export async function takeReport(
-  { db, emails, runInBackground, queue }: TakeReportDeps,
+export async function takeDelivery(
+  { db, emails, runInBackground }: TakeDeliveryDeps,
   claims: ReportClaims,
-  report: RunReport,
-): Promise<boolean> {
-  const now = Date.now()
-  const told = {
-    id: nanoid(),
-    organizationId: claims.organizationId,
-    workflowId: claims.workflowId,
-    connectionId: claims.connectionId,
-    key: claims.key,
-    versionId: claims.versionId,
-    versionNumber: claims.versionNumber,
-    instanceId: report.instanceId,
-    at: new Date(now).toISOString(),
+  delivery: RunDelivery,
+  now = Date.now(),
+): Promise<DeliveryTaken> {
+  // Which node each step is: read once for a deployed version, then remembered.
+  const manifest = delivery.steps.length > 0 ? await manifestOf(db, claims, now) : undefined
+  const outcome = await db.recordRunDelivery(deliveryRecord(claims, delivery, manifest, now))
+  if (!outcome.taken) return outcome
+  if (outcome.becameErrored) {
+    runInBackground(
+      tellFailed(db, claims, outcome.runId, delivery, emails).catch((err) =>
+        log.warn('A failed run was not told', { runId: outcome.runId, ...errorForLog(err) }),
+      ),
+    )
   }
-  const run = await db.recordReportedRun(
-    report.type === 'start'
-      ? { ...told, type: 'start' }
-      : {
-          ...told,
-          type: 'end',
-          status: report.status,
-          ...(report.error && { error: JSON.stringify(report.error) }),
-        },
-  )
-  if (!run) return false
-  if (report.type !== 'end') return true
-  if (!run.endUnconfirmed && !rereads.take(claims.key, 1)) return true
-  const ended: EndedRun = {
-    runId: run.id,
-    workflowId: claims.workflowId,
-    organizationId: claims.organizationId,
-    connectionId: claims.connectionId,
-  }
-  queueEndRead({ db, emails, runInBackground, queue }, ended)
-  return true
+  return { taken: true }
 }
 
-/**
- * Has the queue read an ended run's steps and output, and confirm its end. A
- * run it does not take keeps its end as it is, unconfirmed.
- */
-export function queueEndRead(
-  { db, emails, runInBackground, queue }: TakeReportDeps,
-  ended: EndedRun,
-): void {
-  runInBackground(
-    queue
-      .add(ended, () => readEndedRun(db, ended, emails))
-      .catch((err) =>
-        log.warn('An ended run was not queued', { runId: ended.runId, ...errorForLog(err) }),
+/** Tells a failed run's watchers, with the step it stopped at. */
+async function tellFailed(
+  db: DatabaseAdapter,
+  claims: ReportClaims,
+  runId: string,
+  delivery: RunDelivery,
+  emails: AppEmails | undefined,
+): Promise<void> {
+  const failure = await db.getRunFailure(runId, claims.workflowId, claims.organizationId)
+  if (!failure) return
+  const failedHere = delivery.steps.filter((step) => step.status === 'errored').at(-1)
+  await tellRunFailed(
+    db,
+    {
+      place: failure.place,
+      workflowId: claims.workflowId,
+      workflowName: failure.workflowName,
+      errorMessage: [delivery.error?.message, failedHere?.error?.message].find(
+        (message) => typeof message === 'string' && message !== '',
       ),
+    },
+    failure.step,
+    emails,
   )
 }

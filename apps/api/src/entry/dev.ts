@@ -40,7 +40,6 @@ import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
-import { openNodeSocket } from './node-socket.js'
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
 
@@ -250,7 +249,6 @@ async function start() {
     testSessionLimits,
     emails,
     publicFetch,
-    openSocket: openNodeSocket,
     imageStore,
     extensions,
     disabledFeatures: disabled,

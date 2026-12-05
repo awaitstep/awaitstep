@@ -4,8 +4,6 @@ import type { RunStateRow, RunStepShown } from '@awaitstep/db'
 /** A run's steps as saved. */
 export interface StoredSteps<Row extends RunStepShown = RunStepShown> {
   data: Row[]
-  /** The run has ended and these are from a moment before: read again for the last of them. */
-  behind?: true
 }
 
 /** What of a run moves while its page is open, as that page shows it. */
@@ -21,11 +19,8 @@ export function runRecordView(run: RunStateRow): RunRecordView {
 }
 
 /** The steps in the page's fields alone, whatever else their rows carry. */
-export function runStepsView(
-  steps: Omit<StoredSteps, 'data'> & { data: RunStepShown[] },
-): RunStepsView {
+export function runStepsView(steps: StoredSteps): RunStepsView {
   return {
-    ...steps,
     data: steps.data.map((row) => ({
       id: row.id,
       nodeId: row.nodeId,

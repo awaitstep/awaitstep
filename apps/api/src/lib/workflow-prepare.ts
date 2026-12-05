@@ -153,6 +153,8 @@ export interface WorkflowPrepareInput {
    * test or local run go on, as the editors only warn.
    */
   emptyRequiredFields?: 'refuse' | 'allow'
+  /** The code is built to run in a test session: generation is told so (`ProviderConfig.options`). */
+  testSession?: boolean
   versionId?: string
   /** Pre-fetched version row — skips the lookup (must match versionId). */
   version?: WorkflowVersion
@@ -541,6 +543,7 @@ export async function prepareWorkflow(
     options: {
       ...(triggerCode && { triggerCode }),
       ...(input.deploymentConfig !== undefined && { deploymentConfig: input.deploymentConfig }),
+      ...(input.testSession && { testSession: true }),
     },
   }
   // Bundle invariants (path collisions, reserved names) are a 422 the

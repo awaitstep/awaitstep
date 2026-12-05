@@ -1,110 +1,70 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RunStateWithSteps } from '@awaitstep/db'
 import { ACCESS_CHECK_MS } from '../lib/stream-guard.js'
-import type { RunChange, WorkflowRunDetail } from '@awaitstep/codegen'
 import {
   ACCESS_LOST,
+  IDLE_NUDGE_EVERY,
   LAST_WORD_MS,
+  NUDGE_LIMIT_MS,
   READ_FAILED,
-  NOT_YET,
-  STREAM_MAX_MS,
   STREAM_BEAT_MS,
+  STREAM_MAX_MS,
   STREAM_TICK_MS,
-  runWatchFor,
   streamRun,
 } from '../lib/run-stream.js'
-import { WATCH_MIN_GAP_MS, WATCH_SAFETY_MS, type RunWatch } from '../lib/run-watch.js'
+import { storedRead, storedStep } from './fixtures/stored-run.js'
 
-function detail(status: string, steps: [name: string, status: string][] = []): WorkflowRunDetail {
-  return {
-    instanceId: 'inst-1',
-    status,
-    steps: steps.map(([name, stepStatus], i) => ({
-      name,
-      kind: 'do',
-      index: i + 1,
-      status: stepStatus,
-      attemptCount: 1,
-    })),
-  } as WorkflowRunDetail
-}
+type Current = RunStateWithSteps | null | Error
 
-/** A watcher a test pushes changes into, closes, or breaks. */
-function fakeWatch() {
-  const queue: (RunChange | 'close' | Error)[] = []
-  let wake: (() => void) | null = null
-  const state = { opened: 0, aborted: false }
-  let next = 1
-  const push = (item: RunChange | 'close' | Error) => {
-    queue.push(item)
-    wake?.()
-    wake = null
-  }
-  const watch: RunWatch = async function* (signal) {
-    state.opened++
-    signal.addEventListener('abort', () => {
-      state.aborted = true
-      wake?.()
-    })
-    for (;;) {
-      const item = queue.shift()
-      if (signal.aborted || item === 'close') return
-      if (item instanceof Error) throw item
-      if (item) {
-        yield item
-        continue
-      }
-      await new Promise<void>((resolve) => {
-        wake = resolve
-      })
-    }
-  }
-  return {
-    watch,
-    state,
-    change: () => push({ eventId: next++, ended: false }),
-    end: () => push({ eventId: next++, ended: true }),
-    close: () => push('close'),
-    fail: (message: string) => push(new Error(message)),
-  }
-}
-
-/** A stream over a scripted run: `current` is what the next read returns. */
+/** A stream over a scripted stored run: `current` is what the next read answers. */
 function harness(
   options: {
-    watch?: RunWatch | null
-    first?: WorkflowRunDetail | typeof NOT_YET | null
+    first?: Current
     mayRead?: () => Promise<boolean>
     /** Waited on as each event is sent: a viewer who is slow to take it. */
     taken?: (event: string) => Promise<void> | undefined
+    /** Gives the stream a nudge; what it returns is what the nudge does. */
+    nudge?: () => Promise<void>
   } = {},
 ) {
   const sent: [string, unknown][] = []
   const viewer = new AbortController()
-  const fallbacks: string[] = []
   const run = {
-    current: (options.first === undefined ? detail('running') : options.first) as
-      WorkflowRunDetail | typeof NOT_YET | null | Error,
+    current: (options.first === undefined ? storedRead('running') : options.first) as Current,
     reads: 0,
     readAt: [] as number[],
+    seen: [] as ({ generation: number; rev: number } | undefined)[],
+    nudges: 0,
+    nudgeAt: [] as number[],
+    calls: [] as string[],
   }
   const started = Date.now()
+  const nudge = options.nudge
   const finished = streamRun({
-    read: async () => {
+    read: async (seen) => {
       run.reads++
       run.readAt.push(Date.now() - started)
+      run.seen.push(seen)
+      run.calls.push('read')
       if (run.current instanceof Error) throw run.current
       return run.current
     },
-    watch: () => options.watch ?? null,
+    ...(nudge && {
+      nudge: () => {
+        run.nudges++
+        run.nudgeAt.push(Date.now() - started)
+        run.calls.push('nudge')
+        return nudge()
+      },
+    }),
     mayRead: options.mayRead ?? (async () => true),
     send: async (event, data) => {
       sent.push([event, data])
       await options.taken?.(event)
     },
     signal: viewer.signal,
-    onFallback: (reason) => fallbacks.push(reason),
   })
-  return { sent, viewer, fallbacks, run, finished, events: () => sent.map(([event]) => event) }
+  return { sent, viewer, run, finished, events: () => sent.map(([event]) => event) }
 }
 
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -116,55 +76,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('streamRun without a watcher', () => {
+describe('streamRun', () => {
   it('reads every tick, sends only what moved, and closes with done once terminal', async () => {
     const s = harness()
     await advance(0)
     expect(s.sent).toEqual([['run', { status: 'running' }]])
 
-    s.run.current = detail('running', [['a', 'running']])
+    s.run.current = storedRead('running', [storedStep('a', 'running')], 2)
     await advance(STREAM_TICK_MS)
     await advance(STREAM_TICK_MS)
     expect(s.run.reads).toBe(3)
     expect(s.events()).toEqual(['run', 'step'])
 
-    s.run.current = detail('complete', [['a', 'complete']])
+    s.run.current = storedRead('complete', [storedStep('a', 'complete')], 3)
     await advance(STREAM_TICK_MS)
     await s.finished
     expect(s.events()).toEqual(['run', 'step', 'run', 'step', 'done'])
-  })
-
-  it('keeps reading a run its provider doesn’t have yet, and watches it only once it does', async () => {
-    const w = fakeWatch()
-    const s = harness({ first: NOT_YET, watch: w.watch })
-    await advance(2 * STREAM_TICK_MS)
-    expect(s.events()).toEqual([])
-    expect([s.run.reads, w.state.opened]).toEqual([3, 0])
-    s.run.current = detail('running')
-    await advance(STREAM_TICK_MS)
-    expect(s.sent).toEqual([['run', { status: 'running' }]])
-    expect(w.state.opened).toBe(1)
-    s.viewer.abort()
-    await s.finished
-  })
-
-  it.each([
-    ['is never had', null, ['done']],
-    ['is found ended', detail('complete'), ['run', 'done']],
-  ])('ends when a run that wasn’t there yet %s', async (_what, then, events) => {
-    const s = harness({ first: NOT_YET })
-    await advance(STREAM_TICK_MS)
-    s.run.current = then
-    await advance(STREAM_TICK_MS)
-    await s.finished
-    expect(s.events()).toEqual(events)
-  })
-
-  it('ends with timeout at the cap, though the run was never there', async () => {
-    const s = harness({ first: NOT_YET })
-    await advance(STREAM_MAX_MS)
-    await s.finished
-    expect(s.events()).toEqual(['timeout'])
   })
 
   it('ends with timeout at the cap', async () => {
@@ -172,6 +99,22 @@ describe('streamRun without a watcher', () => {
     await advance(STREAM_MAX_MS)
     await s.finished
     expect(s.events()).toEqual(['run', 'timeout'])
+  })
+
+  it('says done when the run is gone', async () => {
+    const s = harness({ first: null })
+    await s.finished
+    expect(s.events()).toEqual(['done'])
+  })
+
+  it('says done for a run deleted while it is watched', async () => {
+    const s = harness()
+    await advance(STREAM_TICK_MS)
+    s.run.current = null
+    await advance(STREAM_TICK_MS)
+    await s.finished
+    expect(s.events()).toEqual(['run', 'done'])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('ends for a viewer who may no longer read the run', async () => {
@@ -188,10 +131,7 @@ describe('streamRun without a watcher', () => {
     let allowed = true
     let take!: () => void
     const s = harness({
-      first: detail('running', [
-        ['a', 'running'],
-        ['b', 'running'],
-      ]),
+      first: storedRead('running', [storedStep('a'), storedStep('b')]),
       mayRead: async () => allowed,
       taken: (event) => (event === 'run' ? new Promise((resolve) => (take = resolve)) : undefined),
     })
@@ -221,16 +161,10 @@ describe('streamRun without a watcher', () => {
   it('sends a failed read as an error and stops', async () => {
     const s = harness()
     await advance(0)
-    s.run.current = new Error('upstream unreachable')
+    s.run.current = new Error('database unreachable')
     await advance(STREAM_TICK_MS)
     await s.finished
     expect(s.sent.at(-1)).toEqual(['error', { message: READ_FAILED }])
-  })
-
-  it('says done when there is nothing to read', async () => {
-    const s = harness({ first: null })
-    await s.finished
-    expect(s.events()).toEqual(['done'])
   })
 
   it('stops reading when the viewer leaves, without a last event', async () => {
@@ -245,229 +179,195 @@ describe('streamRun without a watcher', () => {
   })
 })
 
-describe('streamRun with a watcher', () => {
-  it('opens no watcher for a run that has already ended', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch, first: detail('complete') })
-    await s.finished
-    expect(w.state.opened).toBe(0)
-    expect(s.events()).toEqual(['run', 'done'])
-  })
-
-  it('reads only on the safety interval while nothing arrives', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(60_000)
-    // The first read, then one per safety interval: 3 in a minute, where ticks make 30.
-    expect(s.run.readAt).toEqual([0, WATCH_SAFETY_MS, 2 * WATCH_SAFETY_MS])
+describe('what a read gives back of the steps', () => {
+  it('is asked for them from what the read before answered: nothing the first time', async () => {
+    const s = harness({ first: storedRead('running', [storedStep('a')], 11) })
+    await advance(STREAM_TICK_MS)
+    s.run.current = storedRead('running', null, 11)
+    await advance(STREAM_TICK_MS)
+    s.run.current = storedRead('running', [storedStep('a', 'complete')], 12)
+    await advance(STREAM_TICK_MS)
+    await advance(STREAM_TICK_MS)
+    expect(s.run.seen.map((at) => at?.rev)).toEqual([undefined, 11, 11, 11, 12])
     s.viewer.abort()
     await s.finished
   })
 
-  it('reads when a change arrives, and sends what the read shows', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    expect(s.run.reads).toBe(1)
-
-    s.run.current = detail('running', [['a', 'complete']])
-    w.change()
+  it('sends no step events for steps nothing delivered since, though the run moved', async () => {
+    const s = harness({ first: storedRead('running', [storedStep('a')], 1) })
     await advance(0)
-    expect(s.run.readAt).toEqual([0, 5_000])
-    expect(s.sent.at(-1)).toEqual([
-      'step',
-      { name: 'a', kind: 'do', index: 1, status: 'complete', attemptCount: 1 },
+    s.run.current = storedRead('paused', null, 1)
+    await advance(STREAM_TICK_MS)
+    expect(s.sent).toEqual([
+      ['run', { status: 'running' }],
+      ['step', expect.objectContaining({ name: 'a', status: 'running' })],
+      ['run', { status: 'paused' }],
     ])
     s.viewer.abort()
     await s.finished
   })
 
-  it('makes one read for a burst, and keeps reads a second apart', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(100)
-    s.run.current = detail('running', [['a', 'running']])
-    for (let i = 0; i < 20; i++) w.change()
-    await advance(WATCH_MIN_GAP_MS - 100)
-    expect(s.run.readAt).toEqual([0, WATCH_MIN_GAP_MS])
-
-    s.run.current = detail('running', [['a', 'complete']])
-    w.change()
-    w.change()
-    await advance(WATCH_MIN_GAP_MS)
-    expect(s.run.readAt).toEqual([0, WATCH_MIN_GAP_MS, 2 * WATCH_MIN_GAP_MS])
+  it('compares the steps it is given next with the last ones it was given, not with none', async () => {
+    const s = harness({ first: storedRead('running', [storedStep('a')], 1) })
+    await advance(0)
+    s.run.current = storedRead('running', null, 1)
+    await advance(STREAM_TICK_MS)
+    s.run.current = storedRead('running', [storedStep('a'), storedStep('b', 'running', { stepIndex: 2 })], 2) // prettier-ignore
+    await advance(STREAM_TICK_MS)
+    const steps = s.sent.filter(([event]) => event === 'step').map(([, data]) => data)
+    // `a` is sent once, with the first read: not again when the steps are re-sent unchanged.
+    expect(steps).toEqual([
+      expect.objectContaining({ name: 'a' }),
+      expect.objectContaining({ name: 'b', index: 2 }),
+    ])
     s.viewer.abort()
     await s.finished
   })
 
-  it('makes one read for the history a socket replays when it opens, and owes none', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    // The run's past events, as the socket sends them on opening: nothing the first read lacked.
-    for (let i = 0; i < 8; i++) w.change()
-    await advance(WATCH_SAFETY_MS - 1)
-    expect(s.run.readAt).toEqual([0, WATCH_MIN_GAP_MS])
-    s.viewer.abort()
-    await s.finished
-  })
-
-  it('reads once more when a change arrived but the read showed nothing new', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    w.change()
-    await advance(5_000)
-    expect(s.run.reads).toBe(2)
-
-    w.change()
+  it('ends with done on a read of an ended run whose steps were already sent', async () => {
+    const s = harness({ first: storedRead('running', [storedStep('a')], 1) })
     await advance(0)
-    // The provider's read side was behind; the step shows on the read that is owed.
-    s.run.current = detail('running', [['a', 'complete']])
-    await advance(WATCH_MIN_GAP_MS)
-    expect(s.run.readAt.slice(2)).toEqual([5_000, 5_000 + WATCH_MIN_GAP_MS])
-    expect(s.events()).toEqual(['run', 'step'])
-    // Only one is owed: after it, back to the safety interval.
-    await advance(WATCH_SAFETY_MS - 1)
-    expect(s.run.reads).toBe(4)
-    s.viewer.abort()
-    await s.finished
-  })
-
-  it('reads a last time on the ending event, says done, and stops watching', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    s.run.current = detail('terminated')
-    w.end()
-    await advance(0)
-    await s.finished
-    expect(s.events()).toEqual(['run', 'run', 'done'])
-    expect(w.state.aborted).toBe(true)
-    expect(s.fallbacks).toEqual([])
-  })
-
-  it.each([
-    [
-      'fails',
-      (w: ReturnType<typeof fakeWatch>) => w.fail('Unexpected response 403'),
-      'the watch failed',
-    ],
-    ['closes before the run ended', (w: ReturnType<typeof fakeWatch>) => w.close(), 'closed'],
-  ])('polls every tick once the watcher %s, with no error event', async (_name, breakIt, why) => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    breakIt(w)
-    await advance(0)
-    expect(s.fallbacks).toHaveLength(1)
-    expect(s.fallbacks[0]).toContain(why)
-
-    const before = s.run.reads
-    await advance(STREAM_TICK_MS * 3)
-    expect(s.run.reads).toBe(before + 3)
-    s.run.current = detail('complete')
+    s.run.current = storedRead('complete', null, 1)
     await advance(STREAM_TICK_MS)
     await s.finished
-    expect(s.events()).toEqual(['run', 'run', 'done'])
-  })
-
-  it('reads once more, without going back to polling, when the run still reads as going right after its ending event', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    w.end()
-    await advance(0)
-    expect(s.run.reads).toBe(2)
-    // The provider's read side catches up within the second.
-    s.run.current = detail('complete')
-    await advance(WATCH_MIN_GAP_MS)
-    await s.finished
-    expect(s.run.readAt).toEqual([0, 5_000, 5_000 + WATCH_MIN_GAP_MS])
-    expect(s.events()).toEqual(['run', 'run', 'done'])
-    expect(s.fallbacks).toEqual([])
-  })
-
-  it('polls when the run still reads as going a second after its ending event', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    w.end()
-    await advance(WATCH_MIN_GAP_MS)
-    expect(s.fallbacks).toEqual(['the run ended but still reads as going'])
-    s.run.current = detail('complete')
-    await advance(STREAM_TICK_MS)
-    await s.finished
-    expect(s.events()).toEqual(['run', 'run', 'done'])
-  })
-
-  it('stops watching and reading when the viewer leaves', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(5_000)
-    s.viewer.abort()
-    await s.finished
-    expect(w.state.aborted).toBe(true)
-    await advance(WATCH_SAFETY_MS * 3)
-    expect(s.run.reads).toBe(1)
-    expect(s.events()).toEqual(['run'])
-  })
-
-  it('ends with timeout at the cap and stops watching', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(STREAM_MAX_MS)
-    await s.finished
-    expect(s.events()).toEqual(['run', 'timeout'])
-    expect(w.state.aborted).toBe(true)
-    // A read every safety interval, none at the cap itself.
-    expect(s.run.reads).toBe(STREAM_MAX_MS / WATCH_SAFETY_MS)
-  })
-
-  it('keeps the cap after going back to polling', async () => {
-    const w = fakeWatch()
-    const s = harness({ watch: w.watch })
-    await advance(STREAM_MAX_MS - 10_000)
-    w.close()
-    await advance(10_000)
-    await s.finished
-    expect(s.events()).toEqual(['run', 'timeout'])
+    expect(s.events()).toEqual(['run', 'step', 'run', 'done'])
   })
 })
 
-describe('runWatchFor', () => {
-  const entry = {
-    run: { instanceId: 'inst-1' },
-    workflowName: 'My Flow',
-    deployedName: null,
-  }
-  const connection = { provider: 'cloudflare', credentials: '{"accountId":"a","apiToken":"t"}' }
-  const target = (over: object = {}) =>
-    ({ entry, connection: { ...connection, ...over } }) as unknown as Parameters<
-      typeof runWatchFor
-    >[0]
-  const openSocket = () => Promise.reject(new Error('unused'))
+describe('asking the run’s tracker to deliver', () => {
+  const settled = async () => {}
 
-  it('watches a run on a provider that pushes, when this runtime can open a socket', () => {
-    expect(runWatchFor(target(), openSocket)).toBeTypeOf('function')
+  it('is done before each read, and not waited for on the first', async () => {
+    const s = harness({ nudge: () => new Promise(() => {}) })
+    await advance(0)
+    expect(s.run.calls).toEqual(['nudge', 'read'])
+    await advance(STREAM_TICK_MS + NUDGE_LIMIT_MS)
+    expect(s.run.calls).toEqual(['nudge', 'read', 'nudge', 'read'])
+    s.viewer.abort()
+    await s.finished
   })
 
-  it.each([
-    ['this runtime has no socket opener', target(), undefined],
-    ['the provider is not one this instance has', target({ provider: 'nowhere' }), openSocket],
-    ['the account’s credentials cannot be read', target({ credentials: 'not json' }), openSocket],
-    ['the run has no account', { entry, connection: null } as never, openSocket],
-  ])('does not watch, and does not throw, when %s', (_why, runTarget, opener) => {
-    expect(runWatchFor(runTarget, opener)).toBeNull()
+  it('is waited for on a later read, so that read has what it delivered', async () => {
+    const s = harness({ nudge: () => new Promise<void>((resolve) => setTimeout(resolve, 500)) })
+    await advance(STREAM_TICK_MS)
+    expect(s.run.calls).toEqual(['nudge', 'read', 'nudge'])
+    await advance(500)
+    expect(s.run.calls).toEqual(['nudge', 'read', 'nudge', 'read'])
+    expect(s.run.readAt).toEqual([0, STREAM_TICK_MS + 500])
+    s.viewer.abort()
+    await s.finished
+  })
+
+  it('holds a read up for no longer than NUDGE_LIMIT_MS, when it never settles', async () => {
+    const s = harness({ nudge: () => new Promise(() => {}) })
+    await advance(0)
+    await advance(STREAM_TICK_MS)
+    expect(s.run.readAt).toEqual([0])
+    await advance(NUDGE_LIMIT_MS - 1)
+    expect(s.run.readAt).toEqual([0])
+    await advance(1)
+    expect(s.run.readAt).toEqual([0, STREAM_TICK_MS + NUDGE_LIMIT_MS])
+    s.viewer.abort()
+    await s.finished
+  })
+
+  it('does not hold a read up once it has settled', async () => {
+    let settle!: () => void
+    const s = harness({ nudge: () => new Promise<void>((resolve) => (settle = resolve)) })
+    await advance(0)
+    await advance(STREAM_TICK_MS)
+    settle()
+    await advance(0)
+    expect(s.run.readAt).toEqual([0, STREAM_TICK_MS])
+    s.viewer.abort()
+    await s.finished
+  })
+
+  it('does not end the stream when it fails', async () => {
+    const s = harness({ nudge: () => Promise.reject(new Error('tracker unreachable')) })
+    await advance(STREAM_TICK_MS * 3)
+    expect(s.run.reads).toBe(4)
+    expect(s.events()).toEqual(['run'])
+    s.run.current = storedRead('complete')
+    await advance(STREAM_TICK_MS)
+    await s.finished
+    expect(s.events()).toEqual(['run', 'run', 'done'])
+  })
+
+  it.each(['paused', 'lost'])(
+    'is made for a run that is %s only every IDLE_NUDGE_EVERY reads',
+    async (status) => {
+      const s = harness({ first: storedRead(status), nudge: settled })
+      await advance(STREAM_TICK_MS * (2 * IDLE_NUDGE_EVERY))
+      // The first read, then one in every IDLE_NUDGE_EVERY.
+      expect(s.run.reads).toBe(2 * IDLE_NUDGE_EVERY + 1)
+      expect(s.run.nudgeAt).toEqual([0, IDLE_NUDGE_EVERY, 2 * IDLE_NUDGE_EVERY].map((n) => n * STREAM_TICK_MS)) // prettier-ignore
+      s.viewer.abort()
+      await s.finished
+    },
+  )
+
+  it.each(['queued', 'running', 'waiting'])(
+    'is made before every read of a %s run',
+    async (status) => {
+      const s = harness({ first: storedRead(status), nudge: settled })
+      await advance(STREAM_TICK_MS * 4)
+      expect(s.run.nudges).toBe(s.run.reads)
+      s.viewer.abort()
+      await s.finished
+    },
+  )
+
+  it('is made again as a run that was paused goes on', async () => {
+    const s = harness({ first: storedRead('paused'), nudge: settled })
+    await advance(STREAM_TICK_MS)
+    s.run.current = storedRead('running')
+    // The read that finds it going is not nudged (it was idle before); the next is.
+    await advance(STREAM_TICK_MS * 2)
+    expect(s.run.nudgeAt).toEqual([0, STREAM_TICK_MS * 3])
+    s.viewer.abort()
+    await s.finished
+  })
+
+  it('is not made once the stream is done', async () => {
+    const s = harness({ nudge: settled })
+    await advance(STREAM_TICK_MS)
+    s.run.current = storedRead('complete')
+    await advance(STREAM_TICK_MS)
+    await s.finished
+    const nudges = s.run.nudges
+    await advance(STREAM_TICK_MS * 10)
+    expect(s.run.nudges).toBe(nudges)
+    expect(s.run.calls.at(-1)).toBe('read')
+  })
+
+  it('is not made for a run that is gone, after it', async () => {
+    const s = harness({ nudge: settled })
+    await advance(STREAM_TICK_MS)
+    s.run.current = null
+    await advance(STREAM_TICK_MS)
+    await s.finished
+    const nudges = s.run.nudges
+    await advance(STREAM_TICK_MS * 10)
+    expect(s.run.nudges).toBe(nudges)
+  })
+
+  it('is not made at all when there is nothing to ask', async () => {
+    const s = harness()
+    await advance(STREAM_TICK_MS * 2)
+    expect(s.run.nudges).toBe(0)
+    s.viewer.abort()
+    await s.finished
   })
 })
 
 describe('a quiet stream', () => {
   it('is written to every STREAM_BEAT_MS, so a runtime notices the viewer has gone, and not after it ends', async () => {
-    vi.useFakeTimers()
     const viewer = new AbortController()
     const beat = vi.fn(async () => {})
     const finished = streamRun({
       mayRead: async () => true,
-      read: async () => detail('running'),
+      read: async () => storedRead('running'),
       send: async () => {},
       beat,
       signal: viewer.signal,
@@ -478,13 +378,12 @@ describe('a quiet stream', () => {
     await finished
     await vi.advanceTimersByTimeAsync(STREAM_BEAT_MS * 2)
     expect(beat).toHaveBeenCalledTimes(2)
-    vi.useRealTimers()
   })
 
   it('ends when it can no longer be written to', async () => {
     const s = streamRun({
       mayRead: async () => true,
-      read: async () => detail('running'),
+      read: async () => storedRead('running'),
       send: async () => {},
       beat: () => Promise.reject(new Error('closed')),
       signal: new AbortController().signal,

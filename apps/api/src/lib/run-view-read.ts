@@ -1,9 +1,4 @@
-import type {
-  DatabaseAdapter,
-  RunStateWithSteps,
-  RunStepExtras,
-  RunStepListRow,
-} from '@awaitstep/db'
+import type { DatabaseAdapter, RunStepExtras, RunStepListRow } from '@awaitstep/db'
 import {
   runRecordView,
   runStepsView,
@@ -22,22 +17,12 @@ export async function runView(
   workflowId: string,
 ): Promise<RunView | null> {
   const found = await db.getRunStateWithSteps(runId, workflowId)
-  return found && { record: runRecordView(found.record), steps: runStepsView(storedOf(found)) }
-}
-
-function storedOf(found: Omit<RunStateWithSteps, 'record'>): StoredSteps {
-  return {
-    data: found.steps,
-    ...behindWhile(found.endUnconfirmed),
-  }
-}
-
-/**
- * Stored steps are behind while their run's end is only its own report's:
- * the read that confirms it saves the last of them, so the page asks again.
- */
-export function behindWhile(endUnconfirmed: boolean): Pick<StoredSteps, 'behind'> {
-  return endUnconfirmed ? { behind: true } : {}
+  return (
+    found && {
+      record: runRecordView(found.record),
+      steps: runStepsView({ data: found.steps ?? [] }),
+    }
+  )
 }
 
 /** A run's stored steps as its page lists them. */
@@ -65,9 +50,5 @@ export async function storedSteps(
   runId: string,
   workflowId: string,
 ): Promise<StoredSteps<RunStepListRow>> {
-  const { steps, endUnconfirmed } = await db.listRunSteps(runId, workflowId)
-  return {
-    data: steps,
-    ...behindWhile(endUnconfirmed),
-  }
+  return { data: await db.listRunSteps(runId, workflowId) }
 }

@@ -133,9 +133,8 @@ export function runOnInstance(live: LiveWorkflow, instanceId: string, payload: R
     trigger: deps.trigger,
     // Kept so the run page can show it and start the run again (already capped at 100 KB).
     ...keptPayload(payload),
-    // A run leaves `queued` when its start is reported or its provider is read; one on a
-    // provider that reports its own ends has its instance by now.
-    status: live.adapter.reportsRunEnds === true ? ('running' as const) : ('queued' as const),
+    // A run leaves `queued` at the first word from its own tracker.
+    status: 'queued' as const,
   }
 }
 
@@ -218,12 +217,12 @@ async function tellCallFailed(
   workflow: Workflow,
   run: WorkflowRun,
 ): Promise<void> {
-  const target = await deps.db.getRunForSyncWithAccount(run.id, workflow.id, deps.organizationId)
+  const target = await deps.db.getWorkflowFailurePlace(workflow.id, deps.organizationId)
   if (!target) return
   await tellRunFailed(
     deps.db,
     {
-      place: target.entry.place,
+      place: target.place,
       workflowId: workflow.id,
       workflowName: workflow.name,
       call: { errorMessage: failureMessage(run.error) },

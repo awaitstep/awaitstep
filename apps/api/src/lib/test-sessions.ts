@@ -189,6 +189,7 @@ export async function startTestSession(
     ...(runner.provider !== undefined && { provider: runner.provider }),
     // A test run goes on with a required field empty; only Deploy refuses.
     emptyRequiredFields: 'allow',
+    testSession: true,
   })
   if (isPrepareError(prepared)) {
     return {

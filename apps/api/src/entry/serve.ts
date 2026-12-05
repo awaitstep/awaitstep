@@ -45,7 +45,6 @@ import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
-import { openNodeSocket } from './node-socket.js'
 import { openNodeDatabase } from './node-database.js'
 
 const __appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -238,7 +237,6 @@ async function start() {
       tokenEncryptionKey,
     ),
     publicFetch,
-    openSocket: openNodeSocket,
     imageStore,
 
     connectionAddress: (c) => getConnInfo(c).remote.address,
