@@ -20,6 +20,7 @@ import {
 } from './generators/custom.js'
 import { CONTAINER_TYPES } from './generators/branch.js'
 import { builtinGenerators } from './generator-registry.js'
+import { inlineMark } from './generators/inline.js'
 export { extractImports } from '../imports.js'
 
 /**
@@ -206,16 +207,20 @@ export function resolveNodeExpressions(
 }
 
 /**
- * Which durable primitive a node's emitted code carries its label on, read
- * from the text the generators produced: the manifest records a step name
- * only when a literal actually exists for run telemetry to match.
+ * Which primitive a node's emitted code carries its label on, read from the
+ * text the generators produced: the manifest records a step name only when
+ * a literal actually exists for run telemetry to match.
  */
 export function detectKind(part: string, label: string): StepKind | undefined {
-  if (part.includes(`flow.step("${label}"`)) return 'do'
-  if (part.includes(`flow.sleep("${label}"`) || part.includes(`flow.sleepUntil("${label}"`)) {
-    return 'sleep'
+  // As a literal, or inside a loop, where the label carries the iteration: `Label (id) [${i}]`.
+  const says = (call: string) =>
+    part.includes(`${call}("${label}"`) || part.includes(`${call}(\`${label} [`)
+  if (part.includes(`flow.inline("${label}"`) || part.includes(inlineMark(label, 'start'))) {
+    return 'inline'
   }
-  if (part.includes(`flow.waitForEvent("${label}"`)) return 'waitForEvent'
+  if (says('flow.step')) return 'do'
+  if (says('flow.sleep') || says('flow.sleepUntil')) return 'sleep'
+  if (says('flow.waitForEvent')) return 'waitForEvent'
   return undefined
 }
 

@@ -796,6 +796,9 @@ importers:
       '@awaitstep/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
+      '@cloudflare/workers-types':
+        specifier: ^5.20261024.1
+        version: 5.20261024.1
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.5

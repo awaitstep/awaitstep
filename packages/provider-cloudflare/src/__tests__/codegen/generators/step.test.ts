@@ -3,7 +3,10 @@ import { testCtx as ctx } from '../test-context.js'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { generateStep as generateStepImpl } from '@awaitstep/codegen'
 
-const generateStep = (node: Parameters<typeof generateStepImpl>[0]) => generateStepImpl(node, ctx)
+const generateStep = (
+  node: Parameters<typeof generateStepImpl>[0],
+  mode?: Parameters<typeof generateStepImpl>[2],
+) => generateStepImpl(node, ctx, mode)
 
 function makeNode(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
   return {
@@ -162,25 +165,28 @@ describe('generateStep', () => {
       expect(code).toContain(
         'flow.step("Do work (step-1)", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }, (ctx) => $step_1(',
       )
-      expect(generateStep(makeNode({ data: { code: 'return 1;', inline: true } }))).toBe(
+      expect(generateStep(makeNode({ data: { code: 'return 1;', inline: true } }), 'script')).toBe(
         'return 1;',
       )
     })
   })
 
   describe('inline (workflow mode)', () => {
-    it('emits raw user code with no wrapping when `data.inline` is true', () => {
-      const code = generateStep(makeNode({ data: { code: 'return 42;', inline: true } }))
-      expect(code).toBe('return 42;')
+    // Statements, not a callback: what the code declares stays in scope for the nodes after it.
+    it('emits the code as it is, between the two marks that say the node ran', () => {
+      const code = generateStep(makeNode({ data: { code: 'const n = 42;', inline: true } }))
+      expect(code).toBe(
+        'flow.mark("Do work (step-1)", "start");\nconst n = 42;\nflow.mark("Do work (step-1)", "end");',
+      )
     })
 
-    it('emits side-effect-only inline code unchanged', () => {
-      const code = generateStep(
-        makeNode({
-          data: { code: '_output = [..._output, listing];', inline: true },
-        }),
-      )
-      expect(code).toBe('_output = [..._output, listing];')
+    it('keeps the end mark out of a comment the code ends with', () => {
+      const code = generateStep(makeNode({ data: { code: 'tidy() // done', inline: true } }))
+      expect(code.split('\n').at(-1)).toBe('flow.mark("Do work (step-1)", "end");')
+    })
+
+    it.each(['', '  \n'])('emits nothing to report for code that is empty (%j)', (empty) => {
+      expect(generateStep(makeNode({ data: { code: empty, inline: true } }))).toBe(empty)
     })
 
     it('does not add a const prefix or step.do wrap for inline', () => {
@@ -190,7 +196,7 @@ describe('generateStep', () => {
       expect(code).not.toContain('async () =>')
     })
 
-    it('ignores `data.inline` in script mode (script is already inline)', () => {
+    it('adds no marks in a function, which reports no steps', () => {
       const code = generateStep(makeNode({ data: { code: 'return 1;', inline: true } }), 'script')
       expect(code).toBe('return 1;')
     })

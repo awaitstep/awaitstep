@@ -8,8 +8,6 @@ export type {
   DeployProgressEvent,
   DeployRunOptions,
   WorkflowStatus,
-  WorkflowRunStatus,
-  WorkflowRunDetail,
   RunStepDetail,
   RunStepAttempt,
   RunStepDetailKind,
@@ -28,6 +26,7 @@ export type {
   DeployConfigResponse,
   ItemDeploySettings,
   FunctionCallRequest,
+  RunFlushRequest,
   FunctionCallResult,
   FunctionCallResponse,
   DiagnosticSource,
@@ -44,10 +43,6 @@ export type {
   InspectOptions,
   HandlerConversionResult,
   LocalDevProvider,
-  RunChange,
-  SocketOpener,
-  WatchRunOptions,
-  WatchSocket,
 } from './provider.js'
 export { supportsLocalDev } from './provider.js'
 export type {
@@ -115,7 +110,6 @@ export {
   GenerateInputError,
   InstanceExistsError,
   ProviderBusyError,
-  ProviderUnreadableError,
   RunGoneError,
   RunRefusedError,
 } from './errors.js'

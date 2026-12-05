@@ -6,8 +6,6 @@ import type {
   DeployResult,
   DeployRunOptions,
   ProviderConfig,
-  WorkflowRunStatus,
-  WorkflowRunDetail,
   LocalDevSession,
   LocalDevOptions,
   DeploymentConfigUiSchema,
@@ -15,6 +13,7 @@ import type {
   DeploymentConfigPreview,
   FunctionCallRequest,
   FunctionCallResult,
+  RunFlushRequest,
 } from './types.js'
 
 export interface CredentialsCheckResult {
@@ -91,36 +90,6 @@ export interface ProviderCapabilities {
   scheduleConfigKey?: string
 }
 
-/** Something changed on a run, as a watcher saw it: a reason to read the run again. */
-export interface RunChange {
-  /** The provider's own number for the event; later events have higher ones. 0 when it could not be read. */
-  eventId: number
-  /** True on the event that ends the run. Nothing follows it. */
-  ended: boolean
-}
-
-/** The part of a WebSocket a run watcher uses. */
-export interface WatchSocket {
-  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void
-  addEventListener(type: 'close' | 'error', listener: () => void): void
-  close(code?: number): void
-}
-
-/**
- * Opens a WebSocket the way the entry's runtime does, and resolves once it is
- * open. Rejects when the server refuses it or `signal` aborts first.
- */
-export type SocketOpener = (
-  url: string,
-  init: { headers: Record<string, string>; signal: AbortSignal },
-) => Promise<WatchSocket>
-
-export interface WatchRunOptions {
-  /** Aborting ends the watch and closes its socket. */
-  signal: AbortSignal
-  openSocket: SocketOpener
-}
-
 export interface WorkflowProvider {
   readonly name: string
   /** Optional capability descriptor; shared UI reads it instead of provider names. */
@@ -138,19 +107,6 @@ export interface WorkflowProvider {
    * of these, or whose definition lists one, is accepted as this provider's.
    */
   readonly nodeProviders?: readonly string[]
-
-  /**
-   * The provider tells the app itself when a run of its ends. A run is
-   * still read on demand (its page, {@link getRunDetail}). Its runs are
-   * recorded as `running` when started, since nothing reports their start.
-   */
-  readonly reportsRunEnds?: boolean
-
-  /**
-   * The provider has a run it terminated read again itself (its own queue),
-   * steps and all: the app queues no read of it.
-   */
-  readonly readsTerminatedRuns?: boolean
 
   /**
    * Requirements this provider detects beyond the shared analyzer: inferred
@@ -251,6 +207,14 @@ export interface WorkflowProvider {
   canCallUrl?(url: string): boolean
 
   /**
+   * Asks a run's own tracker, in the deployed code, to ask the platform and deliver now: after a control
+   * button, so the run's record need not wait for the tracker's pace. The call is signed with the deploy's
+   * report token, which itself never travels. Never throws; answers whether the tracker took the call.
+   * Absent = this provider's deploys carry no tracker to ask.
+   */
+  flushRun?(request: RunFlushRequest, fetcher?: typeof fetch): Promise<boolean>
+
+  /**
    * The URL a run or call from AwaitStep goes to: the deploy's recorded URL,
    * judged against the settings that deploy went out with (`deploySettings`,
    * its snapshot). Null when it isn't one to call — none, or one an older
@@ -258,28 +222,6 @@ export interface WorkflowProvider {
    * through the provider's API. Absent = the recorded URL, if `canCallUrl`.
    */
   runUrl?(recordedUrl: string | null, deploySettings: unknown): string | null
-
-  getStatus(instanceId: string, config: ProviderConfig): Promise<WorkflowRunStatus>
-
-  /**
-   * Instance status plus per-step telemetry (labels, attempts, timing).
-   * Step labels join back to nodes through the deploy's StepManifest.
-   * Absent = provider reports run status only.
-   */
-  getRunDetail?(instanceId: string, config: ProviderConfig): Promise<WorkflowRunDetail>
-
-  /**
-   * Follows one run as the provider pushes its events: each item says the run
-   * changed, not what changed (the caller reads it with {@link getRunDetail}).
-   * The iteration ends after the event that ends the run, when `signal`
-   * aborts, or when the provider closes the connection; it throws when the
-   * connection is refused or breaks. Absent = the run can only be polled.
-   */
-  watchRun?(
-    instanceId: string,
-    config: ProviderConfig,
-    options: WatchRunOptions,
-  ): AsyncIterable<RunChange>
 
   /**
    * Pause, resume or terminate one run instance. Absent = the provider has no

@@ -192,6 +192,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
       observability: options.observability,
       logpush: options.logpush,
       queueConsumers: options.queueConsumers,
+      runTracker: bundle.runTracker,
     })
     await sandbox.writeFile('/workspace/wrangler.json', wranglerConfig)
     if (signal?.aborted) return 'cancelled'

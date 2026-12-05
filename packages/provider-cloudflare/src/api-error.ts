@@ -23,16 +23,3 @@ export function goneFrom(err: unknown): 'workflow' | 'instance' | null {
   const match = GONE.exec(err.message)
   return match ? (match[1] as 'workflow' | 'instance') : null
 }
-
-const RATE_LIMITED_SECONDS = 60
-const REFUSED_SECONDS = 5 * 60
-
-/**
- * How long to leave an account alone when a refusal is about the account, not
- * the run: a rate limit, or credentials it won't take. Null for anything else.
- */
-export function unreadableSeconds(err: unknown): number | null {
-  if (!(err instanceof CloudflareApiError)) return null
-  if (err.status === 429) return RATE_LIMITED_SECONDS
-  return err.status === 401 || err.status === 403 ? REFUSED_SECONDS : null
-}

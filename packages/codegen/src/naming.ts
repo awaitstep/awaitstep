@@ -45,12 +45,13 @@ export function derivedStepLabel(node: { id: string; name?: string }, suffix: st
 }
 
 /**
- * The durable-step label literals generators emit (`flow.step("<label>"`,
+ * The step label literals generators emit (`flow.step("<label>"`,
  * `flow.sleep(…`, `waitForEventOrTimeout(flow, "<label>"`, a loop's
- * `` flow.step(`<label> [${i}]` ``).
+ * `` flow.step(`<label> [${i}]` ``, and an inline node's `flow.mark("<label>"`
+ * and `flow.inline("<label>"`).
  */
 const STEP_LABEL_LITERAL =
-  /(\bflow\.(?:step|sleep|sleepUntil|waitForEvent)\(|\bwaitForEventOrTimeout\(flow, )(["`])([^"`\n]*)\2/g
+  /(\bflow\.(?:step|sleep|sleepUntil|waitForEvent|mark|inline)\(|\bwaitForEventOrTimeout\(flow, )(["`])([^"`\n]*)\2/g
 
 /**
  * `code` with the text of every emitted step label blanked (length kept), so
