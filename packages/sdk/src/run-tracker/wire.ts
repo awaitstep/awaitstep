@@ -27,6 +27,11 @@ export interface RunIdentity {
   runId: string
   /** Managed Cloud: whose run this is. */
   tenant?: string
+  /**
+   * Which deploy of the workflow the run is pinned to, where one Worker runs many deploys' code and so no
+   * token says it. Not part of the tracker's name: a run has one deploy for as long as it lives.
+   */
+  deploy?: string
   /** When the platform created the instance (`event.timestamp`). */
   createdAt: number
   /**
@@ -101,7 +106,16 @@ export function valueText(value: unknown, limit: number): string | null {
   }
   // A function or a symbol has no JSON.
   if (typeof s !== 'string') return null
-  return safeText(s.length > limit ? s.slice(0, limit) : s)
+  return safeText(cutText(s, limit))
+}
+
+/**
+ * The first `limit` characters of `text`, as a text of its own. An engine may make a cut that still points
+ * into the text it was cut from, so a short cut that is kept keeps the whole of a long text in memory with
+ * it. Where one Worker journals every tenant's runs, that memory is everyone's.
+ */
+export function cutText(text: string, limit: number): string {
+  return text.length > limit ? (JSON.parse(JSON.stringify(text.slice(0, limit))) as string) : text
 }
 
 const UNSAFE = /\0|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
@@ -123,6 +137,7 @@ export const ERROR_MESSAGE_CHARS = 8 * 1024
 export const WORKFLOW_CHARS = 256
 export const RUN_ID_CHARS = 128
 export const TENANT_CHARS = 256
+export const DEPLOY_CHARS = 128
 
 /** The highest count of a step's tries, or of an inline node's run-throughs, that is kept or taken. */
 export const MAX_ATTEMPT = 1_000_000
@@ -161,7 +176,7 @@ export function stepName(name: unknown): string {
     // A value with no text of its own.
   }
   if (s.length === 0) return '(no name)'
-  return safeText(s.length > STEP_NAME_CHARS ? s.slice(0, STEP_NAME_CHARS) : s)
+  return safeText(cutText(s, STEP_NAME_CHARS))
 }
 
 /** A time or a count as the whole number, from 0 to `max`, that the app takes; null for what is not a number. */
@@ -216,6 +231,8 @@ export interface RunDelivery {
   workflow: string
   runId: string
   tenant?: string
+  /** The deploy the run is pinned to, where its host said so (`RunIdentity.deploy`). */
+  deploy?: string
   /** Set by the tracker when it first saw the run. A higher one with another `instanceAt` replaces the run. */
   generation: number
   /** The platform's creation time for the instance; 0 while only the start path has reported. */

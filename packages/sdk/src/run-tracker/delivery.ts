@@ -58,6 +58,7 @@ export function buildDelivery(run: RunState, store: TrackerStore, cfg: TrackerCo
     workflow: run.workflow,
     runId: run.runId,
     tenant: run.tenant,
+    deploy: run.deploy,
     generation: run.generation,
     instanceAt: run.instanceAt,
     rev: run.ackedRev,

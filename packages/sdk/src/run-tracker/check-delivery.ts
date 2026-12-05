@@ -14,6 +14,7 @@ import {
   STEP_KEY,
   STEP_NAME_CHARS,
   TENANT_CHARS,
+  DEPLOY_CHARS,
   WORKFLOW_CHARS,
   type DeliveredStep,
   type ErrorInfo,
@@ -129,6 +130,7 @@ export function checkDelivery(value: unknown, now: number): RunDelivery | null {
     workflow: given.workflow,
     runId: given.runId,
     tenant: given.tenant,
+    deploy: given.deploy,
     generation: given.generation,
     instanceAt: given.instanceAt,
     statusAt: given.statusAt,
@@ -147,11 +149,13 @@ export function checkDelivery(value: unknown, now: number): RunDelivery | null {
     missingSteps: missing,
   }
   if (d.tenant === undefined) delete d.tenant
+  if (d.deploy === undefined) delete d.deploy
   const time = (v: unknown) => count(v, now + AHEAD_MS)
   const ok =
     named(d.workflow, WORKFLOW_CHARS) &&
     named(d.runId, RUN_ID_CHARS) &&
     (d.tenant === undefined || named(d.tenant, TENANT_CHARS)) &&
+    (d.deploy === undefined || named(d.deploy, DEPLOY_CHARS)) &&
     time(d.generation) &&
     d.generation > 0 &&
     time(d.instanceAt) &&

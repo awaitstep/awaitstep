@@ -8,6 +8,7 @@ import {
   ERROR_NAME_CHARS,
   MAX_STEPS,
   OUTPUT_CHARS,
+  cutText,
   safeText,
   STEP_KEYS_CHARS,
   stepKey,
@@ -58,8 +59,8 @@ export function errorInfo(err: unknown): ErrorInfo {
         ? { name: String(err.name), message: String(err.message) }
         : { name: 'Error', message: String(err) }
     return {
-      name: safeText(e.name.slice(0, ERROR_NAME_CHARS)),
-      message: safeText(e.message.slice(0, ERROR_MESSAGE_CHARS)),
+      name: safeText(cutText(e.name, ERROR_NAME_CHARS)),
+      message: safeText(cutText(e.message, ERROR_MESSAGE_CHARS)),
     }
   } catch {
     return { name: 'Error', message: 'an error that could not be read' }
