@@ -1,6 +1,10 @@
 import { AWAITSTEP_MODULE_DIR, type GeneratedFile } from '@awaitstep/codegen'
 import { RUN_TRACKER_MODULE_SOURCES } from '@awaitstep/sdk/runtime-source'
-import { PLATFORM_READER_SOURCE, RUN_TRACKER_OBJECT_SOURCE } from '../runtime/run-tracker-source.js'
+import {
+  PLATFORM_READER_SOURCE,
+  RUN_STORAGE_SOURCE,
+  RUN_TRACKER_OBJECT_SOURCE,
+} from '../runtime/run-tracker-source.js'
 
 /**
  * The run tracker's names in a deployed Worker. All three are fixed for good: Cloudflare keeps a Durable
@@ -38,6 +42,7 @@ export function runTrackerFiles(): GeneratedFile[] {
   const cloudflare = {
     'run-tracker-object.ts': RUN_TRACKER_OBJECT_SOURCE,
     'platform-reader.ts': PLATFORM_READER_SOURCE,
+    'run-storage.ts': RUN_STORAGE_SOURCE,
   }
   return [
     ...Object.entries(RUN_TRACKER_MODULE_SOURCES).map(([file, source]) => ({

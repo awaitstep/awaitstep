@@ -30,10 +30,10 @@ import {
   type RunIdentity,
   type RunSink,
   type RunState,
-  type StepRow,
   type TrackerStore,
 } from '#awaitstep/run-tracker/index'
 import { probeInstance, readHistory, type WorkflowBinding } from './platform-reader.js'
+import { RunStorage } from './run-storage.js'
 
 /** What a Worker that carries a tracker has in its `env`. */
 export interface TrackerEnv {
@@ -66,39 +66,6 @@ const PROBE_TIMEOUT_MS = 10_000
 const MAX_TURNS = 8
 /** How long a run this Worker created may sit before its first line runs. */
 const START_GRACE_MS = 30_000
-
-/**
- * The run is kept in parts, each written only when it changed: its counters and times change with every
- * event, while the list of its steps' keys (up to 256 KiB), its output and a held end's keys change once.
- */
-type Part = 'state' | 'keys' | 'held' | 'output'
-const PARTS: readonly Part[] = ['state', 'keys', 'held', 'output']
-
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS run (part TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID`,
-  `CREATE TABLE IF NOT EXISTS steps (key TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, idx INTEGER NOT NULL,
-  status TEXT NOT NULL, attempt INTEGER NOT NULL, output TEXT, error TEXT, started_at INTEGER, ended_at INTEGER,
-  wait_until INTEGER, attempts TEXT, paused_for INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL) WITHOUT ROWID`,
-]
-
-function partsOf(run: RunState): Record<Part, string | null> {
-  const { stepKeys, output, heldEnd, ...rest } = run
-  return {
-    state: JSON.stringify({ ...rest, heldEnd: heldEnd && { ...heldEnd, stepKeys: undefined } }),
-    keys: stepKeys ? JSON.stringify(stepKeys) : null,
-    held: heldEnd?.stepKeys ? JSON.stringify(heldEnd.stepKeys) : null,
-    output,
-  }
-}
-
-function runOf(parts: Partial<Record<Part, string>>): RunState | undefined {
-  if (!parts.state) return undefined
-  const run = JSON.parse(parts.state) as RunState
-  run.stepKeys = parts.keys ? (JSON.parse(parts.keys) as string[]) : null
-  run.output = parts.output ?? null
-  if (run.heldEnd && parts.held) run.heldEnd.stepKeys = JSON.parse(parts.held) as string[]
-  return run
-}
 
 export function trackerFor(
   ns: DurableObjectNamespace,
@@ -241,129 +208,20 @@ export function runTracker<Env extends TrackerEnv>() {
   return class AwaitstepRunTracker extends DurableObject<Env> implements TrackerStub {
     run: RunState | undefined
     readonly cfg = TRACKER_DEFAULTS
+    readonly storage: RunStorage
     readonly store: TrackerStore
-    /** The parts as last written, so a part that did not change is not written again. */
-    saved: Partial<Record<Part, string>> = {}
     busy = false
     again = false
-    readonly unwritten = new Map<string, StepRow>()
-    /** Whether the tables exist. They are made by the first write, so a tracker that holds nothing stores nothing. */
-    tables = false
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
-      this.load()
-      this.store = {
-        step: (key) =>
-          this.unwritten.get(key) ??
-          (this.tables
-            ? this.rows<StepRow>('SELECT * FROM steps WHERE key = ?', key)[0]
-            : undefined),
-        // Step rows changed by one call are written once, at its end: a start and an end that arrive
-        // together are one row written, not two.
-        saveStep: (row) => void this.unwritten.set(row.key, row),
-        openSteps: () => {
-          this.writeSteps()
-          // As `isOpen` has it.
-          return this.rows<StepRow>(
-            `SELECT * FROM steps WHERE ended_at IS NULL OR (kind = 'inline' AND status = 'running')`,
-          )
-        },
-        // The cursor, not an array: a delivery stops reading once it is full.
-        changedSince: (rev) => {
-          this.writeSteps()
-          return this.ctx.storage.sql.exec('SELECT * FROM steps WHERE rev > ? ORDER BY rev', rev) as unknown as Iterable<StepRow> // prettier-ignore
-        },
-        stepsWithError: (error) => {
-          this.writeSteps()
-          return this.rows<StepRow>('SELECT * FROM steps WHERE error = ?', error)
-        },
-        clearOutputs: (upto, over) => {
-          this.writeSteps()
-          this.rows('UPDATE steps SET output = NULL WHERE rev <= ? AND length(output) > ?', upto, over) // prettier-ignore
-        },
-        clear: () => {
-          this.unwritten.clear()
-          this.schema()
-          this.rows('DELETE FROM steps')
-          this.rows('DELETE FROM run')
-          this.saved = {}
-        },
-      }
-    }
-
-    rows<T>(query: string, ...bindings: unknown[]): T[] {
-      return this.ctx.storage.sql.exec(query, ...(bindings as SqlStorageValue[])).toArray() as T[]
-    }
-
-    writeSteps(): void {
-      if (this.unwritten.size === 0) return
-      this.schema()
-      for (const s of this.unwritten.values()) {
-        this.rows(
-          `INSERT INTO steps (key, name, kind, idx, status, attempt, output, error, started_at, ended_at, wait_until, attempts, paused_for, rev)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?8, started_at = ?9, ended_at = ?10,
-  wait_until = ?11, attempts = ?12, paused_for = ?13, rev = ?14`,
-          s.key,
-          s.name,
-          s.kind,
-          s.idx,
-          s.status,
-          s.attempt,
-          s.output,
-          s.error,
-          s.started_at,
-          s.ended_at,
-          s.wait_until,
-          s.attempts,
-          s.paused_for,
-          s.rev,
-        )
-      }
-      this.unwritten.clear()
-    }
-
-    /** The run as last saved. A tracker that never held one, or has deleted itself, has no tables to read. */
-    load(): void {
-      this.unwritten.clear()
-      this.run = undefined
-      this.saved = {}
-      this.tables =
-        this.rows(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'run'`).length > 0
-      if (!this.tables) return
-      for (const row of this.rows<{ part: Part; data: string }>('SELECT part, data FROM run')) {
-        this.saved[row.part] = row.data
-      }
-      this.run = runOf(this.saved)
-    }
-
-    schema(): void {
-      if (this.tables) return
-      for (const query of SCHEMA) this.ctx.storage.sql.exec(query)
-      this.tables = true
+      this.storage = new RunStorage(ctx.storage.sql)
+      this.store = this.storage.store
+      this.run = this.storage.load()
     }
 
     save(): void {
-      const run = this.run
-      if (!run) {
-        this.unwritten.clear()
-        return
-      }
-      this.schema()
-      this.writeSteps()
-      const parts = partsOf(run)
-      for (const part of PARTS) {
-        const data = parts[part]
-        if (data === (this.saved[part] ?? null)) continue
-        if (data === null) {
-          this.rows('DELETE FROM run WHERE part = ?', part)
-          delete this.saved[part]
-        } else {
-          this.rows('INSERT INTO run (part, data) VALUES (?1, ?2) ON CONFLICT(part) DO UPDATE SET data = ?2', part, data) // prettier-ignore
-          this.saved[part] = data
-        }
-      }
+      this.storage.save(this.run)
     }
 
     /** Sets the alarm only when it has to fire sooner than the one already set: that one re-arms when it fires. */
@@ -381,8 +239,8 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
      * only its own run's, so no caller makes one run's tracker speak for another.
      */
     names(id: RunIdentity): boolean {
-      const ns = this.env.AWAITSTEP_RUN_TRACKER
       try {
+        const ns = this.env.AWAITSTEP_RUN_TRACKER
         return !!ns && ns.idFromName(trackerName(id)).equals(this.ctx.id)
       } catch {
         return false
@@ -393,14 +251,17 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
       try {
         if (!this.names(id)) return
         this.run = applyEvents(this.run, this.store, id, events, Date.now(), this.cfg)
-        await this.arm()
+        // While the tracker is at work it looks again at what is due and sets the alarm when it is done: an
+        // alarm set here as well would be a second row written for the one that counts.
+        if (this.busy) this.again = true
+        else await this.arm()
         this.save()
       } catch (err) {
         // Never back into the workflow: a run does not fail because its journal could not be kept.
         console.error('run tracker: events', err instanceof Error ? err.message : String(err))
         try {
           // Half-applied events are not kept: back to what was last saved.
-          this.load()
+          this.run = this.storage.load()
         } catch {
           // Storage itself is failing; the next call starts from it again.
         }
@@ -420,6 +281,14 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
         }
       } catch (err) {
         console.error('run tracker: flush', err instanceof Error ? err.message : String(err))
+        try {
+          // The turn did not reach its end, where the alarm is set and the run saved: an event that came
+          // meanwhile left both to it.
+          await this.arm()
+          this.save()
+        } catch {
+          // The alarm already set stands.
+        }
       }
       const run = this.run
       return run ? { status: run.status, rev: run.rev, ackedRev: run.ackedRev } : null
@@ -455,6 +324,13 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
         return
       }
       this.busy = true
+      // What a turn changed is saved before the next thing waited for, or with the alarm at the end: a turn
+      // that is the last one (a delivery, most often) then costs one row written, not two.
+      let unsaved = false
+      const saveTurn = () => {
+        if (unsaved) this.save()
+        unsaved = false
+      }
       try {
         do {
           this.again = false
@@ -465,20 +341,19 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
             if (run.expiresAt <= now) {
               // Nothing is left behind, tables included: a tracker with no storage and no alarm costs nothing.
               this.run = undefined
-              this.saved = {}
-              this.tables = false
-              this.unwritten.clear()
+              this.storage.forget()
               await this.ctx.storage.deleteAlarm()
               await this.ctx.storage.deleteAll()
               return
             }
             if (probeDue(run, now)) {
+              saveTurn()
               const answer = await this.probe(run)
               // The run may have been replaced, or have ended, while the platform was asked.
               if (this.run?.generation === run.generation) {
                 applyProbe(this.run, this.store, answer, Date.now(), this.cfg, Math.random, now)
               }
-              this.save()
+              unsaved = true
               continue
             }
             if (historyDue(run, this.store, now) && (laterParts || !run.history)) {
@@ -486,6 +361,7 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
               // before it is read: a reading the tracker does not come back from is then not made for ever.
               const tried = startHistory(run)
               this.save()
+              unsaved = false
               if (!tried) continue
               const life = run.restartedAt
               const slice = await readHistory(
@@ -498,12 +374,13 @@ ON CONFLICT(key) DO UPDATE SET status = ?5, attempt = ?6, output = ?7, error = ?
               if (current?.generation === run.generation && current.restartedAt === life) {
                 applyHistory(current, this.store, slice, Date.now())
               }
-              this.save()
+              unsaved = true
               continue
             }
             if (sendDue(run, now)) {
+              saveTurn()
               await this.send(run)
-              this.save()
+              unsaved = true
               continue
             }
             break
