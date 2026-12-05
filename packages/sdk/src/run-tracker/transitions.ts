@@ -26,6 +26,9 @@ export function sendPaced(
   cfg: TrackerConfig,
   rand: () => number,
 ): void {
+  // A send already asked for keeps its time. Rolled again for every event, the time would creep sooner, and
+  // the tracker would set its alarm again for each sooner one: a row written, on Cloudflare, each time.
+  if (run.nextSendAt !== null) return
   sendBy(run, Math.max(now, run.lastSentAt + jittered(cfg.paceMs, cfg, rand)))
 }
 

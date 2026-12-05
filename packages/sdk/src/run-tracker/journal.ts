@@ -28,11 +28,13 @@ const END_MS = 2_000
 /** How long an event that is no news on a replay is kept back, so that a replay's events travel in one call. */
 const HOLD_MS = 50
 /**
- * How long an inline node's mark waits for the next event to take it along. Inline code is not a step: the
- * platform makes no call for it, so its marks cost a call to the tracker only when nothing else is said for
- * this long (a node that takes its time), and a loop of them costs one call for each such stretch.
+ * How long an inline node's mark, or a durable step's start, waits for the next event to take it along.
+ * Inline code is not a step: the platform makes no call for it, so its marks cost a call to the tracker only
+ * when nothing else is said for this long (a node that takes its time), and a loop of them costs one call
+ * for each such stretch. A step's start travels with its end when the step is over within it, so a quick
+ * step is one call to the tracker, not two.
  */
-const RIDE_MS = 1_000
+export const RIDE_MS = 1_000
 
 /** Whether `p` settles, either way, within `ms`. Leaves no timer set behind it. */
 export function settlesWithin(p: Promise<unknown>, ms: number): Promise<boolean> {
@@ -218,7 +220,11 @@ export class RunJournal {
     this.guarded(() => {
       const at = Date.now()
       const expectBy = this.due(at, expectedMs(config?.timeout, this.options.stepTimeoutMs))
-      void this.emit({ t: 'step-start', ...ref, attempt, at, expectBy })
+      // Held for its end to take along. Safe to hold: a start is lost only when the code is stopped inside
+      // the step, and the platform then runs the step again, which says so here. A sink whose calls cost
+      // nothing (a test session's) is told at once.
+      const when = this.sink.unmetered ? 'batch' : 'ride'
+      void this.emit({ t: 'step-start', ...ref, attempt, at, expectBy }, when)
     })
   }
 

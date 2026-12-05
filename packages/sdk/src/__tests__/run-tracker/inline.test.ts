@@ -275,7 +275,7 @@ describe('an inline node in the journal', () => {
     flow.mark('tidy', 'end')
     expect(groups).toEqual([])
     await flow.step('s', async () => 1)
-    expect(said(groups)[0]).toEqual(['start tidy#0', 'end tidy#0', 'step-start'])
+    expect(said(groups)[0]).toEqual(['start tidy#0', 'end tidy#0', 'step-start', 'step-end'])
   })
 
   it('goes on its own after a second with nothing else said', async () => {
@@ -320,7 +320,7 @@ describe('an inline node in the journal', () => {
     // An end with nothing begun says nothing.
     flow.mark('tidy', 'end')
     await flow.step('s', async () => 1)
-    expect(said(groups)[0]).toEqual(['start tidy#0', 'end tidy#0', 'start tidy#1', 'end tidy#1', 'step-start']) // prettier-ignore
+    expect(said(groups)[0]).toEqual(['start tidy#0', 'end tidy#0', 'start tidy#1', 'end tidy#1', 'step-start', 'step-end']) // prettier-ignore
   })
 
   it('notes the start and the end of code run through `inline`, and gives its value back', async () => {
