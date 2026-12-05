@@ -251,6 +251,9 @@ importers:
       '@awaitstep/release-notes':
         specifier: workspace:*
         version: link:../../packages/release-notes
+      '@awaitstep/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@awaitstep/storage':
         specifier: workspace:*
         version: link:../../packages/storage

@@ -13,26 +13,36 @@ function isLocalHost(hostname: string): boolean {
 }
 
 /**
- * Where this install's deploys report their runs. `override` is taken as it is
- * (a tunnel, say), if its token wouldn't cross the internet unencrypted; without one it is the configured public URL, when a
- * deployed Worker could reach that. Undefined: nothing reports, and runs are
- * read on their own.
+ * Where this install's deploys report their runs: `override` when set (a tunnel, say), else the configured
+ * public URL. An address a deployed Worker can't reach, or one that is not encrypted, is still the address,
+ * with a mark each deploy turns into a warning: an install on such an address worked before runs reported
+ * themselves, and its deploys still go out. Undefined only with no address at all: nothing reports.
  */
 export function runReportsAt(
   addresses: { override: string | undefined; publicUrl: string | undefined },
   secret: string,
 ): RunReports | undefined {
   const { override, publicUrl } = addresses
-  if (override) {
-    const url = parsed(override)
-    if (!url || (url.protocol !== 'https:' && !isLocalHost(url.hostname))) {
-      throw new Error('RUN_REPORT_URL must be an https URL without a user or password')
-    }
-    return { url: endpoint(url), secret }
+  const url = parsed(override || publicUrl || '')
+  if (override && !url) {
+    throw new Error('RUN_REPORT_URL must be an http or https URL without a user or password')
   }
-  const url = publicUrl ? parsed(publicUrl) : null
-  if (!url || url.protocol !== 'https:' || isLocalHost(url.hostname)) return undefined
+  if (!url) return undefined
+  if (isLocalHost(url.hostname)) return { url: endpoint(url), secret, unreachable: true }
+  // A local address is not marked unencrypted: nothing sent to it crosses the internet.
+  if (url.protocol !== 'https:') return { url: endpoint(url), secret, unencrypted: true }
   return { url: endpoint(url), secret }
+}
+
+export const REPORTS_UNREACHABLE =
+  'Cloudflare can’t reach this app’s address, so runs can’t report to it.'
+export const REPORTS_UNENCRYPTED =
+  'Run reports travel unencrypted, step outputs included. Use an https address.'
+
+/** What a deploy says of where its runs will report, when that is worth a warning. */
+export function reportWarnings(reports: RunReports): string[] {
+  if (reports.unreachable) return [REPORTS_UNREACHABLE]
+  return reports.unencrypted ? [REPORTS_UNENCRYPTED] : []
 }
 
 function parsed(value: string): URL | null {

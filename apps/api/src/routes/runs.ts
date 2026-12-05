@@ -10,7 +10,10 @@ import { RunGoneError } from '@awaitstep/codegen'
 import { TERMINAL_RUN_STATUSES } from '@awaitstep/db'
 import { runPageRecord, runStepExtrasRecord } from '../lib/run-records.js'
 import { runStreamRoute } from './run-stream-route.js'
-import { queueEndRead } from '../lib/run-reports.js'
+import { flushTracker } from '../lib/run-flush.js'
+import { createLogger } from '../lib/logger.js'
+
+const log = createLogger('runs')
 
 export const runs = new Hono<AppEnv>()
 
@@ -33,8 +36,7 @@ runs.get('/:workflowId/runs', zValidator('query', workflowRunsQuerySchema), asyn
   return c.json(runPageRecord(result))
 })
 
-// Pure DB read: a run's status and steps are saved as it reports and as its
-// provider is read; this request never waits on the provider.
+// Pure DB read: a run's status and steps are saved as its tracker delivers them.
 runs.get('/:workflowId/runs/:runId', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
@@ -47,7 +49,7 @@ runs.get('/:workflowId/runs/:runId', async (c) => {
 })
 
 /**
- * Per-step telemetry for a run, as saved when its provider was read. Ownership is
+ * Per-step telemetry for a run, as its tracker delivered it. Ownership is
  * enforced inside the query (steps JOIN runs filtered by workflowId), so an
  * unknown or foreign run reads as an empty list.
  */
@@ -93,22 +95,35 @@ runs.get('/:workflowId/runs/:runId/stream', runStreamRoute('signals'))
 /** The run page's own: no key mapping, so it can change with the page. */
 runs.get('/:workflowId/runs/:runId/live', runStreamRoute('data'))
 
+type ControlAction = 'pause' | 'resume' | 'terminate'
+
+/** How a call to the provider for a button went: done, the run gone from it, or not done and why. */
+type Controlled = { done: true } | { gone: RunGoneError } | { failed: string }
+
 /**
- * Pauses, resumes or terminates a run on its provider. Answers the gone error
- * when the provider no longer has it (so the route can say so instead of a
- * 500); anything else it throws, as before.
+ * Pauses, resumes or terminates a run on its provider. A run the provider no longer has, and a call the
+ * provider refused or never got, are answers the route gives, not a 500. The reason is in our words: the
+ * provider's own text can name the account.
  */
-async function controlOrGone(
+async function controlOnProvider(
   adapter: WorkflowProvider,
-  action: 'pause' | 'resume' | 'terminate',
+  action: ControlAction,
   input: Parameters<NonNullable<WorkflowProvider['controlRun']>>[1],
-): Promise<RunGoneError | null> {
+): Promise<Controlled> {
   try {
     await adapter.controlRun!(action, input)
-    return null
+    return { done: true }
   } catch (err) {
-    if (err instanceof RunGoneError) return err
-    throw err
+    if (err instanceof RunGoneError) return { gone: err }
+    log.error(`Provider refused to ${action} a run`, err)
+    const status = (err as { status?: unknown } | null)?.status
+    const label = adapter.capabilities?.label ?? adapter.name
+    return {
+      failed:
+        typeof status === 'number'
+          ? `${label} refused to ${action} the run (HTTP ${status}).`
+          : `Couldn’t reach ${label} to ${action} the run.`,
+    }
   }
 }
 
@@ -118,8 +133,11 @@ const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_STATUSES)
 /**
  * Pause, resume or terminate a run on its provider, then record the status
  * that follows. The run, the name its workflow is known by there, and its
- * account (only when it is the organization's) come from one read.
+ * account (only when it is the organization's) come from one read. The status is
+ * recorded with when the button was pressed, and the run's tracker is asked to deliver at once.
  */
+const RUN_ENDED = 'The run has already ended'
+
 function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
   return async (c: Context<AppEnv>) => {
     const db = c.get('db')
@@ -140,11 +158,9 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     if (!adapter.controlRun) {
       return c.json({ error: `${adapter.name} does not support run control` }, 501)
     }
-    // An end stands: terminating one would set it going again, and its failure be told twice.
-    if (action === 'terminate' && TERMINAL.has(target.status)) {
-      return c.json({ error: 'The run has already ended' }, 409)
-    }
-    const gone = await controlOrGone(adapter, action, {
+    // An end stands: the provider is not asked, and whatever was pressed is not written over it.
+    if (TERMINAL.has(target.status)) return c.json({ error: RUN_ENDED }, 409)
+    const controlled = await controlOnProvider(adapter, action, {
       workflowName: target.deployedName ?? workflow.name,
       instanceId: target.instanceId,
       config: {
@@ -152,32 +168,24 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
         credentials: JSON.parse(connection.credentials) as Record<string, string>,
       },
     })
+    // Not done: the run is as it was, and nothing is recorded.
+    if ('failed' in controlled) return c.json({ error: controlled.failed }, 502)
     // Gone from the provider: it can't be paused or resumed; a terminate stands, it has stopped.
-    if (gone && action !== 'terminate') return c.json({ error: gone.message }, 409)
-    if (gone || action !== 'terminate') {
-      await db.updateRun(target.runId, { status: CONTROLLED_STATUS[action] })
-      return c.json({ ok: true })
+    if ('gone' in controlled && action !== 'terminate') {
+      return c.json({ error: controlled.gone.message }, 409)
     }
-    // Stopped where it was: its steps so far are read and saved after, as a
-    // reported end's are, and its end waits on that read.
-    await db.updateRunFromStatus(target.runId, target.status, {
-      status: 'terminated',
-      endUnconfirmed: true,
-    })
-    if (adapter.readsTerminatedRuns) return c.json({ ok: true })
-    queueEndRead(
-      {
-        db,
-        emails: c.get('emails'),
-        runInBackground: c.get('runInBackground'),
-        queue: c.get('endedRuns'),
-      },
-      {
-        runId: target.runId,
-        workflowId: workflow.id,
+    // The status the button asks for is written with the moment it was pressed, so a delivery the run's
+    // tracker made before then does not undo it, and the tracker is asked to look now. The run's steps and
+    // its end come from the tracker; nothing is read from the provider.
+    const recorded = await db.recordRunControl(target.runId, CONTROLLED_STATUS[action], Date.now())
+    // It ended while the provider was asked.
+    if (!recorded) return c.json({ error: RUN_ENDED }, 409)
+    c.get('runInBackground')(
+      flushTracker({ reports: c.get('runReports'), publicFetch: c.get('publicFetch') }, adapter, {
         organizationId: c.get('organizationId'),
-        connectionId: target.connectionId,
-      },
+        workflowId: workflow.id,
+        target,
+      }),
     )
     return c.json({ ok: true })
   }

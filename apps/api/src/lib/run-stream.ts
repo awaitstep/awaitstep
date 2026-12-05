@@ -1,22 +1,23 @@
-import type { SocketOpener, WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
-import { TERMINAL_RUN_STATUSES, type RunSyncTarget } from '@awaitstep/db'
-import { diffRunDetail } from './run-events.js'
+import {
+  TERMINAL_RUN_STATUSES,
+  type RunStateWithSteps,
+  type RunStepShown,
+  type RunStepsMark,
+} from '@awaitstep/db'
+import { diffRun, type RunSeen } from './run-events.js'
 import { runDataSender } from './run-stream-data.js'
-import type { RunView } from './run-view.js'
+import { runRecordView, runStepsView } from './run-view.js'
 import { streamGuard, type StreamGuard } from './stream-guard.js'
-import { resolveProvider } from './provider-resolver.js'
 import { pause } from './pause.js'
-import { followWatch, WATCH_MIN_GAP_MS, WATCH_SAFETY_MS, type RunWatch } from './run-watch.js'
-import { runProviderConfig } from './run-sync.js'
 
-/** Without a watcher, the run is read this often. */
+/** The run is read this often. */
 export const STREAM_TICK_MS = 2_000
 /** A stream ends with `timeout` after this long, so a forgotten tab holds nothing open. */
 export const STREAM_MAX_MS = 10 * 60_000
 /**
  * How often a quiet stream is written to. A Worker learns that the viewer has
- * gone only when it writes: without this, a closed tab's run is read, and its
- * socket held, until STREAM_MAX_MS.
+ * gone only when it writes: without this, a closed tab's run is read until
+ * STREAM_MAX_MS.
  */
 export const STREAM_BEAT_MS = 5_000
 /**
@@ -24,13 +25,15 @@ export const STREAM_BEAT_MS = 5_000
  * stream ends: sooner than STREAM_PLACE_MS, so it never runs uncounted.
  */
 export const BEAT_LIMIT_MS = 15_000
-/** A run that has ended before its steps say so is read again, this many times. */
-export const BEHIND_RETRIES = 3
 
 /** A read that takes longer has failed: the stream ends, so the viewer can ask for itself. */
 export const READ_LIMIT_MS = 30_000
 /** A stream's last word waits this long for a viewer who has stopped reading. */
 export const LAST_WORD_MS = 1_000
+/** How long a read waits for the run's tracker to deliver what it was just asked for. */
+export const NUDGE_LIMIT_MS = 1_500
+/** A run that isn't going (paused, or not heard from) has its tracker asked only every so many reads. */
+export const IDLE_NUDGE_EVERY = 5
 
 /** What a viewer is told of a read that failed: never the error's own words. */
 export const READ_FAILED = 'The run can’t be read right now.'
@@ -41,61 +44,28 @@ class ReadTooSlow extends Error {
   override name = 'ReadTooSlow'
 }
 
-/** A read of a run its provider doesn't have yet, and may have soon. */
-export const NOT_YET = 'not-yet'
-
 const ENDED = new Set<string>(TERMINAL_RUN_STATUSES)
+const GOING = new Set<string>(['queued', 'running', 'waiting'])
 
 export interface RunStreamInput {
-  /** Reads the run from its provider; null when there is nothing more to read, NOT_YET when there may be. */
-  read(): Promise<WorkflowRunDetail | typeof NOT_YET | null>
   /**
-   * How to follow the run's changes as the provider pushes them, asked once,
-   * after the first read the provider had the run for. Absent or null, the run is polled.
+   * Reads the run as it is stored; null when it is gone. `seen` is what the read before answered (none
+   * on the first): the steps come back null while nothing was delivered since.
    */
-  watch?(): RunWatch | null
+  read(seen?: RunStepsMark): Promise<RunStateWithSteps | null>
+  /** Asks the run's own tracker to deliver now, so the next read has it. Never throws. */
+  nudge?(): Promise<void>
   send(event: string, data: unknown): Promise<unknown>
   /** Writes something the viewer ignores, every STREAM_BEAT_MS. One that fails ends the stream. */
   beat?(): Promise<unknown>
   /** Aborts when the viewer has gone. */
   signal: AbortSignal
   /** Sends the run's record and steps themselves, not word that they moved. */
-  data?: {
-    /** The run as its page shows it, for what was just read of it; null when it is gone. */
-    view(detail: WorkflowRunDetail | null): Promise<RunView | null>
-  }
+  data?: boolean
   /** Whether the viewer may still read the run; throws when that can't be told. */
   mayRead(): Promise<boolean>
   /** Told of a read that failed, for the log. */
   onError?(error: unknown): void
-  /** Told once, when a watched stream goes back to polling. */
-  onFallback?(reason: string, error?: unknown): void
-}
-
-/**
- * How one run's sync target is watched, or null when it can't be: no socket
- * opener in this runtime, no account, or a provider that doesn't push or
- * can't be resolved (the read that follows says why).
- */
-export function runWatchFor(
-  target: RunSyncTarget,
-  openSocket: SocketOpener | undefined,
-  provider?: WorkflowProvider,
-): RunWatch | null {
-  const { entry, connection } = target
-  if (!openSocket || !connection || !entry.run.instanceId) return null
-  let adapter: WorkflowProvider
-  let credentials: Record<string, string>
-  try {
-    adapter = provider ?? resolveProvider(connection.provider)
-    credentials = JSON.parse(connection.credentials) as Record<string, string>
-  } catch {
-    return null
-  }
-  if (!adapter.watchRun) return null
-  const config = runProviderConfig(connection.provider, credentials, entry)
-  const instanceId = entry.run.instanceId
-  return (signal) => adapter.watchRun!(instanceId, config, { signal, openSocket })
 }
 
 /**
@@ -106,11 +76,9 @@ export function runWatchFor(
  * differs from the last one sent (`reload` in place of one too long to send).
  * Either way it is `ended` once the viewer may no longer read the run.
  *
- * With a watcher the run is read when the provider says it changed (and every
- * WATCH_SAFETY_MS regardless); the watcher's events are a signal only, what is
- * sent always comes from a read. A watcher that fails, or closes before the
- * run has ended, leaves the stream polling every STREAM_TICK_MS, as it does
- * with no watcher at all.
+ * Every event comes from a read of the database, every STREAM_TICK_MS: a run's record is what its own
+ * tracker delivered. Before a read the tracker is asked to deliver now, so what a viewer sees is no
+ * older than a read; with nobody watching it delivers at its own pace.
  */
 export async function streamRun(input: RunStreamInput): Promise<void> {
   // One beat at a time: a viewer who has stopped reading gathers none.
@@ -167,12 +135,7 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
   // Set once a read took too long: what it answers later is not sent.
   const given = { up: false }
   const sendData = input.data
-    ? runDataSender({
-        view: input.data.view,
-        allow: async () => !given.up && guard.allow(),
-        send,
-        everyMs: WATCH_SAFETY_MS,
-      })
+    ? runDataSender({ allow: async () => !given.up && guard.allow(), send })
     : null
   const gone = new Promise<'gone'>((resolve) => {
     if (signal.aborted) resolve('gone')
@@ -180,11 +143,14 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
   })
   const stopped = () => signal.aborted || given.up
   const deadline = Date.now() + STREAM_MAX_MS
-  let previous: WorkflowRunDetail | null = null
-  let behindLeft = BEHIND_RETRIES
+  // The run as the read before left it: what the next is compared with, and asked against.
+  let seen: RunSeen | null = null
+  let stepsAt: RunStepsMark | undefined
+  let reads = 0
+  const over = { over: true }
 
   /** One read, sent as events. `over` when the stream has said its last word. */
-  const readOnce = async (): Promise<{ over: boolean; changed: boolean }> => {
+  const readOnce = async (): Promise<{ over: boolean }> => {
     // A read that never answers holds up neither the viewer's leaving, their losing access, nor the page.
     const read = readAndSend()
     const enough = new AbortController()
@@ -198,79 +164,65 @@ async function followRun(input: RunStreamInput, guard: StreamGuard, last: LastWo
       input.onError?.(new ReadTooSlow())
       await last('error', { message: READ_FAILED })
     }
-    return { over: true, changed: false }
+    return over
   }
 
-  // Whether the provider has had the run: there is nothing to watch until it does.
-  let known = false
+  /** Has the tracker deliver before the read: awaited briefly, and not at all on the first read. */
+  const nudge = async (): Promise<void> => {
+    if (!input.nudge) return
+    const going = !seen || GOING.has(seen.status)
+    if (!going && reads % IDLE_NUDGE_EVERY !== 0) return
+    const asked = input.nudge().catch(() => {})
+    if (!seen) return
+    const enough = new AbortController()
+    await Promise.race([asked, pause(NUDGE_LIMIT_MS, enough.signal), gone])
+    enough.abort()
+  }
 
-  const readAndSend = async (): Promise<{ over: boolean; changed: boolean }> => {
-    let detail: WorkflowRunDetail | null
-    let sent: boolean | null
-    let notYet: boolean
+  const readAndSend = async (): Promise<{ over: boolean }> => {
+    let found: RunStateWithSteps | null
     try {
-      const found = await input.read()
-      if (stopped()) return { over: true, changed: false }
-      notYet = found === NOT_YET
-      detail = found === NOT_YET ? null : found
-      sent = sendData ? await sendData(detail) : null
+      await nudge()
+      reads++
+      if (stopped()) return over
+      found = await input.read(stepsAt)
+      if (stopped()) return over
+      if (!found) {
+        // Deleted while it was watched: nothing will ever change on this stream.
+        await last('done', {})
+        return over
+      }
+      const steps: RunStepShown[] = found.steps ?? seen?.steps ?? []
+      const now: RunSeen = { status: found.record.status, steps }
+      if (sendData) {
+        await sendData({
+          record: runRecordView(found.record),
+          steps: found.steps && runStepsView({ data: found.steps }),
+        })
+      } else {
+        for (const event of diffRun(seen, now)) {
+          // Each, since sending one may have waited on the viewer.
+          if (stopped() || !(await guard.allow())) return over
+          await send(event.event, event.data)
+        }
+      }
+      seen = now
+      stepsAt = found.stepsAt
     } catch (err) {
-      if (stopped()) return { over: true, changed: false }
+      if (stopped()) return over
       input.onError?.(err)
       await last('error', { message: READ_FAILED })
-      return { over: true, changed: false }
+      return over
     }
-    if (stopped()) return { over: true, changed: false }
-    if (notYet) return { over: false, changed: sent ?? false }
-    if (!detail) {
-      // No connection to reach the provider through, or the provider no
-      // longer has the run: nothing will ever change on this stream.
+    if (stopped()) return over
+    if (ENDED.has(found.record.status)) {
       await last('done', {})
-      return { over: true, changed: false }
+      return over
     }
-    known = true
-    let changed = sent ?? false
-    if (sent === null) {
-      const events = diffRunDetail(previous, detail)
-      for (const event of events) {
-        // Each, since sending one may have waited on the viewer.
-        if (stopped() || !(await guard.allow())) return { over: true, changed: false }
-        await send(event.event, event.data)
-      }
-      previous = detail
-      changed = events.length > 0
-    }
-    if (ENDED.has(detail.status)) {
-      if (sendData && detail.stepsBehind && behindLeft > 0) {
-        behindLeft--
-        await pause(WATCH_MIN_GAP_MS, signal)
-        if (stopped()) return { over: true, changed: false }
-        return readAndSend()
-      }
-      await last('done', {})
-      return { over: true, changed }
-    }
-    return { over: false, changed }
+    return { over: false }
   }
 
   if ((await readOnce()).over) return
-  while (!known) {
-    await pause(STREAM_TICK_MS, signal)
-    if (signal.aborted) return
-    if (Date.now() >= deadline) return last('timeout', {})
-    if ((await readOnce()).over) return
-  }
-
-  const watch = input.watch?.()
-  if (watch) {
-    const outcome = await followWatch(watch, { signal, deadline, readOnce })
-    if (outcome.over) {
-      if (outcome.timedOut && !signal.aborted) await last('timeout', {})
-      return
-    }
-    input.onFallback?.(outcome.reason, outcome.error)
-  }
-
   for (;;) {
     await pause(STREAM_TICK_MS, signal)
     if (signal.aborted) return

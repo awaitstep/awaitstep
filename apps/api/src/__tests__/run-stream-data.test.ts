@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkflowRunDetail } from '@awaitstep/codegen'
+import type { RunStateWithSteps, RunStepShown } from '@awaitstep/db'
 import {
   ACCESS_LOST,
-  BEHIND_RETRIES,
   LAST_WORD_MS,
   READ_FAILED,
   READ_LIMIT_MS,
@@ -12,9 +11,8 @@ import {
   STREAM_TICK_MS,
   streamRun,
 } from '../lib/run-stream.js'
-import { WATCH_MIN_GAP_MS, WATCH_SAFETY_MS } from '../lib/run-watch.js'
-import { MAX_SENT_CHARS } from '../lib/run-stream-data.js'
-import type { RunView } from '../lib/run-view.js'
+import { MAX_SENT_CHARS, runDataSender } from '../lib/run-stream-data.js'
+import { runRecordView, runStepsView } from '../lib/run-view.js'
 import {
   ACCESS_CHECK_MS,
   ACCESS_FRESH_MS,
@@ -27,6 +25,7 @@ import {
   STREAMS_PER_USER,
   streamPlaces,
 } from '../lib/stream-places.js'
+import { storedRead, storedStep } from './fixtures/stored-run.js'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -36,49 +35,32 @@ afterEach(() => {
 })
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
-type Step = Partial<WorkflowRunDetail['steps'][number]>
-
-function detail(status: string, steps: Step[] = [], over: Partial<WorkflowRunDetail> = {}) {
-  return {
-    instanceId: 'inst-1',
+/** A stored run as a read answers it: each step given as the parts of it that differ. */
+function read(
+  status: string,
+  steps: Partial<RunStepShown>[] | null = [],
+  record: Partial<RunStateWithSteps['record']> = {},
+): RunStateWithSteps {
+  return storedRead(
     status,
-    steps: steps.map((step, i) => ({
-      name: 'a',
-      kind: 'do',
-      index: i + 1,
-      status: 'running',
-      attemptCount: 1,
-      ...step,
-    })),
-    ...over,
-  } as WorkflowRunDetail
+    steps && steps.map((step, i) => storedStep('a', 'running', { stepIndex: i + 1, ...step })),
+    1,
+    record,
+  )
 }
 
-function view(read: WorkflowRunDetail | null): RunView {
-  return {
-    record: { status: read?.status ?? 'gone', output: null, error: null, updatedAt: 't' },
-    steps: {
-      data: (read?.steps ?? []).map((step, i) => ({
-        id: `s${i}`,
-        status: step.status,
-        attemptCount: step.attemptCount,
-        error: step.error ? JSON.stringify(step.error) : null,
-      })) as RunView['steps']['data'],
-    },
-  }
-}
+const stepsOf = (stored: RunStateWithSteps) => runStepsView({ data: stored.steps ?? [] })
+const recordOf = (stored: RunStateWithSteps) => runRecordView(stored.record)
 
 function harness(
-  first: WorkflowRunDetail | null = detail('running'),
+  first: RunStateWithSteps | null = read('running'),
   stuck: (event: string) => boolean = () => false,
 ) {
   const run = {
-    current: first as WorkflowRunDetail | null | Error | Promise<never>,
+    current: first as RunStateWithSteps | null | Error | Promise<never>,
     reads: 0,
-    views: 0,
     allowed: true as boolean | Error | Promise<never>,
     checks: 0,
-    view: view as (read: WorkflowRunDetail | null) => RunView,
   }
   const sent: [string, unknown][] = []
   const errors: unknown[] = []
@@ -89,12 +71,7 @@ function harness(
       if (run.current instanceof Error) throw run.current
       return run.current
     },
-    data: {
-      view: async (read) => {
-        run.views++
-        return run.view(read)
-      },
-    },
+    data: true,
     mayRead: async () => {
       run.checks++
       if (run.allowed instanceof Error) throw run.allowed
@@ -115,10 +92,10 @@ describe('a run stream with data', () => {
     const s = harness()
     await advance(0)
     expect(s.sent).toEqual([
-      ['steps', view(detail('running')).steps],
-      ['record', view(detail('running')).record],
+      ['steps', stepsOf(read('running'))],
+      ['record', recordOf(read('running'))],
     ])
-    s.run.current = detail('running', [{ status: 'complete' }])
+    s.run.current = read('running', [{ status: 'complete' }])
     await advance(STREAM_TICK_MS)
     await advance(STREAM_TICK_MS)
     expect(s.events()).toEqual(['steps', 'record', 'steps'])
@@ -127,78 +104,59 @@ describe('a run stream with data', () => {
   })
 
   it.each([
-    ['a try’s error', { error: { name: 'E', message: 'x' } }],
+    ['a try’s error', { error: JSON.stringify({ name: 'E', message: 'x' }) }],
     ['a try', { attemptCount: 2 }],
   ])('sends %s though no status moved', async (_name, change) => {
-    const s = harness(detail('running', [{}]))
+    const s = harness(read('running', [{}]))
     await advance(0)
-    s.run.current = detail('running', [change])
+    s.run.current = read('running', [change])
     await advance(STREAM_TICK_MS)
     expect(s.events()).toEqual(['steps', 'record', 'steps'])
     s.viewer.abort()
     await s.finished
   })
 
-  it('builds no view for a step’s output, which it does not send', async () => {
-    const s = harness(detail('running', [{ output: 1 }]))
-    await advance(0)
-    s.run.current = detail('running', [{ output: 2 }])
-    await advance(STREAM_TICK_MS)
-    expect(s.run.views).toBe(1)
+  it('sends nothing on a tick that found what it sent already', async () => {
+    const s = harness()
+    await advance(STREAM_TICK_MS * 3)
+    expect(s.events()).toEqual(['steps', 'record'])
     s.viewer.abort()
     await s.finished
   })
 
-  it('builds no view on a quiet tick, and one at the safety interval, which finds another writer’s change', async () => {
-    const s = harness()
-    await advance(WATCH_SAFETY_MS - STREAM_TICK_MS)
-    expect(s.run.views).toBe(1)
-    s.run.view = (read) => ({ ...view(read), record: { ...view(read).record, status: 'paused' } })
-    await advance(STREAM_TICK_MS * 2)
-    expect(s.run.views).toBe(2)
-    expect(s.sent.at(-1)).toEqual(['record', expect.objectContaining({ status: 'paused' })])
+  it('sends no steps when nothing was delivered since, and still sends a record that moved', async () => {
+    const s = harness(read('running', [{}]))
+    await advance(0)
+    s.run.current = read('paused', null)
+    await advance(STREAM_TICK_MS)
+    expect(s.sent).toEqual([
+      ['steps', stepsOf(read('running', [{}]))],
+      ['record', recordOf(read('running'))],
+      ['record', recordOf(read('paused'))],
+    ])
     s.viewer.abort()
     await s.finished
   })
 
   it('ends with the steps, the record, then done', async () => {
-    const s = harness(detail('complete', [{ status: 'complete' }]))
+    const s = harness(read('complete', [{ status: 'complete' }]))
     await s.finished
     expect(s.events()).toEqual(['steps', 'record', 'done'])
   })
 
-  it('reads an ended run whose steps are behind again before it says done', async () => {
-    const s = harness(detail('complete', [{}], { stepsBehind: true }))
-    await advance(0)
-    expect(s.events()).not.toContain('done')
-    s.run.current = detail('complete', [{ status: 'complete' }])
-    await advance(WATCH_MIN_GAP_MS)
-    await s.finished
-    expect(s.events()).toEqual(['steps', 'record', 'steps', 'done'])
-  })
-
-  it('gives up on steps that stay behind', async () => {
-    const s = harness(detail('complete', [{}], { stepsBehind: true }))
-    await advance(WATCH_MIN_GAP_MS * (BEHIND_RETRIES + 1))
-    await s.finished
-    expect(s.run.reads).toBe(1 + BEHIND_RETRIES)
-    expect(s.events().at(-1)).toBe('done')
-  })
-
-  it('sends what is left of a run its provider no longer has', async () => {
+  it('says only done for a run that is gone', async () => {
     const s = harness(null)
     await s.finished
-    expect(s.events()).toEqual(['steps', 'record', 'done'])
+    expect(s.events()).toEqual(['done'])
   })
 
-  it('says to read a part too long to send, once per change', async () => {
-    const s = harness()
-    s.run.view = (read) => ({
-      ...view(read),
-      record: { ...view(read).record, output: 'x'.repeat(MAX_SENT_CHARS) },
-    })
+  it.each([
+    ['record', (long: string) => read('running', [], { output: long })],
+    ['steps', (long: string) => read('running', [{ error: long }])],
+  ])('says to read the %s when too long to send, once per change', async (what, tooLong) => {
+    const s = harness(tooLong('x'.repeat(MAX_SENT_CHARS)))
     await advance(STREAM_TICK_MS * 3)
-    expect(s.sent.slice(1)).toEqual([['reload', { what: 'record' }]])
+    expect(s.sent.filter(([event]) => event === 'reload')).toEqual([['reload', { what }]])
     s.viewer.abort()
     await s.finished
   })
@@ -216,17 +174,53 @@ describe('a run stream with data', () => {
   })
 })
 
+describe('runDataSender', () => {
+  const sender = () => {
+    const sent: [string, unknown][] = []
+    const send = runDataSender({
+      allow: async () => true,
+      send: async (event, data) => void sent.push([event, data]),
+    })
+    return { sent, send }
+  }
+  const record = recordOf(read('running'))
+  const steps = stepsOf(read('running', [{}]))
+
+  it('sends the steps, then the record, each only when it differs from the last it sent', async () => {
+    const { sent, send } = sender()
+    expect(await send({ record, steps })).toBe(true)
+    expect(await send({ record, steps })).toBe(false)
+    expect(await send({ record: { ...record, status: 'paused' }, steps })).toBe(true)
+    expect(sent.map(([event]) => event)).toEqual(['steps', 'record', 'record'])
+  })
+
+  it('does not send steps that are null, and keeps what it last sent of them', async () => {
+    const { sent, send } = sender()
+    await send({ record, steps })
+    expect(await send({ record, steps: null })).toBe(false)
+    expect(await send({ record, steps })).toBe(false)
+    expect(sent.map(([event]) => event)).toEqual(['steps', 'record'])
+  })
+
+  it('sends nothing to a viewer who may no longer have it', async () => {
+    const sent: string[] = []
+    const send = runDataSender({ allow: async () => false, send: async (e) => void sent.push(e) })
+    expect(await send({ record, steps })).toBe(false)
+    expect(sent).toEqual([])
+  })
+})
+
 describe('a read that takes too long', () => {
   it('ends the stream so the page can ask for itself, and what it answers later is not sent', async () => {
     const s = harness()
     await advance(0)
-    let answer!: (read: WorkflowRunDetail) => void
+    let answer!: (read: RunStateWithSteps) => void
     s.run.current = new Promise<never>((resolve) => (answer = resolve as unknown as typeof answer))
     await advance(STREAM_TICK_MS + READ_LIMIT_MS)
     await s.finished
     expect(s.events()).toEqual(['steps', 'record', 'error'])
     expect(s.errors).toMatchObject([{ name: 'ReadTooSlow' }])
-    answer(detail('complete', [{ status: 'complete' }]))
+    answer(read('complete', [{ status: 'complete' }]))
     await advance(60_000)
     expect(s.events()).toEqual(['steps', 'record', 'error'])
     expect(vi.getTimerCount()).toBe(0)
@@ -237,9 +231,9 @@ describe('a viewer who stops reading', () => {
   it.each(['timeout', 'done', 'error'])(
     'holds nothing open by not taking the last %s',
     async (last) => {
-      const s = harness(detail('running'), (event) => event === last)
+      const s = harness(read('running'), (event) => event === last)
       await advance(0)
-      if (last === 'done') s.run.current = detail('complete')
+      if (last === 'done') s.run.current = read('complete')
       if (last === 'error') s.run.current = new Error('down')
       await advance((last === 'timeout' ? STREAM_MAX_MS : STREAM_TICK_MS) + LAST_WORD_MS)
       await s.finished
@@ -251,7 +245,7 @@ describe('a viewer who stops reading', () => {
   it('gathers one beat, and ends before its place is free for another', async () => {
     const beat = vi.fn(() => new Promise<never>(() => {}))
     const finished = streamRun({
-      read: async () => detail('running'),
+      read: async () => read('running'),
       mayRead: async () => true,
       send: async () => {},
       beat,
@@ -266,12 +260,12 @@ describe('a viewer who stops reading', () => {
 })
 
 describe('a viewer who leaves', () => {
-  it('has the run read no more, though its steps were behind', async () => {
-    const s = harness(detail('complete', [{}], { stepsBehind: true }))
+  it('has the run read no more', async () => {
+    const s = harness()
     await advance(0)
     s.viewer.abort()
     await s.finished
-    await advance(WATCH_MIN_GAP_MS * 5)
+    await advance(STREAM_TICK_MS * 5)
     expect(s.run.reads).toBe(1)
     expect(s.events()).not.toContain('done')
   })
@@ -294,7 +288,7 @@ describe('a viewer who loses access', () => {
       let tries = 1
       const lostAt = Date.now()
       while (Date.now() - lostAt < ACCESS_FRESH_MS + STREAM_TICK_MS) {
-        s.run.current = detail('running', [{ attemptCount: ++tries }])
+        s.run.current = read('running', [{ attemptCount: ++tries }])
         await advance(STREAM_TICK_MS)
       }
       await s.finished
@@ -336,7 +330,7 @@ describe('a viewer who loses access', () => {
   it('is asked about no more often than a check stays fresh', async () => {
     const s = harness()
     for (let i = 1; i <= 30; i++) {
-      s.run.current = detail('running', [{ attemptCount: i }])
+      s.run.current = read('running', [{ attemptCount: i }])
       await advance(STREAM_TICK_MS)
     }
     expect(s.run.checks).toBeLessThanOrEqual(Math.ceil(60_000 / ACCESS_FRESH_MS) + 3)
@@ -345,7 +339,7 @@ describe('a viewer who loses access', () => {
   })
 
   it('holds nothing open by not reading the last word', async () => {
-    const s = harness(detail('running'), (event) => event === 'ended')
+    const s = harness(read('running'), (event) => event === 'ended')
     await advance(0)
     revoked(s)
     await advance(ACCESS_CHECK_MS + LAST_WORD_MS)

@@ -1,5 +1,4 @@
-import type { RunInBackground, RunReports } from './lib/run-reports.js'
-import type { EndedRunQueue } from './lib/ended-runs.js'
+import type { RunReports } from './lib/run-reports.js'
 import type { Hono } from 'hono'
 import type { AccessPolicy, AppPolicy, ExtensionSettings } from './lib/access-policy.js'
 import type { SignInChallenge } from './lib/sign-in-challenge.js'
@@ -13,7 +12,7 @@ import type {
 } from '@awaitstep/db'
 import type { Budget } from './middleware/rate-limit.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
-import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
+import type { TestSessionRunner } from '@awaitstep/codegen'
 import type { ImageStore } from '@awaitstep/storage'
 import type { TestSessionLimits } from './lib/test-session-policy.js'
 import type { ProviderFactory } from './lib/provider-registry.js'
@@ -227,10 +226,6 @@ export interface AppEnv {
     /** Where a deploy reports its runs; undefined when deploys of this install report nothing. */
     runReports: RunReports | undefined
     runInBackground: RunInBackground
-    /** Where runs that reported their end wait to be read from their provider. */
-    endedRuns: EndedRunQueue
-    /** Opens a WebSocket from the server (the entry's); absent, a run's changes are polled. */
-    openSocket: SocketOpener | undefined
     /** Whether a run stream's request would still be let in (set on its route alone). */
     stillAllowed: () => Promise<boolean>
     /** Where uploaded photos' and logos' bytes live, as the entry point chose. */
@@ -366,3 +361,6 @@ export interface ExtensionsPackage {
    */
   testSessionRunner?: TestSessionRunner
 }
+
+/** Keeps work going past the response it began in (a Worker's `waitUntil`); on Node nothing cuts it off. */
+export type RunInBackground = (work: Promise<unknown>) => void

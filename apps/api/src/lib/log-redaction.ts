@@ -65,8 +65,13 @@ const TEXT_RULES: Rule[] = [
     ),
     '$1$2[redacted]',
   ],
-  // A failed query's parameters (drizzle's `params: a,b,c`): row values, a token among them.
-  [/\bparams: [^\n]{1,4096}/g, 'params: [redacted]'],
+  // A failed query's parameters (drizzle's `params: a,b,c`): row values, a token among them. They end the
+  // message, so all of what follows goes, over line ends too (a value may hold one), up to a stack's first
+  // frame. The bound is the whole of a text as it is cut above, so a long value is not half kept.
+  [
+    new RegExp(`\\bparams: [\\s\\S]{1,${MAX_TEXT + 64}}?(?=\\n\\s{1,8}at |$)`, 'g'),
+    'params: [redacted]',
+  ],
   // `"apiToken":"…"` inside JSON text, also when the JSON is itself escaped.
   [
     new RegExp(

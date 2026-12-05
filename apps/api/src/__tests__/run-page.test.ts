@@ -6,6 +6,7 @@ import {
   createTestApp,
   mockDb,
   resetStore,
+  seedRunSteps,
   setWorkflowKind,
   TEST_ORG_ID,
   TEST_PROJECT_ID,
@@ -51,7 +52,7 @@ beforeEach(async () => {
     status: 'running',
     params: '{"lead":7}',
   })
-  await mockDb.upsertRunSteps('run-1', [
+  seedRunSteps('run-1', [
     {
       id: 'step-1',
       stepName: 'Fetch',
@@ -60,9 +61,7 @@ beforeEach(async () => {
       status: 'complete',
       attemptCount: 1,
       output: '{"big":"value"}',
-      outputTruncated: false,
       attempts: '[]',
-      error: null,
       startedAt: '2026-12-01T00:00:00.000Z',
       endedAt: '2026-12-01T00:00:01.000Z',
       nodeId: 'n1',
@@ -139,7 +138,6 @@ describe('a run’s page', () => {
   it('reads again only what moves, the record and its steps in one read', async () => {
     const reads = {
       both: vi.spyOn(mockDb, 'getRunStateWithSteps'),
-      record: vi.spyOn(mockDb, 'getRunState'),
       steps: vi.spyOn(mockDb, 'listRunSteps'),
       whole: vi.spyOn(mockDb, 'getRunPage'),
       graph: vi.spyOn(mockDb, 'getItemRunGraph'),
@@ -149,7 +147,7 @@ describe('a run’s page', () => {
     reads.both.mockResolvedValue(found)
     const res = await app.request(at('/state'))
     expect(reads.both).toHaveBeenCalledTimes(1)
-    for (const other of [reads.record, reads.steps, reads.whole, reads.graph]) {
+    for (const other of [reads.steps, reads.whole, reads.graph]) {
       expect(other).not.toHaveBeenCalled()
     }
     expect(res.status).toBe(200)
@@ -170,31 +168,6 @@ describe('a run’s page', () => {
     expect(JSON.stringify(view)).not.toContain('big')
     expect(await runView(mockDb, 'run-1', 'wf-other')).toBeNull()
   })
-
-  it.each(['', '/state'])(
-    'says the steps it holds are behind until the end its run reported is confirmed (%s)',
-    async (path) => {
-      const now = new Date().toISOString()
-      await mockDb.recordReportedRun({
-        id: 'run-other',
-        organizationId: TEST_ORG_ID,
-        workflowId: 'wf-1',
-        connectionId: 'conn-1',
-        key: 'key',
-        versionId,
-        versionNumber: 1,
-        instanceId: 'inst-1',
-        at: now,
-        type: 'end',
-        status: 'complete',
-      })
-      const reported = await (await app.request(at(path))).json()
-      expect(reported.steps).toMatchObject({ behind: true, data: [{ stepName: 'Fetch' }] })
-      await mockDb.confirmRunEnd('run-1', 'complete')
-      const confirmed = await (await app.request(at(path))).json()
-      expect(confirmed.steps).not.toHaveProperty('behind')
-    },
-  )
 
   it('reads a step’s output and the payload when they are opened', async () => {
     const { steps } = await (await app.request(at())).json()

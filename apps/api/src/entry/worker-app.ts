@@ -46,7 +46,6 @@ import { reapTestSessions } from '../lib/test-sessions.js'
 import { containerSleepAfter, resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
-import { openWorkerSocket } from './worker-socket.js'
 import { getSandbox, type Sandbox } from '@cloudflare/sandbox'
 import registryData from '../../../../nodes/registry.json' with { type: 'json' }
 
@@ -292,7 +291,6 @@ export async function buildWorkerDeps(
     corsOrigin: appOrigins.length > 0 ? appOrigins : baseURL,
     isDev: false,
     enableLocalDev: false,
-    openSocket: openWorkerSocket,
     runtime: 'workers',
     // A Worker has no stub: only a real client in the environment turns the
     // OAuth routes on.
@@ -356,10 +354,9 @@ function backgroundEmails(env: Env) {
 }
 
 /**
- * Brings recorded runs up to date outside a request, for an entry that hears
- * of them itself (a provider that reports its own runs' ends): each run is
- * read from its provider, and a failure told to its watchers. Answers each
- * run's status in order; null where the run could not be read.
+ * Tells the watchers of recorded function calls that failed, outside a request, for an entry that hears
+ * of them itself. A workflow's run is left as its tracker delivered it. Answers each run's status in
+ * order; null where the run isn't its organization's or could not be read.
  */
 export async function settleRecordedRuns(
   env: Env,

@@ -48,9 +48,13 @@ const triggerSchema = z.object({
  * A deploy's result as the page reads it: the name runs are found under stays
  * with the row, and the worker's URL on the server (D-8) — the API runs it.
  */
-export function deployAnswer(result: DeployResult): Omit<DeployResult, 'deployedName' | 'url'> {
+export function deployAnswer(
+  result: DeployResult,
+  warnings: string[] = [],
+): Omit<DeployResult, 'deployedName' | 'url'> & { warnings?: string[] } {
   const { deployedName: _stored, url: _url, ...answer } = result
-  return answer
+  // Only of a deploy that went out: one that failed has its error to show.
+  return result.success && warnings.length > 0 ? { ...answer, warnings } : answer
 }
 
 /** A finished deploy's status: only a deploy that broke is the server's fault. */
@@ -98,7 +102,7 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
   if (result.cancelled) {
     return c.json({ ...deployAnswer(result), id, error: DEPLOY_CANCELLED }, 409)
   }
-  return c.json({ ...deployAnswer(result), id }, deployStatus(result))
+  return c.json({ ...deployAnswer(result, prepared.warnings), id }, deployStatus(result))
 })
 
 deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), async (c) => {
@@ -147,7 +151,7 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
     await stream.writeSSE({
       id: String(eventId++),
       event: 'result',
-      data: JSON.stringify(deployAnswer(result)),
+      data: JSON.stringify(deployAnswer(result, prepared.warnings)),
     })
   })
 })

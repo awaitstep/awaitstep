@@ -254,6 +254,15 @@ describe('after review', () => {
     expect(out).not.toContain('AbCdEf0123456789AbCdEf0123456789x')
   })
 
+  // A delivery's steps are one long value of a query: none of it may reach a log when the query fails.
+  it('keeps nothing of a failed query’s params, however long they are', () => {
+    const steps = JSON.stringify(
+      Array.from({ length: 400 }, (_, i) => ({ stepName: `step ${i}`, output: `"out-${i}"` })),
+    )
+    const out = redactText(`Failed query: insert into "workflow_run_steps" …\nparams: ${steps},r-1`)
+    expect(out).toBe('Failed query: insert into "workflow_run_steps" …\nparams: [redacted]')
+  })
+
   it('logs only a link line as is: other notes stay redacted with LOG_EMAIL_LINKS on', async () => {
     const log = vi.fn()
     const logLink = vi.fn()
@@ -312,6 +321,11 @@ describe('after the security review', () => {
       'a query’s params',
       'Failed query: insert …\nparams: ak_12345678,ama',
       'Failed query: insert …\nparams: [redacted]',
+    ],
+    [
+      'a query’s params that hold a line end, up to the stack',
+      'Failed query: insert …\nparams: one,two\nthree,[{"output":"four"}]\n    at run (db.js:1:2)',
+      'Failed query: insert …\nparams: [redacted]\n    at run (db.js:1:2)',
     ],
     ['a URL password with no user', 'redis://:pw123456@h:6379', 'redis://:[redacted]@h:6379'],
     ['a URL password holding @', 'postgres://u:p@ss@db/x', 'postgres://u:[redacted]@db/x'],

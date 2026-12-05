@@ -14,12 +14,7 @@ function live(adapter: Partial<WorkflowProvider>): LiveWorkflow {
 }
 
 describe('the status a started run is recorded with', () => {
-  it('is queued where its start report or a read of its provider will move it on', () => {
+  it('is queued, whatever the provider: its tracker’s first delivery moves it on', () => {
     expect(runOnInstance(live({}), 'inst-1', { params: { a: 1 } }).status).toBe('queued')
-  })
-
-  it('is running for a provider that reports its own ends, whose runs report no start', () => {
-    const run = runOnInstance(live({ reportsRunEnds: true }), 'inst-1', { params: { a: 1 } })
-    expect(run).toMatchObject({ status: 'running', instanceId: 'inst-1', versionNumber: 3 })
   })
 })

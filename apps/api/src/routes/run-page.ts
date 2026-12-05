@@ -3,7 +3,7 @@ import { isCallRun, type RunPage, type RunPageRun, type RunPageState } from '@aw
 import type { RunPageRow } from '@awaitstep/db'
 import { accountSuffixOf } from '../lib/connection-fields.js'
 import { runStepExtrasRecord } from '../lib/run-records.js'
-import { behindWhile, runView, runPageSteps, runStepExtras } from '../lib/run-view-read.js'
+import { runView, runPageSteps, runStepExtras } from '../lib/run-view-read.js'
 import { libraryReachOf } from '../middleware/auth.js'
 import type { AppEnv } from '../types.js'
 import { offeredNodes } from './item-nodes.js'
@@ -73,7 +73,7 @@ runPage.get('/:workflowId/page/runs/:runId', async (c) => {
   const own = graph.types.flatMap((type) => base?.registry.get(type) ?? [])
   const page: RunPage = {
     run: runOf(row, false),
-    steps: { ...steps, ...behindWhile(row.endUnconfirmed) },
+    steps,
     graph: { ir: graph.ir, nodes: offeredNodes(base, graph, own) },
   }
   return c.json(page)
