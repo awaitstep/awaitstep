@@ -20,6 +20,7 @@ import {
 import {
   finish,
   lastHeardAt,
+  lateInline,
   pauseBefore,
   progress,
   reopenRun,
@@ -28,6 +29,26 @@ import {
   sendBy,
   sendPaced,
 } from './transitions.js'
+
+/**
+ * Whether this event is a durable step that had completed running again, in a run of the code that started
+ * after it had. A replay never runs such a step, it is given its kept result: the platform is running it
+ * anew. Two things do that. A run restarted without having ended (a paused run, restarted, which keeps its
+ * instance and creation time) runs every step again, from its first. And on occasion a platform runs one
+ * step twice, having not kept its result (1 run in 10,000 on a real account), with the steps before it kept.
+ * So the run's first step running again is a restart, and any other is that step alone starting over.
+ */
+function ranAgain(run: RunState, e: JournalEvent, stored: StepRow, codeAt: number): boolean {
+  if (!codeAt || FINAL.has(run.status)) return false
+  if (e.t !== 'step-start' && e.t !== 'step-end') return false
+  return (
+    stored.kind === 'do' &&
+    stored.status === 'complete' &&
+    stored.ended_at !== null &&
+    stored.ended_at < codeAt &&
+    e.at >= codeAt
+  )
+}
 
 /**
  * Merges a batch of journal events. Returns the run (a new one when the batch starts a generation), or the
@@ -114,22 +135,35 @@ export function applyEvents(
       }
       continue
     }
-    const { restartedAt } = run
     // The life before a restart, still talking: nothing of it is wanted.
-    if (restartedAt && e.at <= restartedAt) continue
+    if (run.restartedAt && e.at <= run.restartedAt) continue
     const key = stepKey(e)
     const stored = store.step(key)
+    const again = !!stored && ranAgain(run, e, stored, codeAt)
+    if (again && run.firstStep?.key === key) {
+      // Restarted: what was reported before this run of the code is the life before.
+      run.restartedAt = codeAt - 1
+      run.firstStep = null
+      // A pause of the life before says nothing about this one's waits.
+      run.pausedAt = 0
+      run.resumedAt = 0
+    }
+    if (e.t === 'step-start' && e.kind === 'do' && !(run.firstStep && run.firstStep.at <= e.at))
+      run.firstStep = { key, at: e.at }
+    const { restartedAt } = run
     // A wait that is still going, reported again: only the code run from the top does that, so the run is
     // going, whether or not its first line has landed yet.
     if (e.t === 'wait-start' && stored && stored.ended_at === null) noteResumed(run, e.at)
     // The step as the life before left it: this life's events start it over, in whatever order they land.
     const past =
-      !!stored && restartedAt > 0 && e.at > restartedAt && lastHeardAt(stored) <= restartedAt
+      !!stored &&
+      ((restartedAt > 0 && e.at > restartedAt && lastHeardAt(stored) <= restartedAt) || again)
     const prev: StepRow | undefined = past
-      ? { ...stored, status: 'running', attempt: 0, output: null, error: null, started_at: null, ended_at: null, wait_until: null, paused_for: 0 } // prettier-ignore
+      ? { ...stored, status: stored.kind === 'do' || stored.kind === 'inline' ? 'running' : 'waiting', attempt: 0, output: null, error: null, started_at: null, ended_at: null, wait_until: null, attempts: null, paused_for: 0 } // prettier-ignore
       : stored
     const pause = e.t === 'wait-start' ? pauseBefore(run, e.at) : undefined
-    const next = mergeStep(prev, e, pause) ?? (past ? prev : null)
+    const merged = mergeStep(prev, e, pause) ?? (past ? prev : null)
+    const next = merged && lateInline(run, merged)
     if (!next) {
       // Nothing new in it, so the run's own position doesn't move, but for a wait reported again while it is
       // still going: the code was run again in the middle of it (a resume, a new isolate), and the run is at

@@ -1,4 +1,6 @@
-import { stepKey, type JournalEvent } from './wire.js'
+import { attemptsAfter } from './attempts.js'
+import { inlineRuns, keptInlineRuns } from './inline-runs.js'
+import { MAX_ATTEMPT, stepKey, type JournalEvent } from './wire.js'
 import type { StepRow } from './tracker-state.js'
 
 type StepEvent = Extract<JournalEvent, { name: string }>
@@ -24,6 +26,7 @@ export function mergeStep(
     started_at: null,
     ended_at: null,
     wait_until: null,
+    attempts: null,
     paused_for: 0,
     rev: 0,
   }
@@ -34,9 +37,11 @@ export function mergeStep(
       if (base.ended_at !== null && e.at > base.ended_at) {
         // Started again after its own end: the run was resumed or restarted and the step is running anew.
         Object.assign(next, { status: 'running', attempt: e.attempt, ended_at: null, error: null })
+        next.attempts = attemptsAfter(null, { n: e.attempt, startedAt: e.at })
         break
       }
       next.started_at = startedAt
+      next.attempts = attemptsAfter(base.attempts, { n: e.attempt, startedAt: e.at })
       if (e.attempt > base.attempt) {
         // A later attempt has started: whatever an earlier one reported, and whenever, the step is running.
         Object.assign(next, { status: 'running', attempt: e.attempt, ended_at: null, error: null })
@@ -51,6 +56,12 @@ export function mergeStep(
       break
     case 'step-end': {
       next.started_at = startedAt
+      // Kept for its own try whatever the step has moved on to: a late end of an earlier try is still its end.
+      next.attempts = attemptsAfter(base.attempts, {
+        n: e.attempt,
+        endedAt: e.at,
+        error: e.status === 'complete' ? null : e.error,
+      })
       if (e.attempt < base.attempt) break
       const final = base.status === 'complete' || base.status === 'errored'
       // An earlier attempt's end that lands late changes nothing; a retry never undoes a final end; the same
@@ -99,6 +110,41 @@ export function mergeStep(
         error: e.error ? JSON.stringify(e.error) : null,
       })
       break
+    case 'mark': {
+      // Not durable: an inline node runs again every time the run's code does, and its marks land in any
+      // order. The step keeps its first start and its first end, how often it ran, and how the run-through
+      // that began last came out: each a fact about the marks heard so far, whatever order they came in.
+      next.started_at = startedAt
+      const runs = inlineRuns(base)
+      if (e.what === 'start') {
+        runs.starts++
+        if (runs.lastStart === null || e.at > runs.lastStart) runs.lastStart = e.at
+        // Begun again after the last end heard of: it is running. One from before that end says nothing new.
+        if (runs.lastEnd === null || e.at > runs.lastEnd)
+          Object.assign(next, { status: 'running', error: null })
+      } else {
+        const failed = e.what === 'failed'
+        runs.ends++
+        next.ended_at = base.ended_at === null ? e.at : Math.min(base.ended_at, e.at)
+        // The latest end is how the node came out; of two in the same millisecond, the failure.
+        const later =
+          runs.lastEnd === null ||
+          e.at > runs.lastEnd ||
+          (e.at === runs.lastEnd && failed && base.status !== 'errored')
+        if (later) {
+          runs.lastEnd = e.at
+          // Unless it has begun again since: an end of an earlier run-through leaves it running.
+          const again = runs.lastStart !== null && runs.lastStart > e.at
+          next.status = again ? 'running' : failed ? 'errored' : 'complete'
+          next.error = !again && failed && e.error ? JSON.stringify(e.error) : null
+        }
+      }
+      // A lost mark leaves more ends than starts, or the other way: it ran as often as the larger says.
+      // Never past what the app takes: a node run again that often would otherwise stop its run reporting.
+      next.attempt = Math.min(MAX_ATTEMPT, Math.max(runs.starts, runs.ends))
+      next.attempts = keptInlineRuns(runs)
+      break
+    }
   }
   const same = (Object.keys(next) as (keyof StepRow)[]).every((k) => next[k] === base[k])
   return prev && same ? null : next

@@ -1,6 +1,7 @@
+import { cleanAttempts } from './attempts.js'
 import { cleanError, cleanText, STEP_KINDS } from './clean-event.js'
 import type { PlatformStep } from './history.js'
-import { MAX_WAIT_MS, safeText, STEP_NAME_CHARS, stepKey, whole } from './wire.js'
+import { MAX_ATTEMPT, MAX_WAIT_MS, safeText, STEP_NAME_CHARS, stepKey, whole } from './wire.js'
 
 const STATUSES: ReadonlySet<string> = new Set(['running', 'retrying', 'waiting', 'complete', 'errored']) // prettier-ignore
 const ENDED: ReadonlySet<string> = new Set(['complete', 'errored'])
@@ -29,11 +30,12 @@ export function cleanRecordStep(given: PlatformStep, now: number): PlatformStep 
     kind: p.kind,
     idx,
     status: p.status,
-    attempt: whole(p.attempt, 1_000_000) ?? 0,
+    attempt: whole(p.attempt, MAX_ATTEMPT) ?? 0,
     output: cleanText(p.output) ?? null,
     error: cleanError(p.error) ?? null,
     startedAt: whole(p.startedAt, now),
     endedAt: ENDED.has(p.status) ? endedAt : null,
     waitUntil: whole(p.waitUntil, now + MAX_WAIT_MS),
+    attempts: cleanAttempts(p.attempts, now),
   }
 }

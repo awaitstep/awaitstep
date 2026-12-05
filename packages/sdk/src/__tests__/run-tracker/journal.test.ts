@@ -39,7 +39,7 @@ describe('the journal', () => {
     t.events([{ t: 'run-end', status: 'complete', output: '"first"', at: 20 }], 21)
     const later = groups.map((g) => g.map((e) => ({ ...e, at: e.at })))
     for (const g of later) t.events(g, Date.now())
-    want(t.run.status === 'complete' && t.run.output === 'again', `restart of an old run: ${t.run.status} ${t.run.output}`) // prettier-ignore
+    want(t.run.status === 'complete' && t.run.output === '"again"', `restart of an old run: ${t.run.status} ${t.run.output}`) // prettier-ignore
   })
 
   // A run's end with a huge error and thousands of long step names stays small.
@@ -154,6 +154,30 @@ describe('the journal', () => {
     const t = tracker()
     for (const g of groups) t.events(g, Date.now())
     want(t.run.status === 'complete' && t.wantsHistory() && t.delivery().missingSteps.length > 10, `out of calls: ${t.run.status}, wants its record ${t.wantsHistory()}, ${t.delivery().missingSteps.length} named missing`) // prettier-ignore
+  })
+
+  // A test session's stand-in for the tracker costs the run no platform call, so it is never cut off.
+  it('keeps sending every call to an unmetered sink, where a plain one stops at its limit but gets the run’s end', async () => {
+    const calls = { plain: 0, unmetered: 0 }
+    const sinkOf = (which: 'plain' | 'unmetered'): RunSink => ({
+      ...(which === 'unmetered' && { unmetered: true }),
+      async emit() {
+        calls[which]++
+      },
+    })
+    for (const which of ['plain', 'unmetered'] as const) {
+      const journal = new RunJournal(sinkOf(which), ID, () => {}, { maxCalls: 2 })
+      const host = journaledHost(passthrough, journal)
+      await journaledRun(journal, async () => {
+        for (let i = 0; i < 6; i++) await host.do(`s${i}`, {}, async () => i)
+      })
+      await held()
+    }
+    want(
+      calls.plain === 3,
+      `a plain sink limited to 2 calls got ${calls.plain}, want 2 and the end`,
+    )
+    want(calls.unmetered > 6, `an unmetered sink got ${calls.unmetered} calls, want every one`)
   })
 
   // A step or a run that returns what JSON can't hold still succeeds.

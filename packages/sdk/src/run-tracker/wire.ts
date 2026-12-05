@@ -1,7 +1,11 @@
 // What travels between the parts of run reporting: the journal's events to the tracker, and the tracker's
 // deliveries to the app.
 
-export type StepKind = 'do' | 'sleep' | 'event'
+/**
+ * `inline`: code of the run's body that is not a step of the platform's (an inline node). Nothing keeps its
+ * result, so it runs again every time the run's code does.
+ */
+export type StepKind = 'do' | 'sleep' | 'event' | 'inline'
 
 /** `unknown`: the run ended and this step's end never reached the tracker. */
 export type StepStatus = 'running' | 'retrying' | 'waiting' | 'complete' | 'errored' | 'unknown'
@@ -64,6 +68,14 @@ export type JournalEvent =
       at: number
       expectBy: number
     } & StepRef)
+  /** An inline node began, ended or threw. `kind` is always `inline`. */
+  | ({
+      t: 'mark'
+      what: 'start' | 'end' | 'failed'
+      error?: ErrorInfo
+      at: number
+      expectBy: number
+    } & StepRef)
   | {
       t: 'run-end'
       status: 'complete' | 'errored'
@@ -75,17 +87,19 @@ export type JournalEvent =
     }
 
 /**
- * A value as the text that is kept for it, cut at `limit`. Never throws: a value JSON can't hold (a BigInt, a
- * cycle) is kept as a note saying so, since a run must not fail over what its journal can't write down.
+ * A value as the text that is kept for it: its JSON, cut at `limit`, so a text that was cut is one that no
+ * longer parses. Never throws: a value JSON can't hold (a BigInt, a cycle) is kept as a note saying so, since
+ * a run must not fail over what its journal can't write down.
  */
 export function valueText(value: unknown, limit: number): string | null {
   if (value === undefined || value === null) return null
   let s: unknown
   try {
-    s = typeof value === 'string' ? value : JSON.stringify(value)
+    s = JSON.stringify(value)
   } catch {
     s = '"[not serialisable]"'
   }
+  // A function or a symbol has no JSON.
   if (typeof s !== 'string') return null
   return safeText(s.length > limit ? s.slice(0, limit) : s)
 }
@@ -110,10 +124,16 @@ export const WORKFLOW_CHARS = 256
 export const RUN_ID_CHARS = 128
 export const TENANT_CHARS = 256
 
+/** The highest count of a step's tries, or of an inline node's run-throughs, that is kept or taken. */
+export const MAX_ATTEMPT = 1_000_000
 /** The most steps one delivery carries, and the most of a run's steps that are listed as missing. */
 export const MAX_STEPS = 20_000
-/** The most steps a tracker keeps for one run. Past it a step is not recorded; the run still is. */
-export const MAX_RUN_STEPS = 200_000
+/**
+ * The most steps a tracker keeps for one run, and the app stores for one. Past it a step is not recorded; the
+ * run still is. Twice what the platform lets one run have at most (25,000 steps), which leaves room for its
+ * sleeps and inline nodes, the platform does not count.
+ */
+export const MAX_RUN_STEPS = 50_000
 /** The most characters of step keys a run's end lists. */
 export const STEP_KEYS_CHARS = 256 * 1024
 /**
@@ -130,7 +150,7 @@ export const stepKey = (s: StepRef) => `${s.kind}:${s.index}:${s.name}`
 /** The longest a step's name is kept. */
 export const STEP_NAME_CHARS = 512
 /** What a step's key may be: the one rule for the journal, the tracker and the app. */
-export const STEP_KEY = /^(do|sleep|event):\d{1,9}:[^]{1,512}$/
+export const STEP_KEY = /^(do|sleep|event|inline):\d{1,9}:[^]{1,512}$/
 
 /** A step's name as it is kept: text, never empty, cut at the limit. Never throws. */
 export function stepName(name: unknown): string {
@@ -148,9 +168,28 @@ export function stepName(name: unknown): string {
 export const whole = (v: unknown, max = Number.MAX_SAFE_INTEGER): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : null
 
+/** One try of a step: when it began and ended, and what it failed with. */
+export interface StepTry {
+  /** Which try, from 1. */
+  n: number
+  startedAt: number | null
+  endedAt: number | null
+  error: ErrorInfo | null
+}
+
+/** How many of a step's tries are kept: the last ones. */
+export const ATTEMPTS_KEPT = 10
+/** The most of a try's error message that is kept. */
+export const ATTEMPT_ERROR_CHARS = 512
+
 /** Where the journal's events go. The Durable Object in production; a capture in tests. */
 export interface RunSink {
   emit(run: RunIdentity, events: JournalEvent[]): Promise<void>
+  /**
+   * A call to this sink is none of the calls a platform counts against the run's own code (it writes a line,
+   * say): the journal's limit on calls does not apply to it.
+   */
+  readonly unmetered?: boolean
 }
 
 export interface DeliveredStep {
@@ -166,6 +205,8 @@ export interface DeliveredStep {
   startedAt: number | null
   endedAt: number | null
   waitUntil: number | null
+  /** Its last tries, oldest first. None for a wait or an inline node. */
+  attempts: StepTry[]
   /** The tracker's revision when this step last changed. The app keeps the highest it has seen. */
   rev: number
 }

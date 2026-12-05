@@ -1,6 +1,7 @@
 // Filling a run's gaps from the platform's own record of it, where the platform keeps one that can be read.
+import { mergeAttempts, parseAttempts } from './attempts.js'
 import { cleanRecordStep } from './clean-record.js'
-import { FINAL, MAX_RUN_STEPS, whole, type ErrorInfo, type StepKind } from './wire.js'
+import { FINAL, MAX_RUN_STEPS, whole, type ErrorInfo, type StepTry, type StepKind } from './wire.js'
 import { sendDue } from './schedule.js'
 import { REVIVE_SLACK_MS, type RunState, type TrackerStore } from './tracker-state.js'
 import { missingSteps, sendBy } from './transitions.js'
@@ -18,6 +19,8 @@ export interface PlatformStep {
   startedAt: number | null
   endedAt: number | null
   waitUntil: number | null
+  /** The step's tries, where the platform's record has them. */
+  attempts?: StepTry[]
 }
 
 export interface PlatformRecord {
@@ -41,14 +44,16 @@ const HISTORY_TRIES = 3
 /**
  * Whether the platform's own record is worth reading: the run is over and the tracker does not have all of it
  * (the platform ended it, a step is still open, or one never reported), or a reading has begun and is not done.
+ * An inline node is no step to the platform, so one left open or never heard of is no reason to read: the
+ * record has nothing of it.
  */
 export function wantsHistory(run: RunState, store: TrackerStore): boolean {
   if (!FINAL.has(run.status)) return false
   if (run.history) return !run.history.done
   return (
     run.endedBy === 'platform' ||
-    store.openSteps().length > 0 ||
-    missingSteps(run, store).length > 0
+    store.openSteps().some((s) => s.kind !== 'inline') ||
+    missingSteps(run, store).some((key) => !key.startsWith('inline:'))
   )
 }
 
@@ -74,6 +79,12 @@ export function startHistory(run: RunState): boolean {
   }
   h.failures++
   return true
+}
+
+/** The tries the tracker has with those the platform's record adds, as the text that is kept. */
+function triesOf(kept: string | null, read: StepTry[] | undefined): string | null {
+  if (!read?.length) return kept
+  return JSON.stringify(mergeAttempts(parseAttempts(kept), read))
 }
 
 /**
@@ -131,6 +142,7 @@ export function applyHistory(
       started_at: stored?.started_at ?? p.startedAt,
       ended_at: p.endedAt,
       wait_until: stored?.wait_until ?? p.waitUntil,
+      attempts: triesOf(stored?.attempts ?? null, p.attempts),
       paused_for: stored?.paused_for ?? 0,
       rev: ++run.rev,
     })

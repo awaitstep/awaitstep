@@ -25,6 +25,10 @@ describe('checkDelivery', () => {
     ['a generation from the future', { ...real, generation: now + 3_600_000 }],
     ['a generation as text', { ...real, generation: String(real.generation) }],
     ['a revision past what a number holds', { ...real, runRev: Number.MAX_SAFE_INTEGER + 2 }],
+    // A database keeps a revision in 32 bits: one past that would fail the write, for good.
+    ['a run revision past what is stored', { ...real, rev: 2 ** 31, runRev: 2 ** 31 }],
+    ['a revision past what is stored', { ...real, rev: 2 ** 31 }],
+    ['a step revision past what is stored', { ...real, rev: 2 ** 31, steps: [{ ...real.steps[0], rev: 2 ** 31 }] }], // prettier-ignore
     ['a status there is none of', { ...real, status: 'done' }],
     ['steps that are not a list', { ...real, steps: {} }],
     ['a step key that is not one', { ...real, steps: [{ ...real.steps[0], key: '__proto__' }] }],

@@ -127,8 +127,11 @@ describe('cleanEvent', () => {
     expect(journal.ref('a\0b', 'do').name).toBe('a�b')
     expect(journal.ref('x'.repeat(511) + '😀', 'do').name).toBe('x'.repeat(511) + '�')
     expect(errorInfo(new Error('bad \0 \ud83d'))).toEqual({ name: 'Error', message: 'bad � �' })
-    expect(valueText('a\0😀', 3)).toBe('a��')
-    expect(valueText('fine 😀', 100)).toBe('fine 😀')
+    // An output is kept as its JSON, which writes a NUL as an escape; a cut can still halve a character pair.
+    expect(valueText('a\0b', 100)).toBe('"a\\u0000b"')
+    expect(valueText('😀😀', 4)).toBe('"😀\uFFFD')
+    expect(valueText('fine 😀', 100)).toBe('"fine 😀"')
+    expect(valueText(() => 1, 100)).toBeNull()
     const now = 1_796_408_430_000
     const t = tracker()
     t.events(
