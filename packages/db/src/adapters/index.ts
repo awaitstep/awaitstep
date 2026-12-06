@@ -691,7 +691,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._dialect,
     )
-    this._deploymentConfigs = new DeploymentConfigsAdapter(db, schema.deploymentConfigs)
+    this._deploymentConfigs = new DeploymentConfigsAdapter(
+      db,
+      schema.deploymentConfigs,
+      this._dialect,
+    )
     this._images = new ImagesAdapter(
       db,
       {
@@ -2254,6 +2258,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
     return this._deploymentConfigs.listByWorkflow(workflowId)
+  }
+  hasDeploySettingList(workflowId: string, key: string): Promise<boolean> {
+    return this._deploymentConfigs.hasListSetting(workflowId, key)
   }
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
     return this._deploymentConfigs.delete(workflowId, connectionId)
