@@ -37,7 +37,7 @@ import { customAlphabet } from 'nanoid'
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
 import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
-import { isBuiltinNodeType } from '@awaitstep/ir'
+import { isBuiltinNodeType, isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from '@awaitstep/ir'
 import { retargetEdge } from '../../lib/canvas/node-sides'
 
 export function validateNode(node: WorkflowNode, expectedFunctionName?: string): string[] {
@@ -61,9 +61,9 @@ export function validateNode(node: WorkflowNode, expectedFunctionName?: string):
       break
     }
     case 'sleep_until': {
-      const ts = String(node.data.timestamp ?? '').trim()
-      if (!ts) errors.push('Timestamp is required')
-      else if (isNaN(Date.parse(ts))) errors.push('Timestamp is not a valid date')
+      const ts = String(node.data.timestamp ?? '')
+      if (!ts.trim()) errors.push('Timestamp is required')
+      else if (!isSleepUntilTimestamp(ts)) errors.push(`Timestamp ${SLEEP_UNTIL_TIMESTAMP_RULE}`)
       break
     }
     case 'http_request':

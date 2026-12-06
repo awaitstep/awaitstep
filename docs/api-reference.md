@@ -2266,6 +2266,15 @@ room right now and the same deploy can be tried again, and `409` with
 listed (as `deploying`) while the request is still open, so another request can
 cancel it by its `id` from `GET /workflows/:workflowId/deployments`.
 
+A deployed workflow reports its own runs to this API: each run's status and steps are sent by the deployed
+code as it runs, to the address in `RUN_REPORT_URL`, else the API's public URL. A successful answer carries
+`warnings` (a list of sentences) when that address is worth one: Cloudflare can't reach it (a local or
+private address), so runs can't report to it, or it is not https, so run reports travel unencrypted. The
+deploy goes out either way; a run is never read from its provider, so one that can't report shows as
+started and then as `lost` (below). Each deploy carries its own key for signing what it reports: it is
+good while the deploy is on its way, and once the deploy is live the key of the deploy before it on that
+account is refused. A deploy that fails or is cancelled reports nothing from then on.
+
 ### `POST /workflows/:workflowId/deploy-stream`
 
 Deploy a workflow with real-time progress updates via Server-Sent Events. Same request body as `/deploy`.
@@ -2634,7 +2643,9 @@ List runs for a specific workflow, newest first.
 
 ### `GET /workflows/:workflowId/runs/:runId`
 
-Get a specific run, as saved: its status is written when its workflow reports it and when its provider is read (the run's live stream, or the read made once it ends), so this read never waits on the provider.
+Get a specific run, as saved. This read never waits on the provider: a run's status, steps and output are what its own deployed code delivered, and what `pause`, `resume` and `terminate` set.
+
+Beside `queued`, `running`, `waiting`, `complete`, `errored` and `terminated`, a run can be `paused`, and `lost`: its code can no longer find out how it is (the platform has no record of it, or does not answer), nothing has been heard of it for 7 days while it was still open, or nothing was ever heard of it and it was started more than an hour ago (its deploy can't reach this API, or was made before deploys reported their runs: deploy the workflow again). `lost` is not an end: the run is shown as "Stopped reporting", and moves on if it reports again.
 
 **Permission:** `runs:read`
 
@@ -2670,11 +2681,6 @@ A run of another workflow answers `404`. The run object (also the `201` answer o
 API key) — and `null` on runs from before it was kept. `hasParams` says whether the
 payload it was started with was kept; read it with `GET …/runs/:runId/params`.
 
-A run its provider no longer has (its workflow taken down or deleted there, its
-records cleared) is closed as `errored` when it is next read from the provider, once
-it is more than a minute old and hadn't ended, with `error`
-`{"name":"RunGoneError","message":…}`.
-
 ### `GET /workflows/:workflowId/runs/:runId/params`
 
 The payload the run was started with, as sent to `POST …/trigger`:
@@ -2691,7 +2697,7 @@ before payloads were kept. A run of another workflow answers `404`
 
 ### `GET /workflows/:workflowId/runs/:runId/steps`
 
-Per-step telemetry for a run, as last read from its provider: each durable step's label, kind (`do` / `sleep` / `waitForEvent` / `rollback`), status, timing, attempt count, and last error. Steps are attributed to canvas nodes (`nodeId`) through the step manifest recorded at deploy time; generated step labels are derived from node ids, so attribution survives node renames. Loop iterations appear as separate entries (`stepIndex` is the 1-based occurrence per label). Every step node is its own durable step and reports its own records. Response shape: `{ data: RunStep[] }`. While the end its run reported has yet to be confirmed by a read of its provider, the response carries `behind: true`: what is saved is from before that read, so ask again. Returns an empty list for runs synced before a manifest-bearing deploy existed or when no steps have been reported yet. On AwaitStep Cloud, steps are read from the runtime each time and not stored: step ids there look like `live-0`, and once the runtime no longer keeps a run's steps the list is empty and `notice` says how long they are kept. When the runtime can't be read at that moment the response carries `unavailable: true` with a `notice`, and an empty list that does not mean the run has no steps.
+Per-step telemetry for a run, as its deployed code delivered it: each step's label, kind (`do` / `sleep` / `waitForEvent` / `inline`), status, timing, attempt count, and last error. Steps are attributed to canvas nodes (`nodeId`) through the step manifest recorded at deploy time; generated step labels are derived from node ids, so attribution survives node renames. Loop iterations appear as separate entries (`stepIndex` is the 1-based occurrence per label). Every step node is its own durable step and reports its own records. A node that is not a durable step (an inline step, a custom node placed inline, an HTTP request that isn't durable) is listed with kind `inline`: it runs again each time the run's code does (after a sleep, a wait or a retry), so its `attemptCount` is how often it ran, its times are those of its first run-through, and it has no tries of its own. Such nodes report nothing in a function. A step whose end was never reported stays as it was last seen (`running`, or `waiting` for a sleep or a wait), also after its run has ended. Response shape: `{ data: RunStep[] }`. Steps arrive as the run goes: about every 10 seconds, and within a couple of seconds while a live stream (`GET …/stream`) of the run is open. Returns an empty list when no steps have been reported yet.
 
 **Permission:** `runs:read`
 
@@ -2702,7 +2708,7 @@ Per-step telemetry for a run, as last read from its provider: each durable step'
 
 ### `GET /workflows/:workflowId/runs/:runId/steps/:stepId`
 
-One step's output and tries, as last read from the provider. The step list leaves these out so it stays small; read them when a step is selected. `stepId` is the `id` of an entry from `GET …/steps`.
+One step's output and tries, as its run delivered them. The step list leaves these out so it stays small; read them when a step is selected. `stepId` is the `id` of an entry from `GET …/steps`.
 
 **Permission:** `runs:read`
 
@@ -2730,11 +2736,11 @@ One step's output and tries, as last read from the provider. The step list leave
 }
 ```
 
-`output` is `null` when the step returned nothing (or hasn't finished). Outputs over 64 KB of JSON are cut: then `output` is `null`, `outputTruncated` is `true`, and `outputPreview` holds the first 64 KB as text. `attempts` is empty when the provider reported none. A step that isn't in that run, or a run that isn't in that workflow, answers `404 { "error": "Step not found" }`.
+`output` is `null` when the step returned nothing (or hasn't finished). Outputs over 64 KB of JSON are cut: then `output` is `null`, `outputTruncated` is `true`, and `outputPreview` holds the first 64 KB as text. `attempts` holds a step's last 10 tries, and is empty for a sleep, a wait and an `inline` node. A step that isn't in that run, or a run that isn't in that workflow, answers `404 { "error": "Step not found" }`. A run keeps at most 50,000 steps, 1 MB of step outputs and 4 MB each of step names and of errors with tries; a step past the count or the names is not recorded, an output past its room is cut, and an error past its room is left out.
 
 ### `GET /workflows/:workflowId/runs/:runId/stream`
 
-Live run events as a Server-Sent Events stream. The run is read from its provider when the provider says it changed (on Cloudflare, over the instance's event socket), at most once a second and at least every 30s; where the provider can't say, or its socket is refused or drops, the run is read every 2s instead. Each read is written through to the same store `GET …/steps` reads, and the stream pushes only what changed:
+Live run events as a Server-Sent Events stream. Every event comes from a read of the run as saved, every 2s; nothing is read from the provider. While the stream is open the run's deployed code is asked to deliver what it has before each read (every fifth read for a run that is `paused` or `lost`), so a step shows within a few seconds of finishing. The stream pushes only what changed:
 
 | Event     | Data                                          | Meaning                                                                     |
 | --------- | --------------------------------------------- | --------------------------------------------------------------------------- |
@@ -2747,7 +2753,7 @@ Live run events as a Server-Sent Events stream. The run is read from its provide
 
 Access is checked again while the stream is open; nothing is sent of the run on a check over 15s old. `429` when the caller or their organization has too many run streams open; those opened with API keys are counted apart from those in the dashboard.
 
-The stream also carries a comment line (`: beat`) every 5s, which event-stream clients ignore. On any close, resume polling `GET …/steps` or reconnect. The stream ends immediately with `done` for runs with no provider connection, or that the provider no longer has.
+The stream also carries a comment line (`: beat`) every 5s, which event-stream clients ignore. On any close, resume polling `GET …/steps` or reconnect. The stream ends with `done` at once for a run that has already ended, or that has been deleted.
 
 **Permission:** `runs:read`
 
@@ -2763,6 +2769,14 @@ Pause a running workflow instance. Pause, resume and terminate answer `404`
 for a run with no account, `404` `{ "error": "Connection not found" }` when its account
 isn't the caller's organization's, and — when the provider no longer has the run —
 `409` with the reason for pause and resume, while terminate records it as terminated.
+Pausing, resuming or terminating a run that has already ended answers `409`
+`{ "error": "The run has already ended" }`, and the run stays as it ended.
+When the provider refuses the call or can't be reached the answer is `502` with the reason, such as
+`{ "error": "Cloudflare refused to pause the run (HTTP 403)." }`, and nothing is saved.
+
+The status the call asks for is saved at once, with the moment of the call: something the run's code
+delivered before then does not undo it. That code is then asked to deliver now; the run's steps and its
+end follow from it, not from a read of the provider.
 
 **Permission:** `workflows:run`
 

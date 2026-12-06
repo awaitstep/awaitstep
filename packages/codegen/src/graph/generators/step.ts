@@ -6,10 +6,12 @@ import {
   moduleInputReads,
   normalizeStepModule,
   stepReturnsValue,
+  type GenerateMode,
   type GenerationContext,
 } from '../internal.js'
 import { STEP_ARGS } from '../../runtime.js'
 import { generateStepConfig } from './config.js'
+import { inlineMark } from './inline.js'
 
 /**
  * Builds a StepConfig from node.data fields (retryLimit, retryDelay, backoff, timeout).
@@ -61,10 +63,14 @@ export function resolveStepConfig(node: WorkflowNode): StepConfig | undefined {
   return config
 }
 
-export function generateStep(node: WorkflowNode, ctx: GenerationContext): string {
+export function generateStep(
+  node: WorkflowNode,
+  ctx: GenerationContext,
+  mode: GenerateMode = 'workflow',
+): string {
   // An inline step is raw statements pasted into the surrounding scope — no
   // step boundary, no module. The explicit opt-out.
-  if (node.data.inline === true) return String(node.data.code ?? '')
+  if (node.data.inline === true) return inlineStatements(node, mode)
 
   const { varName, call, hasReturn } = stepModuleCall(node, ctx)
   // Lean stored state: an unconsumed return is swallowed so Cloudflare
@@ -82,6 +88,19 @@ export function generateStep(node: WorkflowNode, ctx: GenerationContext): string
   // One line here; the emitter wraps what outgrows the line once the body is
   // final (`wrapModuleCalls`), after any `const` prefix may have been dropped.
   return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, (ctx) => $${varName}(${call}));`
+}
+
+/**
+ * An inline step's code as it goes into a workflow's body: between two marks,
+ * so the run can say the node ran. Statements, not a callback: what the code
+ * declares stays in scope for the nodes after it. A function reports no
+ * steps, and code that is empty has nothing to report.
+ */
+function inlineStatements(node: WorkflowNode, mode: GenerateMode): string {
+  const code = String(node.data.code ?? '')
+  if (mode === 'script' || !code.trim()) return code
+  const label = stepLabel(node)
+  return [inlineMark(label, 'start'), code, inlineMark(label, 'end')].join('\n')
 }
 
 /**

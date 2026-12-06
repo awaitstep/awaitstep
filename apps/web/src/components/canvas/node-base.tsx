@@ -56,6 +56,7 @@ function useNodeIssue(
 const STATUS_BORDER: Record<StepStatus, string> = {
   complete: 'border-status-success/50',
   running: 'border-status-info/65 ring-[3px] ring-status-info/15',
+  paused: 'border-status-warning/65 ring-[3px] ring-status-warning/12',
   errored: 'border-status-error/65 ring-[3px] ring-status-error/12',
   timed_out: 'border-status-warning/65 ring-[3px] ring-status-warning/12',
   pending: 'opacity-60',
@@ -65,6 +66,7 @@ const STATUS_BORDER: Record<StepStatus, string> = {
 /** The chip a run puts in the node's header (board 31a, "During a run"). */
 const STATUS_CHIP: Partial<Record<StepStatus, { text: string; className: string }>> = {
   running: { text: 'Running', className: 'bg-status-info/15 text-status-info' },
+  paused: { text: 'Paused', className: 'bg-status-warning/15 text-status-warning' },
   complete: { text: 'Done', className: 'bg-status-success/15 text-status-success' },
   errored: { text: 'Failed', className: 'bg-status-error/15 text-status-error' },
   timed_out: { text: 'Timed out', className: 'bg-status-warning/15 text-status-warning' },

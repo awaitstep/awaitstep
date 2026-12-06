@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
-import { readReportToken } from '../lib/run-report-token.js'
+import { reportClaimsOf } from '../lib/run-report-token.js'
 import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
 
 /**
@@ -11,6 +11,8 @@ import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from '
  * actually produces.
  */
 const generated: { config: ProviderConfig | undefined; bundle: GeneratedBundle }[] = []
+/** Switched on by the case that needs it. `vi.hoisted`: the mock below is set up before this file runs. */
+const tracks = vi.hoisted(() => ({ on: false }))
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderResolver>()
@@ -20,6 +22,8 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       const adapter = actual.resolveProvider(...args)
       return new Proxy(adapter, {
         get(target, property, receiver) {
+          // As a provider whose own runtime keeps its runs' journals and trackers.
+          if (property === 'tracksRuns') return tracks.on ? true : undefined
           if (property === 'generate') {
             return (ir: Parameters<typeof adapter.generate>[0], config?: ProviderConfig) => {
               const bundle = adapter.generate(ir, config)
@@ -129,19 +133,24 @@ describe('prepareDeploy', () => {
       return prepared
     }
 
-    it('is given to the deploy, its token as a secret that names this version and no other', async () => {
-      const { envVars } = (await deployOf()).providerConfig
+    it('is given to the deploy, its token as a secret that names this version and this deploy and no other', async () => {
+      const prepared = await deployOf()
+      const { envVars } = prepared.providerConfig
       expect(envVars!['AWAITSTEP_REPORT_URL']).toEqual({ value: runReports.url, isSecret: false })
       const token = envVars!['AWAITSTEP_REPORT_TOKEN']!
       expect(token.isSecret).toBe(true)
-      expect(await readReportToken(runReports.secret, token.value)).toEqual({
+      expect(prepared.reports).toBe(true)
+      expect(prepared.deploymentId).toMatch(/^.{21}$/)
+      expect(reportClaimsOf(token.value.split('.')[0]!)).toEqual({
         organizationId: TEST_ORG_ID,
         workflowId: 'wf-1',
         connectionId: 'conn-1',
         versionId: 'v-1',
         versionNumber: 1,
-        key: expect.stringMatching(/^.{32}$/),
+        key: prepared.deploymentId,
       })
+      // Each deploy made ready is its own.
+      expect((await deployOf()).deploymentId).not.toBe(prepared.deploymentId)
     })
 
     it('is nowhere in what is generated or kept of the deploy', async () => {
@@ -152,9 +161,19 @@ describe('prepareDeploy', () => {
       expect(JSON.stringify(providerConfig.options)).not.toContain(value)
     })
 
+    it('is not given to a provider that tracks its runs itself: its code gets no address and no token', async () => {
+      tracks.on = true
+      try {
+        const prepared = await deployOf()
+        expect(prepared.providerConfig.envVars ?? {}).toEqual({})
+        expect(prepared.reports).toBe(false)
+      } finally {
+        tracks.on = false
+      }
+    })
+
     it('is not given where nothing is reported', async () => {
       const workflow = (await mockDb.getWorkflowById('wf-1'))!
-      const key = vi.spyOn(mockDb, 'getRunReportKey')
       const prepared = await prepareDeploy({
         db: mockDb,
         workflow,
@@ -165,7 +184,7 @@ describe('prepareDeploy', () => {
       if (isDeployError(prepared)) throw new Error(prepared.error)
       expect(prepared.providerConfig.envVars ?? {}).toEqual({})
       expect(JSON.stringify(prepared.bundle)).not.toContain('awaitstepReport')
-      expect(key).not.toHaveBeenCalled()
+      expect(prepared.reports).toBe(false)
     })
   })
 

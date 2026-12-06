@@ -1,7 +1,5 @@
 import { runReportRoutes } from './routes/run-reports.js'
-import { RUN_REPORTS_PATH, type RunInBackground, type RunReports } from './lib/run-reports.js'
-import type { EndedRunQueue } from './lib/ended-runs.js'
-import { createLocalRunQueue } from './lib/local-run-queue.js'
+import { RUN_REPORTS_PATH, type RunReports } from './lib/run-reports.js'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
@@ -9,7 +7,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { logger as honoLogger } from 'hono/logger'
 import { requestId } from 'hono/request-id'
-import type { AppEmails, AppEnv, AppExtension } from './types.js'
+import type { AppEmails, AppEnv, AppExtension, RunInBackground } from './types.js'
 import { checkExtensions } from './lib/extensions.js'
 import { useExtensionProviders } from './lib/provider-registry.js'
 import { useExtensionHooks } from './lib/extension-hooks.js'
@@ -18,7 +16,7 @@ import type { Logger } from './lib/logger.js'
 import { withExtensionNodes, type AppNodeRegistry } from './lib/node-registry.js'
 import type { RemoteNodeRegistry } from './lib/remote-node-registry.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
-import type { SocketOpener, TestSessionRunner } from '@awaitstep/codegen'
+import type { TestSessionRunner } from '@awaitstep/codegen'
 import {
   checkDisabledFeatures,
   type AccountProviders,
@@ -94,12 +92,6 @@ export interface AppDeps {
    * private addresses; absent, the runtime's own `fetch` is used.
    */
   publicFetch?: typeof fetch
-  /**
-   * How the server opens a WebSocket, as the entry's runtime does it. With
-   * it, a watched run is read when its provider says it changed; absent, it
-   * is polled.
-   */
-  openSocket?: SocketOpener
   /** Which ways in the instance turns on (`accountProvidersOf` the auth options). */
   accountProviders?: AccountProviders
   /**
@@ -149,8 +141,6 @@ export interface AppDeps {
   runReports?: RunReports
   /** Keeps work going past the response it began in; absent, nothing cuts it off (Node). */
   runInBackground?: RunInBackground
-  /** Where runs that reported their end wait to be read; absent, a queue in this process. */
-  endedRuns?: EndedRunQueue
 }
 
 const unheld: RunInBackground = (work) => void work.catch(() => {})
@@ -161,7 +151,6 @@ export function createApp(deps: AppDeps) {
   // them on every request would be work with one answer.
   const resolvedTestSessionLimits = resolveTestSessionLimits(deps.testSessionLimits)
   const imageStore = deps.imageStore ?? databaseImageStore(deps.db)
-  const endedRuns = deps.endedRuns ?? createLocalRunQueue()
   const webUrl =
     deps.webUrl ?? (Array.isArray(deps.corsOrigin) ? deps.corsOrigin[0] : deps.corsOrigin) ?? ''
   const extensions = deps.extensions ?? []
@@ -333,9 +322,7 @@ export function createApp(deps: AppDeps) {
     c.set('emails', deps.emails)
     c.set('runReports', deps.runReports)
     c.set('runInBackground', deps.runInBackground ?? unheld)
-    c.set('endedRuns', endedRuns)
     if (deps.publicFetch) c.set('publicFetch', deps.publicFetch)
-    c.set('openSocket', deps.openSocket)
     c.set('imageStore', imageStore)
     await next()
   })

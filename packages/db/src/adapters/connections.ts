@@ -26,10 +26,10 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunTrackerTarget,
   RunPageRow,
   ExpiringConnectionsCheck,
 } from '../types.js'
-import { RUN_END_REPORTED } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
@@ -60,6 +60,7 @@ export interface ConnectionTables {
   deployments: AnyTable
   deploymentConfigs: AnyTable
   workflowRuns: AnyTable
+  runReportKeys: AnyTable
   member: AnyTable
   user: AnyTable
   notifications: AnyTable
@@ -390,8 +391,10 @@ export class ConnectionsAdapter {
    * A run of that workflow with what controlling it needs — its status and
    * instance, the name its provider knows the workflow by (the run's own
    * record, else its deploy's), and its account, joined only when the account
-   * is the organization's — one statement. Credentials decrypted (and renewed
-   * when due) as `getById` does. Null when there is no such run.
+   * is the organization's — one statement. With it, for a run that reports itself, what a call to its
+   * tracker is signed for: what that account runs of the workflow now and the workflow's report key there,
+   * both read through the organization's account, so neither is read for another's. Credentials decrypted
+   * (and renewed when due) as `getById` does. Null when there is no such run.
    */
   async getRunControl(
     runId: string,
@@ -408,6 +411,7 @@ export class ConnectionsAdapter {
         deployedName: sql<
           string | null
         >`coalesce(${r.deployedName}, ${latestDeployedName(this.t.deployments, r)})`,
+        ...this.trackerFields(),
         connection: this.table,
       })
       .from(r)
@@ -418,7 +422,9 @@ export class ConnectionsAdapter {
       .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
       .limit(1)
     const row = rows[0] as
-      (Omit<RunControlTarget, 'connection'> & { connection: Connection | null }) | undefined
+      | (Omit<RunControlTarget, 'connection' | 'live'> &
+          LiveRow & { connection: Connection | null })
+      | undefined
     if (!row) return null
     const connection = row.connection?.id ? await this.hydrate(row.connection) : null
     return {
@@ -427,7 +433,68 @@ export class ConnectionsAdapter {
       instanceId: row.instanceId,
       connectionId: row.connectionId,
       deployedName: row.deployedName ?? null,
+      live: liveOf(row),
+      reportKey: row.reportKey ?? null,
       connection,
+    }
+  }
+
+  /**
+   * Where a run's tracker is asked to deliver now and the key that call is signed with: what the run's
+   * account runs of the workflow and the workflow's report key there, both read through the organization's
+   * account, so neither is read for another's. No credentials are read. Null when there is no such run.
+   */
+  async getRunTracker(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+  ): Promise<RunTrackerTarget | null> {
+    const r = this.t.workflowRuns
+    const rows = await this.db
+      .select({
+        status: r.status,
+        instanceId: r.instanceId,
+        connectionId: r.connectionId,
+        provider: this.table.provider,
+        ...this.trackerFields(),
+      })
+      .from(r)
+      .leftJoin(
+        this.table,
+        and(eq(this.table.id, r.connectionId), eq(this.table.organizationId, organizationId)),
+      )
+      .where(and(eq(r.id, runId), eq(r.workflowId, workflowId)))
+      .limit(1)
+    const row = rows[0] as (Omit<RunTrackerTarget, 'live'> & LiveRow) | undefined
+    if (!row) return null
+    return {
+      status: row.status,
+      instanceId: row.instanceId,
+      connectionId: row.connectionId,
+      provider: row.provider ?? null,
+      live: liveOf(row),
+      reportKey: row.reportKey ?? null,
+    }
+  }
+
+  /**
+   * What a run's account runs of its workflow now (its newest successful deploy there) and the workflow's
+   * report key there: fields of a select from runs left-joined to the organization's account, null without it.
+   */
+  private trackerFields() {
+    const r = this.t.workflowRuns
+    const live = aliasedTable(this.t.deployments, 'rcl')
+    const keys = this.t.runReportKeys
+    const newestDeploy = (column: AnyTable) =>
+      sql`(select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${this.table.id} and ${live.workflowId} = ${r.workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1)`
+    return {
+      liveVersionId: sql<string | null>`${newestDeploy(live.versionId)}`,
+      liveVersionNumber: sql<number | null>`${newestDeploy(live.versionNumber)}`,
+      liveUrl: sql<string | null>`${newestDeploy(live.serviceUrl)}`,
+      liveSettings: sql<string | null>`${newestDeploy(live.configSnapshot)}`,
+      reportKey: sql<
+        string | null
+      >`(select ${keys.key} from ${keys} where ${keys.workflowId} = ${r.workflowId} and ${keys.connectionId} = ${this.table.id})`,
     }
   }
 
@@ -464,7 +531,6 @@ export class ConnectionsAdapter {
         durationMs: r.durationMs,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
-        reported: r.reported,
         accountName: sql<string | null>`case when ${ofProject} or ${liveOn} then ${c.name} end`,
         credentials: sql<string | null>`case when ${ofProject} then ${c.credentials} end`,
       })
@@ -474,11 +540,10 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { accountName, credentials, hasParams, reported, ...run } = row
+    const { accountName, credentials, hasParams, ...run } = row
     return {
       ...run,
       hasParams: Number(hasParams) === 1,
-      endUnconfirmed: reported === RUN_END_REPORTED,
       account:
         accountName === null
           ? null
@@ -943,4 +1008,20 @@ function toIso(value: string | null): string | null {
   if (value.includes('T')) return value
   const time = Date.parse(`${value.replace(' ', 'T')}Z`)
   return Number.isNaN(time) ? value : new Date(time).toISOString()
+}
+
+interface LiveRow {
+  liveVersionId: string | null
+  liveVersionNumber: number | string | null
+  liveUrl: string | null
+  liveSettings: string | null
+}
+
+function liveOf(row: LiveRow): RunControlTarget['live'] {
+  return {
+    versionId: row.liveVersionId ?? null,
+    versionNumber: row.liveVersionNumber === null ? null : Number(row.liveVersionNumber),
+    serviceUrl: row.liveUrl ?? null,
+    settings: row.liveSettings ?? null,
+  }
 }

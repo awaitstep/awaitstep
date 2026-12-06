@@ -55,7 +55,7 @@ export async function runDeploy(
       })
     : configSnapshot
 
-  const deploymentId = nanoid()
+  const { deploymentId } = prepared
   await db.startDeployment(
     {
       id: deploymentId,
@@ -66,6 +66,7 @@ export async function runDeploy(
       configSnapshot: deploymentSnapshot,
       createdBy: c.get('userId'),
       libraryVersions: prepared.library,
+      reports: prepared.reports,
     },
     new Date(Date.now() - STALE_DEPLOY_MS).toISOString(),
   )
@@ -113,6 +114,7 @@ export async function runDeploy(
       serviceUrl: result.url,
       deployedName: result.deployedName,
       error: result.error,
+      reports: prepared.reports,
     })
   } catch (err) {
     // The deploy happened (or didn't) whatever the row says: the caller still

@@ -12,6 +12,7 @@ import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
+import { reportWarnings } from './run-report-address.js'
 import type { RunReports } from './run-reports.js'
 
 /** A deploy, a config read or a preview with an account that isn't one of the project's (23a). */
@@ -30,6 +31,12 @@ export interface DeployContext {
   connectionProvider: string
   /** The library versions the bundle carries, recorded with the deployment. */
   library: DeploymentLibraryVersion[]
+  /** What the person deploying should know of a deploy that goes ahead all the same. */
+  warnings: string[]
+  /** The id the deploy is recorded under. Its report token names it, so it is made with the bundle. */
+  deploymentId: string
+  /** Its code reports its runs, under a token that names the deploy. */
+  reports: boolean
 }
 
 export interface DeployPrepareError {
@@ -122,6 +129,15 @@ export async function prepareDeploy(
   // bundle — the deployable one: the connection's provider and the resolved
   // deployment config are generation's remaining inputs, so they go in here
   // rather than into a second generate pass whose output nothing had checked.
+  // Where this deploy's runs report, when they do: a function has no runs, and a provider whose own runtime
+  // tracks them hands its code neither address nor token.
+  const reports =
+    workflow.kind !== 'script' && initialAdapter.tracksRuns !== true ? input.runReports : undefined
+  // This deploy's id, made here because its report token names it: the deploy's own key. The token works
+  // while the deploy is on its way and, once it is live, is the workflow's only one on that account, so what
+  // an earlier deploy was given stops with that deploy. No secret: the token is this API's signature over it.
+  const deploymentId = nanoid()
+  const reportKey = reports && rawVersion ? deploymentId : undefined
   const prepared = await prepareWorkflow({
     db,
     workflow,
@@ -135,21 +151,19 @@ export async function prepareDeploy(
     provider: connection.provider,
     connectionId: connection.id,
     deploymentConfig: resolvedConfig.config,
-    // A provider that records its own runs' ends needs no report of them.
-    ...(input.runReports &&
+    ...(reports &&
       rawVersion &&
-      workflow.kind !== 'script' &&
-      initialAdapter.reportsRunEnds !== true && {
+      reportKey && {
         deployEnv: {
-          [REPORT_URL_VAR]: { value: input.runReports.url, isSecret: false },
+          [REPORT_URL_VAR]: { value: reports.url, isSecret: false },
           [REPORT_TOKEN_VAR]: {
-            value: await signReportToken(input.runReports.secret, {
+            value: await signReportToken(reports.secret, {
               organizationId,
               workflowId: workflow.id,
               connectionId,
               versionId: rawVersion.id,
               versionNumber: rawVersion.version,
-              key: await db.getRunReportKey(workflow.id, connectionId, nanoid(32)),
+              key: reportKey,
             }),
             isSecret: true,
           },
@@ -201,6 +215,9 @@ export async function prepareDeploy(
     resolvedDeploymentConfig: resolvedConfig.config,
     connectionProvider: connection.provider,
     library: prepared.library,
+    warnings: reports ? reportWarnings(reports) : [],
+    deploymentId,
+    reports: reportKey !== undefined,
   }
 }
 

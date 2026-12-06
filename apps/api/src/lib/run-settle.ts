@@ -2,7 +2,6 @@ import type { DatabaseAdapter } from '@awaitstep/db'
 import type { AppEmails } from '../types.js'
 import { tellRunFailed } from './run-failure.js'
 import { failureMessage } from './run-record.js'
-import { syncRunById } from './run-sync.js'
 
 export interface RecordedRun {
   runId: string
@@ -11,25 +10,22 @@ export interface RecordedRun {
 }
 
 /**
- * Brings one recorded run up to date now, for whoever recorded it outside a
- * request: a run is read from its provider (and its watchers told when it
- * failed), a failed call's watchers are told. Answers the run's status, or
- * null when the run isn't that organization's or can't be read.
+ * Has a recorded function call's failure told, for whoever recorded it outside a
+ * request. Answers the run's status, or null when the run isn't that
+ * organization's. A workflow's run is not touched: its record is what its own
+ * tracker delivers, and its failure is told when that arrives.
  */
 export async function settleRun(
   db: DatabaseAdapter,
   ref: RecordedRun,
   emails?: AppEmails,
 ): Promise<string | null> {
-  const found = await db.getRunForSyncWithAccount(ref.runId, ref.workflowId, ref.organizationId)
-  // The read hides another organization's account, not its run.
-  if (!found || found.entry.place.organizationId !== ref.organizationId) return null
-  const { run, place, workflowName, workflowKind } = found.entry
+  // Only a run of that organization's workflow is found.
+  const run = await db.getRunOutcome(ref.runId, ref.workflowId, ref.organizationId)
+  if (!run) return null
+  const { place, workflowName, workflowKind } = run
   // By what the workflow is, not by the run's id: a run may be named anything.
-  if (workflowKind !== 'script') {
-    const detail = await syncRunById(db, ref.runId, ref.workflowId, ref.organizationId, { emails })
-    return detail?.status ?? null
-  }
+  if (workflowKind !== 'script') return run.status
   if (run.status === 'errored') {
     await tellRunFailed(
       db,

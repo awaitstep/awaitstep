@@ -34,21 +34,13 @@ The **Sleep Until** node pauses until a specific timestamp.
 | --------- | ----------------- | ---------------------- |
 | Timestamp | string (ISO 8601) | `2026-01-15T09:00:00Z` |
 
-The timestamp can be a static value or an expression referencing an upstream step output:
-
-```
-{{parse_schedule.scheduledAt}}
-```
+The timestamp is a fixed ISO 8601 date and time with a time zone (`Z` or an offset such as `+02:00`). An expression such as `{{parse_schedule.scheduledAt}}` is refused on save.
 
 ### Generated code
 
 ```typescript
 await step.sleepUntil('Wait until scheduled', new Date('2026-01-15T09:00:00Z'))
 ```
-
-:::tip
-Use an upstream Step node to compute the target date dynamically. For example, calculate "3 days from now" and return it as an ISO string, then reference it in Sleep Until.
-:::
 
 ## Wait for Event
 

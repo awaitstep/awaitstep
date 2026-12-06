@@ -11,7 +11,7 @@ export interface RunPageRecord {
   updatedAt: string
 }
 
-export type RunPageStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback'
+export type RunPageStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
 export type RunPageStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
 /** A step as the page lists it; its output and tries are read when it is selected. */
@@ -32,12 +32,6 @@ export interface RunPageStep {
 
 export interface RunPageSteps {
   data: RunPageStep[]
-  /** Why there are no steps to show, where the provider says. */
-  notice?: string
-  /** The steps could not be read this time; the ones already shown still stand. */
-  unavailable?: true
-  /** The run has ended and these are from a moment before: a later read has the last of them. */
-  behind?: true
 }
 
 export type RunPageTrigger = 'dashboard' | 'api' | 'schedule' | 'workflow' | 'direct'

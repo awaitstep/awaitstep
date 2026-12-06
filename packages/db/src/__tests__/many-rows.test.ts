@@ -60,21 +60,6 @@ describe.each([
     expect(await h.count('workflow_files', "workflow_id = 'wf-enrich'")).toBe(5)
   })
 
-  it('upserts 40 run steps', async () => {
-    await h.adapter.upsertRunSteps(
-      'r-1',
-      Array.from({ length: 40 }, (_, i) => ({
-        id: `s-${i}`,
-        stepName: `step ${i}`,
-        kind: 'do' as const,
-        stepIndex: 1,
-        status: 'complete' as const,
-        attemptCount: 1,
-      })),
-    )
-    expect(await h.count('workflow_run_steps', "run_id = 'r-1'")).toBe(40)
-  })
-
   it('moves 100 workflows between workspaces in one statement', async () => {
     const ids = Array.from({ length: 100 }, (_, i) => `wf-many-${i}`)
     await h.db.insert(h.schema.workflows).values(

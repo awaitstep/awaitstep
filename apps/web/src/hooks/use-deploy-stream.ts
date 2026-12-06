@@ -24,6 +24,8 @@ export interface DeployResult {
   error?: string
   /** It was cancelled before the upload; nothing reached the provider. */
   cancelled?: boolean
+  /** What a deploy that went out says is worth knowing about it. */
+  warnings?: string[]
 }
 
 export type DeployState = 'idle' | 'deploying' | 'success' | 'error' | 'cancelled'

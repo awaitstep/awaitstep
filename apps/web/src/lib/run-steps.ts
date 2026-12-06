@@ -9,6 +9,26 @@ export function isTerminalRunStatus(runStatus: string): boolean {
   return TERMINAL_RUN_STATUSES.has(runStatus)
 }
 
+/**
+ * A run its own tracker has not been heard from for too long: not over, and not known to be going. It may
+ * yet report again.
+ */
+export function isLostRunStatus(runStatus: string): boolean {
+  return runStatus === 'lost'
+}
+
+/** A run its owner paused: not over, and not going until it is resumed. */
+export function isPausedRunStatus(runStatus: string): boolean {
+  return runStatus === 'paused'
+}
+
+/** Whether the run is going, as far as is known: its clock ticks and its steps move. */
+export function isGoingRunStatus(runStatus: string): boolean {
+  return (
+    !isTerminalRunStatus(runStatus) && !isLostRunStatus(runStatus) && !isPausedRunStatus(runStatus)
+  )
+}
+
 function isInFlight(step: RunStep): boolean {
   return step.status === 'running' || step.status === 'waiting'
 }
@@ -21,10 +41,16 @@ function isInFlight(step: RunStep): boolean {
  * lands. Its end time does not
  * matter: a sleep is reported with the time it would wake, which a run
  * terminated mid-sleep never reached. Such a step must not keep animating
- * or growing.
+ * or growing. Nor one of a run that stopped reporting: where it is now is
+ * not known.
  */
 export function isInterruptedStep(step: RunStep, runStatus: string): boolean {
-  return isTerminalRunStatus(runStatus) && isInFlight(step)
+  return (isTerminalRunStatus(runStatus) || isLostRunStatus(runStatus)) && isInFlight(step)
+}
+
+/** A step the run was in when it was paused: held where it is, neither moving nor cut off. */
+export function isPausedStep(step: RunStep, runStatus: string): boolean {
+  return isPausedRunStatus(runStatus) && isInFlight(step)
 }
 
 export function stepToNodeStatus(status: RunStepStatus): StepStatus {
@@ -40,12 +66,21 @@ export function stepToNodeStatus(status: RunStepStatus): StepStatus {
 }
 
 const STATUS_RANK: Record<StepStatus, number> = {
-  errored: 5,
-  running: 4,
+  errored: 6,
+  running: 5,
+  paused: 4,
   timed_out: 3,
   complete: 2,
   pending: 1,
   skipped: 0,
+}
+
+/**
+ * How often a step ran, as its panel says it. A step is tried again when it
+ * fails; an inline node is no step and runs again whenever the run's code does.
+ */
+export function attemptsLabel(step: Pick<RunStep, 'kind' | 'attemptCount'>): string {
+  return step.kind === 'inline' ? `Ran ${step.attemptCount} times` : `${step.attemptCount} attempts`
 }
 
 /**
@@ -72,6 +107,7 @@ export type Containment = ReadonlyMap<string, { containerId: string; type: strin
 function rollUp(type: string, children: StepStatus[]): StepStatus | undefined {
   if (children.length === 0) return undefined
   if (children.includes('running')) return 'running'
+  if (children.includes('paused')) return 'paused'
   const finished = children.some((s) => s === 'complete' || s === 'timed_out')
   if (children.includes('errored')) return type === 'try_catch' && finished ? 'complete' : 'errored'
   if (finished) return 'complete'
@@ -103,7 +139,13 @@ export function graphShapeOf(graph: { nodes: WorkflowNode[]; edges: Edge[] }): R
   }
 }
 
-const REACHED: ReadonlySet<StepStatus> = new Set(['complete', 'running', 'errored', 'timed_out'])
+const REACHED: ReadonlySet<StepStatus> = new Set([
+  'complete',
+  'running',
+  'paused',
+  'errored',
+  'timed_out',
+])
 const DONE: ReadonlySet<StepStatus> = new Set(['complete', 'timed_out'])
 
 /** Nodes in an order where every node comes after all it is reached from; null on a cycle. */
@@ -252,9 +294,11 @@ export function mapRunStepsToNodeStatuses(
     if (!known.has(nodeId)) continue
     const next = isInterruptedStep(step, runStatus)
       ? 'pending'
-      : isTimedOutWait(step)
-        ? 'timed_out'
-        : stepToNodeStatus(step.status)
+      : isPausedStep(step, runStatus)
+        ? 'paused'
+        : isTimedOutWait(step)
+          ? 'timed_out'
+          : stepToNodeStatus(step.status)
     const prev = byNode.get(nodeId)
     if (!prev || STATUS_RANK[next] > STATUS_RANK[prev]) byNode.set(nodeId, next)
   }
@@ -325,13 +369,14 @@ export interface RunTimeline {
 
 export interface TimelineRunContext {
   status: string
-  /** When the run ended (its last update) — caps interrupted steps. */
+  /** When the run ended or was paused (its last update) — caps interrupted and paused steps. */
   endedAt: string | null
 }
 
 /**
  * Lays provider step records out on one time axis anchored at the earliest
- * step start. In-flight steps of an active run extend to `now`; in-flight
+ * step start. In-flight steps of a going run extend to `now`, and of a paused
+ * one to the pause; in-flight
  * steps of a finished run are capped at the run's end and flagged
  * interrupted. A step without a start has no measurable timing at all (an
  * end alone would be measured from the run origin), so it sits at offset 0
@@ -349,13 +394,14 @@ export function buildRunTimeline(
   let end = origin
   const rows: TimelineRow[] = steps.map((step) => {
     const interrupted = isInterruptedStep(step, run.status)
+    const held = interrupted || isPausedStep(step, run.status)
     const start = step.startedAt ? new Date(step.startedAt).getTime() : origin
     let stop = start
     if (step.startedAt) {
-      // Interrupted: it stopped with the run, at the latest — not at the
-      // wake time a sleep was given.
+      // Interrupted or paused: it stopped with the run, at the latest — not at
+      // the wake time a sleep was given.
       const reported = step.endedAt ? new Date(step.endedAt).getTime() : runEndMs
-      if (interrupted) stop = Math.max(start, Math.min(reported, runEndMs))
+      if (held) stop = Math.max(start, Math.min(reported, runEndMs))
       else if (step.endedAt) stop = reported
       else if (isInFlight(step)) stop = nowMs
     }

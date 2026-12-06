@@ -184,13 +184,6 @@ export type DeployedConnection = Connection & {
   deploySettings: string | null
 }
 
-/** One run's sync row with its account, read together; `connection` only when it is the organization's. */
-export interface RunSyncTarget {
-  entry: ActiveRunForSync
-  /** Credentials decrypted; null when the run has no account, or it isn't the organization's. */
-  connection: Connection | null
-}
-
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
   id: string
@@ -217,43 +210,90 @@ export interface RunDetail {
 /** What started a run: a person, a key, its schedule, another workflow, or something outside (`direct`). */
 export type RunTrigger = 'dashboard' | 'api' | 'schedule' | 'workflow' | 'direct'
 
-/** A run its own workflow says started, or is over and how, and what its report stands on. */
-export type ReportedRun = {
-  /** Its id, if it is not recorded yet. */
+/** A step as a run's tracker delivered it, in the columns it is stored in. */
+export interface RunDeliveryStep {
+  /** The id the step gets if it is new. */
   id: string
+  nodeId: string | null
+  stepName: string
+  kind: RunStepKind
+  stepIndex: number
+  status: RunStepStatus
+  attemptCount: number
+  /** JSON of `{ name, message }`. */
+  error: string | null
+  startedAt: string | null
+  endedAt: string | null
+  waitUntil: string | null
+  /** Null for none, and for one the tracker has delivered already: the stored one stays. */
+  output: string | null
+  outputTruncated: boolean
+  /** JSON of the step's tries, oldest first. */
+  attempts: string | null
+  /** The tracker's revision when the step last changed. */
+  rev: number
+}
+
+/** A run as its own tracker delivered it (`recordRunDelivery`). */
+export interface RunDeliveryRecord {
+  /** Whose deploy sent it: from the token it was signed with, never from what it says. */
   organizationId: string
   workflowId: string
   connectionId: string
-  /** The workflow's report key on that account, as its deploy was given it. */
-  key: string
+  /**
+   * The key of the deploy that signed it. Null for a delivery from the app's own runtime, which signs
+   * nothing: no key is checked (the workflow and the account are still held to the organization), and it
+   * adds no run, since that runtime's runs are recorded by whoever starts them.
+   */
+  key: string | null
   versionId: string
   versionNumber: number
-  instanceId: string
-  at: string
-} & (
-  | { type: 'start' }
-  | {
-      type: 'end'
-      /** How it ended: written as the run's status. */
-      status: 'complete' | 'errored'
-      /** What it failed with, as JSON text (`{ name, message }`). */
-      error?: string
-    }
-)
-
-/**
- * `reported` of a run whose end is its own report's: its provider has yet to
- * confirm it, and a failure has yet to be told.
- */
-export const RUN_END_REPORTED = 2
-
-/** A run as a report of it left it. */
-export interface RecordedRun {
+  /** The id the run gets if the app has not heard of it. */
   id: string
+  instanceId: string
+  /** When it was taken (ISO). */
+  at: string
+  /** The tracker's own counters and times, in milliseconds. */
+  generation: number
+  instanceAt: number
+  runRev: number
+  /** The revision this delivery brings the run to, its steps included. */
+  rev: number
+  statusAt: number
+  /** When the tracker last looked at the run, by its own clock. */
+  heardAt: number
   status: string
-  /** Its end is only its own report's; false for one that has not ended, or whose end was confirmed. */
-  endUnconfirmed: boolean
+  endedBy: 'workflow' | 'platform' | null
+  startedAt: string | null
+  endedAt: string | null
+  output: string | null
+  /** JSON of `{ name, message }`. */
+  error: string | null
+  steps: RunDeliveryStep[]
+  /** Characters of step outputs one run may store in all: past it, an output is cut and flagged. */
+  outputsLimit: number
+  /** Characters of step errors and tries one run may store in all: a step past it keeps neither. */
+  detailsLimit: number
+  /** Steps one run may store: a step past it is not added. */
+  stepsLimit: number
+  /** Characters of step names one run may store in all: a step past it is not added. */
+  namesLimit: number
 }
+
+/** What became of a delivery: taken (kept or already had), or why not. */
+export type RunDeliveryOutcome =
+  | {
+      taken: true
+      runId: string
+      /** This delivery is what moved the run to `errored`. */
+      becameErrored: boolean
+    }
+  /**
+   * `key`: its key no longer holds, or with no key, the workflow or the account is not the organization's.
+   * `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no run, and
+   * its run is not recorded yet.
+   */
+  | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
@@ -305,9 +345,16 @@ export type RunStepShown = Pick<
 /** What moves on a run's page, read together: its record and its stored steps. */
 export interface RunStateWithSteps {
   record: RunStateRow
-  steps: RunStepShown[]
-  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
-  endUnconfirmed: boolean
+  /** Null when the read named the state an earlier read answered and nothing has been delivered since. */
+  steps: RunStepShown[] | null
+  /** The state the steps are at: give it to the next read to be sent them only once they have moved. */
+  stepsAt: RunStepsMark
+}
+
+/** Which tracker's steps a run holds, and the revision they are at: another of either is another list. */
+export interface RunStepsMark {
+  generation: number
+  rev: number
 }
 
 /** A run as its page opens on it, with the account it went out on. */
@@ -318,8 +365,6 @@ export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> 
    * only while it is one of the project's.
    */
   account: { name: string; credentials: string | null } | null
-  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
-  endUnconfirmed: boolean
 }
 
 /**
@@ -335,8 +380,34 @@ export interface RunControlTarget {
   connectionId: string | null
   /** The run's own record, else its deploy's; null on rows from before either was kept. */
   deployedName: string | null
+  /**
+   * What the run's account runs of the workflow now: its newest successful deploy there. Every part is
+   * null when there is none, or the account isn't the organization's.
+   */
+  live: {
+    /** Null also once the version itself is deleted. */
+    versionId: string | null
+    versionNumber: number | null
+    serviceUrl: string | null
+    /** That deploy's settings snapshot, as stored. */
+    settings: string | null
+  }
+  /** The workflow's report key on that account; null where `live` is. */
+  reportKey: string | null
   /** Credentials decrypted; null when the run has no account, or it isn't the organization's. */
   connection: Connection | null
+}
+
+/**
+ * What asking a run's tracker to deliver now needs, read together: where the run's account runs the workflow
+ * and the key its call is signed with, both only when that account is the organization's. No credentials.
+ */
+export interface RunTrackerTarget extends Pick<
+  RunControlTarget,
+  'status' | 'instanceId' | 'connectionId' | 'live' | 'reportKey'
+> {
+  /** The account's provider; null when the run has no account, or it isn't the organization's. */
+  provider: string | null
 }
 
 /** Where a workflow is live on one account: its provider and the URL it answers at. */
@@ -576,39 +647,36 @@ export interface ExpiringConnectionsCheck {
   lastWarnBefore: string
 }
 /** A run, without whether its workflow reported it (the adapter's own). */
-export type WorkflowRun = Omit<InferSelectModel<typeof workflowRuns>, 'reported'>
+/** What a run's own tracker keeps count with: written by its deliveries, read by none of the app's pages. */
+type TrackerColumns =
+  | 'generation'
+  | 'instanceAt'
+  | 'runRev'
+  | 'stepsRev'
+  | 'statusAt'
+  | 'controlAt'
+  | 'heardAt'
+  | 'startedAt'
+  | 'endedAt'
+  | 'endedBy'
+
+export type WorkflowRun = Omit<InferSelectModel<typeof workflowRuns>, TrackerColumns>
 export type WorkflowRunStep = InferSelectModel<typeof workflowRunSteps>
 
 /** Provider step record kinds persisted per run ('do' covers plain steps). */
-export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback'
+/** `inline`: code of the run's body that is not a step (an inline node); it runs again on every replay. */
+export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
 
 export type RunStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
 /**
- * One provider-reported step occurrence, upserted by its stable identity
- * (runId, stepName, kind, stepIndex) so repeated syncs converge instead of
- * duplicating rows.
+ * A step as the run's list shows it: no output or attempts (those are read one step at a time), and none of
+ * what only its run's tracker keeps count with.
  */
-export interface UpsertRunStepData {
-  id: string
-  nodeId?: string | null
-  stepName: string
-  kind: RunStepKind
-  stepIndex: number
-  status: RunStepStatus
-  attemptCount: number
-  error?: string | null
-  startedAt?: string | null
-  endedAt?: string | null
-  /** What it returned, as JSON text, cut at the stored size. */
-  output?: string | null
-  outputTruncated?: boolean
-  /** Its tries, oldest first, as JSON text. */
-  attempts?: string | null
-}
-
-/** A step as the run's list shows it: no output or attempts (those are read one step at a time). */
-export type RunStepListRow = Omit<WorkflowRunStep, 'output' | 'outputTruncated' | 'attempts'>
+export type RunStepListRow = Omit<
+  WorkflowRunStep,
+  'output' | 'outputTruncated' | 'attempts' | 'waitUntil' | 'rev'
+>
 
 /** One step's output and tries, read when it is selected. */
 export interface RunStepExtras {
@@ -619,44 +687,34 @@ export interface RunStepExtras {
   attempts: string | null
 }
 
-/** A run's step rows, and whether its end is confirmed. */
-export interface RunStepsResult {
-  steps: RunStepListRow[]
-  /** Its end is only its own report's: what is stored of it is from before, until its provider is read. */
-  endUnconfirmed: boolean
+/** Where a workflow lives, for the Inbox when a run fails. Null parts where none is set. */
+export interface WorkflowPlace {
+  organizationId: string | null
+  orgSlug: string | null
+  projectId: string | null
+  projectSlug: string | null
+  projectName: string | null
+  workspaceId: string | null
+  workspaceSlug: string | null
+  workspaceName: string | null
 }
-
-/**
- * A run joined with everything a read of it from its provider needs: the
- * provider workflow name and the deployed version's config snapshot (which
- * carries the step manifest). Credentials stay out: its account comes beside it.
- */
-export interface ActiveRunForSync {
-  run: WorkflowRun
-  /** `RUN_END_REPORTED` while the run's end is only its own report's. */
-  reported: number
+/** A workflow's name and place, for telling of a failure (`getWorkflowFailurePlace`). */
+export interface FailurePlace {
   workflowName: string
-  /** 'script' for a function, whose runs are calls: recorded with their answer, never read back. */
-  workflowKind?: string
-  /**
-   * The name the provider knows the run's workflow by — the run's own record,
-   * else its deploy's (not the worker's name). Null for runs and deploys from
-   * before it was kept: the workflow's current name stands in.
-   */
-  deployedName?: string | null
-  configSnapshot: string | null
-  /** Where the workflow lives, for the Inbox when a run fails. Null parts where none is set. */
-  place: {
-    organizationId: string | null
-    orgSlug: string | null
-    projectId: string | null
-    projectSlug: string | null
-    projectName: string | null
-    workspaceId: string | null
-    workspaceSlug: string | null
-    workspaceName: string | null
-  }
+  place: WorkflowPlace
 }
+/**
+ * How a recorded run came out, with what telling of its failure takes (`getRunOutcome`). `workflowKind` is
+ * 'script' for a function, whose runs are calls recorded with their answer.
+ */
+export type RunOutcome = FailurePlace & {
+  status: string
+  error: string | null
+  workflowKind: string
+}
+/** A failed run's workflow and place, and the step it stopped at (`getRunFailure`). */
+export type RunFailure = FailurePlace & { step: string | null }
+
 export type Deployment = InferSelectModel<typeof deployments>
 /** The workflow's latest version and whether it ever went out (`getLatestVersionForSave`). */
 export interface LatestVersionForSave {

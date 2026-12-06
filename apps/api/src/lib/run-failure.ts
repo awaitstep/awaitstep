@@ -1,4 +1,4 @@
-import type { ActiveRunForSync, DatabaseAdapter } from '@awaitstep/db'
+import type { DatabaseAdapter, WorkflowPlace } from '@awaitstep/db'
 import { runFailureGroupKey } from '@awaitstep/ir'
 import type { AppEmails } from '../types.js'
 import { redactText } from './log-redaction.js'
@@ -6,7 +6,7 @@ import { emailEach, sendNotice } from './notify.js'
 
 /** The workflow or function that failed, and where it lives. */
 export interface FailedItem {
-  place: ActiveRunForSync['place']
+  place: WorkflowPlace
   workflowId: string
   workflowName: string
   /** A call to a function, with what went wrong: told as a failed call, not a run. */

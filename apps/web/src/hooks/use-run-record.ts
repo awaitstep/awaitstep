@@ -12,7 +12,7 @@ export interface RunRecord {
   isLoading: boolean
   /** What the run's stream is sending right now. */
   stream: StreamMode
-  /** The run couldn't be read from its provider, and nothing has moved it since. */
+  /** The run's stream couldn't read it, and nothing has moved it since. */
   readFailed: boolean
 }
 
@@ -44,7 +44,6 @@ export function useRunRecord(workflowId: string, runId: string): RunRecord {
       return stepsPollInterval({
         endedAt: active ? null : held.run.updatedAt,
         mode: stream,
-        unsettled: Boolean(held.steps?.behind || held.steps?.unavailable),
       })
     },
   })

@@ -34,6 +34,11 @@ import { authSecretFrom } from '../lib/auth-secret.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
 import { runReportsAt } from '../lib/run-report-address.js'
 import {
+  takeOwnDeliveries,
+  type OwnDeliveryTaken,
+  type OwnRunDelivery,
+} from '../lib/run-reports.js'
+import {
   settleRun,
   tellFunctionsFailed,
   type FailedCall,
@@ -46,7 +51,6 @@ import { reapTestSessions } from '../lib/test-sessions.js'
 import { containerSleepAfter, resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
-import { openWorkerSocket } from './worker-socket.js'
 import { getSandbox, type Sandbox } from '@cloudflare/sandbox'
 import registryData from '../../../../nodes/registry.json' with { type: 'json' }
 
@@ -292,7 +296,6 @@ export async function buildWorkerDeps(
     corsOrigin: appOrigins.length > 0 ? appOrigins : baseURL,
     isDev: false,
     enableLocalDev: false,
-    openSocket: openWorkerSocket,
     runtime: 'workers',
     // A Worker has no stub: only a real client in the environment turns the
     // OAuth routes on.
@@ -356,10 +359,9 @@ function backgroundEmails(env: Env) {
 }
 
 /**
- * Brings recorded runs up to date outside a request, for an entry that hears
- * of them itself (a provider that reports its own runs' ends): each run is
- * read from its provider, and a failure told to its watchers. Answers each
- * run's status in order; null where the run could not be read.
+ * Tells the watchers of recorded function calls that failed, outside a request, for an entry that hears
+ * of them itself. A workflow's run is left as its tracker delivered it. Answers each run's status in
+ * order; null where the run isn't its organization's or could not be read.
  */
 export async function settleRecordedRuns(
   env: Env,
@@ -371,6 +373,24 @@ export async function settleRecordedRuns(
     Promise.all(runs.map((run) => settleRun(database.db, run, emails).catch(() => null))),
   )
 }
+
+/**
+ * Records run deliveries from a runtime that is this app's own (a provider that `tracksRuns`), which reach
+ * its entry by a way no one outside can write to (a queue): nothing is signed, so the caller answers for
+ * whose runs they are. Such a delivery moves a recorded run on and adds none. Answers each in order: taken,
+ * why not, or null for one that could not be written and is worth handing over again.
+ */
+export async function takeRunDeliveries(
+  env: Env,
+  deliveries: readonly OwnRunDelivery[],
+): Promise<Array<OwnDeliveryTaken | null>> {
+  if (deliveries.length === 0) return []
+  const database = await backgroundDatabase(env)
+  const emails = backgroundEmails(env)
+  return database.run(() => takeOwnDeliveries({ db: database.db, emails }, deliveries))
+}
+
+export type { OwnDeliveryTaken, OwnRunDelivery }
 
 /**
  * Tells the watchers of functions whose calls failed, for an entry that

@@ -1,6 +1,6 @@
 import type { WorkflowSummary } from '../../lib/api-client'
 import type { WorkspaceColour } from '../../components/ui/workspace-colour'
-import type { RunResult } from './runs'
+import type { RunShownResult } from './runs'
 import type { Allowed } from './scope'
 
 /** The API's kinds: `'script'` is what the UI calls a Function. */
@@ -28,8 +28,8 @@ export interface WorkspaceItem {
   /** The deployed version, null for drafts. */
   version: number | null
   /** The last 10 results, oldest first. */
-  recentRuns: RunResult[]
-  lastRun: { result: RunResult; at: string } | null
+  recentRuns: RunShownResult[]
+  lastRun: { result: RunShownResult; at: string } | null
   shared: boolean
 }
 

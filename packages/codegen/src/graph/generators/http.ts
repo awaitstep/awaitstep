@@ -1,8 +1,9 @@
 import type { WorkflowNode } from '@awaitstep/ir'
-import { stepLabel, type GenerationContext } from '../internal.js'
+import { stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
 import { generateStepConfig } from './config.js'
 import { FieldExpression } from './custom.js'
 import { isJsonLiteralBody } from './http-body.js'
+import { inlineCall } from './inline.js'
 import { DEFAULT_STEP_CONFIG, resolveStepConfig } from './step.js'
 
 /**
@@ -17,7 +18,11 @@ import { DEFAULT_STEP_CONFIG, resolveStepConfig } from './step.js'
  * a plain request needs no host, a durable one runs inside `flow.step`, which
  * is what the in-request host supplies.
  */
-export function generateHttp(node: WorkflowNode, ctx: GenerationContext): string {
+export function generateHttp(
+  node: WorkflowNode,
+  ctx: GenerationContext,
+  mode: GenerateMode = 'workflow',
+): string {
   const method = String(node.data.method ?? 'GET')
   const url = node.data.url instanceof FieldExpression ? node.data.url : String(node.data.url ?? '')
   const headers = recordField(node.data.headers)
@@ -57,7 +62,9 @@ export function generateHttp(node: WorkflowNode, ctx: GenerationContext): string
   // Not durable: the request runs in the surrounding body — no retries, no
   // timeout, no durability. Opted into, it is a step like any other.
   if (node.data.durable !== true) {
-    return `const ${varName} = await ${call};`
+    // In a workflow the run still says the request was made; a function reports no steps.
+    const made = mode === 'script' ? call : inlineCall(stepLabel(node), call)
+    return `const ${varName} = await ${made};`
   }
   return `const ${varName} = await flow.step("${stepLabel(node)}"${configArg}, async () => ${call});`
 }

@@ -198,7 +198,7 @@ export const STALE_URL =
   'This deployment’s URL isn’t one its settings give: deploy it again to call it'
 
 /** The deploy's URL as the provider judges it against the settings it went out with; null for none to call. */
-function urlToCall(
+export function urlToCall(
   adapter: WorkflowProvider,
   recorded: string | null,
   deploySettings: string | null,

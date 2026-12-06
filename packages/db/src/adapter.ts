@@ -57,16 +57,19 @@ import type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunStepListRow,
+  RunTrackerTarget,
   RunPageRow,
-  RunStateRow,
   RunStateWithSteps,
+  RunStepsMark,
   RunDetail,
   CreateRunData,
-  RecordedRun,
-  ReportedRun,
+  RunDeliveryOutcome,
+  RunDeliveryRecord,
+  RunFailure,
   RunStepExtras,
-  RunSyncTarget,
-  ActiveRunForSync,
+  RunOutcome,
+  FailurePlace,
   VersionDeleteCheck,
   LatestVersionForSave,
   ConnectionCoverage,
@@ -89,8 +92,6 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
-  RunStepsResult,
-  UpsertRunStepData,
   Deployment,
   DeploymentConfig,
   ApiKey,
@@ -922,47 +923,58 @@ export interface DatabaseAdapter
   /** The run, or null when that workflow already has one on that instance and account (nothing written). */
   createRunForInstance(data: CreateRunData): Promise<WorkflowRun | null>
   /**
-   * Records a run its own workflow reported, or marks it reported when it is
-   * recorded already; an end writes how it ended onto one that hasn't. Null,
-   * with nothing written, unless the report's key is the workflow's own on
-   * that account and both are still the organization's.
+   * Takes what a run's own tracker delivered: the run and the steps that changed, each kept only where it is
+   * newer than what is stored. Nothing is written unless the delivery's key is the workflow's own on that
+   * account and both are still the organization's.
    */
-  recordReportedRun(run: ReportedRun): Promise<RecordedRun | null>
+  recordRunDelivery(delivery: RunDeliveryRecord): Promise<RunDeliveryOutcome>
   /**
-   * Confirms an end that was only the run's own report's, saving what its
-   * provider had of it (`said`): it is looked at no more. Only while the run
-   * still has the end the caller read (`endedAs`). True for the one caller
-   * that confirmed it, who tells its failure.
+   * Marks as lost the open runs nothing is heard of: those whose trackers last delivered before `before`
+   * (milliseconds), and those of workflows that no tracker has delivered and that were recorded before
+   * `neverBefore` (ISO). How many.
    */
-  confirmRunEnd(
-    id: string,
-    endedAs: string,
-    said?: { output?: string; error?: string; updatedAt?: string },
-  ): Promise<boolean>
-  /** The workflow's report key on that account: the one it has, else `key`, kept. */
-  getRunReportKey(workflowId: string, connectionId: string, key: string): Promise<string>
+  markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number>
   /**
-   * One run's sync row with its account (only the organization's), read together.
-   * With `forProvider`, an account of a provider it turns down comes back as
-   * null, its credentials never opened.
+   * The config snapshot a version went out with on that account, whose step manifest names each step's
+   * node; null when no deploy of it there went out.
    */
-  getRunForSyncWithAccount(
+  getDeployedSnapshot(of: {
+    workflowId: string
+    connectionId: string
+    versionId: string
+    versionNumber: number
+  }): Promise<string | null>
+  /**
+   * A failed run's workflow and place, and the step it stopped at; null when the workflow is not that
+   * organization's.
+   */
+  getRunFailure(
     runId: string,
     workflowId: string,
     organizationId: string,
-    forProvider?: (provider: string) => boolean,
-  ): Promise<RunSyncTarget | null>
-  /** A workflow's name and place, for a failure notice with no run behind it; null when it isn't that organization's. */
-  getWorkflowFailurePlace(
+  ): Promise<RunFailure | null>
+  /**
+   * How one recorded run came out, with its workflow's kind, name and place, in one read; null when the run
+   * isn't that workflow's or the workflow isn't that organization's.
+   */
+  getRunOutcome(
+    runId: string,
     workflowId: string,
     organizationId: string,
-  ): Promise<Pick<ActiveRunForSync, 'workflowName' | 'place'> | null>
+  ): Promise<RunOutcome | null>
+  /** A workflow's name and place, for a failure notice with no run behind it; null when it isn't that organization's. */
+  getWorkflowFailurePlace(workflowId: string, organizationId: string): Promise<FailurePlace | null>
   /** One run of that workflow in the columns its page shows; null when it isn't that workflow's. */
   getRunDetail(runId: string, workflowId: string): Promise<RunDetail | null>
-  /** What of that workflow's run moves while its page is open; one read. */
-  getRunState(runId: string, workflowId: string): Promise<RunStateRow | null>
-  /** What moves on that workflow's run's page, its stored steps with it; one read. */
-  getRunStateWithSteps(runId: string, workflowId: string): Promise<RunStateWithSteps | null>
+  /**
+   * What moves on that workflow's run's page, its stored steps with it; one read. With `seen` (as an
+   * earlier read answered `stepsAt`) the steps are null while nothing has been delivered since.
+   */
+  getRunStateWithSteps(
+    runId: string,
+    workflowId: string,
+    seen?: RunStepsMark,
+  ): Promise<RunStateWithSteps | null>
   /**
    * A run as its page opens on it, with its account when that is the
    * organization's and whether it is still one of `projectId`'s; one read.
@@ -982,6 +994,15 @@ export interface DatabaseAdapter
     workflowId: string,
     connectionId?: string,
   ): Promise<{ params: string | null; contentType: string | null } | null>
+  /**
+   * Where a run's tracker is asked to deliver, and the key that call is signed with, only through the
+   * organization's own account; one read, no credentials. Null when the run isn't that workflow's.
+   */
+  getRunTracker(
+    runId: string,
+    workflowId: string,
+    organizationId: string,
+  ): Promise<RunTrackerTarget | null>
   /** A run with its control name and, only when it is the organization's, its account; one read. */
   getRunControl(
     runId: string,
@@ -994,17 +1015,11 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
   ): Promise<PaginatedResult<WorkflowRun>>
-  /** Writes `data` to the run; throws when there is no such run. */
-  updateRun(
-    id: string,
-    data: { status?: string; output?: string; error?: string; updatedAt?: string },
-  ): Promise<void>
-  /** Writes `data` only while the run is in `fromStatus`; whether it did — one statement. */
-  updateRunFromStatus(
-    id: string,
-    fromStatus: string,
-    data: { status: string; output?: string; error?: string; updatedAt?: string },
-  ): Promise<boolean>
+  /**
+   * Records what a control button did to a run: its status, and when it was pressed (milliseconds). False
+   * when the run has already ended, or is not there, and nothing is written.
+   */
+  recordRunControl(id: string, status: string, at: number): Promise<boolean>
   /** With `visibleTo`, only runs of workflows in workspaces that person can open. */
   listRecentRunsByProject(
     projectId: string,
@@ -1013,10 +1028,10 @@ export interface DatabaseAdapter
   ): Promise<PaginatedResult<WorkflowRun>>
 
   // Run steps (per-step telemetry)
-  upsertRunSteps(runId: string, steps: UpsertRunStepData[]): Promise<void>
   /** One step's output and tries, only for that run of that workflow. */
   getRunStepExtras(stepId: string, runId: string, workflowId: string): Promise<RunStepExtras | null>
-  listRunSteps(runId: string, workflowId: string): Promise<RunStepsResult>
+  /** That run's steps as its list shows them; none when the run isn't that workflow's. */
+  listRunSteps(runId: string, workflowId: string): Promise<RunStepListRow[]>
 
   // Project files (user-authored modules/assets/config, folded into the IR at prepare)
   listWorkflowFiles(workflowId: string): Promise<WorkflowFile[]>

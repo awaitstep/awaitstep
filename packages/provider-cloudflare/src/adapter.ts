@@ -22,13 +22,13 @@ import {
 import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
 import type {
   FunctionCallRequest,
+  RunFlushRequest,
   FunctionCallResult,
   HandlerConversionResult,
-  RunChange,
-  WatchRunOptions,
 } from '@awaitstep/codegen'
 import { InstanceExistsError } from '@awaitstep/codegen'
 import { callFunction, isCallableUrl } from './call-function.js'
+import { flushRun } from './run-flush.js'
 import { deployedWorkerUrl } from './deploy/worker-url.js'
 import { compileBundle } from './compile-bundle.js'
 import { generateScriptBundle, generateWorkflowBundle } from './codegen/generate.js'
@@ -36,7 +36,6 @@ import {
   describeProvider,
   importSpecifiers,
   providerFromSpecifier,
-  ProviderUnreadableError,
   RunGoneError,
   withoutComments,
 } from '@awaitstep/codegen'
@@ -50,8 +49,6 @@ import type {
   DeployResult,
   DeployRunOptions,
   ProviderConfig,
-  WorkflowRunStatus,
-  WorkflowRunDetail,
   LocalDevSession,
   LocalDevOptions,
   ProcessLogEntry,
@@ -68,11 +65,8 @@ import {
   stopLocalDev,
 } from './local-dev.js'
 import { workerName, sanitizedWorkflowName } from './naming.js'
-import { mapCFStatus } from './status-map.js'
-import { toRunDetail } from './run-detail.js'
-import { watchInstance } from './run-watch.js'
 import { CloudflareAPI } from './api.js'
-import { CloudflareApiError, goneFrom, unreadableSeconds } from './api-error.js'
+import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
@@ -305,10 +299,21 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
   readonly deploymentConfigUiSchema = cloudflareDeploymentConfigUiSchema
   private templateResolver?: TemplateResolver
   private deployer?: WranglerDeployer
+  private hostTracksRuns: boolean
 
-  constructor(options?: { templateResolver?: TemplateResolver; deployer?: WranglerDeployer }) {
+  constructor(options?: {
+    templateResolver?: TemplateResolver
+    deployer?: WranglerDeployer
+    /**
+     * The generated code is run by a Worker that keeps each run's journal and tracker itself (a runner of
+     * many workflows): its bundle carries neither, and tells that Worker of its inline nodes through the
+     * step object it is handed (`step.mark`).
+     */
+    hostTracksRuns?: boolean
+  }) {
     this.templateResolver = options?.templateResolver
     this.deployer = options?.deployer
+    this.hostTracksRuns = options?.hostTracksRuns === true
   }
 
   getDefaultDeploymentConfig(kind: 'workflow' | 'script' = 'workflow'): CloudflareDeploymentConfig {
@@ -446,29 +451,31 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {
     const { accountId, apiToken } = extractCredentials(config)
-    // An OAuth access token is not an API token; `/user/tokens/verify` refuses
-    // it. Its health is the account it can still reach.
-    if (config.credentials['authKind'] === 'oauth') {
-      const inspection = await checkCloudflareToken(apiToken, accountId, {
-        authKind: 'oauth',
-        expiresAt: config.credentials['expiresAt'] ?? null,
-      })
-      if (inspection.status === 'active') return { valid: true }
+    // An OAuth access token has no verify endpoint (its health is the account it can still
+    // reach), and an account-owned API token verifies at its account, not at the user's.
+    const oauth = config.credentials['authKind'] === 'oauth'
+    const inspection = await checkCloudflareToken(
+      apiToken,
+      accountId,
+      oauth
+        ? { authKind: 'oauth', expiresAt: config.credentials['expiresAt'] ?? null }
+        : { checkAccount: false },
+    )
+    if (inspection.status === 'active') return { valid: true }
+    const invalid = inspection.status === 'invalid'
+    if (oauth) {
       return {
         valid: false,
-        error:
-          inspection.status === 'invalid'
-            ? 'The OAuth connection is no longer authorized'
-            : 'Failed to reach Cloudflare to check the OAuth connection',
+        error: invalid
+          ? 'The OAuth connection is no longer authorized'
+          : 'Failed to reach Cloudflare to check the OAuth connection',
       }
     }
-    const api = new CloudflareAPI({ accountId, apiToken })
-    try {
-      const verified = await api.verifyToken()
-      if (!verified) return { valid: false, error: 'API token is invalid or expired' }
-      return { valid: true }
-    } catch {
-      return { valid: false, error: 'Failed to verify API token with Cloudflare' }
+    return {
+      valid: false,
+      error: invalid
+        ? 'API token is invalid or expired'
+        : 'Failed to verify API token with Cloudflare',
     }
   }
 
@@ -535,7 +542,15 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       triggerCode,
       retention,
       schedules,
-      reportRuns: Boolean(config?.envVars?.[REPORT_TOKEN_VAR]),
+      // Every deployed workflow carries the tracker's class; its runs are journaled when they have
+      // somewhere to report. A test session's are journaled too: its entry prints what the journal says,
+      // which is where the session's steps come from (`test-sessions/test-entry.ts`). None of it where the
+      // Worker that runs the code tracks its runs itself.
+      runTracker: !this.hostTracksRuns,
+      reportRuns:
+        !this.hostTracksRuns &&
+        (Boolean(config?.envVars?.[REPORT_TOKEN_VAR]) || config?.options?.['testSession'] === true),
+      stepMarks: this.hostTracksRuns,
     })
   }
 
@@ -825,6 +840,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return isCallableUrl(url)
   }
 
+  flushRun(request: RunFlushRequest, fetcher?: typeof fetch): Promise<boolean> {
+    return flushRun(request, fetcher)
+  }
+
   runUrl(recordedUrl: string | null, deploySettings: unknown): string | null {
     if (!recordedUrl || !isCallableUrl(recordedUrl)) return null
     // Wrangler printed it: the worker's own address, whatever its routes.
@@ -899,53 +918,6 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       if (goneFrom(err) === 'instance') return false
       throw err
     }
-  }
-
-  async getStatus(instanceId: string, config: ProviderConfig): Promise<WorkflowRunStatus> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — getStatus is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-
-    const api = new CloudflareAPI({ accountId, apiToken })
-    const status = await api.getInstanceStatus(workflowName, instanceId)
-
-    return {
-      instanceId: status.id,
-      status: mapCFStatus(status.status),
-      output: status.output,
-      error: status.error,
-    }
-  }
-
-  async getRunDetail(instanceId: string, config: ProviderConfig): Promise<WorkflowRunDetail> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — getRunDetail is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-    const api = new CloudflareAPI({ accountId, apiToken })
-    try {
-      return toRunDetail(await api.getInstanceStatus(workflowName, instanceId))
-    } catch (err) {
-      const seconds = unreadableSeconds(err)
-      if (seconds !== null) throw new ProviderUnreadableError((err as Error).message, seconds)
-      throw goneOr(err)
-    }
-  }
-
-  watchRun(
-    instanceId: string,
-    config: ProviderConfig,
-    options: WatchRunOptions,
-  ): AsyncIterable<RunChange> {
-    if (config.options?.['kind'] === 'script') {
-      throw new Error('Scripts have no instance lifecycle — watchRun is not supported')
-    }
-    const { accountId, apiToken } = extractCredentials(config)
-    const workflowName = sanitizedWorkflowName(config.options?.['workflowName'] as string)
-    return watchInstance({ accountId, apiToken, workflowName, instanceId, ...options })
   }
 
   async controlRun(

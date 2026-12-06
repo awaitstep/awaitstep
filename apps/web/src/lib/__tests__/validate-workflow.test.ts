@@ -231,7 +231,12 @@ describe('validateWorkflowForPublish', () => {
       )
     })
 
-    it('errors when timestamp is invalid', () => {
+    it.each([
+      ['text that is no date', 'not-a-date'],
+      ['an expression', '{{trigger.at}}'],
+      ['loose text Date.parse reads', 'June 1, 2026'],
+      ['a date with no time zone', '2026-06-01T09:30:00'],
+    ])('errors when timestamp is %s', (_, timestamp) => {
       const node = makeFlowNode({
         id: 's1',
         type: 'sleep_until',
@@ -239,11 +244,15 @@ describe('validateWorkflowForPublish', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { timestamp: 'not-a-date' },
+        data: { timestamp },
       })
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', message: 'Timestamp isn’t a valid date' }),
+        expect.objectContaining({
+          severity: 'error',
+          message:
+            'Timestamp needs a fixed date and time with a time zone, like 2026-01-01T09:00:00Z',
+        }),
       )
     })
 

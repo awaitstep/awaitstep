@@ -103,7 +103,6 @@ function RunView({
             entries={telemetry.entries}
             spanMs={telemetry.spanMs}
             loaded={telemetry.stepsLoaded}
-            notice={telemetry.stepsNotice}
             readFailed={readFailed}
             runStatus={run.status}
             selectedId={selected?.id}

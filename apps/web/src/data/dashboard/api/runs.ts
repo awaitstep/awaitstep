@@ -2,17 +2,31 @@ import type { WorkspaceItemListRow } from '@awaitstep/ir'
 import type { ApiFailing, ApiRunPage, ApiWorkspaceRun } from '../../../lib/dashboard-api'
 import type { RunSummary } from '../../../lib/api-client'
 import type { ItemKind, WorkspaceItem } from '../../../types/dashboard/items'
-import type { FailingItem, RunPage, RunResult, WorkspaceRun } from '../../../types/dashboard/runs'
+import type {
+  FailingItem,
+  RunPage,
+  RunShownResult,
+  WorkspaceRun,
+} from '../../../types/dashboard/runs'
 
 // Runs and workflows as the API lists them → the rows the Runs, Workflows,
 // Functions and Overview pages render.
 
 const FAILED = new Set(['errored', 'terminated'])
 
-/** The API's run status → the three results the pages show. */
-export function runResult(status: string): RunResult {
-  if (status === 'complete') return 'succeeded'
-  return FAILED.has(status) ? 'failed' : 'running'
+/** The API's run status → the result the pages show. */
+export function runResult(status: string): RunShownResult {
+  switch (status) {
+    case 'complete':
+      return 'succeeded'
+    case 'errored':
+      return 'failed'
+    case 'terminated':
+    case 'paused':
+      return status
+    default:
+      return 'running'
+  }
 }
 
 function isFinished(status: string): boolean {

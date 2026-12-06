@@ -5,6 +5,7 @@ import type { RunStep } from '../lib/api-client'
 import {
   buildRunTimeline,
   graphShapeOf,
+  isPausedRunStatus,
   isTerminalRunStatus,
   mapRunStepsToNodeStatuses,
   type RunGraphShape,
@@ -21,8 +22,6 @@ export interface RunTelemetry {
   steps: RunStep[]
   /** Whether the steps have been read at least once. */
   stepsLoaded: boolean
-  /** Why there are no steps, where the provider says. */
-  stepsNotice: string | undefined
   /** Per-node status for the canvas; undefined until the steps are in. */
   nodeStatuses: Record<string, StepStatus> | undefined
   entries: StepListEntry[]
@@ -41,8 +40,8 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
   const ir = page.graph?.ir ?? null
   const isActive = !isTerminalRunStatus(run.status)
 
-  // The steps held when the run ends may predate the sync that finalized
-  // them. One more read closes the gap, unless the stream has sent the last.
+  // The steps held when the run ends may predate the delivery that carried
+  // its last ones. One more read closes the gap, unless the stream has sent them.
   const wasActive = useRef(isActive)
   useEffect(() => {
     if (wasActive.current && !isActive) {
@@ -67,7 +66,7 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
   const shape = useMemo<RunGraphShape | null>(() => (graph ? graphShapeOf(graph) : null), [graph])
 
   const nodeStatuses = useMemo(() => {
-    // Only what the provider reported: no overlay until the steps are in, and a run that
+    // Only what the run reported: no overlay until the steps are in, and a run that
     // reported none (it never started, or its records are gone) colours nothing — a guess
     // from the graph would paint paths that never ran.
     if (!graph || !shape || !stepsResponse) return undefined
@@ -79,7 +78,7 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
     )
   }, [graph, shape, stepsResponse, steps, run.status])
 
-  const endedAt = isActive ? null : run.updatedAt
+  const endedAt = isActive && !isPausedRunStatus(run.status) ? null : run.updatedAt
   const { entries, spanMs } = useMemo(() => {
     const timeline = buildRunTimeline(steps, { status: run.status, endedAt })
     const list = buildStepList({
@@ -97,7 +96,6 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
     ir,
     steps,
     stepsLoaded: Boolean(stepsResponse),
-    stepsNotice: stepsResponse?.notice,
     nodeStatuses,
     entries,
     spanMs,

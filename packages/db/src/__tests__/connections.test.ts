@@ -398,31 +398,60 @@ describe.each([
       expect(await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-draft')).toBeNull()
     })
 
-    it('syncs a run under its own name, else its deploy’s', async () => {
+    it('names a run’s workflow as the run was started, else as its version’s deploy named it, its own account’s first', async () => {
       await h.adapter.createConnection(write())
-      await h.db
-        .update(h.schema.deployments)
-        .set({ connectionId: 'c-1', deployedName: 'From the deploy' })
-        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
-      const base = {
+      await h.adapter.createConnection(write({ id: 'c-2', name: 'Acme staging' }))
+      const d = h.schema.deployments
+      await h.db.delete(d).where(eq(d.workflowId, 'wf-enrich'))
+      const dep = (id: string, over: Partial<typeof d.$inferInsert>) => ({
+        id,
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2' as string | null,
+        versionNumber: 2,
+        serviceName: 'awaitstep-wf-enrich',
+        status: 'success',
+        createdAt: '2026-10-22T00:00:00.000Z',
+        updatedAt: '2026-10-22T00:00:00.000Z',
+        ...over,
+      })
+      await h.adapter.createRun({
+        id: 'run-n',
         workflowId: 'wf-enrich',
         versionId: 'v-enrich-2',
         versionNumber: 2,
         connectionId: 'c-1',
+        instanceId: 'i-n',
         status: 'running',
-      }
-      await h.adapter.createRun({
-        ...base,
-        id: 'run-own',
-        instanceId: 'i-own',
-        deployedName: 'Started under',
       })
-      await h.adapter.createRun({ ...base, id: 'run-old', instanceId: 'i-old' })
-      const name = async (runId: string) =>
-        (await h.adapter.getRunForSyncWithAccount(runId, 'wf-enrich', 'org-acme'))?.entry
-          .deployedName
-      expect(await name('run-own')).toBe('Started under')
-      expect(await name('run-old')).toBe('From the deploy')
+      const named = async () =>
+        (await h.adapter.getRunControl('run-n', 'wf-enrich', 'org-acme'))?.deployedName
+      // Never deployed, or only a deploy that failed: none, so the workflow's own name stands in.
+      expect(await named()).toBeNull()
+      await h.db.insert(d).values(dep('d-failed', { connectionId: 'c-1', deployedName: 'failed', status: 'failed' })) // prettier-ignore
+      expect(await named()).toBeNull()
+      // The same version on two accounts, the other's deploy newer: the run's own account wins.
+      await h.db.insert(d).values([
+        dep('d-own', { connectionId: 'c-1', deployedName: 'own' }),
+        dep('d-other', { connectionId: 'c-2', deployedName: 'other', createdAt: '2026-10-23T00:00:00.000Z' }), // prettier-ignore
+      ])
+      expect(await named()).toBe('own')
+      // Taken down there: the row stays, and still says what the run ran under.
+      await h.db.update(d).set({ status: 'taken_down' }).where(eq(d.id, 'd-own'))
+      expect(await named()).toBe('own')
+      // Nothing left on its own account: another account's deploy of the version.
+      await h.db.delete(d).where(eq(d.id, 'd-own'))
+      expect(await named()).toBe('other')
+      // The run's version deleted: both rows lost the id and kept the number.
+      await h.db.insert(d).values([
+        dep('d-v3', { versionId: null, versionNumber: 3, connectionId: 'c-1', deployedName: 'v3' }),
+        dep('d-v4', { versionId: null, versionNumber: 4, connectionId: 'c-1', deployedName: 'v4', createdAt: '2026-10-24T00:00:00.000Z' }), // prettier-ignore
+      ])
+      const r = h.schema.workflowRuns
+      await h.db.update(r).set({ versionId: null, versionNumber: 3 }).where(eq(r.id, 'run-n'))
+      expect(await named()).toBe('v3')
+      // The name the run itself was started under comes before any deploy's.
+      await h.db.update(r).set({ deployedName: 'Started under' }).where(eq(r.id, 'run-n'))
+      expect(await named()).toBe('Started under')
     })
 
     it('reads what run control needs in one go, the account only when it is the organization’s', async () => {
@@ -457,7 +486,81 @@ describe.each([
       expect(await h.adapter.getRunControl('run-c', 'wf-sync', 'org-acme')).toBeNull()
     })
 
-    it('reads a run’s sync row and its account together, the account only for its organization', async () => {
+    it('reads, with a run’s control, what a call to its tracker is signed for, only through the organization’s account', async () => {
+      await h.adapter.createConnection(write())
+      await h.db
+        .update(h.schema.deployments)
+        .set({
+          connectionId: 'c-1',
+          status: 'success',
+          serviceUrl: 'https://orders.example.workers.dev',
+          configSnapshot: '{"runTracker":true}',
+        })
+        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
+      await h.adapter.createRun({
+        id: 'run-t',
+        workflowId: 'wf-enrich',
+        versionId: 'v-enrich-2',
+        versionNumber: 2,
+        connectionId: 'c-1',
+        instanceId: 'i-t',
+        status: 'running',
+      })
+      // Nothing deployed with a key yet: a deploy from before runs reported themselves.
+      expect(await h.adapter.getRunControl('run-t', 'wf-enrich', 'org-acme')).toMatchObject({
+        reportKey: null,
+        live: { serviceUrl: 'https://orders.example.workers.dev', settings: '{"runTracker":true}' },
+      })
+      await h.db.insert(h.schema.runReportKeys).values({ workflowId: 'wf-enrich', connectionId: 'c-1', key: 'key-1', createdAt: T0 }) // prettier-ignore
+      const target = await h.adapter.getRunControl('run-t', 'wf-enrich', 'org-acme')
+      expect(target?.reportKey).toBe('key-1')
+      expect(typeof target?.live?.versionNumber).toBe('number')
+      // Another organization's caller is given neither the key nor where the workflow answers.
+      expect(await h.adapter.getRunControl('run-t', 'wf-enrich', 'org-globex')).toMatchObject({
+        connection: null,
+        live: { versionId: null, versionNumber: null, serviceUrl: null, settings: null },
+        reportKey: null,
+      })
+    })
+
+    it('reads, with a run’s tracker, what a call to it is signed for and where, without the account’s credentials', async () => {
+      await h.adapter.createConnection(write())
+      await h.db
+        .update(h.schema.deployments)
+        .set({
+          connectionId: 'c-1',
+          status: 'success',
+          serviceUrl: 'https://orders.example.workers.dev',
+          configSnapshot: '{"runTracker":true}',
+        }) // prettier-ignore
+        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
+      await h.adapter.createRun({ id: 'run-k', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-1', instanceId: 'i-k', status: 'running' }) // prettier-ignore
+      await h.db.insert(h.schema.runReportKeys).values({ workflowId: 'wf-enrich', connectionId: 'c-1', key: 'key-1', createdAt: T0 }) // prettier-ignore
+      const tracker = await h.adapter.getRunTracker('run-k', 'wf-enrich', 'org-acme')
+      expect(tracker).toMatchObject({
+        status: 'running',
+        instanceId: 'i-k',
+        connectionId: 'c-1',
+        provider: expect.any(String),
+        reportKey: 'key-1',
+        live: { serviceUrl: 'https://orders.example.workers.dev', settings: '{"runTracker":true}' },
+      })
+      const control = await h.adapter.getRunControl('run-k', 'wf-enrich', 'org-acme')
+      expect(tracker?.live).toEqual(control?.live)
+      expect(tracker?.reportKey).toBe(control?.reportKey)
+      expect(tracker).not.toHaveProperty('connection')
+      expect(JSON.stringify(tracker)).not.toContain(CREDS)
+      // Another organization's caller is given neither the key nor where the workflow answers.
+      expect(await h.adapter.getRunTracker('run-k', 'wf-enrich', 'org-globex')).toMatchObject({
+        provider: null,
+        reportKey: null,
+        live: { versionId: null, versionNumber: null, serviceUrl: null, settings: null },
+      })
+      // Another workflow's address finds nothing.
+      expect(await h.adapter.getRunTracker('run-k', 'wf-sync', 'org-acme')).toBeNull()
+    })
+
+    it('reads how a run came out with no account beside it, only for its workflow and organization', async () => {
       await h.adapter.createConnection(write())
       await h.adapter.createRun({
         id: 'run-s',
@@ -468,37 +571,15 @@ describe.each([
         instanceId: 'i-s',
         status: 'running',
       })
-      const found = await h.adapter.getRunForSyncWithAccount('run-s', 'wf-enrich', 'org-acme')
-      // What the workflow is comes with it: a function's runs are calls, never read back.
-      expect(found?.entry.workflowKind).toBe('workflow')
-      expect(found?.entry.run.id).toBe('run-s')
-      expect(found?.entry.workflowName).toBe('Lead enrichment')
-      expect(found?.connection?.credentials).toBe(CREDS)
-      expect(
-        (await h.adapter.getRunForSyncWithAccount('run-s', 'wf-enrich', 'org-globex'))?.connection,
-      ).toBeNull()
-      expect(await h.adapter.getRunForSyncWithAccount('run-s', 'wf-sync', 'org-acme')).toBeNull()
-      // Asked for one kind of account only: another's comes back unopened, the run still does.
-      const asked: string[] = []
-      const other = await h.adapter.getRunForSyncWithAccount(
-        'run-s',
-        'wf-enrich',
-        'org-acme',
-        (p) => {
-          asked.push(p)
-          return false
-        },
-      )
-      expect(asked).toEqual([found?.connection?.provider])
-      expect(other?.entry.run.id).toBe('run-s')
-      expect(other?.connection).toBeNull()
-      const same = await h.adapter.getRunForSyncWithAccount(
-        'run-s',
-        'wf-enrich',
-        'org-acme',
-        () => true,
-      )
-      expect(same?.connection?.credentials).toBe(CREDS)
+      const found = await h.adapter.getRunOutcome('run-s', 'wf-enrich', 'org-acme')
+      // What the workflow is comes with it: a function's runs are calls.
+      expect(found).toMatchObject({ status: 'running', error: null, workflowKind: 'workflow', workflowName: 'Lead enrichment' }) // prettier-ignore
+      expect(found?.place.organizationId).toBe('org-acme')
+      // Telling of a failure needs no account: nothing of one is read.
+      expect(JSON.stringify(found)).not.toContain(CREDS)
+      expect(found).not.toHaveProperty('connection')
+      expect(await h.adapter.getRunOutcome('run-s', 'wf-enrich', 'org-globex')).toBeNull()
+      expect(await h.adapter.getRunOutcome('run-s', 'wf-sync', 'org-acme')).toBeNull()
     })
 
     it('reads a run’s page in its own columns, only for its workflow', async () => {
@@ -566,7 +647,6 @@ describe.each([
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
         account: { name: 'Acme production', credentials: CREDS },
-        endUnconfirmed: false,
       })
       expect(await h.adapter.getRunPage('run-p', 'wf-sync', 'org-acme', 'p-101')).toBeNull()
       // A project that never added it is not told of it; another organization does not have it at all.
@@ -591,25 +671,6 @@ describe.each([
       ).toBeNull()
     })
 
-    it('reads what moves of a run, only for its workflow', async () => {
-      await h.adapter.createRun({
-        id: 'run-s',
-        workflowId: 'wf-enrich',
-        versionId: 'v-enrich-2',
-        versionNumber: 2,
-        connectionId: null,
-        instanceId: 'i-s',
-        status: 'running',
-      })
-      expect(await h.adapter.getRunState('run-s', 'wf-enrich')).toEqual({
-        status: 'running',
-        output: null,
-        error: null,
-        updatedAt: expect.any(String),
-      })
-      expect(await h.adapter.getRunState('run-s', 'wf-sync')).toBeNull()
-    })
-
     it('reads what moves with its steps in one statement, each sent once and in order', async () => {
       await h.adapter.createRun({
         id: 'run-m',
@@ -624,16 +685,12 @@ describe.each([
         record: { status: 'running', output: null, error: null },
         steps: [],
       })
-      const step = {
-        kind: 'do' as const,
-        stepIndex: 1,
-        status: 'complete' as const,
-        attemptCount: 2,
-      }
-      await h.adapter.upsertRunSteps('run-m', [
-        { ...step, id: 's-2', stepName: 'Second', startedAt: '2026-12-01T00:00:02.000Z' },
+      const at = '2026-12-01T00:00:00.000Z'
+      const row = { runId: 'run-m', kind: 'do', stepIndex: 1, status: 'complete', attemptCount: 2, createdAt: at, updatedAt: at } // prettier-ignore
+      await h.db.insert(h.schema.workflowRunSteps).values([
+        { ...row, id: 's-2', stepName: 'Second', startedAt: '2026-12-01T00:00:02.000Z' },
         {
-          ...step,
+          ...row,
           id: 's-1',
           nodeId: 'n1',
           stepName: 'First',
@@ -661,8 +718,34 @@ describe.each([
       ])
       // The same steps as the list read by itself.
       const listed = await h.adapter.listRunSteps('run-m', 'wf-enrich')
-      expect(found?.steps.map((s) => s.id)).toEqual(listed.steps.map((s) => s.id))
+      expect(found?.steps?.map((s) => s.id)).toEqual(listed.map((s) => s.id))
       expect(await h.adapter.getRunStateWithSteps('run-m', 'wf-sync')).toBeNull()
+    })
+
+    it('sends a run’s steps only when its tracker has delivered since the last read', async () => {
+      await h.adapter.createRun({ id: 'run-h', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: null, instanceId: 'i-h', status: 'running' }) // prettier-ignore
+      const delivered = (generation: number, stepsRev: number) =>
+        h.db
+          .update(h.schema.workflowRuns)
+          .set({ generation, stepsRev })
+          .where(eq(h.schema.workflowRuns.id, 'run-h'))
+      const at = '2026-12-01T00:00:00.000Z'
+      await h.db.insert(h.schema.workflowRunSteps).values({ id: 's-h', runId: 'run-h', stepName: 'Only', kind: 'do', stepIndex: 1, status: 'complete', createdAt: at, updatedAt: at }) // prettier-ignore
+      const read = (seen?: { generation: number; rev: number }) =>
+        h.adapter.getRunStateWithSteps('run-h', 'wf-enrich', seen)
+      // No tracker has delivered: asked with nothing the steps come, asked with that state they do not.
+      const none = { generation: 0, rev: 0 }
+      expect(await read()).toMatchObject({ stepsAt: none, steps: [{ id: 's-h' }] })
+      expect(await read(none)).toMatchObject({ stepsAt: none, steps: null, record: { status: 'running' } }) // prettier-ignore
+      await delivered(7, 3)
+      expect(await read(none)).toMatchObject({ stepsAt: { generation: 7, rev: 3 }, steps: [{ id: 's-h' }] }) // prettier-ignore
+      expect(await read({ generation: 7, rev: 3 })).toMatchObject({ steps: null, record: { status: 'running' } }) // prettier-ignore
+      await delivered(7, 4)
+      expect(await read({ generation: 7, rev: 3 })).toMatchObject({ stepsAt: { generation: 7, rev: 4 }, steps: [{ id: 's-h' }] }) // prettier-ignore
+      // Another tracker at the same revision is another state.
+      await delivered(8, 4)
+      expect(await read({ generation: 7, rev: 4 })).toMatchObject({ steps: [{ id: 's-h' }] })
+      expect(await h.adapter.getRunStateWithSteps('run-h', 'wf-sync', none)).toBeNull()
     })
 
     it('names what is live on that account as its deploy named it', async () => {

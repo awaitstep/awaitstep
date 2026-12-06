@@ -77,6 +77,19 @@ describe('maskStepLabels', () => {
     expect(masked).not.toMatch(/nap|wait \(|loop body/)
   })
 
+  // An inline node's label is no use of a variable another node declared under the same words.
+  it('blanks the label of an inline node’s marks and of its wrapped call', () => {
+    const code = [
+      'flow.mark("uses fetch_user (e)", "start");',
+      'flow.mark("uses fetch_user (e)", "end");',
+      'const r = await flow.inline("calls fetch_user (f)", () => 1);',
+    ].join('\n')
+    const masked = maskStepLabels(code)
+    expect(masked).toHaveLength(code.length)
+    expect(masked).not.toMatch(/fetch_user/)
+    expect(masked).toContain('"start"')
+  })
+
   it('leaves other strings alone', () => {
     const code = 'await flow.http("fetch_user (a)")'
     expect(maskStepLabels(code)).toBe(code)

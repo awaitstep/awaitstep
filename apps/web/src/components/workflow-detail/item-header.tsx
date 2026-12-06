@@ -31,7 +31,7 @@ interface ItemHeaderProps {
 
 /**
  * A workflow or function's head (boards `WorkflowDetail`, `FunctionDetail`):
- * its name and state, Open editor · Deploy · Trigger (a function: Open editor · Call ·
+ * its name and state, Open editor · Run · Deploy (a function: Open editor · Call ·
  * Publish) · ⋯, the lock banner,
  * and its Overview/Runs/Deployments tabs. Both kinds read the same.
  */
@@ -143,21 +143,18 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
             <Pencil aria-hidden="true" className="size-3.5" />
             Open editor
           </RouterShellLink>
-          {/* A function is called, between the editor and Publish (24i); a workflow is triggered. */}
-          {isFunction && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              title={callTitle}
-              disabled={!isLive}
-              onClick={handleOpenTrigger}
-            >
-              <Play aria-hidden="true" className="size-3.5" />
-              Call
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            title={isFunction ? callTitle : triggerTitle}
+            disabled={!isLive}
+            onClick={handleOpenTrigger}
+          >
+            <Play aria-hidden="true" className="size-3.5" />
+            {isFunction ? 'Call' : 'Run'}
+          </Button>
           <DeployButton
             workflowId={head.id}
             currentVersionId={head.currentVersionId}
@@ -165,20 +162,6 @@ export function ItemHeader({ slugs, head, tab }: ItemHeaderProps) {
             deployBlocked={head.deployBlocked}
             shortcut
           />
-          {!isFunction && (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-8"
-              aria-label="Trigger a run"
-              title={triggerTitle}
-              disabled={!isLive}
-              onClick={handleOpenTrigger}
-            >
-              <Play aria-hidden="true" className="size-3.5" />
-            </Button>
-          )}
           <ItemActionsMenu slugs={slugs} head={head} />
         </div>
       </div>

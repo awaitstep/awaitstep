@@ -34,19 +34,46 @@ function keyOf(secret: string): Promise<CryptoKey> {
   )
 }
 
+/**
+ * A deploy's token. The same claims always give the same token, whatever order they were written in: the
+ * app makes it again from them when it signs a call to that deploy (a flush), and the two must match.
+ */
 export async function signReportToken(secret: string, claims: ReportClaims): Promise<string> {
-  const payload = encoded(encoder.encode(JSON.stringify(claims)))
-  const signature = await crypto.subtle.sign('HMAC', await keyOf(secret), encoder.encode(payload))
-  return `${payload}.${encoded(new Uint8Array(signature))}`
+  const { organizationId, workflowId, connectionId, versionId, versionNumber, key } = claims
+  const ordered = { organizationId, workflowId, connectionId, versionId, versionNumber, key }
+  const payload = encoded(encoder.encode(JSON.stringify(ordered)))
+  return `${payload}.${await reportSigningSecret(secret, payload)}`
 }
 
-/** The token's claims, or null when this API didn't sign it. Whether its key still holds is the database's to say. */
-export async function readReportToken(secret: string, token: string): Promise<ReportClaims | null> {
-  const [payload, signature, ...rest] = token.split('.')
-  const given = decoded(signature ?? '')
-  const claims = decoded(payload ?? '')
-  if (!claims || !given || rest.length > 0) return null
-  const key = await keyOf(secret)
-  const valid = await crypto.subtle.verify('HMAC', key, given, encoder.encode(payload))
-  return valid ? (JSON.parse(new TextDecoder().decode(claims)) as ReportClaims) : null
+/**
+ * What a deploy signs its requests with: the second part of its token, this API's own signature of the
+ * first. It never travels after the deploy; a request signed with it proves its sender holds the token.
+ */
+export async function reportSigningSecret(secret: string, payload: string): Promise<string> {
+  const signature = await crypto.subtle.sign('HMAC', await keyOf(secret), encoder.encode(payload))
+  return encoded(new Uint8Array(signature))
+}
+
+/**
+ * The claims in a token's first part. Only for one a request was signed under: the signature is what says
+ * this API wrote them. Null for what is not claims at all.
+ */
+export function reportClaimsOf(payload: string): ReportClaims | null {
+  const bytes = decoded(payload)
+  if (!bytes) return null
+  try {
+    const claims = JSON.parse(new TextDecoder().decode(bytes)) as Partial<ReportClaims> | null
+    const text = (value: unknown) => typeof value === 'string' && value !== ''
+    return claims &&
+      text(claims.organizationId) &&
+      text(claims.workflowId) &&
+      text(claims.connectionId) &&
+      text(claims.versionId) &&
+      text(claims.key) &&
+      Number.isSafeInteger(claims.versionNumber)
+      ? (claims as ReportClaims)
+      : null
+  } catch {
+    return null
+  }
 }

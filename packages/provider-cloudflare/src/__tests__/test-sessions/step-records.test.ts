@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_STEP_ERROR_LIMIT } from '@awaitstep/codegen'
+import type { JournalEvent } from '@awaitstep/sdk'
 import {
-  MAX_ATTEMPTS,
   MAX_BYTES,
   MAX_INSTANCES,
-  MAX_NAME,
   MAX_MARKER_LINE,
+  MAX_NAME,
   MAX_STEPS,
   parseStepMarker,
   stepMarker,
@@ -16,145 +16,260 @@ import {
 } from '../../test-sessions/step-records.js'
 
 const marker = stepMarker('sess-1')
-const event = (over: Partial<StepEvent> = {}): StepEvent => ({
-  instanceId: 'i-1',
-  name: 'Fetch',
-  kind: 'do',
-  index: 1,
-  event: 'attempt',
-  at: 1_000,
-  attempt: 1,
-  ...over,
-})
-const line = (value: unknown) => `${marker}${JSON.stringify(value)}`
+const CREATED = 1_000
+
+/** A journal event as the entry prints it, for a run of the given id. */
+const said = (
+  event: Record<string, unknown>,
+  over: { runId?: string; codeAt?: number; cut?: boolean } = {},
+): StepEvent =>
+  ({
+    run: {
+      workflow: 'workflow',
+      runId: over.runId ?? 'i-1',
+      createdAt: CREATED,
+      codeAt: over.codeAt ?? CREATED,
+    },
+    event: { expectBy: 99_999, ...event } as JournalEvent,
+    cut: over.cut ?? false,
+  }) as StepEvent
+
+const ref = (name = 'Fetch', kind = 'do', index = 0) => ({ name, kind, index })
+const start = (at: number, attempt = 1, name = 'Fetch') =>
+  ({ t: 'step-start', ...ref(name), attempt, at }) as const
+const end = (at: number, more: Record<string, unknown> = {}, attempt = 1, name = 'Fetch') =>
+  ({ t: 'step-end', ...ref(name), attempt, status: 'complete', at, ...more }) as const
+const BOOM = { name: 'Error', message: 'boom' }
+
+/** What a session's entry prints for an event. */
+const lineOf = (given: StepEvent, mark = marker) =>
+  `${mark}${JSON.stringify({ ...given.run, cut: given.cut, event: given.event })}`
+const rawLine = (value: Record<string, unknown>) => `${marker}${JSON.stringify(value)}`
+const wire = {
+  runId: 'i-1',
+  createdAt: CREATED,
+  cut: false,
+  event: { t: 'run-start', at: 5, expectBy: 9 },
+}
 
 describe('parseStepMarker', () => {
   it('reads a well-formed line, also after what the runtime puts before it', () => {
-    expect(parseStepMarker(line(event()), marker)).toEqual(event())
-    expect(parseStepMarker(`[wrangler:info] ${line(event())}`, marker)).toEqual(event())
+    const given = said({ t: 'run-start', at: 5 })
+    const parsed = parseStepMarker(lineOf(given), marker)
+    expect(parsed).toMatchObject({
+      run: { runId: 'i-1', createdAt: CREATED, codeAt: CREATED },
+      event: { t: 'run-start', at: 5 },
+      cut: false,
+    })
+    expect(parseStepMarker(`[wrangler:info] ${lineOf(given)}`, marker)).toEqual(parsed)
+  })
+
+  it('carries a cut mark through', () => {
+    expect(parseStepMarker(lineOf(said(end(5), { cut: true })), marker)!.cut).toBe(true)
   })
 
   it.each([
-    ['another session’s marker', `${stepMarker('sess-2')}${JSON.stringify(event())}`],
-    ['no marker', JSON.stringify(event())],
+    ['another session’s marker', `${stepMarker('sess-2')}${JSON.stringify(wire)}`],
+    ['no marker', JSON.stringify(wire)],
     ['not JSON', `${marker}{nope`],
-    ['an array', line([event()])],
-    ['an unknown kind', line({ ...event(), kind: 'rollback' })],
-    ['an unknown event', line({ ...event(), event: 'paused' })],
-    ['no instance', line({ ...event(), instanceId: '' })],
-    ['a zero index', line({ ...event(), index: 0 })],
-    ['a fractional attempt', line({ ...event(), attempt: 1.5 })],
-    ['a malformed error', line({ ...event(), error: { message: 1 } })],
-    // A `Date` cannot hold it: reading the record would throw.
-    ['a time out of range', line({ ...event(), at: 1e300 })],
-    ['an instance id the API would not take', line({ ...event(), instanceId: 'i'.repeat(101) })],
-    ['an oversize line', line({ ...event(), output: 'x'.repeat(MAX_MARKER_LINE) })],
+    ['an array', rawLine([wire] as never)],
+    ['no run id', rawLine({ ...wire, runId: undefined })],
+    ['an empty run id', rawLine({ ...wire, runId: '' })],
+    ['a run id the API would not take', rawLine({ ...wire, runId: 'i'.repeat(101) })],
+    ['a creation time that is not a number', rawLine({ ...wire, createdAt: '1000' })],
+    ['no event', rawLine({ ...wire, event: undefined })],
+    ['an event that is not an object', rawLine({ ...wire, event: 'run-start' })],
+    [
+      'an event of an unknown kind',
+      rawLine({ ...wire, event: { t: 'paused', at: 5, expectBy: 9 } }),
+    ],
+    [
+      'a mark of a kind that is not inline',
+      rawLine({
+        ...wire,
+        event: { t: 'mark', what: 'start', name: 'x', kind: 'do', index: 0, at: 5, expectBy: 9 },
+      }),
+    ],
+    ['an oversize line', rawLine({ ...wire, junk: 'x'.repeat(MAX_MARKER_LINE) })],
   ])('rejects %s', (_label, text) => {
     expect(parseStepMarker(text, marker)).toBeNull()
   })
+
+  it('holds a line it did not write to a test’s limits for names and errors', () => {
+    const parsed = parseStepMarker(
+      lineOf(
+        said(
+          end(5, {
+            status: 'errored',
+            name: 'n'.repeat(5_000),
+            error: { name: 'E'.repeat(5_000), message: 'm'.repeat(40_000) },
+          }),
+        ),
+      ),
+      marker,
+    )!
+    const kept = parsed.event as Extract<JournalEvent, { t: 'step-end' }>
+    expect(kept.name.length).toBeLessThanOrEqual(MAX_NAME)
+    expect(kept.error!.name).toHaveLength(100)
+    expect(kept.error!.message.length).toBeLessThanOrEqual(TEST_STEP_ERROR_LIMIT + 1)
+  })
 })
 
-it('holds a line it did not write to the entry’s limits', () => {
-  const parsed = parseStepMarker(
-    line({
-      ...event(),
-      name: 'n'.repeat(5_000),
-      error: { name: 'E'.repeat(5_000), message: 'm'.repeat(40_000) },
-    }),
-    marker,
-  )!
-  expect(parsed.name).toHaveLength(MAX_NAME)
-  expect(parsed.error!.name).toHaveLength(100)
-  expect(parsed.error!.message.length).toBeLessThanOrEqual(TEST_STEP_ERROR_LIMIT + 1)
-})
+function steps(records: StepRecords, id = 'i-1') {
+  return records.read(id).steps
+}
 
 describe('StepRecords', () => {
   it('records retries with their errors, then the finish', () => {
     const records = new StepRecords()
-    const boom = { name: 'Error', message: 'boom' }
-    records.write(event({ attempt: 1, at: 1 }))
-    records.write(event({ event: 'attemptFailed', attempt: 1, at: 2, error: boom }))
-    records.write(event({ attempt: 2, at: 3 }))
-    records.write(event({ event: 'attemptFailed', attempt: 2, at: 4, error: boom }))
-    records.write(event({ attempt: 3, at: 5 }))
-    records.write(event({ event: 'done', attempt: undefined, at: 6, output: { ok: 1 } }))
-    const [step] = records.read('i-1').steps
-    expect(step).toMatchObject({ status: 'complete', attemptCount: 3, output: { ok: 1 } })
+    records.write(said({ t: 'run-start', at: 1 }))
+    records.write(said(start(2, 1)))
+    records.write(said(end(3, { status: 'retrying', error: BOOM }, 1)))
+    records.write(said(start(4, 2)))
+    records.write(said(end(5, { status: 'retrying', error: BOOM }, 2)))
+    records.write(said(start(6, 3)))
+    records.write(said(end(7, { output: '{"ok":1}' }, 3)))
+    const [step] = steps(records)
+    expect(step).toMatchObject({
+      name: 'Fetch',
+      kind: 'do',
+      index: 1,
+      status: 'complete',
+      attemptCount: 3,
+      output: { ok: 1 },
+      start: new Date(2).toISOString(),
+      end: new Date(7).toISOString(),
+    })
     expect(step!.error).toBeUndefined()
-    expect(step!.attempts!.map((a) => a.error?.message)).toEqual(['boom', 'boom', undefined])
+    expect(step!.attempts!.map((a) => [a.number, a.error?.message])).toEqual([
+      [1, 'boom'],
+      [2, 'boom'],
+      [3, undefined],
+    ])
+  })
+
+  it('shows a step that is being retried as running', () => {
+    const records = new StepRecords()
+    records.write(said(start(2, 1)))
+    records.write(said(end(3, { status: 'retrying', error: BOOM }, 1)))
+    expect(steps(records)[0]).toMatchObject({ status: 'running', attemptCount: 1 })
   })
 
   it('never reopens a settled step when a replay reports it again', () => {
     const records = new StepRecords()
-    records.write(event({ kind: 'sleep', event: 'waiting', attempt: undefined, at: 1 }))
-    records.write(event({ kind: 'sleep', event: 'done', attempt: undefined, at: 2 }))
-    // The engine replays `run`: the same sleep is called again.
-    records.write(event({ kind: 'sleep', event: 'waiting', attempt: undefined, at: 3 }))
-    records.write(event({ kind: 'sleep', event: 'done', attempt: undefined, at: 4 }))
-    const [step] = records.read('i-1').steps
-    expect(step).toMatchObject({ status: 'complete', end: new Date(2).toISOString() })
+    const sleep = { name: 'Nap', kind: 'sleep', index: 0 }
+    records.write(said({ t: 'wait-start', ...sleep, until: 50, at: 1 }))
+    records.write(said({ t: 'wait-end', ...sleep, at: 2 }))
+    // The platform runs the code from the top again: the same sleep is reported again, a run later.
+    records.write(said({ t: 'wait-start', ...sleep, until: 50, at: 3 }, { codeAt: 3 }))
+    records.write(said({ t: 'wait-end', ...sleep, at: 4 }, { codeAt: 3 }))
+    expect(steps(records)).toHaveLength(1)
+    expect(steps(records)[0]).toMatchObject({
+      kind: 'sleep',
+      status: 'complete',
+      end: new Date(2).toISOString(),
+    })
   })
 
-  it('keeps a failed step failed', () => {
+  it('keeps a failed step failed when a replay reports its failure again or a late retry lands', () => {
     const records = new StepRecords()
     const error = { name: 'Error', message: 'gave up' }
-    records.write(event({ event: 'failed', attempt: undefined, error }))
-    records.write(event({ event: 'done', attempt: undefined }))
-    expect(records.read('i-1').steps[0]).toMatchObject({ status: 'errored', error })
+    records.write(said(start(1)))
+    records.write(said(end(2, { status: 'errored', error })))
+    records.write(said(end(3, { status: 'retrying', error: BOOM })))
+    records.write(said(end(2, { status: 'errored', error }), { codeAt: 5 }))
+    expect(steps(records)[0]).toMatchObject({
+      status: 'errored',
+      error,
+      end: new Date(2).toISOString(),
+    })
   })
 
-  it('counts tries past the kept attempts', () => {
+  it('lists no steps for a run that has only been created', () => {
     const records = new StepRecords()
-    for (let n = 1; n <= MAX_ATTEMPTS + 5; n++) records.write(event({ attempt: n }))
-    const [step] = records.read('i-1').steps
-    expect(step!.attemptCount).toBe(MAX_ATTEMPTS + 5)
-    expect(step!.attempts).toHaveLength(MAX_ATTEMPTS)
+    records.write(said({ t: 'created', at: 1 }))
+    expect(records.read('i-1')).toEqual({ steps: [] })
+  })
+
+  it('maps the kinds of a run’s waits, and numbers each step from 1', () => {
+    const records = new StepRecords()
+    records.write(said({ t: 'wait-start', ...ref('Approve', 'event'), until: 500, at: 1 }))
+    records.write(said({ t: 'mark', what: 'start', ...ref('Tidy', 'inline'), at: 2 }))
+    records.write(said({ t: 'mark', what: 'end', ...ref('Tidy', 'inline'), at: 3 }))
+    const read = steps(records)
+    expect(read.map((s) => [s.name, s.kind, s.index, s.status])).toEqual([
+      ['Approve', 'waitForEvent', 1, 'waiting'],
+      ['Tidy', 'inline', 1, 'complete'],
+    ])
+    // An inline node is not a step of the platform's: it has no tries.
+    expect(read[1]!.attempts).toBeUndefined()
+  })
+
+  it('closes the inline step a failed run stopped in at once, with the run’s error', () => {
+    const records = new StepRecords()
+    records.write(said({ t: 'run-start', at: 1 }))
+    records.write(said({ t: 'mark', what: 'start', ...ref('Tidy', 'inline'), at: 2 }))
+    records.write(said({ t: 'run-end', status: 'errored', error: BOOM, at: 3 }))
+    expect(steps(records)[0]).toMatchObject({ kind: 'inline', status: 'errored', error: BOOM })
   })
 
   it('keeps the first 500 steps of an instance and says the rest are missing', () => {
     const records = new StepRecords()
-    for (let n = 1; n <= MAX_STEPS + 100; n++) records.write(event({ index: n }))
+    for (let n = 0; n < MAX_STEPS + 100; n++) records.write(said(end(n + 1, {}, 1, `s${n}`)))
     const read = records.read('i-1')
     expect(read.steps).toHaveLength(MAX_STEPS)
+    expect(read.steps[0]!.name).toBe('s0')
     expect(read.incomplete).toBe(true)
   })
 
   it('keeps the newest 20 instances; a dropped one reads as incomplete', () => {
     const records = new StepRecords()
-    for (let n = 1; n <= MAX_INSTANCES + 1; n++) records.write(event({ instanceId: `i-${n}` }))
+    for (let n = 1; n <= MAX_INSTANCES + 1; n++) records.write(said(end(n), { runId: `i-${n}` }))
     expect(records.read('i-1')).toEqual({ steps: [], incomplete: true })
-    expect(records.read(`i-${MAX_INSTANCES + 1}`).steps).toHaveLength(1)
-    expect(records.read('i-2').steps).toHaveLength(1)
+    expect(steps(records, `i-${MAX_INSTANCES + 1}`)).toHaveLength(1)
+    expect(steps(records, 'i-2')).toHaveLength(1)
     // Heard of again: it starts over, marked as missing its earlier steps.
-    records.write(event({ instanceId: 'i-1', index: 2 }))
+    records.write(said(end(50), { runId: 'i-1' }))
     expect(records.read('i-1').incomplete).toBe(true)
     expect(records.read('never')).toEqual({ steps: [] })
   })
 
   it('keeps steps’ states, not their output, past the byte budget', () => {
     const records = new StepRecords()
-    const big = 'x'.repeat(7_000)
-    for (let n = 1; n <= 400; n++) {
-      records.write(event({ index: n, event: 'done', attempt: undefined, output: big }))
+    const big = JSON.stringify('x'.repeat(7_000))
+    for (let n = 0; n < 400; n++) {
+      records.write(said(end(n + 1, { output: big }, 1, `s${n}`)))
     }
-    const steps = records.read('i-1').steps
-    expect(steps).toHaveLength(400)
-    expect(steps.every((step) => step.status === 'complete')).toBe(true)
-    expect(steps.at(-1)!.output).toBeUndefined()
-    expect(steps[0]!.output).toBe(big)
+    const read = steps(records)
+    expect(read).toHaveLength(400)
+    expect(read.every((step) => step.status === 'complete')).toBe(true)
+    expect(read.at(-1)!.output).toBeUndefined()
+    expect(read[0]!.output).toBe('x'.repeat(7_000))
   })
 
   // Forged lines full of errors, for one instance, must not grow past the budget.
   it('keeps errors out past the byte budget too', () => {
     const records = new StepRecords()
     const error = { name: 'Error', message: 'e'.repeat(2_000) }
-    for (let n = 1; n <= MAX_STEPS; n++) {
-      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        records.write(event({ index: n, event: 'attemptFailed', attempt, error }))
+    for (let n = 0; n < MAX_STEPS; n++) {
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        records.write(said(end(n + 1, { status: 'retrying', error }, attempt, `s${n}`)))
       }
     }
-    const kept = JSON.stringify(records.read('i-1')).length
-    expect(kept).toBeLessThan(MAX_BYTES * 2)
+    const read = steps(records)
+    expect(JSON.stringify(read).length).toBeLessThan(MAX_BYTES * 2)
+    expect(read.at(-1)!.attempts?.every((a) => a.error === undefined)).toBe(true)
+  })
+
+  it('marks an output the entry cut, and one that no longer parses is kept as text', () => {
+    const records = new StepRecords()
+    records.write(said(end(1, { output: '{"a":1}' }, 1, 'cutOnly'), { cut: true }))
+    records.write(said(end(2, { output: '{"a":"xxx' }, 1, 'unparsed'), { cut: true }))
+    records.write(said(end(3, { output: '{"a":1}' }, 1, 'whole')))
+    const byName = Object.fromEntries(steps(records).map((s) => [s.name, s]))
+    expect(byName['cutOnly']).toMatchObject({ output: { a: 1 }, outputTruncated: true })
+    expect(byName['unparsed']).toMatchObject({ output: '{"a":"xxx', outputTruncated: true })
+    expect(byName['whole']!.outputTruncated).toBeUndefined()
   })
 })
 
@@ -169,10 +284,10 @@ describe('stepsFromLines', () => {
   it('reads one instance from mixed output, skipping other lines', () => {
     const lines = [
       'hello',
-      line(event()),
-      line(event({ instanceId: 'i-2' })),
-      `${stepMarker('forged')}${JSON.stringify(event({ name: 'Forged' }))}`,
-      line(event({ event: 'done', attempt: undefined })),
+      lineOf(said(start(1))),
+      lineOf(said(start(1, 1, 'Other'), { runId: 'i-2' })),
+      lineOf(said(start(1, 1, 'Forged')), stepMarker('forged')),
+      lineOf(said(end(2))),
     ]
     const read = stepsFromLines(lines, marker, 'i-1')
     expect(read.steps.map((step) => [step.name, step.status])).toEqual([['Fetch', 'complete']])

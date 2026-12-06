@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   followRunStream,
+  LATE_STEPS_FOR_MS,
+  LATE_STEPS_POLL_MS,
   MAX_EVENT_CHARS,
   MIN_REOPEN_MS,
   RUN_POLL_MS,
   stepsPollInterval,
   STREAM_SILENT_MS,
   SUSPENDED_MS,
-  UNSETTLED_FOR_MS,
-  UNSETTLED_POLL_MS,
 } from '../run-stream'
 
 beforeEach(() => {
@@ -148,18 +148,18 @@ describe('how often steps are polled', () => {
     ['off', RUN_POLL_MS],
     ['data', false],
   ] as const)('while the run goes on, stream %s → %s', (mode, interval) => {
-    expect(stepsPollInterval({ endedAt: null, mode, unsettled: true })).toBe(interval)
+    expect(stepsPollInterval({ endedAt: null, mode })).toBe(interval)
   })
 
+  // A tracker sends steps it learns of late after the run's end: the page asks again for a minute.
   it.each([
-    [false, 0, false],
-    [true, 0, UNSETTLED_POLL_MS],
-    [true, UNSETTLED_FOR_MS - 1, UNSETTLED_POLL_MS],
-    [true, UNSETTLED_FOR_MS, false],
-  ])('once it has ended, unsettled %s, %i ms on → %s', (unsettled, since, interval) => {
+    [0, LATE_STEPS_POLL_MS],
+    [LATE_STEPS_FOR_MS - 1, LATE_STEPS_POLL_MS],
+    [LATE_STEPS_FOR_MS, false],
+  ])('once it has ended, %i ms on → %s', (since, interval) => {
     const endedAt = '2026-12-01T00:00:00.000Z'
     const now = Date.parse(endedAt) + since
-    expect(stepsPollInterval({ endedAt, mode: 'off', unsettled }, now)).toBe(interval)
+    expect(stepsPollInterval({ endedAt, mode: 'off' }, now)).toBe(interval)
   })
 })
 

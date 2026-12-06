@@ -1,5 +1,5 @@
 import type { RunPage, RunPageRecord, RunPageState, RunPageSteps } from '@awaitstep/ir'
-import { keepShown, patchRun, type HeldSteps } from './run-steps-cache'
+import { patchRun, type HeldSteps } from './run-steps-cache'
 
 /** A run's page as it is held: what it opened on, with what has moved since written in. */
 export const runPageKey = (workflowId: string, runId: string) =>
@@ -19,12 +19,12 @@ export function withRecord(
   return run === held.run ? held : { ...held, run: run! }
 }
 
-/** The page with the steps just read or sent; a read that failed takes none off it. */
+/** The page with the steps just read or sent. */
 export function withSteps(
   held: HeldRunPage | undefined,
   steps: RunPageSteps,
 ): HeldRunPage | undefined {
-  return held && { ...held, steps: keepShown(held.steps, steps) }
+  return held && { ...held, steps }
 }
 
 /** The page with one poll of what moves. */

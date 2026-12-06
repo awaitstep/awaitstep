@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
-import type { WorkflowProvider, WorkflowRunDetail } from '@awaitstep/codegen'
+import type { RunDelivery } from '@awaitstep/sdk'
 import type { InboxPage } from '@awaitstep/ir'
 import { runMaintenance } from '../lib/maintenance.js'
 import { tellRunFailed } from '../lib/run-failure.js'
-import { syncRunById } from '../lib/run-sync.js'
+import { takeDelivery } from '../lib/run-reports.js'
+import { deliveredStep, runDelivery } from './fixtures/run-delivery.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The Inbox and What's new (B8) through the API on a real database: who is
@@ -268,19 +269,6 @@ describe('the Inbox', () => {
   })
 
   describe('failing runs', () => {
-    const provider = (detail: Partial<WorkflowRunDetail>): WorkflowProvider =>
-      ({
-        getRunDetail: async () =>
-          ({
-            instanceId: 'inst',
-            status: 'errored',
-            steps: [
-              { name: 'Fetch company', kind: 'do', index: 1, status: 'errored', attemptCount: 3 },
-            ],
-            ...detail,
-          }) as WorkflowRunDetail,
-      }) as unknown as WorkflowProvider
-
     beforeEach(async () => {
       await h.seed.workspaceGrant('ws-sales', 'u-fay', 'admin')
       await h.db
@@ -302,35 +290,44 @@ describe('the Inbox', () => {
         createdBy: 'u-ama',
         credentials: JSON.stringify({ accountId: 'acc', apiToken: 'tok' }),
       })
+      await h.db.insert(h.schema.runReportKeys).values({ workflowId: 'wf-sales', connectionId: 'conn-1', key: claims.key, createdAt: '2026-10-20T00:00:00.000Z' }) // prettier-ignore
     })
 
-    let latest = ''
-    const run = (id: string) => {
-      latest = id
-      return h.adapter.createRun({
-        id,
-        workflowId: 'wf-sales',
-        versionId: 'v-1',
-        versionNumber: 1,
-        connectionId: 'conn-1',
-        instanceId: `inst-${id}`,
-        status: 'running',
-      })
+    const claims = {
+      organizationId: 'org-acme',
+      workflowId: 'wf-sales',
+      connectionId: 'conn-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      key: 'key-1',
     }
-    /** Reads the run just started from its provider, as its page's stream does. */
-    const sync = (detail: Partial<WorkflowRunDetail> = {}) =>
-      syncRunById(h.adapter, latest, 'wf-sales', 'org-acme', {
-        provider: provider(detail),
-        emails: h.emails,
-      })
+    let pending: Promise<unknown>[] = []
+    /** A run's tracker delivering that it ended in failure; what it tells of it goes out in the background. */
+    const fail = async (id: string, more: Partial<RunDelivery> = {}) => {
+      const now = Date.now()
+      const taken = await takeDelivery(
+        { db: h.adapter, emails: h.emails, runInBackground: (work) => void pending.push(work) },
+        claims,
+        runDelivery(now, {
+          runId: `inst-${id}`,
+          runRev: 2,
+          status: 'errored',
+          endedBy: 'workflow',
+          endedAt: now - 1_000,
+          steps: [deliveredStep('Fetch company', now, { status: 'errored', attempt: 3 })],
+          ...more,
+        }),
+      )
+      expect(taken).toEqual({ taken: true })
+      await Promise.all(pending)
+      pending = []
+    }
 
     it('tell the creator and the workspace’s admins, folding repeats, emailing once', async () => {
       // Mid-hour, so both failures land in one clock hour however long the test takes.
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-30T12:20:00.000Z') })
-      await run('r-1')
-      await sync()
-      await run('r-2')
-      await sync()
+      await fail('r-1')
+      await fail('r-2')
       for (const who of ['u-dan', 'u-fay']) {
         const page = await inbox(who)
         expect(page.data).toHaveLength(1)
@@ -359,34 +356,33 @@ describe('the Inbox', () => {
     })
 
     it('mail what the run said went wrong, else what its failed step said', async () => {
-      await run('r-1')
-      await sync({ error: { name: 'Error', message: '502 Bad Gateway' } })
+      await fail('r-1', { error: { name: 'Error', message: '502 Bad Gateway' } })
       expect(h.sent.runFailures[0]).toMatchObject({ errorMessage: '502 Bad Gateway' })
     })
 
-    const step = { name: 'Fetch company', kind: 'do', index: 1, status: 'errored', attemptCount: 3 }
     const stepError = { name: 'Error', message: 'step broke' }
+    const failedStep = (error?: object) =>
+      deliveredStep('Fetch company', Date.now(), {
+        status: 'errored',
+        attempt: 3,
+        ...(error && { error: error as { name: string; message: string } }),
+      })
     it.each([
-      [
-        'the step’s when the run says nothing',
-        { steps: [{ ...step, error: stepError }] },
-        'step broke',
-      ],
+      ['the step’s when the run says nothing', { steps: [failedStep(stepError)] }, 'step broke'],
       [
         'the run’s when both do',
-        { error: { name: 'Error', message: 'run broke' }, steps: [{ ...step, error: stepError }] },
+        { error: { name: 'Error', message: 'run broke' }, steps: [failedStep(stepError)] },
         'run broke',
       ],
       ['nothing when neither does', {}, undefined],
-      ['nothing when the provider’s message isn’t text', { error: { message: 5 } }, undefined],
+      ['nothing when the message isn’t text', { error: { message: 5 } }, undefined],
       [
         'it without the credentials it quotes',
         { error: { name: 'Error', message: 'Bearer abcdef1234567890 refused' } },
         'Bearer [redacted] refused',
       ],
-    ])('mail %s', async (_name, detail, message) => {
-      await run('r-1')
-      await sync(detail as unknown as Partial<WorkflowRunDetail>)
+    ])('mail %s', async (_name, delivery, message) => {
+      await fail('r-1', delivery as unknown as Partial<RunDelivery>)
       expect(h.sent.runFailures[0]!.errorMessage).toBe(message)
     })
 
@@ -420,8 +416,7 @@ describe('the Inbox', () => {
     })
 
     it('tell nobody of a run that finished well', async () => {
-      await run('r-ok')
-      await sync({ status: 'complete', steps: [] })
+      await fail('r-ok', { status: 'complete', endedBy: 'workflow', steps: [] })
       expect((await inbox('u-dan')).data).toEqual([])
       expect(h.sent.runFailures).toEqual([])
     })

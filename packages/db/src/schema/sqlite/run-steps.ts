@@ -26,6 +26,11 @@ export const workflowRunSteps = sqliteTable(
     outputTruncated: integer('output_truncated').notNull().default(0),
     // Each try, oldest first: [{ start, end, error }] as JSON text.
     attempts: text('attempts'),
+    // When a sleep or a wait for an event is due to end (ISO). Null for a step that is neither.
+    waitUntil: text('wait_until'),
+    // The run's tracker's revision when it last changed this step: an older one changes nothing. 0 for a
+    // step no tracker reported.
+    rev: integer('rev').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

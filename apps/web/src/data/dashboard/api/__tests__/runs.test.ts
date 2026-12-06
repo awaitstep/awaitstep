@@ -21,13 +21,17 @@ const run = (over: Partial<ApiWorkspaceRun> = {}): ApiWorkspaceRun => ({
 })
 
 describe('runResult', () => {
-  it('folds the provider statuses into the three the pages show', () => {
-    expect(runResult('complete')).toBe('succeeded')
-    expect(runResult('errored')).toBe('failed')
-    expect(runResult('terminated')).toBe('failed')
-    for (const status of ['queued', 'running', 'paused', 'waiting', 'unknown']) {
-      expect(runResult(status), status).toBe('running')
-    }
+  it.each([
+    ['complete', 'succeeded'],
+    ['errored', 'failed'],
+    ['terminated', 'terminated'],
+    ['paused', 'paused'],
+    ['queued', 'running'],
+    ['running', 'running'],
+    ['waiting', 'running'],
+    ['unknown', 'running'],
+  ])('shows a run %s as %s', (status, result) => {
+    expect(runResult(status)).toBe(result)
   })
 })
 
@@ -52,9 +56,12 @@ describe('toWorkspaceRun', () => {
       kind: 'workflow',
     })
     expect(failed.failure).toEqual({ step: null, message: 'Timeout' })
+  })
+
+  it('gives a terminated run no failure: it was stopped, not failed', () => {
     expect(
       toWorkspaceRun(run({ status: 'terminated' }), { name: 'A', kind: 'workflow' }).failure,
-    ).toEqual({ step: null, message: 'The run failed' })
+    ).toBeNull()
   })
 })
 

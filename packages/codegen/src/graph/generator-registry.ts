@@ -24,12 +24,12 @@ import { generateSubScript } from './generators/sub-script.js'
  * decides how the call is carried out.
  */
 const builtinGeneratorFns: Record<BuiltinNodeType, (args: NodeGeneratorArgs) => string> = {
-  step: ({ node, ctx }) => generateStep(node, ctx),
+  step: ({ node, ctx, mode }) => generateStep(node, ctx, mode),
   sleep: ({ node }) => generateSleep(node),
   sleep_until: ({ node }) => generateSleepUntil(node),
   branch: ({ node, ir, ctx, recurse }) => generateBranch(node, ir, ctx, recurse),
   parallel: ({ node, ir, ctx, recurse, mode }) => generateParallel(node, ir, ctx, recurse, mode),
-  http_request: ({ node, ctx }) => generateHttp(node, ctx),
+  http_request: ({ node, ctx, mode }) => generateHttp(node, ctx, mode),
   wait_for_event: ({ node, ir, ctx, recurse }) => generateWaitForEvent(node, ir, ctx, recurse),
   try_catch: ({ node, ir, ctx, recurse }) => generateTryCatch(node, ir, ctx, recurse),
   loop: ({ node, ir, ctx, recurse, mode }) => generateLoop(node, ir, ctx, recurse, mode),

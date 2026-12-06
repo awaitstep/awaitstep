@@ -5,8 +5,8 @@ import { connections } from './connections.js'
 
 /**
  * What makes a deploy's report token still good: the token carries this key,
- * and taking the workflow down from that account removes it. Not a secret —
- * a token is signed, and holds it.
+ * a later deploy going live replaces it, and taking the workflow down from
+ * that account removes it. Not a secret — a token is signed, and holds it.
  */
 export const runReportKeys = pgTable(
   'run_report_keys',

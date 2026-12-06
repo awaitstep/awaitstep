@@ -68,6 +68,12 @@ export interface GeneratedBundle {
    * config binds this name; nothing reads it back out of the source.
    */
   entryClass?: string
+  /**
+   * The bundle carries a run tracker: the part of a deployed workflow that follows its runs and delivers
+   * them to the app. The deploy config binds whatever that needs on the provider. Carried whether or not
+   * the runs have anywhere to report.
+   */
+  runTracker?: boolean
 }
 
 export const DIAGNOSTIC_SOURCES = ['ir', 'provider', 'compile', 'import', 'env', 'library'] as const
@@ -104,6 +110,11 @@ export interface SourceDiagnostic {
 export interface ProviderConfig {
   provider: string
   credentials: Record<string, string>
+  /**
+   * What else generation is told. `testSession: true`: the code is built to
+   * run in a test session, not to be deployed; a provider whose test runs
+   * need something of the code that a deploy's do not adds it.
+   */
   options?: Record<string, unknown>
   envVars?: Record<string, { value: string; isSecret: boolean }>
 }
@@ -203,19 +214,15 @@ export interface LocalDevOptions {
 export type WorkflowStatus =
   'queued' | 'running' | 'paused' | 'errored' | 'terminated' | 'complete' | 'waiting' | 'unknown'
 
-export interface WorkflowRunStatus {
-  instanceId: string
-  status: WorkflowStatus
-  output?: unknown
-  error?: { name: string; message: string }
-}
-
-/** Step record kinds a provider can report for a run ('do' = plain step). */
-export type RunStepDetailKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback'
+/**
+ * The kinds of step record a run has ('do' = plain step; `inline` = code of the
+ * run's body that is not a step, an inline node).
+ */
+export type RunStepDetailKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
 
 export type RunStepDetailStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
-/** One provider-reported step occurrence within a run. */
+/** One step occurrence within a run. */
 export interface RunStepDetail {
   /** The durable-step label (joins to StepManifest.steps[].stepName). */
   name: string
@@ -235,22 +242,11 @@ export interface RunStepDetail {
 
 /** One try of a durable step. */
 export interface RunStepAttempt {
+  /** Which try this is, from 1, when the list may not begin at the first: only a step's last tries are kept. */
+  number?: number
   start?: string
   end?: string
   error?: { name: string; message: string }
-}
-
-/** Instance detail with per-step telemetry, from WorkflowProvider.getRunDetail. */
-export interface WorkflowRunDetail extends WorkflowRunStatus {
-  startedAt?: string
-  endedAt?: string
-  /** The provider's billable step count for the run, when reported. */
-  stepCount?: number
-  steps: RunStepDetail[]
-  /** The steps could not be read right now (the provider is busy): `steps` is empty, not the truth. */
-  stepsUnavailable?: boolean
-  /** The run has ended but `steps` are from a moment before: a later read has the last of them. */
-  stepsBehind?: boolean
 }
 
 export type DeploymentConfigUiWidget =
@@ -333,6 +329,22 @@ export interface DeploymentConfigValidator {
 export interface DeploymentConfigPreview {
   filename: string
   content: Record<string, unknown>
+}
+
+/** A call to the tracker of one run, in the deploy that runs it. */
+export interface RunFlushRequest {
+  /** Where that deploy answers. */
+  url: string
+  instanceId: string
+  /** The deploy's report token: what the call is signed with. */
+  token: string
+}
+
+/** One run, to a provider whose own runtime tracks it (`WorkflowProvider.tracksRuns`). */
+export interface OwnRunRef {
+  organizationId: string
+  workflowId: string
+  instanceId: string
 }
 
 /** One call of a deployed function (24i): a POST of `body` to its URL. */

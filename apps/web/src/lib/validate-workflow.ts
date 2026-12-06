@@ -2,7 +2,9 @@ import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
   isBuiltinNodeType,
+  isSleepUntilTimestamp,
   missingRequiredFields,
+  SLEEP_UNTIL_TIMESTAMP_RULE,
   codeFieldsOf,
   nodeExpressionProblems,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
@@ -338,8 +340,8 @@ export function validateWorkflowForPublish(
         const timestamp = String(ir.data.timestamp ?? '')
         if (!timestamp.trim()) {
           add('error', id, name, 'Timestamp is empty')
-        } else if (isNaN(Date.parse(timestamp))) {
-          add('error', id, name, 'Timestamp isn’t a valid date')
+        } else if (!isSleepUntilTimestamp(timestamp)) {
+          add('error', id, name, `Timestamp ${SLEEP_UNTIL_TIMESTAMP_RULE}`)
         }
         break
       }

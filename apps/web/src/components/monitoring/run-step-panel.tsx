@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import type { RunStepAttempt } from '@awaitstep/codegen'
 import type { RunStep, RunStepExtras } from '../../lib/api-client'
 import type { StepItem, StepRowState } from '../../lib/run-step-list'
+import { attemptsLabel } from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import { useApi } from '../../contexts/api-client-context'
@@ -15,6 +16,7 @@ const STATE_CHIP: Record<StepRowState, { label: string; variant: BadgeProps['var
   failed: { label: 'Failed', variant: 'error' },
   waiting: { label: 'Waiting', variant: 'info' },
   running: { label: 'Running', variant: 'warning' },
+  paused: { label: 'Paused', variant: 'warning' },
   timedOut: { label: 'Timed out', variant: 'warning' },
   interrupted: { label: 'Interrupted', variant: 'neutral' },
 }
@@ -75,9 +77,6 @@ function SelectedStep({
       step.startedAt,
       step.endedAt,
       step.error,
-      // A live step's id is its place in the list, which another may come to hold.
-      step.stepName,
-      step.stepIndex,
     ],
     queryFn: () => api.getRunPageStep(workflowId, runId, step.id),
     staleTime: Infinity,
@@ -112,7 +111,12 @@ export function StepDetail({ item, extras, failed = false, cutAt }: StepDetailPr
         <div className="flex flex-wrap gap-2">
           <Badge variant={chip.variant}>{chip.label}</Badge>
           <Badge variant="neutral">{formatDurationMs(row.durationMs)}</Badge>
-          {step.attemptCount > 1 && <Badge variant="warning">{step.attemptCount} attempts</Badge>}
+          {step.kind === 'inline' && <Badge variant="neutral">Inline</Badge>}
+          {step.attemptCount > 1 && (
+            <Badge variant={step.kind === 'inline' ? 'neutral' : 'warning'}>
+              {attemptsLabel(step)}
+            </Badge>
+          )}
         </div>
 
         {error && (
@@ -222,9 +226,18 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
         const open = !a.end && !failed
         // An unfinished try of a step its run stopped in will never finish.
         const stopped = open && item.state === 'interrupted'
-        const word = failed ? 'failed' : stopped ? 'interrupted' : open ? 'running' : 'succeeded'
+        const paused = open && item.state === 'paused'
+        const word = failed
+          ? 'failed'
+          : stopped
+            ? 'interrupted'
+            : paused
+              ? 'paused'
+              : open
+                ? 'running'
+                : 'succeeded'
         return {
-          label: `Attempt ${i + 1} · ${word}`,
+          label: `Attempt ${a.number ?? i + 1} · ${word}`,
           at: a.end ?? a.start,
           tone: failed ? 'fail' : stopped ? 'stopped' : open ? 'wait' : 'ok',
         }
@@ -238,6 +251,8 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
       at: undefined,
       tone: 'wait',
     })
+  } else if (item.state === 'paused') {
+    lines.push({ label: 'Paused', at: undefined, tone: 'wait' })
   } else if (item.state === 'interrupted') {
     // The run stopped first: a sleep's end is the wake time it never reached.
     lines.push({ label: 'Interrupted', at: undefined, tone: 'stopped' })
@@ -257,7 +272,8 @@ function errorHint(item: StepItem): string | null {
   if (item.state === 'timedOut') {
     return 'No event arrived inside the timeout, so the run took the onTimeout branch.'
   }
-  if (item.step.attemptCount > 1)
+  // An inline node runs again whenever the run's code does: those are not tries of it.
+  if (item.step.attemptCount > 1 && item.step.kind !== 'inline')
     return `Tried ${item.step.attemptCount} times; this is the last error.`
   return null
 }

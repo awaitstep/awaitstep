@@ -33,10 +33,13 @@ function makeNode(overrides: Partial<WorkflowNode> = {}): WorkflowNode {
   }
 }
 
+/** What a plain request is made through in a workflow, so the run says it was made. */
+const INLINE = 'flow.inline("Fetch data (http-1)", () => '
+
 describe('generateHttp', () => {
   it('emits one flow.http call outside a step by default, and no fetch of its own', () => {
     const code = generate(makeNode())
-    expect(code).toContain('const http_1 = await flow.http({')
+    expect(code).toContain(`const http_1 = await ${INLINE}flow.http({`)
     expect(code).toContain('url: "https://api.example.com/data"')
     expect(code).not.toContain('flow.step(')
     expect(code).not.toContain('fetch(')
@@ -174,8 +177,14 @@ describe('generateHttp', () => {
     const code = generate(
       makeNode({ data: { url: 'https://a.example', method: 'GET', durable: false } }),
     )
-    expect(code).toContain('const http_1 = await flow.http({')
+    expect(code).toContain(`const http_1 = await ${INLINE}flow.http({`)
     expect(code).not.toContain('flow.step')
+  })
+
+  it('makes the bare call with nothing around it in a function, which reports no steps', () => {
+    const code = generateHttp(makeNode(), ctx, 'script')
+    expect(code).toContain('const http_1 = await flow.http({')
+    expect(code).not.toContain('flow.inline')
   })
 
   it('carries the retry policy and timeout from the node’s loose fields', () => {

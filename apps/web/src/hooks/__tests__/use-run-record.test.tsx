@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RUN_POLL_MS, UNSETTLED_FOR_MS, UNSETTLED_POLL_MS } from '../../lib/run-stream'
+import { LATE_STEPS_FOR_MS, LATE_STEPS_POLL_MS, RUN_POLL_MS } from '../../lib/run-stream'
 import type { HeldRunPage } from '../../lib/run-page-cache'
 
 const api = {
@@ -200,13 +200,6 @@ describe('a run page whose stream carries the data', () => {
     expect(result.current.page!.run.status).toBe('terminated')
   })
 
-  it('keeps the steps shown when a later read of them failed', async () => {
-    const { result } = await open()
-    await send('steps', steps('running'))
-    await send('steps', { ...steps(), notice: 'cannot', unavailable: true })
-    expect(result.current.page!.steps).toEqual({ ...steps('running'), unavailable: true })
-  })
-
   it('reads the run when the stream is over without having sent its end', async () => {
     await open()
     await send('record', record('running'))
@@ -334,23 +327,17 @@ describe('a run page without a stream', () => {
     expect(api.getRunPageState).not.toHaveBeenCalled()
   })
 
-  it.each([{ behind: true }, { unavailable: true }])(
-    'asks again for an ended run’s steps while they are not its last (%o), for a while',
-    async (flag) => {
-      const ended = { ...STARTED, status: 'complete', updatedAt: new Date().toISOString() }
-      api.getRunPage.mockImplementation(async () => opened('run-a', ended, { ...NONE, ...flag }))
-      api.getRunPageState.mockImplementation(async () => ({
-        record: ended,
-        steps: { ...NONE, ...flag },
-      }))
-      await open()
-      await settle(UNSETTLED_POLL_MS * 2)
-      expect(api.getRunPageState).toHaveBeenCalledTimes(2)
-      await settle(UNSETTLED_FOR_MS)
-      const { length } = api.getRunPageState.mock.calls
-      await settle(UNSETTLED_FOR_MS)
-      expect(api.getRunPageState).toHaveBeenCalledTimes(length)
-      expect(api.getRunPage).toHaveBeenCalledTimes(1)
-    },
-  )
+  it('asks again for a run that has just ended, for a minute: its last steps may come after its end', async () => {
+    const ended = { ...STARTED, status: 'complete', updatedAt: new Date().toISOString() }
+    api.getRunPage.mockImplementation(async () => opened('run-a', ended))
+    api.getRunPageState.mockImplementation(async () => ({ record: ended, steps: NONE }))
+    await open()
+    await settle(LATE_STEPS_POLL_MS * 2)
+    expect(api.getRunPageState).toHaveBeenCalledTimes(2)
+    await settle(LATE_STEPS_FOR_MS)
+    const { length } = api.getRunPageState.mock.calls
+    await settle(LATE_STEPS_FOR_MS)
+    expect(api.getRunPageState).toHaveBeenCalledTimes(length)
+    expect(api.getRunPage).toHaveBeenCalledTimes(1)
+  })
 })

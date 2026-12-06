@@ -166,11 +166,35 @@ export function createAwaitstepPlatform(env: Env): PlatformHost {
  * The Cloudflare host: the platform adapter plus the durable-step primitives.
  * It lives in the provider entry module, not in the portable workflow module.
  */
-export function cloudflareHostHelper(): string {
+export function cloudflareHostHelper(stepMarks = false): string {
+  // Where the Worker that runs this code keeps the run's journal, an inline node's marks go to it through
+  // the step object it handed over. Nothing of it can fail the run: not a throw, not a call that is refused.
+  const mark = stepMarks
+    ? `    mark(name: string, what: "start" | "end" | "failed", error?: unknown): void {
+      try {
+        let said: { name: string; message: string } | undefined;
+        if (error !== undefined) {
+          said = { name: "Error", message: "" };
+          try {
+            const thrown = error as { name?: unknown; message?: unknown } | null;
+            if (typeof thrown?.name === "string") said.name = thrown.name;
+            said.message = typeof thrown?.message === "string" ? thrown.message : String(error);
+          } catch {
+            // A thrown value that cannot be read still marks the node as failed.
+          }
+        }
+        const told = (step as unknown as { mark(name: string, what: string, error?: { name: string; message: string }): unknown }).mark(name, what, said);
+        Promise.resolve(told).catch(() => {});
+      } catch {
+        // The journal is not this code's to keep.
+      }
+    },
+`
+    : ''
   return `function createAwaitstepHost(step: WorkflowStep, env: Env): WorkflowHost {
   return {
     ...createAwaitstepPlatform(env),
-    do<T>(name: string, config: StepConfig | undefined, fn: (ctx: StepAttempt) => T | Promise<T>): Promise<T> {
+${mark}    do<T>(name: string, config: StepConfig | undefined, fn: (ctx: StepAttempt) => T | Promise<T>): Promise<T> {
       const attempt = (ctx: { attempt: number }) => Promise.resolve(fn({ attempt: ctx.attempt }));
       return config ? step.do(name, config, attempt) : step.do(name, attempt);
     },

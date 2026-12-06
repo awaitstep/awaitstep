@@ -1,6 +1,7 @@
 import { Check, CircleHelp, Loader2, Minus, X } from 'lucide-react'
 import { timeAgo } from '../../lib/time'
 import { cn } from '../../lib/utils'
+import { Banner } from '../ui/banner'
 import { Button, buttonVariants } from '../ui/button'
 import { RouterShellLink } from '../navigation/router-shell-link'
 import {
@@ -28,6 +29,8 @@ interface DeployProgressCardProps {
   /** What the API runs once it's live, and the provider's page for the worker. */
   workflowId: string
   dashboardUrl: string | undefined
+  /** What the deploy that went out said is worth knowing about it. */
+  warnings?: string[]
   kind: 'workflow' | 'script' | undefined
   error: string | null
   /** The version that was live on the account before; it keeps serving after an early failure. */
@@ -55,6 +58,8 @@ export function DeployProgressCard(props: DeployProgressCardProps) {
   const { outcome, reached, version, accountName, startedAt, finishedAt } = props
   const v = version !== undefined ? `v${version}` : 'This version'
   const phases = deployPhases(reached, outcome)
+  const warnings = props.warnings ?? []
+  const hasWarnings = warnings.length > 0
   const notes: Record<DeployPhaseKey, string> = {
     compile: 'Code and bindings ready',
     create: accountName ? `On ${accountName}` : 'On the account',
@@ -134,6 +139,15 @@ export function DeployProgressCard(props: DeployProgressCardProps) {
           </li>
         ))}
       </ol>
+      {outcome === 'success' && hasWarnings && (
+        <div role="status" className="flex flex-col gap-2 border-t border-border px-5 py-3.5">
+          {warnings.map((warning) => (
+            <Banner key={warning} tone="warn">
+              {warning}
+            </Banner>
+          ))}
+        </div>
+      )}
       {outcome === 'success' && (
         <LiveLinks
           workflowId={props.workflowId}

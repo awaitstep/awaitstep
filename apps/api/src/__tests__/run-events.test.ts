@@ -1,46 +1,47 @@
 import { describe, it, expect } from 'vitest'
-import type { WorkflowRunDetail } from '@awaitstep/codegen'
-import { diffRunDetail } from '../lib/run-events.js'
+import { diffRun, type RunSeen } from '../lib/run-events.js'
+import { storedStep } from './fixtures/stored-run.js'
 
-function detail(overrides: Partial<WorkflowRunDetail> = {}): WorkflowRunDetail {
-  return { instanceId: 'inst-1', status: 'running', steps: [], ...overrides }
-}
+const seen = (status: string, steps: RunSeen['steps'] = []): RunSeen => ({ status, steps })
 
-describe('diffRunDetail', () => {
-  it('emits the run status and every step on the first snapshot', () => {
-    const events = diffRunDetail(
-      null,
-      detail({
-        steps: [{ name: 'fetch', kind: 'do', index: 1, status: 'running', attemptCount: 1 }],
-      }),
-    )
+describe('diffRun', () => {
+  it('emits the run status and every step on the first read', () => {
+    const events = diffRun(null, seen('running', [storedStep('fetch')]))
     expect(events.map((e) => e.event)).toEqual(['run', 'step'])
   })
 
-  it('emits nothing for an unchanged snapshot', () => {
-    const snapshot = detail({
-      steps: [{ name: 'fetch', kind: 'do', index: 1, status: 'complete', attemptCount: 1 }],
-    })
-    expect(diffRunDetail(snapshot, snapshot)).toEqual([])
+  it('emits nothing for the same steps list, whatever else was read', () => {
+    const steps = [storedStep('fetch', 'complete')]
+    expect(diffRun(seen('running', steps), seen('running', steps))).toEqual([])
+  })
+
+  it('emits nothing for a new list with nothing moved', () => {
+    expect(
+      diffRun(
+        seen('running', [storedStep('fetch', 'complete')]),
+        seen('running', [storedStep('fetch', 'complete')]),
+      ),
+    ).toEqual([])
+  })
+
+  it('does not look at the steps when the list is the one it saw, even if the status moved', () => {
+    const steps = [storedStep('fetch', 'running')]
+    expect(diffRun(seen('running', steps), seen('paused', steps))).toEqual([
+      { event: 'run', data: { status: 'paused' } },
+    ])
   })
 
   it('emits only the steps whose status or attempts moved, plus run status changes', () => {
-    const before = detail({
-      steps: [
-        { name: 'fetch', kind: 'do', index: 1, status: 'running', attemptCount: 1 },
-        { name: 'nap', kind: 'sleep', index: 1, status: 'waiting', attemptCount: 1 },
-      ],
-    })
-    const after = detail({
-      status: 'complete',
-      steps: [
-        { name: 'fetch', kind: 'do', index: 1, status: 'complete', attemptCount: 2 },
-        { name: 'nap', kind: 'sleep', index: 1, status: 'waiting', attemptCount: 1 },
-        { name: 'work [0]', kind: 'do', index: 1, status: 'running', attemptCount: 1 },
-      ],
-    })
-    const events = diffRunDetail(before, after)
-    expect(events).toEqual([
+    const before = seen('running', [
+      storedStep('fetch', 'running'),
+      storedStep('nap', 'waiting', { kind: 'sleep' }),
+    ])
+    const after = seen('complete', [
+      storedStep('fetch', 'complete', { attemptCount: 2 }),
+      storedStep('nap', 'waiting', { kind: 'sleep' }),
+      storedStep('work [0]', 'running'),
+    ])
+    expect(diffRun(before, after)).toEqual([
       { event: 'run', data: { status: 'complete' } },
       {
         event: 'step',
@@ -54,16 +55,12 @@ describe('diffRunDetail', () => {
   })
 
   it('keeps loop iterations distinct by index', () => {
-    const before = detail({
-      steps: [{ name: 'work', kind: 'do', index: 1, status: 'complete', attemptCount: 1 }],
-    })
-    const after = detail({
-      steps: [
-        { name: 'work', kind: 'do', index: 1, status: 'complete', attemptCount: 1 },
-        { name: 'work', kind: 'do', index: 2, status: 'running', attemptCount: 1 },
-      ],
-    })
-    expect(diffRunDetail(before, after).map((e) => e.data)).toEqual([
+    const before = seen('running', [storedStep('work', 'complete')])
+    const after = seen('running', [
+      storedStep('work', 'complete'),
+      storedStep('work', 'running', { stepIndex: 2 }),
+    ])
+    expect(diffRun(before, after).map((e) => e.data)).toEqual([
       { name: 'work', kind: 'do', index: 2, status: 'running', attemptCount: 1 },
     ])
   })

@@ -9,18 +9,24 @@ export type {
   DeployedConnection,
   LiveService,
   RunControlTarget,
+  RunTrackerTarget,
   RunPageRow,
   RunStateRow,
   RunStateWithSteps,
+  RunStepsMark,
   RunStepShown,
   RunDetail,
   CreateRunData,
-  RecordedRun,
-  ReportedRun,
+  RunDeliveryOutcome,
+  RunDeliveryRecord,
+  RunFailure,
+  RunDeliveryStep,
   RunTrigger,
   RunStepExtras,
   RunStepListRow,
-  RunSyncTarget,
+  RunOutcome,
+  FailurePlace,
+  WorkflowPlace,
   VersionDeleteCheck,
   LatestVersionForSave,
   ConnectionCoverage,
@@ -176,11 +182,8 @@ export type {
   CreateVersionData,
   UpdateVersionData,
   WorkflowRunStep,
-  RunStepsResult,
   RunStepKind,
   RunStepStatus,
-  UpsertRunStepData,
-  ActiveRunForSync,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -208,7 +211,6 @@ export type {
   WorkflowListFilter,
 } from './adapter.js'
 export { FAILED_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './adapters/overview-fields.js'
-export { RUN_END_REPORTED } from './types.js'
 export { isUniqueViolation } from './db-errors.js'
 export type { Dialect } from './adapters/json-array.js'
 export type { TokenCrypto } from './crypto.js'

@@ -32,11 +32,9 @@ describe('a run page as held', () => {
     expect(withRecord(page, record('running', 'b'))).toBe(page)
   })
 
-  it('takes steps, keeping the ones shown when they could not be read', () => {
+  it('takes the steps just read', () => {
     const page = held()
     expect(withSteps(page, steps('s1', 's2'))!.steps).toEqual(steps('s1', 's2'))
-    const failed = { ...steps(), notice: 'n', unavailable: true as const }
-    expect(withSteps(page, failed)!.steps).toEqual({ ...steps('s1'), unavailable: true })
     expect(withSteps(page, steps('s2'))!.run).toBe(page.run)
   })
 

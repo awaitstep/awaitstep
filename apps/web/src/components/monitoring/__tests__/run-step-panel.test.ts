@@ -43,6 +43,26 @@ describe('attemptLines', () => {
     ])
   })
 
+  it('says a sleep its run was paused in is paused, not finished at its wake time', () => {
+    const item = itemOf(SLEEP, 'paused')
+    expect(item.state).toBe('paused')
+    expect(item.row.durationMs).toBe(3269)
+    expect(attemptLines(item, [])[0]).toEqual({ label: 'Paused', at: undefined, tone: 'wait' })
+  })
+
+  it('calls an unfinished try of a paused step paused, not running', () => {
+    const step = { ...SLEEP, kind: 'do' as const, status: 'running' as const, endedAt: null }
+    const lines = attemptLines(itemOf(step, 'paused'), [
+      {
+        start: '2026-11-22T06:00:10.000Z',
+        end: '2026-11-22T06:00:11.000Z',
+        error: { name: 'E', message: 'x' },
+      },
+      { start: '2026-11-22T06:00:12.000Z' },
+    ])
+    expect(lines[0]?.label).toBe('Attempt 2 · paused')
+  })
+
   it('still says sleeping while the run is going', () => {
     expect(attemptLines(itemOf(SLEEP, 'running'), [])[0]).toEqual({
       label: 'Sleeping',
@@ -66,6 +86,18 @@ describe('attemptLines', () => {
       at: '2026-11-22T06:00:12.000Z',
       tone: 'stopped',
     })
+  })
+
+  it('numbers a try by what it says it is, when only the last tries are kept', () => {
+    const step = { ...SLEEP, kind: 'do' as const, status: 'complete' as const }
+    const lines = attemptLines(itemOf(step, 'complete'), [
+      { number: 11, start: 'a', end: 'b', error: { name: 'E', message: 'x' } },
+      { number: 12, start: 'c', end: 'd' },
+    ])
+    expect(lines.map((line) => line.label)).toEqual([
+      'Attempt 12 · succeeded',
+      'Attempt 11 · failed',
+    ])
   })
 })
 

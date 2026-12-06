@@ -1,12 +1,13 @@
 import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { RunSyncTarget } from '@awaitstep/db'
+import type { WorkflowProvider } from '@awaitstep/codegen'
+import type { RunTrackerTarget } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { errorForLog } from '../lib/log-error.js'
 import { createLogger } from '../lib/logger.js'
-import { NOT_YET, runWatchFor, streamRun } from '../lib/run-stream.js'
-import { syncRunById } from '../lib/run-sync.js'
-import { runView } from '../lib/run-view-read.js'
+import { resolveProvider } from '../lib/provider-resolver.js'
+import { canFlush, flushTracker } from '../lib/run-flush.js'
+import { streamRun } from '../lib/run-stream.js'
 import { streamPlaces } from '../lib/stream-places.js'
 
 const log = createLogger('runs')
@@ -22,11 +23,9 @@ const keyPlaces = streamPlaces()
  * its page shows it: its `record` and `steps`. Either ends with `done` once
  * the run has, or `timeout` at the stream's cap.
  *
- * Every event comes from a read of the run through its provider, written
- * through to the DB, which every other read of the run answers from.
- * Where the provider can push a run's changes and this runtime can open a
- * socket, the run is read when it changes; otherwise every 2 s
- * (lib/run-stream.ts).
+ * Every event comes from a read of the database, every 2 s: a run's record is what its own tracker
+ * delivered, and nothing of it is read from its provider. While the stream is open the tracker is asked
+ * to deliver now before each read (lib/run-stream.ts), so a viewer waits on no pace but the read's.
  */
 export function runStreamRoute(sends: 'signals' | 'data') {
   return async (c: Context<AppEnv>) => {
@@ -36,38 +35,34 @@ export function runStreamRoute(sends: 'signals' | 'data') {
     const runId = c.req.param('runId')!
     const organizationId = c.get('organizationId')
 
-    // Only that it is this workflow's run: the workflow is checked in the read.
-    if (!(await db.getRunState(runId, workflow.id))) {
-      return c.json({ error: 'Run not found' }, 404)
-    }
+    // That it is this workflow's run, and where its tracker is asked: one read, the workflow checked in it.
+    const tracker = await db.getRunTracker(runId, workflow.id, organizationId)
+    if (!tracker) return c.json({ error: 'Run not found' }, 404)
     // Asked only whether there is a stream: none is opened, since nothing would read it.
     if (c.req.method === 'HEAD') return c.body(null, 200, { 'Content-Type': 'text/event-stream' })
     const place = (c.get('apiKey') ? keyPlaces : places).take(c.get('userId'), organizationId)
     if (!place) {
       return c.json({ error: 'Too many runs are open at once. Close one and try again.' }, 429)
     }
-    const openSocket = c.get('openSocket')
-    const emails = c.get('emails')
     const stillAllowed = c.get('stillAllowed')
+    const provider = trackerProvider(tracker)
+    const flush = { reports: c.get('runReports'), publicFetch: c.get('publicFetch') }
 
     return streamSSE(c, async (stream) => {
       const viewer = new AbortController()
       stream.onAbort(() => viewer.abort())
       let eventId = 0
-      // The run and its account as the last read found them: what the watcher is opened on.
-      let target: RunSyncTarget | undefined
       try {
         await streamRun({
-          read: async () => {
-            let notYet = false
-            const detail = await syncRunById(db, runId, workflow.id, organizationId, {
-              emails,
-              onTarget: (found) => (target = found),
-              onNotYet: () => (notYet = true),
-            })
-            return notYet ? NOT_YET : detail
-          },
-          watch: () => (target ? runWatchFor(target, openSocket) : null),
+          read: (seen) => db.getRunStateWithSteps(runId, workflow.id, seen),
+          ...(provider && {
+            nudge: () =>
+              flushTracker(flush, provider, {
+                organizationId,
+                workflowId: workflow.id,
+                target: tracker,
+              }),
+          }),
           send: (event, data) =>
             stream.writeSSE({ id: String(eventId++), event, data: JSON.stringify(data) }),
           beat: async () => {
@@ -76,20 +71,23 @@ export function runStreamRoute(sends: 'signals' | 'data') {
           },
           signal: viewer.signal,
           mayRead: stillAllowed,
-          ...(sends === 'data' && {
-            data: { view: (detail) => runView(db, runId, workflow.id, target, detail) },
-          }),
+          data: sends === 'data',
           onError: (error) => log.warn('Run stream read failed', { runId, ...errorForLog(error) }),
-          onFallback: (reason, error) =>
-            log.warn('Run stream went back to polling', {
-              runId,
-              reason,
-              ...(error !== undefined && errorForLog(error)),
-            }),
         })
       } finally {
         place.giveBack()
       }
     })
+  }
+}
+
+/** The provider the run's tracker is asked through; none when the run has no account, or no way to ask. */
+function trackerProvider(tracker: RunTrackerTarget): WorkflowProvider | null {
+  if (!tracker.provider) return null
+  try {
+    const provider = resolveProvider(tracker.provider)
+    return canFlush(provider) ? provider : null
+  } catch {
+    return null
   }
 }

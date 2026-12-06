@@ -583,7 +583,7 @@ export interface RunSummary {
   updatedAt: string
 }
 
-export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback'
+export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
 export type RunStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
 /** One provider-reported durable step occurrence within a run (F8 telemetry). */
@@ -615,12 +615,6 @@ export interface RunStepExtras {
 
 export interface RunStepsResponse {
   data: RunStep[]
-  /** Why there are no steps to show, where the provider says (they are no longer kept, or can't be read now). */
-  notice?: string
-  /** The steps could not be read this time; the ones already shown still stand. */
-  unavailable?: true
-  /** The run has ended and these are from a moment before: a later read has the last of them. */
-  behind?: true
 }
 
 /** A connection as `GET /connections` lists it: the account by suffix, never its credentials. */

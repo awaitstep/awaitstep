@@ -23,15 +23,6 @@ function latestOfRunVersion(column: AnyTable, deployments: AnyTable, runs: AnyTa
 }
 
 /**
- * The config snapshot of the run's version as deployed — its step manifest
- * matches the code that produced the run's step records. Shared by the sync
- * loop and the steps read so both agree on which manifest applies.
- */
-export function latestDeploymentSnapshot(deployments: AnyTable, runs: AnyTable): SQL {
-  return latestOfRunVersion(deployments.configSnapshot, deployments, runs)
-}
-
-/**
  * The name the run's version was deployed under, which its runs are found
  * by. Null when that row is from before it was recorded; the workflow's own
  * name stands in then.
