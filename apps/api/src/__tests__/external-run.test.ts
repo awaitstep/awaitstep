@@ -379,6 +379,19 @@ describe('POST /api/run/:workflowId', () => {
       expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(1)
     })
 
+    it('answers 409 when the provider no longer has an id a recorded run holds', async () => {
+      const body = '{"instanceId":"order-42"}'
+      await run(app, 'wf-1', { key: PROJECT_KEY, body })
+      // Past the provider's retention it takes the id again; the run's record is still here.
+      provider.instances.clear()
+      const again = await run(app, 'wf-1', { key: PROJECT_KEY, body })
+      expect(again.status).toBe(409)
+      expect(await again.json()).toEqual({
+        error: 'An instance with id "order-42" already exists.',
+      })
+      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(1)
+    })
+
     it('answers 429 with Retry-After when the provider is at a limit, recording nothing', async () => {
       provider.busyFor = 2.2
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })

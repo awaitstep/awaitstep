@@ -112,15 +112,18 @@ export interface LiveWorkflow {
   runUrl: string | null
 }
 
-/** The run, recorded on the instance it started, with how it was started and its payload. */
-export async function recordRun(
+/**
+ * The run, recorded on the instance it started, with how it was started and
+ * its payload. One its workflow reported first is taken over by the same
+ * statement. Null when a started run is already recorded on that instance:
+ * nothing is written, since the workflow keeps one run per instance.
+ */
+export function recordRun(
   live: LiveWorkflow,
   instanceId: string,
   payload: RunPayload,
-): Promise<WorkflowRun> {
-  const data = runOnInstance(live, instanceId, payload)
-  // The workflow may have reported it before the provider's answer got here.
-  return (await live.deps.db.createRunForInstance(data)) ?? live.deps.db.createRun(data)
+): Promise<WorkflowRun | null> {
+  return live.deps.db.createRunForInstance(runOnInstance(live, instanceId, payload))
 }
 
 /** A run on that instance, as it is recorded. */
