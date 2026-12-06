@@ -225,9 +225,10 @@ async function start() {
   })
 
   const app = createApp({
-    // No public address of its own: a tunnel's, when there is one.
+    // Its own address is local, so a deploy warns that runs can't report
+    // unless a tunnel's is set.
     runReports: runReportsAt(
-      { override: process.env['RUN_REPORT_URL'], publicUrl: undefined },
+      { override: process.env['RUN_REPORT_URL'], publicUrl: `http://localhost:${port}` },
       tokenEncryptionKey,
     ),
     accountProviders: accountProvidersOf(authOptions),
