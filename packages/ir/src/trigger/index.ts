@@ -15,6 +15,7 @@ export {
   inputSourceOf,
   inputsTypeSource,
   triggerDependencyProblem,
+  triggerDepthProblem,
   triggerProblems,
   triggerSchedules,
 } from './trigger.js'

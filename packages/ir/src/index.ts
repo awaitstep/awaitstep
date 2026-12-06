@@ -633,6 +633,7 @@ export {
   inputSourceOf,
   inputsTypeSource,
   triggerDependencyProblem,
+  triggerDepthProblem,
   triggerProblems,
   triggerSchedules,
   validateInputs,

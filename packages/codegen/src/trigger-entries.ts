@@ -18,8 +18,86 @@ export interface EntryFileChange {
   replaces?: string
 }
 
-const sameText = (a: string, b: string) =>
+/** Whether two sources are the same text, line endings and edge whitespace aside. */
+export const sameEntrySource = (a: string, b: string) =>
   a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
+
+const TRIGGER_MODULE = '#awaitstep/trigger'
+
+const isWordChar = (char: string) => /[\w$]/.test(char)
+
+/**
+ * Whether a source imports the Trigger node's module, `#awaitstep/trigger`,
+ * as a value: `import … from`, `export … from`, a bare `import`, or
+ * `import()`. A type-only import or export, or one in a comment, doesn't
+ * count. One pass over the text, no backtracking: sources are untrusted and
+ * up to the project-file cap.
+ */
+export function callsTrigger(source: string): boolean {
+  if (!source.includes(TRIGGER_MODULE)) return false
+  // The last tokens read (words and punctuation; strings as `"…"`), and
+  // whether the statement in hand began `import type` / `export type`.
+  let previous = ''
+  let beforePrevious = ''
+  let statementTypeOnly = false
+  let statementKeyword = false
+  const push = (token: string) => {
+    if (statementKeyword && token !== '') {
+      statementTypeOnly = token === 'type'
+      statementKeyword = false
+    }
+    beforePrevious = previous
+    previous = token
+  }
+  let i = 0
+  const length = source.length
+  while (i < length) {
+    const char = source[i]!
+    const next = source[i + 1]
+    if (char === '/' && next === '/') {
+      const end = source.indexOf('\n', i + 2)
+      i = end === -1 ? length : end + 1
+      continue
+    }
+    if (char === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? length : end + 2
+      continue
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      let j = i + 1
+      while (j < length && source[j] !== char && (char === '`' || source[j] !== '\n')) {
+        j += source[j] === '\\' ? 2 : 1
+      }
+      const value = source.slice(i + 1, Math.min(j, length))
+      if (value === TRIGGER_MODULE && char !== '`') {
+        if (previous === 'from' && !statementTypeOnly) return true
+        if (previous === 'import') return true
+        if (previous === '(' && beforePrevious === 'import') return true
+      }
+      push('"')
+      i = j + 1
+      continue
+    }
+    if (isWordChar(char)) {
+      let j = i + 1
+      while (j < length && isWordChar(source[j]!)) j++
+      const word = source.slice(i, j)
+      const keyword = (word === 'import' || word === 'export') && previous !== '.'
+      push(word)
+      if (keyword) {
+        statementKeyword = true
+        statementTypeOnly = false
+      }
+      i = j
+      continue
+    }
+    if (char === ';') statementTypeOnly = false
+    if (!/\s/.test(char)) push(char)
+    i++
+  }
+  return false
+}
 
 /**
  * The entry files a project with a Trigger node holds, and what becomes of
@@ -36,8 +114,16 @@ export function triggerEntryChanges(input: {
   hadTrigger: boolean
   target: HandlerTarget
   files: readonly { path: string; source: string }[]
+  /**
+   * When the node is added, these entry files are replaced even where someone
+   * changed them, unless they already call it (the save was confirmed); the
+   * old ones stay in the version history.
+   */
+  replacePaths?: readonly string[]
 }): EntryFileChange[] {
   const { trigger, target, files } = input
+  const replacing = (path: string) =>
+    !!trigger && !input.hadTrigger && (input.replacePaths ?? []).includes(path)
   if (!trigger && !input.hadTrigger) return []
   const modules = projectHandlerModules(files)
   const sourceOf = (path: string) => files.find((file) => file.path === path)?.source
@@ -52,7 +138,10 @@ export function triggerEntryChanges(input: {
       if (createIfAbsent && to !== null) changes.push({ path, source: to })
       return
     }
-    if (sameText(current, from)) changes.push({ path, source: to, replaces: current })
+    if (sameEntrySource(current, from)) changes.push({ path, source: to, replaces: current })
+    else if (replacing(path) && to !== null && !callsTrigger(current)) {
+      changes.push({ path, source: to, replaces: current })
+    }
   }
 
   // An entry in a file of another name (`handlers/fetch.js`) is the project's own.

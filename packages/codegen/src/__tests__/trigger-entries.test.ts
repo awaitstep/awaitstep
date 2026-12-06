@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowTrigger } from '@awaitstep/ir'
 import { handlerModuleScaffold } from '../handlers.js'
-import { triggerEntryChanges } from '../trigger-entries.js'
+import { callsTrigger, triggerEntryChanges } from '../trigger-entries.js'
 import { triggerFetchScaffold, triggerScheduledScaffold } from '../trigger-module.js'
 
 const http: WorkflowTrigger = { inputs: [], http: { method: 'POST' } }
@@ -70,5 +70,92 @@ describe('triggerEntryChanges', () => {
 
   it('does nothing for a project that never had a trigger', () => {
     expect(changes(undefined, [])).toEqual([])
+  })
+})
+
+describe('triggerEntryChanges with a confirmed replace', () => {
+  const own = 'export default () => new Response("mine")'
+  const replace = (trigger: WorkflowTrigger, files: { path: string; source: string }[]) =>
+    triggerEntryChanges({
+      trigger,
+      hadTrigger: false,
+      target: 'workflow',
+      files,
+      replacePaths: [FETCH, SCHEDULED],
+    })
+
+  it('replaces changed entries that bypass the node when it is added', () => {
+    expect(
+      replace(scheduled, [
+        { path: FETCH, source: own },
+        { path: SCHEDULED, source: own },
+      ]),
+    ).toEqual([
+      { path: FETCH, source: triggerFetchScaffold(), replaces: own },
+      { path: SCHEDULED, source: triggerScheduledScaffold(), replaces: own },
+    ])
+  })
+
+  it('replaces only the paths named', () => {
+    expect(
+      triggerEntryChanges({
+        trigger: scheduled,
+        hadTrigger: false,
+        target: 'workflow',
+        files: [
+          { path: FETCH, source: own },
+          { path: SCHEDULED, source: own },
+        ],
+        replacePaths: [SCHEDULED],
+      }),
+    ).toEqual([{ path: SCHEDULED, source: triggerScheduledScaffold(), replaces: own }])
+  })
+
+  it('keeps a changed entry that already calls the node, and replaces nothing once it existed', () => {
+    const calling = `import { httpTrigger } from "#awaitstep/trigger";\n${own}`
+    expect(replace(http, [{ path: FETCH, source: calling }])).toEqual([])
+    expect(
+      triggerEntryChanges({
+        trigger: http,
+        hadTrigger: true,
+        target: 'workflow',
+        files: [{ path: FETCH, source: own }],
+        replacePaths: [FETCH],
+      }),
+    ).toEqual([])
+  })
+})
+
+describe('callsTrigger', () => {
+  const spec = '"#awaitstep/trigger"'
+  it.each([
+    [`import { httpTrigger } from ${spec}`, true],
+    [`import * as trigger from ${spec}`, true],
+    [`export { httpTrigger } from ${spec}`, true],
+    [`import { type X, httpTrigger } from ${spec}`, true],
+    [`const t = await import(${spec})`, true],
+    [`import ${spec}`, true],
+    [`import type { TriggerInputs } from ${spec}`, false],
+    [`export type { TriggerInputs } from ${spec}`, false],
+    [`// import { httpTrigger } from ${spec}`, false],
+    [`/* import { httpTrigger } from ${spec} */`, false],
+    ['export default () => new Response("hi")', false],
+    [`const u = "http://a"\nimport { httpTrigger } from ${spec}`, true],
+    [`const s = "import { httpTrigger } from '#awaitstep/trigger'"`, false],
+    [`import type {\n  A,\n} from ${spec}\nimport { httpTrigger } from ${spec}`, true],
+  ])('%s → %s', (source, expected) => {
+    expect(callsTrigger(source)).toBe(expected)
+  })
+
+  // Sources are untrusted and up to the project-file cap (512,000 characters).
+  it.each([
+    ['newlines', '\n'.repeat(512_000) + '#awaitstep/trigger'],
+    ['repeated imports', '\nimport '.repeat(64_000) + '#awaitstep/trigger'],
+    ['unclosed comments', '/* x '.repeat(102_400) + '#awaitstep/trigger'],
+    ['unclosed strings', '"x\n'.repeat(170_000) + '#awaitstep/trigger'],
+  ])('reads %s in linear time', (_name, source) => {
+    const started = performance.now()
+    callsTrigger(source)
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

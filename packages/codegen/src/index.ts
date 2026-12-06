@@ -323,6 +323,17 @@ export {
   withTriggerFetch,
 } from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
-export { triggerEntryChanges, type EntryFileChange } from './trigger-entries.js'
+export {
+  callsTrigger,
+  sameEntrySource,
+  triggerEntryChanges,
+  type EntryFileChange,
+} from './trigger-entries.js'
+export {
+  triggerConfigured,
+  triggerSaveNotices,
+  type TriggerSaveInput,
+  type TriggerSaveNotice,
+} from './trigger-save-notices.js'
 
 export { splitEnvVars } from './env-vars.js'
