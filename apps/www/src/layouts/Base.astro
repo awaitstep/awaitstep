@@ -3,6 +3,9 @@ import '../styles/global.css'
 import SiteNav from '../components/site/SiteNav.astro'
 import SiteFooter from '../components/site/SiteFooter.astro'
 import { inlineJson, pagePath } from '../lib/paths'
+import { isProductionSite } from '../content/site'
+// The same hashed file the stylesheet's @font-face loads, so the preload is used, not doubled.
+import satoshi from '@awaitstep/theme/fonts/Satoshi-Variable.woff2?url'
 
 interface Props {
   title: string
@@ -18,6 +21,8 @@ interface Props {
   crumb?: string
   /** Keep the page out of search results (the 404 page): no canonical, a noindex robots tag. */
   noindex?: boolean
+  /** The page's largest first-screen image (its LCP), fetched ahead of the stylesheet. */
+  lcpImage?: string
 }
 
 const {
@@ -29,11 +34,16 @@ const {
   image = 'home',
   crumb,
   noindex = false,
+  lcpImage,
 } = Astro.props
 const path = pagePath(Astro.url.pathname)
+// A staging or preview build (WWW_SITE_URL set to another origin) names itself canonical, so it
+// keeps itself out of search results; only the production site is indexed.
+const indexable = !noindex && isProductionSite(Astro.site)
 const canonical = new URL(path, Astro.site).toString()
-// Relative, so each deploy (production, staging, previews) serves its own share image.
-const imageUrl = `/og/${image}.png`
+// Absolute, as the Open Graph spec requires (LinkedIn and Slack drop relative ones). The site URL
+// comes from the build (WWW_SITE_URL), so a staging build still serves its own share image.
+const imageUrl = new URL(`/og/${image}.png`, Astro.site).toString()
 const breadcrumbs = crumb
   ? [
       {
@@ -56,7 +66,8 @@ const structured = [...breadcrumbs, ...jsonLd]
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {!indexable && <meta name="robots" content="noindex" />}
+    {!noindex && <link rel="canonical" href={canonical} />}
     <meta property="og:type" content="website" />
     {!noindex && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
@@ -73,6 +84,8 @@ const structured = [...breadcrumbs, ...jsonLd]
     <meta name="twitter:image" content={imageUrl} />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0a0a0a" />
+    <link rel="preload" href={satoshi} as="font" type="font/woff2" crossorigin />
+    {lcpImage && <link rel="preload" href={lcpImage} as="image" fetchpriority="high" />}
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script is:inline>

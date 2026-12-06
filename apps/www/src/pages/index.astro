@@ -9,7 +9,8 @@ import testShot from '../assets/product/step-test.png'
 import shipShot from '../assets/product/step-ship.png'
 import watchShot from '../assets/product/step-watch.png'
 import { CLOSE, CODE, EDITIONS, FAQ, HERO, KINDS, LOOP, META, SHIP, TEAMS } from '../content/home'
-import { APP_URL, INSTALL_URL, REPO_URL } from '../content/site'
+import { APP_URL, INSTALL_URL } from '../content/site'
+import { homeStructuredData } from '../content/structured-data'
 
 const stepShots = [buildShot, testShot, shipShot, watchShot] as const
 
@@ -17,38 +18,17 @@ const { before: lead, accent: key, after: end } = HERO.titleSecond
 const summary =
   'A pass through the AwaitStep dashboard: open a project and its workspace, open a workflow, read and edit its code, open a step on the canvas, check what is deployed on each account, and open a run with each of its steps.'
 
-const jsonLd = [
-  { '@context': 'https://schema.org', '@type': 'Organization', name: 'AwaitStep', url: 'https://awaitstep.dev', logo: 'https://awaitstep.dev/logo.svg', sameAs: [REPO_URL] },
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'AwaitStep', url: 'https://awaitstep.dev' },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'AwaitStep',
-    url: APP_URL,
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Web',
-    description: META.description,
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'VideoObject',
-    name: 'AwaitStep in one minute',
-    description:
-      'Open a project, a workspace and a workflow, look through its runs, read its TypeScript, switch to the canvas, and deploy it live.',
-    thumbnailUrl: 'https://awaitstep.dev/video/demo-poster.jpg',
-    contentUrl: 'https://awaitstep.dev/video/demo.mp4',
-    uploadDate: '2026-11-22',
-    duration: 'PT1M13S',
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
-  },
-]
+const jsonLd = homeStructuredData(Astro.site ?? new URL('https://awaitstep.dev'))
 ---
 
-<Base title={META.title} description={META.description} jsonLd={jsonLd} overHero closing={CLOSE.statement}>
+<Base
+  title={META.title}
+  description={META.description}
+  jsonLd={jsonLd}
+  overHero
+  closing={CLOSE.statement}
+  lcpImage="/video/hero-poster.jpg"
+>
 
     <section class="hero" aria-labelledby="hero-title">
       <HeroVideo summary={summary} class="hero__scene" />
@@ -103,7 +83,7 @@ const jsonLd = [
       </div>
     </section>
 
-    <section class="section kinds" aria-labelledby="kinds-title">
+    <section class="section kinds dot-ground" aria-labelledby="kinds-title">
       <div class="container">
         <h2 id="kinds-title">{KINDS.title}</h2>
         <div class="kinds__grid">

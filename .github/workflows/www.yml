@@ -36,6 +36,8 @@ jobs:
         with:
           # Nothing later pushes; don't leave the token in .git/config for the build to read.
           persist-credentials: false
+          # Full history: the sitemap dates each page by the last commit that touched its sources.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
