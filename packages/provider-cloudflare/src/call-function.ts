@@ -86,14 +86,16 @@ export async function callFunction(
 
   const started = Date.now()
   try {
+    const method = request.method ?? 'POST'
+    const bodiless = method === 'GET' || method === 'DELETE'
     const response = await fetcher(request.url, {
-      method: 'POST',
+      method,
       headers: {
         ...request.headers,
-        'content-type': request.contentType ?? 'application/json',
+        ...(!bodiless && { 'content-type': request.contentType ?? 'application/json' }),
       },
       // A caller's bytes go on as they came.
-      body: request.body as BodyInit,
+      ...(!bodiless && { body: request.body as BodyInit }),
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     })

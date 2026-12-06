@@ -1,3 +1,4 @@
+import { TRIGGER_RUN_IMPORT } from '@awaitstep/codegen'
 import {
   sameSchedule,
   scheduleOf,
@@ -58,7 +59,7 @@ export function scheduleCrons(schedules: readonly Schedule[]): string[] {
 }
 
 /** What runs when a schedule fires and the project has no handler of its own. */
-export type DefaultScheduleRun = 'start-workflow' | 'call-function'
+export type DefaultScheduleRun = 'start-workflow' | 'call-function' | 'trigger'
 
 export interface ScheduledEmission {
   /** Module-level code: the schedule table and the function that reads it. */
@@ -113,6 +114,9 @@ function awaitstepDueSchedules(cron: string, time: number) {
         env,
         execution: { waitUntil: (promise: Promise<unknown>) => ctx.waitUntil(promise) },
       });`
+  } else if (input.fallback === 'trigger') {
+    // The Trigger node's run: inputs checked and defaulted, HTTP settings aside.
+    run = `await awaitstepRunTrigger(env, schedule.params);`
   } else if (input.fallback === 'start-workflow') {
     run = `await awaitstepStartWorkflow(env, schedule.params ?? {});`
   } else {
@@ -131,11 +135,14 @@ function awaitstepDueSchedules(cron: string, time: number) {
   return {
     helpers,
     body,
-    imports: hasZoned
-      ? [
-          `import { isDue as awaitstepIsDue, parseCron as awaitstepParseCron } from "${SCHEDULE_MODULE_IMPORT}";`,
-        ]
-      : [],
+    imports: [
+      ...(hasZoned
+        ? [
+            `import { isDue as awaitstepIsDue, parseCron as awaitstepParseCron } from "${SCHEDULE_MODULE_IMPORT}";`,
+          ]
+        : []),
+      ...(!input.handler && input.fallback === 'trigger' ? [TRIGGER_RUN_IMPORT] : []),
+    ],
     files: hasZoned
       ? [
           {

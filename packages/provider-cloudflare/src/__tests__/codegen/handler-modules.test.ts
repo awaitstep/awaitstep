@@ -182,7 +182,6 @@ describe('generated entries with handler modules', () => {
     const scriptIr: ScriptIR = {
       kind: 'script',
       metadata: { name: 'Fn', version: 1, createdAt: '', updatedAt: '' },
-      trigger: { type: 'http' },
       entryNodeId: 'step',
       nodes: [node('step', 'Step', { code: 'return 1;' })],
       edges: [],

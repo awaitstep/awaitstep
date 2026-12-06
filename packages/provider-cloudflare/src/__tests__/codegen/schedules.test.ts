@@ -36,7 +36,6 @@ const workflowIr: WorkflowIR = {
 const functionIr: ScriptIR = {
   kind: 'script',
   metadata: { name: 'Fn', version: 1, createdAt: '', updatedAt: '' },
-  trigger: { type: 'http' },
   entryNodeId: 'step',
   nodes: [node('step', { code: 'return 1;' })],
   edges: [],

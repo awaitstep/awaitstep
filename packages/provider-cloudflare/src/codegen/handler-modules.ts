@@ -485,7 +485,7 @@ export function scheduleProblem(input: {
   crons: readonly string[]
 }): string | null {
   if (input.hasScheduledModule && input.crons.length === 0) {
-    return `${HANDLER_SCHEDULED_PATH} has no schedule: add a cron trigger to the workflow or cronTriggers to the deployment config`
+    return `${HANDLER_SCHEDULED_PATH} has no schedule: add one on the Trigger node`
   }
   return null
 }

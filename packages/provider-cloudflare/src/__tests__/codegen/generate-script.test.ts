@@ -28,7 +28,6 @@ function makeScript(nodes: ScriptIR['nodes'], entryNodeId?: string): ScriptIR {
     nodes,
     edges: [],
     entryNodeId: entryNodeId ?? nodes[0]!.id,
-    trigger: { type: 'http' },
   }
 }
 

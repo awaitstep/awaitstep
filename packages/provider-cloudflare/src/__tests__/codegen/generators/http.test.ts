@@ -276,7 +276,6 @@ describe('generateHttp in a bundle', () => {
       entryNodeId: 'src',
       nodes: refs,
       edges,
-      trigger: { type: 'http' },
     })
     for (const code of [workflow, script]) {
       expect(code).toContain('flow.http({')
@@ -295,7 +294,6 @@ describe('generateHttp in a bundle', () => {
       entryNodeId: 'http-1',
       nodes,
       edges: [],
-      trigger: { type: 'http' },
     } as ScriptIR)
     for (const code of [workflow, script]) {
       expect(code).toContain('flow.step("Fetch data (http-1)", { retries:')
