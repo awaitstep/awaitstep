@@ -33,10 +33,10 @@ describe('deploy settings', () => {
     expect(groupSummary(group('Preview & access'), defaults, objects)).toBe(
       'workers.dev on; Preview URLs on',
     )
-    expect(
-      groupSummary(group('Scheduling'), { ...defaults, cronTriggers: ['0 */6 * * *'] }, objects),
-    ).toBe('Cron 0 */6 * * *')
-    expect(groupSummary(group('Scheduling'), defaults, objects)).toBe('Defaults')
+    expect(groupSummary(group('Routing'), { ...defaults, customDomains: ['a.com'] }, objects)).toBe(
+      'Domains a.com',
+    )
+    expect(groupSummary(group('Routing'), defaults, objects)).toBe('Defaults')
     expect(groupSummary(group('Instance retention'), defaults, objects)).toBe(
       'Success 7 days; Failure 7 days',
     )
@@ -80,16 +80,16 @@ describe('deploy settings', () => {
     ).toBe(true)
     // An emptied list is the same as none.
     expect(
-      groupChanged(group('Scheduling'), { ...defaults, cronTriggers: [] }, defaults, objects),
+      groupChanged(group('Routing'), { ...defaults, customDomains: [] }, defaults, objects),
     ).toBe(false)
   })
 
   it('lists what differs from the deployed settings, with the old value', () => {
     const deployed = { ...defaults }
-    const now = { ...defaults, cronTriggers: ['0 */6 * * *'], workersDev: false }
+    const now = { ...defaults, customDomains: ['a.com'], workersDev: false }
     expect(settingChanges(schema, now, deployed, objects)).toEqual([
+      { what: 'Domains', now: 'a.com', before: 'none' },
       { what: 'workers.dev', now: 'off', before: 'on' },
-      { what: 'Cron', now: '0 */6 * * *', before: 'none' },
     ])
     expect(settingChanges(schema, deployed, deployed, objects)).toEqual([])
   })
@@ -105,23 +105,21 @@ describe('deploy settings', () => {
   it('drops list items left blank, so they neither fail the deploy nor read as a change', () => {
     const edited = {
       ...defaults,
-      customDomains: ['', ' '],
+      customDomains: ['a.com', '', ' '],
       routes: [{ pattern: '', zoneName: '' }],
-      cronTriggers: ['0 * * * *', ''],
     }
     expect(
-      settingChanges(schema, edited, { ...defaults, cronTriggers: ['0 * * * *'] }, objects),
+      settingChanges(schema, edited, { ...defaults, customDomains: ['a.com'] }, objects),
     ).toEqual([])
     const sent = withoutBlankItems(schema, edited, objects)
-    expect(sent).not.toHaveProperty('customDomains', expect.anything())
+    expect(sent.customDomains).toEqual(['a.com'])
     expect(sent.routes).toBeUndefined()
-    expect(sent.cronTriggers).toEqual(['0 * * * *'])
   })
 
   it('resets every shown setting and keeps the bindings', () => {
     const edited = {
       workersDev: false,
-      cronTriggers: ['* * * * *'],
+      customDomains: ['a.com'],
       limits: { cpuMs: 9 },
       bindings: { KV: { kind: 'kv', resourceId: 'ns' } },
     }
