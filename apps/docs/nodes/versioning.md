@@ -1,6 +1,6 @@
 # Node Versioning
 
-Custom nodes use semantic versioning (semver). A registry node keeps shared fields in `base.json` and each version in a directory with an `overrides.json` that declares `version` and `description`. The version is stored in the `WorkflowIR` alongside each node instance.
+Registry nodes use semantic versioning (semver). A registry node keeps shared fields in `base.json`, and each version is a directory with an `overrides.json` that declares `version` and `description`.
 
 ## Semver in the version directory
 
@@ -17,7 +17,7 @@ registry/nodes/stripe/
 
 The generated `<version>/node.json` is owned by CI. Edit the overrides, not the generated file.
 
-Follow standard semver conventions:
+Follow standard semver conventions when you pick the next version. This table is guidance: the registry validator checks only that versions are valid semver and in order, and the install API accepts only plain `major.minor.patch` versions.
 
 | Change                                                                       | Version bump | Example           |
 | ---------------------------------------------------------------------------- | ------------ | ----------------- |
@@ -27,63 +27,35 @@ Follow standard semver conventions:
 | Breaking change (required field added, output field removed/renamed/retyped) | Major        | `1.0.0` → `2.0.0` |
 | Existing list action moved from an array to the object envelope              | Major        | `1.0.0` → `2.0.0` |
 
-## How Versions Are Pinned
+## Which version your workflows use
 
-When a node is installed from the marketplace or added to a workflow, its version is pinned in the `WorkflowIR`. The `version` field on each `WorkflowNode` records the exact version used:
+An organization installs one version of a marketplace node. Every workflow in the organization that uses the node gets that version. The node stays on it until someone clicks **Update** on its card in **Resources → Nodes**.
 
-```json
-{
-  "nodes": [
-    {
-      "id": "charge_card",
-      "type": "stripe",
-      "version": "1.2.3",
-      ...
-    }
-  ]
-}
-```
+Each node in a workflow's IR records a `version`, but code generation does not read it. The generator takes the node's definition and template from the version installed for the organization. If an organization updates a node, deploying the same IR again produces different code.
 
-This means a workflow's behavior is fully determined by its IR — including the exact node version used at the time it was designed.
+Library nodes work differently: a deploy always uses the latest published version of a Library node.
 
-## Updating a Node Version
+## Updating a node
 
-When a new version of a node is available, a badge appears on affected nodes in the canvas. To update:
+When a newer version of an installed node is out, its card in **Resources → Nodes** shows an **Update available** badge and the line "v1.2.0 is out. Update to move workflows to it when they're next deployed."
 
-1. Open the node's config panel.
-2. Click **Update to 1.x.x** in the version section.
-3. Review any config field changes. New required fields must be filled before the workflow can be deployed.
-4. Save the workflow. The new version is written to the IR.
+1. Open **Resources → Nodes**.
+2. Find the node and click **Update**.
+3. Deploy the workflows that use it.
 
 :::warning
-Updating a node version is a manual, per-workflow action. Existing deployed workflows are not automatically updated. A re-deploy is required after updating.
+Updating is an organization-wide action. It moves every workflow that uses the node to the new version the next time each one is deployed. Workflows that are already deployed keep running the code they were deployed with until you deploy them again.
 :::
 
-## Breaking Changes
+Nothing on the canvas shows that an update is available, and there is no per-workflow update.
 
-If a new node version introduces a breaking change (major version bump), the canvas shows an error badge on the node and blocks deploy until the issue is resolved. Common breaking changes:
+## After an update
 
-- A previously optional config field is now required
-- A config field is renamed or removed
-- The output schema changes (a field renamed, removed, or its type changed)
+If the new version adds a required field, the node shows it as a warning on the canvas ("City is required", for example). The workflow still saves, but Deploy refuses it until the field is filled. **Check workflow** and Deploy also report an expression that points at an output the new version no longer has. Fix those before you deploy. There is no separate check for breaking (major) versions.
 
-When you update to a breaking version:
+## Deprecating a node
 
-1. The canvas highlights which config fields need attention.
-2. Expression references to removed or renamed output fields are shown as errors.
-3. You must fix all errors before deploying.
-
-## Deploying with Older Versions
-
-Deployed workflows are unaffected by node version updates. A running workflow instance always executes the code that was generated at its deploy time. Updating a node version and re-deploying only affects new runs.
-
-:::info
-Each deploy generates fresh code from the current IR. The generated code is not stored — but the IR (which pins versions) is. Re-deploying the same IR always produces the same code.
-:::
-
-## Deprecating a Node
-
-If you are a node author and want to signal that a node should be replaced, set `deprecated: true` in `base.json` (or in a version override):
+Node authors can set `deprecated`, `deprecationMessage` and `replacedBy` in `base.json` or in a version's overrides:
 
 ```json
 {
@@ -94,18 +66,8 @@ If you are a node author and want to signal that a node should be replaced, set 
 }
 ```
 
-`version` lives in the version's `overrides.json`; `deprecated` may live in
-`base.json` or in a version override.
+`version` lives in the version's `overrides.json`. `deprecated` may live in `base.json` or in a version override. The fields are recorded in the definition; the dashboard does not act on them yet.
 
-Deprecated nodes:
+## Local node versioning
 
-- Show a deprecation warning badge on the canvas.
-- Still compile and deploy normally.
-- Are hidden from the node picker's default view (but searchable).
-- Display the `deprecationMessage` and a link to the replacement node in the config panel.
-
-## Local Node Versioning
-
-Local nodes (in your repo under `nodes/`) are not installed or pinned — they are always used at their current version. When you bump the version in `node.json` for a local node, existing workflows that use it will show an update prompt the next time the canvas loads.
-
-If you make a breaking change to a local node, workflows using the old version will show validation errors until you update the affected nodes.
+Local nodes (in your repo under `nodes/`) are not installed. They are bundled when the app builds, and always use their current definition. Changing a local node changes it for every workflow that uses it, on the next deploy of each.

@@ -1,30 +1,33 @@
 # Workflow IR
 
-The Intermediate Representation (IR) is a provider-agnostic, JSON-serializable description of a workflow. It is the single source of truth — the database stores the IR, and all code generation reads from it.
+The Intermediate Representation (IR) is a provider-agnostic, JSON-serializable description of a workflow. It is the single source of truth: the database stores the IR, and all code generation reads from it. See the [IR Schema](/api/ir-schema) page for the JSON schema.
 
-## Why a Separate IR?
+## Why a separate IR?
 
-The canvas (XYFlow) stores spatial data: positions, selection state, UI metadata. The IR strips all of that away and keeps only what matters for execution. This separation means:
+The canvas (XYFlow) stores spatial data: positions, selection state, UI metadata. The IR keeps only what matters for execution. This separation means:
 
-- The same IR can be compiled to Cloudflare, Inngest, or Temporal without changing the canvas.
+- The IR is provider-agnostic. Cloudflare is the only provider shipped today.
 - Validation runs against the IR, not against canvas state.
 - The IR can be hand-authored or generated programmatically, independent of the UI.
+- The canvas and the Code view edit the same IR.
 
-## WorkflowIR Type
+## WorkflowIR type
 
 ```typescript
 interface WorkflowIR {
-  kind?: 'workflow' // Optional — defaults to 'workflow' if absent
+  kind?: 'workflow' // Optional: defaults to 'workflow' if absent
+  irVersion?: 3 // Absent on older documents; set when they are migrated
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
   entryNodeId: NodeId // ID of the first node to execute
+  runtime?: WorkflowRuntime // Project files, dependencies, env and resources
 }
 
 interface WorkflowMetadata {
   name: string
   description?: string
-  version: number // Integer, auto-incremented on each save
+  version: number // Integer, 1 or more
   createdAt: string // ISO timestamp
   updatedAt: string // ISO timestamp
 }
@@ -33,10 +36,10 @@ interface WorkflowNode {
   id: NodeId // Unique within this workflow, e.g. "charge_card"
   type: NodeType // Built-in: "step", "branch", etc. Custom: "stripe"
   name: string // Human label shown on the canvas
-  position: { x: number; y: number }
+  position?: { x: number; y: number } // Canvas layout; absent for code-made graphs
   version: string // Node definition semver, e.g. "1.0.0"
-  provider: string // Provider this node targets, e.g. "cloudflare"
-  data: Record<string, unknown> // Config values from the config drawer
+  provider?: string // Authoring provider hint, e.g. "cloudflare"
+  data: Record<string, unknown> // Config values from the node's settings
   config?: StepConfig // Per-node retry / timeout overrides
 }
 
@@ -53,17 +56,36 @@ interface Edge {
   id: EdgeId
   source: NodeId
   target: NodeId
-  label?: string // Used on branch edges to identify the condition path
+  label?: string // Names the branch arm or container path the edge leads to
+  sourceSide?: 'bottom' | 'right' // Canvas layout only
+  targetSide?: 'top' | 'left' // Canvas layout only
 }
 ```
 
-## Triggering
+`sourceSide` and `targetSide` are saved only when you pick a side by dragging an edge. Code generation ignores them.
 
-The IR has no trigger block. HTTP, queue and schedule starts are handler modules (`handlers/fetch.ts`, `handlers/queue/<queue>.ts`, `handlers/scheduled.ts`) plus provider deployment configuration (for Cloudflare, `cronTriggers` and `queueConsumers`). A script's `kind` is its HTTP entry; it has no trigger either.
+A node's `version` records the definition version it was added with. Code generation does not read it: the template comes from the node version installed for the organization. See [Node Versioning](../nodes/versioning.md).
 
-## Scripts vs Workflows
+## Runtime block
 
-The `kind` discriminator on the IR distinguishes two artifact kinds. Both share the node graph and per-node generators; the difference is the wrapper and which nodes are valid.
+The IR has no trigger block. HTTP, queue and schedule starts are handler modules (`handlers/fetch.ts`, `handlers/queue/<queue>.ts`, `handlers/scheduled.ts`) plus provider deployment configuration (for Cloudflare, `cronTriggers` and `queueConsumers`). A function's `kind` is its HTTP entry; it has no trigger either.
+
+The optional `runtime` block holds everything beyond the graph:
+
+| Field          | What it holds                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `provider`     | The runtime the artifact targets, such as `cloudflare`                                     |
+| `dependencies` | npm dependencies bundled at deploy: name to semver range                                   |
+| `env`          | Declared environment variables (name, required, secret, description). No values            |
+| `resources`    | Declared resources (a KV namespace, a queue), without resource ids                         |
+| `files`        | Project files: `package.json`, `handlers/*` and your own code, importable as `#app/<path>` |
+| `triggerCode`  | Deprecated. The old annotated entry source, kept so old versions can be converted          |
+
+`files` is where the Code view keeps your code. `dependencies` feed the bundle.
+
+## Scripts vs workflows
+
+The `kind` discriminator on the IR distinguishes two artifact kinds. Both share the node graph and per-node generators; the difference is the wrapper and which nodes are valid. In the product, a `script` is called a function.
 
 ```typescript
 type ArtifactIR = WorkflowIR | ScriptIR
@@ -73,28 +95,29 @@ interface ScriptIR extends Omit<WorkflowIR, 'kind'> {
 }
 ```
 
-The `kind` field on `WorkflowIR` is **optional** for back-compat: legacy IRs persisted before the discriminator existed continue to validate as workflows. `ScriptIR` requires `kind: 'script'` literally.
+The `kind` field on `WorkflowIR` is **optional** for back-compat: IRs saved before the discriminator existed continue to validate as workflows. `ScriptIR` requires `kind: 'script'` literally.
 
 ### Script constraints
 
-`ScriptIR` rejects nodes that need a durable runtime — scripts run inside `async fetch(request, env)` and have no instance lifecycle:
+`ScriptIR` rejects nodes that need a durable runtime. Functions run inside a request and have no instance lifecycle:
 
-| Node             | Workflow | Script               |
-| ---------------- | -------- | -------------------- |
-| `step`           | ✅       | ✅                   |
-| `branch`         | ✅       | ✅                   |
-| `parallel`       | ✅       | ✅                   |
-| `race`           | ✅       | ✅                   |
-| `http_request`   | ✅       | ✅                   |
-| `try_catch`      | ✅       | ✅                   |
-| `loop`           | ✅       | ✅                   |
-| `break`          | ✅       | ✅                   |
-| `sub_workflow`   | ✅       | ✅ (fire-and-forget) |
-| `sleep`          | ✅       | ❌                   |
-| `sleep_until`    | ✅       | ❌                   |
-| `wait_for_event` | ✅       | ❌                   |
+| Node             | Workflow | Script                |
+| ---------------- | -------- | --------------------- |
+| `step`           | Yes      | Yes                   |
+| `branch`         | Yes      | Yes                   |
+| `parallel`       | Yes      | Yes                   |
+| `race`           | Yes      | Yes                   |
+| `http_request`   | Yes      | Yes                   |
+| `try_catch`      | Yes      | Yes                   |
+| `loop`           | Yes      | Yes                   |
+| `break`          | Yes      | Yes                   |
+| `sub_workflow`   | Yes      | Yes (fire-and-forget) |
+| `sub_script`     | Yes      | Yes                   |
+| `sleep`          | Yes      | No                    |
+| `sleep_until`    | Yes      | No                    |
+| `wait_for_event` | Yes      | No                    |
 
-`validateScript` rejects sleep/sleep_until/wait_for_event with a clear error. The web canvas surfaces the same errors at publish time when `kind === 'script'`.
+`validateScript` rejects `sleep`, `sleep_until` and `wait_for_event` with a clear error. The canvas shows the same errors in Check workflow when the artifact is a function.
 
 ### Validation dispatch
 
@@ -104,60 +127,46 @@ import { validateArtifact } from '@awaitstep/ir'
 const result = validateArtifact(ir) // dispatches on ir.kind
 ```
 
-`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. Absence of `kind` is treated as `'workflow'`.
+`validateArtifact` reads the `kind` field and dispatches to either `validateIR` (workflow) or `validateScript`. A missing `kind` is treated as `'workflow'`. Validation checks the schema, node and edge ids, cycles, unreachable nodes, branch arms, try/catch edges, loops, and per-node data such as a Sleep Until date or a sub-workflow target.
 
-### Sub-workflow nodes in scripts
+### Sub-workflow nodes in functions
 
-In script mode, `sub_workflow` is always fire-and-forget — there is no durable runtime to poll the child instance to completion. The generator emits a single `const X = await flow.startWorkflow({ ... })` returning the provider instance handle; callers can read its id from the response directly.
+In a function, `sub_workflow` is always fire-and-forget: there is no durable runtime to poll the child instance to completion. The generator emits a single `const X = await flow.startWorkflow({ ... })` that returns the provider's instance handle.
 
-## Expression System
+## Expressions
 
-Nodes can reference the output of upstream nodes using the <code v-pre>{{nodeId.property}}</code> expression syntax. Expressions are valid in any `expression`-typed config field and are resolved by the codegen pipeline at build time.
+Nodes can reference the output of upstream nodes with the <code v-pre>{{nodeId.property}}</code> syntax. Expressions work in any `string`, `expression` or `textarea` setting. The grammar also allows array indexes (`[0]`), quoted keys (`["content-type"]`) and a fallback (`?? "none"`). See [Expressions](../building-workflows/expressions.md) for the full syntax and its errors.
 
-### Syntax
-
-```
-{{nodeId.property.nestedProperty}}
-```
-
-- `nodeId` — the `id` of an upstream `WorkflowNode`
-- `property` — a key in that node's output schema
-- Additional `.`-separated segments for nested object access
-
-### Examples
-
-```
-{{fetch_user.email}}
-{{charge_result.amount}}
-{{get_orders.results.0.id}}
-```
-
-### How Expressions Are Resolved
-
-The codegen pipeline performs a topological sort of the DAG and assigns each node a JavaScript variable name. At code generation time, <code v-pre>{{nodeId.property}}</code> becomes a direct JavaScript property access:
-
-```typescript
-// Before resolution (in IR data field):
-"to": "{{fetch_user.email}}"
-
-// After resolution (in generated worker code):
-const sendEmail_result = await step.do('sendEmail', async () => {
-  return sendEmail({ to: fetch_user_result.email })
-})
-```
-
-### Validation
-
-The IR validator checks that:
-
-- Every expression references a node that exists in the workflow.
-- The referenced node is topologically upstream of the current node (no forward references).
-- Expressions do not reference the node itself.
-
-## Minimal IR Example
+An expression names the node by its `id`. Generated code uses a variable named after the node's display name, made unique when two nodes share a name. For the nodes **Fetch user** (id `fetch_user`) and **Fetch orders**:
 
 ```json
 {
+  "id": "fetch_orders",
+  "type": "http_request",
+  "name": "Fetch orders",
+  "data": { "method": "GET", "url": "https://api.example.com/orders/{{fetch_user.id}}" }
+}
+```
+
+generates:
+
+```typescript
+const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+  flow.http({ url: 'https://api.example.com/users/1' }),
+)
+
+const Fetch_orders = await flow.inline('Fetch orders (fetch_orders)', () =>
+  flow.http({ url: `https://api.example.com/orders/${Fetch_user.id}` }),
+)
+```
+
+Expressions are not checked by `validateIR`. They are checked when the workflow is generated (deploy or test run) and by **Check workflow** on the canvas.
+
+## Minimal IR example
+
+```json
+{
+  "irVersion": 3,
   "metadata": {
     "name": "Welcome Email",
     "version": 1,
@@ -175,18 +184,20 @@ The IR validator checks that:
       "provider": "cloudflare",
       "data": {
         "method": "GET",
-        "url": "https://api.example.com/users/{{trigger.userId}}"
+        "url": "https://api.example.com/users/42"
       }
     },
     {
       "id": "send_email",
-      "type": "resend_send_email",
+      "type": "resend",
       "name": "Send Welcome Email",
       "position": { "x": 0, "y": 200 },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "provider": "cloudflare",
       "data": {
-        "to": "{{fetch_user.body}}",
+        "action": "Send Email",
+        "from": "hello@example.com",
+        "to": "{{fetch_user.email}}",
         "subject": "Welcome!"
       }
     }
@@ -194,3 +205,5 @@ The IR validator checks that:
   "edges": [{ "id": "e1", "source": "fetch_user", "target": "send_email" }]
 }
 ```
+
+The `resend` node is a marketplace node: it must be installed for the organization before this workflow deploys.

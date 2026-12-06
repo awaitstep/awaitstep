@@ -1,43 +1,66 @@
 # Node Types
 
-AwaitStep ships 12 built-in nodes. A step node is wrapped in `flow.step()` by the compile pipeline, giving it durable execution, automatic retries, and persistent output storage; an HTTP node is a plain request unless it is marked durable. The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
+AwaitStep ships 13 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is a plain request unless it is marked durable. The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
+
+The samples below are real generator output, trimmed to the lines that matter. Every step's label is `Name (id)`, and its code lives in its own module, `steps/<id>.ts`.
 
 ## step
 
-Run arbitrary TypeScript inside a durable step. The platform retries automatically on throw.
+Run TypeScript inside a durable step. The platform retries when the code throws.
 
-| Field        | Type     | Required | Default       | Description                                                                                                             |
-| ------------ | -------- | -------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `code`       | `code`   | yes      | —             | TypeScript to execute. `ctx.attempt` holds the current retry count (1-indexed). Return value must be JSON-serializable. |
-| `retryLimit` | `number` | no       | 2             | Max retry attempts.                                                                                                     |
-| `retryDelay` | `string` | no       | `5 seconds`   | Delay between retries.                                                                                                  |
-| `backoff`    | `select` | no       | `exponential` | Backoff strategy: `exponential`, `linear`, or `constant`.                                                               |
-| `timeout`    | `string` | no       | —             | Per-attempt timeout (e.g. `10 minutes`).                                                                                |
+| Field        | Type      | Required | Default       | Description                                                                                                           |
+| ------------ | --------- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `code`       | `code`    | yes      | none          | TypeScript to run. `ctx.attempt` holds the current attempt (1-indexed). The return value must be JSON-serializable.   |
+| `inline`     | `boolean` | no       | `false`       | **Inline (no step)**: emit the code in the surrounding body with no step boundary. No retries, timeout or durability. |
+| `retryLimit` | `number`  | no       | `2`           | Max retry attempts.                                                                                                   |
+| `retryDelay` | `string`  | no       | `5 seconds`   | Delay between retries.                                                                                                |
+| `backoff`    | `select`  | no       | `exponential` | Backoff strategy: `exponential`, `linear`, or `constant`.                                                             |
+| `timeout`    | `string`  | no       | none          | Per-attempt timeout (for example `10 minutes`).                                                                       |
+| `export`     | `boolean` | no       | `false`       | **Return this value**: put the value in a function's response. Functions only.                                        |
+| `exportAs`   | `string`  | no       | node name     | **Response key** for the returned value.                                                                              |
+
+The step's code is a module with a default-exported function named after the step. A step reads upstream values from `inputs`:
 
 ```typescript
-// Generated code
-const my_step_result = await flow.step('my_step', { retries: { limit: 5 } }, async () => {
-  const data = await fetch('https://api.example.com/data').then((r) => r.json())
-  return { value: data.value }
-})
+// steps/send.ts
+export default async function Send({ env, event, inputs, ctx }) {
+  const { Get_user } = inputs
+  return inputs.Get_user.id
+}
 ```
+
+```typescript
+// awaitstep/workflow.ts
+await flow.step(
+  'Send (send)',
+  { retries: { limit: 5, delay: '10 seconds', backoff: 'linear' }, timeout: '30 seconds' },
+  async (ctx) => {
+    await $Send(stepArgs({ env, event, inputs: { Get_user }, ctx }))
+  },
+)
+```
+
+A step's code is handed no `step` object. Calling `step.do`, `step.sleep`, `step.sleepUntil` or `step.waitForEvent` from it is refused when you save, because a step does not start another step. Put that work in its own node.
+
+The retry settings are emitted even when you leave them unset: `{ retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }`.
 
 ---
 
 ## branch
 
-Route execution to one of several paths based on conditions. Each outgoing edge carries a condition expression that is evaluated at runtime. The first truthy condition wins.
+Route execution to one of several paths. Conditions are evaluated in order and the first truthy one wins.
 
-| Field    | Type | Required | Description                                             |
-| -------- | ---- | -------- | ------------------------------------------------------- |
-| _(none)_ | —    | —        | Conditions are set on the outgoing edges in the canvas. |
+| Field      | Type   | Required | Description                                                                                          |
+| ---------- | ------ | -------- | ---------------------------------------------------------------------------------------------------- |
+| `branches` | `list` | yes      | Ordered arms, each with a `label` and a `condition`. An empty condition on the last arm is the else. |
+
+Set the arms in the Branch node's settings. An outgoing edge's label only names which arm it leads to.
 
 ```typescript
-// Generated code
-if (charge_result.success) {
-  // "success" branch ...
+if (Fetch_user.plan === 'paid') {
+  const Charge_card = await flow.step('Charge card (charge)' /* ... */)
 } else {
-  // "failure" branch ...
+  await flow.sleep('Pause (nap)', '5 minutes')
 }
 ```
 
@@ -45,279 +68,303 @@ if (charge_result.success) {
 
 ## parallel
 
-Execute multiple branches concurrently. Execution resumes after the last branch completes.
+Run several paths at once. Execution resumes after every path has finished. A path that throws does not stop the others.
 
-| Field    | Type | Required | Description                                     |
-| -------- | ---- | -------- | ----------------------------------------------- |
-| _(none)_ | —    | —        | Branches are the outgoing edges from this node. |
+| Field    | Type | Required | Description                                  |
+| -------- | ---- | -------- | -------------------------------------------- |
+| _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
+
+In a workflow the whole fan-out is one `flow.step`, and each path runs inside it:
 
 ```typescript
-// Generated code
-await Promise.all([
-  step.do('notify_slack', async () => {
-    /* ... */
-  }),
-  step.do('send_email', async () => {
-    /* ... */
-  }),
-])
+const Fan_out = await flow.step('Fan out (c)', async () => {
+  return await Promise.allSettled(
+    [
+      async () => {
+        const Notify_Slack = await flow.step('Notify Slack (a)' /* ... */)
+        return Notify_Slack
+      },
+      async () => {
+        const Send_email = await flow.step('Send email (b)' /* ... */)
+        return Send_email
+      },
+    ].map((fn) => fn()),
+  )
+})
 ```
 
 ---
 
 ## loop
 
-Repeat a set of steps using `forEach`, `while`, or a fixed count.
+Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops are not supported.
 
 | Field        | Type         | Required | Default   | Description                                           |
 | ------------ | ------------ | -------- | --------- | ----------------------------------------------------- |
 | `loopType`   | `select`     | yes      | `forEach` | `forEach`, `while`, or `times`.                       |
-| `collection` | `expression` | no       | —         | Array to iterate over (`forEach` only).               |
+| `collection` | `expression` | no       | none      | Array to iterate over (`forEach` only).               |
 | `itemVar`    | `string`     | no       | `item`    | Variable name for the current item (`forEach` only).  |
 | `indexVar`   | `string`     | no       | `i`       | Variable name for the current index (`forEach` only). |
-| `condition`  | `expression` | no       | —         | Continue condition (`while` only).                    |
-| `count`      | `number`     | no       | 5         | Number of iterations (`times` only).                  |
+| `condition`  | `expression` | no       | none      | Continue condition (`while` only).                    |
+| `count`      | `number`     | no       | `5`       | Number of iterations (`times` only).                  |
 
-**Output:** `results` — array of results collected from each iteration.
+**Output:** the last value a step in the loop body returned.
+
+In a workflow the loop is one `flow.step` with the body's steps inside it. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
 ```typescript
-// Generated code (forEach)
-const loop_results = []
-for (const [i, item] of get_orders_result.orders.entries()) {
-  const iter_result = await step.do(`loop_iter_${i}`, async () => {
-    return processOrder(item)
-  })
-  loop_results.push(iter_result)
-}
+// forEach
+const Each_order = await flow.step('Each order (lp)', async (ctx) => {
+  let _output // the last value a body step returned
+  for (const [_loop_i, item] of Get.orders.entries()) {
+    const Process = await flow.step(
+      `Process (body) [${_loop_i}]`,
+      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+      (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
+    )
+    if (Process !== undefined) _output = Process
+  }
+  return _output
+})
 ```
+
+A `times` loop uses `for (let _loop_i = 0; _loop_i < 3; _loop_i++)`, and a `while` loop uses `while (<condition>)` with `_loop_i++` at the end of each pass.
 
 ---
 
 ## break
 
-Exit a loop early or stop workflow execution entirely, optionally based on a condition.
+Exit a loop early, optionally based on a condition. The node is called **Exit** on the canvas. Outside a loop it ends the run of the surrounding body.
 
-| Field       | Type         | Required | Description                                                                   |
-| ----------- | ------------ | -------- | ----------------------------------------------------------------------------- |
-| `condition` | `expression` | no       | JS expression — breaks only when truthy. Leave empty for unconditional break. |
+| Field       | Type         | Required | Description                                                      |
+| ----------- | ------------ | -------- | ---------------------------------------------------------------- |
+| `condition` | `expression` | no       | Breaks only when truthy. Leave empty for an unconditional break. |
 
 ```typescript
-// Generated code (inside a loop)
-if (poll_result.status === 'complete') {
-  break
-}
+if (Check.done) break
 ```
 
 ---
 
 ## race
 
-Run multiple branches concurrently. The first branch to complete wins; all others are cancelled.
+Run several paths at once. The node's value is the result of the first path to finish.
 
-| Field    | Type | Required | Description                                     |
-| -------- | ---- | -------- | ----------------------------------------------- |
-| _(none)_ | —    | —        | Branches are the outgoing edges from this node. |
+| Field    | Type | Required | Description                                  |
+| -------- | ---- | -------- | -------------------------------------------- |
+| _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
 
-```typescript
-// Generated code
-const race_result = await Promise.race([
-  step.do('path_a', async () => {
-    /* ... */
-  }),
-  step.do('path_b', async () => {
-    /* ... */
-  }),
-])
-```
+In a workflow it is one `flow.step` around a `Promise.race`, with the same shape as the parallel sample above.
 
 ---
 
 ## try_catch
 
-Wrap a group of steps in try/catch/finally error handling. Connect nodes to the `try`, `catch`, and `finally` edges.
+Wrap a group of steps in try/catch/finally. Connect nodes to the `try`, `catch` and `finally` edges.
 
 | Field    | Type | Required | Description                                                 |
 | -------- | ---- | -------- | ----------------------------------------------------------- |
-| _(none)_ | —    | —        | Error handling paths are the outgoing edges from this node. |
+| _(none)_ | -    | -        | Error handling paths are the outgoing edges from this node. |
+
+A node on the `catch` path reads the error as `inputs.error`:
 
 ```typescript
-// Generated code
 try {
-  await step.do('risky_operation', async () => {
-    /* ... */
-  })
+  await flow.step('Risky (risky)' /* ... */)
 } catch (err) {
-  await step.do('handle_error', async () => {
-    /* ... */
-  })
+  const Handle = await flow.step(
+    'Handle (handle)',
+    { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+    (ctx) => $Handle(stepArgs({ env, event, inputs: { error: err }, ctx })),
+  )
 } finally {
-  await step.do('cleanup', async () => {
-    /* ... */
-  })
+  const Cleanup = await flow.step('Cleanup (clean)' /* ... */)
 }
 ```
+
+```typescript
+// steps/handle.ts
+export default async function Handle({ env, event, inputs, ctx }) {
+  return inputs.error.message
+}
+```
+
+An HTTP node that gets a non-2xx reply throws an `HttpError`, so a catch path can read `inputs.error.status` and `inputs.error.body`.
 
 ---
 
 ## sleep
 
-Pause workflow execution for a duration. Does not count against the step limit.
+Pause execution for a duration. Workflows only. A sleep does not count toward Cloudflare's step limit.
 
-| Field      | Type     | Required | Description                                                                |
-| ---------- | -------- | -------- | -------------------------------------------------------------------------- |
-| `duration` | `string` | yes      | Duration string (e.g. `10 seconds`, `5 minutes`, `2 hours`). Max 365 days. |
+| Field      | Type     | Required | Description                                                            |
+| ---------- | -------- | -------- | ---------------------------------------------------------------------- |
+| `duration` | `string` | yes      | Duration string (for example `10 seconds`, `5 minutes`). Max 365 days. |
 
 ```typescript
-// Generated code
-await step.sleep('wait', '5 minutes')
+await flow.sleep('Pause (nap)', '5 minutes')
 ```
 
 ---
 
 ## sleep_until
 
-Pause workflow execution until a specific ISO 8601 timestamp.
+Pause execution until a fixed date and time. Workflows only.
 
-| Field       | Type     | Required | Description                                                                                                                   |
-| ----------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `timestamp` | `string` | yes      | ISO 8601 datetime with a time zone (e.g. `2025-12-31T09:00:00Z`); an expression is refused. Must be at least 1 hour from now. |
+| Field       | Type     | Required | Description                                                                                            |
+| ----------- | -------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `timestamp` | `string` | yes      | ISO 8601 date and time with a time zone, for example `2027-01-01T09:00:00Z`. An expression is refused. |
 
 ```typescript
-// Generated code
-await step.sleepUntil('wait_until', new Date('2025-12-31T09:00:00Z'))
+await flow.sleepUntil('Wait until (until)', new Date('2027-01-01T09:00:00Z'))
 ```
 
 ---
 
 ## wait_for_event
 
-Pause execution until an external event is sent to this workflow instance via the `sendEvent` API.
+Pause execution until an event is sent to this workflow instance. Workflows only.
 
-| Field       | Type     | Required | Description                                                                                                          |
-| ----------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `eventType` | `string` | yes      | Event type identifier. `a-z 0-9 - _` only, max 100 chars.                                                            |
-| `timeout`   | `string` | yes      | Max wait time (e.g. `24 hours`, default `365 days`). Max 365 days. Select the **on-event** and **on-timeout** paths. |
+| Field       | Type     | Required | Default    | Description                                                                                        |
+| ----------- | -------- | -------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| `eventType` | `string` | yes      | none       | Event type. Letters, digits, `-` and `_`, up to 100 characters.                                    |
+| `timeout`   | `string` | yes      | `365 days` | Max wait (for example `24 hours`). Max 365 days. Select the **on-event** and **on-timeout** paths. |
 
-**Output:** `payload` — the event payload object sent via `sendEvent()`.
-
-The timeout handling lives in the runtime helper `waitForEventOrTimeout`, so the generated code
-keeps a plain `const`: the helper runs `waitForEvent` in a `try...catch` — the idiom Cloudflare
-documents — returns the event payload, and resolves the timeout sentinel instead of rejecting. Only
-the wait is inside the try, so an error from the on-event path is never mistaken for the wait timing
-out, and no variable is left declared outside the wait.
+The helper `waitForEventOrTimeout` runs the wait inside a `try...catch`, returns the event, and returns a symbol instead of rejecting when the wait times out. Only a timeout is handled this way: any other error is thrown as it came.
 
 ```typescript
-// Generated code
-const approval_result = await waitForEventOrTimeout(flow, 'wait_for_approval', {
-  type: 'user-approval',
+const Wait_for_approval = await waitForEventOrTimeout(flow, 'Wait for approval (wait)', {
+  type: 'approval',
   timeout: '24 hours',
 })
-
-if (typeof approval_result === 'symbol') {
+if (typeof Wait_for_approval === 'symbol') {
   // on-timeout path
 } else {
   // on-event path
 }
 ```
 
+To send the event, see [Built-in Nodes](../nodes/built-in.md#wait_for_event).
+
 ---
 
 ## http_request
 
-Make an HTTP API call. Supports all common HTTP methods, custom headers, and request bodies.
+Make an HTTP request.
 
-| Field         | Type      | Required | Default | Description                                                        |
-| ------------- | --------- | -------- | ------- | ------------------------------------------------------------------ |
-| `method`      | `select`  | yes      | `GET`   | HTTP method.                                                       |
-| `url`         | `string`  | yes      | —       | Request URL. Must be a valid URL.                                  |
-| `queryParams` | `json`    | no       | —       | Query parameters, appended to the URL by the runtime.              |
-| `headers`     | `json`    | no       | —       | JSON object of request headers.                                    |
-| `body`        | `code`    | no       | —       | Request body. Used for POST, PUT, PATCH.                           |
-| `retryLimit`  | `number`  | no       | 2       | Max retry attempts. Applies only when `durable` is on.             |
-| `timeout`     | `string`  | no       | —       | Request timeout. Applies only when `durable` is on.                |
-| `durable`     | `boolean` | no       | `false` | Run the request inside a step: retries, timeout, durability.       |
-| `export`      | `boolean` | no       | `false` | In a function, return the response under `exportAs` (or its name). |
-| `exportAs`    | `string`  | no       | —       | The response key.                                                  |
+| Field         | Type      | Required | Default | Description                                                             |
+| ------------- | --------- | -------- | ------- | ----------------------------------------------------------------------- |
+| `method`      | `select`  | yes      | `GET`   | HTTP method.                                                            |
+| `url`         | `string`  | yes      | none    | Request URL. Must be a valid URL.                                       |
+| `queryParams` | `json`    | no       | none    | Query parameters, appended to the URL by the runtime.                   |
+| `headers`     | `json`    | no       | none    | JSON object of request headers.                                         |
+| `body`        | `code`    | no       | none    | Request body. Used for POST, PUT, PATCH.                                |
+| `retryLimit`  | `number`  | no       | `2`     | Max retry attempts. Applies only when `durable` is on.                  |
+| `timeout`     | `string`  | no       | none    | Request timeout. Applies only when `durable` is on.                     |
+| `durable`     | `boolean` | no       | `false` | **Durable**: run the request inside a step, with retries and a timeout. |
+| `export`      | `boolean` | no       | `false` | **Return this value**: put the reply in a function's response.          |
+| `exportAs`    | `string`  | no       | none    | **Response key** for the returned value.                                |
 
-**Output:** the parsed JSON body, as `T`. The runtime reads the response with
-`response.json()`; a non-JSON response rejects the step (and its retries apply).
+**Output:** the reply, read by the runtime:
 
-By default an HTTP node is a plain request — no step, no retries, no timeout:
+- A 2xx reply with a JSON content type is parsed JSON.
+- A 2xx reply with any other content type is the text of the body.
+- An empty body is `null`.
+- A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status` (0 when there was no reply), `statusText`, `body` (as text, cut at 4096 characters), `method` and `url`. Put the node in a Try/Catch to handle it; the catch path reads `inputs.error.status`.
 
-```typescript
-const fetch_user_result = await flow.http({
-  url: 'https://api.example.com/user',
-  headers: { Authorization: 'Bearer token' },
-})
-```
-
-A **durable** node wraps the same call in a step, which buys retries, a timeout and — in a
-workflow — a call that survives a restart:
+By default an HTTP node is a plain request: no retries and no timeout. In a workflow it is recorded as an inline call, so it runs again whenever the run's code does (after a sleep, a wait or a retry):
 
 ```typescript
-const fetch_user_result = await flow.step(
-  'fetch_user',
-  { retries: { limit: 2, delay: '5 seconds' } },
-  async () =>
-    flow.http({ url: 'https://api.example.com/user', headers: { Authorization: 'Bearer token' } }),
+const Fetch_user = await flow.inline('Fetch user (fetch_user)', () =>
+  flow.http({ url: 'https://api.example.com/users/1' }),
 )
 ```
 
-The node's fields are split into tabs — **Headers**, **Query**, and **Body**, the last only for a
-method that sends one — so the panel does not stack three editors.
+A **durable** node wraps the same call in a step. That buys retries, a timeout and, in a workflow, a result that survives a restart:
 
-In a function the call is the same `flow.http({…})`. The context around it is built without a host
-when nothing runs a step, so a plain request pulls in neither `createInlineHost` nor the step
-adapter; mark the node durable and it becomes `flow.step(<id>, {…}, async () => flow.http({…}))`,
-with the in-request host supplying the retries.
+```typescript
+const Fetch_user = await flow.step(
+  'Fetch user (h)',
+  { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+  async () =>
+    flow.http({
+      method: 'POST',
+      url: 'https://api.example.com/u',
+      headers: { A: 'b' },
+      body: { x: 1 },
+    }),
+)
+```
 
-Step bodies do not receive `flow`: they still call `fetch` (inside a step, so
-retries apply). A node is in a function's response only when its _Return this
-value_ switch is on
-(or its name starts with `EXPORT_`); a sub-workflow and a sub-script start with
-that switch on, a step and an HTTP call with it off.
+In a function the plain form is `await flow.http({ ... })` with no wrapper. A body that is a single object or array literal is sent as JSON with `Content-Type: application/json`; any other body is passed as written.
+
+In a function, a node is part of the response only when its **Return this value** switch is on (or its name starts with `EXPORT_`). A step and an HTTP call start with it off; a sub-workflow and a sub-script start with it on.
 
 ---
 
 ## sub_workflow
 
-Call another deployed workflow, optionally waiting for it to complete before continuing.
+Call another deployed workflow, optionally waiting for it to finish.
 
 | Field               | Type         | Required | Default     | Description                                                             |
 | ------------------- | ------------ | -------- | ----------- | ----------------------------------------------------------------------- |
-| `workflowId`        | `string`     | yes      | —           | The target workflow's AwaitStep id or deployed name.                    |
-| `workflowName`      | `string`     | no       | —           | Provider export name (Cloudflare: the exported workflow class).         |
-| `input`             | `expression` | no       | —           | Expression for params passed to the child workflow.                     |
+| `workflowId`        | `string`     | yes      | none        | The target workflow's AwaitStep id or deployed name.                    |
+| `workflowName`      | `string`     | no       | none        | Provider export name (Cloudflare: the exported workflow class).         |
+| `input`             | `expression` | no       | none        | Expression for the params passed to the child workflow.                 |
 | `waitForCompletion` | `boolean`    | no       | `true`      | Block until the child workflow finishes.                                |
-| `timeout`           | `string`     | no       | `5 minutes` | Max time to wait for child completion.                                  |
-| `params`            | `json`       | no       | —           | Provider-scoped settings, e.g. `{ "cf": { "binding": "CHILD_FLOW" } }`. |
+| `timeout`           | `string`     | no       | `5 minutes` | Max time to wait for the child to finish.                               |
+| `params`            | `json`       | no       | none        | Provider-scoped settings, e.g. `{ "cf": { "binding": "CHILD_FLOW" } }`. |
+| `export`            | `boolean`    | no       | `true`      | **Return this value** in a function's response.                         |
+| `exportAs`          | `string`     | no       | none        | **Response key** for the returned value.                                |
 
-**Output:**
-
-| Field        | Type     | Description                    |
-| ------------ | -------- | ------------------------------ |
-| `instanceId` | `string` | The child workflow instance ID |
+**Value:** with `waitForCompletion` on, the child's output. With it off, the started instance (`{ instanceId }`). In a function the call is always fire-and-forget and the value is the instance handle.
 
 ```typescript
-// Generated code
-const child_instance = await flow.step('child--create', () =>
+const Onboard_instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
-    workflow: 'order-fulfillment',
-    exportName: 'OrderFulfillment',
-    input: charge_result,
+    workflow: 'onboarding',
+    exportName: 'OnboardingWorkflow',
+    waitForCompletion: true,
   }),
 )
-
-const child = await flow.step(
-  'child--await',
-  { retries: { limit: 60, delay: '5 seconds' } },
+const Onboard = await flow.step(
+  'Onboard (sub)--await',
+  { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const status = await flow.workflowStatus(child_instance.instanceId, {
-      workflow: 'order-fulfillment',
-      exportName: 'OrderFulfillment',
+    const status = await flow.workflowStatus(Onboard_instance.instanceId, {
+      workflow: 'onboarding',
+      exportName: 'OnboardingWorkflow',
+      waitForCompletion: true,
     })
-    if (status.status === 'complete') return status.output
-    throw new Error('Still running')
+    if (status.status === 'complete' || status.status === 'succeeded') return status.output
+    // ... throws when the child failed, or while it is still running
   },
+)
+```
+
+---
+
+## sub_script
+
+Call another deployed function (`kind: 'script'`). The node is called **Call Script** on the canvas.
+
+| Field        | Type      | Required | Default           | Description                                                            |
+| ------------ | --------- | -------- | ----------------- | ---------------------------------------------------------------------- |
+| `scriptId`   | `string`  | yes      | none              | The target function's AwaitStep id or deployed name.                   |
+| `method`     | `select`  | yes      | `POST`            | HTTP method.                                                           |
+| `url`        | `string`  | yes      | `https://invoke/` | Placeholder URL. The called worker sees it as `request.url`.           |
+| `headers`    | `json`    | no       | none              | JSON object of request headers.                                        |
+| `body`       | `code`    | no       | none              | Request body. Used for POST, PUT, PATCH.                               |
+| `retryLimit` | `number`  | no       | `2`               | Max retry attempts.                                                    |
+| `timeout`    | `string`  | no       | none              | Per-attempt timeout.                                                   |
+| `params`     | `json`    | no       | none              | Provider-scoped settings, e.g. `{ "cf": { "binding": "MY_SCRIPT" } }`. |
+| `export`     | `boolean` | no       | `true`            | **Return this value** in a function's response.                        |
+| `exportAs`   | `string`  | no       | none              | **Response key** for the returned value.                               |
+
+```typescript
+const Pricing = await flow.step(
+  'Pricing (call)',
+  { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+  () => flow.callScript({ script: 'pricing-svc', method: 'GET', url: 'https://pricing/quote' }),
 )
 ```

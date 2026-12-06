@@ -7,7 +7,7 @@ A node is a reusable, self-describing workflow building block. Every node on the
 - **What it produces** — a typed output schema that downstream nodes can reference via <code v-pre>{{nodeId.property}}</code>
 - **How it runs** — one or more code templates, one per execution provider
 
-The workflow generator wraps a top-level node in `flow.step(...)`. You never write retry or durability logic — the platform handles it.
+The workflow generator wraps a step or custom node in `flow.step(...)` unless the node is set to run Inline. You never write retry or durability logic: the platform handles it.
 
 ## Two Kinds of Nodes
 
@@ -37,10 +37,11 @@ See [Built-in Nodes](./built-in.md) for the full reference.
 
 Custom nodes extend AwaitStep with integrations you write or install from the marketplace. They follow the same `NodeDefinition` schema as built-in nodes and are indistinguishable from built-ins once installed.
 
-There are two sources for custom nodes:
+There are three sources for custom nodes:
 
-- **Local nodes** — authored in your repository under `nodes/<node_id>/`
-- **Remote nodes** — installed from the AwaitStep marketplace or a custom registry
+- **Local nodes**: authored in your repository under `nodes/<node_id>/`.
+- **Remote nodes**: installed for your organization from the AwaitStep marketplace or a custom registry.
+- **Library nodes**: custom nodes published as versions from a project or workspace. They appear first in the node palette, in the **Custom nodes** group, with the id `custom:<itemId>`. They have a Cloudflare template only, and a deploy always uses the latest published version. The Library has its own page.
 
 See [Custom Nodes](./custom-nodes.md) and [Marketplace](./marketplace.md) for details.
 
@@ -75,12 +76,15 @@ interface NodeDefinition {
     defaultTimeout?: string
     defaultRetries?: number
     idempotent?: boolean
+    streaming?: boolean
   }
   deprecated?: boolean
   deprecationMessage?: string
   replacedBy?: string
 }
 ```
+
+`providers` lists the platforms a node declares templates for. Only Cloudflare has a provider package today, so only Cloudflare templates run. `id` matches `^[a-z][a-z0-9_-]*$`, and `category` is one of a fixed set of 21 values (see [Categories](#categories)). A node's `configSchema` cannot declare the fields `inline`, `export` or `exportAs`: they are reserved for how a node runs and whether a function returns it.
 
 ## How Templates Work
 
@@ -118,11 +122,13 @@ There is no `@awaitstep/node-sdk` package and no `NodeContext` type. The generat
 | `Storage`            | s3                                                                  |
 | `AI`                 | openai, anthropic, google-gemini, elevenlabs, perplexity, replicate |
 | `Notifications`      | pagerduty                                                           |
-| `Data`               | notion, google-sheets                                               |
+| `Data`               | notion, google-sheets, hubspot                                      |
 | `Utilities`          | github, jira, linear                                                |
-| `CRM`                | activecampaign, hubspot, salesforce                                 |
+| `CRM`                | activecampaign, salesforce                                          |
 | `Analytics`          | datadog, segment, sentry                                            |
 | `Project Management` | asana, monday, trello                                               |
 | `E-commerce`         | shopify                                                             |
 | `Customer Support`   | intercom, zendesk                                                   |
 | `Forms`              | typeform                                                            |
+
+`Authentication`, `Developer Tools` and `Internal` are also valid categories, with no registry node in them today.

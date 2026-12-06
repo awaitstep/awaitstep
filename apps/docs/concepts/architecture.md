@@ -1,35 +1,36 @@
 # Architecture
 
-AwaitStep is a visual builder that compiles a canvas into one of two artifact kinds — **workflows** (durable, instance-based, a portable `defineWorkflow` module) or **functions** (stateless, request-scoped, a portable `runGraph` module). A provider adapter supplies the deploy bootstrap; Cloudflare is the adapter shipped today. <Badge type="warning" text="Cloudflare Only" /> The system is divided into four layers: a browser-based frontend, an edge API, a set of shared packages, and the runtime that executes deployed artifacts.
+AwaitStep is a visual builder that compiles a graph into one of two artifact kinds: **workflows** (durable, instance-based, a portable `defineWorkflow` module) or **functions** (stateless, request-scoped, a portable `runGraph` module). A provider adapter supplies the deploy bootstrap. Cloudflare is the only provider shipped today. <Badge type="warning" text="Cloudflare Only" /> The system has four layers: a browser frontend, an API, a set of shared packages, and the runtime that executes deployed artifacts.
 
-## System Overview
+## System overview
 
 ```mermaid
 graph TD
     subgraph Browser
         Canvas["Canvas (XYFlow)"]
-        ConfigPanel["Config Panel"]
-        EditorPanel["Code / IR Editor"]
+        Code["Code (browser IDE)"]
     end
 
-    subgraph API ["Edge API"]
-        Routes["API Routes"]
-        SSE["SSE Stream (deploy progress)"]
+    subgraph API ["API"]
+        Routes["API routes"]
+        SSE["SSE stream (deploy progress)"]
     end
 
     subgraph Packages
+        SDK["@awaitstep/sdk<br/>(runtime source · run tracker)"]
         IR["@awaitstep/ir<br/>(types · validation · expressions)"]
         Codegen["@awaitstep/codegen<br/>(code generation · transpile)"]
-        ProviderCF["@awaitstep/provider-cloudflare<br/>(deploy · run · bindings)"]
+        ProviderCF["@awaitstep/provider-cloudflare<br/>(deploy · run control · bindings)"]
         DB["@awaitstep/db<br/>(schema · queries)"]
     end
 
-    subgraph Runtime ["Cloudflare Runtime"]
-        Worker["CF Worker (generated)"]
-        WF["CF Workflows engine"]
+    subgraph Runtime ["Cloudflare runtime"]
+        Worker["Worker (generated)"]
+        WF["Workflows engine"]
     end
 
-    Canvas -->|WorkflowIR| Routes
+    Canvas -->|IR| Routes
+    Code -->|IR + project files| Routes
     Routes --> IR
     IR --> Codegen
     Codegen --> ProviderCF
@@ -39,57 +40,72 @@ graph TD
     Routes --> DB
 ```
 
-## Package Dependency Flow
+The browser has two views of one graph: **Canvas** and **Code**. Both edit the same IR. Code is the browser IDE: it shows the step modules, your own project files (`#app/` imports), library modules (`#modules/` imports), `package.json` and the `handlers/` folder. The Code view is covered in its own page.
 
-Packages follow a strict one-way dependency graph. No circular dependencies are permitted.
+## Package dependency flow
+
+Packages follow a one-way dependency graph. No circular dependencies are permitted.
 
 ```mermaid
 graph LR
-    IR["@awaitstep/ir"] --> Codegen["@awaitstep/codegen"]
-    Codegen --> CF["@awaitstep/provider-cloudflare"]
-    DB["@awaitstep/db"] -.->|standalone| API
-    Auth["@awaitstep/auth"] -.->|standalone| API
-    CF --> API["apps/api"]
+    SDK["@awaitstep/sdk"] --> IR["@awaitstep/ir"]
+    SDK --> Codegen["@awaitstep/codegen"]
+    SDK --> CF["@awaitstep/provider-cloudflare"]
+    IR --> Codegen
+    Codegen --> CF
+    DB["@awaitstep/db"] -.->|standalone| API["apps/api"]
+    CF --> API
     IR --> API
 ```
 
-- `@awaitstep/ir` — Core IR types, Zod schemas, expression parser, IR validation, node registry, and all 12 built-in node definitions.
-- `@awaitstep/codegen` — `CodeGenerator` interface, `WorkflowProvider` interface, DAG traversal, variable name sanitization, TypeScript transpilation.
-- `@awaitstep/provider-cloudflare` — Concrete `WorkflowProvider` implementation for Cloudflare. Handles code generation, binding detection, wrangler-based deploy, run management, and local dev.
-- `@awaitstep/db` — Drizzle ORM schema and query helpers. Standalone; no dependency on IR or codegen.
-- `@awaitstep/auth` — Authentication utilities. Standalone.
+- `@awaitstep/sdk`: the runtime source copied into every bundle (`awaitstep/runtime.ts`), `StepConfig`, and the run tracker that reports a run's progress.
+- `@awaitstep/ir`: IR types, Zod schemas, expression parser, IR validation, node registry, and all 13 built-in node definitions.
+- `@awaitstep/codegen`: the `WorkflowProvider` interface, DAG traversal, variable name sanitization, per-node generators and TypeScript transpilation.
+- `@awaitstep/provider-cloudflare`: the `WorkflowProvider` implementation for Cloudflare. It generates the bundle, detects bindings, deploys with wrangler, and controls runs.
+- `@awaitstep/db`: Drizzle ORM schema and query helpers. Standalone.
+- `@awaitstep/templates`: the workflow templates offered in the editor.
+- `@awaitstep/node-cli`: the tooling behind `pnpm nodes:generate` and `pnpm nodes:build` for local nodes.
 
-## Provider Model
+Authentication lives in the API app (`apps/api/src/auth`), not in a package.
 
-The `WorkflowProvider` interface in `@awaitstep/codegen` abstracts over execution backends. A provider must implement:
+## Provider model
 
-| Method                                  | Purpose                                                |
-| --------------------------------------- | ------------------------------------------------------ |
-| `validate(ir)`                          | Validate the IR against provider-specific constraints  |
-| `generate(ir, config)`                  | Produce a `GeneratedArtifact` (source + compiled code) |
-| `deploy(artifact, config)`              | Deploy the artifact to the target platform             |
-| `trigger(deploymentId, params, config)` | Start a new workflow run                               |
-| `getStatus(instanceId, config)`         | Poll the status of a run                               |
-| `destroy(deploymentId, config)`         | Delete a deployed workflow                             |
+The `WorkflowProvider` interface in `@awaitstep/codegen` abstracts over execution backends. The main methods:
 
-Adding a new provider (e.g., Inngest, Temporal) only requires a new `packages/provider-*` package that implements this interface.
+| Method                                             | Purpose                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `validate(ir)`                                     | Validate the IR against provider-specific constraints                           |
+| `generate(ir, config)`                             | Produce a `GeneratedBundle`: the files to compile and deploy                    |
+| `deploy(bundle, config, run?)`                     | Deploy the bundle. Never throws; a failure or a cancel comes back in the result |
+| `trigger(deploymentId, params, config, opts?)`     | Start a run through the provider's API                                          |
+| `sendEvent?(input)`                                | Send an event to a waiting run through the provider's API                       |
+| `controlRun?(action, input)`                       | Pause, resume or terminate one run                                              |
+| `flushRun?(request)` / `flushOwnRun?(run)`         | Ask a run's tracker to report now (used after a control button)                 |
+| `hasInstance?(instanceId, config)`                 | Whether the provider has a run instance with that id                            |
+| `callFunction?(request, fetcher?)`                 | Call a deployed function's URL from the server                                  |
+| `destroy(deploymentId, config)`                    | Delete a deployed worker                                                        |
+| `verifyCredentials` / `getDefaultDeploymentConfig` | Check an account's credentials, and give a deploy its starting settings         |
 
-## Data Flow
+There is no status poll on the interface. A run's status comes from a run tracker inside the deployed code, which reports to AwaitStep's database (see [Run lifecycle](./run-lifecycle.md)).
 
-1. The user builds an artifact on the canvas. Every change is serialized to an `ArtifactIR` (`WorkflowIR | ScriptIR`) and saved via the API.
-2. On deploy, the API passes the IR to `@awaitstep/ir` for validation, then to the provider's `generate()` method. Workflows compile to a portable workflow module (our `flow.step` primitives) plus a provider bootstrap that implements the runtime host; scripts compile to a fetch handler that calls a generated `runGraph(env, event)` function. A workflow that imports a provider-scoped primitive (`#awaitstep/cloudflare`) or needs a binding the target cannot supply is refused before generation.
-3. The provider transpiles the TypeScript to JavaScript, detects required Cloudflare bindings, writes a `wrangler.json` (with or without a `[[workflows]]` table depending on kind), and runs `wrangler deploy` in a temp directory.
-4. Deploy progress is streamed back to the browser via Server-Sent Events (SSE).
-5. At runtime, Cloudflare executes the generated Worker. Workflows go through the Workflows engine with durable state; scripts respond directly to incoming HTTP requests with no persistent state.
+Only the Cloudflare adapter exists. Node definitions list `inngest`, `temporal` and `stepfunctions` in their `providers` field, but no package implements them. Adding a provider means adding a `packages/provider-*` package that implements this interface.
 
-## Key Design Decisions
+## Data flow
+
+1. You build an artifact on the canvas or in Code. When you save, the IR is stored as a new version.
+2. On deploy, the API validates the IR (`@awaitstep/ir`), then calls the provider's `generate()`. Workflows compile to a portable workflow module (`flow.step` primitives) plus a provider entry that implements the runtime host. Functions compile to a `runGraph(env, event)` function called by your `handlers/fetch.ts`. A workflow that imports a provider-scoped primitive (`#awaitstep/cloudflare`) or needs a binding the target cannot supply is refused before generation.
+3. The provider compiles every TypeScript file to JavaScript, detects the Cloudflare bindings needed, writes a `wrangler.json` (with or without a `workflows` entry, depending on kind), and runs `wrangler deploy` in a temporary directory (self-hosted) or in a build container (AwaitStep Cloud).
+4. Deploy progress streams back to the browser as Server-Sent Events.
+5. At runtime, Cloudflare executes the generated Worker. Workflows go through the Workflows engine with durable state. Functions answer HTTP requests directly with no persistent state.
+
+## Key design decisions
 
 **IR as the source of truth.** Generated code is never stored in the database. The IR is the only persistent representation of an artifact. Code is regenerated on every deploy.
 
-**Single graph, two artifact kinds.** Workflows and functions share the same node graph and the same provider-neutral per-node generators. Only the wrapper differs — `defineWorkflow` vs `runGraph`, each wrapped by the provider adapter — and a small set of nodes (`sleep`, `sleep_until`, `wait_for_event`) are rejected for scripts at validation time.
+**Single graph, two artifact kinds.** Workflows and functions share the same node graph and the same provider-neutral per-node generators. Only the wrapper differs (`defineWorkflow` or `runGraph`), and a few nodes (`sleep`, `sleep_until`, `wait_for_event`) are rejected for functions at validation time.
 
-**Provider isolation.** All Cloudflare-specific logic lives in `@awaitstep/provider-cloudflare`. API routes call `WorkflowProvider` methods — they never import from the provider package directly.
+**Provider isolation.** Generation, deploy and run control go through `WorkflowProvider`. The entry points choose the Cloudflare deployer, and a few routes import Cloudflare's OAuth and token-scope helpers directly. Everything else Cloudflare-specific lives in `@awaitstep/provider-cloudflare`.
 
-**Web-API-only templates.** Custom node templates for Cloudflare must use Web APIs only (`fetch`, `crypto`, `URL`, etc.). No Node.js APIs. This ensures templates run correctly in V8 isolates.
+**Web-API-only templates.** Custom node templates for Cloudflare must use Web APIs only (`fetch`, `crypto`, `URL`). No Node.js APIs. This keeps templates running correctly in V8 isolates.
 
-**Throw on errors.** Node templates must throw on failure. For workflows, the platform wraps every node in `flow.step()`, which the provider host maps to `step.do()` with automatic retries. For scripts, errors propagate to the fetch handler and become 500 responses unless caught by user `triggerCode`.
+**Throw on errors.** Node templates and step code must throw on failure. In a workflow, every step is wrapped in `flow.step()` unless it is marked Inline, and an HTTP node is wrapped only when it is Durable. The provider host maps `flow.step()` to the platform's own durable step, with automatic retries. In a function, an error propagates to your `handlers/fetch.ts`, which decides the response.

@@ -7,12 +7,18 @@ schema, and exposes a typed output that downstream steps can reference.
 There is no node SDK package. A template is a plain TypeScript file exporting a
 default async function that receives `ctx`.
 
-## Local vs remote nodes
+## Local, remote and Library nodes
 
 - **Local nodes** live in your repository under `nodes/<node_id>/`. They are
   bundled when the app builds and are available without an install step.
-- **Remote nodes** live in the registry (`registry/nodes/<node_id>/`), are
-  installed into a project from the marketplace, and are pinned to a version.
+- **Remote nodes** live in the registry (`registry/nodes/<node_id>/`) and are
+  installed from the marketplace for your whole organization.
+- **Library nodes** are custom nodes you publish as versions from a project or
+  workspace, on the **Scripts and nodes** page. They have the same shape as a
+  registry node (`<version>/node.json`, `<version>/template.ts`, and an
+  `icon.svg` at the root of the node). They appear in the palette's **Custom
+  nodes** group, have a Cloudflare template only, and a deploy always uses
+  the latest published version. The Library has its own page.
 
 ```
 nodes/<node_id>/                    registry/nodes/<node_id>/
@@ -23,8 +29,9 @@ nodes/<node_id>/                    registry/nodes/<node_id>/
 └── README.md                           └── template.ts
 ```
 
-Local nodes are always used at their current version. Remote nodes keep the
-version recorded in the workflow IR until someone updates the node.
+Local nodes are always used at their current version. A remote node stays on
+the version your organization installed until someone clicks **Update** on its
+card in **Resources → Nodes**. See [Node Versioning](./versioning.md).
 
 ## Adding a custom node from Code
 
@@ -102,26 +109,31 @@ Required rules:
 
 - `id` matches the directory and matches `^[a-z][a-z0-9_-]*$`.
 - `description` is at most 120 characters.
+- A registry node has an `icon.svg` next to `base.json`.
+- The latest version of a registry node sets `docsUrl` to a valid URL.
+- `configSchema` does not declare `inline`, `export` or `exportAs`. Those
+  names are reserved for how a node runs and whether a function returns it.
 - Every `secret` field declares `envVarName`; the template reads that variable
   through `ctx.env`, never `ctx.config`.
 - Every `select`/`multiselect` field has a non-empty `options` array.
 - `providers` names only platforms for which a template exists.
 - `docsUrl` points at the provider's API documentation.
+- The template has one `case` for each option of the `action` field.
 
 ## Config field types
 
-| Type          | UI control                  |
-| ------------- | --------------------------- |
-| `string`      | Text input                  |
-| `textarea`    | Multi-line text             |
-| `number`      | Numeric input               |
-| `boolean`     | Toggle                      |
-| `select`      | Dropdown (`options`)        |
-| `multiselect` | Multi-select (`options`)    |
-| `secret`      | Masked input (`envVarName`) |
-| `code`        | Monaco TypeScript           |
-| `json`        | Monaco JSON                 |
-| `expression`  | Expression picker           |
+| Type          | UI control                                                                          |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `string`      | Text input                                                                          |
+| `textarea`    | Multi-line text                                                                     |
+| `number`      | Numeric input                                                                       |
+| `boolean`     | Toggle                                                                              |
+| `select`      | Dropdown (`options`)                                                                |
+| `multiselect` | Multi-select (`options`)                                                            |
+| `secret`      | Read-only chip showing `envVarName` (the value comes from the environment variable) |
+| `code`        | Monaco TypeScript                                                                   |
+| `json`        | Monaco JSON                                                                         |
+| `expression`  | Expression picker                                                                   |
 
 Config expressions such as <code v-pre>{{fetch_user.id}}</code> are resolved before the
 template is generated. They become step params, so a template reads the resolved
@@ -174,9 +186,6 @@ template body is rewritten so `ctx.config` reads become the step's params and
 `ctx.env` reads become the generated `env` object. The module is generated code;
 edit the template, not the generated file.
 
-A template inside a loop or branch stays inline in its block. Scripts generate a
-module like workflows do.
-
 ### Dependencies
 
 Declare runtime packages in the definition:
@@ -224,7 +233,7 @@ helper.
 
 ## Registry nodes and versioning
 
-Official and community nodes use the base/overrides layout:
+Registry nodes use the base/overrides layout:
 
 ```
 registry/nodes/weather/
