@@ -137,6 +137,12 @@ export const RUN: ProductPageCopy = {
       name: 'Alerts',
       claim: 'Failures find you.',
       body: 'When a workflow fails, its creator and the workspace admins get a notice in their Inbox and by email. Repeats fold into one notice, so a bad hour is one message, not a hundred.',
+      shot: {
+        key: 'alerts',
+        title: 'Failure email',
+        alt: 'A failure email: the workflow is failing, 3 of its last 8 runs failed, with the failing step, the error, when it last failed, and a See failed runs button.',
+        caption: 'The email a failing workflow sends: its recent runs, the step and the error.',
+      },
     },
   ],
   docs: [

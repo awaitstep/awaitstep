@@ -18,6 +18,16 @@
     "url": "/{ORG}/{PROJECT}/{WORKSPACE}/scripts-nodes"
   },
   {
+    "name": "templates",
+    "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{TEMPLATE_WORKFLOW}?template=true&view=canvas",
+    "actions": [
+      {
+        "key": "Shift",
+        "wait": 2500
+      }
+    ]
+  },
+  {
     "name": "code-step",
     "url": "/{ORG}/{PROJECT}/{WORKSPACE}/workflows/{WAIT_WORKFLOW}",
     "actions": [

@@ -149,6 +149,12 @@ export const BUILD: ProductPageCopy = {
       name: 'Templates',
       claim: 'Start from a template.',
       body: '16 starting points for common jobs: failed payments, trials, onboarding, invites, account deletion, incoming webhooks and more. Each one is a short skeleton you finish with your own steps.',
+      shot: {
+        key: 'templates',
+        title: 'Templates',
+        alt: 'The New Workflow dialog: start from scratch, or pick a template from Billing, Onboarding, Accounts and data, Integrations and ops, and Commerce, such as Failed payment recovery and Trial ending.',
+        caption: 'A new workflow: start from scratch, or from a template.',
+      },
     },
   ],
   docs: [
