@@ -33,7 +33,8 @@ Set `trigger.schedules` and save a version like any other change:
 
 - An entry is a cron expression (UTC) or `{ "cron", "timezone", "params" }`.
   `params` must pass `trigger.inputs`; save refuses one that doesn't.
-- Removing every schedule: drop `schedules` (or the whole trigger).
+- Removing every schedule: drop `schedules`. A trigger needs `http` or a
+  schedule, so with HTTP off remove the whole trigger instead.
 - The schedule takes effect on the **next deploy**. Say so. Every deploy
   writes these schedules over the deploy configuration's `cronTriggers`.
 - What runs on each tick is `handlers/scheduled.ts` when the project has one

@@ -181,6 +181,8 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   lookarounds or backreferences). `url` takes http(s) only. Names can't be
   `instanceId` or an object property such as `toString`; nesting stops at 8
   levels.
+- A trigger needs `http` or at least one schedule; save refuses one with
+  neither. A workflow that needs no trigger leaves `trigger` out.
 - With `http`, the deployed URL takes that one method. POST, PUT and PATCH read
   a JSON body; GET and DELETE read the query string (no object or list inputs).
   A workflow answers `202 { "instanceId" }`, a function its result; bad inputs
