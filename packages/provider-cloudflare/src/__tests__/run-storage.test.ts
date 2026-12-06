@@ -128,6 +128,7 @@ describe("a run tracker's storage", () => {
     expect(again.store.openSteps().map((s) => s.key)).toEqual(['do:0:s0001'])
   })
 
+  // A thousand saves, each measuring the row: about a second locally, past five on a shared CI machine.
   it('keeps the row of a run of 1,000 steps within its caps, and every step', () => {
     const sql = countedSql()
     const storage = new RunStorage(sql)
@@ -146,7 +147,7 @@ describe("a run tracker's storage", () => {
     expect(again.store.step('do:0:s0001')?.output).toHaveLength(3_000)
     // A call's own row, and one more for each step that left the run's row.
     expect(sql.written).toBeLessThanOrEqual(2_000)
-  })
+  }, 30_000)
 
   it('keeps a large step in a row of its own from the start, and there for good', () => {
     const sql = countedSql()

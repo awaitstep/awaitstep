@@ -47,6 +47,10 @@ async function runOf(steps: number, stepMs: number) {
   const sql = countedSql()
   // The pace of deliveries has a spread: the same one every time here.
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  // Signing a delivery takes real time, which the fake clock does not move: how many steps a delivery
+  // gathers would then turn on the machine's speed. Signed at once here, every run batches the same way.
+  vi.spyOn(crypto.subtle, 'importKey').mockResolvedValue({} as CryptoKey)
+  vi.spyOn(crypto.subtle, 'sign').mockResolvedValue(new ArrayBuffer(32))
   const counts = { calls: 0, alarmsSet: 0 }
   const deliveries: RunDelivery[] = []
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
@@ -155,8 +159,7 @@ describe('what a run costs its tracker', () => {
     expect(run.calls).toBe(22)
     expect(run.deliveries).toBe(3)
     // A row for each call, one for each delivery, and the alarms set: seven at most. An event that comes
-    // while the tracker is at work leaves the alarm to the turn under way, and signing a delivery takes
-    // real time, which the clock here does not move: a slower machine sets fewer (four, on CI).
+    // while the tracker is at work leaves the alarm to the turn under way, so fewer can be set.
     expect(run.rows).toBeGreaterThanOrEqual(run.calls + run.deliveries)
     expect(run.rows).toBeLessThanOrEqual(32)
   })
