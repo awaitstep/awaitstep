@@ -51,6 +51,13 @@ export const testSessions = sqliteTable(
     // start reuses a live session only when what it would build now matches.
     // Never sent to a client.
     sourceHash: text('source_hash'),
+    // JSON `[{ cron, timezone }]`: the Trigger node schedules the session's
+    // code holds (never their params); null when it holds none.
+    schedules: text('schedules'),
+    // While later than now, the session fires its schedules (Start schedule):
+    // the time of the last fire it was given, in epoch milliseconds, so
+    // nothing has to parse it.
+    schedulesUntil: integer('schedules_until'),
   },
   (table) => [
     index('idx_test_sessions_workflow_id').on(table.workflowId),

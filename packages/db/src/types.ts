@@ -61,6 +61,8 @@ export interface ReserveTestSessionData {
   files?: Record<string, string> | null
   /** The keyed fingerprint of what the session runs; a start reuses it only on a match. */
   sourceHash?: string | null
+  /** The Trigger node schedules the session's code holds, without their params. */
+  schedules?: readonly { cron: string; timezone: string }[] | null
 }
 
 /**

@@ -2042,6 +2042,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean> {
     return this._testSessions.touch(id, userId, cutoffs)
   }
+  setTestSessionSchedules(
+    id: string,
+    userId: string,
+    until: number | null,
+    cutoffs: TestSessionCutoffs,
+  ): Promise<TestSession | null> {
+    return this._testSessions.setSchedules(id, userId, until, cutoffs)
+  }
   markTestSessionStopped(
     id: string,
     status: Extract<TestSessionStatus, 'stopped' | 'failed'>,

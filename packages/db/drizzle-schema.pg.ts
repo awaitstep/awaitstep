@@ -718,6 +718,8 @@ export const testSessions = pgTable(
     stoppedAt: timestamp('stopped_at', { mode: 'string' }),
     files: text('files'),
     sourceHash: text('source_hash'),
+    schedules: text('schedules'),
+    schedulesUntil: bigint('schedules_until', { mode: 'number' }),
   },
   (table) => [
     index('idx_test_sessions_workflow_id').on(table.workflowId),

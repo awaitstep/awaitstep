@@ -1,4 +1,4 @@
-import { pgTable, text, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, bigint, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { sql } from 'drizzle-orm'
 import { workflows } from './workflows.js'
@@ -56,6 +56,13 @@ export const testSessions = pgTable(
     // start reuses a live session only when what it would build now matches.
     // Never sent to a client.
     sourceHash: text('source_hash'),
+    // JSON `[{ cron, timezone }]`: the Trigger node schedules the session's
+    // code holds (never their params); null when it holds none.
+    schedules: text('schedules'),
+    // While later than now, the session fires its schedules (Start schedule):
+    // the time of the last fire it was given, in epoch milliseconds, so
+    // nothing has to parse it.
+    schedulesUntil: bigint('schedules_until', { mode: 'number' }),
   },
   (table) => [
     index('idx_test_sessions_workflow_id').on(table.workflowId),
