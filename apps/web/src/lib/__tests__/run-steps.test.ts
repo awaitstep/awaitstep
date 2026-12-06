@@ -4,7 +4,9 @@ import {
   attemptsLabel,
   buildRunTimeline,
   graphShapeOf,
+  isGoingRunStatus,
   isInterruptedStep,
+  isPausedStep,
   mapRunStepsToNodeStatuses,
   stepToNodeStatus,
 } from '../run-steps'
@@ -39,10 +41,46 @@ describe('isInterruptedStep', () => {
     const inFlight = step({ status: 'running', endedAt: null })
     expect(isInterruptedStep(inFlight, 'running')).toBe(false)
     expect(isInterruptedStep(inFlight, 'terminated')).toBe(true)
-    // Paused is still going; a run that stopped reporting is not known to be.
     expect(isInterruptedStep(inFlight, 'paused')).toBe(false)
     expect(isInterruptedStep(inFlight, 'lost')).toBe(true)
     expect(isInterruptedStep(step({ status: 'complete' }), 'terminated')).toBe(false)
+  })
+})
+
+describe('a paused run', () => {
+  it.each([
+    ['running', true],
+    ['queued', true],
+    ['waiting', true],
+    ['paused', false],
+    ['complete', false],
+    ['lost', false],
+  ])('a run %s is going: %s', (status, going) => {
+    expect(isGoingRunStatus(status)).toBe(going)
+  })
+
+  it('holds the step it was in, neither moving nor cut off', () => {
+    const inFlight = step({ status: 'waiting', kind: 'sleep', endedAt: null })
+    expect(isPausedStep(inFlight, 'paused')).toBe(true)
+    expect(isPausedStep(inFlight, 'running')).toBe(false)
+    expect(isPausedStep(step({ status: 'complete' }), 'paused')).toBe(false)
+  })
+
+  it('shows the step it was in as paused on the canvas, and its container with it', () => {
+    const steps = [
+      step({ stepName: 'fetch-1', nodeId: 'fetch' }),
+      step({ stepName: 'sleep-1', nodeId: 'nap', kind: 'sleep', status: 'waiting', endedAt: null }),
+    ]
+    const shape = {
+      containment: new Map([['nap', { containerId: 'branch', type: 'branch' }]]),
+      edges: [],
+      types: new Map(),
+    }
+    expect(mapRunStepsToNodeStatuses(['fetch', 'nap', 'branch'], steps, 'paused', shape)).toEqual({
+      fetch: 'complete',
+      nap: 'paused',
+      branch: 'paused',
+    })
   })
 })
 
@@ -411,6 +449,15 @@ describe('buildRunTimeline', () => {
       now,
     )
     expect(timeline.rows[0]).toMatchObject({ durationMs: 6000, interrupted: false })
+  })
+
+  it("holds a paused run's in-flight step at the pause instead of growing", () => {
+    const timeline = buildRunTimeline(
+      [step({ status: 'waiting', startedAt: '2026-10-15T00:00:04.000Z', endedAt: null })],
+      { status: 'paused', endedAt: '2026-10-15T00:00:07.000Z' },
+      new Date('2026-10-18T00:00:00.000Z'),
+    )
+    expect(timeline.rows[0]).toMatchObject({ durationMs: 3000, interrupted: false })
   })
 
   it('caps interrupted steps at the run end instead of growing forever', () => {

@@ -184,6 +184,21 @@ describe('focusStep and runWhereabouts', () => {
     expect(items[0]?.state).toBe('interrupted')
   })
 
+  it('opens a paused run on the step it was paused in, held as paused', () => {
+    const items = flatSteps(
+      list(
+        [
+          step({ nodeId: 'fetch' }),
+          step({ nodeId: 'crm', kind: 'sleep', status: 'waiting', endedAt: null }),
+        ],
+        'paused',
+      ),
+    )
+    expect(items.map((i) => i.state)).toEqual(['done', 'paused'])
+    expect(focusStep(items, 'paused')?.name).toBe('Write to CRM')
+    expect(runWhereabouts(items, 'paused')).toBe('Paused')
+  })
+
   it('opens a failed run on the step it stopped at', () => {
     const items = flatSteps(
       list([step({ nodeId: 'fetch' }), step({ nodeId: 'crm', status: 'errored' })], 'errored'),

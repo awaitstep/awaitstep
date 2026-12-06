@@ -1,24 +1,26 @@
-import type { RunResult, RunTrigger, WorkspaceRun } from '../../types/dashboard/runs'
+import type { RunShownResult, RunTrigger, WorkspaceRun } from '../../types/dashboard/runs'
 import { ITEM_KIND_LABEL } from '../items/item-kind'
 
 // How runs read on the workspace Overview and Runs boards: "Failed",
 // "200 OK", "Webhook", "4.2s", "waiting on step "Wait 1 day"".
 
-export const RESULT_LABEL: Record<RunResult, string> = {
+export const RESULT_LABEL: Record<RunShownResult, string> = {
   succeeded: 'Succeeded',
   failed: 'Failed',
   running: 'Running',
+  paused: 'Paused',
 }
 
 /** The dot beside the result word. */
-export const RESULT_DOT_CLASS: Record<RunResult, string> = {
+export const RESULT_DOT_CLASS: Record<RunShownResult, string> = {
   succeeded: 'bg-status-success',
   failed: 'bg-status-error',
   running: 'bg-status-warning',
+  paused: 'bg-muted-foreground',
 }
 
 /**
- * "Succeeded", "Failed", "Running". With `httpStatus`, a function's request
+ * "Succeeded", "Failed", "Running", "Paused". With `httpStatus`, a function's request
  * that succeeded reads as its response, "200 OK", as `WsOverview` draws it.
  */
 export function resultLabel(run: WorkspaceRun, options: { httpStatus?: boolean } = {}): string {

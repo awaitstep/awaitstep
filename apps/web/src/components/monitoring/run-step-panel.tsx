@@ -16,6 +16,7 @@ const STATE_CHIP: Record<StepRowState, { label: string; variant: BadgeProps['var
   failed: { label: 'Failed', variant: 'error' },
   waiting: { label: 'Waiting', variant: 'info' },
   running: { label: 'Running', variant: 'warning' },
+  paused: { label: 'Paused', variant: 'warning' },
   timedOut: { label: 'Timed out', variant: 'warning' },
   interrupted: { label: 'Interrupted', variant: 'neutral' },
 }
@@ -225,7 +226,16 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
         const open = !a.end && !failed
         // An unfinished try of a step its run stopped in will never finish.
         const stopped = open && item.state === 'interrupted'
-        const word = failed ? 'failed' : stopped ? 'interrupted' : open ? 'running' : 'succeeded'
+        const paused = open && item.state === 'paused'
+        const word = failed
+          ? 'failed'
+          : stopped
+            ? 'interrupted'
+            : paused
+              ? 'paused'
+              : open
+                ? 'running'
+                : 'succeeded'
         return {
           label: `Attempt ${a.number ?? i + 1} · ${word}`,
           at: a.end ?? a.start,
@@ -241,6 +251,8 @@ export function attemptLines(item: StepItem, attempts: RunStepAttempt[]): Attemp
       at: undefined,
       tone: 'wait',
     })
+  } else if (item.state === 'paused') {
+    lines.push({ label: 'Paused', at: undefined, tone: 'wait' })
   } else if (item.state === 'interrupted') {
     // The run stopped first: a sleep's end is the wake time it never reached.
     lines.push({ label: 'Interrupted', at: undefined, tone: 'stopped' })

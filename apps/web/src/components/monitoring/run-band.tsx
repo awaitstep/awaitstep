@@ -1,7 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { format, isToday } from 'date-fns'
 import type { RunPageRun } from '@awaitstep/ir'
-import { isGoingRunStatus, isLostRunStatus, isTerminalRunStatus } from '../../lib/run-steps'
+import {
+  isGoingRunStatus,
+  isLostRunStatus,
+  isPausedRunStatus,
+  isTerminalRunStatus,
+} from '../../lib/run-steps'
 import { formatDurationMs } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import { useElapsedSeconds } from '../../hooks/use-elapsed-seconds'
@@ -118,11 +123,11 @@ function Column({ label, sub, children }: { label: string; sub: ReactNode; child
 
 /** What the duration is of: a run that stopped reporting is neither running nor known to have ended. */
 function durationLabel(status: string): string {
-  if (isTerminalRunStatus(status)) return 'Ran for'
+  if (isTerminalRunStatus(status) || isPausedRunStatus(status)) return 'Ran for'
   return isLostRunStatus(status) ? 'Heard from for' : 'Running for'
 }
 
-/** Live while it runs (a second's tick), else from its start to its last update. */
+/** Live while it runs (a second's tick), else from its start to its last update */
 function RunDuration({ run }: { run: RunPageRun }) {
   const startMs = new Date(run.createdAt).getTime()
   const live = isGoingRunStatus(run.status)

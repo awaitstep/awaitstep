@@ -1,7 +1,11 @@
 import type { RunSummary } from '../../lib/api-client'
 import type { ItemKind } from './items'
 
+/** What the Runs filters and counts group by. */
 export type RunResult = 'succeeded' | 'failed' | 'running'
+
+/** A run's result as its row shows it: a paused run is counted as running but says it is paused. */
+export type RunShownResult = RunResult | 'paused'
 
 export type RunTrigger = 'webhook' | 'schedule' | 'http' | 'manual'
 
@@ -11,7 +15,7 @@ export type RunPeriod = '24h' | '7d' | '30d'
 export interface WorkspaceRun extends Pick<RunSummary, 'id' | 'workflowId' | 'createdAt'> {
   workflowName: string
   kind: ItemKind
-  result: RunResult
+  result: RunShownResult
   /** Null when the run's trigger isn't recorded (the API doesn't keep it yet). */
   trigger: RunTrigger | null
   /** Null while it is still running. */

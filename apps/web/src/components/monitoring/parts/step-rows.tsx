@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Loader2, X } from 'lucide-react'
+import { Check, ChevronRight, Loader2, Pause, X } from 'lucide-react'
 import type { StepGroup, StepItem, StepRowState } from '../../../lib/run-step-list'
 import { parseRunError } from '../../../lib/parse-run-error'
 import { formatDurationMs } from '../../../lib/time'
@@ -9,6 +9,7 @@ const BAR: Record<StepRowState, string> = {
   failed: 'bg-status-error',
   waiting: 'bg-status-info animate-pulse',
   running: 'bg-status-warning animate-pulse',
+  paused: 'bg-status-warning/60',
   timedOut: 'bg-status-warning',
   interrupted: 'bg-muted-foreground/40',
 }
@@ -19,6 +20,7 @@ const ACCENT: Record<StepRowState, string> = {
   failed: 'shadow-[inset_2px_0_0_var(--color-status-error)]',
   waiting: 'shadow-[inset_2px_0_0_var(--color-status-info)]',
   running: 'shadow-[inset_2px_0_0_var(--color-status-warning)]',
+  paused: 'shadow-[inset_2px_0_0_var(--color-status-warning)]',
   timedOut: 'shadow-[inset_2px_0_0_var(--color-status-warning)]',
   interrupted: 'shadow-[inset_2px_0_0_var(--color-muted-foreground)]',
 }
@@ -40,6 +42,13 @@ export function StateMark({ state }: { state: StepRowState }) {
     return (
       <span className={cn(base, 'bg-status-error/15 text-status-error')}>
         <X aria-hidden="true" className="size-3" strokeWidth={3} />
+      </span>
+    )
+  }
+  if (state === 'paused') {
+    return (
+      <span className={cn(base, 'bg-status-warning/15 text-status-warning')}>
+        <Pause aria-hidden="true" className="size-2.5" strokeWidth={3} />
       </span>
     )
   }
