@@ -83,6 +83,7 @@ import type {
   DatabaseAdapter,
   WorkflowEnvVar,
   WorkflowListFilter,
+  WorkflowUpdate,
   WorkflowWithStatus,
 } from '../adapter.js'
 import type {
@@ -1467,20 +1468,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }))
     return paginateResults(withStatus, limit, (row) => row.createdAt)
   }
-  updateWorkflow(
+  async updateWorkflow(
     id: string,
-    data: {
-      name?: string
-      description?: string
-      currentVersionId?: string | null
-      envVars?: string | null
-      triggerCode?: string | null
-      dependencies?: string | null
-      deployConfig?: string | null
-      projectId?: string
-    },
-  ): Promise<Workflow> {
-    return this._workflows.update(id, data)
+    { envVarList, ...data }: WorkflowUpdate,
+    guard?: { storedEnvVars: string | null },
+  ): Promise<Workflow | null> {
+    // Encrypted before the statement: the write itself stays one UPDATE.
+    const envVars = envVarList && { envVars: await this.storedEnvVars(envVarList) }
+    return this._workflows.update(id, { ...data, ...envVars }, guard)
   }
   deleteWorkflow(id: string): Promise<void> {
     return this._workflows.delete(id)
@@ -2389,17 +2384,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }
   }
 
-  async setWorkflowEnvVars(workflowId: string, vars: WorkflowEnvVar[]): Promise<void> {
-    let toStore = vars
-    if (this._crypto) {
-      toStore = await Promise.all(
-        vars.map(async (v) => {
-          if (!v.isSecret) return v
-          return { ...v, value: await this._crypto!.encrypt(v.value) }
-        }),
-      )
-    }
-    await this._workflows.update(workflowId, { envVars: JSON.stringify(toStore) })
+  /** A workflow's own variables as its column holds them: secret values encrypted. */
+  private async storedEnvVars(vars: WorkflowEnvVar[]): Promise<string> {
+    const crypto = this._crypto
+    if (!crypto) return JSON.stringify(vars)
+    return JSON.stringify(
+      await Promise.all(
+        vars.map(async (v) => (v.isSecret ? { ...v, value: await crypto.encrypt(v.value) } : v)),
+      ),
+    )
   }
 
   findEnvVarsByNames(

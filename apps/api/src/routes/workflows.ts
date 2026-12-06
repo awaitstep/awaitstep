@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import type { WorkflowVersion } from '@awaitstep/db'
+import type { WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
@@ -279,6 +279,9 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
     dependencies?: string
     deployConfig?: string
   } = { ...rest }
+  let envVarList: WorkflowEnvVar[] | undefined
+  // The variables as this request read them: the UPDATE only writes while they are still stored.
+  let guard: { storedEnvVars: string | null } | undefined
   if (envVars !== undefined) {
     const current = c.get('workflow')
     if (!current) return c.json({ error: 'Not found' }, 404)
@@ -309,14 +312,14 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
         400,
       )
     }
-    const merged = envVars.map((v) => {
+    envVarList = envVars.map((v) => {
       if (v.value === SECRET_MASK) {
         const prev = existingByName.get(v.name)
         if (prev) return { name: v.name, value: prev.value, isSecret: true }
       }
       return { name: v.name, value: v.value, isSecret: v.isSecret ?? false }
     })
-    await db.setWorkflowEnvVars(workflowId, merged)
+    if (envVarsBase !== undefined) guard = { storedEnvVars: current.envVars ?? null }
   }
   if (triggerCode !== undefined) {
     dbData.triggerCode = triggerCode
@@ -327,7 +330,15 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
   if (deployConfig !== undefined) {
     dbData.deployConfig = JSON.stringify(deployConfig)
   }
-  const updated = await db.updateWorkflow(workflowId, dbData)
+  // One statement for every field, the variables with the rest, so a save is whole or not at all.
+  const updated = await db.updateWorkflow(
+    workflowId,
+    { ...dbData, ...(envVarList && { envVarList }) },
+    guard,
+  )
+  if (!updated) {
+    return guard ? c.json({ error: CHANGED_MEANWHILE }, 409) : c.json({ error: 'Not found' }, 404)
+  }
   return c.json(workflowRecord(updated))
 })
 

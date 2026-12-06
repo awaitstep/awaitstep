@@ -154,9 +154,9 @@ describe('variables that reach several places', () => {
   it('a workflow moved into a project is warned about a variable limited to some workspaces', async () => {
     await create(P101, { name: 'REGION', reach: { ids: ['ws-ops'] } })
     const wf = (await h.adapter.getWorkflowById('wf-sales'))!
-    await h.adapter.setWorkflowEnvVars('wf-sales', [
-      { name: 'REGION', value: '{{global.env.REGION}}', isSecret: false },
-    ])
+    await h.adapter.updateWorkflow('wf-sales', {
+      envVarList: [{ name: 'REGION', value: '{{global.env.REGION}}', isSecret: false }],
+    })
     const moved = (await h.adapter.getWorkflowById(wf.id))!
     // The move lands in the project's oldest workspace, which may not be Ops.
     expect(await unresolvableEnvRefs(h.adapter, 'org-acme', 'p-101', moved)).toEqual(['REGION'])

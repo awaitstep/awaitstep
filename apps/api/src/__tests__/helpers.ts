@@ -1058,10 +1058,17 @@ const mockDb: DatabaseAdapter = {
       nextCursor: null,
     }
   },
-  async updateWorkflow(id, data) {
+  async updateWorkflow(id, { envVarList, ...data }, guard) {
     const wf = store.workflows.get(id)
-    if (!wf) throw new Error('Not found')
-    const updated = { ...wf, ...data, updatedAt: now() }
+    // As the real UPDATE: no row, or variables that are no longer the ones read, writes nothing.
+    if (!wf || (guard && (wf.envVars ?? null) !== guard.storedEnvVars)) return null
+    const updated = {
+      ...wf,
+      ...data,
+      // Stored as the real adapter stores them (without encryption here).
+      ...(envVarList && { envVars: JSON.stringify(envVarList) }),
+      updatedAt: now(),
+    }
     store.workflows.set(id, updated)
     return updated
   },
@@ -2720,10 +2727,6 @@ const mockDb: DatabaseAdapter = {
     } catch {
       return []
     }
-  },
-  async setWorkflowEnvVars(workflowId, vars) {
-    const workflow = store.workflows.get(workflowId)
-    if (workflow) store.workflows.set(workflowId, { ...workflow, envVars: JSON.stringify(vars) })
   },
   async isSecretVariableAt(id, place) {
     const v = store.envVars.get(id)

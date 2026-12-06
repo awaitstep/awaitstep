@@ -1,4 +1,4 @@
-import { eq, desc, and, or, lt, asc, exists, sql, aliasedTable } from 'drizzle-orm'
+import { eq, desc, and, or, lt, asc, exists, isNull, sql, aliasedTable } from 'drizzle-orm'
 import type { Workflow } from '../types.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom } from './json-array.js'
@@ -90,6 +90,13 @@ export class WorkflowsAdapter {
     return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
+  /**
+   * Writes the fields and answers the row as written, in one statement. With
+   * `guard`, only while the stored variables are still the text the caller
+   * read: the check rides in the UPDATE, so of two editors who read the same
+   * variables the second writes nothing. Null when no row was written: the
+   * workflow is gone, or its variables changed.
+   */
   async update(
     id: string,
     data: {
@@ -102,15 +109,19 @@ export class WorkflowsAdapter {
       deployConfig?: string | null
       projectId?: string
     },
-  ): Promise<Workflow> {
-    const now = new Date().toISOString()
-    await this.db
+    guard?: { storedEnvVars: string | null },
+  ): Promise<Workflow | null> {
+    const unchanged = guard
+      ? guard.storedEnvVars === null
+        ? isNull(this.table.envVars)
+        : eq(this.table.envVars, guard.storedEnvVars)
+      : undefined
+    const rows = await this.db
       .update(this.table)
-      .set({ ...data, updatedAt: now })
-      .where(eq(this.table.id, id))
-    const updated = await this.getById(id)
-    if (!updated) throw new Error(`Workflow ${id} not found`)
-    return updated
+      .set({ ...data, updatedAt: new Date().toISOString() })
+      .where(and(eq(this.table.id, id), unchanged))
+      .returning()
+    return (rows[0] as Workflow | undefined) ?? null
   }
 
   async delete(id: string): Promise<void> {

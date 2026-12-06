@@ -228,6 +228,21 @@ export interface WorkflowEnvVar {
   isSecret: boolean
 }
 
+/** The fields a workflow update may set. */
+export interface WorkflowUpdate {
+  name?: string
+  description?: string
+  currentVersionId?: string | null
+  /** The variables column as stored; `envVarList` is the way to set them from a request. */
+  envVars?: string | null
+  /** The workflow's own variables: stored with secret values encrypted, in place of `envVars`. */
+  envVarList?: WorkflowEnvVar[]
+  triggerCode?: string | null
+  dependencies?: string | null
+  deployConfig?: string | null
+  projectId?: string
+}
+
 export interface ResolvedEnvVar {
   value: string | undefined
   isSecret: boolean
@@ -548,19 +563,17 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     filter?: WorkflowListFilter,
   ): Promise<PaginatedResult<WorkflowWithStatus>>
+  /**
+   * Writes the fields in one statement and answers the row as written. With
+   * `guard`, only while the stored variables are still the text the caller
+   * read. Null when nothing was written: the workflow is gone, or its
+   * variables changed meanwhile.
+   */
   updateWorkflow(
     id: string,
-    data: {
-      name?: string
-      description?: string
-      currentVersionId?: string | null
-      envVars?: string | null
-      triggerCode?: string | null
-      dependencies?: string | null
-      deployConfig?: string | null
-      projectId?: string
-    },
-  ): Promise<Workflow>
+    data: WorkflowUpdate,
+    guard?: { storedEnvVars: string | null },
+  ): Promise<Workflow | null>
   deleteWorkflow(id: string): Promise<void>
   /** Into the target project's oldest workspace, in one statement; null when nothing moved. */
   moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null>
@@ -1366,7 +1379,6 @@ export interface DatabaseAdapter
   getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]>
   /** A workflow row's own variables, decoded; `getWorkflowEnvVars` reads the row first. */
   decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]>
-  setWorkflowEnvVars(workflowId: string, vars: WorkflowEnvVar[]): Promise<void>
   /**
    * One row per name — the closest level's (workspace › project › org),
    * chosen in the statement — for the names set at the workspace, its

@@ -207,6 +207,7 @@ export type {
 export type {
   DatabaseAdapter,
   WorkflowEnvVar,
+  WorkflowUpdate,
   ResolvedEnvVar,
   WorkflowWithStatus,
   WorkflowListFilter,
