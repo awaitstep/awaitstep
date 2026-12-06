@@ -69,18 +69,12 @@ A key works from any origin (`Access-Control-Allow-Origin: *`). A page that hold
 
 ## API keys
 
-A key is created at one **level**, and carries a set of permissions from that level's catalog. A permission is a cell of `resource:action`. Each endpoint below names the cell it needs as <span class="api-scope">resource:action</span>. A key without it gets `403` `API key lacks permission: resource:action`.
-
-| Level        | What it reaches                               | Resources and actions                                                                                                                                                                   |
-| ------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| organization | the organization's settings, never a workflow | `projects` (read, write, delete), `members` (read), `connections` (read, write, delete), `resources` (read, write, delete: nodes, the marketplace, org-wide variables), `audit` (read)  |
-| project      | one or more projects, every workspace in each | `workspaces` (read, write, delete), `workflows` (read, write, delete, deploy, run), `runs` (read), `variables` (read, write, delete), `library` (read, write, delete), `members` (read) |
-| workspace    | one or more workspaces of a single project    | `workflows` (read, write, delete, deploy, run), `runs` (read), `variables` (read, write, delete), `library` (read, write, delete)                                                       |
+A key is created at one **level** (organization, project or workspace) and carries a set of permissions. A permission is a cell of `resource:action`. Each endpoint below names the cell it needs as <span class="api-scope">resource:action</span>. A key without it gets `403` `API key lacks permission: resource:action`. The levels, the permission grid, expiry and revoking are on [API keys](./keys).
 
 - Run control is `workflows:run`. Reading runs and deployments is `runs:read`.
 - An organization key never reaches a workflow or any workspace route. A project or workspace key gets `403` on every `/projects/:id/...` route, so the project connection endpoints below take an organization key only.
 - A project or workspace key may read the connections, nodes and marketplace its workflows deploy with through its own `workflows:read` cell, and resolve variables through `variables:read`.
-- A key acts with the standing of whoever created it. A key created by a Viewer cannot edit workflows. It stops working (`401`) when its creator leaves the organization, has the key revoked, or can no longer open the key's project or workspace.
+- A key acts with the standing of whoever created it. It stops working (`401`) when its creator leaves the organization, has the key revoked, or can no longer open the key's project or workspace.
 
 ### Addressing
 
@@ -194,7 +188,7 @@ A function is a workflow with `kind: "script"`. It uses the same routes and vers
 - **No run lifecycle.** A function has no steps, and `pause`, `resume` and `terminate` do not apply to a call.
 - **`kind` is fixed.** Set it when you create the function. `PATCH` does not accept it.
 - **HTTP entry.** The entry is `handlers/fetch.ts`. A new function is seeded with a handler that answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**.
-- **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](#post-run-workflowid-workflows-run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
+- **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
 
 See [Compilation](/concepts/compilation#script-shape-kind-script) for the emitted Worker and [Triggers](./triggers#calling-a-function) for calling one.
 
@@ -337,7 +331,7 @@ Start a workflow, call a function, or send an event to a waiting run. This is th
 - **Call a function.** The answer is the function's own status, `Content-Type` and body, with the run's id in `X-AwaitStep-Run-Id`.
 - **Send an event.** Send `{ "action": "send-event", "instanceId", "type", "payload" }`. Answers `200` `{ "ok": true }`.
 
-On AwaitStep Cloud it is served at `https://run.awaitstep.dev/run/<workflow-id>`. Self-hosted, it is `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and a polling example are in [Triggers](./triggers).
+On AwaitStep Cloud it is served at `https://run.awaitstep.dev/run/<workflow-id>`. Self-hosted, it is `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/run/:workflowId</span> <span class="api-scope">workflows:run</span>
 

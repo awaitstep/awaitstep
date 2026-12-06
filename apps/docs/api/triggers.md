@@ -4,7 +4,7 @@ title: Triggering Runs via API
 
 # Triggering Runs via API
 
-An API key starts a run of a deployed **workflow**, calls a deployed **function**, and sends events to a waiting run, all with one endpoint: `POST /run/:workflowId`. The workflow or function must be deployed first.
+An API key starts a run of a deployed **workflow**, calls a deployed **function**, and sends events to a waiting run, all with one endpoint: `POST /run/:workflowId`, described on [Run endpoint](./run). This page adds polling and run control. The workflow or function must be deployed first.
 
 ::: warning A function is called, not triggered
 A function (`kind: "script"`) has no instance lifecycle. `POST /api/workflows/:workflowId/trigger` answers `400` for a function. Call it with `POST /run/:workflowId`. See [Calling a function](#calling-a-function).
@@ -17,13 +17,11 @@ A function (`kind: "script"`) has no instance lifecycle. `POST /api/workflows/:w
 | AwaitStep Cloud | `https://run.awaitstep.dev/run/<workflow-id>` |
 | Self-hosted     | `<your address>/api/run/<workflow-id>`        |
 
-The rest of the REST API is under `/api` on the same address. Self-hosted, the run endpoint is a normal route of the API, so every example below works with the self-hosted address in place of the Cloud one.
-
-**Permission:** `workflows:run`, on a project or workspace key. An organization key answers `403`. A session answers `401` `{ "error": "Use an API key" }`: the dashboard has its own trigger, `POST /api/workflows/:workflowId/trigger`, which takes a session only and answers `403` to a key. The workflow is named by its id alone, so the request needs no `?projectId=`. A workflow the key does not reach is `404`.
+The endpoint needs `workflows:run` on a project or workspace key. The request, every answer and the error statuses are on [Run endpoint](./run).
 
 ## Starting a workflow
 
-The JSON body is the run's params. The workflow receives it as `event.payload`. The body is capped at 100 KB. An empty body runs with no params.
+The JSON body is the run's params, up to 100 KB. Add `?account=<connection id>` to pick the account and `instanceId` in the body to name the instance.
 
 ```bash
 curl -X POST "https://run.awaitstep.dev/run/wf_abc123?account=conn_xyz789" \
@@ -32,39 +30,9 @@ curl -X POST "https://run.awaitstep.dev/run/wf_abc123?account=conn_xyz789" \
   -d '{ "orderId": "ord_001", "userId": "usr_42", "amount": 4999 }'
 ```
 
-| Param        | In    | Description                                                                                          |
-| ------------ | ----- | ---------------------------------------------------------------------------------------------------- |
-| `account`    | query | A connection ID to run on. Without it, the account of the newest live deploy of the workflow is used |
-| `instanceId` | body  | Names the run's instance: up to 100 letters, digits, `-` or `_`. An ID already in use answers `409`  |
-
-Without a URL of its own, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
-
-```json
-{
-  "runId": "run_7",
-  "instanceId": "9d3f1a2b-4c5e-6d7f-8a9b-0c1d2e3f4a5b",
-  "status": "queued"
-}
-```
-
-A workflow has a URL of its own once it has a route, a custom domain or `workers.dev` turned on (see [Custom routes](/building-workflows/custom-routes)). Then the request goes through the workflow's `handlers/fetch.ts`, with the body bytes, the `Content-Type` and the query string (without `account`) as sent. The answer is the handler's own. The run's ID is in the `X-AwaitStep-Run-Id` header, and when a run started, `X-AwaitStep-Instance-Id` names its instance. A handler that starts nothing is recorded as a call, with the handler's status and body.
+The answer is `201` with `runId`, `instanceId` and `status`, unless the workflow has a URL of its own. Then the answer is the handler's, and the run's id is in the `X-AwaitStep-Run-Id` header. See [Start a workflow](./run#start-a-workflow) and [Errors](./run#errors).
 
 Poll with the `runId`, not the `instanceId`.
-
-### Statuses
-
-| Status | When                                                                                                                                            |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `201`  | The run started (no URL of its own)                                                                                                             |
-| `400`  | The body is over 100 KB, is not JSON (with no URL of its own), or the `instanceId` is not valid. Also a `Content-Type` that is not a media type |
-| `401`  | The call used a session                                                                                                                         |
-| `403`  | The key lacks `workflows:run`, or is an organization key                                                                                        |
-| `404`  | The workflow is not found, or is not live on any account, or not live on the account named                                                      |
-| `409`  | The `instanceId` is already in use                                                                                                              |
-| `429`  | The provider is busy, or the write limit of 30 requests a minute per user is used up                                                            |
-| `502`  | The provider refused to start the run. Nothing is recorded                                                                                      |
-
-Refused calls record nothing.
 
 ## JavaScript example
 
@@ -86,25 +54,7 @@ console.log('Run started:', runId)
 
 ## Check a key first
 
-`GET /run/:workflowId` asks whether the key may run the workflow, with the same checks as the `POST`, and starts nothing.
-
-```bash
-curl https://run.awaitstep.dev/run/wf_abc123 \
-  -H "Authorization: Bearer ask_yourkey"
-```
-
-```json
-{
-  "workflowId": "wf_abc123",
-  "kind": "workflow",
-  "organizationId": "org_1",
-  "projectId": "prj_1",
-  "key": { "id": "key_1", "expiresAt": null, "readsRuns": true },
-  "live": { "connectionId": "conn_xyz789", "provider": "cloudflare" }
-}
-```
-
-`kind` is `workflow` or `script`. `key.readsRuns` says whether the key also holds `runs:read`. `live` is the account the newest live deploy went out on (`?account=` names one), or `null` when it is not live there. A key that could not run it gets the `401`, `403` or `404` the `POST` gives.
+`GET /run/:workflowId` asks whether the key may run the workflow and starts nothing. See [Check a key first](./run#check-a-key-first).
 
 ## Polling run status
 
@@ -170,26 +120,10 @@ If the workflow has a **Wait for Event** node, the run waits for an event. Send 
 curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
-  -d '{
-    "action": "send-event",
-    "instanceId": "9d3f1a2b-4c5e-6d7f-8a9b-0c1d2e3f4a5b",
-    "type": "approval-decision",
-    "payload": {
-      "approved": true,
-      "comments": "Looks good"
-    }
-  }'
+  -d '{ "action": "send-event", "instanceId": "order-42", "type": "approval-decision", "payload": { "approved": true } }'
 ```
 
-`type` is the node's Event Type: up to 100 letters, digits, `-` or `_`. The query form `?action=send-event&instanceId=…&type=…` works too, with the body as the payload.
-
-| Status | When                                               |
-| ------ | -------------------------------------------------- |
-| `200`  | `{ "ok": true }`. No run is recorded for the event |
-| `400`  | `instanceId` or `type` is missing or not valid     |
-| `404`  | `{ "error": "Instance not found" }`                |
-
-When the workflow has a URL of its own, the body goes to `handlers/fetch.ts` like any other, and the handler answers.
+The answer is `200` `{ "ok": true }`. The statuses, the query form and the case of a workflow with its own URL are on [Send an event](./run#send-an-event).
 
 ## Run control
 
@@ -205,18 +139,9 @@ These endpoints need the `/api` prefix and the workflow in the path. A run that 
 
 ## Calling a function
 
-A function is called two ways.
+`POST /run/:workflowId` sends the body on to the function's deploy. The answer is the function's own status, `Content-Type` and body, with the call's id in `X-AwaitStep-Run-Id`. The headers, the 30 second limit and the errors are on [Call a function](./run#call-a-function).
 
-**Through AwaitStep, with a key.** `POST /run/:workflowId` sends the body on as it is, bytes with its `Content-Type`, to the function's deploy. The answer is the function's own:
-
-- Its status, `Content-Type` and body. The first 100 KB of the body is returned. `X-AwaitStep-Body-Truncated: true` says it was cut.
-- The run's ID in `X-AwaitStep-Run-Id`. The call is recorded as a run. On AwaitStep Cloud, calls are counted instead; see [Run lifecycle](/concepts/run-lifecycle).
-- A redirect keeps its status, but its target is in `X-AwaitStep-Function-Location`, never `Location`.
-- `Content-Security-Policy: default-src 'none'; sandbox`. Other response headers are not passed on.
-- `504` `{ "error": "…", "runId": "…" }` when the function does not answer in 30 seconds.
-- `400` when the deploy has no URL AwaitStep can call.
-
-**Directly.** A function keeps `workers.dev` on by default, so you can also send a request to its own URL. These calls are not recorded.
+A function keeps `workers.dev` on by default, so you can also send a request to its own URL. These calls are not recorded.
 
 ```bash
 curl -X POST https://<function-url> \

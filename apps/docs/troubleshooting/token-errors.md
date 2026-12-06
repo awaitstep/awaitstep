@@ -92,4 +92,4 @@ AwaitStep API keys (`ask_...`) are separate from Cloudflare API tokens. If you r
 
 A key can also be refused for its level, for example an organization key on a workflow: `An organization-level API key cannot access project resources`, or a project key on organization resources: `A project-scoped API key cannot manage organization resources`.
 
-To manage API keys, open **API** in the organization sidebar (this needs a browser login; a key cannot manage keys).
+To manage API keys, open **API** in the organization sidebar (this needs a browser login; a key cannot manage keys). See [API keys](../api/keys.md).

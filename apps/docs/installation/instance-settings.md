@@ -52,5 +52,5 @@ Owners can remove themselves. The last owner can't be removed and can't delete t
 
 - Changes reach every AwaitStep process within 30 seconds.
 - When **Require a second step** is on, changing instance settings asks for it too.
-- Instance settings are for signed-in owners only: API keys can't reach them.
+- Instance settings are for signed-in owners only: [API keys](../api/keys.md#what-a-key-cannot-reach) can't reach them.
 - Instance changes are recorded in every organization's audit log. Each organization's audit log keeps entries for 90 days, and masks visitor addresses (see [Visitor Addresses](./visitor-addresses)).
