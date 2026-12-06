@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { lineWriter } from '../../test-sessions/node-runner.js'
+import { lineWriter, sessionLines } from '../../test-sessions/node-runner.js'
+import { scheduleMarker, UNREADABLE_SCHEDULE_REPORT } from '../../test-sessions/schedule-records.js'
+import { stepMarker } from '../../test-sessions/step-records.js'
 
 let dir: string
 beforeEach(async () => {
@@ -22,7 +24,45 @@ async function written(path: string): Promise<string[]> {
     .map((line) => (JSON.parse(line) as { text: string }).text)
 }
 
+describe('sessionLines', () => {
+  it('shows a schedule report as its block, records a step line, and keeps the rest', () => {
+    const markers = { steps: stepMarker('s'.repeat(32)), schedules: scheduleMarker('s'.repeat(32)) }
+    const written: unknown[] = []
+    const lines = sessionLines(markers, { write: (event) => written.push(event) })
+    expect(
+      lines(`${markers.schedules}{"schedule":"UTC 0 9 * * *","ok":true,"output":"1"}`),
+    ).toEqual({
+      stream: 'stdout',
+      text: 'Schedule UTC 0 9 * * *\n1',
+    })
+    // A broken report never reaches Output as it came, the session's token with it.
+    expect(lines(`${markers.schedules}{nope`)).toEqual(UNREADABLE_SCHEDULE_REPORT)
+    // Another session's marker is just output.
+    expect(lines(`${scheduleMarker('o'.repeat(32))}{"schedule":"x","ok":true}`)).toBe(false)
+    expect(lines(`${markers.steps}{nope`)).toBe(true)
+    expect(written).toEqual([])
+    expect(lines('hello')).toBe(false)
+  })
+})
+
 describe('lineWriter', () => {
+  it('writes the entry a line is shown as, in place of the line', async () => {
+    const path = join(dir, 'output.log')
+    const write = lineWriter(path, 'stdout', (line) =>
+      line.startsWith('REPORT ') ? { stream: 'stderr', text: 'Schedule X failed' } : false,
+    )
+    write('hello\nREPORT {}\n')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const entries = (await readFile(path, 'utf-8'))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { stream: string; text: string })
+    expect(entries.map(({ stream, text }) => ({ stream, text }))).toEqual([
+      { stream: 'stdout', text: 'hello' },
+      { stream: 'stderr', text: 'Schedule X failed' },
+    ])
+  })
+
   it('hands step lines to the records whole, across chunks, and writes only the rest', async () => {
     const path = join(dir, 'output.log')
     const taken: string[] = []

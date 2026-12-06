@@ -107,26 +107,30 @@ function awaitstepDueSchedules(cron: string, time: number) {
 
   let run: string
   if (input.handler) {
-    run = `await ${input.handler}({
+    run = `${input.handler}({
         cron: schedule.cron,
         scheduledTime: controller.scheduledTime,
         ...(schedule.params !== undefined && { params: schedule.params }),
         env,
         execution: { waitUntil: (promise: Promise<unknown>) => ctx.waitUntil(promise) },
-      });`
+      })`
   } else if (input.fallback === 'trigger') {
     // The Trigger node's run: inputs checked and defaulted, HTTP settings aside.
-    run = `await awaitstepRunTrigger(env, schedule.params);`
+    run = `awaitstepRunTrigger(env, schedule.params)`
   } else if (input.fallback === 'start-workflow') {
-    run = `await awaitstepStartWorkflow(env, schedule.params ?? {});`
+    run = `awaitstepStartWorkflow(env, schedule.params ?? {})`
   } else {
-    run = `await awaitstepScheduledCall(schedule.params, env, ctx);`
+    run = `awaitstepScheduledCall(schedule.params, env, ctx)`
   }
   // Every due schedule gets its turn: one that throws does not stop the rest.
+  // What each run gave back is returned: the platform ignores it, a test
+  // session shows it as a trigger's answer is shown.
   const body = `    const awaitstepFailures: unknown[] = [];
+    const awaitstepRuns: { schedule: string; result: unknown }[] = [];
     for (const schedule of awaitstepDueSchedules(controller.cron, controller.scheduledTime)) {
       try {
-        ${run}
+        const result: unknown = await ${run};
+        awaitstepRuns.push({ schedule: schedule.timezone + " " + schedule.cron, result });
       } catch (error) {
         awaitstepFailures.push(error);
       }
@@ -165,8 +169,9 @@ export function scheduledMember(emission: ScheduledEmission | null, annotationCa
     ...(annotationCases.length > 0
       ? [`    switch (controller.cron) {\n${annotationCases}\n    }`]
       : []),
+    ...(emission ? ['    return awaitstepRuns;'] : []),
   ]
-  return `  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  return `  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<unknown> {
 ${parts.join('\n')}
   },`
 }
@@ -178,11 +183,11 @@ ${parts.join('\n')}
  */
 export function scheduledCallHelper(handlers: string, hasFetch: boolean): string {
   if (!hasFetch) {
-    return `async function awaitstepScheduledCall(_params: unknown, _env: Env, _ctx: ExecutionContext): Promise<void> {
+    return `async function awaitstepScheduledCall(_params: unknown, _env: Env, _ctx: ExecutionContext): Promise<unknown> {
   throw new Error("This function has no fetch handler for its schedule to call");
 }`
   }
-  return `async function awaitstepScheduledCall(params: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+  return `async function awaitstepScheduledCall(params: unknown, env: Env, ctx: ExecutionContext): Promise<unknown> {
   const request = new Request("https://schedule.invalid/", {
     method: "POST",
     ...(params !== undefined && {
@@ -193,5 +198,7 @@ export function scheduledCallHelper(handlers: string, hasFetch: boolean): string
   const fetchHandler = ${handlers}.fetch as (request: Request, env: Env, ctx: ExecutionContext) => Response | Promise<Response>;
   const response = await fetchHandler(request, env, ctx);
   if (!response.ok) throw new Error(\`The scheduled call was answered with \${response.status}\`);
+  // Its answer, unread: a deployed run ignores it, a test session reads what it can show.
+  return response;
 }`
 }

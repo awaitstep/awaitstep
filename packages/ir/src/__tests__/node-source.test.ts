@@ -98,3 +98,19 @@ describe('isStepSourcePath', () => {
     expect(isStepSourcePath('stepsx/a.ts')).toBe(false)
   })
 })
+
+describe('the test session schedule folder', () => {
+  it.each(['.awaitstep-schedules/loop.mjs', '.AwaitStep-Schedules/current'])(
+    'is no place for a project or bundle file: %s',
+    (path) => {
+      // A project file can't start with a dot at all; a bundle file is refused by name.
+      expect(projectFilePathError(path)).not.toBeNull()
+      expect(isReservedToolchainPath(path)).toBe(true)
+    },
+  )
+
+  it('leaves a file merely named like it alone', () => {
+    expect(isReservedToolchainPath('lib/.awaitstep-schedules/a.ts')).toBe(false)
+    expect(isReservedToolchainPath('.awaitstep-schedules.ts')).toBe(false)
+  })
+})

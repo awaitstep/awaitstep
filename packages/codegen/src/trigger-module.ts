@@ -89,7 +89,7 @@ export async function readInputs(
 ): Promise<{ ok: true; params: Inputs; instanceId?: string } | { ok: false; response: Response }> {
 ${source === 'query' ? READ_QUERY : READ_BODY}
   const checked = validateInputs(INPUTS, value, "${source}");
-  if (!checked.ok) {
+  if (checked.ok === false) {
     return {
       ok: false,
       response: Response.json({ error: "The inputs are not valid", fields: checked.fields }, { status: 422 }),
@@ -115,7 +115,7 @@ ${source === 'query' ? READ_QUERY : READ_BODY}
  */
 export async function runTrigger(env: Env, params: unknown): Promise<unknown> {
   const checked = validateInputs(INPUTS, params);
-  if (!checked.ok) {
+  if (checked.ok === false) {
     const problems = checked.fields.map((field) => \`\${field.path || "body"}: \${field.message}\`);
     throw new Error(\`The inputs are not valid (\${problems.join("; ")})\`);
   }
@@ -154,7 +154,7 @@ ${statusRoute}    if (request.method !== "${method}") {
       return Response.json({ error: "Send a ${method} request" }, { status: 405, headers: { Allow: "${method}" } });
     }
     const read = await readInputs(request);
-    if (!read.ok) return read.response;
+    if (read.ok === false) return read.response;
 ${startRun(target)}
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
@@ -192,9 +192,10 @@ import type { ScheduledContext } from "#awaitstep/runtime";
 import type { Env } from "#awaitstep/env";
 
 // Runs on each of the Trigger node's schedules. \`runTrigger\` checks the
-// schedule's inputs and starts the run; add your own work around it.
-export default async function ({ env, params }: ScheduledContext<Env>): Promise<void> {
-  await runTrigger(env, params);
+// schedule's inputs and starts the run; add your own work around it. What it
+// returns shows in a test session's Output.
+export default async function ({ env, params }: ScheduledContext<Env>): Promise<unknown> {
+  return runTrigger(env, params);
 }
 `
 }

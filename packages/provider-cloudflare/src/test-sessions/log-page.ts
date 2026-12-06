@@ -1,6 +1,12 @@
 import type { ProcessLogEntry, TestSessionLogPage } from '@awaitstep/codegen'
 
 /**
+ * What becomes of one line of output: shown as it came (`false`), dropped
+ * (`true`), or shown as this entry instead.
+ */
+export type LineTaken = boolean | Pick<ProcessLogEntry, 'stream' | 'text'>
+
+/**
  * A container reports its logs as two whole buffers, so a page has to track
  * how far it has read into *each* of them. A single count cannot: once
  * stdout grows, the same count lands at a different place in the combined
@@ -15,21 +21,24 @@ export function logPageFromBuffers(
   buffers: { stdout?: string; stderr?: string },
   after?: string,
   now: number = Date.now(),
-  skip?: (line: string) => boolean,
+  lines: {
+    /** Lines left out of Output (cheap: asked of every line, on every page). */
+    skip?: (line: string) => boolean
+    /** The entry a shown line is sent as, if not as it came: asked only of the lines this page sends. */
+    shape?: (line: string) => Pick<ProcessLogEntry, 'stream' | 'text'> | undefined
+  } = {},
 ): TestSessionLogPage {
   const seen = parseCursor(after)
   // Skipped lines are left out before counting, so the cursor counts only what is shown.
-  const shown = (lines: string[]) => (skip ? lines.filter((line) => !skip(line)) : lines)
+  const shown = (text: string[]) => (lines.skip ? text.filter((line) => !lines.skip!(line)) : text)
   const stdout = shown(completeLines(buffers.stdout))
   const stderr = shown(completeLines(buffers.stderr))
+  const sent = (text: string[], stream: ProcessLogEntry['stream']) =>
+    text.map((line) => ({ timestamp: now, ...(lines.shape?.(line) ?? { stream, text: line }) }))
 
   const entries: ProcessLogEntry[] = [
-    ...stdout
-      .slice(seen.stdout)
-      .map((text) => ({ timestamp: now, stream: 'stdout' as const, text })),
-    ...stderr
-      .slice(seen.stderr)
-      .map((text) => ({ timestamp: now, stream: 'stderr' as const, text })),
+    ...sent(stdout.slice(seen.stdout), 'stdout'),
+    ...sent(stderr.slice(seen.stderr), 'stderr'),
   ]
   return { entries, cursor: `${stdout.length}:${stderr.length}` }
 }

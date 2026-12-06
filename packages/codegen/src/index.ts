@@ -57,6 +57,7 @@ export type {
   TestSessionLogPage,
   TestRunStep,
   TestInstanceSteps,
+  TestScheduleFire,
 } from './test-session.js'
 export {
   TEST_SESSION_RUNTIMES,

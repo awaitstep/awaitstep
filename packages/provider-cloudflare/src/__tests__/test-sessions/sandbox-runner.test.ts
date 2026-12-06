@@ -1,3 +1,4 @@
+import { scheduleMarker } from '../../test-sessions/schedule-records.js'
 import { describe, it, expect } from 'vitest'
 import { toBundle } from '@awaitstep/codegen'
 import type { TestSessionTarget } from '@awaitstep/codegen'
@@ -30,7 +31,22 @@ function makeFakeSandbox(
     waitedForPort: [] as { port: number; mode?: string }[],
     sleepAfter: [] as (string | undefined)[],
     destroyed: 0,
+    processes: [] as { id: string }[],
+    killed: [] as string[],
+    failWrites: false,
+    async listProcesses() {
+      return fake.processes
+    },
+    async getProcess(id: string) {
+      const found = fake.processes.find((process) => process.id === id)
+      return found ? { ...found, status: 'running' } : null
+    },
+    async killProcess(id: string) {
+      fake.killed.push(id)
+      fake.processes = fake.processes.filter((process) => process.id !== id)
+    },
     async writeFile(path: string, content: string) {
+      if (fake.failWrites) throw new Error('internal: container /var/run/x refused')
       fake.files.set(path, content)
     },
     async exec(command: string) {
@@ -47,6 +63,7 @@ function makeFakeSandbox(
       opts?: { processId?: string; cwd?: string; autoCleanup?: boolean },
     ) {
       fake.started.push({ command, options: opts })
+      if (opts?.processId) fake.processes.push({ id: opts.processId })
       return {
         id: opts?.processId ?? 'generated-id',
         async waitForPort(port: number, waitOptions?: { mode?: string; timeout?: number }) {
@@ -293,7 +310,7 @@ describe('SandboxTestSessionRunner', () => {
       `${stepMarker(mark)}${JSON.stringify({ runId, createdAt: 1, codeAt: 1, cut: false, event: { expectBy: 99, ...event } })}`
     const fetchRef = { name: 'Fetch', kind: 'do', index: 0 }
 
-    it('runs a workflow session through its test entry; a script keeps its own', async () => {
+    it('runs a session through its test entry, a workflow and a script alike', async () => {
       const sandbox = makeFakeSandbox()
       const runner = new SandboxTestSessionRunner(() => sandbox)
       await runner.start(bundle, target({ secrets: { API_TOKEN: 'hunter2-secret' } }))
@@ -312,10 +329,26 @@ describe('SandboxTestSessionRunner', () => {
       expect(entry).toContain('"API_TOKEN"')
       expect(entry).not.toContain('hunter2-secret')
 
+      // A function runs through its own entry too, which only reports its schedules' runs.
       const script = makeFakeSandbox()
       await new SandboxTestSessionRunner(() => script).start(bundle, target({ kind: 'script' }))
-      expect(script.files.has(`/workspace/${TEST_ENTRY_PATH}`)).toBe(false)
-      expect(JSON.parse(script.files.get('/workspace/wrangler.json')!).main).toBe('./worker.js')
+      const scriptEntry = script.files.get(`/workspace/${TEST_ENTRY_PATH}`)!
+      expect(scriptEntry).toContain('export * from "./worker.js"')
+      expect(scriptEntry).not.toContain('terminate')
+      expect(JSON.parse(script.files.get('/workspace/wrangler.json')!).main).toBe(
+        `./${TEST_ENTRY_PATH}`,
+      )
+    })
+
+    it('shows a schedule’s report in Output as its block', async () => {
+      const report = `${scheduleMarker('p')}${JSON.stringify({ schedule: 'UTC 0 9 * * *', ok: true, output: '{}' })}`
+      const sandbox = makeFakeSandbox({ logs: { stdout: `before\n${report}\n` } })
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      const page = await runner.logs(handle)
+      expect(page.entries.map(({ stream, text }) => ({ stream, text }))).toEqual([
+        { stream: 'stdout', text: 'before' },
+        { stream: 'stdout', text: 'Schedule UTC 0 9 * * *\n{}' },
+      ])
     })
 
     it('reads one instance’s steps from the step lines, and leaves them out of Output', async () => {
@@ -360,6 +393,70 @@ describe('SandboxTestSessionRunner', () => {
       expect(headers[TEST_ACTION_HEADER]).toBe('terminate')
       // The session's token, from its process id: what the entry checks.
       expect(headers[TEST_TOKEN_HEADER]).toBe('p')
+    })
+  })
+
+  describe('schedules', () => {
+    const handle = {
+      sessionId: 'S-Abc123',
+      containerId: 'test-s-abc123',
+      processId: 'wrangler-dev-token',
+      port: 8787,
+    }
+
+    it('writes the fires and its Start’s id, and runs the loop beside the worker', async () => {
+      const sandbox = makeFakeSandbox()
+      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await runner.startSchedules(handle, [
+        { at: 60_000, cron: '0 9 * * *', timezone: 'Europe/Berlin' },
+      ])
+      expect(JSON.parse(sandbox.files.get('/workspace/.awaitstep-schedules/fires.json')!)).toEqual([
+        { at: 60_000, name: 'Europe/Berlin 0 9 * * *' },
+      ])
+      expect(sandbox.files.get('/workspace/.awaitstep-schedules/loop.mjs')).toContain(
+        '/cdn-cgi/local/scheduled',
+      )
+      const generation = sandbox.files.get('/workspace/.awaitstep-schedules/current')!
+      const started = sandbox.started.at(-1)!
+      expect(started.options?.processId).toBe(`schedules-${generation}`)
+      expect(started.command).toBe(
+        `node .awaitstep-schedules/loop.mjs '.awaitstep-schedules/fires.json' '.awaitstep-schedules/current' '${generation}' 'http://127.0.0.1:8787'`,
+      )
+    })
+
+    it('sets nothing up in a container whose worker is gone', async () => {
+      const sandbox = makeFakeSandbox()
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await expect(runner.startSchedules(handle, [])).rejects.toMatchObject({ status: 410 })
+      await expect(runner.stopSchedules(handle)).rejects.toMatchObject({ status: 410 })
+      expect(sandbox.files.size).toBe(0)
+      expect(sandbox.started).toEqual([])
+    })
+
+    it('keeps the platform’s own error out of what the client is told', async () => {
+      const sandbox = makeFakeSandbox()
+      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      sandbox.failWrites = true
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await expect(runner.startSchedules(handle, [])).rejects.toThrow(
+        /^Could not start the schedules$/,
+      )
+    })
+
+    it('ends the running loop on stop and before a new start, never the worker', async () => {
+      const sandbox = makeFakeSandbox()
+      sandbox.processes.push({ id: 'wrangler-dev-token' })
+      const runner = new SandboxTestSessionRunner(() => sandbox)
+      await runner.startSchedules(handle, [])
+      const first = sandbox.started.at(-1)!.options!.processId!
+      await runner.startSchedules(handle, [])
+      expect(sandbox.killed).toEqual([first])
+      await runner.stopSchedules(handle)
+      expect(sandbox.killed).toHaveLength(2)
+      expect(sandbox.processes).toEqual([{ id: 'wrangler-dev-token' }])
+      // A loop the kill missed finds no Start of its own and fires nothing.
+      expect(sandbox.files.get('/workspace/.awaitstep-schedules/current')).toBe('')
     })
   })
 })

@@ -142,6 +142,7 @@ export {
   isGeneratedPath,
   isProjectCodePath,
   isReservedToolchainPath,
+  TEST_SESSION_SCHEDULE_DIR,
   isSafePathSegment,
   isStepSourcePath,
   parsePackageManifest,

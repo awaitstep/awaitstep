@@ -694,9 +694,10 @@ export type FetchHandler<Env = Record<string, unknown>> = (
 export type QueueHandler<Env = Record<string, unknown>> = (
   ctx: QueueContext<Env>,
 ) => void | Promise<void>
+/** What it returns is ignored by the platform and shown in a test session's Output. */
 export type ScheduledHandler<Env = Record<string, unknown>> = (
   ctx: ScheduledContext<Env>,
-) => void | Promise<void>
+) => unknown
 
 /** One generated function: a plain worker with request/queue/schedule handlers. */
 export interface FunctionDefinition<Env = Record<string, unknown>> {

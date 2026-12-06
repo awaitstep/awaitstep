@@ -1,12 +1,15 @@
-import { appendFile, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { TestSessionRefusal } from '@awaitstep/codegen'
 import type {
   GeneratedBundle,
   ProcessLogEntry,
   StartedTestSessionHandle,
   TestInstanceSteps,
+  TestScheduleFire,
   TestSessionHandle,
   TestSessionLogPage,
   TestSessionResponse,
@@ -20,10 +23,25 @@ import {
   writeDevWorkspace,
 } from '../dev-workspace.js'
 import { isStepLine, parseStepMarker, stepMarker, StepRecords, stepToken } from './step-records.js'
+import {
+  isScheduleLine,
+  scheduleMarker,
+  scheduleReportEntry,
+  UNREADABLE_SCHEDULE_REPORT,
+} from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
 import { isPortListening } from '../local-dev.js'
-import { logPageFromEntries } from './log-page.js'
+import { logPageFromEntries, type LineTaken } from './log-page.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
+import {
+  SCHEDULE_CURRENT_PATH,
+  SCHEDULE_DIR,
+  SCHEDULE_FIRES_PATH,
+  SCHEDULE_LOOP_PATH,
+  SCHEDULE_LOOP_SOURCE,
+  scheduleLoopArgs,
+  scheduleLoopFires,
+} from './schedule-loop.js'
 
 const SESSIONS_DIR = join(tmpdir(), 'awaitstep-test-sessions')
 const LOG_FILE = 'output.log'
@@ -73,6 +91,8 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   private steps = new Map<string, StepRecords>()
   /** Each running session's token, by session id: terminate carries it. */
   private tokens = new Map<string, string>()
+  /** Each session's schedule loop, while one runs. */
+  private scheduleLoops = new Map<string, ChildProcess>()
 
   constructor(options?: NodeTestSessionRunnerOptions) {
     this.readyTimeoutMs = options?.readyTimeoutMs ?? READY_TIMEOUT_MS
@@ -108,7 +128,14 @@ export class NodeTestSessionRunner implements TestSessionRunner {
       const records = new StepRecords()
       this.steps.set(target.sessionId, records)
       this.tokens.set(target.sessionId, token)
-      child = await this.spawnWrangler(dir, port, marker, records)
+      child = await this.spawnWrangler(
+        dir,
+        port,
+        { steps: marker, schedules: scheduleMarker(token) },
+        records,
+      )
+      // The schedules end with the worker: a crashed one frees its port.
+      child.once('exit', () => this.endScheduleLoop(target.sessionId))
     } catch (err) {
       claimedPorts.delete(port)
       this.steps.delete(target.sessionId)
@@ -198,6 +225,83 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   }
 
   /**
+   * Runs the schedule loop beside the session's worker, its output in the
+   * session's. The loop ends with this process (its stdin closes) and with
+   * the worker, so it never fires at a port another session holds by then.
+   */
+  async startSchedules(
+    handle: StartedTestSessionHandle,
+    fires: readonly TestScheduleFire[],
+  ): Promise<void> {
+    // A session this process didn't start (one from before a restart) has
+    // no worker this process watches: its port may be someone else's.
+    if (!this.tokens.has(handle.sessionId)) {
+      throw new TestSessionRefusal('Test session has stopped', 410)
+    }
+    const dir = handle.containerId
+    const generation = randomUUID()
+    try {
+      // Never recreates a workspace a stop already removed.
+      await mkdir(join(dir, SCHEDULE_DIR)).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== 'EEXIST') throw err
+      })
+      await writeFile(join(dir, SCHEDULE_LOOP_PATH), SCHEDULE_LOOP_SOURCE, 'utf-8')
+      await writeFile(join(dir, SCHEDULE_FIRES_PATH), JSON.stringify(scheduleLoopFires(fires)))
+      await writeFile(join(dir, SCHEDULE_CURRENT_PATH), generation)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new TestSessionRefusal('Test session has stopped', 410)
+      }
+      // Host paths stay out of what the client is told.
+      throw new Error('Could not start the schedules', { cause: err })
+    }
+    // Our own node, with nothing from the host's environment: the loop needs none.
+    const child = spawn(
+      process.execPath,
+      [
+        SCHEDULE_LOOP_PATH,
+        ...scheduleLoopArgs({ host: 'localhost', port: handle.port, generation, withParent: true }),
+      ],
+      { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: {} },
+    )
+    await new Promise<void>((resolve, reject) => {
+      child.once('spawn', () => resolve())
+      child.once('error', () => reject(new Error('Could not start the schedules')))
+    })
+    const logPath = join(dir, LOG_FILE)
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on(
+      'data',
+      lineWriter(logPath, 'stdout', () => false),
+    )
+    child.stderr?.on(
+      'data',
+      lineWriter(logPath, 'stderr', () => false),
+    )
+    child.once('exit', () => {
+      if (this.scheduleLoops.get(handle.sessionId) === child) {
+        this.scheduleLoops.delete(handle.sessionId)
+      }
+    })
+    // A Start that raced this one may have registered its loop meanwhile.
+    this.endScheduleLoop(handle.sessionId)
+    this.scheduleLoops.set(handle.sessionId, child)
+  }
+
+  async stopSchedules(handle: StartedTestSessionHandle): Promise<void> {
+    await writeFile(join(handle.containerId, SCHEDULE_CURRENT_PATH), '').catch(() => {})
+    this.endScheduleLoop(handle.sessionId)
+  }
+
+  private endScheduleLoop(sessionId: string) {
+    const loop = this.scheduleLoops.get(sessionId)
+    if (!loop) return
+    this.scheduleLoops.delete(sessionId)
+    loop.kill('SIGTERM')
+  }
+
+  /**
    * Stops the session's process group and removes its workspace.
    *
    * Deliberately not by port: ports are reused, so a late stop for one
@@ -215,6 +319,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
         // Already gone, or never started.
       }
     }
+    this.endScheduleLoop(handle.sessionId)
     if (handle.port) claimedPorts.delete(handle.port)
     this.steps.delete(handle.sessionId)
     this.tokens.delete(handle.sessionId)
@@ -235,7 +340,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
   private async spawnWrangler(
     dir: string,
     port: number,
-    marker: string,
+    markers: { steps: string; schedules: string },
     records: StepRecords,
   ): Promise<ChildProcess> {
     // Our own wrangler, by absolute path, with a withheld environment: the
@@ -260,18 +365,7 @@ export class NodeTestSessionRunner implements TestSessionRunner {
     })
 
     const logPath = join(dir, LOG_FILE)
-    // Step lines go to the session's step records, never to its Output.
-    // This runs in the child's 'data' listener: a throw there would take the API down.
-    const steps = (line: string) => {
-      if (!isStepLine(line, marker)) return false
-      try {
-        const event = parseStepMarker(line, marker)
-        if (event) records.write(event)
-      } catch {
-        // A step line that cannot be recorded is dropped, never shown.
-      }
-      return true
-    }
+    const steps = sessionLines(markers, records)
     // Decoded as a stream, so a character split across chunks stays whole.
     child.stdout?.setEncoding('utf8')
     child.stderr?.setEncoding('utf8')
@@ -318,10 +412,35 @@ export class NodeTestSessionRunner implements TestSessionRunner {
 /** The most of an unfinished line held back; a step line is far shorter. */
 const MAX_PENDING = 64 * 1024
 
+/**
+ * What becomes of each line the session's worker prints. Step lines go to the
+ * session's step records, never to its Output; a schedule's report becomes
+ * the block Output shows for that run. It runs in the child's 'data'
+ * listener, where a throw would take the API down, so it never throws.
+ */
+export function sessionLines(
+  markers: { steps: string; schedules: string },
+  records: Pick<StepRecords, 'write'>,
+): (line: string) => LineTaken {
+  return (line) => {
+    if (isScheduleLine(line, markers.schedules)) {
+      return scheduleReportEntry(line, markers.schedules) ?? UNREADABLE_SCHEDULE_REPORT
+    }
+    if (!isStepLine(line, markers.steps)) return false
+    try {
+      const event = parseStepMarker(line, markers.steps)
+      if (event) records.write(event)
+    } catch {
+      // A step line that cannot be recorded is dropped, never shown.
+    }
+    return true
+  }
+}
+
 export function lineWriter(
   logPath: string,
   stream: ProcessLogEntry['stream'],
-  taken: (line: string) => boolean,
+  taken: (line: string) => LineTaken,
 ) {
   let pending = ''
   return (data: string | Buffer) => {
@@ -333,9 +452,13 @@ export function lineWriter(
       lines.push(pending)
       pending = ''
     }
-    const written = lines
-      .filter((text) => text.length > 0 && !taken(text))
-      .map((text) => JSON.stringify({ timestamp: Date.now(), stream, text }))
+    const written = lines.flatMap((text) => {
+      if (text.length === 0) return []
+      const given = taken(text)
+      if (given === true) return []
+      const entry = given === false ? { stream, text } : given
+      return [JSON.stringify({ timestamp: Date.now(), ...entry })]
+    })
     if (written.length === 0) return
     void appendFile(logPath, `${written.join('\n')}\n`, 'utf-8').catch(() => {})
   }

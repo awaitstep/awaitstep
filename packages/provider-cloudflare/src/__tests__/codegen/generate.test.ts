@@ -726,7 +726,7 @@ function shared(x) { return x }
 `
     const code = generateWorkflow(ir, { triggerCode })
     expect(code).toMatch(
-      /async scheduled\(controller: ScheduledController, env: Env, ctx: ExecutionContext\): Promise<void>/,
+      /async scheduled\(controller: ScheduledController, env: Env, ctx: ExecutionContext\): Promise<unknown>/,
     )
     expect(code).toContain('switch (controller.cron)')
     expect(code).toContain('case "0 2 * * *":')

@@ -3,6 +3,7 @@ import type { ScriptIR, WorkflowIR, WorkflowTrigger } from '@awaitstep/ir'
 import {
   INPUTS_MODULE_PATH,
   TRIGGER_MODULE_PATH,
+  generateUniversalFunctionBundle,
   generateUniversalWorkflowBundle,
   triggerFetchScaffold,
   triggerScheduledScaffold,
@@ -298,9 +299,12 @@ describe('the Trigger node’s schedules', () => {
       })
       const entry = loadBundleModule(bundle, 'awaitstep/entry.ts')
       const handlers = entry.default as {
-        scheduled: (c: unknown, e: unknown, x: unknown) => Promise<void>
+        scheduled: (c: unknown, e: unknown, x: unknown) => Promise<unknown>
       }
-      await expect(handlers.scheduled(at9, {}, ctx)).resolves.toBeUndefined()
+      // What the run returned comes back, for a test session to show; the platform ignores it.
+      await expect(handlers.scheduled(at9, {}, ctx)).resolves.toMatchObject([
+        { schedule: 'UTC 0 9 * * *' },
+      ])
     },
   )
 
@@ -311,10 +315,14 @@ describe('the Trigger node’s schedules', () => {
     })
     const entry = loadBundleModule(bundle, 'awaitstep/entry.ts')
     const handlers = entry.default as {
-      scheduled: (c: unknown, e: unknown, x: unknown) => Promise<void>
+      scheduled: (c: unknown, e: unknown, x: unknown) => Promise<unknown>
     }
-    await handlers.scheduled(at9, { WORKFLOW }, ctx)
+    const runs = await handlers.scheduled(at9, { WORKFLOW }, ctx)
     expect(WORKFLOW.create.mock.calls[0]![0].params).toEqual({ email: 'a@b.co', count: 1 })
+    // The run it started, named as a trigger's answer names it.
+    expect(runs).toEqual([
+      { schedule: 'UTC 0 9 * * *', result: { instanceId: expect.any(String) } },
+    ])
   })
 
   it('runs through the seeded handlers/scheduled.ts, with the same checks', async () => {
@@ -330,10 +338,48 @@ describe('the Trigger node’s schedules', () => {
     )
     const entry = loadBundleModule(bundle, 'awaitstep/entry.ts')
     const handlers = entry.default as {
-      scheduled: (c: unknown, e: unknown, x: unknown) => Promise<void>
+      scheduled: (c: unknown, e: unknown, x: unknown) => Promise<unknown>
     }
-    await handlers.scheduled(at9, { WORKFLOW }, ctx)
+    const runs = await handlers.scheduled(at9, { WORKFLOW }, ctx)
     expect(WORKFLOW.create.mock.calls[0]![0].params).toEqual({ email: 'a@b.co', count: 1 })
+    // The seeded handler hands back the run it started, for a test session to show.
+    expect(runs).toEqual([
+      { schedule: 'UTC 0 9 * * *', result: { instanceId: expect.any(String) } },
+    ])
+  })
+})
+
+describe('a function’s own fetch handler on a schedule', () => {
+  /** A function with no Trigger node whose fetch answers with `body`, as `type`. */
+  function answering(body: string) {
+    const script = {
+      ...workflow(undefined, [
+        {
+          path: 'handlers/fetch.ts',
+          source: `export default async function () {\n  ${body}\n}\n`,
+        },
+      ]),
+      kind: 'script',
+    } as unknown as ScriptIR
+    const bundle = generateScriptBundle(script, {
+      schedules: [{ cron: '0 9 * * *', timezone: 'UTC' }],
+    })
+    const entry = loadBundleModule(bundle, 'awaitstep/entry.ts')
+    return entry.default as { scheduled: (c: unknown, e: unknown, x: unknown) => Promise<unknown> }
+  }
+  const at9 = { cron: '0 9 * * *', scheduledTime: Date.UTC(2026, 0, 5, 9) }
+
+  it('hands the test session the answer unread: a deployed run never waits on its body', async () => {
+    const endless = answering(
+      'return new Response(new ReadableStream({ pull(c) { globalThis.__pulled = (globalThis.__pulled ?? 0) + 1; c.enqueue(new Uint8Array(1)) } }), { headers: { "content-type": "text/plain" } })',
+    )
+    const runs = (await endless.scheduled(at9, {}, ctx)) as { schedule: string; result: unknown }[]
+    const pulled = (globalThis as { __pulled?: number }).__pulled ?? 0
+    expect(runs[0]!.schedule).toBe('UTC 0 9 * * *')
+    expect(runs[0]!.result).toBeInstanceOf(Response)
+    expect((runs[0]!.result as Response).bodyUsed).toBe(false)
+    // The stream fills its queue once at most; nothing reads it.
+    expect(pulled).toBeLessThanOrEqual(1)
   })
 })
 
@@ -348,5 +394,26 @@ describe('the Trigger node in the Code view', () => {
     const deployed = generateWorkflowBundle(ir)
     expect(bundleTypeErrors(deployed, TRIGGER_MODULE_PATH, { strict: true })).toEqual([])
     expect(bundleTypeErrors(deployed, 'handlers/fetch.ts', { strict: true })).toEqual([])
+  })
+
+  it.each([
+    ['strict', true],
+    ['not strict, as the editor runs unless tsconfig.json says so', false],
+  ])('types the generated module %s, for a workflow and a function', (_name, strict) => {
+    const ir = workflow(signup, [{ path: 'handlers/fetch.ts', source: triggerFetchScaffold() }])
+    const script = { ...workflow(signup), kind: 'script' } as unknown as ScriptIR
+    // A workflow's provider module is the deployed one's; a function's env module is the Code view's.
+    const seeded = workflow(signup, [
+      { path: 'handlers/scheduled.ts', source: triggerScheduledScaffold() },
+    ])
+    const deployed = generateWorkflowBundle(seeded, {
+      schedules: [{ cron: '0 9 * * *', timezone: 'UTC' }],
+    })
+    const shown = [generateWorkflowBundle(ir), generateUniversalFunctionBundle(script), deployed]
+    for (const bundle of shown) {
+      expect(bundleTypeErrors(bundle, TRIGGER_MODULE_PATH, { strict })).toEqual([])
+    }
+    // The seeded schedule handler, which hands back the run it started.
+    expect(bundleTypeErrors(deployed, 'handlers/scheduled.ts', { strict })).toEqual([])
   })
 })
