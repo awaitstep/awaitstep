@@ -1,5 +1,5 @@
 import { sql, aliasedTable, getTableName, type SQL } from 'drizzle-orm'
-import { aliasedFrom, type Dialect, jsonArrayOf, jsonArrayOfValues } from './json-array.js'
+import { aliasedFrom, type Dialect, isoText, jsonArrayOf, jsonArrayOfValues } from './json-array.js'
 import { RoleFields, type AccessTables } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,7 +113,7 @@ export class OverviewFields {
         projectGrant,
         workspaceGrant,
         ...(activity && {
-          lastActiveAt: sql`(select max(${s.updatedAt}) from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
+          lastActiveAt: sql`(select ${isoText(this.dialect, sql`max(${s.updatedAt})`)} from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
         }),
       },
       sql`${u.name}, ${u.id}`,
