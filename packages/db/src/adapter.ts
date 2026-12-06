@@ -1214,7 +1214,7 @@ export interface DatabaseAdapter
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<DeploymentConfig>
+  }): Promise<void>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key` (old schedules). */
   hasDeploySettingList(workflowId: string, key: string): Promise<boolean>

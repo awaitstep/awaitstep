@@ -2141,7 +2141,6 @@ const mockDb: DatabaseAdapter = {
       updatedAt: now(),
     } satisfies DeploymentConfig
     store.deploymentConfigs.set(key, row)
-    return row
   },
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)

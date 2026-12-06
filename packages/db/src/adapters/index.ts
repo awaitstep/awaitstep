@@ -2229,7 +2229,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<DeploymentConfig> {
+  }): Promise<void> {
     return this._deploymentConfigs.upsert(data)
   }
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
