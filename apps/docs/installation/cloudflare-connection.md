@@ -43,7 +43,7 @@ Do not use your Global API Key. It grants unrestricted access to your entire Clo
 4. Choose which projects may deploy with it: all of them, or the ones you pick.
 5. Click **Check token and connect**.
 
-![Add account dialog with required permissions](/images/add-connection.png)
+![The Add account dialog for Cloudflare: the token permissions, then Name, Account ID and API token](/images/add-connection.png)
 
 ### Setup with Cloudflare.com
 

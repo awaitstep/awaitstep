@@ -5,12 +5,13 @@
  * Cloud, self-hosting, and the FAQ on which clouds it runs on.
  */
 
-import { APP_URL, INSTALL_URL } from './site'
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
+import { APP_URL } from './site'
 
 export const META = {
-  title: 'AwaitStep: Build & Run durable workflows',
+  title: 'AwaitStep: build and run durable workflows in TypeScript',
   description:
-    'Move long-running tasks out of your app. Draw them or write them in TypeScript; AwaitStep retries what fails and shows every step. Cloud or self-hosted.',
+    'Move long-running work out of your app. Draw it on a canvas or write it in TypeScript; AwaitStep retries what fails and shows every step. Cloud or self-hosted.',
 }
 
 export const HERO = {
@@ -20,7 +21,11 @@ export const HERO = {
   line: 'Draw them or code them in TypeScript. Run them in our cloud, or self-host.',
   modes: [
     { label: 'AwaitStep Cloud', value: 'we run it, nothing to set up', href: APP_URL },
-    { label: 'Self-hosted', value: 'open source, on your server', href: INSTALL_URL },
+    {
+      label: 'Self-hosted',
+      value: 'open source, deploys to your Cloudflare account',
+      href: '/self-host',
+    },
   ],
 }
 
@@ -63,7 +68,7 @@ export const KINDS = {
     body: 'Background work that survives restarts and picks up where it stopped.',
     points: [
       'Retries with backoff',
-      'Sleep for a minute or up to a year',
+      'Sleep for seconds or up to a year',
       'Wait for an event, with a timeout path',
       'Parallel paths, races and try / catch',
     ],
@@ -79,8 +84,8 @@ export const KINDS = {
     ],
   },
   facts: [
-    { value: '13', label: 'built-in nodes' },
-    { value: '45', label: 'integrations, ready to drop in' },
+    { value: String(BUILTIN_NODE_COUNT), label: 'built-in nodes' },
+    { value: String(INTEGRATION_COUNT), label: 'integrations, ready to drop in' },
   ],
   more: 'Start from a template, or reuse your own scripts and custom nodes from the Library.',
 }

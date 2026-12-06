@@ -4,6 +4,21 @@ import { ITEM_KIND_LABEL } from '../items/item-kind'
 // How runs read on the workspace Overview and Runs boards: "Failed",
 // "200 OK", "Webhook", "4.2s", "waiting on step "Wait 1 day"".
 
+/** The API's run status → the result the pages show. */
+export function runResult(status: string): RunShownResult {
+  switch (status) {
+    case 'complete':
+      return 'succeeded'
+    case 'errored':
+      return 'failed'
+    case 'terminated':
+    case 'paused':
+      return status
+    default:
+      return 'running'
+  }
+}
+
 export const RESULT_LABEL: Record<RunShownResult, string> = {
   succeeded: 'Succeeded',
   failed: 'Failed',

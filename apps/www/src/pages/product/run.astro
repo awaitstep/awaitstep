@@ -1,0 +1,14 @@
+---
+import ProductPage from '../../components/product/ProductPage.astro'
+import { RUN } from '../../content/product/run'
+import deploy from '../../assets/product/pages/deploy.png'
+import deployments from '../../assets/product/pages/deployments.png'
+import run from '../../assets/product/pages/run.png'
+import runs from '../../assets/product/pages/runs.png'
+import overview from '../../assets/product/pages/overview.png'
+import alerts from '../../assets/product/pages/alerts.png'
+
+const shots = { deploy, deployments, run, runs, overview, alerts }
+---
+
+<ProductPage page={RUN} shots={shots} image="run" />

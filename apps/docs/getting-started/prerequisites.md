@@ -4,21 +4,34 @@ title: Prerequisites
 
 # Prerequisites
 
-## To run AwaitStep
+On [AwaitStep Cloud](https://app.awaitstep.dev) you need only a Cloudflare account to deploy to. The rest of this page is for a self-hosted install.
 
-| Requirement          | Minimum version       | Notes                                                              |
-| -------------------- | --------------------- | ------------------------------------------------------------------ |
-| Docker               | 20.10                 | Docker Desktop on macOS/Windows is fine                            |
-| Docker Compose       | 2.23.1                | Shipped with Docker Desktop; `docker compose` not `docker-compose` |
-| Cloudflare account   | Any (free tier works) | Workflows are available on all plans                               |
-| Cloudflare API token | —                     | See below                                                          |
+## Every setup
+
+| Requirement        | Notes                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| Cloudflare account | Free works: Cloudflare offers Workflows on every plan, with lower limits on the free one. |
+| Cloudflare access  | Sign in with Cloudflare, or a scoped API token (below).                                   |
+
+## To run it with Docker
+
+| Requirement    | Minimum version | Notes                                                                                              |
+| -------------- | --------------- | -------------------------------------------------------------------------------------------------- |
+| Docker         | 20.10           | Docker Desktop on macOS/Windows is fine                                                            |
+| Docker Compose | 2.23.1          | Shipped with Docker Desktop; `docker compose` not `docker-compose`                                 |
+| PostgreSQL     | 14              | Optional. Without a database URL, AwaitStep uses SQLite. See [Database](../installation/database). |
+
+Other setups (from source, Cloudflare Workers, Railway, Render and others) have their own needs. [Choose a Setup](../installation/) compares them: Cloudflare Workers, for one, needs the Workers Paid plan.
 
 ## Network access
 
-The machine that runs the container needs outbound HTTPS to:
+The machine that runs AwaitStep needs outbound HTTPS to:
 
+- `ghcr.io`, to pull the image (`ghcr.io/awaitstep/awaitstep`);
 - the Cloudflare API, `api.cloudflare.com`, to check connections and deploy;
-- the npm registry, `registry.npmjs.org`. Each deploy runs `npx` to fetch the version of wrangler AwaitStep pins, and installs the dependencies your workflow uses.
+- the npm registry, `registry.npmjs.org`. Each deploy runs `npx` to fetch the version of wrangler AwaitStep pins, and installs the dependencies your workflow uses;
+- the node registry, `raw.githubusercontent.com` unless you set `REGISTRY_URL`, to install nodes from the Marketplace;
+- Resend, GitHub and Google, when you set them up for sign-in and email.
 
 ## Cloudflare API token permissions
 

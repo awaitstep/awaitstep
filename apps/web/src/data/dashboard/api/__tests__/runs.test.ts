@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceItemListRow } from '@awaitstep/ir'
 import type { ApiWorkspaceRun } from '../../../../lib/dashboard-api'
-import { runResult, toFailingItem, toRunPage, toWorkspaceItem, toWorkspaceRun } from '../runs'
+import { runResult } from '../../../../components/runs/run-format'
+import { toFailingItem, toRunPage, toWorkspaceItem, toWorkspaceRun } from '../runs'
 
 const run = (over: Partial<ApiWorkspaceRun> = {}): ApiWorkspaceRun => ({
   id: 'r-1',

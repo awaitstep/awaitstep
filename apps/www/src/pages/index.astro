@@ -9,7 +9,8 @@ import testShot from '../assets/product/step-test.png'
 import shipShot from '../assets/product/step-ship.png'
 import watchShot from '../assets/product/step-watch.png'
 import { CLOSE, CODE, EDITIONS, FAQ, HERO, KINDS, LOOP, META, SHIP, TEAMS } from '../content/home'
-import { APP_URL, INSTALL_URL, REPO_URL } from '../content/site'
+import { APP_URL, INSTALL_URL } from '../content/site'
+import { homeStructuredData } from '../content/structured-data'
 
 const stepShots = [buildShot, testShot, shipShot, watchShot] as const
 
@@ -17,38 +18,17 @@ const { before: lead, accent: key, after: end } = HERO.titleSecond
 const summary =
   'A pass through the AwaitStep dashboard: open a project and its workspace, open a workflow, read and edit its code, open a step on the canvas, check what is deployed on each account, and open a run with each of its steps.'
 
-const jsonLd = [
-  { '@context': 'https://schema.org', '@type': 'Organization', name: 'AwaitStep', url: 'https://awaitstep.dev', logo: 'https://awaitstep.dev/logo.svg', sameAs: [REPO_URL] },
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'AwaitStep', url: 'https://awaitstep.dev' },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'AwaitStep',
-    url: APP_URL,
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Web',
-    description: META.description,
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'VideoObject',
-    name: 'AwaitStep in one minute',
-    description:
-      'Open a project, a workspace and a workflow, look through its runs, read its TypeScript, switch to the canvas, and deploy it live.',
-    thumbnailUrl: 'https://awaitstep.dev/video/demo-poster.jpg',
-    contentUrl: 'https://awaitstep.dev/video/demo.mp4',
-    uploadDate: '2026-11-22',
-    duration: 'PT1M13S',
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
-  },
-]
+const jsonLd = homeStructuredData(Astro.site ?? new URL('https://awaitstep.dev'))
 ---
 
-<Base title={META.title} description={META.description} jsonLd={jsonLd} overHero closing={CLOSE.statement}>
+<Base
+  title={META.title}
+  description={META.description}
+  jsonLd={jsonLd}
+  overHero
+  closing={CLOSE.statement}
+  lcpImage="/video/hero-poster.jpg"
+>
 
     <section class="hero" aria-labelledby="hero-title">
       <HeroVideo summary={summary} class="hero__scene" />
@@ -65,14 +45,15 @@ const jsonLd = [
       </div>
     </section>
 
-    <dialog class="demo" aria-labelledby="demo-title" data-demo>
-      <div class="demo__body">
-      <div class="demo__head">
-        <h2 id="demo-title">AwaitStep in one minute</h2>
-        <button class="demo__close" type="button" data-demo-close>Close</button>
-      </div>
-      <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" controls playsinline preload="none"></video>
-      </div>
+    <dialog class="demo" aria-label="AwaitStep in one minute" data-demo>
+      <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" playsinline preload="none"></video>
+      <button class="demo__button demo__sound" type="button" aria-label="Mute" title="Mute" data-demo-sound>
+        <svg class="demo__sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.3 6.3 0 0 1 0 9" /></svg>
+        <svg class="demo__sound-off" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 6l3.5 4M14.5 6l-3.5 4" /></svg>
+      </button>
+      <button class="demo__button demo__close" type="button" aria-label="Close the demo" title="Close" data-demo-close>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+      </button>
     </dialog>
 
     <section class="section loop" data-steps aria-labelledby="loop-title">
@@ -103,7 +84,7 @@ const jsonLd = [
       </div>
     </section>
 
-    <section class="section kinds" aria-labelledby="kinds-title">
+    <section class="section kinds dot-ground" aria-labelledby="kinds-title">
       <div class="container">
         <h2 id="kinds-title">{KINDS.title}</h2>
         <div class="kinds__grid">

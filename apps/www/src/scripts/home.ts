@@ -3,12 +3,13 @@ import { initScrollSteps } from './scroll-steps'
 
 /**
  * The hero video: a recorded pass through the dashboard. It plays and loops unless the visitor
- * prefers reduced motion or has asked to save data, and pauses while off screen. Otherwise, and
+ * prefers reduced motion, has asked to save data or is on a phone-sized screen (where the 700 KB
+ * file would hold up the page on mobile data), and pauses while off screen. Otherwise, and
  * without script, the poster stands still.
  */
 function initHeroVideo() {
   const video = document.querySelector<HTMLVideoElement>('[data-hero-video]')
-  if (!video || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!video || matchMedia('(prefers-reduced-motion: reduce), (max-width: 40rem)').matches) return
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
   if (connection?.saveData) return
   new IntersectionObserver(([entry]) => {
@@ -25,8 +26,9 @@ function initSteps() {
 
 /**
  * The demo overlay: the hero's "Watch the demo" link opens the one-minute demo in a modal and
- * plays it from the start with sound. Closing it (the button, Escape, or a click outside the
- * video) pauses it. Without script the link opens the video file itself.
+ * plays it from the start with sound. Its only control is a mute button; closing it (the button,
+ * Escape, or a click outside the video) pauses it. Without script the link opens the video file
+ * itself.
  */
 function initDemo() {
   const open = document.querySelector<HTMLAnchorElement>('[data-demo-open]')
@@ -42,7 +44,15 @@ function initDemo() {
     void video.play().catch(() => undefined)
   })
   dialog.querySelector('[data-demo-close]')?.addEventListener('click', () => dialog.close())
-  // Only a click on the backdrop lands on the dialog element itself; its padding is on .demo__body.
+  const sound = dialog.querySelector<HTMLButtonElement>('[data-demo-sound]')
+  sound?.addEventListener('click', () => {
+    video.muted = !video.muted
+    const label = video.muted ? 'Unmute' : 'Mute'
+    sound.setAttribute('aria-label', label)
+    sound.title = label
+    sound.toggleAttribute('data-muted', video.muted)
+  })
+  // The video fills the dialog, so only a click on the backdrop lands on the dialog element itself.
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close()
   })

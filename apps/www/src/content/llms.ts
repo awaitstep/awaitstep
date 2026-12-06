@@ -5,6 +5,7 @@
 import { CHANGELOG_PAGE } from './changelog'
 import { HERO, META } from './home'
 import { PRICING_PAGE } from './pricing'
+import { ALL_PRODUCT_PAGES } from './product/menu'
 import { DOCS_URL, INSTALL_URL, REPO_URL } from './site'
 
 export function llmsText(site: URL): string {
@@ -18,6 +19,7 @@ export function llmsText(site: URL): string {
     '## Pages',
     '',
     `- [Home](${page('/')}): ${HERO.line}`,
+    ...ALL_PRODUCT_PAGES.map((p) => `- [${p.name}](${page(p.path)}): ${p.description}`),
     `- [Pricing](${page('/pricing')}): ${PRICING_PAGE.description}`,
     `- [Changelog](${page('/changelog')}): ${CHANGELOG_PAGE.description}`,
     '',

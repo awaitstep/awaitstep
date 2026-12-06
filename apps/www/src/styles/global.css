@@ -229,21 +229,16 @@ pre {
   gap: var(--space-sm);
 }
 
-/* The demo overlay: the one-minute demo video in a modal over a dimmed page. */
+/* The demo overlay: the one-minute demo video, edge to edge in a modal over a dimmed page, with
+   no player controls: a close button over its top corner and a mute button over its bottom one. */
 .demo {
   width: min(1040px, calc(100% - 2 * var(--gutter)));
   max-height: calc(100dvh - 2 * var(--gutter));
   padding: 0;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
-  background: var(--color-paper-2);
-  color: var(--color-ink);
-  overflow: auto;
-}
-/* The padding lives on the body, so a click inside the dialog never lands on the dialog itself:
-   only a click on the backdrop does, and that is what closes it. */
-.demo__body {
-  padding: var(--space-md);
+  border: 0;
+  border-radius: 0;
+  background: var(--color-paper);
+  overflow: hidden;
 }
 .demo::backdrop {
   background: color-mix(in oklab, var(--color-paper) 78%, transparent);
@@ -258,44 +253,53 @@ pre {
     transform: translateY(8px) scale(0.98);
   }
 }
-.demo__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  margin-bottom: var(--space-sm);
-}
-.demo__head h2 {
-  font-size: var(--text-lg);
-  line-height: 1.3;
-}
-.demo__close {
-  min-height: 40px;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease-out);
-}
-.demo__close:hover {
-  background: var(--color-paper);
-}
-.demo__close:active {
-  transform: translateY(1px);
-}
-.demo__close:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
 .demo__video {
   display: block;
   width: 100%;
+  max-height: calc(100dvh - 2 * var(--gutter));
   aspect-ratio: 16 / 10;
-  border-radius: var(--radius-control);
   background: var(--color-paper);
+}
+.demo__button {
+  position: absolute;
+  right: var(--space-sm);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: color-mix(in oklab, var(--color-paper) 72%, transparent);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.demo__close {
+  top: var(--space-sm);
+}
+.demo__sound {
+  bottom: var(--space-sm);
+}
+.demo__sound[data-muted] .demo__sound-on,
+.demo__sound:not([data-muted]) .demo__sound-off {
+  display: none;
+}
+.demo__button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.demo__button:hover {
+  background: var(--color-paper);
+}
+.demo__button:active {
+  transform: translateY(1px);
+}
+.demo__button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 @media (prefers-reduced-motion: reduce) {
   .demo[open] {
@@ -368,6 +372,10 @@ html:not(.js) .nav {
 .nav__links a[aria-current='page'] {
   color: var(--color-ink);
 }
+/* The page you are on (and Product, on a product page, below): its name in lime. */
+.nav__links a[aria-current='page'] {
+  color: var(--color-accent-text);
+}
 .nav__repo {
   gap: var(--space-xs);
 }
@@ -390,6 +398,220 @@ html:not(.js) .nav {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* The Product menu. On a wide screen its list opens under the button (by click, or by hover and
+   focus without script); in the phone menu it is listed in place under its name. */
+.nav__group {
+  position: relative;
+}
+.nav__group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-2);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-short) var(--ease-out);
+}
+.nav__group-toggle:hover,
+.nav__group-toggle[aria-current='true'],
+.nav__group-toggle[aria-expanded='true'] {
+  color: var(--color-ink);
+}
+/* On a product page the button stays lime when hovered or open, too. */
+.nav__group-toggle[aria-current='true'] {
+  color: var(--color-accent-text);
+}
+.nav__group-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.nav__group-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.nav__group-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+/* The line icons (Icon.astro), stroked in the current colour. */
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nav__panel :where(ul, p) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 64.0625rem) {
+  /* A menu's panel opens under the bar's right end (the group is not the anchor; the bar is, so a
+     wide panel never runs off the screen): its columns of links, then its card. */
+  .nav__group {
+    position: static;
+  }
+  .nav__panel {
+    position: absolute;
+    top: calc(100% - 4px);
+    /* The bar is a .container: its content (and the Sign in button) ends one gutter in. */
+    right: var(--gutter);
+    z-index: var(--z-dropdown);
+    display: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-2xs);
+    /* Percentages are of the bar, so the panel never outgrows the screen. */
+    width: min(54rem, calc(100% - 2 * var(--gutter)));
+    padding: var(--space-xs);
+    border: 1px solid var(--color-rule);
+    background: var(--color-paper);
+  }
+  /* Bridges the gap under the button, so the pointer can travel into the panel without leaving
+     the group (which would close it). The panel must not clip its overflow, or this goes too. */
+  .nav__panel::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0 auto;
+    height: 8px;
+  }
+  .nav__group.is-open .nav__panel,
+  html:not(.js) .nav__group:hover .nav__panel,
+  html:not(.js) .nav__group:focus-within .nav__panel {
+    display: grid;
+  }
+  .nav__col {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2xs);
+    padding: var(--space-sm) var(--space-2xs);
+  }
+  .nav__col + .nav__col {
+    border-left: 1px solid var(--color-rule);
+    padding-left: var(--space-xs);
+  }
+  .nav__col-title {
+    padding-inline: var(--space-sm);
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+  .nav__col-list {
+    display: grid;
+    gap: 2px;
+  }
+  /* A link: its icon beside its name, and its line under the name. */
+  .nav__links .nav__entry-link {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    column-gap: var(--space-sm);
+    align-items: start;
+    min-height: 0;
+    padding: var(--space-xs) var(--space-sm);
+    transition: background-color var(--dur-short) var(--ease-out);
+  }
+  .nav__entry-link .icon {
+    grid-row: span 2;
+    margin-top: 1px;
+    color: var(--color-muted);
+    transition: color var(--dur-short) var(--ease-out);
+  }
+  .nav__links .nav__entry-link:hover,
+  .nav__links .nav__entry-link:focus-visible,
+  .nav__links .nav__entry-link[aria-current='page'] {
+    background: var(--color-paper-2);
+  }
+  .nav__entry-link:hover .icon,
+  .nav__entry-link:focus-visible .icon,
+  .nav__entry-link[aria-current='page'] .icon,
+  .nav__entry-link[aria-current='page'] .nav__panel-name {
+    color: var(--color-accent-text);
+  }
+  /* The card: a way in, on the canvas's dot grid rising from its top corner. */
+  .nav__links .nav__card {
+    display: grid;
+    align-content: end;
+    gap: var(--space-3xs);
+    min-height: 100%;
+    padding: var(--space-md);
+    border: 1px solid var(--color-rule);
+    background: var(--color-paper-2);
+    color: var(--color-ink);
+    transition: border-color var(--dur-short) var(--ease-out);
+    --dot-fade: radial-gradient(circle at 100% 0, var(--color-ink) 0, transparent 70%);
+  }
+  .nav__links .nav__card:hover,
+  .nav__links .nav__card:focus-visible {
+    border-color: var(--color-ink-2);
+  }
+  .nav__card-shot {
+    width: 100%;
+    height: auto;
+    margin-bottom: var(--space-sm);
+    border: 1px solid var(--color-rule);
+  }
+  .nav__card-meta {
+    color: var(--color-accent-text);
+    font-size: var(--text-sm);
+  }
+  .nav__card-title {
+    font-weight: 600;
+  }
+  .nav__card-line {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .nav__card-action {
+    margin-top: var(--space-xs);
+    color: var(--color-accent-text);
+    font-size: var(--text-sm);
+  }
+}
+.nav__links .nav__entry-link,
+.nav__links .nav__card {
+  text-decoration: none;
+}
+.nav__panel-name {
+  color: var(--color-ink);
+}
+.nav__panel-line {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 64rem) {
+  .nav__group-toggle {
+    display: none;
+  }
+  /* In the phone menu the menus' links are plain links in the list: no titles, icons, lines or
+     cards, and no entry the list already has (Cloud is Pricing). */
+  .nav__panel,
+  .nav__col,
+  .nav__col-list {
+    display: contents;
+  }
+  .nav__col-title,
+  .nav__entry-link .icon,
+  .nav__panel-line,
+  .nav__links .nav__card,
+  .nav__entry--wide {
+    display: none;
+  }
+  .nav__panel-name {
+    color: inherit;
+  }
 }
 .nav__end {
   display: flex;
@@ -635,15 +857,11 @@ html:not(.js) .nav {
   padding-block: var(--section-gap-s);
   border-top: 1px solid var(--color-rule);
 }
-/* Seams vary: a tinted band for workflows and functions, the Code view running straight out of
-   it, a wider breath before the two offers, and the questions on whitespace alone. */
+/* Seams vary: workflows and functions on the canvas's dot grid, the Code view running straight
+   out of it, a wider breath before the two offers, and the questions on whitespace alone. */
 .kinds {
-  background: var(--color-paper-2);
   border-top: 0;
   padding-block: var(--section-gap);
-}
-.kinds .kinds__col {
-  background: var(--color-paper);
 }
 .build {
   border-top: 0;
@@ -763,6 +981,8 @@ html:not(.js) .nav {
 .loop.is-pinned .loop__shot {
   position: absolute;
   inset: 0;
+  /* The image's own height must not size the row: the stage does. */
+  grid-template-rows: minmax(0, 1fr);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -803,8 +1023,8 @@ html:not(.js) .nav {
   }
   /* On a phone the screen fills the frame from its top-left corner, so it reads at a useful size. */
   .loop.is-pinned .loop__shot .shot__frame {
-    background-size: cover;
-    background-position: left top;
+    object-fit: cover;
+    object-position: left top;
   }
   .loop.is-pinned .loop__stage {
     margin-bottom: var(--space-lg);
@@ -818,10 +1038,14 @@ html:not(.js) .nav {
   min-width: 0;
 }
 /* The screenshots carry their own fade (transparent sides and bottom) and their 35 degree lean
-   back, baked into the files, so they sit on any background with no transform here. */
+   back, baked into the files, so they sit on any background with no transform here. The image's
+   width and height attributes reserve its space before it loads. */
 .shot__frame {
-  aspect-ratio: var(--shot-aspect);
-  background: var(--shot) top center / contain no-repeat;
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  object-position: top center;
 }
 .shot figcaption {
   color: var(--color-muted);
@@ -1061,10 +1285,131 @@ html:not(.js) .nav {
   }
 }
 
-/* ---- footer (statement) ---- */
+/* The canvas's dot grid behind a section, animated like the sign-in page's (apps/web styles.css,
+   scene-dots and scene-glints): the grid drifts, and a brighter copy shows through two wandering
+   spots. --dot-fade shapes where the grid shows. */
+.dot-ground {
+  --dot-fade: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-ink) 25%,
+    var(--color-ink) 75%,
+    transparent
+  );
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.dot-ground::before,
+.dot-ground::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-size: 22px 22px;
+}
+.dot-ground::before {
+  background-image: radial-gradient(var(--scene-dot) 1px, transparent 1.4px);
+  mask-image: var(--dot-fade);
+}
+/* The glints: the fade, intersected with the union of the two spots (mask-composite reads each
+   layer onto the ones below it). */
+.dot-ground::after {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--color-ink) 70%, transparent) 1px,
+    transparent 1.4px
+  );
+  mask-image:
+    var(--dot-fade), radial-gradient(closest-side, var(--color-ink), transparent),
+    radial-gradient(closest-side, var(--color-ink), transparent);
+  mask-size:
+    100% 100%,
+    340px 340px,
+    260px 260px;
+  mask-repeat: no-repeat, repeat, repeat;
+  mask-composite: intersect, add;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dot-ground::before {
+    animation: dot-drift 9s linear infinite;
+  }
+  .dot-ground::after {
+    animation:
+      dot-drift 9s linear infinite,
+      dot-glint 16s linear infinite;
+  }
+}
+@keyframes dot-drift {
+  to {
+    background-position: 22px 22px;
+  }
+}
+@keyframes dot-glint {
+  to {
+    mask-position:
+      0 0,
+      340px 340px,
+      -520px 260px;
+  }
+}
+
+/* ---- footer (statement), on the brand colour ---- */
+/* The page's tokens are swapped one level in, so everything inside takes its colour on lime. */
 .footer {
-  padding-block: var(--space-3xl) var(--space-xl);
-  border-top: 1px solid var(--color-rule);
+  --band-ground: var(--color-accent);
+  --band-ink: var(--color-accent-ink);
+  padding-block: var(--space-2xl) var(--space-xl);
+  background: var(--band-ground);
+  color: var(--band-ink);
+}
+.footer > .container {
+  --color-paper: var(--band-ground);
+  --color-paper-2: color-mix(in oklab, var(--band-ink) 8%, var(--band-ground));
+  --color-ink: var(--band-ink);
+  --color-ink-2: color-mix(in oklab, var(--band-ink) 85%, var(--band-ground));
+  --color-muted: color-mix(in oklab, var(--band-ink) 75%, var(--band-ground));
+  --color-rule: color-mix(in oklab, var(--band-ink) 22%, var(--band-ground));
+  --color-accent: var(--band-ink);
+  --color-accent-hover: color-mix(in oklab, var(--band-ink) 82%, var(--band-ground));
+  --color-accent-ink: var(--band-ground);
+  --color-focus: var(--band-ink);
+}
+/* The page slides off a footer pinned underneath; its content rises as it is uncovered. Only where
+   the footer (about 780px tall, with its columns side by side) fits on one screen under the nav,
+   so its top is never out of reach. */
+@media (min-width: 60.0625rem) and (min-height: 54rem) {
+  body {
+    timeline-scope: --page-sheet;
+  }
+  main {
+    position: relative;
+    z-index: var(--z-base);
+    background: var(--color-paper);
+    view-timeline: --page-sheet block;
+  }
+  .footer {
+    position: sticky;
+    bottom: 0;
+  }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .footer > .container {
+        animation: footer-rise linear both;
+        animation-timeline: --page-sheet;
+        animation-range: exit 0px exit 520px;
+      }
+    }
+  }
+}
+@keyframes footer-rise {
+  from {
+    transform: translate3d(0, -96px, 0);
+    opacity: 0.4;
+  }
+}
+.footer ::selection {
+  background: color-mix(in oklab, var(--band-ink) 20%, transparent);
 }
 .footer__statement {
   max-width: 24ch;
@@ -1075,27 +1420,106 @@ html:not(.js) .nav {
 .footer__actions {
   margin-top: var(--space-xl);
 }
-.footer__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-xl);
+/* The brand and its line on the left, the columns of links on the right. */
+.footer__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  gap: var(--space-xl) var(--space-2xl);
   margin-top: var(--space-2xl);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-rule);
 }
-.footer__links a {
+.footer__brand {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-sm);
+}
+.footer .wordmark {
+  color: var(--color-ink);
+}
+.footer__line {
+  max-width: 30ch;
+  color: var(--color-ink-2);
+}
+.footer__social {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  color: var(--color-ink-2);
+  transition: color var(--dur-short) var(--ease-out);
+}
+.footer__social:hover {
+  color: var(--color-ink);
+}
+.footer__columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+.footer__col-title {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.footer__columns ul {
+  display: grid;
+  margin: var(--space-2xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.footer__columns a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 36px;
   color: var(--color-ink-2);
   text-decoration: none;
 }
-.footer__links a:hover {
+.footer__columns a:hover {
   color: var(--color-ink);
   text-decoration: underline;
 }
-.footer__legal {
+/* The page you are on: lime cannot show on the lime band, so full ink and the heavier weight. */
+.footer__columns a[aria-current='page'] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.footer :is(.footer__columns, .footer__brand, .footer__bar) a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 60rem) {
+  .footer__main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 36rem) {
+  .footer__columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.footer__bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-lg);
   margin-top: var(--space-xl);
-  padding-top: var(--space-lg);
+  padding-top: var(--space-md);
   border-top: 1px solid var(--color-rule);
   color: var(--color-muted);
   font-size: var(--text-sm);
+}
+.footer__bar a {
+  color: inherit;
+}
+/* The name, set as large as the container allows, a shade off the lime and fading into it. */
+.footer__giant {
+  margin: var(--space-lg) 0 calc(-1 * var(--space-xl));
+  color: color-mix(in oklab, var(--band-ink) 16%, var(--band-ground));
+  font: var(--display-weight) clamp(3.5rem, 15vw, 13rem) / 0.8 var(--font-display);
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  mask-image: linear-gradient(to bottom, var(--color-ink) 30%, transparent);
+  user-select: none;
 }

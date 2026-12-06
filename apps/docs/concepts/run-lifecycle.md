@@ -129,7 +129,7 @@ Terminating a run that is `running` or `paused` sends a cancellation signal to t
 
 Once a run is in a terminal state (`complete`, `errored`, or `terminated`), its output or error message is available in the run detail view and via the API.
 
-![Run details showing status, instance ID, duration, and timestamps](/images/run-details.png)
+![A run page: its status, duration and version, the path it took, and the step that timed out with its error](/images/run-details.png)
 
 - **complete** — `output` contains the serialized return value of the last step.
 - **errored** — `error` contains the error message from the step that failed.

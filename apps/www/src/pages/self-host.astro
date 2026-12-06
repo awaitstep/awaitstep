@@ -1,0 +1,10 @@
+---
+import ProductPage from '../components/product/ProductPage.astro'
+import { SELF_HOST } from '../content/product/self-host'
+import overview from '../assets/product/pages/overview.png'
+import run from '../assets/product/pages/run.png'
+
+const shots = { overview, run }
+---
+
+<ProductPage page={SELF_HOST} shots={shots} image="self-host" />

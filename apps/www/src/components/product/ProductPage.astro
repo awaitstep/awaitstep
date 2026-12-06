@@ -1,0 +1,179 @@
+---
+/**
+ * A product page: the title band, a tour of its screens (pinned while scrolling steps through
+ * them, as on the home page's How it works), one section per topic (with the id the nav's Product
+ * menu links to, an optional screenshot and its parts under h3s), the docs that go deeper, its
+ * questions, and links to the other product pages. The page file passes the copy and the
+ * screenshots its copy names by key.
+ */
+import type { ImageMetadata } from 'astro'
+import Base from '../../layouts/Base.astro'
+import Shot from '../home/Shot.astro'
+import ProductBody from './ProductBody.astro'
+import '../../styles/pages.css'
+import '../../styles/product.css'
+import type { ProductPageCopy, ProductShot } from '../../content/product/page'
+import { ALL_PRODUCT_PAGES } from '../../content/product/menu'
+import { SELF_HOST } from '../../content/product/self-host'
+import { APP_URL } from '../../content/site'
+import { faqPage, productWebPage, softwareApplication } from '../../content/structured-data'
+
+interface Props {
+  page: ProductPageCopy
+  shots: Record<string, ImageMetadata>
+  /** The share card in /og/, by name. */
+  image: string
+}
+
+const { page, shots, image } = Astro.props
+const site = Astro.site ?? new URL('https://awaitstep.dev')
+// The product's own entity sits on the home page and the self-host page (it carries that
+// edition's offer); the other pages describe themselves.
+const jsonLd = [
+  productWebPage(site, page),
+  ...(page.path === SELF_HOST.path ? [softwareApplication(site)] : []),
+  faqPage(page.faq),
+]
+const others = ALL_PRODUCT_PAGES.filter((p) => p.path !== page.path)
+
+/** Where a docs link goes, shown under its title: the path on the docs site, without slashes. */
+function docsPath(href: string): string {
+  return new URL(href).pathname.replace(/^\/|\/$/g, '')
+}
+
+function shotOf(shot: ProductShot): ImageMetadata {
+  const src = shots[shot.key]
+  if (!src) throw new Error(`${page.path}: no screenshot for key "${shot.key}"`)
+  return src
+}
+---
+
+<Base
+  title={page.title}
+  description={page.description}
+  crumb={page.name}
+  image={image}
+  jsonLd={jsonLd}
+  closing={page.closing}
+>
+  <section class="page-head product-head" aria-labelledby="page-title">
+    <div class="container">
+      <h1 id="page-title">{page.heading}</h1>
+      <p class="lead">{page.line}</p>
+      <div class="actions">
+        <a class="btn" href={APP_URL}>Start building</a>
+        {page.docs[0] && <a class="btn btn--quiet" href={page.docs[0].href}>Read the docs</a>}
+      </div>
+    </div>
+  </section>
+
+  <section class="section loop product-tour" data-steps aria-labelledby="tour-title">
+    <div class="loop__track" style={`--beats: ${page.tour.beats.length}`}>
+      <div class="container loop__pin">
+        <h2 id="tour-title">{page.tour.title}</h2>
+        <ol class="loop__beats">
+          {page.tour.beats.map((b, i) => (
+            <li data-step={i} aria-current={i === 0 ? 'step' : undefined}>
+              <span class="loop__bar" aria-hidden="true"><span></span></span>
+              <span class="loop__num" aria-hidden="true">{i + 1}</span>
+              <h3>{b.title}</h3>
+              <p>{b.caption}</p>
+            </li>
+          ))}
+        </ol>
+        <p class="loop__now" aria-hidden="true">{page.tour.beats[0]?.caption}</p>
+        <div class="loop__stage">
+          {page.tour.beats.map((b, i) => (
+            <Shot
+              class:list={['loop__shot', i === 0 && 'is-active']}
+              src={shotOf(b)}
+              alt={b.alt}
+              eager={i === 0}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {
+    page.topics.map((t) => (
+      <section class="section feature topic" id={t.id} aria-labelledby={`${t.id}-title`}>
+        <div class="container">
+          <div class="feature__grid">
+            <h2 id={`${t.id}-title`}>{t.name}</h2>
+            <ProductBody body={`${t.claim} ${t.body}`} points={t.points} code={t.code} lead />
+          </div>
+          {t.shot && <Shot class="topic__shot" src={shotOf(t.shot)} alt={t.shot.alt} caption={t.shot.caption} />}
+          {t.parts && (
+            <div class="topic__parts">
+              {t.parts.map((part) => (
+                <div class="feature__grid topic__part" id={part.id}>
+                  <h3>{part.title}</h3>
+                  <ProductBody body={part.body} points={part.points} code={part.code} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    ))
+  }
+
+  <section class="section product-docs" aria-labelledby="docs-title">
+    <div class="container feature__grid">
+      <h2 id="docs-title">Go deeper in the docs</h2>
+      <ul class="link-list" role="list">
+        {
+          page.docs.map((d) => (
+            <li>
+              <a href={d.href}>
+                <span class="link-list__label">{d.label}</span>
+                <span class="link-list__path">{docsPath(d.href)}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section faq product-faq" aria-labelledby="faq-title">
+    <div class="container faq__grid">
+      <h2 id="faq-title">Questions</h2>
+      <div class="faq__list">
+        {
+          page.faq.map((f) => (
+            <details>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <nav class="section product-more dot-ground" aria-labelledby="more-title">
+    <div class="container">
+      <h2 id="more-title">More of AwaitStep</h2>
+      <ul class="more__grid" role="list">
+        {others.map((p) => (
+          <li>
+            <a class="more__card" href={p.path}>
+              <span class="more__name">{p.name}</span>
+              <span class="more__line">{p.menuLine}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </nav>
+</Base>
+
+<script>
+  import { initScrollSteps } from '../../scripts/scroll-steps'
+
+  const tour = document.querySelector<HTMLElement>('[data-steps]')
+  if (tour) initScrollSteps(tour)
+</script>

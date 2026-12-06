@@ -1,5 +1,5 @@
 /** The parts of a click that say whether the visitor asked for a new tab or window. */
-export interface ClickLike {
+interface ClickLike {
   button: number
   metaKey: boolean
   ctrlKey: boolean

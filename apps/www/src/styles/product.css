@@ -1,0 +1,239 @@
+/* Hallmark · pages: product · the inner-page system (pages.css) with two shapes added: a tour of the screens, and a feature section with its text beside its points */
+/* Hallmark · waive 72 · figure.snippet scrolls a long shell line, with 16px padding at the scroll end · the self-host install URL is one copyable command line and must not wrap */
+
+/* ---- the title band: the title, then the line and the two actions ---- */
+.product-head .lead {
+  max-width: 56ch;
+}
+.product-head .actions {
+  margin-top: var(--space-xs);
+}
+
+/* ---- the tour: the home page's How it works (global.css .loop), run straight out of the band.
+   The screenshots carry their own lean and fade, so they sit on the page with no frame. ---- */
+.product-tour {
+  padding-top: var(--space-xl);
+}
+/* Two or three steps, so they keep one row at every width (the home page's four wrap to two). */
+.product-tour .loop__beats {
+  grid-template-columns: repeat(var(--beats, 3), minmax(0, 1fr));
+}
+
+/* ---- a feature: its title on the left; its line, points and code on the right ---- */
+.feature__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-xl) var(--space-2xl);
+  align-items: start;
+}
+.feature__grid > h2,
+.feature__body > *,
+.section .feature__grid h2 + * {
+  margin: 0;
+}
+.feature__body {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.feature__body .lead {
+  max-width: 56ch;
+}
+@media (max-width: 60rem) {
+  .feature__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+}
+
+/* ---- a topic: its name as the h2, its text beside it, then its screenshot and its parts. Its id
+   is where the Product menu's topic links land. ---- */
+.topic {
+  /* The page's scroll padding clears the sticky nav; this skips most of the section's own top
+     padding, so the topic's name lands just under the nav. */
+  scroll-margin-top: calc(-1 * var(--space-2xl));
+}
+.topic + .topic {
+  border-top: 0;
+}
+.topic__shot {
+  margin-top: var(--space-2xl);
+}
+.topic__parts {
+  display: grid;
+  margin-top: var(--space-2xl);
+  border-top: 1px solid var(--color-rule);
+}
+.topic__part {
+  padding-block: var(--space-2xl) var(--space-xl);
+  border-bottom: 1px solid var(--color-rule);
+}
+/* Running text in a part stays at a readable measure in the wide column. */
+.topic__part .feature__body > p,
+.feature__points dd {
+  max-width: 65ch;
+}
+.topic__part:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.topic__part h3 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+/* ---- code and commands, as text: a frame with a head (the file or what the command does, and
+   the language), and the code highlighted at build time in the site's colours (lib/code-theme) ---- */
+.snippet {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-control);
+  background: var(--color-code);
+}
+.snippet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  color: var(--color-code-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.snippet__lang {
+  color: var(--color-code-muted);
+}
+.snippet pre {
+  margin: 0;
+  /* The end padding sits on the code, so a long line that scrolls still stops short of the edge. */
+  padding: var(--space-md) 0 var(--space-md) var(--space-md);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  tab-size: 2;
+}
+.snippet pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding-inline-end: var(--space-md);
+  font: inherit;
+}
+
+/* ---- the docs that go deeper ---- */
+/* The questions sit on the same 5:7 columns as the topics above them. */
+.product-faq .faq__grid {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-xl) var(--space-2xl);
+}
+@media (max-width: 60rem) {
+  .product-faq .faq__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+}
+.product-docs h2,
+.section .product-docs h2 + * {
+  margin: 0;
+}
+.link-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-rule);
+}
+/* One link a row: its title, then where it goes on the docs site, then the arrow. */
+.link-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label arrow' 'path arrow';
+  align-items: center;
+  column-gap: var(--space-md);
+  min-height: 64px;
+  padding-block: var(--space-sm);
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition: color var(--dur-short) var(--ease-out);
+}
+.link-list__label {
+  grid-area: label;
+}
+.link-list__path {
+  grid-area: path;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-list a::after {
+  content: '→';
+  grid-area: arrow;
+  color: var(--color-muted);
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.link-list a:hover {
+  color: var(--color-accent-text);
+}
+.link-list a:hover::after {
+  transform: translateX(4px);
+}
+.link-list a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---- the other product pages, on the canvas's dot grid (.dot-ground, global.css) ---- */
+.product-more h2 {
+  margin-bottom: var(--space-xl);
+}
+.more__grid {
+  display: grid;
+  /* auto-fit: the three other pages share the row, with no empty fourth slot. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.more__card {
+  display: grid;
+  gap: var(--space-3xs);
+  height: 100%;
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
+}
+.more__card:hover {
+  border-color: var(--color-ink-2);
+  background: var(--color-paper-2);
+}
+.more__card:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.more__name {
+  font-weight: 600;
+}
+.more__line {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* Feature sections make one point each, so they sit closer than the home page's chapters. */
+.feature {
+  padding-block: var(--space-3xl);
+}

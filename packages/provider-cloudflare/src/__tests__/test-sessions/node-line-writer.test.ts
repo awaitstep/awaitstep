@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -36,6 +36,16 @@ describe('lineWriter', () => {
     write('partial')
     expect(taken).toEqual(['STEP {"a":1}'])
     expect(await written(path)).toEqual(['hello', 'bye'])
+  })
+
+  it('writes lines in the order they came, however quickly they come', async () => {
+    const path = join(dir, 'output.log')
+    const write = lineWriter(path, 'stdout', () => false)
+    const lines = Array.from({ length: 200 }, (_, i) => `line ${i}`)
+    for (const line of lines) write(`${line}\n`)
+    // Every line lands in the end; what matters is the order they landed in.
+    await vi.waitFor(async () => expect(await written(path)).toHaveLength(lines.length))
+    expect(await written(path)).toEqual(lines)
   })
 
   it('shows output that never ends its line, rather than holding it all', async () => {

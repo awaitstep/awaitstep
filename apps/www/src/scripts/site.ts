@@ -45,6 +45,81 @@ function initNavMenu(nav: HTMLElement) {
   })
 }
 
+/** How long the Product menu stays open after the pointer leaves it, so cutting a corner on the
+ * way into the panel does not close it. */
+const CLOSE_GRACE_MS = 250
+
+/**
+ * A menu on a wide screen: the button opens and closes its panel; Escape, a click elsewhere,
+ * following a link or opening the other menu closes it, and a page restored by Back opens with it
+ * closed. Hovering opens it too, for mouse users.
+ */
+function initNavGroup(group: HTMLElement, closeOthers: (open: HTMLElement) => void) {
+  const toggle = group.querySelector<HTMLButtonElement>('[data-nav-group-toggle]')
+  if (!toggle) return () => {}
+  let pinned = false
+  const setOpen = (open: boolean) => {
+    toggle.setAttribute('aria-expanded', String(open))
+    group.classList.toggle('is-open', open)
+    if (open) closeOthers(group)
+    else pinned = false
+  }
+  const wide = matchMedia('(min-width: 64.0625rem) and (hover: hover)')
+  // Hovering opens the panel; the click that usually follows a hover keeps it open (and pins it
+  // there when the pointer leaves) instead of closing it again.
+  toggle.addEventListener('click', () => {
+    const open = toggle.getAttribute('aria-expanded') === 'true'
+    if (open && !pinned && wide.matches) {
+      pinned = true
+      return
+    }
+    pinned = !open
+    setOpen(!open)
+  })
+  let closeTimer: ReturnType<typeof setTimeout> | undefined
+  group.addEventListener('mouseenter', () => {
+    clearTimeout(closeTimer)
+    if (wide.matches) setOpen(true)
+  })
+  const focusInside = () => group.contains(document.activeElement)
+  group.addEventListener('mouseleave', () => {
+    if (!wide.matches || pinned || focusInside()) return
+    closeTimer = setTimeout(() => setOpen(false), CLOSE_GRACE_MS)
+  })
+  group.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('.nav__panel a')) setOpen(false)
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) setOpen(false)
+  })
+  group.addEventListener('focusout', (event) => {
+    if (!group.contains(event.relatedTarget as Node | null)) setOpen(false)
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true') return
+    const hadFocus = focusInside()
+    setOpen(false)
+    if (hadFocus) toggle.focus()
+  })
+  document.addEventListener('click', (event) => {
+    if (!group.contains(event.target as Node)) setOpen(false)
+  })
+  return () => {
+    clearTimeout(closeTimer)
+    if (toggle.getAttribute('aria-expanded') === 'true') setOpen(false)
+  }
+}
+
+function initNavGroups(nav: HTMLElement) {
+  const closers = new Map<HTMLElement, () => void>()
+  const closeOthers = (open: HTMLElement) => {
+    for (const [group, close] of closers) if (group !== open) close()
+  }
+  for (const group of nav.querySelectorAll<HTMLElement>('[data-nav-group]')) {
+    closers.set(group, initNavGroup(group, closeOthers))
+  }
+}
+
 /** Wires the nav, and marks the page ready so the head script's no-script fallback stands down. */
 export function initSite() {
   document.documentElement.setAttribute('data-site-ready', '')
@@ -52,4 +127,5 @@ export function initSite() {
   if (!nav) return
   initNavSurface(nav)
   initNavMenu(nav)
+  initNavGroups(nav)
 }
