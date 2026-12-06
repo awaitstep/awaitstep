@@ -443,6 +443,8 @@ export function lineWriter(
   taken: (line: string) => LineTaken,
 ) {
   let pending = ''
+  // Each append waits for the one before it: appends run side by side could land out of order.
+  let appended: Promise<void> = Promise.resolve()
   return (data: string | Buffer) => {
     pending += typeof data === 'string' ? data : data.toString()
     const lines = pending.split('\n')
@@ -460,7 +462,8 @@ export function lineWriter(
       return [JSON.stringify({ timestamp: Date.now(), ...entry })]
     })
     if (written.length === 0) return
-    void appendFile(logPath, `${written.join('\n')}\n`, 'utf-8').catch(() => {})
+    const chunk = `${written.join('\n')}\n`
+    appended = appended.then(() => appendFile(logPath, chunk, 'utf-8')).catch(() => {})
   }
 }
 
