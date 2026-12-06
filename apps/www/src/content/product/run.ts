@@ -160,7 +160,7 @@ export const RUN: ProductPageCopy = {
     },
     {
       q: 'How do I connect a Cloudflare account?',
-      a: 'Sign in with Cloudflare from AwaitStep. A self-hosted install can also take a scoped API token.',
+      a: 'On Cloud, sign in with Cloudflare. A self-hosted install uses a scoped API token, or Cloudflare sign-in once you add an OAuth app.',
     },
     {
       q: 'Can I undo a deploy?',

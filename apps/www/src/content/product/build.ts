@@ -1,4 +1,4 @@
-import { BUILTIN_NODES, INTEGRATIONS } from '../integrations'
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from '../integrations'
 import { DOCS_URL } from '../site'
 import type { ProductPageCopy } from './page'
 
@@ -7,7 +7,7 @@ export const BUILD: ProductPageCopy = {
   name: 'Build',
   menuLine: 'Draw it on a canvas or write it in TypeScript',
   title: 'Visual workflow builder with TypeScript code | AwaitStep',
-  description: `Draw durable workflows on a canvas or write them in TypeScript: branches, waits, loops, ${BUILTIN_NODES.length} built-in nodes and ${INTEGRATIONS.length} integrations, one typed editor.`,
+  description: `Draw durable workflows on a canvas or write them in TypeScript: branches, waits, loops, ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, one typed editor.`,
   heading: 'Draw it on a canvas. Write it in TypeScript.',
   line: 'The canvas and the Code view edit the same workflow. Drop in durable steps, branches and waits, then open any step as the TypeScript module it runs.',
   tour: {
@@ -44,12 +44,12 @@ export const BUILD: ProductPageCopy = {
       id: 'canvas',
       name: 'Canvas',
       claim: 'Draw the workflow from durable steps.',
-      body: `Connect steps on a canvas. Each one is a durable step that retries on its own. ${BUILTIN_NODES.length} built-in nodes and ${INTEGRATIONS.length} integrations cover what a long-running process needs.`,
+      body: `Connect steps on a canvas. Each one is a durable step that retries on its own. ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations cover what a long-running process needs.`,
       points: [
         { title: 'Steps', body: 'Your own code, run as a durable step that retries on failure.' },
         {
           title: 'Sleep and Sleep until',
-          body: 'Pause for a minute or up to a year, or until a set date and time.',
+          body: 'Pause for seconds or up to a year, or until a set date and time.',
         },
         {
           title: 'Wait for event',
@@ -123,7 +123,7 @@ export const BUILD: ProductPageCopy = {
         {
           id: 'test',
           title: 'Test while you write.',
-          body: 'Press Alt+Enter to run what you are editing. A step is tried right away; a whole workflow runs in a test session that shows each step, its retries and its output as it happens.',
+          body: 'Press Option+Enter (Alt+Enter) to run what you are editing. A step is tried right away; a whole workflow runs in a test session that shows each step, its retries and its output as it happens.',
         },
         {
           id: 'handlers',
@@ -190,7 +190,7 @@ export const BUILD: ProductPageCopy = {
     },
     {
       q: 'How long can a workflow wait?',
-      a: 'A sleep or a wait for an event can last from a minute up to a year.',
+      a: 'A sleep or a wait for an event can last up to a year.',
     },
   ],
   closing: 'Draw it once. Let it run for a year.',

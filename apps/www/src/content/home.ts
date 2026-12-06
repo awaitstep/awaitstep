@@ -5,6 +5,7 @@
  * Cloud, self-hosting, and the FAQ on which clouds it runs on.
  */
 
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 import { APP_URL } from './site'
 
 export const META = {
@@ -63,7 +64,7 @@ export const KINDS = {
     body: 'Background work that survives restarts and picks up where it stopped.',
     points: [
       'Retries with backoff',
-      'Sleep for a minute or up to a year',
+      'Sleep for seconds or up to a year',
       'Wait for an event, with a timeout path',
       'Parallel paths, races and try / catch',
     ],
@@ -79,8 +80,8 @@ export const KINDS = {
     ],
   },
   facts: [
-    { value: '13', label: 'built-in nodes' },
-    { value: '45', label: 'integrations, ready to drop in' },
+    { value: String(BUILTIN_NODE_COUNT), label: 'built-in nodes' },
+    { value: String(INTEGRATION_COUNT), label: 'integrations, ready to drop in' },
   ],
   more: 'Start from a template, or reuse your own scripts and custom nodes from the Library.',
 }

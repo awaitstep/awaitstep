@@ -1,4 +1,4 @@
-import { BUILTIN_NODES, INTEGRATIONS } from '../integrations'
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from '../integrations'
 import { DOCS_URL, INSTALL_URL, LICENSE_URL } from '../site'
 import type { ProductPageCopy } from './page'
 
@@ -81,7 +81,7 @@ curl -fsSL -o install.sh \\
       id: 'product',
       name: 'What you get',
       claim: 'The same product as Cloud.',
-      body: `The canvas, the Code view, all ${BUILTIN_NODES.length} built-in nodes and ${INTEGRATIONS.length} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys. Cloud adds the running of it for you.`,
+      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys. Cloud adds the running of it for you.`,
       parts: [
         {
           id: 'control',

@@ -44,6 +44,22 @@ export function softwareApplication(site: URL): JsonLd {
   }
 }
 
+/** An inner page about one part of the product, tied to the site and the product by name. */
+export function productWebPage(
+  site: URL,
+  page: { path: string; title: string; description: string },
+): JsonLd {
+  return {
+    '@context': CONTEXT,
+    '@type': 'WebPage',
+    name: page.title,
+    description: page.description,
+    url: new URL(page.path, site).toString(),
+    isPartOf: { '@type': 'WebSite', name: 'AwaitStep', url: new URL('/', site).toString() },
+    about: { '@type': 'SoftwareApplication', name: 'AwaitStep' },
+  }
+}
+
 /** A FAQPage built from the questions a page shows, word for word. */
 export function faqPage(entries: readonly { q: string; a: string }[]): JsonLd {
   return {

@@ -32,7 +32,7 @@ export const API: ProductPageCopy = {
       id: 'rest',
       name: 'REST API',
       claim: 'Start a run with one request.',
-      body: 'POST to the run address on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same address sends an event to a run that is waiting.',
+      body: 'POST to the run address on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same address sends an event to a run that is waiting. A self-hosted install serves it at /api/run/<workflow-id> on its own address.',
       code: {
         label: 'Start a run',
         lang: 'sh',
@@ -55,7 +55,7 @@ export const API: ProductPageCopy = {
         { title: 'Permissions', body: 'Read, write, delete, deploy and run, per resource.' },
         {
           title: 'Expiry',
-          body: 'An hour, a day, a week, or a date you pick. You get a notice before it ends.',
+          body: 'From an hour to 30 days, a date you pick, or never. You get a notice a week and a day before it ends.',
         },
         { title: 'Shown once', body: 'The key is shown when you create it, and never again.' },
       ],
