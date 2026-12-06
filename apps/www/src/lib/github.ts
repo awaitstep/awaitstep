@@ -5,7 +5,7 @@ const API_URL = REPO_URL.replace('https://github.com/', 'https://api.github.com/
 const RETRY_AFTER_MS = 5 * 60 * 1000
 
 /** A star count as the nav shows it: 999, then 1k, 1.2k. */
-export function formatStars(n: number): string {
+function formatStars(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n)
 }
 

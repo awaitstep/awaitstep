@@ -7,7 +7,7 @@ import { bundledNodeDefinitions } from '@awaitstep/ir'
 import registryIndex from '../../../../registry/index.json'
 import { REPO_URL } from './site'
 
-export interface Integration {
+interface Integration {
   id: string
   name: string
   description: string
@@ -18,7 +18,7 @@ export interface Integration {
   href: string
 }
 
-export interface BuiltinNode {
+interface BuiltinNode {
   id: string
   name: string
   description: string
@@ -37,7 +37,7 @@ interface RegistryNode {
 const REGISTRY_URL = `${REPO_URL}/tree/main/registry/nodes`
 
 /** Shapes the registry's nodes for the page, A to Z by name. */
-export function toIntegrations(nodes: readonly RegistryNode[]): Integration[] {
+function toIntegrations(nodes: readonly RegistryNode[]): Integration[] {
   return nodes
     .map((n) => ({
       id: n.id,
@@ -60,7 +60,7 @@ export const INTEGRATIONS: Integration[] = toIntegrations(
  * the canvas's node picker (and say what a failure reads like); the site says what each one is for,
  * in a line, in sentence case. A test checks every built-in node has one.
  */
-export const BUILTIN_COPY: Record<string, { name: string; line: string; category: string }> = {
+const BUILTIN_COPY: Record<string, { name: string; line: string; category: string }> = {
   step: {
     name: 'Step',
     line: 'Your own TypeScript, run as a durable step.',

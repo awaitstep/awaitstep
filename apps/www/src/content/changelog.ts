@@ -5,9 +5,9 @@
  */
 import { RELEASES_URL } from './site'
 
-export type ChangeTag = 'new' | 'improved' | 'fixed'
+type ChangeTag = 'new' | 'improved' | 'fixed'
 
-export interface Change {
+interface Change {
   id: string
   tag: ChangeTag
   /** When it shipped, as an ISO instant in UTC. */
@@ -16,7 +16,7 @@ export interface Change {
   body: string
 }
 
-export interface ChangeMonth {
+interface ChangeMonth {
   /** `2026-11`, for a stable id. */
   key: string
   /** `November 2026`. */
@@ -36,7 +36,7 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}
  * date is read as an instant and kept in UTC, so the month a note sits under and the day it shows
  * agree whatever zone it was written in.
  */
-export function parseChange(id: string, source: string): Change | null {
+function parseChange(id: string, source: string): Change | null {
   // An editor's byte-order mark or a leading blank line must not hide the front matter.
   const match = FRONTMATTER.exec(source.replace(/^\uFEFF/, '').trimStart())
   if (!match) return null
