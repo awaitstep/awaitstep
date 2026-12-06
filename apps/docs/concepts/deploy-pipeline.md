@@ -2,7 +2,7 @@
 
 Clicking **Deploy** in the AwaitStep UI starts a multi-stage pipeline. Each stage is reported in real time via a Server-Sent Events (SSE) stream, which the UI uses to render the progress indicator.
 
-![Deploy dialog showing streaming progress stages](/images/deploy-progress.png)
+![The Deploy page: the account, the deploy settings, and what this deploy does](/images/deploy.png)
 
 ## Deploy Stages
 

@@ -4,9 +4,9 @@ The AwaitStep marketplace is a public registry of community-authored custom node
 
 ## Browsing Nodes
 
-Open the marketplace from the canvas toolbar. Nodes are organized by category with search and filtering.
+Open the marketplace with **Browse Marketplace** at the bottom of the canvas's node palette. Nodes are organized by category with search and filtering.
 
-![Node Marketplace with categories and install buttons](/images/marketplace.png)
+![The Marketplace over the canvas: the installed nodes, then the ones you can install](/images/marketplace.png)
 
 Nodes are searchable by name, category, tag, and author. Each node listing shows:
 
