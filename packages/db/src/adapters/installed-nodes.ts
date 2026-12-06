@@ -1,8 +1,8 @@
 import { eq, and, desc, or, lt, sql, aliasedTable } from 'drizzle-orm'
-import type { InstalledNode, NodeUsage } from '../types.js'
+import type { InstalledNode, InstalledNodeBundle, NodeUsage } from '../types.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
-import { aliasedFrom, fieldOf, type Dialect } from './json-array.js'
+import { aliasedFrom, fieldOf, idList, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -115,6 +115,27 @@ export class InstalledNodesAdapter {
       .orderBy(desc(this.table.installedAt), desc(this.table.id))
       .limit(limit + 1)
     return paginateResults(rows, limit, (r) => r.installedAt)
+  }
+
+  /**
+   * The bundles a node registry is built from, in one statement and with no
+   * page cap: every node the organization installed, or only the ones named
+   * (`nodeIds`, the types a workflow uses). No names asked for, none read.
+   * Newest install first, as the list orders them.
+   */
+  async listBundles(
+    organizationId: string,
+    nodeIds?: readonly string[],
+  ): Promise<InstalledNodeBundle[]> {
+    if (nodeIds && nodeIds.length === 0) return []
+    const conditions = [eq(this.table.organizationId, organizationId)]
+    // One bound parameter however many are named (D1 takes 100 a statement).
+    if (nodeIds) conditions.push(sql`${this.table.nodeId} in ${idList(this.dialect, [...nodeIds])}`)
+    return this.db
+      .select({ bundle: this.table.bundle })
+      .from(this.table)
+      .where(and(...conditions))
+      .orderBy(desc(this.table.installedAt), desc(this.table.id))
   }
 
   async getByOrgAndNodeId(organizationId: string, nodeId: string): Promise<InstalledNode | null> {

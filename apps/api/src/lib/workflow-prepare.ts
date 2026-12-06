@@ -262,11 +262,8 @@ export async function prepareWorkflow(
     (t) => !t.startsWith(CUSTOM_NODE_TYPE_PREFIX) && !input.nodeRegistry?.registry.get(t),
   )
   const [installedNodes, libraryFold] = await Promise.all([
-    missingFromBuiltin.length > 0
-      ? db
-          .listInstalledNodes(organizationId, { limit: 100 })
-          .then((page) => page.data.filter((n) => missingFromBuiltin.includes(n.nodeId)))
-      : [],
+    // Only the installed nodes this workflow uses, named in the statement.
+    db.listInstalledNodeBundles(organizationId, missingFromBuiltin),
     foldLibrary(db, { projectId: workflow.projectId, workspaceId: workflow.workspaceId }, ir),
   ])
   checked.push('library')

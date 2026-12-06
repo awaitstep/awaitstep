@@ -2727,11 +2727,21 @@ const mockDb: DatabaseAdapter = {
         usage: 0,
       }))
   },
-  async listInstalledNodes(organizationId) {
+  // A page of the list, cut as the adapter cuts it (50 by default, 100 at most).
+  async listInstalledNodes(organizationId, pagination) {
+    const limit = Math.min(Math.max(1, pagination?.limit ?? 50), 100)
     return {
-      data: [...store.installedNodes.values()].filter((n) => n.organizationId === organizationId),
+      data: [...store.installedNodes.values()]
+        .filter((n) => n.organizationId === organizationId)
+        .slice(0, limit),
       nextCursor: null,
     }
+  },
+  async listInstalledNodeBundles(organizationId, nodeIds) {
+    return [...store.installedNodes.values()]
+      .filter((n) => n.organizationId === organizationId)
+      .filter((n) => !nodeIds || nodeIds.includes(n.nodeId))
+      .map((n) => ({ bundle: n.bundle }))
   },
   async getInstalledNode(organizationId, nodeId) {
     return store.installedNodes.get(`${organizationId}:${nodeId}`) ?? null
