@@ -11,7 +11,8 @@ export const subScriptDefinition: NodeDefinition = {
   id: 'sub_script',
   name: 'Call Script',
   version: '1.0.0',
-  description: 'Call another deployed function/script.',
+  description:
+    'Call another deployed function/script. A reply that isn’t 2xx fails it; put it in a Try/Catch to handle that. Its value is the reply’s body: parsed when JSON, text otherwise.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
