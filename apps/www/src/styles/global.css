@@ -674,7 +674,7 @@ html:not(.js) .nav {
    screens show one after another; with it the section pins and scrolling steps through them. */
 .loop__beats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--beats, 4), minmax(0, 1fr));
   gap: var(--gap-columns);
 }
 .loop__beats li {
@@ -730,9 +730,9 @@ html:not(.js) .nav {
 .loop.is-pinned {
   padding-block: var(--section-gap-s) 0;
 }
-/* A screen to pin, then half a screen of scroll per step after the first. */
+/* A screen to pin, then half a screen of scroll per step after the first (`--beat-scroll`). */
 .loop.is-pinned .loop__track {
-  height: calc(100svh + (var(--beats, 4) - 1) * 50svh);
+  height: calc(100svh + (var(--beats, 4) - 1) * var(--beat-scroll, 50svh));
 }
 .loop.is-pinned .loop__pin {
   position: sticky;
