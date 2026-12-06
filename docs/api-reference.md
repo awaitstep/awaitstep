@@ -56,11 +56,13 @@ These answers are for API keys; a session gets the router's own `404`.
 | Scope                   | Limit               |
 | ----------------------- | ------------------- |
 | Global                  | 200 req/min per IP  |
-| Write operations        | 30 req/min per user |
+| Some writes¹            | 30 req/min per user |
 | Deploy operations       | 10 req/min per user |
 | Credential verification | 10 req/min per user |
 | Image uploads           | 10 req/min per user |
 | Serving images          | 600 req/min per IP  |
+
+¹ Projects, workspaces, members, invitations, access requests, connections, variables, Library items, sharing, starting and calling runs (`/trigger`, `/call`, `/run/:id`, run again), cancel and takedown. Creating, editing and deleting workflows, versions and files fall under the global limit only.
 
 Request bodies are capped at **1 MB** across all API routes. A larger one is
 rejected with `413` and `{ "error": "Request body exceeds 1048576 bytes" }`
@@ -1190,7 +1192,7 @@ that person is removed. Saved with an API key, the user is the key's creator.
 
 ### `GET /workflows/:workflowId/versions/:versionId`
 
-Get a specific version including its IR and generated code.
+Get a specific version including its IR. Generated code is not stored or returned.
 
 **Permission:** `workflows:read`
 
@@ -1201,7 +1203,7 @@ Get a specific version including its IR and generated code.
 
 ### `POST /workflows/:workflowId/versions`
 
-Create a new version by submitting a workflow IR. The IR is validated and compiled to code.
+Create a new version by submitting a workflow IR. The IR is validated and stored; code is generated at deploy.
 While the latest version has never been deployed on any account, a save replaces it in place
 (`200`); once it has gone out anywhere — live there now or since taken down — the save is a
 new version (`201`).
@@ -2174,7 +2176,7 @@ the default says. A workflow deployed before this default changed has
 `workers.dev` URL; a route's or custom domain's address isn't called from the
 server). The worker's URL itself is never in a response.
 
-**Permission:** `workflows:deploy`
+**Permission:** `workflows:read`
 
 ```json
 {

@@ -10,9 +10,12 @@ data files. This page is what a person or an agent needs to read, write and
 verify them over the API.
 
 Every path below is relative to your instance's API root — `https://app.awaitstep.dev/api`
-on the cloud, or `http://localhost:8080/api` self-hosted — and every request
-carries `?projectId=<id>` and `Authorization: Bearer ask_…`. The exhaustive
-per-endpoint reference lives in [REST API](/api/rest).
+on the cloud, or `<your address>/api` self-hosted — and every request carries
+`Authorization: Bearer ask_…`. Name the project with `?projectId=<id>`. A key
+that reaches exactly one project may leave it out, and a workspace key that
+reaches several workspaces names one with `?workspaceId=<id>` instead. See
+[REST API](/api/rest#addressing) for the addressing rules, and for the full
+reference of every endpoint.
 
 ## Permissions
 
@@ -21,13 +24,13 @@ thing to go wrong. Project files are workflow work, so every call here needs
 a cell of the `workflows` resource — on a project key or a workspace key
 (an organization key never reaches a workflow):
 
-| Cell               | What it covers                                                 |
-| ------------------ | -------------------------------------------------------------- |
-| `workflows:read`   | Reading the tree and any file, and **`POST /source/check`**    |
-| `workflows:write`  | `PUT` on files, `convert-handlers`, starting a test session    |
-| `workflows:delete` | `DELETE` on files                                              |
-| `workflows:run`    | Triggering and stopping a test session, `trigger`, run control |
-| `workflows:deploy` | `deploy`, `takedown`                                           |
+| Cell               | What it covers                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `workflows:read`   | Reading the tree and any file, and **`POST /source/check`**                                              |
+| `workflows:write`  | `PUT` on files, `convert-handlers`, starting a test session                                              |
+| `workflows:delete` | `DELETE` on files                                                                                        |
+| `workflows:run`    | Triggering and stopping a test session, run control, and starting a run with `POST /api/run/:workflowId` |
+| `workflows:deploy` | `deploy`, `takedown`                                                                                     |
 
 So a key that only reads can still answer "is this workflow healthy?" — but
 creating a file needs `workflows:write`, and running one `workflows:run`.
@@ -47,11 +50,13 @@ curl -s "$API/workflows/$WF/project?projectId=$P" -H "Authorization: Bearer $KEY
 ```json
 {
   "importPrefix": "#app/",
-  "generated": ["worker.*", "nodes/**", "awaitstep/**", "wrangler.*"],
+  "generated": ["worker.*", "nodes/**", "awaitstep/**", "modules/**", "wrangler.*"],
   "rootConfigFiles": ["package.json", "tsconfig.json", "jsconfig.json"],
   "extensions": ["ts", "mts", "cts", "js", "mjs", "cjs", "json", "md", "…"],
+  "library": { "importPrefix": "#modules/", "bundleDir": "modules/" },
   "limits": { "maxFiles": 100, "maxFileBytes": 512000, "maxTotalBytes": 2000000 },
-  "files": [{ "path": "lib/retry.ts", "hash": "…", "size": 42, "updatedAt": "…" }]
+  "files": [{ "path": "lib/retry.ts", "hash": "…", "size": 42, "updatedAt": "…" }],
+  "version": { "id": "v_2b…", "graphHash": "…" }
 }
 ```
 
@@ -66,6 +71,8 @@ otherwise find by trial:
 - **`generated` paths are not yours.** The canvas rewrites them on every
   save. Writing one is refused; put your code in a file of your own and
   import it.
+- **`steps/` is not yours either.** It is the view of the graph's step
+  modules, so a write there is refused. Edit a step in the canvas or in Code.
 - **Paths must not collide after compile.** `lib/a.ts` and `lib/a.js` become
   the same file, and so do `Env.ts` and `env.ts` on a case-insensitive disk.
   Either is refused with the name it would have overwritten.
@@ -91,7 +98,10 @@ curl -s -X PUT "$API/workflows/$WF/files/lib/retry.ts?projectId=$P" \
 
 `201` created, `200` replaced, `204` deleted. A precondition that does not
 hold is a `409` carrying `currentHash`, so you can re-read and retry rather
-than guess.
+than guess. Any `If-None-Match` value means create only. Sending both
+headers is a `400`. A path or a source the rules refuse — a bad path, a file
+over the size limit, more than the file limit, a `package.json` that does not
+parse, a handler rule — is a `422`. `DELETE` takes `If-Match` too.
 
 :::tip
 Send `If-Match` whenever you are changing a file you read earlier. A person
@@ -100,7 +110,8 @@ header is what stops the later one silently discarding the other's work.
 :::
 
 Writes take effect on the next deploy. They do not create a new version, so a
-file edit is not a canvas save.
+file edit is not a canvas save. To keep the current files in the saved
+version, send `POST /workflows/:id/versions/commit`.
 
 ## Importing your files
 
@@ -174,7 +185,8 @@ when it starts is a file you own, under `handlers/`:
 
 Each exports a default function. The filename is the only thing the deploy
 reads from it, so `handlers/queue/orders.ts` consumes the `orders` queue; the
-queue binding and cron expressions stay in the workflow definition.
+queue binding and cron expressions stay in the workflow definition. A queue
+name is lowercase letters, digits and `-`, 1 to 63 characters.
 
 One file per entry. A second file for the same entry is refused — including a
 different extension for the same name — because nothing would say which one
@@ -201,7 +213,10 @@ Older workflows carry a single annotated `handlers.ts` instead. It and the
 `handlers/` folder are two models of the same thing and never coexist: while
 `handlers.ts` is present, writing a handler module is refused. Convert first
 with `POST /workflows/:id/project/convert-handlers`, which splits it into
-modules in one request, or delete it.
+modules in one request, or delete it. `GET` on the same path is a dry run: it
+answers the `paths` it would write and the `declarations` it would move, and
+changes nothing. A conversion that would break a project rule answers `422`.
+`If-Match` guards against `handlers.ts` having changed (`409`).
 :::
 
 ## Checking your work
@@ -234,6 +249,11 @@ claims one. `ok: false` is an answer, not an error: a cycle in the graph, a
 file that will not parse and a missing secret are all `200`. A non-2xx means
 the check could not run at all.
 
+`?versionId=` checks a version other than the current one. The answer also
+carries `requirements`. A workflow with no saved version answers `ok: false`
+with a "no saved version" diagnostic, and candidate files need a saved
+version (`400`).
+
 A `read` key is enough, which makes it cheap to call in a loop.
 
 ### Checking files you have not written yet
@@ -261,8 +281,8 @@ once.
 
 ## Generated files
 
-The canvas owns `worker.ts`, `nodes/*` and `wrangler.*` (and the Library
-owns `modules/*`): they are generated
+The canvas owns `worker.ts`, `nodes/*`, `awaitstep/*` and `wrangler.*` (and
+the Library owns `modules/*`): they are generated
 from the graph on every read and every deploy, so a write to one is refused
 and an edit would be overwritten regardless. Your own files live in the
 project, which is everything above — put the code there and import it with
@@ -276,7 +296,7 @@ workspace shows.
 
 Create a file, import it from a handler, check it, and deploy — with a key
 holding `workflows:write` and `workflows:run` (the Deploy & run preset plus
-write does):
+write does), and `workflows:deploy` for the last step:
 
 ```bash
 # 1. A helper of your own
@@ -288,7 +308,7 @@ curl -s -X PUT "$API/workflows/$WF/files/lib/greeting.ts?projectId=$P" \
 # 2. A fetch handler that imports it
 curl -s -X PUT "$API/workflows/$WF/files/handlers/fetch.ts?projectId=$P" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"source":"import { greeting } from \"#app/lib/greeting\"\nexport default async function (request, env) {\n  return new Response(greeting)\n}\n"}'
+  -d '{"source":"import { greeting } from \"#app/lib/greeting\"\nexport default async function ({ request, env }) {\n  return new Response(greeting)\n}\n"}'
 
 # 3. Did that work?
 curl -s -X POST "$API/workflows/$WF/source/check?projectId=$P" -H "Authorization: Bearer $KEY"
@@ -307,9 +327,10 @@ curl -s -X POST "$API/test-sessions/$SESSION_ID/trigger?projectId=$P" \
 # Done with it
 curl -s -X DELETE "$API/test-sessions/$SESSION_ID?projectId=$P" -H "Authorization: Bearer $KEY"
 
-# 5. Or deploy it for real (workflows:deploy)
+# 5. Or deploy it for real (workflows:deploy). The account is required.
 curl -s -X POST "$API/workflows/$WF/deploy?projectId=$P" \
-  -H "Authorization: Bearer $KEY_WITH_DEPLOY" -H 'Content-Type: application/json' -d '{}'
+  -H "Authorization: Bearer $KEY_WITH_DEPLOY" -H 'Content-Type: application/json' \
+  -d '{"connectionId":"'"$CONNECTION"'"}'
 ```
 
 A second `POST /test-sessions` for the same workflow **reuses** the live one
