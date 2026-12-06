@@ -45,14 +45,15 @@ const jsonLd = homeStructuredData(Astro.site ?? new URL('https://awaitstep.dev')
       </div>
     </section>
 
-    <dialog class="demo" aria-labelledby="demo-title" data-demo>
-      <div class="demo__body">
-      <div class="demo__head">
-        <h2 id="demo-title">AwaitStep in one minute</h2>
-        <button class="demo__close" type="button" data-demo-close>Close</button>
-      </div>
-      <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" controls playsinline preload="none"></video>
-      </div>
+    <dialog class="demo" aria-label="AwaitStep in one minute" data-demo>
+      <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" playsinline preload="none"></video>
+      <button class="demo__button demo__sound" type="button" aria-label="Mute" title="Mute" data-demo-sound>
+        <svg class="demo__sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.3 6.3 0 0 1 0 9" /></svg>
+        <svg class="demo__sound-off" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 6l3.5 4M14.5 6l-3.5 4" /></svg>
+      </button>
+      <button class="demo__button demo__close" type="button" aria-label="Close the demo" title="Close" data-demo-close>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+      </button>
     </dialog>
 
     <section class="section loop" data-steps aria-labelledby="loop-title">

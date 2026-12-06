@@ -21,7 +21,11 @@ export const HERO = {
   line: 'Draw them or code them in TypeScript. Run them in our cloud, or self-host.',
   modes: [
     { label: 'AwaitStep Cloud', value: 'we run it, nothing to set up', href: APP_URL },
-    { label: 'Self-hosted', value: 'open source, on your server', href: '/self-host' },
+    {
+      label: 'Self-hosted',
+      value: 'open source, deploys to your Cloudflare account',
+      href: '/self-host',
+    },
   ],
 }
 
