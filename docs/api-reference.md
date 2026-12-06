@@ -1225,16 +1225,30 @@ The same rule applies to an IR that is already stored: reading its source (`GET 
 }
 ```
 
-| Field           | Required | Description                                                                                                |
-| --------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `ir`            | yes      | The workflow IR document                                                                                   |
-| `baseGraphHash` | no       | The `graphHash` the client loaded (`GET /full`, `GET /project`, or the previous save's answer). See below. |
+| Field            | Required | Description                                                                                                                                              |
+| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ir`             | yes      | The workflow IR document                                                                                                                                 |
+| `baseGraphHash`  | no       | The `graphHash` the client loaded (`GET /full`, `GET /project`, or the previous save's answer). See below.                                               |
+| `replaceEntries` | no       | When this save adds a Trigger node, also replace these changed entry files (`handlers/fetch.ts`, `handlers/scheduled.ts`) that don't call it. See below. |
 
 The current version is saved over in place while it has never gone out on any account (`200`); once it has — live there now or since taken down — a changed IR becomes the next version (`201`). An unchanged IR answers `200` with the current version and writes nothing. The response is the version row plus `graphHash`, the precondition for the next save.
 
 With `baseGraphHash`, the save only goes through while the latest version's `graphHash` is the one sent; otherwise it answers `409` with `{ error, currentVersionId, currentGraphHash }` and writes nothing (`currentVersionId` and `currentGraphHash` are `null` while the workflow has no version). The check and the write are one statement, so two clients saving from the same base get one `2xx` and one `409`. An unchanged IR is accepted whatever the base, so a save retried after a lost response does not conflict with its own result. Without `baseGraphHash` the last writer wins, as before.
 
 A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
+
+A save that changes how runs start says so in `triggerNotices`, a list beside the version (absent when there is nothing to say). The dashboard asks about the same things before it saves:
+
+| `kind`                | When                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger-added`       | A Trigger node is added to a workflow that has versions. `replaces` lists changed entry files the node's would replace; `deploySchedules` is `true` while deploy settings still hold schedules, which the node's replace at the next deploy.                                                                              |
+| `trigger-removed`     | A node with inputs, schedules or HTTP settings is removed. HTTP goes back to the default handler; `schedules` stop at the next deploy. `stillImporting` lists changed entry files that still import `#awaitstep/trigger`, and `unscheduled` a changed `handlers/scheduled.ts` left with no schedule; deploys refuse both. |
+| `entry-edited`        | An entry file stops being the node's own, or stops calling it (`callsTrigger: false`): the node's method and input checks no longer run.                                                                                                                                                                                  |
+| `entry-restored`      | An entry file the node needs was deleted; the save (or a commit) writes it back.                                                                                                                                                                                                                                          |
+| `schedule-entry-idle` | The last schedule went, but a changed `handlers/scheduled.ts` stays: deploys refuse it until it is deleted or a schedule comes back.                                                                                                                                                                                      |
+| `http-off-bypassed`   | HTTP was turned off, but a changed `handlers/fetch.ts` that doesn't call the node still answers requests.                                                                                                                                                                                                                 |
+
+Adding a Trigger node swaps entry files that still hold the stock text and keeps changed ones. With `replaceEntries: ["handlers/fetch.ts"]` (the paths a `trigger-added` notice's `replaces` named) it also replaces those changed files (`handlers/scheduled.ts` only while the node has schedules) that don't call the node; the old file stays in the previous version. A file that already calls the node is kept either way.
 
 ### `POST /workflows/:workflowId/versions/commit`
 
@@ -2406,8 +2420,8 @@ curl -X POST https://app.awaitstep.dev/api/run/wf_1 \
 `trigger` decides the way. With HTTP on, the call goes through the worker's own
 URL on the trigger's method, so the generated entry (or your own
 `handlers/fetch.ts`) checks the inputs. For a `GET` or `DELETE` trigger, send a
-flat JSON object: AwaitStep moves its values into the query string, and a
-nested object or list is `422`. With HTTP off, a workflow's run starts the
+flat JSON object: AwaitStep moves its values into the query string, a
+nested object or list is `422`, and a body that isn't JSON is `400`. With HTTP off, a workflow's run starts the
 second way, and AwaitStep checks the body against `trigger.inputs` first. A
 function with HTTP off can't be called at all: `409`. HTTP off closes the URL
 to everything but the built-in send-event route, which answers `POST` only

@@ -28,6 +28,11 @@ a handler that answers itself. An entry that calls none of these answers
 instead of the node: the check (`POST /source/check`) warns that the node's
 settings don't apply.
 
+A save that changes this answers with `triggerNotices` (see the API reference): read them
+and tell the person what changed, e.g. that a removed node sends HTTP back to the default
+handler. Adding a node keeps a `handlers/fetch.ts` you changed unless the save sends
+`replaceEntries: ["handlers/fetch.ts"]`.
+
 A seeded file you haven't changed follows the node: it is swapped for the
 default when the node goes, and `handlers/scheduled.ts` goes with the last
 schedule. A file you changed is never touched; one that still imports
