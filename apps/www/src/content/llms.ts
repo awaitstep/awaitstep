@@ -4,10 +4,8 @@
  */
 import { CHANGELOG_PAGE } from './changelog'
 import { HERO, META } from './home'
-import { INTEGRATIONS_PAGE } from './integrations'
 import { PRICING_PAGE } from './pricing'
 import { DOCS_URL, INSTALL_URL, REPO_URL } from './site'
-import { USE_CASES_PAGE } from './use-cases'
 
 export function llmsText(site: URL): string {
   const page = (path: string) => new URL(path, site).toString()
@@ -20,8 +18,6 @@ export function llmsText(site: URL): string {
     '## Pages',
     '',
     `- [Home](${page('/')}): ${HERO.line}`,
-    `- [Use cases](${page('/use-cases')}): ${USE_CASES_PAGE.description}`,
-    `- [Integrations](${page('/integrations')}): ${INTEGRATIONS_PAGE.description}`,
     `- [Pricing](${page('/pricing')}): ${PRICING_PAGE.description}`,
     `- [Changelog](${page('/changelog')}): ${CHANGELOG_PAGE.description}`,
     '',

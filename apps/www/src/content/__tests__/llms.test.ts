@@ -9,7 +9,7 @@ describe('llmsText', () => {
   })
 
   it('links every page by its canonical URL, with no trailing slash', () => {
-    for (const path of ['use-cases', 'integrations', 'pricing', 'changelog']) {
+    for (const path of ['pricing', 'changelog']) {
       expect(text).toContain(`(https://awaitstep.dev/${path})`)
     }
   })
