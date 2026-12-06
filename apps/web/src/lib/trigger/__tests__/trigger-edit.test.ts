@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkflowTrigger } from '@awaitstep/ir'
+import { NO_WAY_TO_START_MESSAGE, type WorkflowTrigger } from '@awaitstep/ir'
 import {
   addInput,
   defaultFromText,
@@ -71,6 +71,16 @@ describe('trigger edits', () => {
     const grouped = problemsByTab(broken)
     expect(inputProblems(grouped.inputs, 0)).toHaveLength(1)
     expect(grouped.schedule).toHaveLength(1)
+    expect(grouped.http).toEqual([])
+  })
+
+  it('files a trigger that starts nothing under HTTP, and nowhere once a schedule is added', () => {
+    const off = setHttp(base, false)
+    expect(problemsByTab(off).http.map((problem) => problem.message)).toEqual([
+      NO_WAY_TO_START_MESSAGE,
+    ])
+    expect(problemsByTab(off).inputs).toEqual([])
+    expect(problemsByTab(setSchedules(off, ['0 9 * * *'])).http).toEqual([])
   })
 
   it.each([

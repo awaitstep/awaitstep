@@ -147,7 +147,9 @@ export type TriggerTab = 'inputs' | 'http' | 'schedule'
 export function problemsByTab(trigger: WorkflowTrigger): Record<TriggerTab, ValidationError[]> {
   const grouped: Record<TriggerTab, ValidationError[]> = { inputs: [], http: [], schedule: [] }
   for (const problem of triggerProblems(trigger)) {
-    if (problem.path.startsWith('trigger.schedules')) grouped.schedule.push(problem)
+    // Nothing starts a run: turning HTTP on is the quickest fix.
+    if (problem.path === 'trigger') grouped.http.push(problem)
+    else if (problem.path.startsWith('trigger.schedules')) grouped.schedule.push(problem)
     else grouped.inputs.push(problem)
   }
   return grouped

@@ -1097,7 +1097,7 @@ export const useWorkflowStore = create<WorkflowState>()(
       },
 
       runValidation: (nodeRegistry?: NodeRegistry) => {
-        const { metadata, nodes, edges, workflowEnvVars, kind } = get()
+        const { metadata, nodes, edges, workflowEnvVars, kind, trigger } = get()
         const settings = { workflowEnvVars }
         const result = validateWorkflowForPublish(
           metadata,
@@ -1106,6 +1106,7 @@ export const useWorkflowStore = create<WorkflowState>()(
           nodeRegistry,
           settings,
           kind,
+          trigger,
         )
         set({ validationResult: result, simulationResult: null })
         return result

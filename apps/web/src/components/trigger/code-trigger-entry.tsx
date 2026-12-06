@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { actionToast } from '../../lib/action-toast'
 import { SAVE_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
-import { isTriggerNodeId, triggerSummary } from '../../lib/trigger/trigger-view'
+import { isTriggerNodeId, triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import { useIdeStore } from '../../stores/ide-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useNodeEdit, type NodeEditValue } from '../ide/node-edit-context'
@@ -63,6 +63,7 @@ export function CodeTriggerEntry() {
     )
   }
 
+  const issue = triggerIssue(trigger)
   return (
     <div className="border-b border-border px-2 py-1">
       <Button
@@ -71,9 +72,17 @@ export function CodeTriggerEntry() {
         size="sm"
         className="w-full justify-start gap-2 text-xs"
         onClick={handleOpen}
+        title={issue ?? undefined}
       >
         <TriggerIcon />
         Trigger
+        {issue && (
+          <span
+            role="img"
+            aria-label={issue}
+            className="h-1.5 w-1.5 rounded-full bg-status-error"
+          />
+        )}
         <span className="ml-auto font-mono text-2xs text-muted-foreground">
           {triggerSummary(trigger)}
         </span>

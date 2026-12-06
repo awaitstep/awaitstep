@@ -8,13 +8,16 @@ import {
   codeFieldsOf,
   nodeExpressionProblems,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
+  triggerProblems,
   validateArmsIntoJoins,
   type NodeRegistry,
+  type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { generatedNameProblems, nestedStepProblem } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
 import { findEntryNodeId } from './build-ir'
+import { TRIGGER_NODE_ID } from './trigger/trigger-view'
 import { computeUpstreamSets, nodeIdsByVarName } from './expressions/upstream'
 import { z } from 'zod'
 
@@ -178,6 +181,7 @@ export function validateWorkflowForPublish(
   nodeRegistry?: NodeRegistry,
   settings?: WorkflowSettings,
   kind: 'workflow' | 'script' = 'workflow',
+  trigger?: WorkflowTrigger | null,
 ): PublishValidationResult {
   const issues: PublishIssue[] = []
 
@@ -215,6 +219,13 @@ export function validateWorkflowForPublish(
         )
       }
       envVarNames.add(envVar.name)
+    }
+  }
+
+  // The Trigger node's own rules, as the server's save refuses them.
+  if (trigger) {
+    for (const problem of triggerProblems(trigger)) {
+      add('error', TRIGGER_NODE_ID, 'Trigger', problem.message)
     }
   }
 

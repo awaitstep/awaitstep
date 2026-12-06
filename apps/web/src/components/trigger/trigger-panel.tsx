@@ -99,7 +99,9 @@ export function TriggerPanel({
             <SegmentedTab value="inputs">
               <TabLabel text="Inputs" problems={problems.inputs.length} />
             </SegmentedTab>
-            <SegmentedTab value="http">HTTP</SegmentedTab>
+            <SegmentedTab value="http">
+              <TabLabel text="HTTP" problems={problems.http.length} />
+            </SegmentedTab>
             <SegmentedTab value="schedule">
               <TabLabel text="Schedule" problems={problems.schedule.length} />
             </SegmentedTab>
@@ -113,7 +115,13 @@ export function TriggerPanel({
             />
           </SegmentedTabPanel>
           <SegmentedTabPanel value="http">
-            <TriggerHttpTab trigger={trigger} kind={kind} readOnly={readOnly} onChange={onChange} />
+            <TriggerHttpTab
+              trigger={trigger}
+              kind={kind}
+              problems={problems.http}
+              readOnly={readOnly}
+              onChange={onChange}
+            />
           </SegmentedTabPanel>
           <SegmentedTabPanel value="schedule">
             <TriggerScheduleTab

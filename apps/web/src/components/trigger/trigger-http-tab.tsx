@@ -1,4 +1,9 @@
-import { TRIGGER_METHODS, type HttpMethod, type WorkflowTrigger } from '@awaitstep/ir'
+import {
+  TRIGGER_METHODS,
+  type HttpMethod,
+  type ValidationError,
+  type WorkflowTrigger,
+} from '@awaitstep/ir'
 import { FormField } from '../ui/form-field'
 import { Select } from '../ui/select'
 import { Switch } from '../ui/switch'
@@ -9,12 +14,13 @@ const METHOD_OPTIONS = TRIGGER_METHODS.map((method) => ({ value: method, label: 
 interface HttpTabProps {
   trigger: WorkflowTrigger
   kind: 'workflow' | 'script'
+  problems: ValidationError[]
   readOnly: boolean
   onChange: (trigger: WorkflowTrigger) => void
 }
 
 /** Whether a request to the deployed URL starts a run, and with which method. */
-export function TriggerHttpTab({ trigger, kind, readOnly, onChange }: HttpTabProps) {
+export function TriggerHttpTab({ trigger, kind, problems, readOnly, onChange }: HttpTabProps) {
   const on = trigger.http !== undefined
 
   function handleToggle(next: boolean) {
@@ -46,6 +52,12 @@ export function TriggerHttpTab({ trigger, kind, readOnly, onChange }: HttpTabPro
               : 'Anyone with the link can start a run. Requests with missing or wrong inputs are turned away.'}
           </p>
         </>
+      ) : problems.length > 0 ? (
+        <ul role="alert" className="flex flex-col gap-1 text-xs text-status-error">
+          {problems.map((problem) => (
+            <li key={problem.message}>{problem.message}</li>
+          ))}
+        </ul>
       ) : (
         <p className="text-xs text-muted-foreground">
           {kind === 'script'
