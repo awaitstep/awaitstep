@@ -15,7 +15,8 @@ async function callerRegistry(c: Context<AppEnv>): Promise<AppNodeRegistry | und
   const base = c.get('nodeRegistry')
   const organizationId = c.get('organizationId') as string | undefined
   if (!organizationId) return base
-  const installed = (await c.get('db').listInstalledNodes(organizationId, { limit: 100 })).data
+  // The palette shows every installed node: all of them, not a page.
+  const installed = await c.get('db').listInstalledNodeBundles(organizationId)
   return createMergedNodeRegistry(base, installed)
 }
 

@@ -424,6 +424,11 @@ export interface LiveService {
   versionNumber: number | null
 }
 
+/** An installed node as a registry is built from it: its bundle (JSON text), which names the node. */
+export interface InstalledNodeBundle {
+  bundle: string
+}
+
 /** How many of an organization's workflows use an installed node in their current version. */
 export interface NodeUsage {
   nodeId: string

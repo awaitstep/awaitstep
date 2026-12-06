@@ -195,6 +195,7 @@ import type {
   FailureCount,
   ProjectRef,
   InstalledNode,
+  InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
   Workspace,
@@ -2449,6 +2450,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<InstalledNode>> {
     return this._installedNodes.listByOrganization(organizationId, pagination)
+  }
+  listInstalledNodeBundles(
+    organizationId: string,
+    nodeIds?: readonly string[],
+  ): Promise<InstalledNodeBundle[]> {
+    return this._installedNodes.listBundles(organizationId, nodeIds)
   }
   getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null> {
     return this._installedNodes.getByOrgAndNodeId(organizationId, nodeId)

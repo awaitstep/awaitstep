@@ -98,6 +98,7 @@ import type {
   EnvVar,
   Project,
   InstalledNode,
+  InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
   WorkflowFile,
@@ -1385,6 +1386,14 @@ export interface DatabaseAdapter
     organizationId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<InstalledNode>>
+  /**
+   * The bundles a node registry is built from, uncapped: all the
+   * organization's installed nodes, or only those named in `nodeIds`.
+   */
+  listInstalledNodeBundles(
+    organizationId: string,
+    nodeIds?: readonly string[],
+  ): Promise<InstalledNodeBundle[]>
   getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null>
   updateInstalledNodeBundle(
     organizationId: string,

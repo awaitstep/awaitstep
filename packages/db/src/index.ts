@@ -179,6 +179,7 @@ export type {
   WorkspaceRunPage,
   FailingWorkflow,
   InstalledNode,
+  InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
   WorkflowRunStep,
