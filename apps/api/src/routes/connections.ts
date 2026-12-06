@@ -22,15 +22,15 @@ import {
 } from '../lib/provider-registry.js'
 import {
   authKindOf,
+  canDeployOf,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   parseTokenStatus,
-  scopesOf,
+  pastedCredentialError,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
 import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
-import { canDeployWithScopes } from '@awaitstep/provider-cloudflare'
 
 const projectsFields = {
   /** Serves every project, including ones created later. */
@@ -126,7 +126,8 @@ export function createConnectionRoutes() {
       const body = c.req.valid('json')
       const provider = providerNamed(body.provider)
       if (!provider) return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
-      const invalid = credentialError(body.provider, body.credentials)
+      const invalid =
+        pastedCredentialError(body.credentials) ?? credentialError(body.provider, body.credentials)
       if (invalid) return c.json(invalid, 400)
 
       // "Check token and connect": nothing is stored for a token the provider refuses.
@@ -211,6 +212,8 @@ export function createConnectionRoutes() {
       )
     }
     if (body.credentials) {
+      const pasted = pastedCredentialError(body.credentials)
+      if (pasted) return c.json(pasted, 400)
       const merged = { ...parseCredentials(before.credentials), ...body.credentials }
       // Stored credentials that can't be read (another encryption key) lose the
       // account in the merge: the provider's credential rule asks for it again.
@@ -279,12 +282,6 @@ export function createConnectionRoutes() {
 
 /** The list's row: the account by its suffix, never the credentials. */
 function connectionSummary(row: ConnectionListRow): ConnectionSummary {
-  const scopes = scopesOf(row.credentials)
-  const authKind = authKindOf(row.credentials)
-  // An API token carries whatever the dashboard gave it; an OAuth grant only
-  // deploys with one of the Workers role scopes. Unknown scopes stay optimistic
-  // (a grant stored before scope capture) rather than warning wrongly.
-  const canDeploy = authKind !== 'oauth' || canDeployWithScopes(scopes)
   return {
     id: row.id,
     provider: row.provider,
@@ -292,8 +289,8 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
     name: row.name,
     createdByName: row.createdByName,
     accountSuffix: accountSuffixOf(row.credentials),
-    authKind,
-    canDeploy,
+    authKind: authKindOf(row.credentials),
+    canDeploy: canDeployOf(row.provider, row.credentials),
     allProjects: row.allProjects,
     projects: row.projects,
     hiddenProjects: row.hiddenProjects,
@@ -308,13 +305,12 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
 
 /** An accounts page's row: derived from the decrypted credentials, which stay here. */
 function connectionAccount(row: ConnectionAccountRow): ConnectionAccount {
-  const authKind = authKindOf(row.credentials)
   return {
     id: row.id,
     name: row.name,
     accountSuffix: accountSuffixOf(row.credentials),
-    authKind,
-    canDeploy: authKind !== 'oauth' || canDeployWithScopes(scopesOf(row.credentials)),
+    authKind: authKindOf(row.credentials),
+    canDeploy: canDeployOf(row.provider, row.credentials),
     tokenStatus: parseTokenStatus(row.tokenStatus),
   }
 }

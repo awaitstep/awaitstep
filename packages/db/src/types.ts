@@ -430,6 +430,11 @@ export interface LiveService {
   liveTrigger: string | null
 }
 
+/** An installed node as a registry is built from it: its bundle (JSON text), which names the node. */
+export interface InstalledNodeBundle {
+  bundle: string
+}
+
 /** How many of an organization's workflows use an installed node in their current version. */
 export interface NodeUsage {
   nodeId: string
@@ -505,6 +510,8 @@ export interface ConnectionListOptions {
 /** One of the organization's own accounts, credentials decrypted (the route derives from them, never sends them). */
 export interface ConnectionAccountRow {
   id: string
+  /** Read by the route to ask the provider about the credentials; not part of the page's row. */
+  provider: string
   name: string
   credentials: string
   tokenStatus: string

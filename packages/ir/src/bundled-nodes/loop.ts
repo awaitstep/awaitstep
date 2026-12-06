@@ -4,7 +4,8 @@ export const loopDefinition: NodeDefinition = {
   id: 'loop',
   name: 'Loop',
   version: '1.0.0',
-  description: 'Repeat steps using forEach, while, or a fixed count.',
+  description:
+    'Repeat steps using forEach, while, or a fixed count. Its value is the last one a body step returned.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
@@ -50,11 +51,8 @@ export const loopDefinition: NodeDefinition = {
       validation: { min: 1 },
     },
   },
-  outputSchema: {
-    results: {
-      type: 'array',
-      description: 'Collected results from each iteration.',
-    },
-  },
+  // The value is the last one a body step returned, whatever its shape: the
+  // loop collects nothing, so no field is declared.
+  outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

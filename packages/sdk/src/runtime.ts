@@ -162,18 +162,7 @@ export async function httpRequest<T = unknown>(options: HttpRequestOptions): Pro
     throw new HttpError(method, target, 0, '', '', `${method} ${target} failed: ${cause}`)
   }
   const text = await response.text()
-  if (!response.ok) {
-    const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`
-    const said = text.trim().slice(0, HTTP_ERROR_MESSAGE_BODY)
-    throw new HttpError(
-      method,
-      target,
-      response.status,
-      response.statusText,
-      text.slice(0, HTTP_ERROR_BODY_LIMIT),
-      `${method} ${target} answered ${status}${said ? `: ${said}` : ''}`,
-    )
-  }
+  if (!response.ok) throw httpReplyError(method, target, response, text)
   if (text === '') return null as T
   if (!isJsonType(response.headers.get('content-type'))) return text as T
   try {
@@ -182,6 +171,32 @@ export async function httpRequest<T = unknown>(options: HttpRequestOptions): Pro
     // It said JSON and wasn't: the text is still the answer.
     return text as T
   }
+}
+
+/**
+ * The error a reply that isn't 2xx becomes, for {@link httpRequest} and for a
+ * provider's call to another deployed function: the status, and the head of
+ * what the reply said, are in the message, which is all some runtimes keep of
+ * an error across a step. `subject` is what the message says answered; the
+ * request's method and URL by default.
+ */
+export function httpReplyError(
+  method: string,
+  url: string,
+  reply: { readonly status: number; readonly statusText: string },
+  text: string,
+  subject = `${method} ${url}`,
+): HttpError {
+  const status = `${reply.status}${reply.statusText ? ` ${reply.statusText}` : ''}`
+  const said = text.trim().slice(0, HTTP_ERROR_MESSAGE_BODY)
+  return new HttpError(
+    method,
+    url,
+    reply.status,
+    reply.statusText,
+    text.slice(0, HTTP_ERROR_BODY_LIMIT),
+    `${subject} answered ${status}${said ? `: ${said}` : ''}`,
+  )
 }
 
 function isJsonType(contentType: string | null): boolean {

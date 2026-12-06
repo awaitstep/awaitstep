@@ -117,6 +117,15 @@ describe('createConnectionRefresh', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('never sends another provider’s OAuth token to Cloudflare', async () => {
+    const fetchMock = stubFetch(json({}))
+    const refresh = createConnectionRefresh(CONFIG)!
+    const other = connection({})
+    other.provider = 'another-cloud'
+    expect(await refresh(other)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('marks the connection invalid when the grant was revoked', async () => {
     stubFetch(json({ error: 'invalid_grant', error_description: 'revoked' }, 400))
     const refresh = createConnectionRefresh(CONFIG)!

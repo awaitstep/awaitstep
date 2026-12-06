@@ -4,6 +4,13 @@ import {
 } from '@awaitstep/provider-cloudflare'
 
 /**
+ * The provider whose connections this OAuth client's grants belong to. A
+ * grant is refreshed and revoked at Cloudflare only for a connection of this
+ * provider: another provider's OAuth tokens are never sent there.
+ */
+export const CLOUDFLARE_OAUTH_PROVIDER = 'cloudflare'
+
+/**
  * The Cloudflare OAuth client this deployment talks to.
  *
  * With a client ID and secret in the environment, that is Cloudflare. In

@@ -11,7 +11,8 @@ export const subScriptDefinition: NodeDefinition = {
   id: 'sub_script',
   name: 'Call Script',
   version: '1.0.0',
-  description: 'Call another deployed function/script.',
+  description:
+    'Call another deployed function/script. A reply that isn’t 2xx fails it; put it in a Try/Catch to handle that. Its value is the reply’s body: parsed when JSON, text otherwise.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
@@ -69,10 +70,8 @@ export const subScriptDefinition: NodeDefinition = {
         'Provider-scoped settings, e.g. { "cf": { "binding": "MY_SCRIPT" } }. Other providers read their own key.',
     },
   },
-  outputSchema: {
-    status: { type: 'number', description: 'HTTP status code' },
-    body: { type: 'string', description: 'Response body as text' },
-    headers: { type: 'object', description: 'Response headers' },
-  },
+  // The value is the called function's reply body itself (parsed when it is
+  // JSON, its text otherwise): no field is declared.
+  outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

@@ -7,6 +7,7 @@ import {
   defineFunction,
   httpRequest,
   HttpError,
+  httpReplyError,
   HTTP_ERROR_BODY_LIMIT,
   InstanceNotFoundError,
   sendInstanceEvent,
@@ -623,6 +624,25 @@ describe('httpRequest', () => {
       status: 530,
       body: 'error code: 1016\n',
       message: 'GET https://api.example.com/ answered 530: error code: 1016',
+    })
+  })
+
+  it('builds the same error for another caller, under the name it gives', () => {
+    const failure = httpReplyError(
+      'POST',
+      'https://invoke/',
+      { status: 500, statusText: '' },
+      '{"message":"boom"}',
+      'Function "pricing"',
+    )
+    expect(failure).toBeInstanceOf(HttpError)
+    expect(failure).toMatchObject({
+      name: 'HttpError',
+      method: 'POST',
+      url: 'https://invoke/',
+      status: 500,
+      body: '{"message":"boom"}',
+      message: 'Function "pricing" answered 500: {"message":"boom"}',
     })
   })
 

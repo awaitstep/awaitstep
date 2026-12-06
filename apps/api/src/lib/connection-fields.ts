@@ -1,9 +1,8 @@
 import type { ConnectionTokenStatus, DeployConnections } from '@awaitstep/ir'
 import type { DeployTargetRow } from '@awaitstep/db'
 import { resolveProvider } from './provider-resolver.js'
-import { acceptsConnections, isInstanceOperated } from './provider-registry.js'
+import { acceptsConnections, hasProvider, isInstanceOperated } from './provider-registry.js'
 import { parseCredentials } from './connection-token.js'
-import { canDeployWithScopes } from '@awaitstep/provider-cloudflare'
 
 /** A provider's own credential-shape refusal, if it has one. */
 export function credentialError(
@@ -17,6 +16,21 @@ export function credentialError(
   // A validator that throws is a provider bug, not permission to store the
   // credentials: let it surface as a 500/failure instead of failing open.
   return resolveProvider(provider).validateCredentials?.(credentials) ?? null
+}
+
+/**
+ * What only an OAuth flow writes into stored credentials. Refresh, revoke,
+ * reconnect and `canDeploy` all read them off the row, so a pasted token that
+ * carried them could pass itself off as a grant.
+ */
+const GRANT_ONLY_CREDENTIALS = ['authKind', 'refreshToken', 'scopes'] as const
+
+/** Refuses pasted credentials that name a field only an OAuth grant has. */
+export function pastedCredentialError(
+  credentials: Record<string, string>,
+): { field: string; error: string } | null {
+  const taken = GRANT_ONLY_CREDENTIALS.find((key) => Object.hasOwn(credentials, key))
+  return taken ? { field: taken, error: `A pasted token can’t set “${taken}”` } : null
 }
 
 /** Why a connection the instance operates can't be changed; the answer to every write on one. */
@@ -42,11 +56,15 @@ export function authKindOf(credentials: string): 'api-token' | 'oauth' {
   return parseCredentials(credentials).authKind === 'oauth' ? 'oauth' : 'api-token'
 }
 
-/** The scopes Cloudflare granted, from the token's own `scope`; undefined when it didn't say. */
-export function scopesOf(credentials: string): string[] | undefined {
-  const raw = parseCredentials(credentials).scopes
-  if (typeof raw !== 'string' || raw.trim().length === 0) return undefined
-  return raw.split(/\s+/).filter(Boolean)
+/**
+ * Whether an account can deploy at all: its provider's own reading of the
+ * stored credentials (an OAuth grant may lack the permission a deploy needs).
+ * Yes when the provider has no such rule, and for a provider this instance no
+ * longer knows, whose row is still listed.
+ */
+export function canDeployOf(provider: string, credentials: string): boolean {
+  if (!hasProvider(provider)) return true
+  return resolveProvider(provider).canDeployWith?.(parseCredentials(credentials)) ?? true
 }
 
 /** The accounts Deploy offers, the workspace's (else the project's) default chosen. */
@@ -70,7 +88,7 @@ export function deployConnections(
         tokenExpiresAt: row.tokenExpiresAt,
         // An OAuth grant renews itself: Deploy's token line must not read its expiry as a warning.
         authKind,
-        canDeploy: authKind !== 'oauth' || canDeployWithScopes(scopesOf(row.credentials)),
+        canDeploy: canDeployOf(row.provider, row.credentials),
       }
     }),
   }

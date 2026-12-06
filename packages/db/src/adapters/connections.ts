@@ -667,6 +667,7 @@ export class ConnectionsAdapter {
     const rows = (await this.db
       .select({
         id: c.id,
+        provider: c.provider,
         name: c.name,
         credentials: c.credentials,
         tokenStatus: c.tokenStatus,

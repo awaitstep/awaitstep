@@ -63,9 +63,8 @@ record apply only with `"durable": true`. `durable` is not in the catalog's
 `configSchema`; set it in `data` anyway. Without it the request runs in the
 surrounding body and a failure throws there.
 
-The palette's legacy output fields (`status`, `body`, `headers`) do **not**
-describe this value; the runtime returns the parsed body itself. Do not build
-an expression on `.body`; use the body's own fields.
+Read the body's own fields (`{{fetch_order.id}}`); there is no `.body`,
+`.status` or `.headers` on the value.
 
 ### `sleep`
 
@@ -146,9 +145,9 @@ than fail the run.
 - `condition` — JS condition (`while`); make sure the body can make it false.
 - `count` — number of iterations (`times`), at least 1.
 - The body is the edge labelled `body`; the way on is `then`.
-- Output: the **last value a body step returned** (a later body step wins). The
-  definition's `results` field is the palette's name, not a collected array;
-  read a field of the object your body returns with `{{loop.<field>}}`.
+- Output: the **last value a body step returned** (a later body step wins),
+  not a collected array; read a field of the object your body returns with
+  `{{loop.<field>}}`.
 
 ### `break`
 
@@ -207,7 +206,10 @@ Calls another deployed Function. Fields: `scriptId`, `method`, `url` (a
 placeholder the called Worker sees as its URL), `headers`, `body`, `retryLimit`,
 `timeout`, `params`. Provider settings live under `params.<provider>`; the
 Cloudflare adapter reads `params.cf.binding`. The value is the called
-Function's **parsed body** (JSON, else text). Exported from a Function by
+Function's **parsed body** (JSON, else text). A reply that is not 2xx **throws** (`HttpError`, the status
+in its message) instead of returning the error body: in a workflow the step
+then retries (`retryLimit`, default 2), so the Function runs again; put the
+node in a `try_catch` to handle the failure. Exported from a Function by
 default.
 
 ### Registry and custom nodes

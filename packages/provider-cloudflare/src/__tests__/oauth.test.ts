@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   authorizationUrl,
+  canDeployWithCredentials,
   canDeployWithScopes,
   CloudflareOAuthError,
   createPkcePair,
@@ -50,6 +51,26 @@ describe('canDeployWithScopes', () => {
     expect(canDeployWithScopes(['workers-scripts.edit'])).toBe(false)
     expect(canDeployWithScopes(['workers-scripts.write'])).toBe(false)
     expect(canDeployWithScopes(undefined)).toBe(true)
+  })
+})
+
+describe('canDeployWithCredentials', () => {
+  it.each([
+    [
+      'an API token, whatever else is stored',
+      { apiToken: 't', scopes: 'workers-scripts.edit' },
+      true,
+    ],
+    [
+      'an OAuth grant with Admin among its scopes',
+      { authKind: 'oauth', scopes: 'account-settings.read  workers-scripts.admin' },
+      true,
+    ],
+    ['an OAuth grant without it', { authKind: 'oauth', scopes: 'workers-scripts.edit' }, false],
+    ['an OAuth grant stored before its scopes were kept', { authKind: 'oauth' }, true],
+    ['an OAuth grant whose scopes are blank', { authKind: 'oauth', scopes: ' ' }, true],
+  ] as const)('%s', (_name, credentials, expected) => {
+    expect(canDeployWithCredentials(credentials)).toBe(expected)
   })
 })
 

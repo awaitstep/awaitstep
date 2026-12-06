@@ -1,6 +1,9 @@
 import type { Connection, ConnectionRefresh, ConnectionTokenCheck } from '@awaitstep/db'
 import { CloudflareOAuthError, refreshAccessToken } from '@awaitstep/provider-cloudflare'
-import type { CloudflareOAuthRuntime } from './cloudflare-oauth-config.js'
+import {
+  CLOUDFLARE_OAUTH_PROVIDER,
+  type CloudflareOAuthRuntime,
+} from './cloudflare-oauth-config.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('connection-refresh')
@@ -60,6 +63,7 @@ export function createConnectionRefresh(
   return async (connection: Connection) => {
     // A dead grant is not refreshed on every read; reconnecting replaces it.
     if (connection.tokenStatus === 'invalid') return null
+    if (connection.provider !== CLOUDFLARE_OAUTH_PROVIDER) return null
     const credentials = stored(connection.credentials)
     if (!credentials || credentials.authKind !== 'oauth') return null
     if (!credentials.refreshToken) return null

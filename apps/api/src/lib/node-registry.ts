@@ -1,7 +1,7 @@
 import { NodeRegistry, nodeDefinitionSchema } from '@awaitstep/ir'
 import type { NodeDefinition, NodeBundle } from '@awaitstep/ir'
 import type { TemplateResolver } from '@awaitstep/codegen'
-import type { InstalledNode } from '@awaitstep/db'
+import type { InstalledNodeBundle } from '@awaitstep/db'
 
 export interface RegistryFile {
   definitions: NodeDefinition[]
@@ -105,7 +105,7 @@ export function withExtensionNodes(
  */
 export function createMergedNodeRegistry(
   base: AppNodeRegistry | undefined,
-  installedNodes: InstalledNode[],
+  installedNodes: readonly InstalledNodeBundle[],
   customNodes: readonly { definition: NodeDefinition; template: string }[] = [],
 ): AppNodeRegistry {
   const registry = new NodeRegistry()

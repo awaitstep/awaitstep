@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { NodeDefinition } from '@awaitstep/ir'
+import { bundledNodeDefinitions, type NodeDefinition } from '@awaitstep/ir'
 import { computeUpstreamSets } from '../expressions/upstream'
 import {
   flattenOutputPaths,
@@ -147,4 +147,15 @@ describe('flattenOutputPaths', () => {
   it('returns empty for missing schemas', () => {
     expect(flattenOutputPaths(undefined)).toEqual([])
   })
+
+  // Their value is whatever the reply, the body step or the child returned:
+  // a field offered here is one that is undefined when the workflow runs.
+  it.each(['http_request', 'sub_script', 'loop', 'sub_workflow'])(
+    'offers no field of a %s node, whose value has no fixed shape',
+    (type) => {
+      const definition = bundledNodeDefinitions.find((candidate) => candidate.id === type)
+      expect(definition).toBeDefined()
+      expect(flattenOutputPaths(definition?.outputSchema)).toEqual([])
+    },
+  )
 })

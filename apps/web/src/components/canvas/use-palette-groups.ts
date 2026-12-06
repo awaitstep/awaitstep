@@ -8,22 +8,6 @@ import { useWorkflowStore } from '../../stores/workflow-store'
 // out — kept in sync with `validateScript` in @awaitstep/ir.
 const SCRIPT_INCOMPATIBLE_NODE_TYPES = new Set<string>(['sleep', 'sleep_until', 'wait_for_event'])
 
-export const BUILTIN_IDS = new Set([
-  'step',
-  'sleep',
-  'sleep_until',
-  'branch',
-  'parallel',
-  'http_request',
-  'wait_for_event',
-  'try_catch',
-  'loop',
-  'break',
-  'sub_workflow',
-  'sub_script',
-  'race',
-])
-
 /** The nodes this workflow may add, matching `search`, in the palette's groups; read while `open`. */
 export function usePaletteGroups(search: string, open = true) {
   useNodeCatalogue({ enabled: open })

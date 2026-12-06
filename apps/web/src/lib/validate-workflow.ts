@@ -275,15 +275,6 @@ export function validateWorkflowForPublish(
   const idByName = nodeIdsByVarName(nodes.map((n) => ({ id: n.id, name: n.data.irNode.name })))
 
   // ── Per-node ──
-  const BUILTIN_TYPES = new Set([
-    'step',
-    'sleep',
-    'sleep_until',
-    'branch',
-    'parallel',
-    'http_request',
-    'wait_for_event',
-  ])
   const LINEAR_TYPES = new Set(['step', 'sleep', 'sleep_until', 'http_request', 'custom'])
 
   for (const node of nodes) {
@@ -292,7 +283,7 @@ export function validateWorkflowForPublish(
     const id = node.id
 
     // Missing node definition check
-    if (!BUILTIN_TYPES.has(ir.type) && nodeRegistry && !nodeRegistry.has(ir.type)) {
+    if (!isBuiltinNodeType(ir.type) && nodeRegistry && !nodeRegistry.has(ir.type)) {
       add('error', id, name, `Node type "${ir.type}" isn’t installed.`)
     }
 

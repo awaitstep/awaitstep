@@ -9,7 +9,6 @@ const STEP = { id: 'step', name: 'Step', description: 'Run custom code.' } as No
 const BRANCH = { id: 'branch', name: 'Branch', description: 'Conditional logic.' } as NodeDefinition
 
 vi.mock('../use-palette-groups', () => ({
-  BUILTIN_IDS: new Set(['step', 'branch']),
   usePaletteGroups: () => ({
     groups: [{ key: 'core', label: 'Core', nodes: [STEP, BRANCH] }],
     customNodes: new Map(),

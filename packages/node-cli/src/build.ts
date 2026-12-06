@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { bundledNodeDefinitions } from '@awaitstep/ir'
+import { bundledNodeDefinitions, isBuiltinNodeType } from '@awaitstep/ir'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
 
 export interface NodeRegistry {
@@ -27,6 +27,20 @@ export async function build(nodesDir: string): Promise<BuildResult> {
   try {
     const raw = await readFile(localPath, 'utf-8')
     const bundles = JSON.parse(raw) as NodeBundle[]
+
+    // `generate` refuses these, but nodes.local.json can be older than a
+    // builtin: a node bundled as `race` before `race` was built in would
+    // replace the builtin's definition while the builtin generator still ran.
+    const clash = bundles.find((bundle) => isBuiltinNodeType(bundle.definition.id))
+    if (clash) {
+      return {
+        outputPath: join(nodesDir, 'registry.json'),
+        totalNodes: 0,
+        builtinCount: bundledNodeDefinitions.length,
+        customCount: 0,
+        error: `"${clash.definition.id}" in nodes.local.json conflicts with a builtin node type: rename the node and run generate again`,
+      }
+    }
 
     for (const bundle of bundles) {
       definitions.push(bundle.definition)

@@ -37,7 +37,7 @@
         "branches": [
           {
             "label": "over 500",
-            "condition": "{{fetch_order.body.amount}} > 500"
+            "condition": "{{fetch_order.amount}} > 500"
           }
         ]
       }
