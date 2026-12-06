@@ -4,7 +4,9 @@ title: Workflow IR Schema
 
 # Workflow IR Schema
 
-The Intermediate Representation (IR) is the JSON format that describes a workflow. It is the source of truth — AwaitStep stores the IR, validates it, and compiles it to executable TypeScript.
+The Intermediate Representation (IR) is the JSON format that describes a workflow. It is the source of truth: AwaitStep stores the IR, validates it, and generates the executable TypeScript from it on demand. Generated code is never stored. This page is the type reference. For how the IR fits the rest of the product, see [Workflow IR](/concepts/workflow-ir).
+
+The current document version is **IR v3**. The types live in `@awaitstep/ir`.
 
 ## Top-level shape
 
@@ -12,118 +14,184 @@ The Intermediate Representation (IR) is the JSON format that describes a workflo
 type ArtifactIR = WorkflowIR | ScriptIR
 
 interface WorkflowIR {
-  kind?: 'workflow' // Optional — absent = workflow (back-compat with legacy IRs)
-  irVersion?: 3 // Absent on older documents; loadIR migrates them
+  kind?: 'workflow' // Optional: absent means a workflow
+  irVersion?: 3 // Absent on older documents
+  metadata: WorkflowMetadata
+  nodes: WorkflowNode[] // At least one
+  edges: Edge[]
+  entryNodeId: string
+  runtime?: WorkflowRuntime
+}
+
+interface ScriptIR {
+  kind: 'script' // Required. A function: the kind is its HTTP entry
+  irVersion?: 3
   metadata: WorkflowMetadata
   nodes: WorkflowNode[]
   edges: Edge[]
   entryNodeId: string
-}
-
-interface ScriptIR extends Omit<WorkflowIR, 'kind'> {
-  kind: 'script' // Required; the kind is the HTTP entry
+  runtime?: WorkflowRuntime
 }
 ```
 
-The `kind` discriminator decides which artifact compiles. Workflows produce a portable `defineWorkflow` module; scripts produce a portable `runGraph` module. The provider adapter adds the deploy bootstrap — a `WorkflowEntrypoint` class or a fetch handler on Cloudflare. <Badge type="warning" text="Cloudflare Only" /> Validation dispatches via `validateArtifact(ir)` (or call `validateIR` / `validateScript` directly).
+The `kind` field decides what is generated. A workflow produces a `defineWorkflow` module. A function (`kind: "script"`) produces a `runGraph` module. The provider adds the deploy bootstrap: on Cloudflare, a `WorkflowEntrypoint` class or a fetch handler.
 
-## WorkflowMetadata
+A document without `irVersion` is an older one. `migrateArtifact` upgrades it when it is loaded, and `loadArtifact` migrates and then checks the schema. Stored rows are not rewritten in place.
+
+## Metadata
 
 ```typescript
 interface WorkflowMetadata {
-  name: string // Workflow display name
-  description?: string // Optional description
-  version: number // Integer, auto-incremented by the platform
+  name: string // Display name, at least 1 character
+  description?: string
+  version: number // Integer, 1 or more
   createdAt: string // ISO 8601 timestamp
   updatedAt: string // ISO 8601 timestamp
 }
 ```
 
-## WorkflowNode
+The `version` here is a field of the document. The version numbers you see in the product, and the ones the API returns, are the version rows' own.
+
+## Nodes
 
 ```typescript
 interface WorkflowNode {
-  id: string // Unique node ID within the workflow (slug format)
-  type: string // Node type — builtin or marketplace node ID
-  name: string // Display name shown on the canvas
-  position: { x: number; y: number } // Canvas position (cosmetic only)
+  id: string // Unique within the document. No control characters
+  type: string // A built-in type, a registry node ID, or custom:<itemId>
+  name: string // Display name, 1 to 256 characters
+  position?: { x: number; y: number } // Canvas position. Cosmetic, optional
   version: string // Node definition version (semver)
-  provider?: string // Optional authoring hint; provider compatibility comes from the node definition
-  data: Record<string, unknown> // Node-specific config (matches configSchema)
-  config?: StepConfig // Optional retry/timeout overrides
+  provider?: string // Authoring hint
+  data: Record<string, unknown> // Node-specific settings
+  config?: StepConfig // Retry and timeout overrides
 }
 
 interface StepConfig {
   retries?: {
-    limit: number // Max retry attempts (non-negative integer)
-    delay: number | string // Delay between retries (seconds or duration string)
+    limit: number // Retry attempts, 0 or more
+    delay: number | string // Seconds, or a duration string such as "10 seconds"
     backoff?: 'constant' | 'linear' | 'exponential'
   }
-  timeout?: number | string // Step timeout (seconds or duration string)
+  timeout?: number | string // Seconds, or a duration string
 }
 ```
 
-## Edge
+`config` is read by `step` nodes, by `http_request` nodes that are **durable**, by `sub_script` nodes, and by registry and custom nodes. Other built-in nodes ignore it. For a `step`, `config` wins over the `retryLimit`, `retryDelay`, `backoff` and `timeout` fields in `data`.
+
+A node ID cannot contain control characters or line breaks (U+0000 to U+001F, U+007F to U+009F, U+2028, U+2029). Any other text is accepted. An ID like that fails validation, so the IR cannot be saved, deployed or have its source read until the ID is renamed.
+
+## Edges
 
 ```typescript
 interface Edge {
-  id: string // Unique edge ID
+  id: string
   source: string // Source node ID
   target: string // Target node ID
-  label?: string // Used by container nodes (branch conditions, loop body, etc.)
+  label?: string // Names an arm of a container node
+  sourceSide?: 'bottom' | 'right' // Canvas layout only
+  targetSide?: 'top' | 'left' // Canvas layout only
 }
 ```
 
+`sourceSide` and `targetSide` record the side a person dragged an edge from. Code generation ignores them.
+
 ### Edge labels
 
-| Context         | Label                  | Meaning                                |
-| --------------- | ---------------------- | -------------------------------------- |
-| Branch node     | branch condition label | Which branch this edge belongs to      |
-| Loop node       | `body`                 | The loop body chain                    |
-| Try/Catch node  | `try`                  | The try block chain                    |
-| Try/Catch node  | `catch`                | The catch block chain                  |
-| Try/Catch node  | `finally`              | The finally block chain                |
-| After container | `then`                 | Continues after the container resolves |
+| Source node        | Label                     | Meaning                                        |
+| ------------------ | ------------------------- | ---------------------------------------------- |
+| `loop`             | `body`                    | The loop body chain                            |
+| `try_catch`        | `try`, `catch`, `finally` | The three blocks                               |
+| `wait_for_event`   | `onEvent`, `onTimeout`    | What runs after the event, and after a timeout |
+| `branch`           | any label except `then`   | One arm. The conditions are in `data.branches` |
+| `parallel`, `race` | any label except `then`   | One arm                                        |
+| any container      | `then`                    | Continues after the container is done          |
 
-## TriggerConfig
+A `wait_for_event` node also stores its two arms as `data.onEventNode` and `data.onTimeoutNode`.
+
+## Built-in node types
+
+| Type             | Description                             | Workflow | Function |
+| ---------------- | --------------------------------------- | -------- | -------- |
+| `step`           | A TypeScript module run as a step       | Yes      | Yes      |
+| `sleep`          | Pause for a duration                    | Yes      | No       |
+| `sleep_until`    | Pause until a fixed date                | Yes      | No       |
+| `branch`         | Conditional routing (if, else if, else) | Yes      | Yes      |
+| `parallel`       | Concurrent arms (`Promise.allSettled`)  | Yes      | Yes      |
+| `race`           | First-wins arms (`Promise.race`)        | Yes      | Yes      |
+| `http_request`   | HTTP call                               | Yes      | Yes      |
+| `wait_for_event` | Pause until an external event arrives   | Yes      | No       |
+| `try_catch`      | Error handling                          | Yes      | Yes      |
+| `loop`           | `forEach`, `while` or `times` iteration | Yes      | Yes      |
+| `break`          | Exit the current loop                   | Yes      | Yes      |
+| `sub_workflow`   | Start another deployed workflow         | Yes      | Yes      |
+| `sub_script`     | Call another deployed function          | Yes      | Yes      |
+
+A node whose `type` is not in this list is a registry node or a custom node (`custom:<itemId>`), and its `data` follows that node's own definition.
+
+A function cannot contain `sleep`, `sleep_until` or `wait_for_event`. Validation rejects them, because they need a durable instance.
+
+### Data of a few nodes
+
+`data` is lenient: every field is optional and unknown keys are kept. A few shapes matter when you write an IR by hand.
+
+- **`step`:** `code` is a module whose default-exported function is named after the step. A body of statements is accepted when you save and is wrapped into a module. `inline: true` runs the code with no step around it. `export` and `exportAs` mark a value a function returns.
+- **`http_request`:** `method`, `url`, `headers` and `queryParams` (objects), and `body`. `body` is a JavaScript expression: an object literal is sent as JSON, and any other expression is sent as written. `durable: true` runs the request inside a step, which gives it retries, a timeout and durability. Without it, the request runs in the surrounding code with no retries.
+- **`branch`:** `branches` is a list of `{ label, condition }`. Each `label` matches an outgoing edge. An empty `condition` on the last arm is the else arm.
+- **`loop`:** `loopType` is `forEach` (needs `collection`), `while` (uses `condition`) or `times` (needs `count` of 1 or more). `itemVar` and `indexVar` name the bindings.
+
+Expressions are written as <code v-pre>{{nodeId.path}}</code>, <code v-pre>{{env.NAME}}</code> and similar. See [Expressions](/building-workflows/expressions).
+
+## Runtime block
 
 ```typescript
-type TriggerConfig =
-  | { type: 'manual' }
-  | { type: 'http'; path?: string; method?: 'GET' | 'POST' | 'PUT' | 'DELETE' }
-  | { type: 'cron'; expression: string }
-  | { type: 'event'; eventType: string }
+interface WorkflowRuntime {
+  provider?: string // The runtime the document targets, such as "cloudflare"
+  dependencies?: Record<string, string> // npm name to version range
+  env?: { name: string; required?: boolean; secret?: boolean; description?: string }[]
+  resources?: ResourceDeclaration[]
+  files?: { path: string; source: string }[] // Project files
+  triggerCode?: string // Deprecated: the old annotation entry
+}
+
+interface ResourceDeclaration {
+  name: string // The binding name
+  kind: string // Provider-owned: "kv", "d1", "r2", "queue", …
+  provider?: string
+  resourceId?: string // A physical resource ID, when the kind needs one
+  resourceName?: string
+}
 ```
 
-## Builtin node types
+- `env` declares the variables a workflow reads. It holds no values. Values come from the variable stores and are resolved at deploy time.
+- `resources` declares what the workflow needs from its runtime. Physical IDs are usually kept per account in the deploy settings.
+- `files` seeds the project files on a workflow's first version. See [Project files](./project-files).
+- `triggerCode` is deprecated. New projects use handler modules.
 
-| Type             | Description                           | Workflow | Script               |
-| ---------------- | ------------------------------------- | -------- | -------------------- |
-| `step`           | Custom TypeScript code block          | ✅       | ✅                   |
-| `sleep`          | Pause for a duration                  | ✅       | ❌                   |
-| `sleep_until`    | Pause until a timestamp               | ✅       | ❌                   |
-| `branch`         | Conditional routing (if/else if/else) | ✅       | ✅                   |
-| `parallel`       | Concurrent branches (`Promise.all`)   | ✅       | ✅                   |
-| `race`           | First-wins branches (`Promise.race`)  | ✅       | ✅                   |
-| `http_request`   | HTTP API call                         | ✅       | ✅                   |
-| `wait_for_event` | Pause until an external event arrives | ✅       | ❌                   |
-| `try_catch`      | Error handling block                  | ✅       | ✅                   |
-| `loop`           | forEach / while / times iteration     | ✅       | ✅                   |
-| `break`          | Exit the current loop                 | ✅       | ✅                   |
-| `sub_workflow`   | Invoke another deployed workflow      | ✅       | ✅ (fire-and-forget) |
+An older document may carry `runtime.bindings` (`{ name, type }`). `migrateArtifact` turns it into `resources` (`type` becomes `kind`).
 
-Nodes marked ❌ for script require a durable runtime and are rejected by `validateScript` with a clear error. The web canvas surfaces the same constraint at publish time.
+## Triggers
+
+An IR has no trigger block. v3 removed it, and `migrateArtifact` drops a `trigger` field from an older document.
+
+- The HTTP entry is the project's `handlers/fetch.ts`.
+- Schedules are deploy settings kept per account, and run `handlers/scheduled.ts`.
+- A function's `kind` is its HTTP entry.
+
+See [Project files](./project-files) for the handler modules.
 
 ## Complete example
 
+A workflow with two nodes. The first is a step that reads the request payload. The second sends an email through an HTTP call, with the secret in a header and the first step's result in the body. It is marked durable, so its retries apply.
+
 ```json
 {
+  "irVersion": 3,
   "metadata": {
     "name": "Order Notification",
     "description": "Send an email when an order is placed",
     "version": 1,
-    "createdAt": "2026-04-04T09:00:00.000Z",
-    "updatedAt": "2026-04-04T09:00:00.000Z"
+    "createdAt": "2026-12-06T09:00:00.000Z",
+    "updatedAt": "2026-12-06T09:00:00.000Z"
   },
   "nodes": [
     {
@@ -132,7 +200,6 @@ Nodes marked ❌ for script require a durable runtime and are rejected by `valid
       "name": "Parse Order",
       "position": { "x": 100, "y": 100 },
       "version": "1.0.0",
-      "provider": "cloudflare",
       "data": {
         "code": "return { orderId: event.payload?.orderId, email: event.payload?.email };"
       }
@@ -143,62 +210,69 @@ Nodes marked ❌ for script require a durable runtime and are rejected by `valid
       "name": "Send Email",
       "position": { "x": 100, "y": 250 },
       "version": "1.0.0",
-      "provider": "cloudflare",
       "data": {
         "method": "POST",
         "url": "https://api.resend.com/emails",
-        "headers": "{\"Authorization\": \"Bearer {{env.RESEND_API_KEY}}\"}",
-        "body": "{\"to\": \"{{parse_order.email}}\", \"subject\": \"Order confirmed\"}"
+        "headers": { "Authorization": "Bearer {{env.RESEND_API_KEY}}" },
+        "body": "{ \"to\": {{parse_order.email}}, \"subject\": \"Order confirmed\" }",
+        "durable": true
       },
       "config": {
         "retries": { "limit": 3, "delay": "10 seconds", "backoff": "exponential" }
       }
     }
   ],
-  "edges": [
-    {
-      "id": "e1",
-      "source": "parse_order",
-      "target": "send_email"
-    }
-  ],
+  "edges": [{ "id": "e1", "source": "parse_order", "target": "send_email" }],
   "entryNodeId": "parse_order",
   "runtime": {
-    "resources": [{ "name": "RESEND", "kind": "service", "provider": "cloudflare" }]
+    "env": [{ "name": "RESEND_API_KEY", "secret": true }]
   }
 }
 ```
 
+Three details of this example:
+
+- `headers` is an object. A header string such as `"{\"Authorization\": …}"` is accepted by validation, but the generator reads headers only from an object, so it would be dropped from the request.
+- `body` is an expression. The reference <code v-pre>{{parse_order.email}}</code> is outside quotes, so it becomes the value of the first step. Inside quotes it would stay literal text.
+- `config.retries` takes effect because the node is durable.
+
+The generated workflow for this document sends the request as `flow.http({ method: "POST", url: "https://api.resend.com/emails", headers: { "Authorization": … }, body: { "to": Parse_Order.email, … } })` inside a step with three retries.
+
 ## Submitting an IR via API
 
-Post the IR to create a new version:
+Post the IR to save a version:
 
 ```bash
 curl -X POST https://app.awaitstep.dev/api/workflows/wf_abc123/versions \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
-  -d '{ "ir": { /* WorkflowIR object */ } }'
+  -d '{ "ir": { /* WorkflowIR object */ }, "baseGraphHash": "3f2a…" }'
 ```
 
-The platform validates the IR (schema + expression references + cycle detection) and returns a version ID on success, or a list of validation errors on failure.
+The API migrates the IR and validates it, then stores it. It does not generate code. It answers `200` when it replaced an undeployed latest version in place, and `201` when it created the next version. The answer is the version row plus `graphHash`. Validation failures answer `400` `{ "error": "Invalid IR", "details": [...] }`.
+
+`baseGraphHash` is optional. With it, the save goes through only if the latest version's `graphHash` still matches, and otherwise answers `409`. See [Versions](./rest#versions).
+
+Expression references, such as <code v-pre>{{parse_order.email}}</code>, are checked when code is generated, not when the IR is saved. Read `GET /workflows/:workflowId/source` or send `POST /workflows/:workflowId/source/check` to see what generation finds.
 
 ## Validation rules
 
-- `nodes` must contain at least one node.
-- `entryNodeId` must reference a node that exists in `nodes`.
-- All `edges` must reference node IDs that exist in `nodes`.
-- No cycles in the edge graph (DAG constraint).
-- Expression references (<code v-pre>{{nodeId.path}}</code>) must point to upstream nodes only.
-- `select`/`multiselect` field values must be one of the declared `options`.
-- Duration strings must be parseable (e.g. `"30 seconds"`, `"2 hours"`).
+`validateArtifact` checks, for a workflow:
 
-### Script-only rules
+- The schema: `nodes` has at least one node, node IDs are valid, `metadata.version` is an integer of 1 or more, and edge and node fields have the shapes above.
+- `entryNodeId` names a node that exists.
+- Node IDs are unique.
+- Every edge's `source` and `target` exist in `nodes`.
+- There are no cycles.
+- Every node is reachable from the start.
+- An arm of a container does not lead straight into a node another path also reaches. Add a step to that arm first.
+- A `try_catch` node has a `try` edge and a `catch` edge, and its edge labels are `try`, `catch`, `finally` or `then`.
+- A `loop` node has a `body` edge and a `loopType` of `forEach`, `while` or `times`. A `forEach` loop has a `collection`. A `times` loop has a `count` of 1 or more. `itemVar` is a plain identifier that is not a reserved name. Loops are not nested.
+- A `sleep_until` node has a fixed date.
+- A `sub_workflow` node has a `workflowId`.
+- `runtime.dependencies` are registry version ranges, within the limit.
+- `runtime.files` follow the project file rules: safe paths, no duplicates or paths that collide after compile, size and count limits, a valid `package.json`, and no `handlers.ts` beside `handlers/` modules.
 
-When `kind === "script"`, additional constraints apply:
+For a function (`kind: "script"`), validation also rejects `sleep`, `sleep_until` and `wait_for_event` nodes.
 
-- `nodes` must not include `sleep`, `sleep_until`, or `wait_for_event`.
-- A script has no trigger block; its kind is its HTTP entry.
-
-## Runtime resources
-
-`runtime.resources` declares the provider-scoped resources a workflow needs (KV, D1, R2, queues, service bindings, …). Each entry has a `name`, a provider-owned `kind`, an optional `provider`, and optional `resourceId`/`resourceName`. Older documents may carry the v2 `runtime.bindings` shape (`{ name, type }`); `loadArtifact` migrates it to `resources` (`type` → `kind`).
+Other checks happen elsewhere: expression references when code is generated, step modules when a version is saved, and variables, connections and the account's limits when you deploy.

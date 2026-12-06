@@ -6,12 +6,12 @@ title: Webhooks
 
 ## Outgoing webhooks
 
-AwaitStep does not currently send outgoing webhooks from the platform itself. There are no callbacks or webhook subscriptions for run lifecycle events (started, completed, errored, etc.).
+AwaitStep does not send outgoing webhooks from the platform itself. There are no callbacks or webhook subscriptions for run lifecycle events (started, completed, errored, and so on). A workflow that fails sends a notice to the Inbox and by email, not to a URL.
 
 If you need to be notified when a run finishes, you have two options:
 
-- **Poll the run endpoint** — see [Triggering Runs via API](./triggers.md) for a polling example.
-- **Add a final step to your workflow** — place an HTTP Request node at the end of your workflow that POSTs to your endpoint. This is the recommended approach.
+- **Poll the run endpoint.** See [Triggering Runs via API](./triggers.md) for a polling example.
+- **Add a final step to your workflow.** Place an HTTP Request node at the end of your workflow that sends a request to your endpoint. This is the recommended approach.
 
 ### Notify your server on completion
 
@@ -24,23 +24,31 @@ Add an **HTTP Request** node as the last step in your workflow:
 | Headers | <code v-pre>{"Authorization": "Bearer {{env.WEBHOOK_SECRET}}"}</code> |
 | Body    | `{"workflowId": "...", "status": "complete"}`                         |
 
-This gives you full control over the payload and authentication.
+This gives you full control over the payload and authentication. Turn on **Durable** for the node if the request should retry when your server is down.
 
 ## Incoming webhooks
 
-Every deployed workflow automatically gets a public Cloudflare Worker URL. The generated Worker includes a `fetch` handler that accepts POST requests and creates a workflow instance — making every workflow a webhook endpoint out of the box.
+A workflow has no public URL by default. It deploys with `workers.dev` and preview URLs off, and AwaitStep starts its runs through Cloudflare's API. A workflow becomes a webhook endpoint once it has a URL of its own: a route, a custom domain, or `workers.dev` turned on. A request to that URL reaches the workflow's `handlers/fetch.ts`.
+
+A function is different: it keeps `workers.dev` on by default, so it has a URL as soon as it is deployed.
 
 ### How it works
 
-1. Deploy your workflow.
-2. Copy the Worker URL from the deployment details (e.g. `https://awaitstep-worker-my-workflow.your-account.workers.dev`).
-3. Register that URL as a webhook endpoint in the sending service (GitHub, Stripe, Shopify, etc.).
+1. Open the workflow's **Deploy** page and, in the **Settings** card, add a route or a custom domain under **Routing**, or turn on `workers.dev` under **Preview & access**. See [Custom routes](/building-workflows/custom-routes).
+2. Deploy.
+3. Register the URL as a webhook endpoint in the sending service (GitHub, Stripe, Shopify, and so on).
 
-When the service sends a POST request, the Worker parses the JSON body, creates a new workflow instance with that data as params, and responds immediately with the instance ID.
+With the seeded `handlers/fetch.ts`, a POST request parses the JSON body, starts a new workflow instance with that data as params, and responds with what `startWorkflow` returns for the new instance. A GET request with `?instanceId=` reports that instance's status.
 
-### Customising the trigger code
+Runs started this way are not recorded in AwaitStep's Runs. Runs started through `POST /api/run/:workflowId` are, because AwaitStep names the run's instance in a header, and the first instance the handler creates takes it. See [Triggering Workflows](/building-workflows/triggering).
 
-The default trigger code creates an instance for any POST request. You can customise it in `handlers/fetch.ts` (click **Code** in the canvas toolbar, then create the file under **Project**) to:
+:::warning The URL is public
+Anyone who can reach a route, a custom domain or `workers.dev` can call the handler. Check what you need to (a signature, a shared secret) in `handlers/fetch.ts` before you start a run.
+:::
+
+### Customising the handler
+
+The seeded handler starts an instance for any POST request. To change it, open `handlers/fetch.ts` in Code. You can:
 
 - Validate a signature before accepting the webhook
 - Extract specific fields from the request body
@@ -48,12 +56,8 @@ The default trigger code creates an instance for any POST request. You can custo
 
 ### Responding quickly
 
-Cloudflare Workers must respond within the Worker execution timeout. The default trigger code creates a workflow instance and responds in milliseconds — the actual workflow processing happens asynchronously in the Workflow runtime.
-
-:::tip
-For sending services that require a `200 OK` within a strict time window (e.g. Stripe, which times out after 30 seconds), the async Workflow model is ideal. Respond immediately, process durably.
-:::
+The seeded handler starts a workflow instance and answers right away. The work of the workflow runs afterwards in the Workflow runtime, so the sender is not kept waiting. A sending service that needs a fast `200 OK` fits this model: answer, then process durably.
 
 ## REST API trigger as an alternative
 
-If you prefer programmatic control over when a workflow starts, use the REST API trigger endpoint instead of an HTTP trigger. See [Triggering Runs via API](./triggers.md).
+If you want a key to decide when a workflow starts, without giving the workflow a public URL, use `POST /api/run/:workflowId`. See [Triggering Runs via API](./triggers.md).
