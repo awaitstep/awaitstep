@@ -4,7 +4,8 @@ export const subWorkflowDefinition: NodeDefinition = {
   id: 'sub_workflow',
   name: 'Sub-Workflow',
   version: '1.0.0',
-  description: 'Call another deployed workflow, optionally waiting for completion.',
+  description:
+    'Call another deployed workflow. Waiting for it (the default), the value is what it returned; otherwise its instance id.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
@@ -49,11 +50,8 @@ export const subWorkflowDefinition: NodeDefinition = {
         'Provider-scoped settings, e.g. { "cf": { "binding": "ONBOARDING_WORKFLOW" } }. Other providers read their own key.',
     },
   },
-  outputSchema: {
-    instanceId: {
-      type: 'string',
-      description: 'The child workflow instance ID.',
-    },
-  },
+  // Waiting (the default), the value is what the child returned; not waiting,
+  // it is `{ instanceId }`. One schema can't say both, so no field is declared.
+  outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }
