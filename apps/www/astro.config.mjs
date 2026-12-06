@@ -1,17 +1,47 @@
 import { defineConfig } from 'astro/config'
 import sitemap from '@astrojs/sitemap'
+import { execFileSync } from 'node:child_process'
+import { lastModified } from './src/lib/lastmod.ts'
+
+/**
+ * The address this build is served at. Canonical links, share images and the sitemap are absolute
+ * URLs on it, so a staging or preview build sets WWW_SITE_URL to its own origin and serves its own
+ * share cards. Production needs nothing set.
+ */
+const site = process.env.WWW_SITE_URL || 'https://awaitstep.dev'
+
+/** The newest commit date touching any of the paths, or null outside a git checkout. */
+function commitDate(paths) {
+  try {
+    const out = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...paths], {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return out || null
+  } catch {
+    return null
+  }
+}
 
 export default defineConfig({
   output: 'static',
-  site: 'https://awaitstep.dev',
+  site,
   // One URL per page, no trailing slash: /pricing builds to pricing.html, and the nav
   // links, canonical tags and sitemap all use the same form.
   trailingSlash: 'never',
   build: { format: 'file' },
-  integrations: [sitemap()],
-  // No page renders Markdown or code blocks (release notes are read as raw text), so nothing is
-  // highlighted. Off, rather than Astro's default Shiki, whose inline styles a CSP would have to
-  // allow and which makes every build warn once CSP is on.
+  // Each URL carries the date its sources last changed in git (CI checks out full history).
+  integrations: [
+    sitemap({
+      serialize(item) {
+        const lastmod = lastModified(item.url, commitDate)
+        return lastmod ? { ...item, lastmod } : item
+      },
+    }),
+  ],
+  // No page renders Markdown (release notes are read as raw text), so Markdown highlighting is off.
+  // The product pages' snippets use <Code> with the site's own theme (lib/code-theme.ts).
   markdown: { syntaxHighlight: false },
   // A Content-Security-Policy <meta> on every page: Astro hashes the page's own scripts, so
   // nothing else can run. Styles allow 'unsafe-inline' because pages set custom properties in

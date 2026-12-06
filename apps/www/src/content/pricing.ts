@@ -7,7 +7,7 @@ import { FAQ, type FaqEntry } from './home'
 import { BUILTIN_NODES, INTEGRATIONS } from './integrations'
 import { APP_URL, INSTALL_URL } from './site'
 
-export interface Plan {
+interface Plan {
   name: string
   price: string
   priceNote: string
@@ -47,15 +47,15 @@ export const PLANS: Plan[] = [
 ]
 
 /** A comparison cell: included, not included, or a short text answer. */
-export type Cell = boolean | string
+type Cell = boolean | string
 
-export interface ComparisonRow {
+interface ComparisonRow {
   feature: string
   cloud: Cell
   selfHost: Cell
 }
 
-export interface ComparisonGroup {
+interface ComparisonGroup {
   title: string
   rows: ComparisonRow[]
 }
@@ -124,7 +124,7 @@ export const COMPARISON: ComparisonGroup[] = [
 ]
 
 export const PRICING_PAGE = {
-  title: 'Pricing: AwaitStep Cloud and self-hosted',
+  title: 'Pricing: Cloud and self-hosted | AwaitStep',
   description:
     'AwaitStep Cloud, with pricing announced at launch, or the self-hosted edition, free and open source under AGPL-3.0.',
   heading: 'Pricing',

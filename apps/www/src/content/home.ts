@@ -5,12 +5,12 @@
  * Cloud, self-hosting, and the FAQ on which clouds it runs on.
  */
 
-import { APP_URL, INSTALL_URL } from './site'
+import { APP_URL } from './site'
 
 export const META = {
-  title: 'AwaitStep: Build & Run durable workflows',
+  title: 'AwaitStep: build and run durable workflows in TypeScript',
   description:
-    'Move long-running tasks out of your app. Draw them or write them in TypeScript; AwaitStep retries what fails and shows every step. Cloud or self-hosted.',
+    'Move long-running work out of your app. Draw it on a canvas or write it in TypeScript; AwaitStep retries what fails and shows every step. Cloud or self-hosted.',
 }
 
 export const HERO = {
@@ -20,7 +20,7 @@ export const HERO = {
   line: 'Draw them or code them in TypeScript. Run them in our cloud, or self-host.',
   modes: [
     { label: 'AwaitStep Cloud', value: 'we run it, nothing to set up', href: APP_URL },
-    { label: 'Self-hosted', value: 'open source, on your server', href: INSTALL_URL },
+    { label: 'Self-hosted', value: 'open source, on your server', href: '/self-host' },
   ],
 }
 
