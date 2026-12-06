@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Store, Search } from 'lucide-react'
-import type { NodeType } from '@awaitstep/ir'
+import { isBuiltinNodeType, type NodeType } from '@awaitstep/ir'
 import { isTypingTarget } from '../../lib/typing-target'
 import { PaletteRow } from './node-palette-row'
-import { BUILTIN_IDS, usePaletteGroups } from './use-palette-groups'
+import { usePaletteGroups } from './use-palette-groups'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 
 interface NodePaletteProps {
@@ -70,7 +70,7 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
                   key={def.id}
                   definition={def}
                   source={customNodes.get(def.id)}
-                  builtin={BUILTIN_IDS.has(def.id)}
+                  builtin={isBuiltinNodeType(def.id)}
                   onAdd={onAddNode}
                 />
               ))}

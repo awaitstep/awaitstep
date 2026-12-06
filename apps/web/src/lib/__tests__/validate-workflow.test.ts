@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Edge } from '@xyflow/react'
 import {
+  BUILTIN_NODE_TYPE_LIST,
   NodeRegistry,
   type NodeDefinition,
   type WorkflowMetadata,
@@ -1128,5 +1129,33 @@ describe('expression references by node name', () => {
         message: 'Inline step "Prepare" declares `step`, which generated code uses. Rename it.',
       })
     })
+  })
+})
+
+describe('a node type that isn’t installed', () => {
+  const NOT_INSTALLED = /isn’t installed/
+  const node = (type: string) =>
+    makeFlowNode({
+      id: 'n1',
+      type,
+      name: 'Node',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      // What a sleep's own check reads; the other kinds ignore it.
+      data: { duration: '10 seconds' },
+    })
+  const notInstalled = (type: string) =>
+    validateWorkflowForPublish(makeMetadata(), [node(type)], [], new NodeRegistry()).issues.filter(
+      (issue) => NOT_INSTALLED.test(issue.message),
+    )
+
+  // Every builtin, from the canonical list: a builtin is never "not installed",
+  // whatever the registry at hand holds.
+  it.each(BUILTIN_NODE_TYPE_LIST)('is never said of the builtin %s', (type) => {
+    expect(notInstalled(type)).toEqual([])
+  })
+
+  it('is said of a marketplace node the registry lacks', () => {
+    expect(notInstalled('slack')).toHaveLength(1)
   })
 })

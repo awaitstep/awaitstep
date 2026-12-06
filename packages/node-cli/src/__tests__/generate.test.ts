@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { BUILTIN_NODE_TYPE_LIST } from '@awaitstep/ir'
 import { generate } from '../generate.js'
 
 function makeDefinition(id: string, overrides?: Record<string, unknown>) {
@@ -114,11 +115,14 @@ describe('generate', () => {
     expect(result.errors[0].error).toContain('does not match directory name')
   })
 
-  it('fails if id conflicts with builtin', async () => {
-    await setupNode(tmpDir, 'step')
+  // Every builtin, read from the canonical list: a local node with one of
+  // these ids would replace the builtin's definition in registry.json.
+  it.each(BUILTIN_NODE_TYPE_LIST)('refuses a local node named after the builtin %s', async (id) => {
+    await setupNode(tmpDir, id)
 
     const result = await generate(tmpDir)
 
+    expect(result.bundles).toHaveLength(0)
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0].error).toContain('conflicts with a builtin')
   })
