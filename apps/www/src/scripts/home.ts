@@ -1,4 +1,5 @@
 import { isPlainClick } from './clicks'
+import { initScrollSteps } from './scroll-steps'
 
 /**
  * The hero video: a recorded pass through the dashboard. It plays and loops unless the visitor
@@ -16,51 +17,10 @@ function initHeroVideo() {
   }).observe(video)
 }
 
-/**
- * The How it works section: while it is pinned, scroll position picks the step. Each step gets
- * an equal share of the scroll; the active beat's bar fills through its share and its screen shows.
- */
+/** The How it works section, pinned while scrolling picks its step. */
 function initSteps() {
   const section = document.querySelector<HTMLElement>('[data-steps]')
-  const track = section?.querySelector<HTMLElement>('.loop__track')
-  const pin = section?.querySelector<HTMLElement>('.loop__pin')
-  if (!section || !track || !pin) return
-  const beats = [...section.querySelectorAll<HTMLElement>('.loop__beats li')]
-  const shots = [...section.querySelectorAll<HTMLElement>('.loop__shot')]
-  // On a phone the steps show titles only; the active step's line shows under them.
-  const now = section.querySelector<HTMLElement>('.loop__now')
-  if (beats.length === 0 || beats.length !== shots.length) return
-  section.classList.add('is-pinned')
-
-  let active = -1
-  let queued = false
-  const update = () => {
-    queued = false
-    const travel = track.offsetHeight - pin.offsetHeight
-    const progress =
-      travel > 0 ? Math.min(0.9999, Math.max(0, -track.getBoundingClientRect().top / travel)) : 0
-    const at = progress * beats.length
-    const index = Math.floor(at)
-    beats.forEach((b, i) =>
-      b.style.setProperty('--p', String(i < index ? 1 : i === index ? at - index : 0)),
-    )
-    if (index === active) return
-    active = index
-    beats.forEach((b, i) =>
-      i === index ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'),
-    )
-    shots.forEach((s, i) => s.classList.toggle('is-active', i === index))
-    if (now) now.textContent = beats[index].querySelector('p')?.textContent ?? ''
-  }
-  const onScroll = () => {
-    if (!queued) {
-      queued = true
-      requestAnimationFrame(update)
-    }
-  }
-  addEventListener('scroll', onScroll, { passive: true })
-  addEventListener('resize', onScroll)
-  update()
+  if (section) initScrollSteps(section)
 }
 
 /**
