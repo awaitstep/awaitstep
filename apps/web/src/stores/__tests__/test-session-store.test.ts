@@ -23,6 +23,22 @@ describe('test session store', () => {
     return sessionView(useTestSessionStore.getState().views, sessionId)
   }
 
+  it('lists each run a schedule started in the Instance pane, leaving the followed one', () => {
+    const store = useTestSessionStore.getState()
+    store.watchInstance(SESSION, 'manual')
+    store.appendLogs(
+      SESSION,
+      [
+        line('Schedule UTC */1 * * * *\n{\n  "instanceId": "sched-1"\n}'),
+        line('hello'),
+        line('Schedule UTC */1 * * * *\n{\n  "user": {}\n}'),
+      ],
+      '3:0',
+    )
+    expect(view().instances.map((instance) => instance.id)).toEqual(['sched-1', 'manual'])
+    expect(view().instance?.id).toBe('manual')
+  })
+
   it('appends lines in order and remembers the cursor', () => {
     useTestSessionStore.getState().appendLogs(SESSION, [line('a'), line('b')], '2:0')
     expect(view().logs.map((l) => l.text)).toEqual(['a', 'b'])

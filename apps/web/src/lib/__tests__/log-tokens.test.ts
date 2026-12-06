@@ -76,6 +76,25 @@ describe('lineHead', () => {
     ['got Response 200', null],
     ['Run completed', null],
     ['Run forever', null],
+    [
+      'Schedule UTC */1 * * * *\n{"a":1}',
+      { label: 'Schedule UTC */1 * * * *', tone: 'success', rest: '\n{"a":1}' },
+    ],
+    [
+      'Schedule UTC 0 9 * * * failed\nError: boom',
+      { label: 'Schedule UTC 0 9 * * * failed', tone: 'success', rest: '\nError: boom' },
+    ],
+    [
+      'Schedule America/Argentina/Buenos_Aires 0 9 * * 1-5',
+      { label: 'Schedule America/Argentina/Buenos_Aires 0 9 * * 1-5', tone: 'success', rest: '' },
+    ],
+    [
+      'Schedule UTC 0 9 * * * could not run (404)',
+      { label: 'Schedule UTC 0 9 * * * could not run (404)', tone: 'success', rest: '' },
+    ],
+    ['Scheduled', null],
+    ['Schedule saved {"id":1}', null],
+    ['Schedule saved for later today', null],
   ])('reads %j', (text, expected) => {
     expect(lineHead(text)).toEqual(expected)
   })

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { ProcessLogEntry } from '@awaitstep/codegen'
-import { MAX_TRIGGER_PAYLOAD_BYTES } from '../lib/ide/session-log'
+import { MAX_TRIGGER_PAYLOAD_BYTES, scheduledInstanceId } from '../lib/ide/session-log'
 import { rememberInstance, type InstanceView, type KnownInstance } from '../lib/ide/test-instance'
 import { boundPersistedText } from './bounded-persist'
 import {
@@ -104,6 +104,19 @@ function withLines(view: SessionView, entries: readonly ProcessLogEntry[]): Sess
   return { ...view, logs, nextLineId }
 }
 
+/** The Instance pane's list with each run a schedule started added, newest first; the one followed is kept. */
+function withScheduledInstances(
+  instances: KnownInstance[],
+  entries: readonly ProcessLogEntry[],
+): KnownInstance[] {
+  let list = instances
+  for (const entry of entries) {
+    const id = scheduledInstanceId(entry)
+    if (id) list = rememberInstance(list, id)
+  }
+  return list
+}
+
 /**
  * What the IDE knows about a test session beyond the session record itself:
  * its output (a trigger's response is a line of it), the payload being edited.
@@ -123,8 +136,12 @@ export const useTestSessionStore = create<TestSessionState>()(
       appendLogs: (sessionId, entries, cursor) =>
         set((state) => {
           const view = state.views[sessionId] ?? EMPTY
+          const instances = withScheduledInstances(view.instances, entries)
           return {
-            views: { ...state.views, [sessionId]: { ...withLines(view, entries), cursor } },
+            views: {
+              ...state.views,
+              [sessionId]: { ...withLines(view, entries), cursor, instances },
+            },
           }
         }),
 

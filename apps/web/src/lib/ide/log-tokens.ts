@@ -51,15 +51,29 @@ export function logTokens(text: string): LogToken[] {
 export type LineHeadTone = 'success' | 'neutral'
 
 /**
- * The heading of a line the panel wrote itself: `Response 200` over a
- * trigger's answer, or `Run complete` (`errored`, `waiting`…) over what the
- * triggered instance did. The label, its tone when the line is not an error,
- * and what follows it.
+ * `Schedule <timezone> <cron>` heading a scheduled run's block (or `… failed`,
+ * `… could not run (404)`). A printed line that merely starts with "Schedule"
+ * is left as it is; one shaped exactly like a heading is drawn as one, as a
+ * printed `Response 200` is.
+ */
+const SCHEDULE_HEAD =
+  /^Schedule [A-Za-z][\w+-]*(?:\/[\w+-]+)* (?:\S+ ){4,5}\S+(?: failed| could not run \(\d{3}\))?(?=\n|$)/
+
+/**
+ * The heading of a line the panel (or the session's runner) wrote itself:
+ * `Response 200` over a trigger's answer, `Run complete` (`errored`,
+ * `waiting`…) over what the triggered instance did, or `Schedule <name>`
+ * over what a scheduled run returned. The label, its tone when the line is
+ * not an error, and what follows it.
  */
 export function lineHead(text: string): { label: string; tone: LineHeadTone; rest: string } | null {
   const response = /^Response (\d{3})(?=\n|$)/.exec(text)
   if (response) {
     return { label: response[0], tone: 'success', rest: text.slice(response[0].length) }
+  }
+  const schedule = SCHEDULE_HEAD.exec(text)
+  if (schedule) {
+    return { label: schedule[0], tone: 'success', rest: text.slice(schedule[0].length) }
   }
   const run = /^Run (complete|errored|terminated|waiting|paused)(?=\n|$)/.exec(text)
   if (run) {

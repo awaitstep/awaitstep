@@ -16,6 +16,7 @@ import {
   responseLine,
   instanceLine,
   isFinalInstanceStatus,
+  scheduledInstanceId,
   triggeredInstanceId,
 } from '../ide/session-log'
 
@@ -331,5 +332,19 @@ describe('triggeredInstanceId', () => {
     [{ status: 200, body: null }, null],
   ])('%j → %s', (result, expected) => {
     expect(triggeredInstanceId(result)).toBe(expected)
+  })
+})
+
+describe('scheduledInstanceId', () => {
+  const block = (body: string) => `Schedule UTC */1 * * * *\n${body}`
+  it.each([
+    ['a workflow run’s block', 'stdout', block('{\n  "instanceId": "abc"\n}'), 'abc'],
+    ['a function’s result', 'stdout', block('{\n  "user": {}\n}'), null],
+    ['a failed run', 'stderr', 'Schedule UTC */1 * * * * failed\n{"instanceId":"abc"}', null],
+    ['a cut result', 'stdout', block('{\n  "instanceId": "abc"…'), null],
+    ['an id the stream refuses', 'stdout', block('{"instanceId":"has space"}'), null],
+    ['another line', 'stdout', '{"instanceId":"abc"}', null],
+  ] as const)('%s → %s', (_name, stream, text, expected) => {
+    expect(scheduledInstanceId({ stream, text })).toBe(expected)
   })
 })

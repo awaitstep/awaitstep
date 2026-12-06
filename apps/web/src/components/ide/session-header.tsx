@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { Loader2, Play, Square } from 'lucide-react'
+import { CalendarClock, Loader2, Play, Square } from 'lucide-react'
 import type { TestSessionState } from '../../hooks/use-test-session'
 import { useElapsedSeconds } from '../../hooks/use-elapsed-seconds'
+import { useTestSessionSchedules } from '../../hooks/use-test-session-schedules'
 import {
   formatClock,
   runAction,
@@ -35,10 +36,15 @@ export function SessionHeader({ state }: { state: TestSessionState }) {
     [phase, startRequestedAt, session?.createdAt],
   )
   const elapsed = useElapsedSeconds(since)
+  const schedules = useTestSessionSchedules(session)
 
   function handleAction() {
     if (action.kind === 'start') void state.start()
     if (action.kind === 'stop' || action.kind === 'cancel') void state.stop()
+  }
+
+  function handleSchedule() {
+    void schedules.toggle()
   }
 
   const summary = phase
@@ -68,6 +74,31 @@ export function SessionHeader({ state }: { state: TestSessionState }) {
         )}
         {action.label}
       </Button>
+      {schedules.control && (
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={schedules.busy}
+            onClick={handleSchedule}
+            aria-pressed={schedules.control.running}
+          >
+            {schedules.busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : schedules.control.running ? (
+              <Square className="h-3.5 w-3.5" />
+            ) : (
+              <CalendarClock className="h-3.5 w-3.5" />
+            )}
+            {schedules.control.label}
+          </Button>
+          {schedules.control.next && (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {schedules.control.next}
+            </span>
+          )}
+        </>
+      )}
       <span
         className={cn(
           'flex items-center gap-1.5 text-xs',
