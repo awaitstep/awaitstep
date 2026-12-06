@@ -48,6 +48,7 @@ const log = createLogger('versions')
 
 /** The newest versions can't be deleted: a bad deploy always has something to roll back to. */
 const KEPT_VERSIONS = 3
+const CHANGED_WHILE_DELETING = 'The version changed while it was being deleted. Try again.'
 
 // `ir` is validated by migrateArtifact + validateArtifact in the handler —
 // a second zod parse here would strip keys before migration runs and double
@@ -448,28 +449,32 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
   const workflowId = c.req.param('workflowId')
   const versionId = c.req.param('versionId')
 
-  const version = await db.getVersionDeleteCheck(versionId, workflowId)
-  if (!version) return c.json({ error: 'Not found' }, 404)
-  if (version.locked) {
-    return c.json({ error: 'Version is locked — unlock it before deleting' }, 400)
+  // The rules ride in the DELETE itself; which one held it is read only when nothing went.
+  const deleted = await db.deleteVersionIfAllowed(versionId, workflowId, KEPT_VERSIONS)
+  if (deleted === null) {
+    const version = await db.getVersionDeleteCheck(versionId, workflowId)
+    if (!version) return c.json({ error: 'Not found' }, 404)
+    if (version.locked) {
+      return c.json({ error: 'Version is locked — unlock it before deleting' }, 400)
+    }
+    if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
+    if (version.newerVersions < KEPT_VERSIONS) {
+      return c.json(
+        {
+          error: `Keep the ${KEPT_VERSIONS} newest versions: they are what a bad deploy rolls back to`,
+        },
+        400,
+      )
+    }
+    if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
+    // Whatever held it let go between the two statements.
+    return c.json({ error: CHANGED_WHILE_DELETING }, 409)
   }
-  if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
-  if (version.newerVersions < KEPT_VERSIONS) {
-    return c.json(
-      {
-        error: `Keep the ${KEPT_VERSIONS} newest versions: they are what a bad deploy rolls back to`,
-      },
-      400,
-    )
-  }
-  if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
-
-  await db.deleteVersion(versionId)
   const audited = workflowAudit(c, workflowId)
   await recordAudit(c, {
     event: 'version.delete',
     ...audited,
-    facts: { ...audited.facts, version: version.version },
+    facts: { ...audited.facts, version: deleted },
   })
   return c.json({ ok: true })
 })

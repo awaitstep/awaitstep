@@ -171,6 +171,34 @@ describe.each([
       expect(await check('v-enrich-5')).toMatchObject({ newerVersions: 0, isCurrent: true })
     })
 
+    it('deletes a version only while every rule lets it go, in the delete itself', async () => {
+      const remove = (id: string, workflow = 'wf-enrich') =>
+        h.adapter.deleteVersionIfAllowed(id, workflow, 3)
+      // Live on the account, too new to drop, and the current one: each stays.
+      expect(await remove('v-enrich-2')).toBeNull()
+      expect(await remove('v-enrich-3')).toBeNull()
+      expect(await remove('v-enrich-5')).toBeNull()
+      // Another workflow's version is not this one's to delete.
+      expect(await remove('v-enrich-1', 'wf-sync')).toBeNull()
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ locked: 1 })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
+      expect(await remove('v-enrich-1')).toBeNull()
+      expect(await h.count('workflow_versions', "workflow_id = 'wf-enrich'")).toBe(5)
+
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ locked: 0 })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
+      if (h.queries) h.queries.length = 0
+      expect(await remove('v-enrich-1')).toBe(1)
+      if (h.queries) expect(h.queries).toHaveLength(1)
+      expect(await h.count('workflow_versions', "id = 'v-enrich-1'")).toBe(0)
+      // Gone: a second delete finds nothing.
+      expect(await remove('v-enrich-1')).toBeNull()
+    })
+
     it('sees a lock, and answers null for another workflow’s version', async () => {
       await h.db
         .update(h.schema.workflowVersions)

@@ -496,6 +496,14 @@ export function storedDeployments(workflowId: string): Deployment[] {
   return [...store.deployments.values()].filter((d) => d.workflowId === workflowId).sort(newerFirst)
 }
 
+/** Takes a version out of the store behind the app's back, as its delete does. */
+export function removeStoredVersion(id: string): void {
+  store.versions.delete(id)
+  // The real foreign keys set null: the rows keep their number.
+  for (const d of store.deployments.values()) if (d.versionId === id) d.versionId = null
+  for (const r of store.runs.values()) if (r.versionId === id) r.versionId = null
+}
+
 export function storedRun(id: string): WorkflowRun | null {
   return store.runs.get(id) ?? null
 }
@@ -1326,11 +1334,14 @@ const mockDb: DatabaseAdapter = {
       ),
     }
   },
-  async deleteVersion(id) {
-    store.versions.delete(id)
-    // The real foreign keys set null: the rows keep their number.
-    for (const d of store.deployments.values()) if (d.versionId === id) d.versionId = null
-    for (const r of store.runs.values()) if (r.versionId === id) r.versionId = null
+  async deleteVersionIfAllowed(versionId, workflowId, keep) {
+    // As the real DELETE: the rules and the delete are one step.
+    const check = await mockDb.getVersionDeleteCheck(versionId, workflowId)
+    if (!check || check.locked || check.isCurrent || check.isLive || check.newerVersions < keep) {
+      return null
+    }
+    removeStoredVersion(versionId)
+    return check.version
   },
 
   // Connections — coverage, the dashboard list and token checks run through

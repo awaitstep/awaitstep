@@ -238,15 +238,13 @@ export class VersionsAdapter {
     const w = this.workflows
     const d = aliasedTable(this.deployments, 'dcd')
     const newer = aliasedTable(this.deployments, 'dcn')
-    // Select-list columns go unqualified: the outer version is named outright.
-    const outerVersion = sql.raw('"workflow_versions"."version"')
     const rows = await this.db
       .select({
         version: t.version,
         locked: t.locked,
         newerVersions: sql<
           number | string
-        >`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${outerVersion})`,
+        >`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION})`,
         isCurrent: sql<unknown>`exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
         isLive: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
       })
@@ -264,7 +262,39 @@ export class VersionsAdapter {
     }
   }
 
-  async delete(id: string): Promise<void> {
-    await this.db.delete(this.table).where(eq(this.table.id, id))
+  /**
+   * Deletes the workflow's version while every rule still lets it go: it is
+   * not locked, not the workflow's current version, not live on any account,
+   * and at least `keep` versions are newer. The rules ride in the DELETE, so
+   * a lock, a deploy or a revert landing beside it cannot slip a protected
+   * version out. Answers the deleted version's number; null when nothing was
+   * deleted (`deleteCheck` then says which rule held it, or that it is gone).
+   */
+  async deleteIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null> {
+    const t = this.table
+    const w = this.workflows
+    const d = aliasedTable(this.deployments, 'did')
+    const newer = aliasedTable(this.deployments, 'din')
+    const rows = await this.db
+      .delete(t)
+      .where(
+        and(
+          eq(t.id, versionId),
+          eq(t.workflowId, workflowId),
+          eq(t.locked, 0),
+          sql`not exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
+          sql`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION}) >= ${keep}`,
+          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
+        ),
+      )
+      .returning({ version: t.version })
+    return rows[0]?.version ?? null
   }
 }
+
+/** The outer statement's version number, named outright so a subquery over the same table reads the outer row. */
+const OUTER_VERSION = sql.raw('"workflow_versions"."version"')

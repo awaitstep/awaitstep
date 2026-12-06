@@ -782,7 +782,16 @@ export interface DatabaseAdapter
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null>
-  deleteVersion(id: string): Promise<void>
+  /**
+   * Deletes the workflow's version in one statement that carries the rules:
+   * unlocked, not current, not live on any account, with at least `keep`
+   * newer versions. Its number, or null when nothing was deleted.
+   */
+  deleteVersionIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null>
 
   // Connections
   /**

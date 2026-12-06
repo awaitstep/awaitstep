@@ -1698,8 +1698,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null> {
     return this._versions.deleteCheck(versionId, workflowId)
   }
-  deleteVersion(id: string): Promise<void> {
-    return this._versions.delete(id)
+  deleteVersionIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null> {
+    return this._versions.deleteIfAllowed(versionId, workflowId, keep)
   }
 
   // Connections
