@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Badge, type BadgeProps } from './badge'
 
 export type PillStatus =
-  'deployed' | 'draft' | 'failed' | 'running' | 'paused' | 'succeeded' | 'shared'
+  'deployed' | 'draft' | 'failed' | 'running' | 'paused' | 'terminated' | 'succeeded' | 'shared'
 
 const STATUS_LOOK: Record<PillStatus, { label: string; variant: BadgeProps['variant'] }> = {
   deployed: { label: 'Deployed', variant: 'success' },
@@ -10,6 +10,7 @@ const STATUS_LOOK: Record<PillStatus, { label: string; variant: BadgeProps['vari
   failed: { label: 'Failed', variant: 'error' },
   running: { label: 'Running', variant: 'warning' },
   paused: { label: 'Paused', variant: 'neutral' },
+  terminated: { label: 'Terminated', variant: 'error' },
   succeeded: { label: 'Succeeded', variant: 'success' },
   shared: { label: 'Shared', variant: 'info' },
 }

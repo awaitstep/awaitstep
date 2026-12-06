@@ -8,6 +8,7 @@ describe('runDurationMs', () => {
   it.each([
     ['complete', 1200],
     ['errored', 1200],
+    ['terminated', 1200],
     ['running', null],
     ['paused', null],
   ])('times a run %s as %s', (status, ms) => {
