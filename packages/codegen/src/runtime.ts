@@ -23,9 +23,15 @@ export const AWAITSTEP_MODULE_DIR = 'awaitstep/'
  * The generated graph modules a project file may import beside the runtime:
  * `#awaitstep/workflow` (a workflow's module, with `startWorkflow`,
  * `workflowStatus`, `getInstance`, `sendEvent` and `AWAITSTEP_RETENTION`) and `#awaitstep/function` (a
- * function's `runGraph` and `Env`). Neither names a provider.
+ * function's `runGraph` and `Env`), and the Trigger node's `#awaitstep/trigger`
+ * with the `#awaitstep/inputs` validator it calls. None names a provider.
  */
-export const GENERATED_GRAPH_MODULES: ReadonlySet<string> = new Set(['workflow', 'function'])
+export const GENERATED_GRAPH_MODULES: ReadonlySet<string> = new Set([
+  'workflow',
+  'function',
+  'trigger',
+  'inputs',
+])
 
 /** Bundle path of the emitted core runtime module. */
 export const RUNTIME_MODULE_PATH = `${AWAITSTEP_MODULE_DIR}runtime.ts`

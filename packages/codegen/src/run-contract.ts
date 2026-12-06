@@ -10,7 +10,7 @@
 export const INSTANCE_ID_HEADER = 'X-AwaitStep-Instance-Id'
 
 /** An instance id AwaitStep takes: up to 100 letters, digits, `-` or `_`, not starting with `-`. */
-const INSTANCE_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/
+export const INSTANCE_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/
 /** An event type as a wait takes one: up to 100 letters, digits, `-` or `_`. */
 const EVENT_TYPE = /^[A-Za-z0-9_-]{1,100}$/
 

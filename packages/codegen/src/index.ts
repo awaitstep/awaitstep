@@ -310,6 +310,19 @@ export type { PortableWorkflow } from './graph/universal.js'
 
 // ── Neutral handler contract ──
 export { handlerModuleScaffold } from './handlers.js'
+export {
+  INPUTS_MODULE_PATH,
+  NO_HTTP_TRIGGER_MESSAGE,
+  NO_HTTP_FUNCTION_TRIGGER_MESSAGE,
+  TRIGGER_RUN_IMPORT,
+  TRIGGER_MODULE_PATH,
+  triggerBundleFiles,
+  triggerFetchScaffold,
+  triggerModuleSource,
+  triggerScheduledScaffold,
+  withTriggerFetch,
+} from './trigger-module.js'
 export type { HandlerTarget } from './handlers.js'
+export { triggerEntryChanges, type EntryFileChange } from './trigger-entries.js'
 
 export { splitEnvVars } from './env-vars.js'

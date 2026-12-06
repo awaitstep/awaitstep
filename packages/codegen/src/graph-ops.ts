@@ -1,4 +1,4 @@
-import type { ArtifactIR, Edge, NodeId } from '@awaitstep/ir'
+import type { ArtifactIR, Edge, NodeId, WorkflowTrigger } from '@awaitstep/ir'
 import { insertNode, type NewNode, type StepPlacement } from './graph-edit.js'
 import { removeNode } from './graph-remove.js'
 import { followStepFunctionNames } from './step-module.js'
@@ -32,6 +32,8 @@ export type GraphOp =
       /** The connections out of the node, when this edit changes them. */
       edges?: { base: OutgoingEdge[]; edited: OutgoingEdge[] }
     }
+  /** The Trigger node set as a whole, or removed with null; the last one wins. */
+  | { kind: 'trigger'; trigger: WorkflowTrigger | null }
 
 export type ApplyGraphOpResult = { ok: true; ir: ArtifactIR } | { ok: false; reason: string }
 
@@ -79,6 +81,10 @@ export function applyGraphOp(ir: ArtifactIR, op: GraphOp): ApplyGraphOpResult {
     }
     case 'fields':
       return applyNodeEdit(ir, op)
+    case 'trigger': {
+      const { trigger: _trigger, ...rest } = ir
+      return { ok: true, ir: op.trigger ? { ...rest, trigger: op.trigger } : rest }
+    }
   }
 }
 

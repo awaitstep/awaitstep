@@ -429,3 +429,18 @@ describe('a node edit replayed on a version that moved', () => {
     })
   })
 })
+
+describe('the trigger graph op', () => {
+  it('sets the trigger, replaces it, and removes it with null', () => {
+    const doc = chain()
+    const trigger = { inputs: [], schedules: ['0 9 * * *'] }
+    const set = applyGraphOps(doc, [
+      { kind: 'trigger', trigger: { inputs: [], http: { method: 'POST' } } },
+      { kind: 'trigger', trigger },
+    ])
+    expect(set.ir.trigger).toEqual(trigger)
+    expect(set.dropped).toEqual([])
+    const removed = applyGraphOp(set.ir, { kind: 'trigger', trigger: null })
+    expect(removed.ok && removed.ir).not.toHaveProperty('trigger')
+  })
+})

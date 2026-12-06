@@ -1,0 +1,281 @@
+import {
+  hasHandlerModules,
+  inputSourceOf,
+  inputsTypeSource,
+  type ProjectHandlerModules,
+  type WorkflowTrigger,
+} from '@awaitstep/ir'
+import type { HandlerTarget } from './handlers.js'
+import { INPUTS_RUNTIME_SOURCE } from './inputs-source.js'
+import { INSTANCE_ID } from './run-contract.js'
+import { AWAITSTEP_MODULE_DIR } from './runtime.js'
+import type { GeneratedFile } from './types.js'
+
+/** Bundle path of the module generated from the Trigger node, imported as `#awaitstep/trigger`. */
+export const TRIGGER_MODULE_PATH = `${AWAITSTEP_MODULE_DIR}trigger.ts`
+
+/** Bundle path of the inputs validator the trigger module calls, `#awaitstep/inputs`. */
+export const INPUTS_MODULE_PATH = `${AWAITSTEP_MODULE_DIR}inputs.ts`
+
+/** The answer a worker gives every request when its trigger has HTTP off. */
+export const NO_HTTP_TRIGGER_MESSAGE = 'This workflow has no HTTP trigger'
+
+/** The same for a function. */
+export const NO_HTTP_FUNCTION_TRIGGER_MESSAGE = 'This function has no HTTP trigger'
+
+// No prototype: `?__proto__=` or `?toString=` is a value like any other.
+const READ_QUERY = `  const query: Record<string, string | string[]> = Object.create(null);
+  for (const [key, value] of new URL(request.url).searchParams) {
+    const known = query[key];
+    query[key] = known === undefined ? value : Array.isArray(known) ? [...known, value] : [known, value];
+  }
+  const value: unknown = query;`
+
+const READ_BODY = `  const text = await request.text();
+  let value: unknown = undefined;
+  if (text.trim() !== "") {
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return { ok: false, response: Response.json({ error: "The body must be JSON" }, { status: 400 }) };
+    }
+  }`
+
+function startRun(target: HandlerTarget): string {
+  return target === 'script'
+    ? `    return Response.json(await runGraph(env, { payload: read.params }));`
+    : `    const options = read.instanceId ? { instanceId: read.instanceId } : undefined;
+    return Response.json(await startWorkflow(env, read.params, options), { status: 202 });`
+}
+
+/**
+ * `awaitstep/trigger.ts`: the HTTP entry the Trigger node describes. Read-only
+ * and rebuilt on every generate. `readInputs` checks a request against the
+ * declared inputs; the default export answers as the node is set up, and a
+ * project's own `handlers/fetch.ts` may call either.
+ */
+export function triggerModuleSource(trigger: WorkflowTrigger, target: HandlerTarget): string {
+  const method = trigger.http?.method
+  const source = inputSourceOf(method ?? 'POST')
+  const graphImport =
+    target === 'script'
+      ? 'import { runGraph } from "#awaitstep/function";'
+      : `import { startWorkflow${method && method !== 'GET' ? ', workflowStatus' : ''} } from "#awaitstep/workflow";`
+  const run =
+    target === 'script'
+      ? 'return runGraph(env, { payload: checked.params });'
+      : 'return startWorkflow(env, checked.params as Inputs);'
+
+  const header = `// Generated from the Trigger node — do not edit. Change the node, or edit
+// handlers/fetch.ts and handlers/scheduled.ts, which call what this exports.
+${graphImport}
+import { validateInputs, type TriggerInput } from "#awaitstep/inputs";
+import type { FetchContext } from "#awaitstep/runtime";
+import type { Env } from "#awaitstep/env";
+
+const INPUTS: TriggerInput[] = ${JSON.stringify(trigger.inputs)};
+
+/** What a run is given, as the Trigger node declares it. */
+export type Inputs = ${inputsTypeSource(trigger.inputs)};
+
+/**
+ * The request's inputs, checked against the Trigger node: read from the
+ * ${source === 'query' ? 'query string' : 'JSON body'}, with defaults filled in. \`instanceId\`, when the request
+ * sent one, names the run. On a problem, the answer to give: \`400\` for a body
+ * that isn't JSON, \`422\` for inputs or an \`instanceId\` that break the rules.
+ */
+export async function readInputs(
+  request: Request,
+): Promise<{ ok: true; params: Inputs; instanceId?: string } | { ok: false; response: Response }> {
+${source === 'query' ? READ_QUERY : READ_BODY}
+  const checked = validateInputs(INPUTS, value, "${source}");
+  if (!checked.ok) {
+    return {
+      ok: false,
+      response: Response.json({ error: "The inputs are not valid", fields: checked.fields }, { status: 422 }),
+    };
+  }
+  const named = (value as { instanceId?: unknown } | null | undefined)?.instanceId;
+  const instanceId = typeof named === "string" && named.trim() !== "" ? named : undefined;
+  if (instanceId !== undefined && !/${INSTANCE_ID.source}/.test(instanceId)) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: "instanceId takes up to 100 letters, digits, - or _, not starting with -" },
+        { status: 422 },
+      ),
+    };
+  }
+  return { ok: true, params: checked.params as Inputs, ...(instanceId !== undefined && { instanceId }) };
+}
+
+/**
+ * ${target === 'script' ? 'Runs the function' : 'Starts a run'} with \`params\` checked and defaulted as a request's
+ * would be, whatever the HTTP settings: each schedule calls this.
+ */
+export async function runTrigger(env: Env, params: unknown): Promise<unknown> {
+  const checked = validateInputs(INPUTS, params);
+  if (!checked.ok) {
+    const problems = checked.fields.map((field) => \`\${field.path || "body"}: \${field.message}\`);
+    throw new Error(\`The inputs are not valid (\${problems.join("; ")})\`);
+  }
+  ${run}
+}
+`
+
+  if (!method) {
+    return `${header}
+/** HTTP is off on the Trigger node: nothing starts over HTTP. */
+export default async function httpTrigger(_context: FetchContext<Env>): Promise<Response> {
+  return Response.json({ error: ${JSON.stringify(target === 'script' ? NO_HTTP_FUNCTION_TRIGGER_MESSAGE : NO_HTTP_TRIGGER_MESSAGE)} }, { status: 404 });
+}
+`
+  }
+
+  // A workflow's status stays one GET away, unless GET is how it starts.
+  const statusRoute =
+    target === 'workflow' && method !== 'GET'
+      ? `    if (request.method === "GET") {
+      const instanceId = new URL(request.url).searchParams.get("instanceId");
+      if (instanceId) {
+        const status = await workflowStatus(env, instanceId);
+        if (!status) return Response.json({ error: "Instance not found" }, { status: 404 });
+        return Response.json(status);
+      }
+    }
+`
+      : ''
+
+  return `${header}
+/** Answers as the Trigger node is set up: a ${method} with valid inputs ${target === 'script' ? 'runs the function' : 'starts a run'}. */
+export default async function httpTrigger({ request, env }: FetchContext<Env>): Promise<Response> {
+  try {
+${statusRoute}    if (request.method !== "${method}") {
+      return Response.json({ error: "Send a ${method} request" }, { status: 405, headers: { Allow: "${method}" } });
+    }
+    const read = await readInputs(request);
+    if (!read.ok) return read.response;
+${startRun(target)}
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
+  }
+}
+`
+}
+
+/**
+ * The `handlers/fetch.ts` a project with a Trigger node holds: the node's own
+ * answer, with room to add checks before it. The node's settings keep applying.
+ */
+export function triggerFetchScaffold(): string {
+  return `import httpTrigger from "#awaitstep/trigger";
+import type { FetchContext } from "#awaitstep/runtime";
+import type { Env } from "#awaitstep/env";
+
+// Your HTTP entry. \`httpTrigger\` answers as the Trigger node is set up; add
+// your own checks (a token, a signature) before it, or call \`readInputs\` to
+// take the request's inputs and answer yourself (import it from the same module).
+export default async function (context: FetchContext<Env>): Promise<Response> {
+  return httpTrigger(context);
+}
+`
+}
+
+/**
+ * The `handlers/scheduled.ts` a project with a Trigger node holds while the
+ * node has schedules: each starts a run with its inputs, checked as a
+ * request's would be.
+ */
+export function triggerScheduledScaffold(): string {
+  return `import { runTrigger } from "#awaitstep/trigger";
+import type { ScheduledContext } from "#awaitstep/runtime";
+import type { Env } from "#awaitstep/env";
+
+// Runs on each of the Trigger node's schedules. \`runTrigger\` checks the
+// schedule's inputs and starts the run; add your own work around it.
+export default async function ({ env, params }: ScheduledContext<Env>): Promise<void> {
+  await runTrigger(env, params);
+}
+`
+}
+
+/**
+ * What the Code view shows for `awaitstep/inputs.ts`: its contract, not its
+ * workings. The validator is built on zod, which stays an implementation
+ * detail; a deploy bundles the real module.
+ */
+const INPUTS_DECLARATIONS = `// Generated — do not edit. Checks a request's inputs against the Trigger node.
+export interface TriggerInput {
+  name: string;
+  type: "string" | "number" | "integer" | "boolean" | "object" | "array";
+  required?: boolean;
+  default?: unknown;
+  enum?: string[];
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  format?: "email" | "url" | "uuid" | "datetime";
+  min?: number;
+  max?: number;
+  items?: Omit<TriggerInput, "name">;
+  fields?: TriggerInput[];
+}
+
+/** One problem with one value: its dotted path (\`items.0.sku\`) and what is wrong. */
+export interface InputProblem {
+  path: string;
+  message: string;
+}
+
+/** Checks a JSON body, or a query string's text values, against the declared inputs. */
+export declare function validateInputs(
+  inputs: readonly TriggerInput[],
+  value: unknown,
+  source?: "body" | "query",
+): { ok: true; params: unknown } | { ok: false; fields: InputProblem[] };
+`
+
+/**
+ * The modules a bundle carries for its Trigger node, or none without one:
+ * `awaitstep/trigger.ts` and the validator it calls. `presentation` is the
+ * Code view's bundle, which shows the validator's declarations only.
+ */
+export function triggerBundleFiles(
+  trigger: WorkflowTrigger | undefined,
+  target: HandlerTarget,
+  options: { presentation?: boolean } = {},
+): GeneratedFile[] {
+  if (!trigger) return []
+  return [
+    { path: TRIGGER_MODULE_PATH, source: triggerModuleSource(trigger, target), role: 'module' },
+    {
+      path: INPUTS_MODULE_PATH,
+      source: options.presentation
+        ? INPUTS_DECLARATIONS
+        : `// Generated from @awaitstep/ir — do not edit.\n${INPUTS_RUNTIME_SOURCE}`,
+      role: 'module',
+    },
+  ]
+}
+
+/** How an entry imports the Trigger node's non-HTTP run, for its schedules. */
+export const TRIGGER_RUN_IMPORT =
+  'import { runTrigger as awaitstepRunTrigger } from "#awaitstep/trigger";'
+
+/**
+ * The handler modules an entry wires, with the Trigger node's module as the
+ * fetch handler when the project has none of its own: `handlers/fetch.ts`
+ * always wins, and a document without a trigger, or still on annotated
+ * trigger code, keeps what it has.
+ */
+export function withTriggerFetch(
+  modules: ProjectHandlerModules,
+  trigger: WorkflowTrigger | undefined,
+  legacyTriggerCode?: string,
+): ProjectHandlerModules {
+  if (!trigger || modules.fetch) return modules
+  // A project still on annotated trigger code keeps it: wiring a module would
+  // switch the entry to handler modules and drop that code.
+  if (legacyTriggerCode?.trim() && !hasHandlerModules(modules)) return modules
+  return { ...modules, fetch: TRIGGER_MODULE_PATH }
+}
