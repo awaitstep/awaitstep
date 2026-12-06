@@ -7,6 +7,7 @@ import { useWorkflowStore } from '../../stores/workflow-store'
 const mocks = vi.hoisted(() => ({
   updateWorkflow: vi.fn(() => Promise.resolve({})),
   createVersion: vi.fn(() => Promise.resolve({})),
+  previewTriggerSave: vi.fn(() => Promise.resolve({ notices: [] as unknown[] })),
   toastError: vi.fn(),
   // What the app's mutation toasts (the real actionToast) would say.
   sonner: { success: vi.fn(), error: vi.fn() },
@@ -20,6 +21,7 @@ vi.mock('../../lib/api-client', async (importOriginal) => ({
   api: {
     updateWorkflow: mocks.updateWorkflow,
     createVersion: mocks.createVersion,
+    previewTriggerSave: mocks.previewTriggerSave,
     createWorkflow: (...args: unknown[]) =>
       (mocks as unknown as { createWorkflow: (...a: unknown[]) => unknown }).createWorkflow(
         ...args,
@@ -59,6 +61,8 @@ function mount(hasVersion: boolean) {
 beforeEach(() => {
   vi.clearAllMocks()
   useWorkflowStore.getState().reset()
+  // As a loaded workflow: its Trigger node is the saved one.
+  useWorkflowStore.setState({ savedTrigger: useWorkflowStore.getState().trigger })
   useWorkflowStore.getState().setMetadata({ name: 'Renamed' })
 })
 
@@ -582,5 +586,119 @@ describe('a step whose code has errors', () => {
     })
     expect(saved).toBe(true)
     expect(mocks.createVersion).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ── Changes to how runs start ask first ─────────────────────────────────
+
+const { useTriggerSaveStore } = await import('../../stores/trigger-save-store')
+
+describe('a save that changes the Trigger node', () => {
+  const saved = { inputs: [], http: { method: 'POST' as const }, schedules: ['0 9 * * *'] }
+
+  beforeEach(() => useTriggerSaveStore.setState({ asking: null, waiter: null }))
+
+  it.each([
+    ['writes nothing on Keep editing', false, 0],
+    ['saves on Save', true, 1],
+  ])('asks before removing it, and %s', async (_name, confirmed, posts) => {
+    drawStep('g1')
+    useWorkflowStore.setState({ savedTrigger: saved, trigger: null })
+    mocks.previewTriggerSave.mockResolvedValueOnce({
+      notices: [
+        { kind: 'trigger-removed', inputs: 0, schedules: 1, stillImporting: [], unscheduled: [] },
+      ],
+    })
+    mocks.createVersion.mockResolvedValueOnce({ id: 'v2', graphHash: 'g2' })
+    const { result } = mount(true)
+    let outcome: Promise<boolean> = Promise.resolve(false)
+    act(() => {
+      outcome = result.current.saveNow()
+    })
+    await waitFor(() => expect(useTriggerSaveStore.getState().asking).not.toBeNull())
+    expect(mocks.createVersion).not.toHaveBeenCalled()
+    await act(async () => {
+      useTriggerSaveStore.getState().answer(confirmed)
+      expect(await outcome).toBe(confirmed)
+    })
+    expect(mocks.createVersion).toHaveBeenCalledTimes(posts)
+    if (confirmed) expect(useWorkflowStore.getState().savedTrigger).toBeNull()
+  })
+
+  it('sends the confirmed replace when a new node takes over changed entry files', async () => {
+    drawStep('g1')
+    useWorkflowStore.setState({ savedTrigger: null, trigger: saved })
+    mocks.previewTriggerSave.mockResolvedValueOnce({
+      notices: [{ kind: 'trigger-added', replaces: ['handlers/fetch.ts'], deploySchedules: false }],
+    })
+    mocks.createVersion.mockResolvedValueOnce({ id: 'v2', graphHash: 'g2' })
+    const { result } = mount(true)
+    let outcome: Promise<boolean> = Promise.resolve(false)
+    act(() => {
+      outcome = result.current.saveNow()
+    })
+    await waitFor(() => expect(useTriggerSaveStore.getState().asking).not.toBeNull())
+    await act(async () => {
+      useTriggerSaveStore.getState().answer(true)
+      await outcome
+    })
+    const data = (mocks.createVersion.mock.calls[0] as unknown[])[1] as {
+      replaceEntries?: string[]
+    }
+    expect(data.replaceEntries).toEqual(['handlers/fetch.ts'])
+  })
+
+  it('asks before Deploy saves a trigger change, and opens nothing on Keep editing', async () => {
+    const { useDeployDialogStore } = await import('../../stores/deploy-dialog-store')
+    drawStep('g1')
+    useWorkflowStore.setState({ savedTrigger: saved, trigger: null })
+    mocks.previewTriggerSave.mockResolvedValueOnce({
+      notices: [
+        { kind: 'trigger-removed', inputs: 0, schedules: 1, stillImporting: [], unscheduled: [] },
+      ],
+    })
+    const { result } = mount(true)
+    let deploying: Promise<void> = Promise.resolve()
+    act(() => {
+      deploying = result.current.handleDeploy()
+    })
+    await waitFor(() => expect(useTriggerSaveStore.getState().asking).not.toBeNull())
+    await act(async () => {
+      useTriggerSaveStore.getState().answer(false)
+      await deploying
+    })
+    expect(mocks.createVersion).not.toHaveBeenCalled()
+    expect(useDeployDialogStore.getState().open).toBe(false)
+  })
+
+  it('guards a new workflow from its first save on, before any reload', async () => {
+    drawStep(null)
+    useWorkflowStore.setState({ savedTrigger: null, trigger: saved })
+    mocks.createVersion.mockResolvedValueOnce({ id: 'v1', graphHash: 'g1' })
+    const { result } = mount(false)
+    await act(async () => {
+      expect(await result.current.saveNow()).toBe(true)
+    })
+    // A first save asks nothing; once it is stored, removing the node is a change.
+    expect(mocks.previewTriggerSave).not.toHaveBeenCalled()
+    useWorkflowStore.setState({ trigger: null, isDirty: true })
+    let outcome: string | undefined
+    await act(async () => {
+      outcome = await result.current.saveSilent()
+    })
+    expect(outcome).toBe('skipped')
+  })
+
+  it('never autosaves a trigger change; Save asks about it', async () => {
+    drawStep('g1')
+    useWorkflowStore.setState({ savedTrigger: saved, trigger: null })
+    const { result } = mount(true)
+    let outcome: string | undefined
+    await act(async () => {
+      outcome = await result.current.saveSilent()
+    })
+    expect(outcome).toBe('skipped')
+    expect(mocks.createVersion).not.toHaveBeenCalled()
+    expect(mocks.previewTriggerSave).not.toHaveBeenCalled()
   })
 })

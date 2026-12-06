@@ -1,6 +1,8 @@
+import { TRIGGER_NODE_ID } from '../trigger/trigger-view'
 import { describe, it, expect } from 'vitest'
 import {
   buildWorkflowStoreState,
+  nodeParamApplied,
   nodeToSelectOnce,
   deriveReadOnlyState,
   deriveDeploymentState,
@@ -244,6 +246,43 @@ describe('buildWorkflowStoreState', () => {
     const nodes = result.nodes as { id: string; selected?: boolean }[]
     expect(nodes.find((n) => n.id === 'n2')?.selected).toBe(true)
     expect(nodes.find((n) => n.id === 'n1')?.selected).toBeUndefined()
+  })
+
+  it('opens with the Trigger node selected when the version has one, and not otherwise', () => {
+    const withTrigger = {
+      ...baseVersion,
+      ir: JSON.stringify({
+        ...JSON.parse(baseVersion.ir),
+        trigger: { inputs: [], http: { method: 'POST' } },
+      }),
+    }
+    const selectNodeId = TRIGGER_NODE_ID
+    expect(
+      buildWorkflowStoreState(baseWorkflow, withTrigger, 1, false, { selectNodeId }).selectedNodeId,
+    ).toBe(TRIGGER_NODE_ID)
+    expect(
+      'selectedNodeId' in
+        buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, { selectNodeId }),
+    ).toBe(false)
+  })
+
+  it('keeps the Trigger node selected across a refetch, and drops it once the node is gone', () => {
+    const trigger = { inputs: [], http: { method: 'POST' as const } }
+    const withTrigger = {
+      ...baseVersion,
+      ir: JSON.stringify({ ...JSON.parse(baseVersion.ir), trigger }),
+    }
+    const kept = buildWorkflowStoreState(baseWorkflow, withTrigger, 1, false, {
+      keepSelectedNodeId: TRIGGER_NODE_ID,
+    })
+    expect(kept.selectedNodeId).toBe(TRIGGER_NODE_ID)
+    // The saved trigger is what the banner and Save compare against.
+    expect(kept.savedTrigger).toEqual(trigger)
+    expect(
+      buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, {
+        keepSelectedNodeId: TRIGGER_NODE_ID,
+      }).selectedNodeId,
+    ).toBeNull()
   })
 
   it('ignores a node id the version does not have, such as a step deleted since', () => {
@@ -605,5 +644,20 @@ describe('buildWorkflowStoreState graphHash', () => {
     expect(
       buildWorkflowStoreState(baseWorkflow, null, 0, false, { graphHash: null }).graphHash,
     ).toBeNull()
+  })
+})
+
+describe('nodeParamApplied', () => {
+  it.each([
+    [
+      'selected on this hydration',
+      { wanted: '__trigger__', selected: '__trigger__' },
+      '__trigger__',
+    ],
+    ['nothing asked of this hydration', { wanted: undefined, selected: null }, '__trigger__'],
+    // Arriving from Code: the cached read predates the node, the fresh one has it.
+    ['not there yet in a stale read', { wanted: '__trigger__', selected: null }, undefined],
+  ])('%s', (_name, input, expected) => {
+    expect(nodeParamApplied({ param: '__trigger__', applied: undefined, ...input })).toBe(expected)
   })
 })

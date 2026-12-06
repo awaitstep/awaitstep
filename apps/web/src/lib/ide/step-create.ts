@@ -7,6 +7,7 @@ import {
   type WorkflowNode,
   type WorkflowTrigger,
 } from '@awaitstep/ir'
+import { sameTrigger } from '../trigger/trigger-edit'
 import {
   applyGraphOp,
   applyGraphOps,
@@ -299,19 +300,6 @@ function armOf(
 }
 
 /** The fields whose values differ (order and absent-vs-undefined aside). */
-/** JSON with object keys sorted: equal triggers compare equal however their keys were ordered. */
-function sortedJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    item !== null && typeof item === 'object' && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-      : item,
-  )
-}
-
-function sameTrigger(a: WorkflowTrigger | null, b: WorkflowTrigger | null): boolean {
-  return sortedJson(a) === sortedJson(b)
-}
-
 function changedKeys(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
     (key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]),

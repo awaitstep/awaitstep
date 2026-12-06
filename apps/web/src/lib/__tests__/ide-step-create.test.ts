@@ -7,6 +7,7 @@ import { discardGraphOp, discardLastGraphOp, pruneGraphOps } from '../ide/graph-
 import { loadVersionDocument, type LoadedVersion } from '../ide/node-source'
 import { createStepCreator, type StepCreateDeps } from '../ide/step-create'
 import { GRAPH_EDITS_KEY, createStepSaver } from '../ide/step-save'
+import { withTriggerReplace } from '../trigger/save-guard'
 import { useIdeStore } from '../../stores/ide-store'
 
 const metadata = { name: 'orders', version: 3, createdAt: 't', updatedAt: 't' }
@@ -679,6 +680,24 @@ describe('Trigger node edits in Code', () => {
     h.creator.saveTrigger({ inputs: trigger.inputs })
     h.creator.saveTrigger({ http: { method: 'POST' }, inputs: trigger.inputs })
     expect(waiting()).toEqual([])
+  })
+
+  it('posts the confirmed replace with the trigger edit it was given to, and with no other save', async () => {
+    const h = harness()
+    h.creator.saveTrigger(trigger)
+    useIdeStore
+      .getState()
+      .replaceGraphOps(withTriggerReplace(useIdeStore.getState().graphOps, ['handlers/fetch.ts']))
+    await h.saver.save([GRAPH_EDITS_KEY])
+    expect(
+      (h.createVersion.mock.calls[0]![1] as { replaceEntries?: string[] }).replaceEntries,
+    ).toEqual(['handlers/fetch.ts'])
+    // The next save carries no trigger edit, so no replace either.
+    h.canvasSaved(posted(h.createVersion).ir, 'g-saved')
+    pruneGraphOps(useIdeStore.getState, h.loaded(), h.notify)
+    h.creator.remove('mail')
+    await h.saver.save([GRAPH_EDITS_KEY])
+    expect(h.createVersion.mock.calls[1]![1]).not.toHaveProperty('replaceEntries')
   })
 
   it('records nothing on a read-only version', () => {

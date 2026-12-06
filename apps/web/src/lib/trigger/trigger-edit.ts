@@ -188,3 +188,20 @@ export function defaultToText(value: unknown): string {
   if (value === undefined) return ''
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
+
+/** JSON with object keys sorted: equal triggers compare equal however their keys were ordered. */
+function sortedJson(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  )
+}
+
+/** Whether two triggers are the same settings (none and none included). */
+export function sameTrigger(
+  a: WorkflowTrigger | null | undefined,
+  b: WorkflowTrigger | null | undefined,
+): boolean {
+  return sortedJson(a) === sortedJson(b)
+}

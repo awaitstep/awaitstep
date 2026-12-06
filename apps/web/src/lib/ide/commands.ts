@@ -1,3 +1,4 @@
+import { isTriggerNodeId } from '../trigger/trigger-view'
 import type { IdeShortcutId } from './shortcuts'
 
 export type IdeCommandGroup = 'file' | 'navigate' | 'view' | 'run'
@@ -109,8 +110,10 @@ export function buildIdeCommands(ctx: IdeCommandContext): IdeCommand[] {
   const blocked = ctx.runBlockedReason
   const reason = blocked === null ? {} : { disabledReason: blocked }
   const newStepReason = ctx.canEdit ? null : ctx.editBlockedReason
-  // The picked node, else the step whose file is open.
-  const removeTarget = ctx.selectedNodeId ?? ctx.activeStepId
+  // The picked node, else the step whose file is open. The Trigger node is
+  // removed from its own inspector, never as a step.
+  const picked = isTriggerNodeId(ctx.selectedNodeId) ? null : ctx.selectedNodeId
+  const removeTarget = picked ?? ctx.activeStepId
   return [
     {
       id: 'file.save',

@@ -30,6 +30,11 @@ export interface PendingGraphOp {
    * post already carries it.
    */
   saving?: true
+  /**
+   * On a trigger edit: the entry files the person confirmed that adding the
+   * node replaces. Travels with the save that posts this edit.
+   */
+  replaceEntries?: string[]
 }
 
 /** A pending operation that no longer applies, worded for the notice. */

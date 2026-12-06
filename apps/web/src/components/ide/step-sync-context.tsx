@@ -20,6 +20,8 @@ export interface StepSyncValue {
   nodes: ReadonlyMap<string, WorkflowNode>
   /** The graph's edges, for the create action's placement choices. */
   edges: readonly StepSyncEdge[]
+  /** The project's stored paths, e.g. which entry files exist. */
+  projectPaths: ReadonlySet<string>
   /** The node the saved IR starts at, or null for an empty graph. */
   entryNodeId: string | null
   /** The nodes reachable from the entry; the rest are listed with "Not connected". */
@@ -177,6 +179,7 @@ export function StepSyncProvider({
       rows,
       nodes,
       edges: graphEdges,
+      projectPaths,
       entryNodeId,
       reachable,
       takenStepIds,
@@ -201,6 +204,7 @@ export function StepSyncProvider({
       versions,
       graphVersionId,
       codeVersionId,
+      projectPaths,
     ],
   )
   return <StepSyncContext.Provider value={value}>{children}</StepSyncContext.Provider>

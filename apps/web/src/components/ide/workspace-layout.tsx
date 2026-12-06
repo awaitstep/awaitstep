@@ -35,6 +35,8 @@ import { SideBarTabs } from './side-bar-tabs'
 import { StatusBar } from './status-bar'
 import { StepsView } from './steps-view'
 import { NodeEditProvider } from './node-edit-context'
+import { CodeTriggerSheet } from '../trigger/code-trigger-entry'
+import { TriggerSaveDialog } from '../trigger/trigger-save-dialog'
 import { StepSyncProvider } from './step-sync-context'
 
 // React Flow and every node component would otherwise load on each visit to
@@ -444,6 +446,8 @@ export function WorkspaceLayout({
         saveTrigger={projectFiles.saveTrigger}
       >
         {view}
+        <CodeTriggerSheet />
+        <TriggerSaveDialog />
       </NodeEditProvider>
     </StepSyncProvider>
   )

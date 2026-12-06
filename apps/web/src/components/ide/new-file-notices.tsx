@@ -1,4 +1,6 @@
 import { importSpecifier } from '../../lib/ide/project'
+import { entryFileNotice } from '../../lib/trigger/run-start-changes'
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { Button } from '../ui/button'
 import { EditorBanner } from './editor-banner'
 
@@ -36,4 +38,12 @@ export function EmptyFileHint({ path }: { path: string }) {
       {specifier ? `Export something, then import it as ${specifier}` : 'Empty file'}
     </p>
   )
+}
+
+/** Over `handlers/fetch.ts` / `handlers/scheduled.ts` while there is a Trigger node: whether its checks still run. */
+export function TriggerEntryBanner({ path, source }: { path: string; source: string }) {
+  const trigger = useWorkflowStore((s) => s.trigger)
+  const notice = entryFileNotice({ path, source, trigger })
+  if (!notice) return null
+  return <EditorBanner tone={notice.tone}>{notice.text}</EditorBanner>
 }

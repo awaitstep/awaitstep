@@ -46,6 +46,7 @@ import {
   type NodeSide,
 } from '../lib/canvas/node-sides'
 import { placeBeside } from '../lib/canvas/place-beside'
+import { isTriggerNodeId } from '../lib/trigger/trigger-view'
 import { copyToClipboard } from '../lib/utils'
 
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
@@ -204,6 +205,7 @@ const getInitialWorkflowState = () => ({
   runtimeProvider: null,
   // A new workflow starts with a Trigger node; a loaded one takes its document's.
   trigger: DEFAULT_TRIGGER as WorkflowTrigger | null,
+  savedTrigger: null as WorkflowTrigger | null,
   deployConfig: {},
   validationResult: null,
   simulationResult: null,
@@ -236,6 +238,11 @@ interface WorkflowState {
   runtimeProvider: string | null
   /** How the workflow is started from outside; null once its Trigger node is removed. */
   trigger: WorkflowTrigger | null
+  /**
+   * The Trigger node of the version last loaded or saved: what a save is
+   * compared with to know whether it changes how runs start. Not undoable.
+   */
+  savedTrigger: WorkflowTrigger | null
   deployConfig: DeployConfig
   validationResult: PublishValidationResult | null
   simulationResult: SimulationResult | null
@@ -1175,7 +1182,9 @@ function applyTimeTravel(direction: 'undo' | 'redo', step: () => void): TimeTrav
     isDirty: true,
     validationResult: null,
     simulationResult: null,
-    ...(after.selectedNodeId && !afterIds.has(after.selectedNodeId) && { selectedNodeId: null }),
+    ...(after.selectedNodeId &&
+      !afterIds.has(after.selectedNodeId) &&
+      !(isTriggerNodeId(after.selectedNodeId) && after.trigger) && { selectedNodeId: null }),
   })
   return {
     direction,

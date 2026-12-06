@@ -17,7 +17,13 @@ import { CompareView } from './compare-view'
 import { EditorFileBanner } from './editor-file-banner'
 import { LibraryFileBanner } from './library-file-banner'
 import type { BundledLibraryModule } from '../../lib/api-client'
-import { EmptyFileHint, FetchSkippedBanner, ScheduleBanner } from './new-file-notices'
+import {
+  EmptyFileHint,
+  FetchSkippedBanner,
+  ScheduleBanner,
+  TriggerEntryBanner,
+} from './new-file-notices'
+import { CodeTriggerChangesBanner } from '../trigger/trigger-changes-banner'
 import { HANDLER_FETCH_PATH, HANDLER_SCHEDULED_PATH } from '@awaitstep/ir'
 import { importSpecifier } from '../../lib/ide/project'
 import { FileStateBanner } from './file-state-banner'
@@ -217,6 +223,7 @@ export function EditorGroup({
     <div className="flex h-full min-h-0 flex-col">
       <RestoredDraftsBanner onCompare={review.onCompare} />
       <GraphConflictBanner bindings={review} />
+      <CodeTriggerChangesBanner />
       <div className="flex shrink-0 items-stretch border-b border-border bg-card">
         <div className="min-w-0 flex-1">
           <EditorTabs files={files} dirty={dirty} onRevertFile={onRevertFile} />
@@ -245,6 +252,9 @@ export function EditorGroup({
         activeFile.path === HANDLER_SCHEDULED_PATH && (
           <ScheduleBanner onOpenCanvas={onOpenCanvas} />
         )}
+      {activeFile && editability && !editability.readOnly && (
+        <TriggerEntryBanner path={activeFile.path} source={activeFile.source} />
+      )}
       {activeFile && fetchSkipped && activeFile.path === HANDLER_FETCH_PATH && (
         <FetchSkippedBanner />
       )}

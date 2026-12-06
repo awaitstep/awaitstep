@@ -17,6 +17,8 @@ import { LastRunOverlay } from './last-run-overlay'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { EditorToolbar } from './editor-toolbar'
 import { EditorDialogs, type CanvasConfirmAction } from './editor-dialogs'
+import { CanvasTriggerChangesBanner } from '../trigger/trigger-changes-banner'
+import { TriggerSaveDialog } from '../trigger/trigger-save-dialog'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
 import { CanvasSidePanels } from './canvas-side-panels'
 import { CanvasStatusBar } from './canvas-status-bar'
@@ -26,6 +28,7 @@ import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import {
   buildWorkflowStoreState,
   nodeToSelectOnce,
+  nodeParamApplied,
   deriveReadOnlyState,
   deriveDeploymentState,
 } from '../../lib/hydrate-workflow'
@@ -170,7 +173,6 @@ export function CanvasView({
     setWorkflowId(workflowId)
     if (fullData?.workflow) {
       const selectNodeId = nodeToSelectOnce(nodeParam, appliedNodeParam.current)
-      appliedNodeParam.current = nodeParam
       useWorkflowStore.setState(
         buildWorkflowStoreState(fullData.workflow, fullData.version, currentVersion, isReadOnly, {
           handlerModules: fullData.handlers.modules,
@@ -180,9 +182,16 @@ export function CanvasView({
         }),
       )
       clearWorkflowHistory()
+      const selected = useWorkflowStore.getState().selectedNodeId
+      appliedNodeParam.current = nodeParamApplied({
+        param: nodeParam,
+        applied: appliedNodeParam.current,
+        wanted: selectNodeId,
+        selected,
+      })
       // A step the URL names is there to be looked at: its inspector opens
       // even if it was hidden.
-      if (selectNodeId && useWorkflowStore.getState().selectedNodeId === selectNodeId) {
+      if (selectNodeId && selected === selectNodeId) {
         useCanvasLayoutStore.getState().setInspectorOpen(true)
       }
     }
@@ -395,6 +404,11 @@ export function CanvasView({
                   {canPickTemplate && !isReadOnly && showTemplatePicker && (
                     <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
                   )}
+                  {!isReadOnly && (
+                    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4 [&>*]:pointer-events-auto">
+                      <CanvasTriggerChangesBanner />
+                    </div>
+                  )}
                   {/* Top right: Last run and Bindings side by side. */}
                   <div className="absolute right-4 top-4 z-10 flex items-start gap-2">
                     {!isNew && <LastRunOverlay workflowId={workflowId} />}
@@ -417,6 +431,7 @@ export function CanvasView({
                 <CanvasStatusBar readOnly={isReadOnly} readOnlyReason={statusReason} />
               </div>
             ))}
+            <TriggerSaveDialog />
             <EditorDialogs
               confirmAction={confirmAction}
               setConfirmAction={setConfirmAction}

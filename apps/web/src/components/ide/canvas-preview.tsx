@@ -19,7 +19,8 @@ import { EDGE_COLOR, withFlow } from '../../lib/canvas/edge-flow'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { withContainerEdgeColors } from '../../lib/container-edge-colors'
 import { useWorkflowStore } from '../../stores/workflow-store'
-import { isTriggerNodeId, triggerView } from '../../lib/trigger/trigger-view'
+import { TRIGGER_NODE_ID, isTriggerNodeId, triggerView } from '../../lib/trigger/trigger-view'
+import { TriggerInspector } from '../trigger/trigger-inspector'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { highlightFor } from '../../lib/ide/step-map'
@@ -99,7 +100,13 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
       const selected = node.id === selectedNodeId
       return selected === Boolean(node.selected) ? node : { ...node, selected }
     })
-    return triggerShown ? [triggerShown.node, ...steps] : steps
+    if (!triggerShown) return steps
+    const triggerSelected = isTriggerNodeId(selectedNodeId)
+    const triggerNode =
+      triggerSelected === Boolean(triggerShown.node.selected)
+        ? triggerShown.node
+        : { ...triggerShown.node, selected: triggerSelected }
+    return [triggerNode, ...steps]
   }, [graphNodes, selectedNodeId, triggerShown])
   const { nodes, onNodesChange } = useMeasuredNodes(selectable)
   // Sides from the measured nodes: the sizes React Flow draws them at.
@@ -110,24 +117,28 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
   }, [nodes, graphNodes, edges, triggerShown])
   const outlines = outlineCss(OUTLINE_SCOPE, highlight.primary, highlight.usedBy)
   const selectedExists = selectedNodeId !== null && graphNodes.some((n) => n.id === selectedNodeId)
+  const triggerInspected = triggerShown !== null && isTriggerNodeId(selectedNodeId)
+  const inspectedNodeId = selectedExists || triggerInspected ? selectedNodeId : null
   const syncLabel = previewSyncLabel({ graphVersionId, codeVersionId, versions })
   const usedByCount = highlight.primary.length === 0 ? highlight.usedBy.length : 0
 
   function handleEditOnCanvas() {
     void switchView('canvas', {
       version: versionParam,
-      ...(selectedExists && { node: selectedNodeId }),
+      ...(inspectedNodeId && { node: inspectedNodeId }),
     })
   }
 
-  // The Trigger node has no file of its own: its settings are in the Steps list.
+  // The Trigger node has no file of its own: selecting it shows its inspector.
   const handleNodeClick: NodeMouseHandler = (_event, node) => {
-    if (isTriggerNodeId(node.id)) return
+    if (isTriggerNodeId(node.id)) {
+      useIdeStore.getState().selectNode(TRIGGER_NODE_ID)
+      return
+    }
     selectStep(map, node.id, 'editor')
   }
 
   const handleNodeDoubleClick: NodeMouseHandler = (_event, node) => {
-    if (isTriggerNodeId(node.id)) return
     void switchView('canvas', { version: versionParam, node: node.id })
   }
 
@@ -181,6 +192,7 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
         </div>
       )}
       {selectedExists && <StepInspector nodeId={selectedNodeId} />}
+      {triggerInspected && <TriggerInspector />}
       <div className={`${OUTLINE_SCOPE} min-h-0 flex-1`}>
         {outlines && <style>{outlines}</style>}
         {graphNodes.length === 0 ? (

@@ -20,10 +20,13 @@ import {
 import type { RemoveNodeOutcome } from '../lib/ide/step-remove'
 import { createPendingFileActions } from '../lib/ide/pending-file-actions'
 import { saveCheck, saveErrors } from '../lib/ide/save-check'
-import { createStepSaver } from '../lib/ide/step-save'
+import { createStepSaver, GRAPH_EDITS_KEY } from '../lib/ide/step-save'
 import type { PendingGraphOp } from '../lib/ide/graph-ops'
 import { discardGraphOp, discardLastGraphOp } from '../lib/ide/graph-ops-actions'
 import { useIdeStore } from '../stores/ide-store'
+import { useWorkflowStore } from '../stores/workflow-store'
+import { askTriggerSave } from '../lib/trigger/ask-trigger-save'
+import { entryEditsIn, withTriggerReplace } from '../lib/trigger/save-guard'
 import { useApi, useQueries } from '../contexts/api-client-context'
 import { liveErrorCount } from '../lib/monaco/live-errors'
 
@@ -228,6 +231,34 @@ export function useProjectFiles({
     ],
   )
 
+  function markTriggerReplace(replaceEntries: string[]) {
+    const store = useIdeStore.getState()
+    store.replaceGraphOps(withTriggerReplace(store.graphOps, replaceEntries))
+  }
+
+  // A save that changes how runs start asks first: the Trigger node when the
+  // save carries the graph edits, and the entry files it writes.
+  const askBeforeSave = useCallback(
+    async (keys: readonly string[] | 'all'): Promise<boolean> => {
+      const store = useIdeStore.getState()
+      const saved = stepSaver.currentVersion()?.doc.trigger ?? null
+      const carriesGraph =
+        keys === 'all' || keys.some((key) => key === GRAPH_EDITS_KEY || ownerOf(key) === 'step')
+      const answer = await askTriggerSave({
+        client: api,
+        workflowId,
+        kind: useWorkflowStore.getState().kind,
+        saved,
+        next: carriesGraph ? useWorkflowStore.getState().trigger : saved,
+        edits: entryEditsIn(keys, store),
+        hasVersion: latest.current.hasVersion,
+      })
+      if (answer.proceed && carriesGraph) markTriggerReplace(answer.replaceEntries)
+      return answer.proceed
+    },
+    [api, workflowId, stepSaver, ownerOf],
+  )
+
   const busy = inFlight > 0
   return useMemo(() => {
     async function track<T>(work: () => Promise<T>): Promise<T> {
@@ -238,10 +269,20 @@ export function useProjectFiles({
         setInFlight((n) => n - 1)
       }
     }
+    // A declined save writes nothing; each path reads as not saved.
+    async function asked<T>(keys: readonly string[] | 'all', work: () => Promise<T>, declined: T) {
+      if (!(await askBeforeSave(keys))) return declined
+      return track(work)
+    }
     return {
-      saveFile: (path: string) => track(() => actions.saveFile(path)),
-      saveFiles: (paths: readonly string[]) => track(() => actions.saveFiles(paths)),
-      saveAll: () => track(() => actions.saveAll()),
+      saveFile: (path: string) => asked([path], () => actions.saveFile(path), false),
+      saveFiles: (paths: readonly string[]) =>
+        asked(
+          paths,
+          () => actions.saveFiles(paths),
+          paths.map(() => false),
+        ),
+      saveAll: () => asked('all', () => actions.saveAll(), 0),
       isHeldBack: actions.isHeldBack,
       overwriteFile: (path: string, serverHash: string | null) =>
         track(() => actions.overwriteFile(path, serverHash)),

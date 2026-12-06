@@ -24,6 +24,7 @@ import type {
   ItemRunStatus,
   ItemVersions,
   LiveDeployment,
+  WorkflowTrigger,
 } from '@awaitstep/ir'
 import type {
   ItemDeploySettings,
@@ -32,6 +33,7 @@ import type {
   RunStepAttempt,
   RuntimeRequirement,
   SourceDiagnostic,
+  TriggerSaveNotice,
 } from '@awaitstep/codegen'
 import type {
   GeneratedFile,
@@ -980,11 +982,22 @@ export function createApiClient(scope: () => ApiScope) {
      */
     createVersion(
       workflowId: string,
-      data: { ir: unknown; baseGraphHash?: string },
+      data: { ir: unknown; baseGraphHash?: string; replaceEntries?: string[] },
     ): Promise<SavedVersion> {
       return versionRequest(withProject(`/workflows/${pathSegment(workflowId)}/versions`), {
         method: 'POST',
         body: JSON.stringify(data),
+      })
+    },
+
+    /** What a save of this trigger and these entry-file changes would do to how runs start. Writes nothing. */
+    previewTriggerSave(
+      workflowId: string,
+      body: { trigger: WorkflowTrigger | null; files: { path: string; source: string | null }[] },
+    ): Promise<{ notices: TriggerSaveNotice[] }> {
+      return request(withProject(`/workflows/${pathSegment(workflowId)}/versions/entry-preview`), {
+        method: 'POST',
+        body: JSON.stringify(body),
       })
     },
 
