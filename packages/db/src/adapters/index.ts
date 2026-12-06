@@ -284,7 +284,7 @@ import { RunDeliveriesAdapter } from './run-deliveries.js'
 import { RunStepsAdapter } from './run-steps.js'
 import { WorkflowFilesAdapter } from './workflow-files.js'
 import { TestSessionsAdapter } from './test-sessions.js'
-import { DeploymentsAdapter, staleView } from './deployments.js'
+import { DeploymentsAdapter } from './deployments.js'
 import { settledAttempt } from './live-deployment.js'
 import type {
   CancelDeploymentAnswer,
@@ -2195,51 +2195,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this._deployments.listByWorkflow(workflowId, pagination)
   }
 
-  async listRecentDeploymentsByProject(
+  listRecentDeploymentsByProject(
     projectId: string,
     pagination?: PaginationParams,
     visibleTo?: string,
     workspaceId?: string,
-  ): Promise<PaginatedResult<Deployment>> {
-    const limit = clampLimit(pagination?.limit)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = this._schema.workflows as any
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d = this._schema.deployments as any
-
-    const conditions = [eq(w.projectId, projectId)]
-    if (workspaceId) conditions.push(eq(w.workspaceId, workspaceId))
-    if (visibleTo) {
-      conditions.push(
-        this._roles().workflowVisible(visibleTo, sql.raw('"workflows"."workspace_id"')),
-      )
-    }
-    if (pagination?.cursor) {
-      const { id: cursorId, timestamp } = decodeCursor(pagination.cursor)
-      conditions.push(
-        or(lt(d.createdAt, timestamp), and(eq(d.createdAt, timestamp), lt(d.id, cursorId)))!,
-      )
-    }
-
-    const rows = await this._db
-      .select({
-        id: d.id,
-        workflowId: d.workflowId,
-        versionId: d.versionId,
-        connectionId: d.connectionId,
-        serviceName: d.serviceName,
-        // Stale running rows read as interrupted here too, as in a workflow's own list.
-        ...staleView(d),
-        configSnapshot: d.configSnapshot,
-        createdAt: d.createdAt,
-      })
-      .from(d)
-      .innerJoin(w, eq(d.workflowId, w.id))
-      .where(and(...conditions))
-      .orderBy(desc(d.createdAt), desc(d.id))
-      .limit(limit + 1)
-
-    return paginateResults(rows, limit, (row) => row.createdAt)
+  ): Promise<PaginatedResult<DeploymentListItem>> {
+    return this._deployments.listByProject(projectId, pagination, {
+      workspaceId,
+      visible: visibleTo
+        ? (workspace) => this._roles().workflowVisible(visibleTo, workspace)
+        : undefined,
+    })
   }
 
   takeDownDeploymentsOnConnection(

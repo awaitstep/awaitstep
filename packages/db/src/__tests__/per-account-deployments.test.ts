@@ -202,11 +202,25 @@ describe.each([
         'u-ama',
       )
       const { data } = await h.adapter.listDeploymentsByWorkflow('wf-enrich')
-      expect(data.map((d) => [d.id, d.status, d.version, d.connectionId, d.takenDownBy])).toEqual([
-        ['d-b2', 'success', 2, 'c-b', null],
-        ['d-a2', 'taken_down', 2, 'c-a', 'u-ama'],
-        ['d-a1', 'taken_down', 1, 'c-a', 'u-ama'],
+      expect(data.map((d) => [d.id, d.status, d.version, d.connectionId])).toEqual([
+        ['d-b2', 'success', 2, 'c-b'],
+        ['d-a2', 'taken_down', 2, 'c-a'],
+        ['d-a1', 'taken_down', 1, 'c-a'],
       ])
+      // Who took them down stays on the rows; the list does not carry people's ids.
+      const stored = await h.db
+        .select({ id: h.schema.deployments.id, takenDownBy: h.schema.deployments.takenDownBy })
+        .from(h.schema.deployments)
+        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
+      expect(
+        Object.fromEntries(
+          stored.map((d: { id: string; takenDownBy: string | null }) => [d.id, d.takenDownBy]),
+        ),
+      ).toEqual({
+        'd-b2': null,
+        'd-a2': 'u-ama',
+        'd-a1': 'u-ama',
+      })
       expect(data.find((d) => d.id === 'd-a2')?.takenDownAt).toEqual(expect.any(String))
       expect((await h.adapter.listLiveDeployments('wf-enrich')).map((l) => l.id)).toEqual(['c-b'])
       // A trigger can no longer name A.

@@ -770,7 +770,20 @@ export interface LiveDeploymentRow {
   deployedByName: string | null
 }
 
-export type DeploymentListItem = Deployment &
+/** A deployment on a list: what the list shows, never its config snapshot or its people's ids. */
+export type DeploymentListItem = Pick<
+  Deployment,
+  | 'id'
+  | 'workflowId'
+  | 'versionId'
+  | 'connectionId'
+  | 'serviceName'
+  | 'status'
+  | 'error'
+  | 'createdAt'
+  | 'startedAt'
+  | 'takenDownAt'
+> &
   Authored & {
     /** The deployed version's number (kept after the version is deleted) and its lock (null then). */
     version: number | null

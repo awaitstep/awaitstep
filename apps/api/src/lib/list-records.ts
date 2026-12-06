@@ -1,5 +1,4 @@
 import type {
-  Deployment,
   DeploymentListItem,
   Workflow,
   WorkflowVersion,
@@ -28,9 +27,7 @@ export interface DeploymentListRecord {
   connectionName: string | null
 }
 
-export function deploymentListRecord(
-  row: Deployment & Partial<DeploymentListItem>,
-): DeploymentListRecord {
+export function deploymentListRecord(row: DeploymentListItem): DeploymentListRecord {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -42,17 +39,17 @@ export function deploymentListRecord(
     createdAt: row.createdAt,
     startedAt: row.startedAt,
     takenDownAt: row.takenDownAt,
-    createdByName: row.createdByName ?? null,
-    cancelledByName: row.cancelledByName ?? null,
-    version: row.version ?? row.versionNumber,
-    versionLocked: row.versionLocked ?? null,
-    connectionName: row.connectionName ?? null,
+    createdByName: row.createdByName,
+    cancelledByName: row.cancelledByName,
+    version: row.version,
+    versionLocked: row.versionLocked,
+    connectionName: row.connectionName,
   }
 }
 
-export function deploymentPageRecord<T extends { data: Deployment[]; nextCursor: string | null }>(
-  page: T,
-): Omit<T, 'data'> & { data: DeploymentListRecord[] } {
+export function deploymentPageRecord<
+  T extends { data: DeploymentListItem[]; nextCursor: string | null },
+>(page: T): Omit<T, 'data'> & { data: DeploymentListRecord[] } {
   return { ...page, data: page.data.map(deploymentListRecord) }
 }
 

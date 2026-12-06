@@ -1191,7 +1191,7 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     visibleTo?: string,
     workspaceId?: string,
-  ): Promise<PaginatedResult<Deployment>>
+  ): Promise<PaginatedResult<DeploymentListItem>>
   /**
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows

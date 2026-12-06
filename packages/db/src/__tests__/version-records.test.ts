@@ -47,6 +47,49 @@ describe.each([
       ])
     })
 
+    it('the project’s deployments list shows each row as the workflow’s own list does', async () => {
+      await deleteVersion('v-enrich-1')
+      const own = await h.adapter.listDeploymentsByWorkflow('wf-enrich')
+      const project = await h.adapter.listRecentDeploymentsByProject('p-101')
+      expect(project.data.filter((d) => d.workflowId === 'wf-enrich')).toEqual(own.data)
+      expect(Object.keys(project.data[0]!).sort()).toEqual([
+        'cancelledByName',
+        'connectionId',
+        'connectionName',
+        'createdAt',
+        'createdByName',
+        'error',
+        'id',
+        'serviceName',
+        'startedAt',
+        'status',
+        'takenDownAt',
+        'version',
+        'versionId',
+        'versionLocked',
+        'workflowId',
+      ])
+      expect(project.data.map((d) => [d.id, d.version])).toEqual([
+        ['d-3', 1],
+        ['d-2', 2],
+        ['d-1', 1],
+      ])
+    })
+
+    it('the project’s deployments list keeps to the workspaces its reader can open', async () => {
+      const all = await h.adapter.listRecentDeploymentsByProject('p-101', undefined, 'u-ama')
+      expect(all.data.map((d) => d.id)).toEqual(['d-3', 'd-2', 'd-1'])
+      const none = await h.adapter.listRecentDeploymentsByProject('p-101', undefined, 'u-cleo')
+      expect(none.data).toEqual([])
+      const ops = await h.adapter.listRecentDeploymentsByProject(
+        'p-101',
+        undefined,
+        'u-ama',
+        'ws-ops',
+      )
+      expect(ops.data).toEqual([])
+    })
+
     it('the workflow list still names the deployed number', async () => {
       await h.adapter.createConnection({
         id: 'c-1',
