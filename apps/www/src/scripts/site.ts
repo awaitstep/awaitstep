@@ -3,12 +3,13 @@
  * the hero scrolls away. On narrow screens its links fold into a menu button: Escape or a click
  * on a link closes the menu and focus returns to the button. Without script the links stay listed.
  */
+/** The nav is see-through only while the page sits at its top: once anything scrolls under it, it
+    takes its frosted ground, so the hero's own text never shows through it unblurred. */
 function initNavSurface(nav: HTMLElement) {
-  const hero = document.querySelector<HTMLElement>('.hero, .page-head')
-  if (!nav.hasAttribute('data-over-hero') || !hero) return
-  new IntersectionObserver(([entry]) => nav.classList.toggle('is-solid', !entry.isIntersecting), {
-    rootMargin: `-${nav.offsetHeight}px 0px 0px 0px`,
-  }).observe(hero)
+  if (!nav.hasAttribute('data-over-hero')) return
+  const update = () => nav.classList.toggle('is-solid', window.scrollY > 0)
+  window.addEventListener('scroll', update, { passive: true })
+  update()
 }
 
 function initNavMenu(nav: HTMLElement) {
