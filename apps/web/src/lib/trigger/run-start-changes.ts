@@ -27,9 +27,7 @@ export function runStartChanges(input: {
     ]
   }
   if (!saved && next) {
-    return [
-      `Trigger node added: after you save, it decides how ${runs} start. Save asks before replacing entry files you changed.`,
-    ]
+    return [`Trigger node added: after you save, it decides how ${runs} start.`]
   }
   if (!saved || !next) return []
   const lines: string[] = []

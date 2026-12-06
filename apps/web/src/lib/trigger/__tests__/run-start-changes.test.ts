@@ -40,9 +40,7 @@ describe('runStartChanges', () => {
 
   it('says an added node takes over how a function’s calls start', () => {
     expect(runStartChanges({ saved: null, next: plain, hasVersion: true, kind: 'script' })).toEqual(
-      [
-        'Trigger node added: after you save, it decides how calls start. Save asks before replacing entry files you changed.',
-      ],
+      ['Trigger node added: after you save, it decides how calls start.'],
     )
   })
 
