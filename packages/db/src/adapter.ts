@@ -1191,7 +1191,7 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     visibleTo?: string,
     workspaceId?: string,
-  ): Promise<PaginatedResult<Deployment>>
+  ): Promise<PaginatedResult<DeploymentListItem>>
   /**
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows
@@ -1214,7 +1214,7 @@ export interface DatabaseAdapter
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<DeploymentConfig>
+  }): Promise<void>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key` (old schedules). */
   hasDeploySettingList(workflowId: string, key: string): Promise<boolean>

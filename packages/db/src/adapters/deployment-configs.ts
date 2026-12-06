@@ -34,6 +34,10 @@ export class DeploymentConfigsAdapter {
     return rows[0] ?? null
   }
 
+  /**
+   * Stores the workflow's settings for that account, over the ones it has.
+   * `id` is used only when the pair has no row yet: a stored row keeps its own.
+   */
   async upsert(data: {
     id: string
     workflowId: string
@@ -41,20 +45,19 @@ export class DeploymentConfigsAdapter {
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<DeploymentConfig> {
+  }): Promise<void> {
     const now = new Date().toISOString()
-    const row: DeploymentConfig = {
-      id: data.id,
-      workflowId: data.workflowId,
-      connectionId: data.connectionId,
-      provider: data.provider,
-      config: data.config,
-      updatedAt: now,
-      updatedBy: data.updatedBy ?? null,
-    }
     await this.db
       .insert(this.table)
-      .values(row)
+      .values({
+        id: data.id,
+        workflowId: data.workflowId,
+        connectionId: data.connectionId,
+        provider: data.provider,
+        config: data.config,
+        updatedAt: now,
+        updatedBy: data.updatedBy ?? null,
+      })
       .onConflictDoUpdate({
         target: [this.table.workflowId, this.table.connectionId],
         set: {
@@ -64,7 +67,6 @@ export class DeploymentConfigsAdapter {
           updatedBy: data.updatedBy ?? null,
         },
       })
-    return row
   }
 
   async listByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {

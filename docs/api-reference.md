@@ -2093,18 +2093,23 @@ Library sources asking for one package at different ranges, or disagreeing with 
 
 ### `GET /deployments`
 
-List all deployments across all workflows for the authenticated user.
+List the deployments of every workflow in the project you can open, newest first
+(a workspace-scoped call lists that workspace's). Each row has the fields of
+`GET /workflows/:workflowId/deployments` below.
 
 **Permission:** `runs:read`
 
 ### `GET /workflows/:workflowId/deployments`
 
-List deployments for a specific workflow, newest first. Each has `createdBy`
-(the user who deployed it) and `createdByName`, `null` on deployments made
-before authors were kept, plus `version` and `versionLocked` (`1` when locked):
-the deployed version's number (kept after that version is deleted) and its lock (`null` then). Deployed with an API key, the user is the key's creator.
-`status` is `success`, `failed` or `taken_down` (with `takenDownAt` and `takenDownBy`, the
-user who took it down); what is live on an account is its newest `success` row.
+List deployments for a specific workflow, newest first. Each has `id`,
+`workflowId`, `versionId`, `connectionId`, `serviceName`, `status`, `error`,
+`createdAt`, and `createdByName` (who deployed it; `null` on deployments made
+before authors were kept, or once that person left), plus `version` and
+`versionLocked` (`1` when locked): the deployed version's number (kept after
+that version is deleted) and its lock (`null` then). Deployed with an API key,
+the person named is the key's creator.
+`status` is `success`, `failed` or `taken_down` (with `takenDownAt`); what is
+live on an account is its newest `success` row.
 A deploy is listed from the moment it starts: `deploying` while it prepares,
 `cancelling` once a cancel was asked for, `uploading` once its build is going to
 the provider, and `cancelled` when it was stopped before the upload

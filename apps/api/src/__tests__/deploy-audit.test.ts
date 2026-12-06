@@ -7,6 +7,7 @@ import {
   recordedAuditEvents,
   resetStore,
   sentNotifications,
+  storedDeployments,
   TEST_ORG_ID,
   TEST_PROJECT_ID,
   TEST_USER_ID,
@@ -172,8 +173,7 @@ describe('deploys in the audit log', () => {
   it('records who deployed, both ways of deploying', async () => {
     await post(app, '/deploy', { connectionId: 'conn-1' })
     await (await post(app, '/deploy-stream', { connectionId: 'conn-1' })).text()
-    const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
-    expect(data.map((d) => d.createdBy)).toEqual([TEST_USER_ID, TEST_USER_ID])
+    expect(storedDeployments('wf-1').map((d) => d.createdBy)).toEqual([TEST_USER_ID, TEST_USER_ID])
   })
 
   it('keeps deploying, and records the deploy, after the page leaves mid-stream', async () => {
@@ -253,9 +253,13 @@ describe('deploys in the audit log', () => {
     }
     expect((await post(app, '/takedown', { connectionId: 'conn-1' })).status).toBe(200)
     const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
-    expect(
-      Object.fromEntries(data.map((d) => [d.id, [d.status, d.takenDownBy, d.version]])),
-    ).toEqual({ 'dep-1': ['taken_down', TEST_USER_ID, 1], 'dep-2': ['success', null, 1] })
+    expect(Object.fromEntries(data.map((d) => [d.id, [d.status, d.version]]))).toEqual({
+      'dep-1': ['taken_down', 1],
+      'dep-2': ['success', 1],
+    })
+    expect(Object.fromEntries(storedDeployments('wf-1').map((d) => [d.id, d.takenDownBy]))).toEqual(
+      { 'dep-1': TEST_USER_ID, 'dep-2': null },
+    )
     expect((await mockDb.getWorkflowById('wf-1'))?.currentVersionId).toBe('v-1')
     // Only the other account is live: a trigger on the taken-down one is refused.
     expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-2'])

@@ -229,7 +229,11 @@ async function startDirectly(
     log.error(`Provider refused to start a run (workflow ${workflow.id})`, err)
     return { ok: false, status: 502, error: triggerFailure(label, err) }
   }
-  return { ok: true, outcome: 'started', run: await recordRun(live, instanceId, payload) }
+  const run = await recordRun(live, instanceId, payload)
+  // The provider took an id a recorded run already has (its own copy of that
+  // instance is gone): the caller hears what a provider that still had it says.
+  if (!run) return { ok: false, status: 409, error: new InstanceExistsError(instanceId).message }
+  return { ok: true, outcome: 'started', run }
 }
 
 export const STALE_URL =

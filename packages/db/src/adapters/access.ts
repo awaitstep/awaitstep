@@ -43,7 +43,6 @@ import {
 } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { memberPlaces, namedTo, projectGrants, readMemberPlaces } from './org-people.js'
-import { readPeople } from './people.js'
 
 const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
 
@@ -500,7 +499,7 @@ export class AccessAdapter {
       .where(eq(w.id, workspaceId))
       .limit(1)
     const row = rows[0]
-    return row ? readPeople<WorkspacePersonRow>(row.people, this.dialect) : []
+    return row ? readJsonArray<WorkspacePersonRow>(row.people) : []
   }
 
   /**

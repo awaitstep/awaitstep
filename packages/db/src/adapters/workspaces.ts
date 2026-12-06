@@ -11,9 +11,8 @@ import type {
 } from '../types.js'
 import { atomically } from './atomic.js'
 import { boundFields, insertWhere } from './insert-where.js'
-import { aliasedFrom, idList, type Dialect } from './json-array.js'
+import { aliasedFrom, idList, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
-import { readPeople } from './people.js'
 import { lockReturning, lockState, lockValues, writeChanging } from './projects.js'
 import { holdingProjectRow } from './project-row.js'
 
@@ -103,7 +102,7 @@ export class WorkspacesAdapter {
         projectName: row.projectName,
         projectLockedAt: row.projectLockedAt,
         siblings: row.siblings,
-        members: readPeople<WorkspacePersonRow>(row.members, this.dialect),
+        members: readJsonArray<WorkspacePersonRow>(row.members),
         viewer: {
           orgRole: row.orgRole,
           projectGrant: row.projectGrant,

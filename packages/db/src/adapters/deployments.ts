@@ -11,7 +11,6 @@ import {
   inArray,
   isNotNull,
   aliasedTable,
-  getTableColumns,
   sql,
   type SQL,
 } from 'drizzle-orm'
@@ -105,12 +104,41 @@ export class DeploymentsAdapter {
     return row
   }
 
-  async listByWorkflow(
+  listByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<DeploymentListItem>> {
+    return this.listed(() => [eq(this.table.workflowId, workflowId)], pagination)
+  }
+
+  /**
+   * Every deployment in the project (or one of its workspaces), newest first,
+   * as a workflow's own list shows them. `visible` narrows to the workflows
+   * someone can open: it is given the workflow row's workspace column.
+   */
+  listByProject(
+    projectId: string,
+    pagination?: PaginationParams,
+    scope: { workspaceId?: string; visible?: (workspaceId: SQL) => SQL } = {},
+  ): Promise<PaginatedResult<DeploymentListItem>> {
+    return this.listed(
+      (wf) => [
+        eq(wf.projectId, projectId),
+        scope.workspaceId ? eq(wf.workspaceId, scope.workspaceId) : undefined,
+        scope.visible?.(sql`${wf.workspaceId}`),
+      ],
+      pagination,
+    )
+  }
+
+  /** One page of deployments under `where`, which is given the workflow each belongs to. */
+  private async listed(
+    where: (workflow: AnyTable) => (SQL | undefined)[],
+    pagination?: PaginationParams,
+  ): Promise<PaginatedResult<DeploymentListItem>> {
     const limit = clampLimit(pagination?.limit)
-    const conditions = [eq(this.table.workflowId, workflowId)]
+    const wf = aliasedTable(this.workflows, 'dlw')
+    const conditions = where(wf)
     if (pagination?.cursor) {
       const { id: cursorId, timestamp } = decodeCursor(pagination.cursor)
       conditions.push(
@@ -123,14 +151,21 @@ export class DeploymentsAdapter {
     // Who deployed it, which version (its number and lock) and its account's name — only
     // an account of the workflow's organization — in the same statement. A deleted
     // version's number comes from the row itself.
-    const wf = aliasedTable(this.workflows, 'dlw')
     const p = aliasedTable(this.projects, 'dlp')
     const c = aliasedTable(this.connections, 'dlc')
     const canceller = aliasedTable(this.user, 'dlcu')
     const rows: DeploymentListItem[] = await this.db
       .select({
-        ...getTableColumns(this.table),
+        id: this.table.id,
+        workflowId: this.table.workflowId,
+        versionId: this.table.versionId,
+        connectionId: this.table.connectionId,
+        serviceName: this.table.serviceName,
+        // A row left running by a server that stopped reads as the interrupted failure it is.
         ...staleView(this.table),
+        createdAt: this.table.createdAt,
+        startedAt: this.table.startedAt,
+        takenDownAt: this.table.takenDownAt,
         createdByName: this.user.name,
         cancelledByName: canceller.name,
         version: sql<

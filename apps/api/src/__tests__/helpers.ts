@@ -13,6 +13,7 @@ import type {
   ApiKey,
   ApiKeyListItem,
   Deployment,
+  DeploymentListItem,
   DeploymentConfig,
   EnvVar,
   VariablePlace,
@@ -375,6 +376,28 @@ function newerFirst(a: Deployment, b: Deployment): number {
   return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
 }
 
+/** A deployment as either list returns it: the listed columns, with its version and account named. */
+function listedDeployment(d: Deployment): DeploymentListItem {
+  const v = d.versionId ? store.versions.get(d.versionId) : undefined
+  return {
+    id: d.id,
+    workflowId: d.workflowId,
+    versionId: d.versionId,
+    connectionId: d.connectionId,
+    serviceName: d.serviceName,
+    status: d.status,
+    error: d.error,
+    createdAt: d.createdAt,
+    startedAt: d.startedAt,
+    takenDownAt: d.takenDownAt,
+    connectionName: d.connectionId ? (store.connections.get(d.connectionId)?.name ?? null) : null,
+    createdByName: null,
+    cancelledByName: null,
+    version: v?.version ?? d.versionNumber,
+    versionLocked: v?.locked ?? null,
+  }
+}
+
 /**
  * As the adapter's live-per-account rule (`liveOnItsAccount`): each account's
  * newest successful deploy of the workflow, newest first, then by account id.
@@ -466,6 +489,11 @@ export function controlledAt(id: string): number | undefined {
 /** The report key a workflow's live deploy on an account left it with. */
 export function seedReportKey(workflowId: string, connectionId: string, key: string): void {
   store.reportKeys.set(`${workflowId}:${connectionId}`, key)
+}
+
+/** A workflow's deployments as the store holds them, newest first, for tests to look at after a call. */
+export function storedDeployments(workflowId: string): Deployment[] {
+  return [...store.deployments.values()].filter((d) => d.workflowId === workflowId).sort(newerFirst)
 }
 
 export function storedRun(id: string): WorkflowRun | null {
@@ -2113,7 +2141,6 @@ const mockDb: DatabaseAdapter = {
       updatedAt: now(),
     } satisfies DeploymentConfig
     store.deploymentConfigs.set(key, row)
-    return row
   },
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
@@ -2254,19 +2281,7 @@ const mockDb: DatabaseAdapter = {
       data: [...store.deployments.values()]
         .filter((d) => d.workflowId === workflowId)
         .sort(newerFirst)
-        .map((d) => {
-          const v = d.versionId ? store.versions.get(d.versionId) : undefined
-          return {
-            ...d,
-            connectionName: d.connectionId
-              ? (store.connections.get(d.connectionId)?.name ?? null)
-              : null,
-            createdByName: null,
-            cancelledByName: null,
-            version: v?.version ?? d.versionNumber,
-            versionLocked: v?.locked ?? null,
-          }
-        }),
+        .map(listedDeployment),
       nextCursor: null,
     }
   },
@@ -2277,7 +2292,10 @@ const mockDb: DatabaseAdapter = {
         .map((w) => w.id),
     )
     return {
-      data: [...store.deployments.values()].filter((d) => wfIds.has(d.workflowId)),
+      data: [...store.deployments.values()]
+        .filter((d) => wfIds.has(d.workflowId))
+        .sort(newerFirst)
+        .map(listedDeployment),
       nextCursor: null,
     }
   },
