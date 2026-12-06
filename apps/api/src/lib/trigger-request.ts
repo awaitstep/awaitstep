@@ -5,6 +5,9 @@ export type TriggerRequest =
   | { ok: true; method: HttpMethod; body?: Uint8Array | string; query?: string }
   | { ok: false; error: string }
 
+/** Said when a run's body isn't JSON: it is the run's params. */
+export const NOT_JSON = 'The body must be JSON: it is the run’s params'
+
 const QUERY_INPUTS =
   'This trigger reads its inputs from the URL: send a JSON object of plain values.'
 

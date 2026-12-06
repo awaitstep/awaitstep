@@ -1,6 +1,6 @@
 import { INSTANCE_ID_HEADER, namedInstanceId, sendEventBody } from '@awaitstep/codegen'
-import type { WorkflowTrigger } from '@awaitstep/ir'
-import { triggerRequestOf } from './trigger-request.js'
+import { inputSourceOf, type WorkflowTrigger } from '@awaitstep/ir'
+import { NOT_JSON, triggerRequestOf } from './trigger-request.js'
 import {
   keptPayload,
   recordCall,
@@ -46,8 +46,14 @@ export async function startThroughUrl(
     payload.params,
     payload.query ? new URLSearchParams(payload.query) : undefined,
   )
+  // A GET or DELETE trigger takes its inputs from the JSON body moved into
+  // the query: a body that isn't JSON has none to move, and starts nothing.
+  const method = trigger?.http?.method ?? 'POST'
+  if (payload.notJson && !isEvent && inputSourceOf(method) === 'query') {
+    return { ok: false, status: 400, error: NOT_JSON }
+  }
   const shaped = triggerRequestOf(
-    trigger?.http?.method ?? 'POST',
+    method,
     { params: payload.params, body, ...(payload.query && { query: payload.query }) },
     isEvent,
   )

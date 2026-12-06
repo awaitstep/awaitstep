@@ -10,7 +10,7 @@ import {
 } from '@awaitstep/codegen'
 import type { DeployedConnection, Workflow, WorkflowRun } from '@awaitstep/db'
 import { inputSourceOf, validateInputs, type WorkflowTrigger } from '@awaitstep/ir'
-import { triggerRequestOf } from './trigger-request.js'
+import { NOT_JSON, triggerRequestOf } from './trigger-request.js'
 import { resolveProvider } from './provider-resolver.js'
 import { createLogger } from './logger.js'
 import {
@@ -59,7 +59,7 @@ export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any account'
 export const FUNCTION_NOT_LIVE = 'This function isn’t live on that account'
 export const FUNCTION_NOT_LIVE_ANYWHERE = 'This function isn’t live on any account'
 export const RUN_NOT_FOUND = 'Run not found'
-export const NOT_JSON = 'The body must be JSON: it is the run’s params'
+export { NOT_JSON }
 export const INSTANCE_NOT_FOUND = 'Instance not found'
 /** A function whose Trigger node has HTTP off: AwaitStep calls it over HTTP, so it can't. */
 export const FUNCTION_HTTP_OFF =
@@ -325,7 +325,8 @@ export async function callFunctionRun(
     }
   }
   const shaped = triggerRequestOf(trigger?.http?.method ?? 'POST', { params, body })
-  if (!shaped.ok) return { ok: false, status: 400, error: shaped.error }
+  // Inputs a GET or DELETE can't carry in its query string break its rules: 422.
+  if (!shaped.ok) return { ok: false, status: 422, error: shaped.error }
   const startedAt = Date.now()
   const result = await adapter.callFunction(
     {

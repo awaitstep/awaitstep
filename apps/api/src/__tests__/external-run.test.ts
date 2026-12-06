@@ -734,6 +734,13 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.status).toBe(422)
       expect(provider.calls).toEqual([])
     })
+
+    it('refuses a body that isn’t JSON for a GET trigger, calling nothing', async () => {
+      await liveWith({ inputs: [], http: { method: 'GET' } }, ROUTE)
+      const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: 'not json' })
+      expect(res.status).toBe(400)
+      expect(provider.calls).toEqual([])
+    })
   })
 
   describe('which account', () => {
@@ -834,6 +841,13 @@ describe('POST /api/run/:workflowId', () => {
         expect(provider.calls).toMatchObject([
           { url: 'https://fn.acme.workers.dev/?limit=5', method: 'GET' },
         ])
+      })
+
+      it('refuses a nested value for a GET trigger with 422, as a workflow does', async () => {
+        await triggered({ inputs: [{ name: 'limit', type: 'integer' }], http: { method: 'GET' } })
+        const res = await run(app, 'fn-1', { key: PROJECT_KEY, body: '{"limit":{"a":1}}' })
+        expect(res.status).toBe(422)
+        expect(provider.calls).toEqual([])
       })
 
       it('calls a PUT trigger with PUT and the body as sent', async () => {
