@@ -6,114 +6,104 @@ title: Error Handling
 
 ## How errors work by default
 
-When a step throws an error, the platform retries it automatically according to its retry configuration. After exhausting all retries, the error propagates up the call stack. If it reaches the top-level `run()` method, the workflow run is marked `errored` and halted.
+When a step throws an error, the platform retries it according to the step's retry settings. After it runs out of retries, the error propagates up. If it reaches the top of the workflow, the run is marked `errored` and stops. See [Run Lifecycle](../concepts/run-lifecycle.md).
 
 ## Configuring retries on a step
 
-Open any node's config drawer and set the retry fields:
+Retry settings exist on **Step**, durable **HTTP**, **Call Script** and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try/Catch take none. Open the node's panel and set the retry fields:
 
-| Field       | Default     | Description                            |
-| ----------- | ----------- | -------------------------------------- |
-| Retry Limit | 2           | Maximum number of retry attempts       |
-| Retry Delay | `5 seconds` | Delay between retries                  |
-| Backoff     | `constant`  | `constant`, `linear`, or `exponential` |
-| Timeout     | —           | Max duration for a single attempt      |
+| Field       | Default       | Description                            |
+| ----------- | ------------- | -------------------------------------- |
+| Retry Limit | 2             | Maximum number of retry attempts       |
+| Retry Delay | `5 seconds`   | Delay between retries                  |
+| Backoff     | `exponential` | `exponential`, `linear`, or `constant` |
+| Timeout     | none          | Maximum duration of a single attempt   |
 
 ### Generated retry config
 
+The retry settings are always emitted, even when you leave them unset. The step's code lives in `steps/<id>.ts`:
+
 ```typescript
-const fetch_data = await step.do(
-  'Fetch Data',
-  {
-    retries: {
-      limit: 3,
-      delay: '5 seconds',
-      backoff: 'exponential',
-    },
-    timeout: '30 seconds',
-  },
-  async () => {
-    const res = await fetch('https://api.example.com/data')
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.json()
-  },
+const Fetch_data = await flow.step(
+  'Fetch Data (fetch_data)',
+  { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' }, timeout: '30 seconds' },
+  (ctx) => $Fetch_data(stepArgs({ env, event, inputs: {}, ctx })),
 )
 ```
 
+### HTTP nodes
+
+A plain HTTP node is not a step. It has no retries and no timeout, and it runs again whenever the run's code does. Turn on **Durable** to run the request inside a step, with retries and a timeout.
+
+A reply that is not 2xx, or no reply at all, throws an `HttpError` with `status`, `statusText`, `body`, `method` and `url`. See [Node Types](../concepts/node-types.md#http-request).
+
 ## Try/Catch node
 
-The **Try/Catch** node wraps a set of steps in a `try/catch/finally` block. Use it when you want to handle errors without stopping the entire workflow.
+The **Try/Catch** node wraps a set of steps in a `try / catch / finally` block. Use it to handle an error without stopping the workflow.
 
 ### Structure
 
-| Branch  | Description                                             |
-| ------- | ------------------------------------------------------- |
-| try     | Steps to attempt                                        |
-| catch   | Steps to run if any step in the try branch throws       |
-| finally | Steps that always run, regardless of success or failure |
+| Path    | Description                                           |
+| ------- | ----------------------------------------------------- |
+| try     | Steps to attempt                                      |
+| catch   | Steps to run if a step in the try path throws         |
+| finally | Steps that always run, whether or not something threw |
 
 ### Generated code
 
 ```typescript
 try {
-  const charge = await step.do('Charge Card', async () => {
-    // ...
-  })
-  await step.do('Send Receipt', async () => {
-    // ...
-  })
+  const Charge_card = await flow.step(/* Charge card (charge) */)
 } catch (err) {
-  await step.do('Refund and Notify', async () => {
-    // log the error, notify ops team, etc.
-  })
+  const Refund = await flow.step(
+    'Refund (refund)',
+    { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+    (ctx) => $Refund(stepArgs({ env, event, inputs: { error: err }, ctx })),
+  )
 } finally {
-  await step.do('Release Lock', async () => {
-    // always clean up
-  })
+  const Release_lock = await flow.step(/* Release lock (release) */)
+}
+```
+
+A step on the catch path reads the error as `inputs.error`:
+
+```typescript
+// steps/refund.ts
+export default async function Refund({ env, event, inputs, ctx }) {
+  return { reason: inputs.error.message }
 }
 ```
 
 :::tip
-The `err` variable inside the catch branch is available as `err.message` in expressions. Reference it with <code v-pre>{{try_catch_node.error}}</code> — the exact path depends on what the catch step returns.
+The Try/Catch node has no output, and the error is not an expression reference. Read it as `inputs.error` in a step's code. After a failed HTTP node, `inputs.error.status` and `inputs.error.body` are set.
 :::
 
 ## NonRetryableError
 
-Some errors should not be retried — for example, a 400 Bad Request from an API means the request itself is invalid and retrying will not help. Throw `NonRetryableError` to skip all remaining retry attempts and fail immediately.
+Some errors should not be retried. A 400 reply means the request is invalid and retrying will not help. Cloudflare's `NonRetryableError` skips the remaining attempts and fails the step at once.
+
+AwaitStep does not add an import for it to a step module. Import it in the step's file yourself. The editor's type hints declare it under `cloudflare:workers`, and AwaitStep's own generated platform module imports it from `cloudflare:workflows`. Which specifier resolves in your deployed step has not been confirmed.
 
 ```typescript
-import { NonRetryableError } from 'cloudflare:workers'
+// steps/call_api.ts
+import { NonRetryableError } from 'cloudflare:workflows'
 
-const result = await step.do('Call API', async () => {
-  const res = await fetch('https://api.example.com/submit', {
-    method: 'POST',
-    body: JSON.stringify({ data }),
-  })
-
+export default async function Call_api({ env, event, inputs, ctx }) {
+  const res = await fetch('https://api.example.com/submit', { method: 'POST' })
   if (res.status === 400) {
-    const body = await res.json()
-    throw new NonRetryableError(`Invalid request: ${body.message}`)
+    throw new NonRetryableError('Invalid request')
   }
-
-  if (!res.ok) {
-    // 5xx errors: retryable
-    throw new Error(`Server error: ${res.status}`)
-  }
-
+  if (!res.ok) throw new Error(`Server error: ${res.status}`)
   return await res.json()
-})
+}
 ```
-
-:::warning
-`NonRetryableError` must be imported from `cloudflare:workers`. It is available inside any Step node's code editor — the import is injected automatically by the code generator.
-:::
 
 ## Error propagation summary
 
-| Scenario                        | Behavior                                                  |
-| ------------------------------- | --------------------------------------------------------- |
-| Step throws a retryable error   | Platform retries up to the retry limit                    |
-| Step throws `NonRetryableError` | Fails immediately, no retries                             |
-| Step exhausts retries           | Error propagates to parent (Try/Catch or top level)       |
-| Try/Catch catch branch throws   | Error propagates to the next outer Try/Catch or top level |
-| Uncaught error at top level     | Run is marked `errored`                                   |
+| Scenario                        | Behavior                                                    |
+| ------------------------------- | ----------------------------------------------------------- |
+| Step throws a retryable error   | The platform retries up to the retry limit                  |
+| Step throws `NonRetryableError` | Fails at once, with no retries                              |
+| Step exhausts its retries       | The error propagates to the parent (Try/Catch or the top)   |
+| Catch path throws               | The error propagates to the next outer Try/Catch or the top |
+| Uncaught error at the top       | The run is marked `errored`                                 |

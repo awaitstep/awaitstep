@@ -4,11 +4,13 @@ title: Sleep, Sleep Until & Wait for Event
 
 # Sleep, Sleep Until & Wait for Event
 
-Durable pausing is one of the most powerful features of Cloudflare Workflows. A workflow can sleep for days or weeks without consuming compute resources. When the sleep expires, execution resumes exactly where it left off.
+A workflow can pause for a duration, until a date, or until an event arrives. While it is paused the run is `waiting`. The platform keeps its state and resumes it, as described in [Run Lifecycle](../concepts/run-lifecycle.md#waiting-runs).
+
+These three nodes are for workflows only. A function has no sleep, Sleep Until or Wait for Event node.
 
 ## Sleep
 
-The **Sleep** node pauses execution for a fixed duration.
+The **Sleep** node pauses execution for a fixed duration. A sleep does not count toward Cloudflare's step limit.
 
 ### Configuration
 
@@ -16,89 +18,99 @@ The **Sleep** node pauses execution for a fixed duration.
 | -------- | ----------------- | ---------------------------------------------- |
 | Duration | string (duration) | `30 seconds`, `5 minutes`, `2 hours`, `7 days` |
 
+A duration is a number followed by a unit: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`. It can be up to 365 days. Weeks and months are not units, and the canvas reports "Duration is 0 or negative".
+
 ### Generated code
 
 ```typescript
-await step.sleep('Wait 24 hours', '24 hours')
+await flow.sleep('Wait (s)', '24 hours')
 ```
-
-Duration strings accept: `seconds`, `minutes`, `hours`, `days`.
 
 ## Sleep Until
 
-The **Sleep Until** node pauses until a specific timestamp.
+The **Sleep Until** node pauses until a date and time.
 
 ### Configuration
 
-| Field     | Type              | Example                |
-| --------- | ----------------- | ---------------------- |
-| Timestamp | string (ISO 8601) | `2026-01-15T09:00:00Z` |
+| Field       | Type              | Example                |
+| ----------- | ----------------- | ---------------------- |
+| Date & Time | string (ISO 8601) | `2027-01-15T09:00:00Z` |
 
-The timestamp is a fixed ISO 8601 date and time with a time zone (`Z` or an offset such as `+02:00`). An expression such as `{{parse_schedule.scheduledAt}}` is refused on save.
+The value is a fixed ISO 8601 date and time with a time zone (`Z` or an offset such as `+02:00`). An expression such as <code v-pre>{{parse_schedule.scheduledAt}}</code> is refused on save.
 
 ### Generated code
 
 ```typescript
-await step.sleepUntil('Wait until scheduled', new Date('2026-01-15T09:00:00Z'))
+await flow.sleepUntil('Until (u)', new Date('2027-01-15T09:00:00Z'))
 ```
 
 ## Wait for Event
 
-The **Wait for Event** node pauses execution until an external event is delivered to the workflow instance. This is the primary mechanism for human-in-the-loop flows.
+The **Wait for Event** node pauses execution until an event is sent to the run. Use it for flows where a person or another system decides what happens next.
 
 ### Configuration
 
-| Field      | Type              | Required | Description                            |
-| ---------- | ----------------- | -------- | -------------------------------------- |
-| Event Type | string            | Yes      | Identifier for the event to wait for   |
-| Timeout    | string (duration) | No       | Maximum time to wait before timing out |
+| Field      | Type              | Required | Description                                                                        |
+| ---------- | ----------------- | -------- | ---------------------------------------------------------------------------------- |
+| Event Type | string            | Yes      | The type of event to wait for. Letters, digits, `-` and `_`, up to 100 characters. |
+| Timeout    | string (duration) | Yes      | Maximum time to wait. Defaults to `365 days`, which is also the maximum.           |
+
+Set three paths in the node's panel: **When the event arrives**, **When the wait times out**, and **After the wait**. The canvas requires the first two to be set.
 
 ### Generated code
 
 ```typescript
-const approval_gate = await step.waitForEvent('Wait for approval', {
+const Wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
   type: 'approval-decision',
   timeout: '72 hours',
 })
+if (typeof Wait_approval === 'symbol') {
+  // the on-timeout path
+} else {
+  // the on-event path
+}
 ```
 
-The event payload is returned as the step result. Downstream steps can reference `approval_gate.approved`, `approval_gate.comments`, etc.
+The wait does not throw when it times out. The helper returns a symbol instead, and the on-timeout path runs. Any other error is thrown as it came.
 
-### Sending events to a waiting workflow
+When an event arrives, the node's value is the event, and `payload` is what was sent. A step on the on-event path reads it as `inputs.Wait_approval.payload`:
 
-Use the trigger endpoint or the Cloudflare Workflows API to deliver an event to a specific instance:
+```typescript
+// steps/approved.ts
+export default async function Approved({ env, event, inputs, ctx }) {
+  return inputs.Wait_approval.payload.approved
+}
+```
+
+### Sending events to a waiting run
+
+With an API key, send the event with `POST /api/run/:workflowId`, using `action: "send-event"`. The key needs `workflows:run`.
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/workflows/<id>/trigger \
-  -H "Authorization: Bearer ask_..." \
+curl -X POST https://app.awaitstep.dev/api/run/wf_abc123 \
+  -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{
-    "connectionId": "<connection-id>",
-    "params": {
-      "instanceId": "<run-id>",
-      "eventType": "approval-decision",
-      "payload": { "approved": true, "comments": "Looks good" }
-    }
+    "action": "send-event",
+    "instanceId": "<instance-id>",
+    "type": "approval-decision",
+    "payload": { "approved": true, "comments": "Looks good" }
   }'
 ```
 
-:::info
-If the timeout expires before an event arrives, `step.waitForEvent` throws `WorkflowTimeoutError`. Connect the wait node's **on-timeout** path to handle it; the **on-event** path runs when the event arrives.
-:::
+`instanceId` is the run's `instanceId`, which the call that started the run returned. `type` is the node's Event Type. The call answers `200` `{ "ok": true }`, or `404` if the instance is not found. No run is recorded for the event.
+
+From your own code, such as `handlers/fetch.ts`, call `sendEvent` from `#awaitstep/workflow`. The dashboard's trigger endpoint, `POST /api/workflows/:id/trigger`, takes a session only and answers `403` to an API key.
 
 ### After the wait
 
-A step connected as **After the wait** (in the node's panel) runs once either path is done, whichever ran.
+A step connected as **After the wait** runs once either path is done, whichever ran.
 
 ### Adding steps from Code
 
-In the Code view's **Steps** side bar, the **⋯** menu of a wait — or of a branch, loop, parallel, try/catch or race — has two ways to add:
+In the Code view's **Steps** side bar, the **⋯** menu of a wait, or of a branch, loop, parallel, try/catch or race, has two ways to add:
 
 - **New step after…** adds a step that runs after the whole block.
-- **Add to a branch** lists each arm: an arm that has steps gets the new step first; an empty arm, such as an unconnected on-timeout path, starts with it. A parallel or race also offers a new arm.
+- **Add to a branch** lists each arm. An arm that has steps gets the new step first. An empty arm, such as an unconnected on-timeout path, starts with it. A parallel or race also offers a new arm.
 
-The **Add** dialog's map shows the same places, with empty arms drawn inside the block. Like every change in Code, it waits for Save.
-
-## Durability guarantees
-
-All three pause primitives are fully durable. If the Cloudflare Worker is evicted or the region experiences an outage while a workflow is paused, the workflow automatically resumes when execution is next scheduled. No state is lost.
+Like every change in Code, it waits for Save.

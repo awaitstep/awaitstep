@@ -4,59 +4,79 @@ title: Branching
 
 # Branching
 
-The **Branch** node routes execution to one of several paths based on conditions. Only the matching branch runs; all others are skipped.
+The **Branch** node routes execution to one of several paths based on conditions. One arm runs each time the node is reached, and the others are skipped.
 
 ## Adding a branch
 
 1. Drag a **Branch** node onto the canvas from the control-flow panel.
-2. In the config drawer, add as many branches as you need.
-3. Each branch has a **label** and a **condition** — a JavaScript expression that evaluates to a boolean.
-4. The last branch can have an empty condition to act as an `else` fallback.
-5. Connect each branch output to the first node of its path.
+2. In the node's settings, add as many arms as you need.
+3. Each arm has a **label** and a **condition**, a JavaScript expression that evaluates to a boolean.
+4. The last arm can have an empty condition to act as the `else`.
+5. Connect each arm's output to the first node of its path.
+
+The canvas checks the arms when you save:
+
+- Labels must be unique. An arm is matched to its outgoing connection by its label, so a label cannot be blank.
+- An arm with a condition and no connection is an error.
+- With no else arm, you get a warning.
 
 ## Conditions
 
-Conditions are plain JavaScript expressions. They have access to all upstream step outputs by their variable name.
+A condition is plain JavaScript. It reads the values of the steps before it by their variable names, which are the step's display name with spaces turned into `_` and the case kept. A node named **Charge** is `Charge`, and a node named **Get user** is `Get_user`. <code v-pre>{{...}}</code> references work in a condition too.
 
-| Example condition                   | Meaning                          |
-| ----------------------------------- | -------------------------------- |
-| `charge.success === true`           | Charge step returned success     |
-| `validate.score >= 80`              | Validation score meets threshold |
-| `event.payload?.tier === "premium"` | Trigger payload has a tier field |
-| _(empty)_                           | Else / fallback                  |
+| Example condition                   | Meaning                                   |
+| ----------------------------------- | ----------------------------------------- |
+| `Charge.success === true`           | The step named Charge returned success    |
+| `Validate.score >= 80`              | The step named Validate met the threshold |
+| `event.payload?.tier === "premium"` | The trigger payload has a tier field      |
+| _(empty)_                           | Else / fallback                           |
 
 ## Generated code
 
-A three-branch node (approved, rejected, fallback) compiles to:
+A branch with a paid arm and an else arm compiles to:
 
 ```typescript
-if (review.decision === 'approved') {
-  const send_confirmation = await step.do('Send Confirmation', async () => {
-    // ...
-  })
-} else if (review.decision === 'rejected') {
-  const send_rejection = await step.do('Send Rejection', async () => {
-    // ...
-  })
+const Get_user = await flow.step(/* Get user (get) */)
+
+if (Get_user.plan === 'paid') {
+  const Charge_card = await flow.step(
+    'Charge card (a)',
+    { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+    (ctx) => $Charge_card(stepArgs({ env, event, inputs: {}, ctx })),
+  )
 } else {
-  await step.do('Flag for Review', async () => {
-    // ...
-  })
+  const Send_reminder = await flow.step(
+    'Send reminder (b)',
+    { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+    (ctx) => $Send_reminder(stepArgs({ env, event, inputs: {}, ctx })),
+  )
 }
 ```
 
 ## Merging branches
 
-After the branch node, you can connect multiple branch outputs to a single downstream node. The downstream node runs after whichever branch executed. Only one branch runs per workflow instance.
+You can connect several arms to one downstream node. The node runs at the end of each arm: its code is repeated inside every arm, so it runs after whichever arm ran.
+
+```typescript
+if (Get_user.plan === 'paid') {
+  const Charge_card = await flow.step(/* Charge card (a) */)
+  const Notify = await flow.step(/* Notify (m) */)
+} else {
+  const Send_reminder = await flow.step(/* Send reminder (b) */)
+  const Notify = await flow.step(/* Notify (m) */)
+}
+```
+
+Only one arm runs each time the node is reached. A Branch inside a Loop runs once per iteration.
 
 :::tip
-Always include an else branch. Without one, if no condition matches, the workflow silently skips to the next step after the branch merge point.
+Always include an else arm. If no arm matches, nothing in the branch runs, and that includes a merge step connected after it. The workflow does not run the merge step on its own.
 :::
 
 ## Nested branches
 
-Branches can be nested. Place another Branch node inside any branch path. Generated code produces nested `if/else if/else` blocks.
+Branches can be nested. Place another Branch node inside any arm. The generated code has nested `if / else if / else` blocks.
 
 :::warning
-Deep nesting makes workflows hard to read. If you find yourself nesting more than two levels, consider splitting the workflow into a sub-workflow.
+Deep nesting makes workflows hard to read. If you nest more than two levels, consider splitting the workflow into a [sub-workflow](./sub-workflows.md).
 :::

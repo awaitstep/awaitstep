@@ -4,20 +4,23 @@ title: Expressions
 
 # Expressions
 
-Expressions let you pass data from one step to another without writing glue code. They use a <code v-pre>{{nodeId.property}}</code> syntax that is resolved at code generation time.
+Expressions let you pass data from one node to another without writing glue code. They use a <code v-pre>{{ref.property}}</code> syntax that is resolved at code generation time.
 
 ## Syntax
 
 ```
-{{nodeId.property}}
-{{nodeId.nested.property}}
-{{nodeId.arrayField[0].name}}
-{{nodeId.headers["content-type"]}}
-{{nodeId.property ?? "fallback"}}
+{{ref.property}}
+{{ref.nested.property}}
+{{ref.arrayField[0].name}}
+{{ref.headers["content-type"]}}
+{{ref.property ?? "fallback"}}
 ```
 
-- `nodeId` — the ID of an upstream node (shown in the node config drawer)
-- `property` — a dot-separated path into the node's output
+- `ref` — what the value comes from. It is one of three kinds:
+  - a node that runs earlier, by its ID or by its variable name (the node's name with spaces turned into `_`, such as `Get_user`). An ID wins if both match.
+  - `event`, the run's trigger data: <code v-pre>{{event.payload.orderId}}</code>
+  - `env`, an environment variable: <code v-pre>{{env.REGION}}</code>
+- `property` — a dot-separated path into the value
 - `[0]` — array index access; `["key"]` — quoted keys for properties that are
   not valid identifiers (hyphens, spaces)
 - `?? literal` — a default applied when the value is `null`/`undefined`;
@@ -32,17 +35,17 @@ there is read, and everything else is left as it is.
 
 ## Where expressions can be used
 
-Expressions can be used in any config field of type `string`, `expression`, or `textarea`. They are also used in Branch conditions and Loop collection fields.
+Expressions work in config fields of type `string`, `expression` and `textarea`, and in the Loop **Collection** and **Condition** and the Exit **Condition**. Branch conditions are plain JavaScript, and a <code v-pre>{{...}}</code> in one is resolved too.
 
-| Field type   | Expression support                                                            |
-| ------------ | ----------------------------------------------------------------------------- |
-| `string`     | Yes — embedded in the value, e.g. <code v-pre>Hello {{user_step.name}}</code> |
-| `expression` | Yes — the entire value is an expression                                       |
-| `textarea`   | Yes — embedded in multi-line text                                             |
-| `number`     | No — use a Step node to compute numeric values                                |
-| `select`     | No — options are fixed at design time                                         |
-| `secret`     | No — secrets bind to env vars, not upstream outputs                           |
-| `code`       | Yes — reference upstream vars directly by name in JavaScript                  |
+A value that is only one expression keeps its type, so an array or an object stays an array or an object. An expression mixed with other text becomes a template string. An HTTP node's URL, header values and query values are always template strings.
+
+| Field type   | Expression support                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `string`     | Yes — embedded in the value, e.g. <code v-pre>Hello {{user_step.name}}</code>               |
+| `expression` | Yes — the entire value is an expression                                                     |
+| `textarea`   | Yes — embedded in multi-line text                                                           |
+| `secret`     | No — it is a fixed environment variable name                                                |
+| `code`       | Yes — in a step's code, <code v-pre>{{Get_user.plan}}</code> becomes `inputs.Get_user.plan` |
 
 ## Examples
 
@@ -54,7 +57,7 @@ In a **Send Email** node's "To" field:
 {{create_user.email}}
 ```
 
-This resolves to the `email` property of the `create_user` step's return value.
+This resolves to the `email` property of the value the `create_user` node returned. You can use the node's variable name too, such as <code v-pre>{{Create_user.email}}</code>.
 
 ### Nested property access
 
@@ -72,26 +75,30 @@ Hello {{user.firstName}}, your order {{place_order.orderId}} has been confirmed.
 
 ## How expressions resolve
 
-At code-generation time, <code v-pre>{{nodeId.property}}</code> is replaced with a JavaScript property access on the step result variable:
+At code-generation time, <code v-pre>{{ref.property}}</code> is replaced with a JavaScript property access on the node's variable. An ID and a name give the same result. If a node's ID is `g` and its name is **Get user**:
 
 ```txt
-{{create_user.email}}                 →  create_user.email
-{{parse_webhook.body.order.id}}       →  parse_webhook.body.order.id
-{{list_orders.items[0].id}}           →  list_orders.items[0].id
-{{fetch_user.name ?? "anonymous"}}    →  (fetch_user.name ?? "anonymous")
+{{g.plan}}                            →  Get_user.plan
+{{Get_user.plan}}                     →  Get_user.plan
+{{Get_user.items[0].id}}              →  Get_user.items[0].id
+{{Get_user.name ?? "anonymous"}}      →  (Get_user.name ?? "anonymous")
+{{event.payload.id}}                  →  event.payload.id
+{{env.REGION}}                        →  env.REGION
 ```
 
-Inside template literal strings (e.g. step names), expressions are wrapped in `${}`:
+Inside text fields such as an HTTP node's URL, an expression is wrapped in `${}`:
 
 ```typescript
-await step.do(`Send email to ${create_user.email}`, async () => {
-  /* ... */
-})
+const Call = await flow.inline('Call (h)', () =>
+  flow.http({ url: `https://api.example.com/${Get_user.plan}/${event.payload.id}` }),
+)
 ```
+
+A node's name is not resolved, so an expression in a node's name stays as written.
 
 ## Autocomplete
 
-In config fields that support expressions, the UI provides autocomplete. After typing <code v-pre>{{</code>, a dropdown shows all upstream nodes and their typed output fields. Navigate with arrow keys and press Enter to insert.
+In config fields that support expressions, the UI provides autocomplete. After typing <code v-pre>{{</code>, a dropdown shows every node that runs earlier and its typed output fields. Navigate with arrow keys and press Enter to insert.
 
 The autocomplete tree mirrors the `outputSchema` of each node definition.
 
@@ -121,19 +128,18 @@ Code and before a deploy:
 - A deploy or a test run refuses a workflow with one.
 
 :::tip
-Node IDs are auto-generated slugs like `step_1`, `http_request_2`. You can rename a node in its config drawer — the ID stays stable but the display name changes. The ID used in expressions is always the internal node ID, visible in the drawer's header.
+A node's ID is 12 random characters, such as `k3m9_x0q7a2z`. It never changes, and the node's panel shows it as `ID <id>`. You can refer to a node by its ID or by its variable name. A node's variable name changes when you rename the node, so a reference by name needs updating then.
 :::
 
 ## Accessing the trigger payload
 
-The trigger payload is available on `event.payload` inside Step node code. It is not available as an expression outside of Step nodes. To pass trigger data downstream as an expression, extract it in a Step node and return it:
+The trigger payload is `event.payload`. In a step's code it is a parameter of the module. In a settings field, write <code v-pre>{{event.payload.orderId}}</code>:
 
 ```typescript
-// In a "Parse Trigger" step:
-return {
-  orderId: event.payload?.orderId,
-  userId: event.payload?.userId,
+// steps/parse_trigger.ts
+export default async function Parse_trigger({ env, event, inputs, ctx }) {
+  return { orderId: event.payload?.orderId, userId: event.payload?.userId }
 }
 ```
 
-Then reference <code v-pre>{{parse_trigger.orderId}}</code> in downstream nodes.
+Environment variables work the same way: <code v-pre>{{env.NAME}}</code> in a settings field, and `env.NAME` in a step's code.
