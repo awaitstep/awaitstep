@@ -1427,7 +1427,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
           'deployed_version',
         ),
         recentRunStatuses:
-          sql`(SELECT ${jsonArrayOfValues(this._dialect, sql.raw('recent.status'))} FROM (SELECT ${r.status} AS status FROM ${r} WHERE ${r.workflowId} = ${wId} AND ${r.status} IN (${terminal}) ORDER BY ${r.createdAt} DESC LIMIT 10) AS recent)`.as(
+          sql`(SELECT ${jsonArrayOfValues(this._dialect, sql.raw('recent.status'), sql.raw('recent.created_at DESC, recent.id DESC'))} FROM (SELECT ${r.status} AS status, ${r.createdAt} AS created_at, ${r.id} AS id FROM ${r} WHERE ${r.workflowId} = ${wId} AND ${r.status} IN (${terminal}) ORDER BY ${r.createdAt} DESC, ${r.id} DESC LIMIT 10) AS recent)`.as(
             'recent_run_statuses',
           ),
         // 'success' while it is live on any account (a successful row on an account
