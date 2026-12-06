@@ -10,8 +10,9 @@ const { summary, class: className } = Astro.props
 
 <figure class:list={['scene', className]} data-scene="hero">
   <div class="scene__stage">
-    <!-- No autoplay attribute: the script starts it unless the visitor prefers reduced motion,
-         so without script or with reduced motion the poster stands still. -->
+    <!-- No autoplay attribute and no preload: the script starts it unless the visitor prefers
+         reduced motion, saves data or is on a phone-sized screen, so in those cases (and without
+         script) only the poster is fetched and it stands still. -->
     <video
       class="scene-video"
       src="/video/hero.mp4"
@@ -19,7 +20,7 @@ const { summary, class: className } = Astro.props
       muted
       loop
       playsinline
-      preload="metadata"
+      preload="none"
       aria-hidden="true"
       data-hero-video
     ></video>

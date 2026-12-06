@@ -1,5 +1,5 @@
 ---
-import { getImage } from 'astro:assets'
+import { Image } from 'astro:assets'
 import type { ImageMetadata } from 'astro'
 
 interface Props {
@@ -8,21 +8,31 @@ interface Props {
   alt: string
   caption?: string
   class?: string
+  /** Load it with the page: only for a screenshot in the first screenful. */
+  eager?: boolean
 }
 
-const { src, alt, caption, class: className } = Astro.props
-
-/**
- * The screen as a CSS background: WebP at quality 60 (flat UI stays crisp), 960px for 1x screens
- * and 1920px for 2x.
- */
-const [one, two] = await Promise.all(
-  [960, 1920].map((width) => getImage({ src, width, format: 'webp', quality: 60 })),
-)
-const style = `--shot: image-set(url("${one.src}") 1x, url("${two.src}") 2x); --shot-aspect: ${src.width} / ${src.height}`
+const { src, alt, caption, class: className, eager = false } = Astro.props
+// Never wider than the file itself; a small file is served at its own width.
+const fitting = [640, 960, 1360, 1920, 2720].filter((w) => w <= src.width)
+const widths = fitting.length ? fitting : [src.width]
 ---
 
-<figure class:list={['shot', className]} style={style}>
-  <div class="shot__frame" role="img" aria-label={alt}></div>
+<!-- A real image, so search engines index it and the browser can load it lazily and pick the
+     smallest file for the screen: WebP at quality 60 (flat UI stays crisp), up to the 1360px
+     container at 2x. -->
+<figure class:list={['shot', className]}>
+  <Image
+    class="shot__frame"
+    src={src}
+    alt={alt}
+    widths={widths}
+    sizes="(min-width: 1360px) 1360px, 100vw"
+    format="webp"
+    quality={60}
+    loading={eager ? 'eager' : 'lazy'}
+    decoding="async"
+    fetchpriority={eager ? 'high' : 'auto'}
+  />
   {caption && <figcaption>{caption}</figcaption>}
 </figure>
