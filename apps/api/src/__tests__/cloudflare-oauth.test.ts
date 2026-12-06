@@ -578,6 +578,23 @@ describe('Cloudflare OAuth routes', () => {
     expect(res.status).toBe(400)
   })
 
+  it('refuses to re-authorize another provider’s connection, and sends Cloudflare nothing', async () => {
+    // The callback would write Cloudflare credentials onto the row and post
+    // its old refresh token to Cloudflare's revoke endpoint.
+    const fetchMock = stubCloudflare()
+    await mockDb.createConnection({
+      id: 'c-other',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'another-cloud',
+      credentials: JSON.stringify({ authKind: 'oauth', refreshToken: 'theirs' }),
+      name: 'Elsewhere',
+    })
+    const res = await postStart(app, `org=${TEST_ORG_SLUG}&connection=c-other`)
+    expect(res.status).toBe(404)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('refuses to re-authorize an API-token connection', async () => {
     await mockDb.createConnection({
       id: 'c-token',

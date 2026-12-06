@@ -93,6 +93,21 @@ describe('connections on the API', () => {
       expect(await list()).toEqual([])
     })
 
+    // A pasted token that named itself a grant would be refreshed and
+    // revoked at Cloudflare as one, and would set its own `canDeploy`.
+    it.each(['authKind', 'refreshToken', 'scopes'])(
+      'refuses a pasted token that sets %s, an OAuth grant’s field, and stores nothing',
+      async (key) => {
+        const res = await connect('u-ama', {
+          credentials: { accountId: ACCOUNT, apiToken: 'tok-1', [key]: 'oauth' },
+        })
+        expect(res.status).toBe(400)
+        expect(await res.json()).toMatchObject({ field: key })
+        expect(calls.verify).toBe(0)
+        expect(await list()).toEqual([])
+      },
+    )
+
     it('refuses a token that can’t reach the account, on the account field', async () => {
       answer = { status: 'active', accounts: [{ id: 'b'.repeat(32), name: 'Other' }] }
       const res = await connect()
@@ -252,6 +267,20 @@ describe('connections on the API', () => {
       })
       const stored = await h.adapter.getProviderConnectionById(id)
       expect(JSON.parse(stored!.credentials)).toEqual({ accountId: ACCOUNT, apiToken: 'tok-2' })
+    })
+
+    it('refuses an edit that would turn a pasted token into an OAuth grant', async () => {
+      const { id } = await connected()
+      const res = await send(
+        'u-ama',
+        `/connections/${id}?org=acme`,
+        { credentials: { apiToken: 'tok-2', authKind: 'oauth', refreshToken: 'mine' } },
+        'PATCH',
+      )
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ field: 'authKind' })
+      const stored = await h.adapter.getProviderConnectionById(id)
+      expect(JSON.parse(stored!.credentials)).toEqual({ accountId: ACCOUNT, apiToken: 'tok-1' })
     })
 
     it('keeps the old token when the new one is refused', async () => {

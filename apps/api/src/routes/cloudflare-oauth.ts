@@ -12,7 +12,10 @@ import {
   revokeToken,
 } from '@awaitstep/provider-cloudflare'
 import type { AppEnv } from '../types.js'
-import type { CloudflareOAuthRuntime } from '../lib/cloudflare-oauth-config.js'
+import {
+  CLOUDFLARE_OAUTH_PROVIDER,
+  type CloudflareOAuthRuntime,
+} from '../lib/cloudflare-oauth-config.js'
 import { parseOrgRole } from '../lib/org-role.js'
 import { zValidator } from '../lib/validation.js'
 import { createLogger } from '../lib/logger.js'
@@ -241,6 +244,12 @@ export function createCloudflareOAuthRoutes(options: Options) {
       if (isInstanceOperated(existing.provider)) {
         return c.json({ error: MANAGED_CONNECTION }, 403)
       }
+      // Only a Cloudflare connection is reconnected here: the callback writes
+      // Cloudflare credentials onto the row and withdraws its old grant at
+      // Cloudflare, which another provider's row and token are not for.
+      if (existing.provider !== CLOUDFLARE_OAUTH_PROVIDER) {
+        return c.json({ error: 'Not found' }, 404)
+      }
       if (authKindOf(existing.credentials) !== 'oauth') {
         return c.json(
           { error: 'That connection uses an API token. Replace the token instead.' },
@@ -444,7 +453,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
                 projectId: entry.projectId,
                 organizationId: entry.orgId,
                 createdBy: entry.userId,
-                provider: 'cloudflare',
+                provider: CLOUDFLARE_OAUTH_PROVIDER,
                 name: account.name,
                 credentials: JSON.stringify(credentials),
                 // The row carries no expiry: the access token's hour is in the credentials
@@ -518,7 +527,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
               id: nanoid(),
               organizationId: entry.orgId,
               createdBy: entry.userId,
-              provider: 'cloudflare',
+              provider: CLOUDFLARE_OAUTH_PROVIDER,
               credentials: JSON.stringify(credentials),
               name: account.name,
               allProjects: true,
@@ -532,7 +541,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
             connected = true
             await recordAudit(c, {
               event: 'connection.create',
-              facts: { name: account.name, provider: 'cloudflare' },
+              facts: { name: account.name, provider: CLOUDFLARE_OAUTH_PROVIDER },
             })
           }
         } catch (error) {
