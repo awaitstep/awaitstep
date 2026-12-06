@@ -23,7 +23,7 @@ import {
 import { StatusPill } from '../ui/status-pill'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { neverDeployed, useItemTabs } from './item-head-context'
-import { runResult } from '../../data/dashboard/api/runs'
+import { runResult } from '../runs/run-format'
 import { runDurationMs } from './run-result'
 import { useQueries } from '../../contexts/api-client-context'
 

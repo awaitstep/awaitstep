@@ -6,7 +6,7 @@ import { ShellLink } from '../../ui/shell-link'
 import { OverviewCard } from '../../workspaces/parts/overview-card'
 import { Play } from 'lucide-react'
 import { CardEmpty } from './card-empty'
-import { runResult } from '../../../data/dashboard/api/runs'
+import { runResult } from '../../runs/run-format'
 import { runDurationMs } from '../run-result'
 
 interface RecentRunsCardProps {
