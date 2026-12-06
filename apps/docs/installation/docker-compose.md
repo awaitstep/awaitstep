@@ -18,12 +18,28 @@ The script creates no folder. It writes `.env`, `Caddyfile` and `docker-compose.
 It asks for:
 
 - the public URL people will type, such as `http://localhost:8080` or `https://workflows.example.com`;
-- whether Caddy should manage an SSL certificate (only for a domain);
-- the port (only for `localhost` or an IP address);
+- for a domain, whether Caddy should manage an SSL certificate (the default is No, below);
+- for `localhost` or an IP address, the port;
 - a Postgres URL, or nothing for SQLite;
 - a Resend API key, and GitHub and Google OAuth credentials, all optional.
 
 When it finishes, AwaitStep is at the URL you entered.
+
+What the script sets up depends on the URL and the certificate answer:
+
+| You enter                         | Caddy serves                                                                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A domain, and **y** to SSL        | HTTPS on ports 80 and 443, with a Let's Encrypt certificate.                                                                                                   |
+| A domain, and **N** (the default) | Plain HTTP on port 80, trusting Cloudflare's addresses. Use it only behind Cloudflare's proxy: see [Visitor Addresses](./visitor-addresses#behind-cloudflare). |
+| `localhost` or an IP address      | Plain HTTP on the port you pick.                                                                                                                               |
+
+**Before you sign in,** add your address to `.env` as the install's owner, then run `docker compose up -d`:
+
+```bash
+INSTANCE_OWNER_EMAIL=you@example.com
+```
+
+Without it, the first account to sign in owns the install, which on a public address could be anyone. See [Instance Settings](./instance-settings#who-owns-the-install).
 
 **Check:** `docker compose ps` shows `healthy` in the `STATUS` column within a minute.
 
@@ -133,6 +149,8 @@ BETTER_AUTH_SECRET=your-second-generated-key
 TRUSTED_PROXY_SECRET=your-third-generated-key
 # The address people type in the browser
 BETTER_AUTH_URL=http://localhost:8080
+# Owns the install (see Instance Settings). Set it before anyone signs in.
+INSTANCE_OWNER_EMAIL=you@example.com
 
 # Sign-in. With no Resend key and no OAuth app, this puts the sign-in
 # link in the container log instead of an email (see "Sign in" below).
@@ -234,9 +252,7 @@ With no email service and no OAuth app, you can still sign in on a new install. 
 Anyone who can read the container log can sign in with these links, so set up Resend or OAuth for anything shared. Remove `LOG_EMAIL_LINKS` from `.env` after your first sign-in, and run `docker compose up -d` again.
 :::
 
-Then set who may sign up under the account menu → **Instance settings**:
-
-![Instance settings, New sign-ups set to Invited people only](/images/installation/instance-settings-sign-up.png)
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
 
 ## Check the client address
 

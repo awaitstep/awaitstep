@@ -144,7 +144,7 @@ The configuration above reads its certificate from `/etc/letsencrypt`, so get th
    **Check:** `https://workflows.example.com` loads the sign-in page.
 
 ::: warning Live logs need the SSE lines
-The SSE headers (`proxy_buffering off`, `proxy_cache off`, `Connection ""`) are required on the API location. Without them, the live deploy log stream in the UI will not work.
+The SSE headers (`proxy_buffering off`, `proxy_cache off`, `Connection ""`) are required on the API location. Without them, the live logs on the Deploy page, run pages and test runs do not update.
 :::
 
 ## Update BETTER_AUTH_URL

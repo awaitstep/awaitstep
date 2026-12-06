@@ -87,7 +87,7 @@ Without Resend or an OAuth app, you can sign in on a new install with links prin
 3. In the service's **Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
 4. Remove `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
 
-Then set who may sign up under the account menu → **Instance settings**. By default anyone who can open the address can sign up.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
 
 ## Visitor addresses
 

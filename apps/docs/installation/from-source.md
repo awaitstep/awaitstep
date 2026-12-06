@@ -63,9 +63,14 @@ Fill in the two keys, and keep the file readable by its owner only: `chmod 600 .
 systemd (step 4) reads a comment after a value as part of the value.
 :::
 
-- `DATA_DIR` holds the SQLite database. It defaults to `/app/data`, the image's path, so set it here. AwaitStep creates the folder if it can.
+- `DATA_DIR` holds the SQLite database. It defaults to `/app/data`, the image's path, so set it here. A normal user can't create a folder under `/var/lib`, so make it before step 3:
+
+  ```bash
+  sudo mkdir -p /var/lib/awaitstep && sudo chown "$USER" /var/lib/awaitstep
+  ```
+
 - `BETTER_AUTH_URL` is the address people open. Sign-in links and OAuth callbacks use it.
-- `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign up becomes the owner.
+- `INSTANCE_OWNER_EMAIL` makes you the instance owner when you sign in. Without it, the first account to sign in becomes the owner.
 
 Every variable is on the [Environment Variables](./environment-variables) page.
 
@@ -93,11 +98,11 @@ Stop it with Ctrl-C.
 
 ## 4. Run it with systemd
 
-Create a user for it and give it the data folder:
+Create a user for it and give it the data folder, with the database files step 3 made:
 
 ```bash
 sudo useradd --system --home /var/lib/awaitstep --shell /usr/sbin/nologin awaitstep
-sudo mkdir -p /var/lib/awaitstep && sudo chown awaitstep: /var/lib/awaitstep
+sudo chown -R awaitstep: /var/lib/awaitstep
 ```
 
 Then write `/etc/systemd/system/awaitstep.service`. `ExecStart` needs the full path of `node`, which `command -v node` prints:
@@ -149,7 +154,7 @@ Without Resend or an OAuth app, set `LOG_EMAIL_LINKS=1`, restart, and request a 
 Remove the setting after your first sign-in and restart. Anyone who can read the log can sign in with these links.
 :::
 
-Then set who may sign up under the account menu → **Instance settings**.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
 
 ## Upgrading
 

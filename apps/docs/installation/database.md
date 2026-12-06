@@ -24,7 +24,7 @@ DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 
 :::
 
-- **SQLite** requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container (in `DATA_DIR` when that is set, as when you run [from source](./from-source)). It is the recommended option for single-node deployments and self-hosted setups where simplicity is more important than horizontal scaling. Make sure `/app/data` is a persistent Docker volume:
+- **SQLite** requires zero configuration. When `DATABASE_URL` is unset, AwaitStep creates a SQLite file at `/app/data/awaitstep.db` inside the container (in `DATA_DIR` when that is set, as when you run [from source](./from-source)). It is the simplest option for one server. Make sure `/app/data` is a persistent Docker volume:
 
   ```yaml
   volumes:
@@ -36,6 +36,10 @@ DATABASE_URL=postgresql://user:password@host:5432/awaitstep
 :::tip Serverless Postgres
 If you use Neon or another serverless Postgres provider, prefer a pooled connection string to avoid connection exhaustion.
 :::
+
+Pick before you start: there is no tool to move an install from SQLite to PostgreSQL later.
+
+Either way, run one AwaitStep process. Rate limits and the instance settings cache live in each process, so more than one replica gives each its own limits.
 
 ## Cloudflare Workers
 

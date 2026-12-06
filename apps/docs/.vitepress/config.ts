@@ -82,6 +82,7 @@ export default withMermaid(
               link: '/installation/environment-variables',
             },
             { text: 'Database', link: '/installation/database' },
+            { text: 'Instance Settings', link: '/installation/instance-settings' },
             {
               text: 'Cloudflare Connection',
               link: '/installation/cloudflare-connection',
