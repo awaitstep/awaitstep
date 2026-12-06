@@ -45,7 +45,7 @@ A secret field does not hold a value. It names an environment variable, set in t
 
 ## Code view
 
-The **Code** side of the switch opens the same workflow as a project in the browser IDE. The explorer has three groups: **Project** (your files), **Scripts & nodes** (your Library modules and custom nodes, shown only when the workflow uses any) and **Generated** (read-only files compiled from the canvas). A step's code is its own file, `steps/<id>.ts`, owned by the node. The Code view has its own page; this one covers the canvas only.
+The **Code** side of the switch opens the same workflow as a project in the browser. See [Code view](../building-workflows/code-view.md).
 
 ## Templates
 

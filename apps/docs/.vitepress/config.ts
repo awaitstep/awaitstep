@@ -147,6 +147,8 @@ export default withMermaid(
             { text: 'Loops', link: '/building-workflows/loops' },
             { text: 'Expressions', link: '/building-workflows/expressions' },
             { text: 'Secrets & Env Vars', link: '/building-workflows/secrets' },
+            { text: 'Code view', link: '/building-workflows/code-view' },
+            { text: 'Testing', link: '/building-workflows/testing' },
             { text: 'Triggering', link: '/building-workflows/triggering' },
             { text: 'Custom Routes', link: '/building-workflows/custom-routes' },
             {

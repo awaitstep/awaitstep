@@ -40,7 +40,7 @@ graph TD
     Routes --> DB
 ```
 
-The browser has two views of one graph: **Canvas** and **Code**. Both edit the same IR. Code is the browser IDE: it shows the step modules, your own project files (`#app/` imports), library modules (`#modules/` imports), `package.json` and the `handlers/` folder. The Code view is covered in its own page.
+The browser has two views of one graph: **Canvas** and **Code**. Both edit the same IR. Code is the browser IDE: it shows the step modules, your own project files (`#app/` imports), library modules (`#modules/` imports), `package.json` and the `handlers/` folder. See [Code view](../building-workflows/code-view.md).
 
 ## Package dependency flow
 
