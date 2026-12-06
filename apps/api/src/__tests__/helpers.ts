@@ -2105,6 +2105,13 @@ const mockDb: DatabaseAdapter = {
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
   },
+  async hasDeploySettingList(workflowId, key) {
+    return [...store.deploymentConfigs.values()].some((c) => {
+      if (c.workflowId !== workflowId) return false
+      const value = (JSON.parse(c.config) as Record<string, unknown>)[key]
+      return Array.isArray(value) && value.length > 0
+    })
+  },
   async deleteDeploymentConfig(workflowId, connectionId) {
     store.deploymentConfigs.delete(`${workflowId}|${connectionId}`)
   },

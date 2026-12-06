@@ -3,6 +3,7 @@ import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
 import { contentHash, handlerModuleScaffold, triggerFetchScaffold } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
+import { reconcileTriggerEntries } from '../lib/trigger-entry-files.js'
 import { reportClaimsOf } from '../lib/run-report-token.js'
 import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
 
@@ -342,6 +343,33 @@ describe('prepareDeploy', () => {
     if (isDeployError(prepared)) throw new Error(prepared.error)
     const stored = await mockDb.getWorkflowFile('wf-1', 'handlers/fetch.ts')
     expect(stored?.source).toBe(triggerFetchScaffold())
+  })
+
+  it('runs the node’s files but writes nothing once a save changed the version it read', async () => {
+    const stock = handlerModuleScaffold({ kind: 'fetch', target: 'workflow' })
+    const withNode = JSON.stringify({
+      ...validIR,
+      trigger: { inputs: [], http: { method: 'POST' } },
+    })
+    await mockDb.createVersion({ id: 'v-read', workflowId: 'wf-1', ir: withNode })
+    const file = await mockDb.upsertWorkflowFile({
+      id: 'f-stale',
+      workflowId: 'wf-1',
+      hash: contentHash(stock),
+      size: stock.length,
+      path: 'handlers/fetch.ts',
+      source: stock,
+    })
+    // The run read the version with the node; a save has since removed it in place.
+    const files = await reconcileTriggerEntries(mockDb, {
+      workflowId: 'wf-1',
+      version: { id: 'v-read', ir: JSON.stringify({ ...validIR, trigger: { inputs: [] } }) },
+      ir: JSON.parse(withNode),
+      files: [file],
+      legacyTriggerCode: false,
+    })
+    expect(files.find((f) => f.path === 'handlers/fetch.ts')?.source).toBe(triggerFetchScaffold())
+    expect((await mockDb.getWorkflowFile('wf-1', 'handlers/fetch.ts'))?.source).toBe(stock)
   })
 
   it('bakes the resolved deployment config into that one bundle', async () => {

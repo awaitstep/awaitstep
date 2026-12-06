@@ -15,7 +15,7 @@ import {
 } from '@awaitstep/db'
 import { foldProjectFiles, stripProjectOwnedRuntime } from './runtime-fold.js'
 import { toWorkflowFileRows } from './project-files.js'
-import type { EntrySwap } from './trigger-entry-files.js'
+import { triggerEntryWrites, type EntrySwap } from './trigger-entry-files.js'
 import { recordWorkflowLibraryUses } from './library-fold.js'
 import { normalizeStepModules } from '@awaitstep/codegen'
 import { canonicalJson, graphHash } from './graph-hash.js'
@@ -161,9 +161,14 @@ async function trySave(
   // content, and a handlers.ts seed is dropped once handler modules exist —
   // the two models never coexist, and a conversion may have landed between.
   const modular = hasHandlerModules(projectHandlerModules(reads.files))
+  // And the other way: a handlers.ts stored meanwhile keeps handler modules out.
+  const annotated = storedPaths.has(PROJECT_HANDLERS_PATH)
   const stillFresh = latest === null && reads.files.length === 0
   const seeds = [...(input.seeds ?? []), ...(stillFresh ? (input.freshSeeds ?? []) : [])].filter(
-    (seed) => !storedPaths.has(seed.path) && !(modular && seed.path === PROJECT_HANDLERS_PATH),
+    (seed) =>
+      !storedPaths.has(seed.path) &&
+      !(modular && seed.path === PROJECT_HANDLERS_PATH) &&
+      !(annotated && hasHandlerModules(projectHandlerModules([seed]))),
   )
   // Only swaps whose file is still the scaffold they expect, read in this attempt.
   const swaps = (input.entrySwaps ?? []).filter((swap) =>
@@ -321,7 +326,23 @@ export async function commitProjectFiles(
         error: 'The current version is not a document files can be committed into',
       }
     }
-    const result = await trySave(db, reads, { ...input, ir })
+    // The Trigger node's entry files come back if a commit would drop them
+    // (a delete in Code), as a graph save would bring them back.
+    const entries = ir.trigger
+      ? triggerEntryWrites({
+          ir,
+          hadTrigger: true,
+          stored: reads.files,
+          seeds: [],
+          legacyTriggerCode: !!ir.runtime?.triggerCode || !!input.legacyTriggerCode?.trim(),
+        })
+      : { seeds: [], swaps: [] }
+    const result = await trySave(db, reads, {
+      ...input,
+      ir,
+      seeds: toWorkflowFileRows(input.workflowId, entries.seeds),
+      entrySwaps: entries.swaps,
+    })
     if (result) return result
   }
   return conflictWith(await db.getLatestVersion(input.workflowId))

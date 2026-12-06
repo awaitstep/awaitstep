@@ -4,12 +4,20 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
+  MAX_PROJECT_FILE_BYTES,
   projectFilePathError,
   validateArtifact,
+  triggerDepthProblem,
+  workflowTriggerSchema,
   migrateArtifact,
   type ArtifactIR,
+  type WorkflowTrigger,
 } from '@awaitstep/ir'
-import { normalizeStepModules, stepModuleProblems } from '@awaitstep/codegen'
+import {
+  normalizeStepModules,
+  stepModuleProblems,
+  type TriggerSaveNotice,
+} from '@awaitstep/codegen'
 import {
   defaultHandlerSeeds,
   legacyRuntimeSeeds,
@@ -17,8 +25,10 @@ import {
 } from '../lib/runtime-fold.js'
 import { projectWriteRuleErrors } from '../lib/project-write-rules.js'
 import { triggerEntryWrites } from '../lib/trigger-entry-files.js'
+import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-preview.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
+import { createLogger } from '../lib/logger.js'
 import { unreachableCalls, type UnreachableCall } from '../lib/call-reach.js'
 import {
   VERSION_CHANGED,
@@ -34,6 +44,8 @@ import { recordAudit, type AuditRecord } from '../lib/audit.js'
 import type { AppEnv } from '../types.js'
 import { versionDetailRecord, versionPageRecord } from '../lib/list-records.js'
 
+const log = createLogger('versions')
+
 /** The newest versions can't be deleted: a bad deploy always has something to roll back to. */
 const KEPT_VERSIONS = 3
 
@@ -44,6 +56,29 @@ const createVersionSchema = z.object({
   ir: z.unknown(),
   /** The `graphHash` the client loaded (`GET /full`, or the last save's answer). */
   baseGraphHash: z.string().min(1).max(64).optional(),
+  /**
+   * The save was confirmed: adding a Trigger node replaces these entry files
+   * someone changed (they stay in the version history).
+   */
+  replaceEntries: z.array(z.string().min(1).max(512)).max(4).optional(),
+})
+
+/** At most this many entry files go with one preview: fetch and scheduled. */
+const MAX_PREVIEW_FILES = 8
+
+const entryPreviewSchema = z.object({
+  /** The node the save would write; null removes it. Checked in the handler, depth first. */
+  trigger: z.unknown(),
+  /** Entry-file changes the same save writes; a null source deletes. */
+  files: z
+    .array(
+      z.object({
+        path: z.string().min(1).max(512),
+        source: z.string().max(MAX_PROJECT_FILE_BYTES).nullable(),
+      }),
+    )
+    .max(MAX_PREVIEW_FILES)
+    .default([]),
 })
 
 const lockVersionSchema = z.object({
@@ -58,6 +93,7 @@ function saveResponse(
   c: Context<AppEnv>,
   result: VersionSaveResult,
   warnings: readonly UnreachableCall[] = [],
+  triggerNotices: readonly TriggerSaveNotice[] = [],
 ) {
   if (result.status === 409) {
     const { currentVersionId, currentGraphHash } = result
@@ -68,6 +104,7 @@ function saveResponse(
       ...result.version,
       graphHash: result.graphHash,
       ...(warnings.length > 0 && { warnings }),
+      ...(triggerNotices.length > 0 && { triggerNotices }),
     },
     result.status,
   )
@@ -197,6 +234,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
     stored: storedFiles,
     seeds,
     legacyTriggerCode: !!ir.runtime?.triggerCode || !!workflow.triggerCode?.trim(),
+    ...(body.replaceEntries && { replacePaths: body.replaceEntries }),
   })
   seeds.splice(0, seeds.length, ...entries.seeds)
   // Stored snapshots are grandfathered by `validateProjectFiles`, but a path
@@ -228,23 +266,84 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
 
   // Persist the schema-parsed value (unknown top-level keys stripped, as the
   // previous zValidator parse did); the save folds the project files in and
-  // writes the seeds only when it writes the version.
-  const result = await persistVersion(
-    db,
-    {
+  // writes the seeds only when it writes the version. What it does to how
+  // runs start is said with it, for callers that saw no dialog (API keys).
+  const [result, triggerNotices] = await Promise.all([
+    persistVersion(
+      db,
+      {
+        workflowId,
+        ir,
+        userId: c.get('userId'),
+        baseGraphHash: body.baseGraphHash,
+        seeds: toWorkflowFileRows(workflowId, seeds),
+        freshSeeds: toWorkflowFileRows(workflowId, freshSeeds),
+        entrySwaps: entries.swaps,
+        legacyTriggerCode: workflow.triggerCode,
+      },
+      reads,
+    ),
+    // Said with the save, never in its way: a failed read here leaves the
+    // written version standing and the notices out.
+    triggerNoticesFor({
+      db,
       workflowId,
-      ir,
-      userId: c.get('userId'),
-      baseGraphHash: body.baseGraphHash,
-      seeds: toWorkflowFileRows(workflowId, seeds),
-      freshSeeds: toWorkflowFileRows(workflowId, freshSeeds),
-      entrySwaps: entries.swaps,
-      legacyTriggerCode: workflow.triggerCode,
-    },
-    reads,
-  )
-  return saveResponse(c, result, unreachable)
+      kind: ir.kind === 'script' ? 'script' : 'workflow',
+      saved: latestDoc?.trigger,
+      next: ir.trigger,
+      hasVersion: !!reads.latest,
+      stored: storedFiles,
+    }).catch((err: unknown) => {
+      log.warn(`Couldn’t work out the trigger notices of a save (workflow ${workflowId})`, err)
+      return []
+    }),
+  ])
+  return saveResponse(c, result, unreachable, triggerNotices)
 })
+
+/**
+ * What a save of this Trigger node (and these entry-file changes) would do to
+ * how runs start, for the dashboard to ask about first. Writes nothing.
+ */
+versions.post(
+  '/:workflowId/versions/entry-preview',
+  zValidator('json', entryPreviewSchema),
+  async (c) => {
+    const db = c.get('db')
+    const workflowId = c.req.param('workflowId')
+    const body = c.req.valid('json')
+    const workflow = c.get('workflow')
+    if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
+    // The schema recurses: a too-deep document is refused before it sees it.
+    const tooDeep = triggerDepthProblem(body.trigger)
+    if (tooDeep) return c.json({ error: 'Invalid trigger', details: [tooDeep] }, 400)
+    const parsed = workflowTriggerSchema.nullable().safeParse(body.trigger ?? null)
+    if (!parsed.success) {
+      return c.json({ error: 'Invalid trigger', details: parsed.error.issues }, 400)
+    }
+    // Its shape is checked; its inputs are only counted, so their rules can wait for the save.
+    const next = (parsed.data ?? undefined) as WorkflowTrigger | undefined
+    // Old deploy-setting schedules only matter when the node is added; read
+    // beside the save's own reads rather than after them.
+    const [reads, deploySchedules] = await Promise.all([
+      readForSave(db, workflowId),
+      next ? hasDeploySchedules(db, workflowId) : false,
+    ])
+    const latestDoc = reads.latest ? storedDocument(reads.latest.ir) : null
+    const notices = await triggerNoticesFor({
+      db,
+      workflowId,
+      kind: workflow.kind === 'script' ? 'script' : 'workflow',
+      saved: latestDoc?.trigger,
+      next,
+      hasVersion: !!reads.latest,
+      stored: reads.files,
+      edits: body.files,
+      deploySchedules,
+    })
+    return c.json({ notices })
+  },
+)
 
 /**
  * Snapshots the live project files into the current version — the version a

@@ -13,6 +13,7 @@ import {
   nestedStepProblem,
   generatedNameProblems,
   bundleCodeFiles,
+  callsTrigger,
   bundleDeployFiles,
   bundlePackageManifest,
   checkRequirements,
@@ -27,6 +28,7 @@ import { collectCompileErrors } from '@awaitstep/codegen/transpile'
 import type { ArtifactIR, NodeDefinition, ProjectFile, WorkflowTrigger } from '@awaitstep/ir'
 import {
   CUSTOM_NODE_TYPE_PREFIX,
+  PROJECT_HANDLERS_PATH,
   TRIGGER_DEPENDENCIES,
   isBuiltinNodeType,
   loadArtifact,
@@ -106,7 +108,6 @@ export interface WorkflowContext {
 }
 
 /** An import of the Trigger node's generated module, static or dynamic. */
-const TRIGGER_IMPORT = /(?:from|import)\s*\(?\s*["']#awaitstep\/trigger["']/
 
 /**
  * One finding about a workflow. The shape lives in `@awaitstep/codegen` so
@@ -255,13 +256,13 @@ export async function prepareWorkflow(
   // A run (not a read) of the live files brings the Trigger node's entry
   // files in line first, as a save would have.
   if (!lenient && !input.projectFiles && isCurrentVersion) {
-    projectFiles = await reconcileTriggerEntries(
-      db,
-      workflow.id,
+    projectFiles = await reconcileTriggerEntries(db, {
+      workflowId: workflow.id,
+      version,
       ir,
-      loadedFiles,
-      !!ir.runtime?.triggerCode || !!workflow.triggerCode?.trim(),
-    )
+      files: loadedFiles,
+      legacyTriggerCode: !!ir.runtime?.triggerCode || !!workflow.triggerCode?.trim(),
+    })
   }
   // Fold the legacy workflow columns into ir.runtime — from here on the IR is
   // the single self-contained description (trigger code, deps, env, bindings).
@@ -696,7 +697,7 @@ export async function prepareWorkflow(
 
   // A handler written around the Trigger node, left behind when the node went:
   // `#awaitstep/trigger` is only generated while the node is there.
-  const orphan = ir.trigger ? undefined : codeFiles.find((file) => TRIGGER_IMPORT.test(file.source))
+  const orphan = ir.trigger ? undefined : codeFiles.find((file) => callsTrigger(file.source))
   if (orphan) {
     const message = `${orphan.path} imports #awaitstep/trigger, but this workflow has no Trigger node. Add the node back, or change the file.`
     if (!lenient) return { error: message, status: 422 }
@@ -810,7 +811,7 @@ export function entryBypassWarnings(
   const modules = projectHandlerModules(files)
   const bypassing = (path: string | undefined) => {
     const file = path ? files.find((candidate) => candidate.path === path) : undefined
-    return file && !TRIGGER_IMPORT.test(file.source) ? file.path : undefined
+    return file && !callsTrigger(file.source) ? file.path : undefined
   }
   const warnings: SourceDiagnostic[] = []
   const fetch = bypassing(modules.fetch)
@@ -820,6 +821,16 @@ export function entryBypassWarnings(
       severity: 'warning',
       path: fetch,
       message: `${fetch} doesn't call the Trigger node, so its HTTP settings and input checks don't apply. Call httpTrigger or readInputs from #awaitstep/trigger to use them.`,
+    })
+  }
+  // A project still on handlers.ts answers from it, whatever the node says.
+  const legacy = files.find((file) => file.path === PROJECT_HANDLERS_PATH)
+  if (legacy) {
+    warnings.push({
+      source: 'import',
+      severity: 'warning',
+      path: legacy.path,
+      message: `${legacy.path} still answers requests, so the Trigger node's HTTP settings and input checks don't apply. Convert it to handler modules to use the node.`,
     })
   }
   const scheduled = (trigger.schedules?.length ?? 0) > 0 ? bypassing(modules.scheduled) : undefined

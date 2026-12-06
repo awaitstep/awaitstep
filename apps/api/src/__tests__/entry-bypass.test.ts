@@ -28,6 +28,23 @@ describe('entryBypassWarnings', () => {
     expect(warnings[0]!.message).toContain("HTTP settings and input checks don't apply")
   })
 
+  it('warns when fetch.ts only imports the node’s types, which call nothing', () => {
+    const typesOnly = `import type { TriggerInputs } from "#awaitstep/trigger"\n${own}`
+    expect(
+      entryBypassWarnings(http, [{ path: 'handlers/fetch.ts', source: typesOnly }]).map(
+        (warning) => warning.path,
+      ),
+    ).toEqual(['handlers/fetch.ts'])
+  })
+
+  it('warns that a project still on handlers.ts answers instead of the node', () => {
+    const warnings = entryBypassWarnings(http, [
+      { path: 'handlers.ts', source: '// @fetch\nexport async function f() {}' },
+    ])
+    expect(warnings.map((warning) => warning.path)).toEqual(['handlers.ts'])
+    expect(warnings[0]!.message).toContain('Convert it to handler modules')
+  })
+
   it('ignores a scheduled entry while the node has no schedules', () => {
     expect(entryBypassWarnings(http, [{ path: 'handlers/scheduled.ts', source: own }])).toEqual([])
   })

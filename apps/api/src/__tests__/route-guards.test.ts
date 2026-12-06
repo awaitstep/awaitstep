@@ -104,6 +104,8 @@ function sessionOnly(method: string, path: string): boolean {
   if (path === '/api/projects/:id/lock' || path === '/api/workspaces/:id/lock') return true
   // Under a project item (project keys refused) and no organization key holds workflows (B6).
   if (path === '/api/projects/:id/shared') return true
+  // The dashboard's question before a save; a key's save gets the same notices back.
+  if (path === '/api/workflows/:workflowId/versions/entry-preview') return true
   // A page's own sections change with the screen.
   if (path.startsWith('/api/org-page/')) return true
   if (/^\/api\/(workflows\/:workflowId|(projects|workspaces)\/:id)\/page\//.test(path)) return true

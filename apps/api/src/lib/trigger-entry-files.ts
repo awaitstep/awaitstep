@@ -24,6 +24,8 @@ export function triggerEntryWrites(input: {
   stored: readonly (ProjectFile & { hash: string })[]
   seeds: readonly ProjectFile[]
   legacyTriggerCode: boolean
+  /** The save was confirmed: adding the node replaces these changed entry files too. */
+  replacePaths?: readonly string[]
 }): { seeds: ProjectFile[]; swaps: EntrySwap[] } {
   const seeds = [...input.seeds]
   const files = [...input.stored, ...seeds]
@@ -36,6 +38,7 @@ export function triggerEntryWrites(input: {
     hadTrigger: input.hadTrigger,
     target: input.ir.kind === 'script' ? 'script' : 'workflow',
     files,
+    ...(input.replacePaths && { replacePaths: input.replacePaths }),
   })
   for (const change of changes) {
     const stored = input.stored.find((file) => file.path === change.path)
@@ -54,30 +57,40 @@ export function triggerEntryWrites(input: {
 }
 
 /**
- * Brings a project's entry files in line with its Trigger node before it
- * runs (a test session, a deploy), as a save would have: a project last
- * saved before the rule, or whose files changed since, still runs the node.
- * Writes only what is still stock, each guarded by the stored hash, and
- * returns the files as they now stand.
+ * Brings a project's entry files in line with its Trigger node before a run
+ * or deploy, as a save would have: stock scaffolds become the node's. What
+ * runs is always the planned files. They are written back only while the
+ * version planned against is still the latest, unchanged, so a save that
+ * removed the node meanwhile is never undone; each write is also guarded on
+ * the file's hash, and the read-back shows whoever won.
  */
 export async function reconcileTriggerEntries(
   db: DatabaseAdapter,
-  workflowId: string,
-  ir: ArtifactIR,
-  files: readonly WorkflowFile[],
-  legacyTriggerCode: boolean,
+  input: {
+    workflowId: string
+    /** The stored version row the run reads: its id and text. */
+    version: { id: string; ir: string }
+    ir: ArtifactIR
+    files: readonly WorkflowFile[]
+    legacyTriggerCode: boolean
+  },
 ): Promise<WorkflowFile[]> {
+  const { workflowId, ir, files } = input
   if (!ir.trigger) return [...files]
   const { seeds, swaps } = triggerEntryWrites({
     ir,
     hadTrigger: false,
     stored: files,
     seeds: [],
-    legacyTriggerCode,
+    legacyTriggerCode: input.legacyTriggerCode,
   })
   if (seeds.length === 0 && swaps.length === 0) return [...files]
+  const seedRows = toWorkflowFileRows(workflowId, seeds)
+  const planned = plannedFiles(files, swaps, seedRows)
+  const latest = await db.getLatestVersion(workflowId)
+  if (latest?.id !== input.version.id || latest.ir !== input.version.ir) return planned
   await Promise.all([
-    seeds.length > 0 ? db.createWorkflowFilesIfAbsent(toWorkflowFileRows(workflowId, seeds)) : null,
+    seedRows.length > 0 ? db.createWorkflowFilesIfAbsent(seedRows) : null,
     ...swaps.map((swap) =>
       swap.source === null
         ? db.deleteWorkflowFile(workflowId, swap.path, swap.expectedHash)
@@ -89,4 +102,23 @@ export async function reconcileTriggerEntries(
   ])
   // Read back: a guarded write that lost to another writer leaves that writer's file.
   return db.listWorkflowFiles(workflowId)
+}
+
+/** The stored files with the swaps and seeds applied, without writing them. */
+function plannedFiles(
+  files: readonly WorkflowFile[],
+  swaps: readonly EntrySwap[],
+  seeds: readonly Omit<WorkflowFile, 'createdAt' | 'updatedAt'>[],
+): WorkflowFile[] {
+  const swapped = files.flatMap((file) => {
+    const swap = swaps.find((candidate) => candidate.path === file.path)
+    if (!swap) return [file]
+    if (swap.source === null) return []
+    const [row] = toWorkflowFileRows(file.workflowId, [{ path: file.path, source: swap.source }])
+    return [{ ...file, source: row!.source, hash: row!.hash, size: row!.size }]
+  })
+  const added = seeds
+    .filter((seed) => !files.some((file) => file.path === seed.path))
+    .map((seed) => ({ ...seed, createdAt: '', updatedAt: '' }) as WorkflowFile)
+  return [...swapped, ...added]
 }

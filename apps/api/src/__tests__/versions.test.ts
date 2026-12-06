@@ -15,6 +15,8 @@ import {
   mockDb,
 } from './helpers.js'
 import { graphHash } from '../lib/graph-hash.js'
+import { persistVersion, readForSave } from '../lib/version-save.js'
+import { toWorkflowFileRows } from '../lib/project-files.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 
 const validIR = {
@@ -280,6 +282,165 @@ describe('version routes', () => {
         })
         expect((await post({ ...validIR, trigger: http }, base)).ok).toBe(true)
         expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
+      })
+
+      describe('asking before the save', () => {
+        const preview = (body: unknown) =>
+          app.request(url('/api/workflows/wf-1/versions/entry-preview'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        const mine = async () => {
+          await mockDb.upsertWorkflowFile({
+            id: 'f-mine',
+            workflowId: 'wf-1',
+            path: 'handlers/fetch.ts',
+            source: '// mine',
+            hash: contentHash('// mine'),
+            size: 7,
+          })
+        }
+
+        it('names the changed fetch.ts and old deploy schedules a new node replaces', async () => {
+          await post(validIR)
+          await mine()
+          await mockDb.upsertDeploymentConfig({
+            id: 'dc-1',
+            workflowId: 'wf-1',
+            connectionId: 'conn-1',
+            provider: 'cloudflare',
+            config: '{"cronTriggers":["0 * * * *"]}',
+          })
+          const res = await preview({ trigger: http })
+          expect(res.status).toBe(200)
+          expect(await res.json()).toEqual({
+            notices: [
+              { kind: 'trigger-added', replaces: ['handlers/fetch.ts'], deploySchedules: true },
+            ],
+          })
+          // The preview wrote nothing.
+          expect(await files()).toEqual({ 'handlers/fetch.ts': '// mine' })
+        })
+
+        it('replaces a changed fetch.ts only on a confirmed save', async () => {
+          const first = await post(validIR)
+          let { graphHash: base } = (await first.json()) as { graphHash: string }
+          await mine()
+          const kept = await post({ ...validIR, trigger: http }, base)
+          expect(kept.ok).toBe(true)
+          expect(await files()).toEqual({ 'handlers/fetch.ts': '// mine' })
+          base = ((await kept.json()) as { graphHash: string }).graphHash
+          // Removed and added again, this time confirmed.
+          const gone = await post(validIR, base)
+          base = ((await gone.json()) as { graphHash: string }).graphHash
+          const confirmed = await app.request(url('/api/workflows/wf-1/versions'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ir: { ...validIR, trigger: http },
+              baseGraphHash: base,
+              replaceEntries: ['handlers/fetch.ts'],
+            }),
+          })
+          expect(confirmed.ok).toBe(true)
+          expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
+        })
+
+        it('says with the save what removing a configured node does', async () => {
+          const withInputs = {
+            ...scheduled,
+            inputs: [{ name: 'email', type: 'string', required: false }],
+          }
+          const first = await post({ ...validIR, trigger: withInputs })
+          const { graphHash: base } = (await first.json()) as { graphHash: string }
+          const res = await post(validIR, base)
+          expect(((await res.json()) as { triggerNotices: unknown }).triggerNotices).toEqual([
+            {
+              kind: 'trigger-removed',
+              inputs: 1,
+              schedules: 1,
+              stillImporting: [],
+              unscheduled: [],
+            },
+          ])
+        })
+
+        it('still answers with the saved version when the notices can’t be read', async () => {
+          await post(validIR)
+          const spy = vi
+            .spyOn(mockDb, 'hasDeploySettingList')
+            .mockRejectedValueOnce(new Error('db down'))
+          const res = await post({ ...validIR, trigger: http })
+          spy.mockRestore()
+          expect(res.ok).toBe(true)
+          expect(await res.json()).not.toHaveProperty('triggerNotices')
+        })
+
+        it('refuses a trigger nested past the limit without overflowing', async () => {
+          // Written as text: too deep for JSON.stringify, as a hostile body would be.
+          const levels = 5000
+          const shape = `${'{"type":"array","items":'.repeat(levels)}{"type":"string"}${'}'.repeat(levels)}`
+          const res = await app.request(url('/api/workflows/wf-1/versions/entry-preview'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: `{"trigger":{"inputs":[{"name":"deep","type":"array","items":${shape}}]}}`,
+          })
+          expect(res.status).toBe(400)
+        })
+
+        it('writes back an entry file the node needs when a commit would drop it', async () => {
+          await post({ ...validIR, trigger: http })
+          await mockDb.deleteWorkflowFile('wf-1', 'handlers/fetch.ts')
+          const res = await app.request(url('/api/workflows/wf-1/versions/commit'), {
+            method: 'POST',
+          })
+          expect(res.ok).toBe(true)
+          expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
+        })
+
+        it('never seeds handler modules beside a handlers.ts the save finds', async () => {
+          const reads = await readForSave(mockDb, 'wf-1')
+          const annotated = '// @fetch\nexport async function f() {}'
+          const stored = {
+            id: 'f-ann',
+            workflowId: 'wf-1',
+            path: 'handlers.ts',
+            source: annotated,
+            hash: contentHash(annotated),
+            size: annotated.length,
+          }
+          await mockDb.upsertWorkflowFile(stored)
+          const result = await persistVersion(
+            mockDb,
+            {
+              workflowId: 'wf-1',
+              ir: { ...validIR, trigger: http } as never,
+              userId: TEST_USER_ID,
+              seeds: toWorkflowFileRows('wf-1', [
+                { path: 'handlers/fetch.ts', source: triggerFetchScaffold() },
+              ]),
+            },
+            // This attempt's read already holds handlers.ts (stored meanwhile).
+            {
+              ...reads,
+              files: [...reads.files, { ...stored, createdAt: '', updatedAt: '' } as never],
+            },
+          )
+          expect(result.status).toBeLessThan(300)
+          expect(Object.keys(await files())).toEqual(['handlers.ts'])
+        })
+
+        it('flags an edit that stops fetch.ts calling the node', async () => {
+          await post({ ...validIR, trigger: http })
+          const res = await preview({
+            trigger: http,
+            files: [{ path: 'handlers/fetch.ts', source: 'export default () => new Response()' }],
+          })
+          expect(await res.json()).toEqual({
+            notices: [{ kind: 'entry-edited', path: 'handlers/fetch.ts', callsTrigger: false }],
+          })
+        })
       })
     })
 
