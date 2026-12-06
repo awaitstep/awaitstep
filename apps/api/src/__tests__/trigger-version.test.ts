@@ -37,7 +37,9 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
               triggeredUnder.names.push(String(config.options?.['workflowName']))
               triggeredUnder.params.push(params)
               triggeredUnder.instanceIds.push(options?.instanceId)
-              return Promise.resolve({ instanceId: options?.instanceId ?? 'inst-1' })
+              // A new id each time, as a provider gives: a workflow has one run per instance.
+              const made = `inst-${triggeredUnder.instanceIds.length}`
+              return Promise.resolve({ instanceId: options?.instanceId ?? made })
             }
           }
           if (property === 'sendEvent') {
