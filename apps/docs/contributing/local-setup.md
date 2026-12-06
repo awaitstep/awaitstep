@@ -9,7 +9,7 @@ This guide sets up the AwaitStep monorepo for development. You need no email ser
 ## Prerequisites
 
 - **Node.js** 22.23.4 or later (the `engines` field in `package.json`).
-- **pnpm** 12.14.0, through corepack: `corepack enable`. Corepack picks the version from `packageManager` in `package.json`.
+- **pnpm** 12.25.1, through corepack: `corepack enable`. Corepack picks the version from `packageManager` in `package.json`.
 
 ## 1. Clone and install
 
@@ -78,7 +78,7 @@ pnpm lint
 pnpm type-check
 ```
 
-Run all three, plus `pnpm build`, before opening a pull request.
+Run all three, plus `pnpm build`, before opening a pull request. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`, so run `pnpm format` first if it reports formatting.
 
 ## Database
 

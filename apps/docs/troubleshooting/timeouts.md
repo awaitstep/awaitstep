@@ -4,71 +4,66 @@ title: Timeouts
 
 # Timeouts
 
-## `Step exceeded its timeout`
+## A step exceeds its timeout
 
-**Error message:** `Error: Step "My Step" exceeded timeout of 30 seconds`
-
-**Cause:** The step's timeout was set too low for the work it needs to do, or the external API it calls is too slow.
+**Cause:** The step's **Timeout** is set lower than the work needs, or the external API it calls is too slow. A step has no timeout unless you set one. When an attempt runs past it, the attempt fails and is retried according to the node's retry settings. The error you see in the run comes from the platform that runs the workflow, so this page does not quote it.
 
 **Fix:**
 
-1. Open the node's config drawer.
-2. Increase the **Timeout** value (e.g. `2 minutes`, `10 minutes`).
-3. Alternatively, investigate why the external API is slow and address the root cause.
+1. Open the node's panel.
+2. Increase the **Timeout** value (for example `2 minutes` or `10 minutes`).
+3. Or find out why the external API is slow and fix that.
 
-Timeout strings accept: `seconds`, `minutes`, `hours` — e.g. `"30 seconds"`, `"5 minutes"`, `"1 hour"`.
+A timeout is a number and a unit: `second(s)`, `minute(s)`, `hour(s)` or `day(s)`, for example `"30 seconds"`, `"5 minutes"` or `"1 hour"`. Weeks and months are not units.
+
+### In a function
+
+A function has no durable runtime, so a step inside one runs in the request. A timed-out attempt fails with `Step "<name>" timed out after <ms> ms`. Attempts are capped at 10, and every wait, a backoff pause or a timeout, at 30 seconds. A timed-out attempt is abandoned, not aborted, so with retries the next attempt may start while the old one still runs.
 
 ---
 
-## `Wait for Event timed out`
+## A Wait for Event reaches its timeout
 
-**Error message:** `Error: waitForEvent timed out after 72 hours`
-
-**Cause:** A **Wait for Event** node did not receive the expected event within the configured timeout period.
+**Cause:** A **Wait for Event** node did not receive the event within its timeout. The wait does not throw. The run takes the node's **on-timeout** path. It errors only if that path throws.
 
 **Fix:**
 
-- Connect the Wait for Event's **on-timeout** path. It runs only for a `WorkflowTimeoutError`; other errors are rethrown.
-- On that path, notify relevant parties that no response was received, or take a default action.
+- Connect the node's **When the wait times out** path. The canvas requires it.
+- On that path, notify the people involved that no response came, or take a default action.
+
+The code the node generates returns a symbol when the wait times out:
 
 ```typescript
-const approval = await flow
-  .waitForEvent('Wait for Approval', {
-    type: 'approval-decision',
-    timeout: '72 hours',
-  })
-  .catch((err) => {
-    if (!isWorkflowTimeoutError(err)) throw err
-    return Symbol('timeout')
-  })
-
-if (typeof approval === 'symbol') {
-  // timeout path — auto-reject or escalate
-  await flow.step('Handle Timeout', async () => {
-    // notify requester that approval expired
-  })
+const Wait_approval = await waitForEventOrTimeout(flow, 'Wait approval (w)', {
+  type: 'approval-decision',
+  timeout: '72 hours',
+})
+if (typeof Wait_approval === 'symbol') {
+  // the on-timeout path
+} else {
+  // the on-event path
 }
 ```
 
+Only a timeout from the platform takes the on-timeout path. Any other error is thrown as it came. See [Sleep, Sleep Until & Wait for Event](../building-workflows/sleeping.md).
+
 ---
 
-## `Workflow exceeded maximum duration`
+## A workflow cannot wait as long as you need
 
-**Cause:** Cloudflare Workflows has a maximum total workflow duration. Workflows that sleep or wait for excessively long periods, or have deeply nested loops, can hit this limit.
+**Cause:** A sleep and a wait for an event can each last up to 365 days. [Cloudflare Limits](../concepts/cloudflare-limits.md) lists the limits that apply to a run.
 
 **Fix:**
 
-- Break the workflow into smaller sub-workflows with shorter individual lifetimes.
-- Reduce sleep durations where possible.
-- For very long-running processes (weeks or months), consider triggering a new workflow instance from within the current one before it expires.
+- Use a duration of 365 days or less.
 
 ---
 
-## `fetch` calls timing out inside steps
+## `fetch` calls time out inside steps
 
-**Cause:** The `fetch` call inside a step has no timeout set, and the external API is hanging.
+**Cause:** The `fetch` call inside a step has no timeout, and the external API is hanging.
 
-**Fix:** Add an `AbortController` with a timeout to your `fetch` calls inside Step node code:
+**Fix:** Add an `AbortController` with a timeout to the `fetch` call in the step's module:
 
 ```typescript
 const controller = new AbortController()
@@ -83,22 +78,22 @@ try {
   return await res.json()
 } catch (err) {
   clearTimeout(timeout)
-  throw err // let the platform retry
+  throw err // let the step retry
 }
 ```
 
-Alternatively, set the step-level **Timeout** in the node config drawer, which causes the platform to abort the entire step if it runs too long.
+You can also set the step's **Timeout** in the node's panel. The attempt then fails when it runs too long and is retried per the node's retries. In a function the attempt is only abandoned, so the `AbortController` is the way to stop the request itself.
 
 ---
 
 ## Retry delay is too long
 
-**Cause:** A step is configured with a long retry delay (e.g. `"1 hour"`) and a high retry limit, causing the workflow to be effectively stuck for many hours.
+**Cause:** A step has a long retry delay (for example `"1 hour"`) and a high retry limit, so the run is held up for many hours. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff.
 
 **Fix:**
 
 - Reduce the retry delay or limit.
-- Use exponential backoff to start with short delays and increase only for persistent failures:
+- Use exponential backoff to start with short delays and grow only for persistent failures:
 
 ```json
 {
@@ -106,4 +101,4 @@ Alternatively, set the step-level **Timeout** in the node config drawer, which c
 }
 ```
 
-With exponential backoff and a 10-second initial delay, the delays are approximately: 10s, 20s, 40s, 80s, 160s — a total wait of about 5 minutes maximum before the step is marked as failed.
+The limit counts retries after the first attempt. With exponential backoff and a 10-second initial delay, the delays are 10s, 20s, 40s, 80s and 160s, about 5 minutes in total before the step fails.

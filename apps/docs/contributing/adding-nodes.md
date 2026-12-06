@@ -122,6 +122,7 @@ Template rules:
 - Read config from `ctx.config.<field>` and secrets from `ctx.env.<ENV_VAR>`.
 - Use only Web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`).
 - Throw on errors; do not return `{ success: false }`.
+- Do not use `console.`, `process.`, `Buffer`, `require(`, `eval(`, `new Function(` or `import(`. The validator refuses them.
 - Do not call durable primitives (`step.do`, `step.sleep`, `step.waitForEvent`);
   the workflow generator wraps the template in a step.
 - Import an npm package only when it is declared in `base.json.dependencies`.

@@ -59,27 +59,31 @@ git commit -m "add slack node and fix typo in README and update deps"
 ```
 
 :::warning
-`feat:` triggers a minor version bump. Use it only for genuinely new user-facing features. Improvements to existing features, bug fixes, and internal changes should use `fix:`, `refactor:`, or `chore:`.
+The project is in beta, and `release-please-config.json` is set to `"versioning": "always-bump-patch"` with `"prerelease": true` (type `beta`). While that is so, every release bumps the patch version, whatever the prefix. The prefix still decides what appears in the changelog: `feat:` goes under Features, `fix:` under Bug Fixes, and `refactor:`, `perf:` and `docs:` have their own sections. `chore:`, `ci:` and `test:` are hidden from it. Use `feat:` only for genuinely new user-facing features, and `fix:`, `refactor:` or `chore:` for everything else.
 :::
+
+A `feat:` or `fix:` that people using the dashboard will notice also adds a fragment in `apps/web/release-notes/`. Copy `_template.md.example` and write it for people using the dashboard, not for the commit log.
 
 ## CI checks
 
-All pull requests must pass the CI pipeline before merging:
+Every pull request runs these checks before merging:
 
 | Check          | Command                                      | Where                        |
 | -------------- | -------------------------------------------- | ---------------------------- |
+| Skills check   | `pnpm skills:check`                          | CI (`ci.yml`)                |
+| Script tests   | `pnpm test:scripts`                          | CI (`ci.yml`)                |
+| Node registry  | `pnpm nodes:build`                           | CI (`ci.yml`)                |
 | Tests          | `pnpm test`                                  | CI (`ci.yml`)                |
 | Registry check | `pnpm --filter @awaitstep/registry validate` | CI (`registry-validate.yml`) |
 | Registry tests | `pnpm --filter @awaitstep/registry test`     | CI (`registry-validate.yml`) |
 
-Type-check, lint and build are expected locally before opening a PR, but are not
-run by every CI workflow.
-
-Run these locally before pushing:
+The registry checks run when a pull request changes the registry. Lint, type-check and build run in no pull request workflow, so run them locally:
 
 ```bash
-pnpm build && pnpm test && pnpm lint && pnpm type-check
+pnpm build && pnpm test:affected && pnpm lint && pnpm type-check
 ```
+
+`pnpm test:affected` runs the tests your changes reach. CI runs the full suite. The pre-commit hook runs `pnpm format:check`, `pnpm lint` and `pnpm type-check`. If you change `skills/`, run `pnpm skills:check` too.
 
 ## Opening the PR
 

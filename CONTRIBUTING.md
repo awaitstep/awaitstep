@@ -7,7 +7,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) >= 22.23.4
-- [pnpm](https://pnpm.io/) 12.14.0, through corepack (`corepack enable`)
+- [pnpm](https://pnpm.io/) 12.25.1, through corepack (`corepack enable`)
 
 ### Getting Started
 

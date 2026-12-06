@@ -50,23 +50,10 @@ is published.
 ### Any Agent Skills client
 
 ```bash
-# Install for Claude Code, Cursor and Codex; adjust the -a list to your clients
-npx skills add awaitstep/awaitstep -a claude-code -a cursor -a codex
-
-# Or install one skill
-npx skills add awaitstep/awaitstep --skill awaitstep-workflows -a claude-code
-
-# Use a skill without installing it
-npx skills use awaitstep/awaitstep@awaitstep-workflows
+npx skills add awaitstep/awaitstep
 ```
 
-A single skill still assumes the `awaitstep` entry skill, so install that one
-with it. Where a skill needs another skill's reference file, it links to the
-copy on this site.
-
-Add `--copy` on a client that does not support symlinks. Project installs land
-under `.claude/skills/` (and the equivalent directory for other agents); `-g`
-installs for your user.
+A single skill still assumes the `awaitstep` entry skill, so install that one with it. Where a skill needs another skill's reference file, it links to the copy on this site. What the `npx skills` tool offers beyond `add`, and where each client keeps its skills, is described by that tool's own documentation.
 
 ### Read it without installing
 
@@ -93,8 +80,8 @@ The agent needs three things:
 | API key          | `AWAITSTEP_API_KEY`  | `ask_…`                                                                            |
 | Scope (optional) | `AWAITSTEP_SCOPE`    | `?org=acme&project=store&workspace=sales`                                          |
 
-A project or workspace key that reaches one place needs no scope. The key is
-created in the dashboard under **API keys**; a project key is the usual choice.
+A project or workspace key that reaches one place needs no scope. A key that reaches several needs one: without it a project-scoped call answers `400`. The key is
+created in the dashboard under **API** in the organization sidebar; a project key is the usual choice.
 
 The agent should prove the key with one read before building:
 
@@ -134,8 +121,8 @@ a real project:
   `baseGraphHash`; a file write sends `If-Match`. The API accepts a write
   without one (last-writer-wins), which is exactly what the agent must not do. A
   `409` stops the agent; it does not force a write over a person's edit.
-- **Check before deploy.** `POST /source/check` is read-only and cheap. It is not
-  a type check.
+- **Check before deploy.** `POST /source/check` is read-only and cheap. It does
+  not type-check, as the skills say.
 - **Deploy, delete, publish and secret changes wait for you.** They are explicit
   steps, not something a "build this" request authorises.
 - **Secrets stay out of artifacts.** Values live in environment variables and
@@ -185,8 +172,8 @@ Markdown plus HTTP.
 | `403` names a cell              | The key's grid lacks it; mint or edit the key                                             |
 | `404` on a project              | The key's scope does not reach it; a `404` is also how another workspace's item is hidden |
 | `409` on a save                 | Someone wrote first; the agent should re-read and ask                                     |
-| The agent cannot see the skills | Run `npx skills list` or check `/plugin`; restart the session after an install            |
-| A skill looks stale             | Update it: `npx skills update` or `/plugin marketplace update awaitstep`                  |
+| The agent cannot see the skills | Check `/plugin` or your client's skills list; restart the session after an install        |
+| A skill looks stale             | In Claude Code, run `/plugin marketplace update awaitstep`                                |
 
 The exhaustive endpoint reference is the [REST API](/api/rest); the file and
 handler conventions are in [Project Files](/api/project-files).

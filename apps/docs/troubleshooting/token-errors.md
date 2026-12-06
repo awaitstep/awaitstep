@@ -70,7 +70,7 @@ Token values are shown only once at creation. If you lose it, you must create a 
 
 **Fix:**
 
-1. Copy the 32-character Account ID from the Cloudflare dashboard again.
+1. Copy the Account ID from the Cloudflare dashboard again.
 2. Check the token's **Account Resources** in Cloudflare.
 3. Open **Connections** in the organization sidebar and add the account again with **Add account**.
 
@@ -78,12 +78,18 @@ Token values are shown only once at creation. If you lose it, you must create a 
 
 ## AwaitStep API key errors
 
-AwaitStep API keys (`ask_...`) are separate from Cloudflare API tokens. If you receive authentication errors when calling the AwaitStep REST API:
+AwaitStep API keys (`ask_...`) are separate from Cloudflare API tokens. If you receive errors when calling the AwaitStep REST API, the status and the `error` text tell you which problem it is:
 
-| Error                                       | Cause                                  | Fix                                                        |
-| ------------------------------------------- | -------------------------------------- | ---------------------------------------------------------- |
-| `401 Unauthorized`                          | Missing or invalid API key             | Check the `Authorization: Bearer ask_...` header           |
-| `403 Forbidden`                             | API key lacks required scope           | Use a key with `write` or `deploy` scope as appropriate    |
-| `401 Unauthorized` on session-only endpoint | Using API key for a session-only route | These endpoints require browser session auth, not API keys |
+| Response                                                   | Cause                                                                                                                    | Fix                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `401` `Invalid API key`                                    | The key is wrong or was revoked                                                                                          | Check the `Authorization: Bearer ask_...` header, or create a new key |
+| `401` `API key expired`                                    | The key's expiry date has passed                                                                                         | Create a new key                                                      |
+| `401` with a message about the key's creator or parent key | The person who made the key left the organization, lost access, or the key that made it was revoked or expired           | Create a new key as a current member                                  |
+| `403` `API key lacks permission: workflows:deploy`         | The key's permissions do not include that `resource:action`. The message names the one it needs                          | Create a key that has it. See [REST API](../api/rest.md)              |
+| `403` `This endpoint is not available to API keys`         | The route belongs to the dashboard, and keys cannot reach it                                                             | Use the documented endpoint for the job instead                       |
+| `403` `This endpoint requires session authentication`      | The route takes a signed-in session, not a key. Starting a run from the dashboard (`POST /workflows/:id/trigger`) is one | Call it from the browser, or use `POST /run/:workflowId` with a key   |
+| `401` on `POST /run/:workflowId` with a browser session    | That route takes an API key only                                                                                         | Send an `Authorization: Bearer ask_...` header                        |
 
-To manage API keys, open **API** in the organization sidebar (requires browser login; API keys cannot be managed via API key authentication).
+A key can also be refused for its level, for example an organization key on a workflow: `An organization-level API key cannot access project resources`, or a project key on organization resources: `A project-scoped API key cannot manage organization resources`.
+
+To manage API keys, open **API** in the organization sidebar (this needs a browser login; a key cannot manage keys).
