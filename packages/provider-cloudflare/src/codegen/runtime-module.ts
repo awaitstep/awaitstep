@@ -144,14 +144,21 @@ export function createAwaitstepPlatform(env: Env): PlatformHost {
       if (!binding) {
         throw new Error(\`Function "\${options.script}" is not bound here (no \${name} binding): add a Call Function node for it\`);
       }
-      const response = await binding.fetch(options.url ?? "https://invoke/", {
-        method: options.method ?? "POST",
+      const method = options.method ?? "POST";
+      const url = options.url ?? "https://invoke/";
+      const response = await binding.fetch(url, {
+        method,
         ...(options.headers !== undefined && { headers: options.headers }),
         ...(options.body !== undefined && {
           body: typeof options.body === "string" ? options.body : JSON.stringify(options.body),
         }),
       });
       const text = await response.text();
+      // An error reply fails the call, as an HTTP request's does: it is not
+      // the function's value.
+      if (!response.ok) {
+        throw httpReplyError(method, url, response, text, \`Function "\${options.script}"\`);
+      }
       try {
         return JSON.parse(text);
       } catch {
@@ -223,7 +230,7 @@ export function platformModuleFile(retention: string, envModule = '#awaitstep/en
     path: PLATFORM_MODULE_PATH,
     source: `// Generated from @awaitstep/provider-cloudflare — do not edit.
 import { NonRetryableError } from "cloudflare:workflows";
-import type { PlatformHost } from "${CORE_RUNTIME_IMPORT}";
+import { httpReplyError, type PlatformHost } from "${CORE_RUNTIME_IMPORT}";
 import type { Env } from "${envModule}";
 
 ${cloudflarePlatformHelper(retention)}

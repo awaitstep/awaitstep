@@ -206,7 +206,10 @@ Calls another deployed Function. Fields: `scriptId`, `method`, `url` (a
 placeholder the called Worker sees as its URL), `headers`, `body`, `retryLimit`,
 `timeout`, `params`. Provider settings live under `params.<provider>`; the
 Cloudflare adapter reads `params.cf.binding`. The value is the called
-Function's **parsed body** (JSON, else text). Exported from a Function by
+Function's **parsed body** (JSON, else text). A reply that is not 2xx **throws** (`HttpError`, the status
+in its message) instead of returning the error body: in a workflow the step
+then retries (`retryLimit`, default 2), so the Function runs again; put the
+node in a `try_catch` to handle the failure. Exported from a Function by
 default.
 
 ### Registry and custom nodes
