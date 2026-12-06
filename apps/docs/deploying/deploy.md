@@ -86,7 +86,7 @@ A deploy is refused, with the reason, before anything is built. The checks are:
 
 - **Graph and expressions.** The workflow must validate, and every expression must be valid and refer to a step that runs before it.
 - **Required fields.** A custom or Marketplace node with a required field left empty stops the deploy. The message reads "Node name: Field is required".
-- **Library.** The modules and custom nodes the workflow uses must be published, and what the workflow calls must be within reach.
+- **Library.** The modules and custom nodes the workflow uses must be published, and what the workflow calls must be within reach. See [Library](../nodes/library.md#deploy-checks).
 - **Environment variables.** Every variable the workflow reads must have a value. The message lists the missing names. See [Secrets & Environment Variables](../building-workflows/secrets.md).
 - **Provider and nodes.** The account's provider must match the workflow's, and every node must be supported there.
 - **Source.** Every file must compile, and no import may reach outside the project.

@@ -20,7 +20,7 @@ A project key covers workspaces created later. A workspace key does not reach th
 
 An organization key never reads, changes, deploys or runs a workflow, even with every permission ticked. A project or workspace key never manages organization resources.
 
-A key acts with the standing of the person who created it. A key made by a Viewer cannot edit workflows. It stops working with `401` when its creator leaves the organization or can no longer open the key's project or workspace.
+A key acts with the standing of the person who created it. A key made by a [Viewer](../concepts/teams.md#workspace-roles) cannot edit workflows. It stops working with `401` when its creator leaves the organization or can no longer open the key's project or workspace.
 
 ## Create a key
 
@@ -82,7 +82,7 @@ Afterwards the keys list shows only the start of the key, and the last four char
 
 ### The second step
 
-If your account has an authenticator app or a passkey, creating and revoking a key asks you to **Confirm it's you** first. You are not asked again for 10 minutes after you confirm. Someone with neither, signed in normally, is not asked.
+If your account has an [authenticator app or a passkey](../concepts/teams.md#passkeys-and-authenticator-apps), creating and revoking a key asks you to **Confirm it's you** first. You are not asked again for 10 minutes after you confirm. Someone with neither, signed in normally, is not asked.
 
 ## Use a key
 

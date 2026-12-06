@@ -14,11 +14,11 @@ default async function that receives `ctx`.
 - **Remote nodes** live in the registry (`registry/nodes/<node_id>/`) and are
   installed from the marketplace for your whole organization.
 - **Library nodes** are custom nodes you publish as versions from a project or
-  workspace, on the **Scripts and nodes** page. They have the same shape as a
+  workspace, on the **Scripts & nodes** page. They have the same shape as a
   registry node (`<version>/node.json`, `<version>/template.ts`, and an
   `icon.svg` at the root of the node). They appear in the palette's **Custom
   nodes** group, have a Cloudflare template only, and a deploy always uses
-  the latest published version. The Library has its own page.
+  the latest published version. See [Library](./library.md).
 
 ```
 nodes/<node_id>/                    registry/nodes/<node_id>/

@@ -69,13 +69,13 @@ import { retry } from '#app/lib/retry'
 
 Leave the extension off, or use `.ts`. A bare folder name such as `#app/lib` means `lib.ts`, not `lib/index.ts`.
 
-**`#modules/<slug>` reaches a Library module.** The module appears under **Scripts & nodes** once a step imports it:
+**`#modules/<slug>` reaches a [Library](../nodes/library.md) module.** The module appears under **Scripts & nodes** once a step imports it:
 
 ```typescript
 import { format } from '#modules/date-tools'
 ```
 
-A module's files are read-only in the workflow. To change one, edit it in the Library and publish a new version.
+A module's files are read-only in the workflow. To change one, edit it in the [Library](../nodes/library.md) and publish a new version.
 
 ## npm packages
 
