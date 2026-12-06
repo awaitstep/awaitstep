@@ -161,11 +161,11 @@ When a route is configured, AwaitStep adds a `routes` entry to the generated `wr
 }
 ```
 
-Routes and custom domains are set in the deploy settings on the Deploy page. See [Custom Routes](../building-workflows/custom-routes.md) for the setup, including the DNS record a route needs.
+Routes and custom domains are set in the deploy settings on the [Deploy page](../deploying/deploy.md#settings). See [Custom Routes](../building-workflows/custom-routes.md) for the setup, including the DNS record a route needs.
 
 ## Re-deploying
 
-Each deploy creates a numbered version and replaces the worker on that account. Deployments are kept per account, and a version can be rolled back or deployed again. Versions, accounts and rollback have their own pages.
+Each deploy creates a numbered version and replaces the worker on that account. Deployments are kept per account, and a version can be rolled back or deployed again. See [Deploy](../deploying/deploy.md) for the page and [Versions](../deploying/versions.md) for rollback.
 
 ## Deploy failures
 

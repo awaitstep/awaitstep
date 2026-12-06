@@ -6,7 +6,7 @@ title: Custom Routes
 
 A workflow has no public URL by default. It deploys with `workers.dev` and preview URLs off, and AwaitStep starts its runs through Cloudflare's API. A route or a custom domain lets you serve a workflow from your own domain, such as `api.example.com/process-order/*`. A function is different: it is called at its own URL, so it keeps `workers.dev` on by default.
 
-Routes and domains are deploy settings for one account. They are set on the workflow's Deploy page.
+Routes and domains are deploy settings for one account. They are set on the workflow's [Deploy page](../deploying/deploy.md#settings).
 
 ## Prerequisites
 

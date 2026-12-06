@@ -44,8 +44,8 @@ The discriminator is the `kind` field on the IR. See [Workflow IR](/concepts/wor
 
 - A canvas and a Code editor for the same workflow, with built-in nodes and Marketplace integrations
 - Templates to start from, and a Library of modules and custom nodes your workflows share
-- Deploy from the dashboard to one or more connected accounts, with versions and rollback <Badge type="warning" text="Cloudflare Only" />
-- A page for every run, and failed runs in your Inbox and email
+- Deploy from the dashboard to one or more connected accounts, with [versions and rollback](/deploying/versions) <Badge type="warning" text="Cloudflare Only" />
+- [A page for every run](/monitoring/runs), and [failed runs in your Inbox and email](/monitoring/alerts)
 - Scoped API keys, a REST API and [agent skills](/agents/) for coding agents
 - Organizations, projects and workspaces, with roles for each
 - Self-host with Docker, Node or Cloudflare Workers, on SQLite, PostgreSQL or D1

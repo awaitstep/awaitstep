@@ -140,7 +140,7 @@ They need `workflows:run`. The status you ask for is saved at once, then the run
 
 ![A run page: its status, duration and version, the path it took, and the step that timed out with its error](/images/run-details.png)
 
-The run page shows the status, duration, version and the path the run took, and each step's output, tries and error. The run object has `output` and `error` fields.
+The run page shows the status, duration, version and the path the run took, and each step's output, tries and error. [Runs](../monitoring/runs.md) walks through it. The run object has `output` and `error` fields.
 
 ## Limits that affect runs
 
