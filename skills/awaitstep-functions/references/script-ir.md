@@ -12,13 +12,15 @@ interface ScriptIR {
   nodes: WorkflowNode[]
   edges: Edge[]
   entryNodeId: string
+  trigger?: { inputs: TriggerInput[]; http?: { method: HttpMethod }; schedules?: ScheduleEntry[] }
   runtime?: { provider?: string; env?: …; resources?: … }
 }
 ```
 
-There is no trigger block. The `kind` is the HTTP entry: the generated
-`handlers/fetch.ts` imports `runGraph` from `#awaitstep/function` and calls it
-with the request body as `event.payload`.
+`trigger` is the Trigger node, as in `awaitstep-workflows` (references/ir.md):
+with it, the HTTP entry checks the inputs and answers with the function's
+result. Without it, the seeded `handlers/fetch.ts` imports `runGraph` from
+`#awaitstep/function` and calls it with the request body as `event.payload`.
 
 ## Allowed nodes
 

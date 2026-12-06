@@ -1596,15 +1596,17 @@ subpath-import prefix, so the same code runs under Node tooling too.
 `handlers/`, each with a default export, and the filename is the only fact
 the deploy reads from them:
 
-| File                        | Export (types from `#awaitstep/runtime`)                                                    | Declares                                                                |
-| --------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `handlers/fetch.ts`         | `({ request, env, execution }: FetchContext<Env>) => Promise<Response>`                     | the HTTP entry (seeded on the first save; the inline default otherwise) |
-| `handlers/queue/<queue>.ts` | `({ batch, env, execution }: QueueContext<Env>) => Promise<void>`                           | a consumer of `<queue>` (lowercase letters, digits, `-`)                |
-| `handlers/scheduled.ts`     | `({ cron, scheduledTime, params, env, execution }: ScheduledContext<Env>) => Promise<void>` | the handler for every schedule in the deployment config                 |
+| File                        | Export (types from `#awaitstep/runtime`)                                                    | Declares                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `handlers/fetch.ts`         | `({ request, env, execution }: FetchContext<Env>) => Promise<Response>`                     | the HTTP entry. With a Trigger node, saving writes one that calls the node (`httpTrigger`); without one, the first save seeds the default |
+| `handlers/queue/<queue>.ts` | `({ batch, env, execution }: QueueContext<Env>) => Promise<void>`                           | a consumer of `<queue>` (lowercase letters, digits, `-`)                                                                                  |
+| `handlers/scheduled.ts`     | `({ cron, scheduledTime, params, env, execution }: ScheduledContext<Env>) => Promise<void>` | the handler for every schedule on the Trigger node. While the node has schedules, saving writes one that calls `runTrigger`               |
 
 The contract is AwaitStep's, so a handler deploys unchanged to any provider: every context carries `execution`, whose `waitUntil(promise)` keeps work alive after the handler returns; a queue batch is `{ queue, messages: [{ id, body }] }` and a handler that throws has the batch retried; a schedule is `{ cron, scheduledTime }`. Converting an annotated `handlers.ts` keeps the names its bodies were written against: an `@fetch` declared as `(req, env, context)` gets `const req = request; const context = execution;`, a body using `ctx` gets `const ctx = execution;`, a scheduled body using `controller` gets `const controller = { cron, scheduledTime };` — each only when used. The generated `worker.ts` imports whichever modules exist and adapts what the Cloudflare runtime hands it into these contexts. A handler imports what the graph exports from the generated graph module — `runGraph` from `#awaitstep/function` in a function; `AWAITSTEP_RETENTION`, `startWorkflow` and `workflowStatus` from `#awaitstep/workflow` in a workflow — which imports nothing of the project, so no import cycle forms. `worker.ts` exports nothing but its handlers; a file still importing `#app/worker` no longer resolves and must import from the graph module. Nothing is parsed out of
-code: the queue binding, cron expressions (`deploymentConfig.cronTriggers`) and per-queue settings
-(`deploymentConfig.queueConsumers`) stay declared. Each `cronTriggers` entry is
+code: the queue binding, cron expressions and per-queue settings
+(`deploymentConfig.queueConsumers`) stay declared. Cron expressions are the
+version's `trigger.schedules` (the Trigger node): every deploy writes them over
+`deploymentConfig.cronTriggers`, and a version with no trigger deploys none. Each entry is
 a cron expression, read in UTC, or `{ "cron", "timezone", "params" }`: an IANA
 timezone the expression is read in (default UTC) and the JSON each run it
 starts is given (at most 100 KB). Expressions are Cloudflare's five fields:
@@ -2387,7 +2389,7 @@ The body is capped at 100 KB (`400`). Calls share the per-user write limit
   run's params (an empty body runs with none; a body that isn't JSON is
   `400`). A body `instanceId` names the instance and stays in the params; an id
   already in use is `409` `{ "error": "An instance with id \"order-42\" already exists." }`,
-  and one that isn't up to 100 letters, digits, `-` or `_` is `400`. Answers `201`:
+  and one that isn't up to 100 letters, digits, `-` or `_` is `422`. Answers `201`:
 
 ```bash
 curl -X POST https://app.awaitstep.dev/api/run/wf_1 \
@@ -2398,6 +2400,29 @@ curl -X POST https://app.awaitstep.dev/api/run/wf_1 \
 
 ```json
 { "runId": "run_7", "instanceId": "order-42", "status": "queued" }
+```
+
+**A workflow or function with a Trigger node.** The deployed version's
+`trigger` decides the way. With HTTP on, the call goes through the worker's own
+URL on the trigger's method, so the generated entry (or your own
+`handlers/fetch.ts`) checks the inputs. For a `GET` or `DELETE` trigger, send a
+flat JSON object: AwaitStep moves its values into the query string, and a
+nested object or list is `422`. With HTTP off, a workflow's run starts the
+second way, and AwaitStep checks the body against `trigger.inputs` first. A
+function with HTTP off can't be called at all: `409`. HTTP off closes the URL
+to everything but the built-in send-event route, which answers `POST` only
+(as it does beside a trigger of any method). Events through this endpoint are
+always sent as `POST`.
+
+Either way, defaults are filled in and undeclared keys are dropped (a body
+`instanceId` still names the instance). A body that breaks the inputs is `422`,
+naming each field (a body that isn't JSON stays `400`):
+
+```json
+{
+  "error": "The inputs are not valid",
+  "fields": [{ "path": "email", "message": "Invalid email address" }]
+}
 ```
 
 **Sending an event** to a waiting run uses the same endpoint, with the body the

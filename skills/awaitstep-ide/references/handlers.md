@@ -1,6 +1,37 @@
 # Handler modules
 
-The file is the entry; the deployment config says what triggers it.
+The file is the entry; the Trigger node (the IR's `trigger`) says what
+triggers it.
+
+With a Trigger node, saving writes `handlers/fetch.ts` calling the node's
+answer from the generated, read-only `awaitstep/trigger.ts`, and, while the
+node has schedules, `handlers/scheduled.ts` calling `runTrigger`. Edit those
+files: they are the entries. Add your own checks around the call and the
+node's inputs and method still apply:
+
+```ts
+import httpTrigger from '#awaitstep/trigger'
+import type { FetchContext } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+
+export default async function (context: FetchContext<Env>): Promise<Response> {
+  if (context.request.headers.get('x-token') !== context.env.TOKEN) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  return httpTrigger(context)
+}
+```
+
+`readInputs(request)` from the same module checks a request's inputs and
+returns `{ ok: true, params, instanceId? }` or `{ ok: false, response }`, for
+a handler that answers itself. An entry that calls none of these answers
+instead of the node: the check (`POST /source/check`) warns that the node's
+settings don't apply.
+
+A seeded file you haven't changed follows the node: it is swapped for the
+default when the node goes, and `handlers/scheduled.ts` goes with the last
+schedule. A file you changed is never touched; one that still imports
+`#awaitstep/trigger` after the node goes is refused at deploy.
 
 | File                             | Entry                     |
 | -------------------------------- | ------------------------- |
@@ -14,7 +45,7 @@ Every file in `handlers/` that is not one of those is still allowed as a helper
 
 ## The scaffolds
 
-A workflow's `handlers/fetch.ts` (seeded on the first save):
+A workflow's `handlers/fetch.ts` without a Trigger node (seeded on its first save):
 
 ```ts
 import { startWorkflow, workflowStatus } from '#awaitstep/workflow'

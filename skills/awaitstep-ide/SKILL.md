@@ -51,8 +51,13 @@ curl -sS "$AWAITSTEP_API_URL/workflows/$WF/project$SCOPE" -H "$AUTH"
 ```
 
 Read those values; they are what the server enforces. `version` is null until
-the workflow has a saved IR. Save the graph first: the first save seeds
-`handlers/fetch.ts`, so replace it with `If-Match`, not `If-None-Match: *`.
+the workflow has a saved IR. Save the graph first. Every save seeds the entry
+files, so change them with `If-Match`, not `If-None-Match: *`: with a `trigger`,
+`handlers/fetch.ts` calls the node's `httpTrigger`, and while the trigger has
+schedules `handlers/scheduled.ts` calls `runTrigger`; without one, the first
+save seeds the default `handlers/fetch.ts`. A seeded file you have not changed
+follows the node (it is swapped when the node comes or goes); one you changed
+is yours.
 
 Who owns what:
 
