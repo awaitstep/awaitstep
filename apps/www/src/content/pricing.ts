@@ -4,7 +4,7 @@
  * self-hosting is free under AGPL-3.0. Every other line restates a claim the home page makes.
  */
 import { FAQ, type FaqEntry } from './home'
-import { BUILTIN_NODES, INTEGRATIONS } from './integrations'
+import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 import { APP_URL, INSTALL_URL } from './site'
 
 interface Plan {
@@ -66,7 +66,11 @@ export const COMPARISON: ComparisonGroup[] = [
     title: 'Running it',
     rows: [
       { feature: 'Who runs AwaitStep', cloud: 'We do', selfHost: 'You do, on your server' },
-      { feature: 'Install', cloud: 'Nothing to install', selfHost: 'Docker or Node' },
+      {
+        feature: 'Install',
+        cloud: 'Nothing to install',
+        selfHost: 'Docker, Node or Cloudflare Workers',
+      },
       { feature: 'Database', cloud: 'Managed for you', selfHost: 'SQLite or Postgres' },
       {
         feature: 'Where workflows run',
@@ -80,8 +84,8 @@ export const COMPARISON: ComparisonGroup[] = [
     // Cloud adds is that we run the infrastructure around them; self-hosting means you do.
     title: 'Run for you on Cloud',
     rows: [
-      { feature: 'Observability', cloud: 'Run for you', selfHost: 'Your own setup' },
-      { feature: 'Alerts', cloud: 'Run for you', selfHost: 'Your own setup' },
+      { feature: 'Email delivery', cloud: 'Run for you', selfHost: 'Your mail provider' },
+      { feature: 'Backups and upgrades', cloud: 'Run for you', selfHost: 'Your own setup' },
       {
         feature: 'Connections to other services',
         cloud: 'Run for you',
@@ -96,7 +100,7 @@ export const COMPARISON: ComparisonGroup[] = [
       { feature: 'The canvas and the code editor', cloud: true, selfHost: true },
       { feature: 'Workflows and functions', cloud: true, selfHost: true },
       {
-        feature: `${BUILTIN_NODES.length} built-in nodes and ${INTEGRATIONS.length} integrations`,
+        feature: `${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations`,
         cloud: true,
         selfHost: true,
       },

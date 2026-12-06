@@ -14,8 +14,9 @@ import '../../styles/pages.css'
 import '../../styles/product.css'
 import type { ProductPageCopy, ProductShot } from '../../content/product/page'
 import { ALL_PRODUCT_PAGES } from '../../content/product/menu'
+import { SELF_HOST } from '../../content/product/self-host'
 import { APP_URL } from '../../content/site'
-import { faqPage, softwareApplication } from '../../content/structured-data'
+import { faqPage, productWebPage, softwareApplication } from '../../content/structured-data'
 
 interface Props {
   page: ProductPageCopy
@@ -26,7 +27,13 @@ interface Props {
 
 const { page, shots, image } = Astro.props
 const site = Astro.site ?? new URL('https://awaitstep.dev')
-const jsonLd = [softwareApplication(site), faqPage(page.faq)]
+// The product's own entity sits on the home page and the self-host page (it carries that
+// edition's offer); the other pages describe themselves.
+const jsonLd = [
+  productWebPage(site, page),
+  ...(page.path === SELF_HOST.path ? [softwareApplication(site)] : []),
+  faqPage(page.faq),
+]
 const others = ALL_PRODUCT_PAGES.filter((p) => p.path !== page.path)
 
 /** Where a docs link goes, shown under its title: the path on the docs site, without slashes. */
