@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { Pause, Play, Square } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../ui/button'
+import { ConfirmDialog } from '../ui/confirm-dialog'
 import { defineToast } from '../../lib/action-toast'
 import { runPageKey } from '../../lib/run-page-cache'
 import { useApi } from '../../contexts/api-client-context'
@@ -14,7 +16,7 @@ const DONE: Record<RunAction, string> = {
   terminate: 'Run terminated',
 }
 
-/** What pausing, resuming and terminating a run say; the run sheet uses it too. */
+/** What pausing, resuming and terminating a run say. */
 export const RUN_ACTION_TOAST = defineToast<RunAction>({
   success: (action) => DONE[action],
   error: (action) => `Couldn’t ${action} the run`,
@@ -29,6 +31,7 @@ interface RunActionsProps {
 export function RunActions({ workflowId, runId, status }: RunActionsProps) {
   const api = useApi()
   const queryClient = useQueryClient()
+  const [confirmingTerminate, setConfirmingTerminate] = useState(false)
 
   const actionMutation = useMutation({
     meta: { toast: RUN_ACTION_TOAST },
@@ -45,8 +48,12 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
     actionMutation.mutate(isPaused ? 'resume' : 'pause')
   }
 
+  function handleAskTerminate() {
+    setConfirmingTerminate(true)
+  }
+
   function handleTerminate() {
-    actionMutation.mutate('terminate')
+    actionMutation.mutate('terminate', { onSettled: () => setConfirmingTerminate(false) })
   }
 
   return (
@@ -71,10 +78,19 @@ export function RunActions({ workflowId, runId, status }: RunActionsProps) {
         variant="ghost"
         size="sm"
         className="gap-1.5 text-status-error/60 hover:text-status-error"
-        onClick={handleTerminate}
+        onClick={handleAskTerminate}
       >
         <Square className="h-3.5 w-3.5" /> Terminate
       </Button>
+      <ConfirmDialog
+        open={confirmingTerminate}
+        onOpenChange={setConfirmingTerminate}
+        title="Terminate this run?"
+        description="It stops where it is and can’t be resumed."
+        confirmLabel="Terminate"
+        loading={actionMutation.isPending}
+        onConfirm={handleTerminate}
+      />
     </div>
   )
 }
