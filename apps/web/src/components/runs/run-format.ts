@@ -9,6 +9,7 @@ export const RESULT_LABEL: Record<RunShownResult, string> = {
   failed: 'Failed',
   running: 'Running',
   paused: 'Paused',
+  terminated: 'Terminated',
 }
 
 /** The dot beside the result word. */
@@ -17,10 +18,11 @@ export const RESULT_DOT_CLASS: Record<RunShownResult, string> = {
   failed: 'bg-status-error',
   running: 'bg-status-warning',
   paused: 'bg-muted-foreground',
+  terminated: 'bg-status-error/60',
 }
 
 /**
- * "Succeeded", "Failed", "Running", "Paused". With `httpStatus`, a function's request
+ * "Succeeded", "Failed", "Running", "Paused", "Terminated". With `httpStatus`, a function's request
  * that succeeded reads as its response, "200 OK", as `WsOverview` draws it.
  */
 export function resultLabel(run: WorkspaceRun, options: { httpStatus?: boolean } = {}): string {

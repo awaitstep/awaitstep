@@ -16,9 +16,17 @@ const FAILED = new Set(['errored', 'terminated'])
 
 /** The API's run status → the result the pages show. */
 export function runResult(status: string): RunShownResult {
-  if (status === 'complete') return 'succeeded'
-  if (FAILED.has(status)) return 'failed'
-  return status === 'paused' ? 'paused' : 'running'
+  switch (status) {
+    case 'complete':
+      return 'succeeded'
+    case 'errored':
+      return 'failed'
+    case 'terminated':
+    case 'paused':
+      return status
+    default:
+      return 'running'
+  }
 }
 
 function isFinished(status: string): boolean {

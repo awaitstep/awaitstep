@@ -6,6 +6,6 @@ export function runDurationMs(
   run: Pick<ItemRunRow, 'status' | 'createdAt' | 'updatedAt'>,
 ): number | null {
   const result = runResult(run.status)
-  if (result !== 'succeeded' && result !== 'failed') return null
+  if (result === 'running' || result === 'paused') return null
   return Math.max(0, Date.parse(run.updatedAt) - Date.parse(run.createdAt))
 }

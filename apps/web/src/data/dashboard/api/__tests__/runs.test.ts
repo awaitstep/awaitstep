@@ -24,7 +24,7 @@ describe('runResult', () => {
   it.each([
     ['complete', 'succeeded'],
     ['errored', 'failed'],
-    ['terminated', 'failed'],
+    ['terminated', 'terminated'],
     ['paused', 'paused'],
     ['queued', 'running'],
     ['running', 'running'],
@@ -56,9 +56,12 @@ describe('toWorkspaceRun', () => {
       kind: 'workflow',
     })
     expect(failed.failure).toEqual({ step: null, message: 'Timeout' })
+  })
+
+  it('gives a terminated run no failure: it was stopped, not failed', () => {
     expect(
       toWorkspaceRun(run({ status: 'terminated' }), { name: 'A', kind: 'workflow' }).failure,
-    ).toEqual({ step: null, message: 'The run failed' })
+    ).toBeNull()
   })
 })
 

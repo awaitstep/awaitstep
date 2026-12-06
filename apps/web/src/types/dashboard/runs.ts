@@ -4,8 +4,11 @@ import type { ItemKind } from './items'
 /** What the Runs filters and counts group by. */
 export type RunResult = 'succeeded' | 'failed' | 'running'
 
-/** A run's result as its row shows it: a paused run is counted as running but says it is paused. */
-export type RunShownResult = RunResult | 'paused'
+/**
+ * A run's result as its row shows it: a paused run is counted as running and a
+ * terminated one as failed, but each says what it is.
+ */
+export type RunShownResult = RunResult | 'paused' | 'terminated'
 
 export type RunTrigger = 'webhook' | 'schedule' | 'http' | 'manual'
 
