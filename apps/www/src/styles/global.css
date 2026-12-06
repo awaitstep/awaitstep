@@ -313,7 +313,7 @@ pre {
     background-color var(--dur-long) var(--ease-out),
     backdrop-filter var(--dur-long) var(--ease-out);
 }
-/* The nav is see-through over the hero; past it, it takes a frosted ground so it stays readable.
+/* The nav is see-through at the top of the page; once the page scrolls, it takes a frosted ground.
    Without script it keeps the ground. */
 .nav.is-solid,
 html:not(.js) .nav {
