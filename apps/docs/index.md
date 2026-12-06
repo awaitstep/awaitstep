@@ -4,51 +4,49 @@ title: Introduction
 
 # Introduction
 
-AwaitStep is a self-hosted visual builder for durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). You design both on the same canvas with the same node graph, and AwaitStep compiles each to portable TypeScript — no vendor lock-in, no proprietary runtime.
+AwaitStep builds durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). Draw one on the canvas or write it in TypeScript in Code: both edit the same workflow. Use it on AwaitStep Cloud, or self-host the open-source edition.
 
-The default codegen is provider-neutral: a workflow compiles to an `awaitstep/workflow.ts` module that imports `#awaitstep/runtime` and names no deploy target. A provider adapter wraps that module in its own bootstrap. Cloudflare is the first adapter; the same generated workflow module is what another adapter will run.
+Every workflow compiles to readable TypeScript. The default codegen is provider-neutral: a workflow compiles to an `awaitstep/workflow.ts` module that imports `#awaitstep/runtime` and names no deploy target. A provider adapter wraps that module in its own bootstrap. Cloudflare is the first adapter.
 
 ## What problem does it solve?
 
-Writing durable workflow code by hand is tedious: retries, waits, branching, and state all have to be wired correctly. AwaitStep gives you a visual canvas where you wire together nodes (HTTP requests, AI calls, database queries, custom logic, and more), then handles code generation, type checking, and deployment to the provider you connect.
+Writing durable workflow code by hand is tedious: retries, waits, branching and state all have to be wired correctly. AwaitStep gives you a canvas and a code editor for the same graph, then handles code generation, type checking, deployment to the account you connect, and a record of every run.
 
 ## Who is it for?
 
 - Teams who want durable workflows without writing the structural plumbing by hand
-- Developers who prefer visual composition for multi-step processes
-- Anyone who wants to own their workflow infrastructure without a SaaS dependency
+- Developers who switch between drawing a flow and writing its steps in TypeScript
+- Teams who want their coding agents to build and change workflows through an API
 
 ## What AwaitStep is NOT
 
-- **Not no-code.** You still write expressions, secrets, and custom logic in TypeScript. AwaitStep generates the structural plumbing.
-- **Not a proprietary engine.** Your workflows compile to portable TypeScript — readable in full in the browser IDE and through the API at any time, and yours to run where you deploy it.
-- **Not the runtime.** AwaitStep does not run your workflows. The connected provider does. AwaitStep is a build and deploy tool.
+- **Not no-code.** You still write expressions and step code in TypeScript. AwaitStep generates the structural plumbing.
+- **Not a proprietary engine.** Your workflows compile to TypeScript you can read in full in Code and through the API.
+- **Not the runtime.** Your provider runs the workflow. AwaitStep builds and deploys it, starts runs, and records them.
 
 ## How it works
 
-1. **Canvas** — Drag nodes onto the canvas and connect them to define your workflow logic.
-2. **IR** — The canvas is serialized to an Intermediate Representation (a JSON document describing your workflow).
-3. **Codegen** — AwaitStep compiles the IR to a provider-neutral `awaitstep/workflow.ts` plus one module per node.
-4. **Deploy** — A provider adapter adds its bootstrap and deploy configuration. Cloudflare is the adapter shipped today: the bundle is deployed with `wrangler` to your Cloudflare account. <Badge type="warning" text="Cloudflare Only" />
-
-Your workflow then runs entirely with the provider you deployed to — AwaitStep is not in the execution path.
+1. **Canvas or Code**: draw the graph on the canvas, or write step modules and imports in Code.
+2. **IR**: both save the same Intermediate Representation, a JSON document describing the workflow.
+3. **Codegen**: AwaitStep compiles the IR to a provider-neutral `awaitstep/workflow.ts` plus one module per node.
+4. **Deploy**: a provider adapter adds its bootstrap and deploy configuration. Cloudflare is the adapter shipped today: the bundle is deployed with `wrangler` to your Cloudflare account. <Badge type="warning" text="Cloudflare Only" />
 
 ## Workflows vs Functions
 
-AwaitStep produces two artifact kinds from the same canvas:
+AwaitStep produces two artifact kinds:
 
-- **Workflows** — durable, multi-step, instance-based. Compile to a provider-neutral `defineWorkflow` module. Support `sleep`, `sleep_until`, `wait_for_event`, runs/pause/resume/terminate, and the full [run lifecycle](/concepts/run-lifecycle).
-- **Functions** (`kind: "script"`) — stateless, request-scoped. Compile to a portable `runGraph` module plus a provider fetch handler. Each HTTP request is a fresh invocation, no instance lifecycle, no Runs tab. Designed for webhooks, HTTP proxies, and transform-and-forward request handlers.
+- **Workflows**: durable, multi-step, instance-based. Compile to a provider-neutral `defineWorkflow` module. Support `sleep`, `sleep_until`, `wait_for_event`, runs/pause/resume/terminate, and the full [run lifecycle](/concepts/run-lifecycle).
+- **Functions** (`kind: "script"`): stateless, request-scoped. Compile to a portable `runGraph` module plus a provider fetch handler. Each HTTP request is a fresh invocation, with no instance lifecycle and no Runs tab. Designed for webhooks, HTTP proxies and transform-and-forward request handlers.
 
 The discriminator is the `kind` field on the IR. See [Workflow IR](/concepts/workflow-ir#scripts-vs-workflows) for the type-level split and constraints.
 
 ## Key features
 
-- Visual canvas with a library of built-in and community nodes
-- Provider-neutral TypeScript codegen, with a provider flavor you can preview in the IDE
-- One-click deploy to a connected provider <Badge type="warning" text="Cloudflare Only" />
-- Secret management with binding injection
-- KV, D1, R2, Queues, and AI bindings <Badge type="warning" text="Cloudflare Only" />
-- Self-hosted with Docker — your data never leaves your infrastructure
-- SQLite (zero-config) or PostgreSQL database backends
-- Magic link, GitHub OAuth, and Google OAuth authentication
+- A canvas and a Code editor for the same workflow, with built-in nodes and Marketplace integrations
+- Templates to start from, and a Library of modules and custom nodes your workflows share
+- Deploy from the dashboard to one or more connected accounts, with versions and rollback <Badge type="warning" text="Cloudflare Only" />
+- A page for every run, and failed runs in your Inbox and email
+- Scoped API keys, a REST API and [agent skills](/agents/) for coding agents
+- Organizations, projects and workspaces, with roles for each
+- Self-host with Docker, Node or Cloudflare Workers, on SQLite, PostgreSQL or D1
+- Sign in with an email link, GitHub or Google, with passkeys and authenticator apps as a second step
