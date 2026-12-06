@@ -159,11 +159,9 @@ export default withMermaid(
           text: 'Templates',
           items: [
             { text: 'Overview', link: '/templates/' },
-            { text: 'Order Processing', link: '/templates/order-processing' },
-            { text: 'Webhook Handler', link: '/templates/webhook-handler' },
-            { text: 'Scheduled Report', link: '/templates/scheduled-report' },
-            { text: 'Human Approval', link: '/templates/human-approval' },
-            { text: 'AI Agent Pipeline', link: '/templates/ai-agent' },
+            { text: 'Failed payment recovery', link: '/templates/failed-payment-recovery' },
+            { text: 'Inbound webhook handler', link: '/templates/inbound-webhook-handler' },
+            { text: 'Usage sync to Stripe', link: '/templates/usage-sync' },
           ],
         },
         {

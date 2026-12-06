@@ -30,6 +30,6 @@
 
 ## Optional
 
-- [Templates](https://docs.awaitstep.dev/templates/): complete workflow examples.
+- [Templates](https://docs.awaitstep.dev/templates/): the 16 workflow templates in the picker, with three walk-throughs.
 - [Troubleshooting](https://docs.awaitstep.dev/troubleshooting/deploy-failures): deploy, run, timeout and token failures.
 - [Source](https://github.com/awaitstep/awaitstep): the repository and the canonical skills/ directory.
