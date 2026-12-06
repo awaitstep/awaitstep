@@ -70,7 +70,7 @@ A body `instanceId` names the instance. An ID that is already in use answers `40
 
 **3. From a request to the workflow's own URL.** A request there runs `handlers/fetch.ts`. A run starts when that handler calls `startWorkflow`. See [Triggering](../building-workflows/triggering.md).
 
-Runs can also start from a test session in the editor.
+Runs can also start from a test session in the editor. See [Testing](../building-workflows/testing.md).
 
 ## Reading a run
 
