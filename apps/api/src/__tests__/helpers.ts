@@ -1382,6 +1382,7 @@ const mockDb: DatabaseAdapter = {
         .filter((c) => !excluded.includes(c.provider))
         .map((c) => ({
           id: c.id,
+          provider: c.provider,
           name: c.name,
           credentials: c.credentials,
           tokenStatus: c.tokenStatus,

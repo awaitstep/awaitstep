@@ -15,14 +15,13 @@ import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/c
 import {
   accountSuffixOf,
   authKindOf,
+  canDeployOf,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   parseTokenStatus,
-  scopesOf,
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
-import { canDeployWithScopes } from '@awaitstep/provider-cloudflare'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
 import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
 import type { AppEnv } from '../types.js'
@@ -74,16 +73,13 @@ function projectOf(c: Context<AppEnv>) {
 function projectConnections(rows: ProjectConnectionsRows): ProjectConnections {
   return {
     connections: rows.connections.map(({ credentials, tokenStatus, ...row }) => {
-      const scopes = scopesOf(credentials)
-      const authKind = authKindOf(credentials)
-      const canDeploy = authKind !== 'oauth' || canDeployWithScopes(scopes)
       return {
         ...row,
         ...managedMark(row.provider),
         accountSuffix: accountSuffixOf(credentials),
         tokenStatus: parseTokenStatus(tokenStatus),
-        authKind,
-        canDeploy,
+        authKind: authKindOf(credentials),
+        canDeploy: canDeployOf(row.provider, credentials),
       }
     }),
     workspaces: rows.workspaces,

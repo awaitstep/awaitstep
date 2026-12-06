@@ -22,15 +22,14 @@ import {
 } from '../lib/provider-registry.js'
 import {
   authKindOf,
+  canDeployOf,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   parseTokenStatus,
-  scopesOf,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
 import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
-import { canDeployWithScopes } from '@awaitstep/provider-cloudflare'
 
 const projectsFields = {
   /** Serves every project, including ones created later. */
@@ -279,12 +278,6 @@ export function createConnectionRoutes() {
 
 /** The list's row: the account by its suffix, never the credentials. */
 function connectionSummary(row: ConnectionListRow): ConnectionSummary {
-  const scopes = scopesOf(row.credentials)
-  const authKind = authKindOf(row.credentials)
-  // An API token carries whatever the dashboard gave it; an OAuth grant only
-  // deploys with one of the Workers role scopes. Unknown scopes stay optimistic
-  // (a grant stored before scope capture) rather than warning wrongly.
-  const canDeploy = authKind !== 'oauth' || canDeployWithScopes(scopes)
   return {
     id: row.id,
     provider: row.provider,
@@ -292,8 +285,8 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
     name: row.name,
     createdByName: row.createdByName,
     accountSuffix: accountSuffixOf(row.credentials),
-    authKind,
-    canDeploy,
+    authKind: authKindOf(row.credentials),
+    canDeploy: canDeployOf(row.provider, row.credentials),
     allProjects: row.allProjects,
     projects: row.projects,
     hiddenProjects: row.hiddenProjects,
@@ -308,13 +301,12 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
 
 /** An accounts page's row: derived from the decrypted credentials, which stay here. */
 function connectionAccount(row: ConnectionAccountRow): ConnectionAccount {
-  const authKind = authKindOf(row.credentials)
   return {
     id: row.id,
     name: row.name,
     accountSuffix: accountSuffixOf(row.credentials),
-    authKind,
-    canDeploy: authKind !== 'oauth' || canDeployWithScopes(scopesOf(row.credentials)),
+    authKind: authKindOf(row.credentials),
+    canDeploy: canDeployOf(row.provider, row.credentials),
     tokenStatus: parseTokenStatus(row.tokenStatus),
   }
 }

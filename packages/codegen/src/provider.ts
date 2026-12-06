@@ -151,6 +151,13 @@ export interface WorkflowProvider {
   /** Refuse a credential shape before a network check; absent = no local rule. */
   validateCredentials?(credentials: Record<string, string>): { field: string; error: string } | null
 
+  /**
+   * Whether stored credentials can deploy at all, read off the credentials
+   * themselves with no network call (a grant may lack the permission a deploy
+   * needs). Absent = they can.
+   */
+  canDeployWith?(credentials: Record<string, string>): boolean
+
   verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult>
 
   /**
