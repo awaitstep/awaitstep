@@ -50,22 +50,22 @@ function initNavMenu(nav: HTMLElement) {
 const CLOSE_GRACE_MS = 250
 
 /**
- * The Product menu on a wide screen: the button opens and closes its list; Escape, a click
- * elsewhere or following a link closes it, and a page restored by Back opens with it closed.
- * Hovering opens it too, for mouse users.
+ * A menu on a wide screen: the button opens and closes its panel; Escape, a click elsewhere,
+ * following a link or opening the other menu closes it, and a page restored by Back opens with it
+ * closed. Hovering opens it too, for mouse users.
  */
-function initNavGroup(nav: HTMLElement) {
-  const group = nav.querySelector<HTMLElement>('[data-nav-group]')
-  const toggle = group?.querySelector<HTMLButtonElement>('[data-nav-group-toggle]')
-  if (!group || !toggle) return
+function initNavGroup(group: HTMLElement, closeOthers: (open: HTMLElement) => void) {
+  const toggle = group.querySelector<HTMLButtonElement>('[data-nav-group-toggle]')
+  if (!toggle) return () => {}
   let pinned = false
   const setOpen = (open: boolean) => {
     toggle.setAttribute('aria-expanded', String(open))
     group.classList.toggle('is-open', open)
-    if (!open) pinned = false
+    if (open) closeOthers(group)
+    else pinned = false
   }
   const wide = matchMedia('(min-width: 64.0625rem) and (hover: hover)')
-  // Hovering opens the list; the click that usually follows a hover keeps it open (and pins it
+  // Hovering opens the panel; the click that usually follows a hover keeps it open (and pins it
   // there when the pointer leaves) instead of closing it again.
   toggle.addEventListener('click', () => {
     const open = toggle.getAttribute('aria-expanded') === 'true'
@@ -104,6 +104,20 @@ function initNavGroup(nav: HTMLElement) {
   document.addEventListener('click', (event) => {
     if (!group.contains(event.target as Node)) setOpen(false)
   })
+  return () => {
+    clearTimeout(closeTimer)
+    if (toggle.getAttribute('aria-expanded') === 'true') setOpen(false)
+  }
+}
+
+function initNavGroups(nav: HTMLElement) {
+  const closers = new Map<HTMLElement, () => void>()
+  const closeOthers = (open: HTMLElement) => {
+    for (const [group, close] of closers) if (group !== open) close()
+  }
+  for (const group of nav.querySelectorAll<HTMLElement>('[data-nav-group]')) {
+    closers.set(group, initNavGroup(group, closeOthers))
+  }
 }
 
 /** Wires the nav, and marks the page ready so the head script's no-script fallback stands down. */
@@ -113,5 +127,5 @@ export function initSite() {
   if (!nav) return
   initNavSurface(nav)
   initNavMenu(nav)
-  initNavGroup(nav)
+  initNavGroups(nav)
 }

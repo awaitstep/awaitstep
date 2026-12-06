@@ -79,7 +79,7 @@ export function groupByMonth(changes: readonly Change[]): ChangeMonth[] {
 }
 
 /** Reads the fragments a raw glob returns (`{ '<path>/<id>.md': source }`). */
-export function loadChanges(files: Record<string, string>): Change[] {
+function loadChanges(files: Record<string, string>): Change[] {
   return Object.entries(files)
     .map(([path, source]) => parseChange(path.split('/').at(-1)!.replace(/\.md$/, ''), source))
     .filter((c): c is Change => c !== null)
@@ -99,3 +99,12 @@ export const CHANGELOG_PAGE = {
   releasesLabel: 'Versions and full notes on GitHub',
   releasesUrl: RELEASES_URL,
 }
+
+/** Every release note, newest first. */
+export const CHANGES: readonly Change[] = loadChanges(
+  import.meta.glob<string>('../../../web/release-notes/*.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))

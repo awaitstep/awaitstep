@@ -1,15 +1,9 @@
 ---
 import Base from '../layouts/Base.astro'
 import '../styles/pages.css'
-import { CHANGELOG_PAGE as PAGE, groupByMonth, loadChanges, TAG_LABELS } from '../content/changelog'
+import { CHANGELOG_PAGE as PAGE, CHANGES, groupByMonth, TAG_LABELS } from '../content/changelog'
 
-const files = import.meta.glob<string>('../../../web/release-notes/*.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
-const changes = loadChanges(files)
-const months = groupByMonth(changes)
+const months = groupByMonth(CHANGES)
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 ---

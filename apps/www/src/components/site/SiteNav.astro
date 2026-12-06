@@ -1,8 +1,12 @@
 ---
-import { ALL_PRODUCT_PAGES, EDITION_MENU, PRODUCT_MENU } from '../../content/product/menu'
-import { APP_URL, NAV_LINKS, REPO_URL } from '../../content/site'
+import { Image } from 'astro:assets'
+import canvasShot from '../../assets/nav/canvas-graph.png'
+import { CHANGES, TAG_LABELS } from '../../content/changelog'
+import { NAV_LINKS, NAV_MENUS, type NavMenu } from '../../content/nav'
+import { APP_URL, REPO_URL } from '../../content/site'
 import { starCount } from '../../lib/github'
 import { pagePath } from '../../lib/paths'
+import Icon from './Icon.astro'
 
 interface Props {
   /** The nav starts see-through over a full-bleed hero, and turns solid once the hero scrolls away. */
@@ -12,8 +16,13 @@ interface Props {
 const { overHero = false } = Astro.props
 const stars = await starCount()
 const here = pagePath(Astro.url.pathname)
-const inProduct = ALL_PRODUCT_PAGES.some((p) => p.path === here)
 const repoLabel = stars ? `AwaitStep on GitHub, ${stars} stars` : 'AwaitStep on GitHub'
+/** A menu holds the page you are on: its button shows it. */
+const holdsHere = (menu: NavMenu) => menu.columns.some((c) => c.items.some((i) => i.href === here))
+const newest = CHANGES[0]
+const newestDate = newest
+  ? new Date(newest.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  : ''
 ---
 
 <header class:list={['nav', !overHero && 'is-solid']} data-nav data-over-hero={overHero ? '' : undefined}>
@@ -45,55 +54,64 @@ const repoLabel = stars ? `AwaitStep on GitHub, ${stars} stars` : 'AwaitStep on 
 
     <nav class="nav__menu" id="site-menu" aria-label="Main" data-nav-menu>
       <ul class="nav__links">
-        {/* The Product menu. On a wide screen a button opens a two-column panel (without script,
-            hovering or focusing it does): what AwaitStep does, each page with a link to each of its
-            topics, then where it runs. In the phone menu the button, the column titles, the lines
-            and the topic links are hidden and the pages are listed first, in place. Every entry is
-            a plain link in the HTML, so crawlers follow them all. */}
-        <li class="nav__group" data-nav-group>
-          <button
-            class="nav__group-toggle"
-            type="button"
-            aria-expanded="false"
-            aria-controls="nav-product"
-            data-nav-group-toggle
-            aria-current={inProduct ? 'true' : undefined}
-          >
-            Product
-            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
-          </button>
-          <div class="nav__panel" id="nav-product">
-            {
-              [
-                { title: 'Product', entries: PRODUCT_MENU, editions: false },
-                { title: 'Run it your way', entries: EDITION_MENU, editions: true },
-              ].map((col) => (
-                <div class:list={['nav__col', col.editions && 'nav__col--editions dot-ground']}>
-                  <p class="nav__col-title">{col.title}</p>
-                  <ul class="nav__col-list">
-                    {col.entries.map((e) => (
-                      <li class:list={['nav__entry', e.href === '/pricing' && 'nav__entry--cloud']}>
-                        <a class="nav__entry-link" href={e.href} aria-current={e.href === here ? 'page' : undefined}>
-                          <span class="nav__panel-name">{e.label}</span>
-                          <span class="nav__panel-line">{e.line}</span>
-                        </a>
-                        {e.topics.length > 0 && (
-                          <ul class="nav__topics" aria-label={`${e.label} topics`}>
-                            {e.topics.map((t) => (
-                              <li>
-                                <a href={t.href}>{t.label}</a>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))
-            }
-          </div>
-        </li>
+        {/* The menus. On a wide screen each button opens a panel under the bar (without script,
+            hovering or focusing it does): columns of links, each with an icon, a name and a line,
+            and a card beside them. In the phone menu the buttons, titles, lines and cards are
+            hidden and the links are listed in place. Every entry is a plain link in the HTML. */}
+        {
+          NAV_MENUS.map((menu) => (
+            <li class="nav__group" data-nav-group>
+              <button
+                class="nav__group-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls={`nav-${menu.id}`}
+                data-nav-group-toggle
+                aria-current={holdsHere(menu) ? 'true' : undefined}
+              >
+                {menu.label}
+                <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
+              </button>
+              <div class="nav__panel" id={`nav-${menu.id}`}>
+                {menu.columns.map((col) => (
+                  <div class="nav__col">
+                    <p class="nav__col-title">{col.title}</p>
+                    <ul class="nav__col-list">
+                      {col.items.map((item) => (
+                        <li class:list={[item.wideOnly && 'nav__entry--wide']}>
+                          <a class="nav__entry-link" href={item.href} aria-current={item.href === here ? 'page' : undefined}>
+                            <Icon name={item.icon} />
+                            <span class="nav__panel-name">{item.label}</span>
+                            <span class="nav__panel-line">{item.line}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+                {menu.card === 'product' ? (
+                  <a class="nav__card dot-ground" href="/product/build">
+                    <Image class="nav__card-shot" src={canvasShot} alt="" widths={[320, 640]} sizes="320px" loading="lazy" />
+                    <span class="nav__card-title">See it at work</span>
+                    <span class="nav__card-line">A workflow drawn on the canvas, its steps in TypeScript, and every run step by step.</span>
+                    <span class="nav__card-action">Take the tour</span>
+                  </a>
+                ) : (
+                  newest && (
+                    <a class="nav__card dot-ground" href={`/changelog#${newest.id}`}>
+                      <span class="nav__card-meta">
+                        {TAG_LABELS[newest.tag]}, {newestDate}
+                      </span>
+                      <span class="nav__card-title">{newest.title}</span>
+                      <span class="nav__card-line">{newest.body}</span>
+                      <span class="nav__card-action">Read the changelog</span>
+                    </a>
+                  )
+                )}
+              </div>
+            </li>
+          ))
+        }
         {
           NAV_LINKS.map((l) => (
             <li>
