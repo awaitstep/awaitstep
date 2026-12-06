@@ -27,7 +27,6 @@ function makeScript(nodes: ReturnType<typeof node>[], entryNodeId?: string): Scr
     nodes,
     edges: [],
     entryNodeId: entryNodeId ?? nodes[0]!.id,
-    trigger: { type: 'http' },
   }
 }
 

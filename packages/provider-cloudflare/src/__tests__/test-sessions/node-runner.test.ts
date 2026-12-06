@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, writeFile, mkdir, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { ChildProcess } from 'node:child_process'
 
 const listening = new Set<number>()
 const killedPorts: number[] = []
@@ -170,6 +173,118 @@ describe('NodeTestSessionRunner', () => {
         runner.stop({ sessionId: 's', containerId: join(tmpdir(), 'awaitstep-none') }),
       ).resolves.toBeUndefined()
       expect(killedPorts).toEqual([])
+    })
+  })
+
+  describe('schedules', () => {
+    let dir: string
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), 'node-schedules-'))
+    })
+    afterEach(async () => {
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    async function scheduledServer(status = 200) {
+      const crons: string[] = []
+      const server = createServer((request, response) => {
+        crons.push(new URL(request.url ?? '', 'http://x').searchParams.get('cron') ?? '')
+        response.statusCode = status
+        response.end('ok')
+      })
+      await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve))
+      return { server, crons, port: (server.address() as AddressInfo).port }
+    }
+
+    /** A runner that started this session itself: it holds the session's token. */
+    function runnerWith(...sessionIds: string[]) {
+      const runner = new NodeTestSessionRunner()
+      // @ts-expect-error seeding the private token map, as start() would
+      for (const id of sessionIds) runner.tokens.set(id, 'token')
+      return runner
+    }
+
+    const loopOf = (runner: InstanceType<typeof NodeTestSessionRunner>, id: string) =>
+      // @ts-expect-error reading the private loop map: the process is the behaviour under test
+      runner.scheduleLoops.get(id) as ChildProcess | undefined
+
+    it('fires a due schedule at the session, and says in Output when it never reached it', async () => {
+      const { server, crons, port } = await scheduledServer(404)
+      const runner = runnerWith('s-1')
+      const handle = { sessionId: 's-1', containerId: dir, processId: '', port }
+      await runner.startSchedules(handle, [
+        { at: Date.now() + 100, cron: '*/1 * * * *', timezone: 'UTC' },
+      ])
+      await vi.waitFor(() => expect(crons).toEqual(['UTC */1 * * * *']), { timeout: 3000 })
+      await vi.waitFor(
+        async () => {
+          const logs = await runner.logs(handle)
+          expect(logs.entries).toContainEqual(
+            expect.objectContaining({
+              stream: 'stderr',
+              text: 'Schedule UTC */1 * * * * could not run (404)',
+            }),
+          )
+        },
+        { timeout: 3000 },
+      )
+      await runner.stopSchedules(handle)
+      server.close()
+    })
+
+    const later = [{ at: Date.now() + 3_600_000, cron: '0 9 * * *', timezone: 'UTC' }]
+    const exitOf = (child: ChildProcess) => new Promise((resolve) => child.once('exit', resolve))
+
+    it('a second Start ends the first loop, one after the other or at once', async () => {
+      const runner = runnerWith('s-3')
+      const handle = { sessionId: 's-3', containerId: dir, processId: '', port: 1 }
+      await runner.startSchedules(handle, later)
+      const first = loopOf(runner, 's-3')!
+      const firstExit = exitOf(first)
+      await runner.startSchedules(handle, later)
+      await firstExit
+      const second = loopOf(runner, 's-3')!
+      expect(second).not.toBe(first)
+
+      const secondExit = exitOf(second)
+      await Promise.all([
+        runner.startSchedules(handle, later),
+        runner.startSchedules(handle, later),
+      ])
+      await secondExit
+      // One registered; the other was ended, or ends itself at its first check.
+      const kept = loopOf(runner, 's-3')!
+      await runner.stopSchedules(handle)
+      await exitOf(kept)
+      expect(loopOf(runner, 's-3')).toBeUndefined()
+    })
+
+    it('refuses a session it did not start (one from before a restart)', async () => {
+      const runner = new NodeTestSessionRunner()
+      const handle = { sessionId: 's-5', containerId: dir, processId: '', port: 1 }
+      await expect(runner.startSchedules(handle, later)).rejects.toMatchObject({ status: 410 })
+      expect(loopOf(runner, 's-5')).toBeUndefined()
+    })
+
+    it('refuses a workspace a stop already removed, rather than making it again', async () => {
+      const runner = runnerWith('s-4')
+      const gone = join(dir, 'gone')
+      const handle = { sessionId: 's-4', containerId: gone, processId: '', port: 1 }
+      await expect(runner.startSchedules(handle, later)).rejects.toMatchObject({ status: 410 })
+      await expect(access(gone)).rejects.toThrow()
+    })
+
+    it.each(['stopSchedules', 'stop'] as const)('%s ends a waiting loop', async (method) => {
+      const runner = runnerWith('s-2')
+      const handle = { sessionId: 's-2', containerId: dir, processId: '', port: 1 }
+      await runner.startSchedules(handle, [
+        { at: Date.now() + 3_600_000, cron: '0 9 * * *', timezone: 'UTC' },
+      ])
+      const loop = loopOf(runner, 's-2')!
+      const exited = new Promise((resolve) => loop.once('exit', resolve))
+      await runner[method](handle)
+      await exited
+      expect(loopOf(runner, 's-2')).toBeUndefined()
     })
   })
 })

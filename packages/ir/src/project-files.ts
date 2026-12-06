@@ -405,6 +405,15 @@ export function isGeneratedPath(path: string): boolean {
 }
 
 /**
+ * The folder a test session writes its schedule loop into, beside the
+ * project's files: no project or bundle file may live there.
+ */
+export const TEST_SESSION_SCHEDULE_DIR = '.awaitstep-schedules'
+
+const inScheduleDir = (segments: readonly string[]) =>
+  segments.length > 1 && segments[0]!.toLowerCase() === TEST_SESSION_SCHEDULE_DIR
+
+/**
  * True when npm, wrangler, or tsc would interpret a file of this name in the
  * deploy directory instead of treating it as inert worker code. Node and
  * esbuild resolve the nearest package.json, so nesting is no protection.
@@ -413,7 +422,7 @@ export function isGeneratedPath(path: string): boolean {
  */
 export function isReservedToolchainPath(path: string): boolean {
   const segments = path.toLowerCase().split('/')
-  if (segments.includes('node_modules')) return true
+  if (segments.includes('node_modules') || inScheduleDir(segments)) return true
   const basename = segments[segments.length - 1]!
   return (
     ROOT_CONFIG_FILES.has(basename) || LOCKFILES.has(basename) || basename.startsWith('wrangler.')

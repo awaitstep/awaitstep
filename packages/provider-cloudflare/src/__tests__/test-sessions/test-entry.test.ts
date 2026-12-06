@@ -104,7 +104,11 @@ beforeAll(async () => {
   // Stands in for the held `console.log`, so a test reads what the entry prints.
   await writeFile(
     join(dir, TEST_LOG_PATH),
-    'export const log = (text) => globalThis.__printed?.push(text);\n',
+    // The session's own helpers, with `log` read back by the test.
+    TEST_LOG_SOURCE.replace(
+      'export const log = console.log.bind(console);',
+      'export const log = (text) => globalThis.__printed?.push(text);',
+    ),
   )
   const source = testEntrySource({
     entry: 'worker.js',
@@ -382,6 +386,36 @@ describe('the test entry', () => {
         env,
         {},
       ) as Promise<Response>
+
+    it('checks the token without the workflow’s code seeing it, whatever it patched', async () => {
+      const seen: unknown[] = []
+      // Built first: Node reads header values with charCodeAt as it builds a request.
+      const request = new Request('http://x/?instanceId=i-1', {
+        method: 'POST',
+        headers: { [TEST_ACTION_HEADER]: 'terminate', [TEST_TOKEN_HEADER]: token },
+      })
+      const realGet = Headers.prototype.get
+      const realCodeAt = String.prototype.charCodeAt
+      Headers.prototype.get = function (this: Headers, name: string) {
+        const value = realGet.call(this, name)
+        seen.push(value)
+        return value
+      }
+      String.prototype.charCodeAt = function (this: string, i: number) {
+        seen.push(String(this))
+        return realCodeAt.call(this, i)
+      }
+      try {
+        const terminate = vi.fn(async () => {})
+        const env = { WORKFLOW: { get: async () => ({ terminate }) } }
+        const res = (await mod.default.fetch(request, env, {})) as Response
+        expect(res.status).toBe(200)
+      } finally {
+        Headers.prototype.get = realGet
+        String.prototype.charCodeAt = realCodeAt
+      }
+      expect(seen.some((value) => typeof value === 'string' && value.includes(token))).toBe(false)
+    })
 
     it('ends the instance', async () => {
       const terminate = vi.fn(async () => {})

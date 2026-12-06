@@ -72,7 +72,6 @@ describe('generated retention wiring', () => {
     const scriptIr: ScriptIR = {
       ...(simpleWorkflow as unknown as WorkflowIR),
       kind: 'script',
-      trigger: { type: 'http' },
     } as ScriptIR
     const code = programOfScript(scriptIr)
     expect(code).not.toContain('AWAITSTEP_RETENTION')
@@ -83,7 +82,6 @@ describe('generated retention wiring', () => {
     const scriptIr = {
       ...base,
       kind: 'script',
-      trigger: { type: 'http' },
       nodes: [
         ...base.nodes,
         {

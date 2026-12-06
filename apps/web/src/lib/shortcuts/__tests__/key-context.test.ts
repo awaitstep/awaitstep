@@ -29,10 +29,10 @@ describe('keyContext', () => {
     ['an open menu', inside('[role="menu"]'), page(), { typing: false, inDialog: true }],
     ['a select’s list', inside('[role="listbox"]'), page(), { typing: false, inDialog: true }],
     [
-      'a canvas panel with its own Esc',
+      'a canvas panel with its own Esc, where chords like ⌘S still work',
       inside('[data-own-keys]'),
       page(),
-      { typing: false, inDialog: true },
+      { typing: true, inDialog: false },
     ],
     [
       'the page while a menu is open elsewhere',

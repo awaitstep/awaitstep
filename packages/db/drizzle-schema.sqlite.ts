@@ -713,6 +713,8 @@ export const testSessions = sqliteTable(
     stoppedAt: text('stopped_at'),
     files: text('files'),
     sourceHash: text('source_hash'),
+    schedules: text('schedules'),
+    schedulesUntil: integer('schedules_until'),
   },
   (table) => [
     index('idx_test_sessions_workflow_id').on(table.workflowId),

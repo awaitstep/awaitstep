@@ -63,7 +63,7 @@ describe('inline nodes in a generated workflow', () => {
 
 describe('inline nodes in a generated function', () => {
   it('report nothing: a function has no steps of its own to show', () => {
-    const script: ScriptIR = { kind: 'script', metadata, entryNodeId: 'tidy', nodes: nodes.slice(1, 3), edges: [edges[1]!], trigger: { type: 'http' } } as unknown as ScriptIR // prettier-ignore
+    const script: ScriptIR = { kind: 'script', metadata, entryNodeId: 'tidy', nodes: nodes.slice(1, 3), edges: [edges[1]!] } as unknown as ScriptIR // prettier-ignore
     // The graph's own module: the runtime's source, bundled beside it, names both calls.
     const source = generateScriptBundle(script).files.find((f) => f.path === 'awaitstep/function.ts')!.source // prettier-ignore
     expect(source).toContain('const tidied = Charge.charged + 1;')

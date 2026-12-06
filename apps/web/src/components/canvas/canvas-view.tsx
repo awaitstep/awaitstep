@@ -9,6 +9,7 @@ import { ClientOnly } from './client-only'
 import { CanvasSkeleton } from './canvas-skeleton'
 import { LoadingView } from '../ui/loading-view'
 import { clearWorkflowHistory, useWorkflowStore } from '../../stores/workflow-store'
+import { flushPendingEdits } from '../../lib/pending-edits'
 import { SimulationPanel } from './simulation-panel'
 import { ValidationPanel } from './validation-panel'
 import { BindingsPanel } from './bindings-panel'
@@ -16,6 +17,8 @@ import { LastRunOverlay } from './last-run-overlay'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { EditorToolbar } from './editor-toolbar'
 import { EditorDialogs, type CanvasConfirmAction } from './editor-dialogs'
+import { CanvasTriggerChangesBanner } from '../trigger/trigger-changes-banner'
+import { TriggerSaveDialog } from '../trigger/trigger-save-dialog'
 import { DeployDialogHost } from '../deploy/deploy-dialog'
 import { CanvasSidePanels } from './canvas-side-panels'
 import { CanvasStatusBar } from './canvas-status-bar'
@@ -25,6 +28,7 @@ import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
 import {
   buildWorkflowStoreState,
   nodeToSelectOnce,
+  nodeParamApplied,
   deriveReadOnlyState,
   deriveDeploymentState,
 } from '../../lib/hydrate-workflow'
@@ -169,7 +173,6 @@ export function CanvasView({
     setWorkflowId(workflowId)
     if (fullData?.workflow) {
       const selectNodeId = nodeToSelectOnce(nodeParam, appliedNodeParam.current)
-      appliedNodeParam.current = nodeParam
       useWorkflowStore.setState(
         buildWorkflowStoreState(fullData.workflow, fullData.version, currentVersion, isReadOnly, {
           handlerModules: fullData.handlers.modules,
@@ -179,9 +182,16 @@ export function CanvasView({
         }),
       )
       clearWorkflowHistory()
+      const selected = useWorkflowStore.getState().selectedNodeId
+      appliedNodeParam.current = nodeParamApplied({
+        param: nodeParam,
+        applied: appliedNodeParam.current,
+        wanted: selectNodeId,
+        selected,
+      })
       // A step the URL names is there to be looked at: its inspector opens
       // even if it was hidden.
-      if (selectNodeId && useWorkflowStore.getState().selectedNodeId === selectNodeId) {
+      if (selectNodeId && selected === selectNodeId) {
         useCanvasLayoutStore.getState().setInspectorOpen(true)
       }
     }
@@ -251,13 +261,19 @@ export function CanvasView({
 
   // ⌘S saves too, as in the Code view, instead of the browser's Save Page.
   // Off whenever the toolbar's Save button is, but the key is still consumed.
-  const canSave = canSaveCanvas({ readOnly: isReadOnly, isSaving, isDirty, saveConflict })
-
+  // A key pressed while typing writes the field first, so the save takes what
+  // was just typed and judges "anything to save" by the store as it is now.
   function handleSaveKey() {
-    if (canSave) handleSave()
+    flushPendingEdits()
+    const dirty = useWorkflowStore.getState().isDirty
+    if (canSaveCanvas({ readOnly: isReadOnly, isSaving, isDirty: dirty, saveConflict })) {
+      handleSave()
+    }
   }
 
   useAppShortcuts('canvas', { canvasSave: handleSaveKey })
+  const saveKeyRef = useRef(handleSaveKey)
+  saveKeyRef.current = handleSaveKey
 
   // ⌘↵ saves from anywhere on the canvas, including while typing in a
   // config field (chords fire in fields; plain keys never do).
@@ -267,11 +283,11 @@ export function CanvasView({
       // A dialog above the canvas keeps its own keys: ⌘↵ in it is not "save the canvas".
       if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return
       e.preventDefault()
-      if (canSave) handleSave()
+      saveKeyRef.current()
     }
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [handleSave, canSave])
+  }, [])
 
   // Auto-save 30s after the last meaningful change. Skipped on read-only
   // workflows, on never-saved workflows (so a stray drag on /new doesn't
@@ -388,6 +404,11 @@ export function CanvasView({
                   {canPickTemplate && !isReadOnly && showTemplatePicker && (
                     <TemplatePicker onDismiss={() => setShowTemplatePicker(false)} />
                   )}
+                  {!isReadOnly && (
+                    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4 [&>*]:pointer-events-auto">
+                      <CanvasTriggerChangesBanner />
+                    </div>
+                  )}
                   {/* Top right: Last run and Bindings side by side. */}
                   <div className="absolute right-4 top-4 z-10 flex items-start gap-2">
                     {!isNew && <LastRunOverlay workflowId={workflowId} />}
@@ -410,6 +431,7 @@ export function CanvasView({
                 <CanvasStatusBar readOnly={isReadOnly} readOnlyReason={statusReason} />
               </div>
             ))}
+            <TriggerSaveDialog />
             <EditorDialogs
               confirmAction={confirmAction}
               setConfirmAction={setConfirmAction}

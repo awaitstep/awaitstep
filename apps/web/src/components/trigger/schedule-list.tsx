@@ -1,9 +1,10 @@
 import { useState, type ChangeEvent } from 'react'
 import type { ScheduleEntry } from '@awaitstep/ir'
+import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
+import { FormField } from '../ui/form-field'
 import { SearchableSelect } from '../ui/searchable-select'
-import { Select } from '../ui/select'
+import { SuggestInput } from '../ui/suggest-input'
 import { Textarea } from '../ui/textarea'
 import {
   SCHEDULE_PRESETS,
@@ -11,25 +12,39 @@ import {
   paramsFromText,
   readSchedule,
   timeZones,
-} from './schedule-model'
+} from '../deploy/schedule-model'
 
 interface ScheduleListProps {
   label: string
   placeholder?: string
   items: ScheduleEntry[]
+  /** What is wrong with each schedule's params, by row. */
+  paramProblems?: string[][]
+  /**
+   * The inputs each run needs, as a blank example: given, every row shows its
+   * params as the run's inputs, always open; without it they sit behind a toggle.
+   */
+  runInputs?: Record<string, unknown>
   onChange: (value: unknown) => void
 }
 
 const ZONE_OPTIONS = timeZones().map((zone) => ({ value: zone, label: zone }))
-const PRESET_OPTIONS = [
-  { value: '', label: 'Preset' },
-  ...SCHEDULE_PRESETS.map((preset) => ({ value: preset.cron, label: preset.label })),
-]
+const PRESET_SUGGESTIONS = SCHEDULE_PRESETS.map((preset) => ({
+  value: preset.cron,
+  label: preset.label,
+}))
 
 const paramsKey = (params: unknown) => (params === undefined ? '' : JSON.stringify(params))
 
 /** The schedules of a deployment: each a cron expression, its timezone and the params its runs get. */
-export function ScheduleList({ label, placeholder, items, onChange }: ScheduleListProps) {
+export function ScheduleList({
+  label,
+  placeholder,
+  items,
+  paramProblems,
+  runInputs,
+  onChange,
+}: ScheduleListProps) {
   if (items.length === 0) return null
   return (
     <ul className="flex flex-col gap-3">
@@ -40,6 +55,8 @@ export function ScheduleList({ label, placeholder, items, onChange }: ScheduleLi
           label={label}
           placeholder={placeholder}
           items={items}
+          problems={paramProblems?.[index] ?? []}
+          runInputs={runInputs}
           onChange={onChange}
         />
       ))}
@@ -52,8 +69,10 @@ function ScheduleRow({
   label,
   placeholder,
   items,
+  problems,
+  runInputs,
   onChange,
-}: ScheduleListProps & { index: number }) {
+}: Omit<ScheduleListProps, 'paramProblems'> & { index: number; problems: string[] }) {
   const entry = items[index] ?? ''
   const details = typeof entry === 'string' ? { cron: entry } : entry
   const name = `${label} ${index + 1}`
@@ -68,19 +87,22 @@ function ScheduleRow({
         ? ''
         : JSON.stringify(details.params, null, 2)
   const [paramsOpen, setParamsOpen] = useState(details.params !== undefined)
+  // Params that break the inputs stay open, so the problem sits beside its fix.
+  const showParams = runInputs !== undefined || paramsOpen || problems.length > 0
   const paramsValid = paramsFromText(paramsText).ok
+  const paramsError = !paramsValid
+    ? 'This is not JSON yet.'
+    : problems.length > 0
+      ? problems.join(' · ')
+      : undefined
   const reading = readSchedule(entry, Date.now())
 
   function replace(next: ScheduleEntry) {
     onChange(items.map((item, j) => (j === index ? next : item)))
   }
 
-  function handleCron(e: ChangeEvent<HTMLInputElement>) {
-    replace(entryWith(entry, { cron: e.target.value }))
-  }
-
-  function handlePreset(cron: string) {
-    if (cron !== '') replace(entryWith(entry, { cron }))
+  function handleCron(cron: string) {
+    replace(entryWith(entry, { cron }))
   }
 
   function handleZone(timezone: string) {
@@ -96,7 +118,7 @@ function ScheduleRow({
   }
 
   function handleToggleParams() {
-    setParamsOpen((open) => !open)
+    setParamsOpen(!showParams)
   }
 
   function handleRemove() {
@@ -107,19 +129,14 @@ function ScheduleRow({
   return (
     <li className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label={name}
-          className="min-w-[160px] flex-1 font-mono text-xs"
+        <SuggestInput
+          label={name}
+          className="min-w-[180px] flex-1"
+          inputClassName="font-mono text-xs"
           value={details.cron}
           placeholder={placeholder}
+          suggestions={PRESET_SUGGESTIONS}
           onChange={handleCron}
-        />
-        <Select
-          aria-label={`${name} preset`}
-          className="w-32 text-xs"
-          value=""
-          onValueChange={handlePreset}
-          options={PRESET_OPTIONS}
         />
         <SearchableSelect
           label="Timezone"
@@ -128,18 +145,20 @@ function ScheduleRow({
           options={ZONE_OPTIONS}
           searchPlaceholder="Search timezones"
         />
-        <Button type="button" variant="ghost" size="sm" onClick={handleToggleParams}>
-          Params
-        </Button>
+        {runInputs === undefined && (
+          <Button type="button" variant="ghost" size="sm" onClick={handleToggleParams}>
+            Params
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon"
           aria-label={`Remove ${details.cron || name}`}
-          className="text-status-error hover:text-status-error"
+          className="h-9 w-9 text-destructive hover:text-destructive"
           onClick={handleRemove}
         >
-          Remove
+          <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
       {reading.state === 'problem' && (
@@ -150,20 +169,27 @@ function ScheduleRow({
       {reading.state === 'ok' && (
         <p className="text-xs text-muted-foreground">Next: {reading.next.join(' · ')}</p>
       )}
-      {paramsOpen && (
-        <div className="flex flex-col gap-1">
+      {showParams && (
+        <FormField
+          label={runInputs === undefined ? 'Params' : 'Inputs for each run'}
+          hint={
+            runInputs === undefined
+              ? 'JSON given to each run this schedule starts.'
+              : 'JSON, checked against the Inputs tab.'
+          }
+          error={paramsError}
+        >
           <Textarea
-            aria-label={`${name} params`}
-            aria-invalid={!paramsValid}
+            aria-label={`${name} ${runInputs === undefined ? 'params' : 'inputs'}`}
+            aria-invalid={paramsError !== undefined}
             className="min-h-[60px] font-mono text-xs"
             value={paramsText}
-            placeholder='{ "source": "schedule" }'
+            placeholder={
+              runInputs === undefined ? '{ "source": "schedule" }' : JSON.stringify(runInputs)
+            }
             onChange={handleParams}
           />
-          <p className={`text-xs ${paramsValid ? 'text-muted-foreground' : 'text-status-error'}`}>
-            {paramsValid ? 'JSON given to each run this schedule starts.' : 'This is not JSON yet.'}
-          </p>
-        </div>
+        </FormField>
       )}
     </li>
   )

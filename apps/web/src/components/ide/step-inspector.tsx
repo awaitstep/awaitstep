@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { FlaskConical, Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { removalBlocker } from '@awaitstep/codegen'
 import { requestNodeRemoval } from '../../lib/ide/remove-request'
@@ -8,7 +8,7 @@ import { useLastRunSteps } from '../../hooks/use-last-run-steps'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { getNodeVisuals } from '../../lib/node-icon-map'
 import { cn } from '../../lib/utils'
-import { openUsedFile, runStepQuickTest } from '../../lib/ide/step-actions'
+import { runStepQuickTest } from '../../lib/ide/step-actions'
 import {
   stepsForNode,
   summarizeNodeRun,
@@ -23,6 +23,7 @@ import type { NodeWriter } from '../canvas/node-config-panel'
 import { NodeSettingsSheet } from './node-settings-sheet'
 import { useCodeNodeWriter } from './code-node-writer'
 import { useStepSync } from './step-sync-context'
+import { ActionButton, Field, FileLink } from './inspector-parts'
 
 const TONE_CLASS: Record<LastRunSummary['tone'], string> = {
   ok: 'text-status-success',
@@ -226,57 +227,6 @@ export function StepInspector({ nodeId }: { nodeId: string }) {
 
 function kindLabel(type: string): string {
   return type.replace(/_/g, ' ')
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-foreground">{children}</dd>
-    </>
-  )
-}
-
-function FileLink({ path }: { path: string }) {
-  function handleClick() {
-    openUsedFile(path)
-  }
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className="max-w-full truncate rounded font-mono text-2xs text-primary-ink underline-offset-2  focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
-    >
-      {path}
-    </button>
-  )
-}
-
-function ActionButton({
-  icon,
-  onClick,
-  disabled,
-  title,
-  children,
-}: {
-  icon: ReactNode
-  onClick: () => void
-  disabled?: boolean
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className="inline-flex h-7 items-center gap-1.5 rounded border border-border px-2 text-2xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent"
-    >
-      {icon}
-      {children}
-    </button>
-  )
 }
 
 function LastRun({

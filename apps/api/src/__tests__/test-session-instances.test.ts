@@ -240,7 +240,7 @@ describe('test session instance routes', () => {
     it('ends that instance only and keeps the session', async () => {
       runner.withTerminate()
       const session = await startSession(app)
-      expect(session.capabilities).toEqual({ steps: false, terminate: true })
+      expect(session.capabilities).toEqual({ steps: false, terminate: true, schedules: true })
 
       const res = await post(app, `/api/test-sessions/${session.id}/instances/inst-1/terminate`)
       expect(res.status).toBe(200)

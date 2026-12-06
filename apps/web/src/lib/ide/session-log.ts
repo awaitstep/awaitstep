@@ -252,7 +252,27 @@ export function instanceLine(
 /** The instance a workflow trigger answered with, when it answered with one. */
 export function triggeredInstanceId(result: { status: number; body: unknown }): string | null {
   if (result.status < 200 || result.status >= 300) return null
-  const body = result.body
+  return instanceIdIn(result.body)
+}
+
+/**
+ * The instance a scheduled run started, from its block in Output
+ * (`Schedule <name>` over the run's `{ "instanceId": … }`), or null.
+ */
+export function scheduledInstanceId(
+  entry: Pick<ProcessLogEntry, 'stream' | 'text'>,
+): string | null {
+  if (entry.stream !== 'stdout') return null
+  const block = /^Schedule [^\n]+\n(\{[\s\S]*\})$/.exec(entry.text)
+  if (!block) return null
+  try {
+    return instanceIdIn(JSON.parse(block[1]!))
+  } catch {
+    return null
+  }
+}
+
+function instanceIdIn(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null
   const id = (body as { instanceId?: unknown }).instanceId
   // Only an id the API takes: the stream refuses any other, and would be asked again and again.

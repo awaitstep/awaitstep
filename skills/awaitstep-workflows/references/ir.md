@@ -20,6 +20,11 @@ interface WorkflowIR {
   nodes: WorkflowNode[]
   edges: Edge[]
   entryNodeId: string
+  trigger?: {
+    inputs: TriggerInput[] // what a run is sent; [] takes any body
+    http?: { method: 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE' } // absent: no HTTP entry
+    schedules?: (string | { cron: string; timezone?: string; params?: unknown })[]
+  }
   runtime?: {
     provider?: string
     env?: { name: string; secret?: boolean; required?: boolean; description?: string }[]
@@ -140,6 +145,60 @@ programmatic build, set the first node explicitly.
   it cannot reach. Report them, and do not go on to deploy.
 - `400` means the IR is invalid (`details` lists the paths). `409` means the
   graph moved; re-read and ask.
+
+## Trigger block
+
+`trigger` is the Trigger node: how runs start. It is not a graph node. New
+workflows get `{ "inputs": [], "http": { "method": "POST" } }`; a document
+without one keeps the project's own `handlers/fetch.ts` and no schedules.
+
+```json
+{
+  "trigger": {
+    "inputs": [
+      { "name": "email", "type": "string", "format": "email" },
+      { "name": "count", "type": "integer", "min": 1, "required": false, "default": 1 },
+      { "name": "plan", "type": "string", "enum": ["free", "pro"], "required": false }
+    ],
+    "http": { "method": "POST" },
+    "schedules": [
+      {
+        "cron": "0 9 * * MON-FRI",
+        "timezone": "Europe/Amsterdam",
+        "params": { "email": "ops@example.com" }
+      }
+    ]
+  }
+}
+```
+
+- An input has a `name` (a JS identifier), a `type` (`string`, `number`,
+  `integer`, `boolean`, `object`, `array`) and optional rules: `required`
+  (default true), `default` (only with `required: false`); for text `enum`, `minLength`,
+  `maxLength`, `pattern`, `format` (`email`, `url`, `uuid`, `datetime`); for
+  numbers `min`, `max`; for a list `items`; for an object `fields`.
+  `enum` replaces the other text rules. `pattern` is RE2 syntax (no
+  lookarounds or backreferences). `url` takes http(s) only. Names can't be
+  `instanceId` or an object property such as `toString`; nesting stops at 8
+  levels.
+- A trigger needs `http` or at least one schedule; save refuses one with
+  neither. A workflow that needs no trigger leaves `trigger` out.
+- With `http`, the deployed URL takes that one method. POST, PUT and PATCH read
+  a JSON body; GET and DELETE read the query string (no object or list inputs).
+  A workflow answers `202 { "instanceId" }`, a function its result; bad inputs
+  are `422 { "error", "fields": [{ "path", "message" }] }` (a body that isn't
+  JSON `400`), another method `405`.
+  Without `http` the URL answers `404` to everything but a `POST` send-event
+  (the built-in route is POST-only, whatever the trigger's method). A workflow whose method isn't GET also answers `GET ?instanceId=`
+  with the run's status. A caller may name the run with `instanceId` (letters,
+  digits, `-`, `_`, up to 100).
+- The URL is public. Saving writes `handlers/fetch.ts` calling the default
+  export of `#awaitstep/trigger` (and `handlers/scheduled.ts` calling
+  `runTrigger` while there are schedules): add a token or signature check there.
+- `schedules` replace the deploy configuration's `cronTriggers` on every
+  deploy. Each schedule's `params` must pass the inputs.
+- The generated `awaitstep/trigger.ts` (read-only) exports `type Inputs`,
+  `readInputs(request)`, `runTrigger(env, params)` and the default handler.
 
 ## Runtime block
 

@@ -208,3 +208,22 @@ describe('shortcut labels', () => {
     expect(formatShortcut(keys, false)).toBe(other)
   })
 })
+
+describe('bindsChord', () => {
+  it('knows a bound chord, so a dialog can keep it from the browser, but not ⌘A', () => {
+    const { dispatcher } = setup()
+    dispatcher.register('canvas', () => ({ canvasSave: vi.fn(), canvasSelectAll: vi.fn() }))
+    expect(dispatcher.handle(press('s', { metaKey: true }), DIALOG)).toBe(false)
+    expect(dispatcher.bindsChord(press('s', { metaKey: true }))).toBe(true)
+    expect(dispatcher.bindsChord(press('a', { metaKey: true }))).toBe(false)
+    expect(dispatcher.bindsChord(press('s'))).toBe(false)
+  })
+
+  it('runs the canvas save from a field inside a panel with its own keys', () => {
+    const { dispatcher } = setup()
+    const save = vi.fn()
+    dispatcher.register('canvas', () => ({ canvasSave: save }))
+    expect(dispatcher.handle(press('s', { metaKey: true }), FIELD)).toBe(true)
+    expect(save).toHaveBeenCalledOnce()
+  })
+})

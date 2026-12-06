@@ -5,7 +5,9 @@ import {
   stepSourcePath,
   type ArtifactIR,
   type WorkflowNode,
+  type WorkflowTrigger,
 } from '@awaitstep/ir'
+import { sameTrigger } from '../trigger/trigger-edit'
 import {
   applyGraphOp,
   applyGraphOps,
@@ -94,6 +96,11 @@ export interface StepCreator {
    * records nothing.
    */
   remove(nodeId: string): RemoveNodeOutcome
+  /**
+   * Sets the Trigger node (null removes it) as a pending graph edit. Edits in
+   * a row are one entry, gone once the trigger is back as it was saved.
+   */
+  saveTrigger(trigger: WorkflowTrigger | null): SaveNodeFieldsOutcome
 }
 
 const newNodeId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
@@ -200,7 +207,37 @@ export function createStepCreator(deps: StepCreateDeps): StepCreator {
     return { status: 'recorded' }
   }
 
+  function recordTrigger(trigger: WorkflowTrigger | null): SaveNodeFieldsOutcome {
+    const state = editable()
+    if (!state.ok) return state.outcome
+    if (sameTrigger(state.doc.trigger ?? null, trigger)) return { status: 'recorded' }
+    const ops = getStore().graphOps
+    const last = ops.at(-1)
+    const merging =
+      last !== undefined &&
+      last.op.kind === 'trigger' &&
+      last.postedOn === undefined &&
+      last.saving === undefined
+    const rest = merging ? ops.slice(0, -1) : ops
+    const before = applyGraphOps(replayBase(state.version, rest), opsOf(waitingOps(rest))).ir
+    if (sameTrigger(before.trigger ?? null, trigger)) {
+      getStore().replaceGraphOps(rest)
+      return { status: 'recorded' }
+    }
+    const entry = {
+      ...(merging ? last! : { id: newPendingOpId() }),
+      op: { kind: 'trigger' as const, trigger },
+      label: trigger ? 'Changed the Trigger node' : 'Removed the Trigger node',
+    }
+    getStore().replaceGraphOps([...rest, entry])
+    return { status: 'recorded' }
+  }
+
   return {
+    saveTrigger(trigger) {
+      return recordTrigger(trigger)
+    },
+
     saveNodeFields(nodeId, update) {
       return recordNodeEdit(nodeId, (current) => ({ ...current, data: update(current.data) }))
     },

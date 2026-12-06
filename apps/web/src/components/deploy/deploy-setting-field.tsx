@@ -8,7 +8,7 @@ import { Switch } from '../ui/switch'
 import { Textarea } from '../ui/textarea'
 import type { ScheduleEntry } from '@awaitstep/ir'
 import { switchedOn } from './config-paths'
-import { ScheduleList } from './deploy-schedule-list'
+import { ScheduleList } from '../trigger/schedule-list'
 
 interface SettingFieldProps {
   field: DeploymentConfigUiField

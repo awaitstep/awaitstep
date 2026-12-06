@@ -1,3 +1,4 @@
+import { TRIGGER_NODE_ID } from '../trigger/trigger-view'
 import { describe, expect, it, vi } from 'vitest'
 import { buildIdeCommands, type IdeCommandActions, type IdeCommandContext } from '../ide/commands'
 
@@ -287,6 +288,15 @@ describe('run and test session commands', () => {
       .find((c) => c.id === 'file.removeStep')!
       .run()
     expect(open.actions.removeStep).toHaveBeenCalledWith('fetch')
+  })
+
+  it('never offers the selected Trigger node as a step to remove', () => {
+    const trigger = context({ activeStepId: 'fetch', selectedNodeId: TRIGGER_NODE_ID })
+    buildIdeCommands(trigger)
+      .find((c) => c.id === 'file.removeStep')!
+      .run()
+    expect(trigger.actions.removeStep).toHaveBeenCalledWith('fetch')
+    expect(enabledById(context({ selectedNodeId: TRIGGER_NODE_ID }))['file.removeStep']).toBe(false)
   })
 
   it('says why Remove Step cannot run on a read-only version', () => {

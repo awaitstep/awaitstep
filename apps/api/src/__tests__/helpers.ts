@@ -36,6 +36,7 @@ import type {
   GeneratedBundle,
   ProcessLogEntry,
   StartedTestSessionHandle,
+  TestScheduleFire,
   TestSessionRunner,
   TestSessionTarget,
 } from '@awaitstep/codegen'
@@ -485,6 +486,14 @@ function newestLiveAccount(workflowId: string): string | null {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .at(-1)?.connectionId ?? null
   )
+}
+
+/** The `trigger` of a stored version's IR as JSON text, as the real query reads it. */
+function liveTriggerOf(versionId: string | null): string | null {
+  const ir = versionId ? store.versions.get(versionId)?.ir : undefined
+  if (!ir) return null
+  const trigger = (JSON.parse(ir) as { trigger?: unknown }).trigger
+  return trigger === undefined ? null : JSON.stringify(trigger)
 }
 
 const mockDb: DatabaseAdapter = {
@@ -1327,6 +1336,7 @@ const mockDb: DatabaseAdapter = {
           serviceUrl: newest.serviceUrl ?? null,
           deploySettings: newest.configSnapshot ?? null,
           deploymentConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
+          deployedTrigger: liveTriggerOf(newest.versionId),
         }
       : null
   },
@@ -1351,6 +1361,7 @@ const mockDb: DatabaseAdapter = {
           deploySettings: newest.configSnapshot ?? null,
           versionId: newest.versionId,
           versionNumber: newest.versionNumber,
+          liveTrigger: liveTriggerOf(newest.versionId),
         }
       : null
   },
@@ -1970,6 +1981,8 @@ const mockDb: DatabaseAdapter = {
       stoppedAt: null,
       files: data.files ? JSON.stringify(data.files) : null,
       sourceHash: data.sourceHash ?? null,
+      schedules: data.schedules?.length ? JSON.stringify(data.schedules) : null,
+      schedulesUntil: null,
     }
     store.testSessions.set(session.id, session)
     return session
@@ -2023,6 +2036,15 @@ const mockDb: DatabaseAdapter = {
     if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return false
     store.testSessions.set(id, { ...session, lastUsedAt: now() })
     return true
+  },
+  async setTestSessionSchedules(id, userId, until, cutoffs) {
+    const session = store.testSessions.get(id)
+    if (!session || session.userId !== userId) return null
+    if (store.testSessionNonEditors.has(userId)) return null
+    if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return null
+    const updated: TestSession = { ...session, schedulesUntil: until, lastUsedAt: now() }
+    store.testSessions.set(id, updated)
+    return updated
   },
   async markTestSessionStopped(id, status, options) {
     const session = store.testSessions.get(id)
@@ -2095,6 +2117,13 @@ const mockDb: DatabaseAdapter = {
   },
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
+  },
+  async hasDeploySettingList(workflowId, key) {
+    return [...store.deploymentConfigs.values()].some((c) => {
+      if (c.workflowId !== workflowId) return false
+      const value = (JSON.parse(c.config) as Record<string, unknown>)[key]
+      return Array.isArray(value) && value.length > 0
+    })
   },
   async deleteDeploymentConfig(workflowId, connectionId) {
     store.deploymentConfigs.delete(`${workflowId}|${connectionId}`)
@@ -3002,7 +3031,11 @@ export class FakeTestSessionRunner implements TestSessionRunner {
     return `fake-${sessionId}`
   }
 
-  async start(_bundle: GeneratedBundle, target: TestSessionTarget) {
+  /** What each start was given to run. */
+  bundles: GeneratedBundle[] = []
+
+  async start(bundle: GeneratedBundle, target: TestSessionTarget) {
+    this.bundles.push(bundle)
     if (this.failStart) {
       throw typeof this.failStart === 'string' ? new Error(this.failStart) : this.failStart
     }
@@ -3016,6 +3049,19 @@ export class FakeTestSessionRunner implements TestSessionRunner {
     if (this.failTrigger) throw this.failTrigger
     this.triggers.push({ sessionId: handle.sessionId, payload })
     return { status: 200, body: { instanceId: 'inst-1' } }
+  }
+
+  /** Each Start schedule's fires, by session; a Stop removes them. */
+  scheduleFires = new Map<string, readonly TestScheduleFire[]>()
+  failSchedules: Error | null = null
+
+  async startSchedules(handle: StartedTestSessionHandle, fires: readonly TestScheduleFire[]) {
+    if (this.failSchedules) throw this.failSchedules
+    this.scheduleFires.set(handle.sessionId, fires)
+  }
+
+  async stopSchedules(handle: StartedTestSessionHandle) {
+    this.scheduleFires.delete(handle.sessionId)
   }
 
   /** Events sent, oldest first. */

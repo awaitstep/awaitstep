@@ -7,6 +7,7 @@ import { discardGraphOp, discardLastGraphOp, pruneGraphOps } from '../ide/graph-
 import { loadVersionDocument, type LoadedVersion } from '../ide/node-source'
 import { createStepCreator, type StepCreateDeps } from '../ide/step-create'
 import { GRAPH_EDITS_KEY, createStepSaver } from '../ide/step-save'
+import { withTriggerReplace } from '../trigger/save-guard'
 import { useIdeStore } from '../../stores/ide-store'
 
 const metadata = { name: 'orders', version: 3, createdAt: 't', updatedAt: 't' }
@@ -641,6 +642,67 @@ describe('a node edit from the settings panel', () => {
       status: 'refused',
       reason: 'It connects to a node that is not in this version any more.',
     })
+    expect(waiting()).toEqual([])
+  })
+})
+
+describe('Trigger node edits in Code', () => {
+  const trigger = {
+    inputs: [{ name: 'email', type: 'string' as const }],
+    http: { method: 'POST' as const },
+  }
+
+  it('holds edits in a row as one pending entry, and writes the trigger on save', async () => {
+    const h = harness()
+    expect(h.creator.saveTrigger({ inputs: [], http: { method: 'POST' } })).toEqual({
+      status: 'recorded',
+    })
+    expect(h.creator.saveTrigger(trigger)).toEqual({ status: 'recorded' })
+    expect(waiting().map((entry) => entry.label)).toEqual(['Changed the Trigger node'])
+    expect(h.shown().trigger).toEqual(trigger)
+    await h.saver.save([GRAPH_EDITS_KEY])
+    expect(posted(h.createVersion).ir.trigger).toEqual(trigger)
+  })
+
+  it('drops the pending entry once the trigger is back as saved', () => {
+    const h = harness()
+    h.creator.saveTrigger(trigger)
+    h.creator.saveTrigger(null)
+    expect(waiting()).toEqual([])
+  })
+
+  it('drops the entry when a trigger comes back with its keys in another order', async () => {
+    const h = harness()
+    h.creator.saveTrigger(trigger)
+    await h.saver.save([GRAPH_EDITS_KEY])
+    h.canvasSaved(posted(h.createVersion).ir, 'g-saved')
+    // HTTP off then on again: the same trigger, its keys reordered.
+    h.creator.saveTrigger({ inputs: trigger.inputs })
+    h.creator.saveTrigger({ http: { method: 'POST' }, inputs: trigger.inputs })
+    expect(waiting()).toEqual([])
+  })
+
+  it('posts the confirmed replace with the trigger edit it was given to, and with no other save', async () => {
+    const h = harness()
+    h.creator.saveTrigger(trigger)
+    useIdeStore
+      .getState()
+      .replaceGraphOps(withTriggerReplace(useIdeStore.getState().graphOps, ['handlers/fetch.ts']))
+    await h.saver.save([GRAPH_EDITS_KEY])
+    expect(
+      (h.createVersion.mock.calls[0]![1] as { replaceEntries?: string[] }).replaceEntries,
+    ).toEqual(['handlers/fetch.ts'])
+    // The next save carries no trigger edit, so no replace either.
+    h.canvasSaved(posted(h.createVersion).ir, 'g-saved')
+    pruneGraphOps(useIdeStore.getState, h.loaded(), h.notify)
+    h.creator.remove('mail')
+    await h.saver.save([GRAPH_EDITS_KEY])
+    expect(h.createVersion.mock.calls[1]![1]).not.toHaveProperty('replaceEntries')
+  })
+
+  it('records nothing on a read-only version', () => {
+    const h = harness({ canEdit: false })
+    expect(h.creator.saveTrigger(trigger).status).toBe('refused')
     expect(waiting()).toEqual([])
   })
 })

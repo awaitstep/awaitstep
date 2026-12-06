@@ -13,6 +13,8 @@ import { handlerDelegates, handlerWiring } from './handler-modules.js'
 import { scheduledCallHelper, scheduledEmission, scheduledMember } from './schedules.js'
 import {
   CORE_RUNTIME_IMPORT,
+  triggerBundleFiles,
+  withTriggerFetch,
   callsPlatform,
   computeVarNames,
   contentHash,
@@ -390,7 +392,12 @@ function generateScriptInternal(
 
   // Handler modules (handlers/**) replace the annotation file outright; the
   // default scaffold only supplies the fetch entry when no module does.
-  const modules = projectHandlerModules(ir.runtime?.files)
+  // The Trigger node answers HTTP unless the project writes its own fetch handler.
+  const modules = withTriggerFetch(
+    projectHandlerModules(ir.runtime?.files),
+    ir.trigger,
+    triggerCode ?? ir.runtime?.triggerCode,
+  )
   const wiring = hasHandlerModules(modules) ? handlerWiring(modules) : null
   const rawTriggerCode =
     !wiring && triggerCode && triggerCode.length > 0 ? triggerCode : DEFAULT_SCRIPT_TRIGGER_CODE
@@ -556,7 +563,7 @@ ${indent(fetchHandlerEmission.body, 4)}
   const scheduled = scheduledEmission({
     schedules: schedules ?? [],
     ...(wiring?.scheduled && { handler: wiring.scheduled }),
-    fallback: 'call-function',
+    fallback: ir.trigger ? ('trigger' as const) : 'call-function',
   })
   if (wiring) handlerBlocks.push(...handlerDelegates(wiring, { ownScheduled: scheduled !== null }))
   if (queueHandlerEmissions.length > 0) {
@@ -577,7 +584,7 @@ ${cases}
   if (scheduled) handlerBlocks.push(scheduledMember(scheduled))
   // A schedule with no handler of its own calls the function's fetch, so the
   // handlers need a name to be reached by.
-  const callsItself = scheduled !== null && !wiring?.scheduled
+  const callsItself = scheduled !== null && !wiring?.scheduled && !ir.trigger
   const scheduledHelpers = scheduled
     ? `\n${scheduled.helpers}\n${
         callsItself
@@ -686,6 +693,7 @@ export { default } from "#awaitstep/entry";
         : []),
       ...ctx.files,
       ...(scheduled?.files ?? []),
+      ...triggerBundleFiles(ir.trigger, 'script'),
     ],
     manifest,
   }

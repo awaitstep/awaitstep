@@ -127,12 +127,14 @@ export function useWorkspaceLifecycle({
         ? { ...fullData.version, ir: JSON.stringify(editedDoc) }
         : fullData.version
     useWorkflowStore.getState().setWorkflowId(workflowId)
-    useWorkflowStore.setState(
-      buildWorkflowStoreState(fullData.workflow, version, fullData.version?.version ?? 0, true, {
+    useWorkflowStore.setState({
+      ...buildWorkflowStoreState(fullData.workflow, version, fullData.version?.version ?? 0, true, {
         handlerModules: fullData.handlers.modules,
         graphHash: fullData.graphHash,
       }),
-    )
+      // The trigger as saved, without Code's pending edits: what Save changes it from.
+      ...(savedVersion && { savedTrigger: savedVersion.doc.trigger ?? null }),
+    })
     // The builder leaves the graph alone when there is no version, so a graph
     // the canvas left in the store (drawn, then discarded to switch here)
     // would show through. The IDE never edits it: no version means no graph.

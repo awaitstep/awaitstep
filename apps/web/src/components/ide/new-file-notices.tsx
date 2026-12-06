@@ -1,4 +1,6 @@
 import { importSpecifier } from '../../lib/ide/project'
+import { entryFileNotice } from '../../lib/trigger/run-start-changes'
+import { useWorkflowStore } from '../../stores/workflow-store'
 import { Button } from '../ui/button'
 import { EditorBanner } from './editor-banner'
 
@@ -13,8 +15,7 @@ export function ScheduleBanner({ onOpenCanvas }: { onOpenCanvas: () => void }) {
         </Button>
       }
     >
-      This handler has no schedule yet. Add a cron trigger to the deployment config before you
-      deploy.
+      This handler has no schedule yet. Add one on the Trigger node before you deploy.
     </EditorBanner>
   )
 }
@@ -37,4 +38,12 @@ export function EmptyFileHint({ path }: { path: string }) {
       {specifier ? `Export something, then import it as ${specifier}` : 'Empty file'}
     </p>
   )
+}
+
+/** Over `handlers/fetch.ts` / `handlers/scheduled.ts` while there is a Trigger node: whether its checks still run. */
+export function TriggerEntryBanner({ path, source }: { path: string; source: string }) {
+  const trigger = useWorkflowStore((s) => s.trigger)
+  const notice = entryFileNotice({ path, source, trigger })
+  if (!notice) return null
+  return <EditorBanner tone={notice.tone}>{notice.text}</EditorBanner>
 }

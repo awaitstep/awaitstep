@@ -24,6 +24,7 @@ import type {
   ItemRunStatus,
   ItemVersions,
   LiveDeployment,
+  WorkflowTrigger,
 } from '@awaitstep/ir'
 import type {
   ItemDeploySettings,
@@ -32,6 +33,7 @@ import type {
   RunStepAttempt,
   RuntimeRequirement,
   SourceDiagnostic,
+  TriggerSaveNotice,
 } from '@awaitstep/codegen'
 import type {
   GeneratedFile,
@@ -354,8 +356,13 @@ export interface TestSession {
   files: Record<string, string> | null
   /** The hash of the saved graph the session was built from; null for an older session. */
   graphHash?: string | null
-  /** What the session's runner shows and does for one instance, beyond its status and send-event. */
-  capabilities?: { steps: boolean; terminate: boolean }
+  /** What the session's runner shows and does, beyond a run's status and send-event. */
+  capabilities?: { steps: boolean; terminate: boolean; schedules?: boolean }
+  /**
+   * Null when the session's code has no schedules; otherwise whether Start
+   * schedule is on and its next fires (ISO, at most ten; none while off).
+   */
+  schedules?: { running: boolean; upcoming: string[] } | null
 }
 
 export interface StartTestSessionResponse {
@@ -828,6 +835,19 @@ export function createApiClient(scope: () => ApiScope) {
       )
     },
 
+    /** Start schedule: the session fires its own schedules at their times. */
+    startTestSessionSchedules(sessionId: string): Promise<{ session: TestSession }> {
+      return request(withProject(`/test-sessions/${pathSegment(sessionId)}/schedules`), {
+        method: 'POST',
+      })
+    },
+
+    stopTestSessionSchedules(sessionId: string): Promise<{ session: TestSession }> {
+      return request(withProject(`/test-sessions/${pathSegment(sessionId)}/schedules`), {
+        method: 'DELETE',
+      })
+    },
+
     stopTestSession(sessionId: string): Promise<{ status: string }> {
       return request(withProject(`/test-sessions/${pathSegment(sessionId)}`), {
         method: 'DELETE',
@@ -980,11 +1000,22 @@ export function createApiClient(scope: () => ApiScope) {
      */
     createVersion(
       workflowId: string,
-      data: { ir: unknown; baseGraphHash?: string },
+      data: { ir: unknown; baseGraphHash?: string; replaceEntries?: string[] },
     ): Promise<SavedVersion> {
       return versionRequest(withProject(`/workflows/${pathSegment(workflowId)}/versions`), {
         method: 'POST',
         body: JSON.stringify(data),
+      })
+    },
+
+    /** What a save of this trigger and these entry-file changes would do to how runs start. Writes nothing. */
+    previewTriggerSave(
+      workflowId: string,
+      body: { trigger: WorkflowTrigger | null; files: { path: string; source: string | null }[] },
+    ): Promise<{ notices: TriggerSaveNotice[] }> {
+      return request(withProject(`/workflows/${pathSegment(workflowId)}/versions/entry-preview`), {
+        method: 'POST',
+        body: JSON.stringify(body),
       })
     },
 

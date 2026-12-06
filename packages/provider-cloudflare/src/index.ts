@@ -154,8 +154,15 @@ export {
   TEST_LOG_SOURCE,
   TEST_TOKEN_HEADER,
   testEntrySource,
+  testScriptEntrySource,
 } from './test-sessions/test-entry.js'
-export type { TestEntryOptions } from './test-sessions/test-entry.js'
+export type { TestEntryOptions, TestScriptEntryOptions } from './test-sessions/test-entry.js'
+export {
+  isScheduleLine,
+  scheduleMarker,
+  scheduleReportEntry,
+  UNREADABLE_SCHEDULE_REPORT,
+} from './test-sessions/schedule-records.js'
 export {
   buildDevWorkspaceFiles,
   writeDevWorkspace,

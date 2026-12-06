@@ -11,8 +11,14 @@ import {
   type OnEdgesChange,
   type Connection,
 } from '@xyflow/react'
-import { isBuiltinNodeType, withoutWaitArmTo } from '@awaitstep/ir'
-import type { ResourceDeclaration, WorkflowNode, NodeType, WorkflowMetadata } from '@awaitstep/ir'
+import { DEFAULT_TRIGGER, isBuiltinNodeType, withoutWaitArmTo } from '@awaitstep/ir'
+import type {
+  ResourceDeclaration,
+  WorkflowNode,
+  NodeType,
+  WorkflowMetadata,
+  WorkflowTrigger,
+} from '@awaitstep/ir'
 import { validateWorkflowForPublish, type PublishValidationResult } from '../lib/validate-workflow'
 import { fallbackPosition } from '../lib/hydrate-workflow'
 import type { NodeRegistry } from '@awaitstep/ir'
@@ -40,6 +46,7 @@ import {
   type NodeSide,
 } from '../lib/canvas/node-sides'
 import { placeBeside } from '../lib/canvas/place-beside'
+import { isTriggerNodeId } from '../lib/trigger/trigger-view'
 import { copyToClipboard } from '../lib/utils'
 
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
@@ -181,6 +188,9 @@ const getInitialWorkflowState = () => ({
   triggerCode: '',
   runtimeResources: [],
   runtimeProvider: null,
+  // A new workflow starts with a Trigger node; a loaded one takes its document's.
+  trigger: DEFAULT_TRIGGER as WorkflowTrigger | null,
+  savedTrigger: null as WorkflowTrigger | null,
   deployConfig: {},
   validationResult: null,
   simulationResult: null,
@@ -211,6 +221,13 @@ interface WorkflowState {
   runtimeResources: ResourceDeclaration[]
   /** The runtime the canvas declares; null until a provider-specific binding is used. */
   runtimeProvider: string | null
+  /** How the workflow is started from outside; null once its Trigger node is removed. */
+  trigger: WorkflowTrigger | null
+  /**
+   * The Trigger node of the version last loaded or saved: what a save is
+   * compared with to know whether it changes how runs start. Not undoable.
+   */
+  savedTrigger: WorkflowTrigger | null
   deployConfig: DeployConfig
   validationResult: PublishValidationResult | null
   simulationResult: SimulationResult | null
@@ -273,6 +290,8 @@ interface WorkflowState {
   runSimulation: () => SimulationResult
   clearSimulation: () => void
   loadWorkflow: (metadata: WorkflowMetadata, nodes: FlowNode[], edges: Edge[]) => void
+  /** Replaces the Trigger node's settings; null removes the node. */
+  setTrigger: (trigger: WorkflowTrigger | null) => void
   setWorkflowId: (id: string | null) => void
   markClean: () => void
   reset: () => void
@@ -406,6 +425,7 @@ type UndoableState = Pick<
   | 'triggerCode'
   | 'runtimeResources'
   | 'runtimeProvider'
+  | 'trigger'
 >
 
 const UNDO_LIMIT = 100
@@ -462,6 +482,7 @@ function undoableSlice(state: WorkflowState): UndoableState {
     triggerCode: state.triggerCode,
     runtimeResources: state.runtimeResources,
     runtimeProvider: state.runtimeProvider,
+    trigger: state.trigger,
   }
 }
 
@@ -512,7 +533,8 @@ function undoableEquality(past: UndoableState, current: UndoableState): boolean 
     past.dependencies === current.dependencies &&
     past.triggerCode === current.triggerCode &&
     past.runtimeResources === current.runtimeResources &&
-    past.runtimeProvider === current.runtimeProvider
+    past.runtimeProvider === current.runtimeProvider &&
+    past.trigger === current.trigger
   )
 }
 
@@ -1055,8 +1077,12 @@ export const useWorkflowStore = create<WorkflowState>()(
         set({ deployConfig: config, isDirty: true })
       },
 
+      setTrigger: (trigger) => {
+        set({ trigger, isDirty: true })
+      },
+
       runValidation: (nodeRegistry?: NodeRegistry) => {
-        const { metadata, nodes, edges, workflowEnvVars, kind } = get()
+        const { metadata, nodes, edges, workflowEnvVars, kind, trigger } = get()
         const settings = { workflowEnvVars }
         const result = validateWorkflowForPublish(
           metadata,
@@ -1065,6 +1091,7 @@ export const useWorkflowStore = create<WorkflowState>()(
           nodeRegistry,
           settings,
           kind,
+          trigger,
         )
         set({ validationResult: result, simulationResult: null })
         return result
@@ -1141,7 +1168,9 @@ function applyTimeTravel(direction: 'undo' | 'redo', step: () => void): TimeTrav
     isDirty: true,
     validationResult: null,
     simulationResult: null,
-    ...(after.selectedNodeId && !afterIds.has(after.selectedNodeId) && { selectedNodeId: null }),
+    ...(after.selectedNodeId &&
+      !afterIds.has(after.selectedNodeId) &&
+      !(isTriggerNodeId(after.selectedNodeId) && after.trigger) && { selectedNodeId: null }),
   })
   return {
     direction,

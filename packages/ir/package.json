@@ -23,13 +23,14 @@
   },
   "devDependencies": {
     "@awaitstep/tsconfig": "workspace:*",
-    "tsup": "9.0.0",
     "@typescript/native": "npm:typescript@^7.0.2",
+    "tsup": "9.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.0.5"
   },
   "dependencies": {
     "@awaitstep/sdk": "workspace:*",
+    "re2js": "^2.10.0",
     "zod": "^4.6.7"
   }
 }

@@ -226,6 +226,42 @@ export const workflowRuntimeSchema = z
   })
   .catchall(z.unknown())
 
+const triggerInputShapeSchema: z.ZodType = z.lazy(() =>
+  z.object({
+    type: z.enum(['string', 'number', 'integer', 'boolean', 'object', 'array']),
+    required: z.boolean().optional(),
+    default: z.unknown().optional(),
+    enum: z.array(z.string()).max(200).optional(),
+    minLength: z.number().int().min(0).optional(),
+    maxLength: z.number().int().min(0).optional(),
+    pattern: z.string().max(500).optional(),
+    format: z.enum(['email', 'url', 'uuid', 'datetime']).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    items: triggerInputShapeSchema.optional(),
+    fields: z.array(triggerInputSchema).max(100).optional(),
+  }),
+)
+
+const triggerInputSchema: z.ZodType = z.lazy(() =>
+  z.intersection(z.object({ name: z.string().min(1).max(100) }), triggerInputShapeSchema),
+)
+
+const scheduleEntrySchema = z.union([
+  z.string().min(1),
+  z.object({
+    cron: z.string().min(1),
+    timezone: z.string().min(1).optional(),
+    params: z.unknown().optional(),
+  }),
+])
+
+export const workflowTriggerSchema = z.object({
+  inputs: z.array(triggerInputSchema).max(100),
+  http: z.object({ method: z.enum(['POST', 'GET', 'PUT', 'PATCH', 'DELETE']) }).optional(),
+  schedules: z.array(scheduleEntrySchema).max(25).optional(),
+})
+
 export const workflowIRSchema = z.object({
   kind: z.literal('workflow').optional(),
   // Absent on v1 documents — see migrate.ts.
@@ -235,6 +271,7 @@ export const workflowIRSchema = z.object({
   edges: z.array(edgeSchema),
   entryNodeId: nodeIdSchema,
   runtime: workflowRuntimeSchema.optional(),
+  trigger: workflowTriggerSchema.optional(),
 })
 
 export const scriptIRSchema = workflowIRSchema.extend({

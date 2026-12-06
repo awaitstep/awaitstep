@@ -146,7 +146,9 @@ export class TestSessionsAdapter {
                      coalesce((select max(${this.table.slot}) ${heldByUser}), -1) + 1,
                      'starting', null, ${now}, ${now}, null,
                      ${data.files ? JSON.stringify(data.files) : null},
-                     ${data.sourceHash ?? null}
+                     ${data.sourceHash ?? null},
+                     ${data.schedules?.length ? JSON.stringify(data.schedules) : null},
+                     null
               where (select count(*) ${heldByUser}) < ${limits.maxConcurrentPerUser}
                 and (select count(*) ${heldByAnyone}) < ${limits.maxConcurrentTotal}
                 and (select count(*) from ${this.table}
@@ -317,6 +319,33 @@ export class TestSessionsAdapter {
       )
       .returning({ id: this.table.id })
     return rows.length > 0
+  }
+
+  /**
+   * Starts (`until`, the last fire in epoch ms) or stops (`null`) a live session's
+   * schedules, as a use of it. Null once the session is expired, finished,
+   * not theirs, or they can no longer edit there.
+   */
+  async setSchedules(
+    id: string,
+    userId: string,
+    until: number | null,
+    cutoffs: TestSessionCutoffs,
+  ): Promise<TestSession | null> {
+    const rows = await this.db
+      .update(this.table)
+      .set({ schedulesUntil: until, lastUsedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(this.table.id, id),
+          eq(this.table.userId, userId),
+          eq(this.table.status, 'running'),
+          this.live(cutoffs),
+          inArray(this.table.workflowId, this.editableBy(userId)),
+        ),
+      )
+      .returning()
+    return rows[0] ?? null
   }
 
   /**

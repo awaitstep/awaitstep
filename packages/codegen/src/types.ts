@@ -1,4 +1,4 @@
-import type { ArtifactIR } from '@awaitstep/ir'
+import type { ArtifactIR, HttpMethod } from '@awaitstep/ir'
 // Type-only circular reference (manifest.ts imports GeneratedBundle) — erased
 // at runtime, legal in TS.
 import type { StepManifest } from './manifest.js'
@@ -357,6 +357,8 @@ export interface FunctionCallRequest {
   contentType?: string
   /** Sent along with it (a run's `X-AwaitStep-Instance-Id`). */
   headers?: Record<string, string>
+  /** The method its Trigger node listens on; POST when left out. GET and DELETE send no body. */
+  method?: HttpMethod
 }
 
 /**

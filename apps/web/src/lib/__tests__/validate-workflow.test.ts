@@ -2,12 +2,15 @@ import { describe, it, expect } from 'vitest'
 import type { Edge } from '@xyflow/react'
 import {
   BUILTIN_NODE_TYPE_LIST,
+  NO_WAY_TO_START_MESSAGE,
   NodeRegistry,
   type NodeDefinition,
+  type WorkflowTrigger,
   type WorkflowMetadata,
   type WorkflowNode,
 } from '@awaitstep/ir'
 import { validateWorkflowForPublish } from '../validate-workflow'
+import { TRIGGER_NODE_ID } from '../trigger/trigger-view'
 import type { FlowNode } from '../../stores/workflow-store'
 
 function makeMetadata(overrides: Partial<WorkflowMetadata> = {}): WorkflowMetadata {
@@ -1129,6 +1132,36 @@ describe('expression references by node name', () => {
         message: 'Inline step "Prepare" declares `step`, which generated code uses. Rename it.',
       })
     })
+  })
+})
+
+describe('the Trigger node', () => {
+  const nodes = [makeStepNode('a')]
+
+  it.each<[string, WorkflowTrigger | null | undefined, boolean]>([
+    ['HTTP off and no schedules', { inputs: [] }, false],
+    ['HTTP on', { inputs: [], http: { method: 'POST' } }, true],
+    ['a schedule only', { inputs: [], schedules: ['0 9 * * *'] }, true],
+    ['no Trigger node', null, true],
+  ])('with %s, save is refused only when nothing starts a run', (_name, trigger, saves) => {
+    const result = validateWorkflowForPublish(
+      makeMetadata(),
+      nodes,
+      [],
+      undefined,
+      undefined,
+      'workflow',
+      trigger,
+    )
+    expect(result.canPublish).toBe(saves)
+    if (!saves) {
+      expect(result.issues).toContainEqual({
+        severity: 'error',
+        nodeId: TRIGGER_NODE_ID,
+        nodeName: 'Trigger',
+        message: NO_WAY_TO_START_MESSAGE,
+      })
+    }
   })
 })
 

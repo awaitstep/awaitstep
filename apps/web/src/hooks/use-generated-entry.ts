@@ -64,6 +64,8 @@ export function useGeneratedEntry(): GeneratedEntry {
         workflowEnvVars,
         runtimeResources,
         runtimeProvider,
+        // Only the graph module is shown here, which the Trigger node doesn't change.
+        trigger: null,
       })
       if (kind === 'script') {
         const bundle = generateUniversalFunctionBundle(ir as ScriptIR, {

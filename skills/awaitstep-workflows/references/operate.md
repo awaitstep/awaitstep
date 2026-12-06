@@ -12,37 +12,34 @@ the calls below take, `version` the version that account runs.
 
 A deployed workflow starts in one of three ways.
 
-| Trigger            | Where it is set                                                               |
-| ------------------ | ----------------------------------------------------------------------------- |
-| An API key         | `POST /run/:workflowId` (`workflows:run`); see the main skill                 |
-| A cron schedule    | the deploy configuration of each account (`cronTriggers`), below              |
-| An HTTP or a queue | a handler module (`handlers/fetch.ts`, `handlers/queue/<name>.ts`) in the IDE |
+| Trigger         | Where it is set                                                      |
+| --------------- | -------------------------------------------------------------------- |
+| An API key      | `POST /run/:workflowId` (`workflows:run`); see the main skill        |
+| A cron schedule | the IR's `trigger.schedules` (the Trigger node), below               |
+| An HTTP request | the IR's `trigger.http`, or a `handlers/fetch.ts` the project writes |
+| A queue         | a handler module (`handlers/queue/<name>.ts`) in the IDE             |
 
-There is no trigger block in the IR. Handler modules are project files; see
-`awaitstep-ide` ([handlers](https://docs.awaitstep.dev/skills/awaitstep-ide/references/handlers.md)).
+The Trigger node is the IR's `trigger` block (see references/ir.md). Handler
+modules are project files; see `awaitstep-ide`
+([handlers](https://docs.awaitstep.dev/skills/awaitstep-ide/references/handlers.md)).
 
 ### Cron schedules
 
-The schedule belongs to one account's deploy configuration, so read it first:
+Set `trigger.schedules` and save a version like any other change:
 
-```bash
-curl -sS "$AWAITSTEP_API_URL/workflows/$WF/deploy-config/$CONN$SCOPE" -H "$AUTH"
-# 200 { "config": { …, "cronTriggers": ["0 */6 * * *"] }, "defaults": {…}, "provider": "cloudflare", "preview": {…}, "uiSchema": […] }
+```json
+{ "trigger": { "inputs": [], "http": { "method": "POST" }, "schedules": ["0 */6 * * *"] } }
 ```
 
-Write it back with only the fields you change; the API merges them into the
-stored config (`bindings` are merged by name):
-
-```bash
-curl -sS -X PUT "$AWAITSTEP_API_URL/workflows/$WF/deploy-config/$CONN$SCOPE" -H "$AUTH" \
-  -H 'Content-Type: application/json' -d '{"config":{"cronTriggers":["0 */6 * * *"]}}'
-```
-
-- Needs `workflows:deploy`. `422` carries the schema problems.
-- `"cronTriggers": []` removes every schedule.
-- The schedule takes effect on the **next deploy** to that account. Say so.
-- What runs on each tick is `handlers/scheduled.ts`; its `cron` tells the
-  schedules apart.
+- An entry is a cron expression (UTC) or `{ "cron", "timezone", "params" }`.
+  `params` must pass `trigger.inputs`; save refuses one that doesn't.
+- Removing every schedule: drop `schedules`. A trigger needs `http` or a
+  schedule, so with HTTP off remove the whole trigger instead.
+- The schedule takes effect on the **next deploy**. Say so. Every deploy
+  writes these schedules over the deploy configuration's `cronTriggers`.
+- What runs on each tick is `handlers/scheduled.ts` when the project has one
+  (its `cron` tells the schedules apart); otherwise each tick starts a run with
+  the schedule's `params`.
 
 ## Runs
 

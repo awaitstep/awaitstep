@@ -5,6 +5,7 @@ import { isTypingTarget } from '../../lib/typing-target'
 import { PaletteRow } from './node-palette-row'
 import { usePaletteGroups } from './use-palette-groups'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
+import { AddTriggerRow } from '../trigger/add-trigger-row'
 
 interface NodePaletteProps {
   onAddNode: (type: NodeType) => void
@@ -54,6 +55,8 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
           />
         </div>
       </div>
+
+      <AddTriggerRow />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
         {filteredGrouped.map((group) => (

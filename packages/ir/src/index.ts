@@ -38,6 +38,7 @@ export type {
   EnvDeclaration,
   ProjectFile,
   WorkflowRuntime,
+  WorkflowTrigger,
   ValidationError,
   Result,
 } from './types.js'
@@ -74,6 +75,7 @@ export {
   scriptIRSchema,
   artifactIRSchema,
   workflowRuntimeSchema,
+  workflowTriggerSchema,
   builtinNodeDataSchemas,
 } from './schema.js'
 
@@ -140,6 +142,7 @@ export {
   isGeneratedPath,
   isProjectCodePath,
   isReservedToolchainPath,
+  TEST_SESSION_SCHEDULE_DIR,
   isSafePathSegment,
   isStepSourcePath,
   parsePackageManifest,
@@ -623,3 +626,26 @@ export type {
   WorkspaceCardData,
 } from './pickers.js'
 export type { MarketplaceCard, MarketplaceFilters } from './marketplace-pages.js'
+
+export {
+  DEFAULT_TRIGGER,
+  TRIGGER_DEPENDENCIES,
+  TRIGGER_METHODS,
+  inputSourceOf,
+  inputsTypeSource,
+  triggerDependencyProblem,
+  triggerDepthProblem,
+  triggerProblems,
+  NO_WAY_TO_START_MESSAGE,
+  triggerSchedules,
+  validateInputs,
+} from './trigger/index.js'
+export type {
+  InputProblem,
+  InputSource,
+  InputsResult,
+  TriggerInput,
+  TriggerInputFormat,
+  TriggerInputShape,
+  TriggerInputType,
+} from './trigger/index.js'

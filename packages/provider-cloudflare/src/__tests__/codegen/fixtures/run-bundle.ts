@@ -1,4 +1,6 @@
 import ts from 'typescript'
+import * as re2js from 're2js'
+import * as zod from 'zod'
 import type { GeneratedBundle } from '@awaitstep/codegen'
 
 /** `NonRetryableError` as `cloudflare:workflows` exports it, for generated code run in a test. */
@@ -10,6 +12,9 @@ export class NonRetryableError extends Error {
 const CLOUDFLARE_MODULES: Record<string, Record<string, unknown>> = {
   'cloudflare:workers': { WorkflowEntrypoint: class {} },
   'cloudflare:workflows': { NonRetryableError },
+  // The npm packages the Trigger node's validator imports, as a deploy installs them.
+  zod,
+  re2js,
 }
 
 /**

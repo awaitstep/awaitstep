@@ -8,6 +8,7 @@ import {
   type TestSessionRunner,
   type TestSessionStart,
 } from '@awaitstep/codegen'
+import { sessionSchedulesOf } from './test-session-schedules.js'
 import { readSessionManifest, sessionManifest } from './test-session-manifest.js'
 import { splitEnvVars } from '@awaitstep/codegen'
 import type { AppNodeRegistry } from './node-registry.js'
@@ -295,6 +296,7 @@ export async function startTestSession(
       containerId: runner.containerId(id),
       files: sessionManifest(prepared.projectFileRows, prepared.graphHash),
       sourceHash,
+      schedules: sessionSchedulesOf(prepared.ir.trigger?.schedules),
     },
     {
       cutoffs: testSessionCutoffs(limits),

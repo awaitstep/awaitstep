@@ -4,12 +4,15 @@ import {
   PROJECT_CONNECTION_REASONS,
   REPORT_TOKEN_VAR,
   REPORT_URL_VAR,
+  migrateArtifact,
   type ArtifactIR,
+  type ScheduleEntry,
 } from '@awaitstep/ir'
 import type { DatabaseAdapter, DeploymentLibraryVersion, Workflow } from '@awaitstep/db'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
+import { withTriggerSchedules } from './schedule-config.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
 import { reportWarnings } from './run-report-address.js'
@@ -103,7 +106,8 @@ export async function prepareDeploy(
     (workflow.currentVersionId
       ? await db.getWorkflowVersionById(workflow.currentVersionId)
       : undefined)
-  const legacyCron = cronTriggerFromIr(rawVersion?.ir)
+  // The schedules come from the workflow's Trigger node, not the stored settings.
+  const schedules = triggerSchedulesFromIr(rawVersion?.ir)
 
   // Initial adapter for config schema validation (no installed-node templates yet)
   const initialAdapter = resolveProvider(connection.provider, {
@@ -118,7 +122,7 @@ export async function prepareDeploy(
     connectionId,
     workflow,
     adapter: initialAdapter,
-    ...(legacyCron && { legacyCron }),
+    schedules,
   })
   if ('error' in resolvedConfig) {
     return resolvedConfig
@@ -236,7 +240,7 @@ interface ResolveConfigInput {
   connectionId: string
   workflow: Workflow
   adapter: WorkflowProvider
-  legacyCron?: string
+  schedules: ScheduleEntry[]
 }
 
 type ResolvedConfig = { config: unknown } | DeployPrepareError
@@ -254,7 +258,7 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
     if (!parsed.success) {
       return { error: 'Invalid deployment config', status: 422, details: parsed.error }
     }
-    return { config: onDefaults(parsed.data) }
+    return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
   }
 
   // 2. Stored deployment config
@@ -267,7 +271,7 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
     delete storedConfig.triggerCode
     const parsed = adapter.deploymentConfigSchema.safeParse(storedConfig)
     if (parsed.success) {
-      return { config: withLegacyCron(onDefaults(parsed.data), adapter, input.legacyCron) }
+      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
     }
     // Stored config is stale/invalid — fall through to legacy/defaults
   }
@@ -277,12 +281,12 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
   if (legacyConfig) {
     const parsed = adapter.deploymentConfigSchema.safeParse(legacyConfig)
     if (parsed.success) {
-      return { config: withLegacyCron(onDefaults(parsed.data), adapter, input.legacyCron) }
+      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
     }
   }
 
   // 4. Provider defaults
-  return { config: withLegacyCron(defaults, adapter, input.legacyCron) }
+  return { config: withTriggerSchedules(defaults, adapter, input.schedules) }
 }
 
 function normalizeLegacyConfig(workflow: Workflow): unknown | undefined {
@@ -296,30 +300,14 @@ function normalizeLegacyConfig(workflow: Workflow): unknown | undefined {
   }
 }
 
-/** The raw `trigger.cron` of a pre-v3 document, if it still carries one. */
-export function cronTriggerFromIr(irText: string | undefined): string | undefined {
-  if (!irText) return undefined
+/** The schedules a stored version's Trigger node declares; none without a trigger. */
+export function triggerSchedulesFromIr(irText: string | undefined): ScheduleEntry[] {
+  if (!irText) return []
   try {
-    const doc = JSON.parse(irText) as { trigger?: { type?: unknown; expression?: unknown } }
-    return doc.trigger?.type === 'cron' && typeof doc.trigger.expression === 'string'
-      ? doc.trigger.expression
-      : undefined
+    const doc = migrateArtifact(JSON.parse(irText)) as { trigger?: { schedules?: unknown } }
+    const schedules = doc.trigger?.schedules
+    return Array.isArray(schedules) ? (schedules as ScheduleEntry[]) : []
   } catch {
-    return undefined
+    return []
   }
-}
-
-function withLegacyCron(
-  config: unknown,
-  adapter: WorkflowProvider,
-  cron: string | undefined,
-): unknown {
-  const key = adapter.capabilities?.scheduleConfigKey
-  if (!cron || !key || config === null || typeof config !== 'object' || Array.isArray(config)) {
-    return config
-  }
-  const value = config as Record<string, unknown>
-  const current = value[key]
-  if (Array.isArray(current) && current.length > 0) return config
-  return { ...value, [key]: [cron] }
 }

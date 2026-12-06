@@ -2,10 +2,16 @@ import { isTypingTarget } from '../typing-target'
 import type { DispatchContext } from './dispatcher'
 
 /**
- * Marks a panel that handles its own keys (Esc closes it): a key pressed
- * inside one is not the app's.
+ * Marks a panel that handles its own keys (Esc closes it): single keys pressed
+ * inside one are not the app's, as in a field. Chords still are: ⌘S saves.
  */
 export const OWN_KEYS_ATTRIBUTE = 'data-own-keys'
+
+/**
+ * Marks a dialog whose edits wait for the workspace's Save (Code's node
+ * sheet): ⌘S inside it saves, as it does beside it.
+ */
+export const SAVE_KEYS_ATTRIBUTE = 'data-save-keys'
 
 /**
  * Marks a popup that floats over the page while open (the canvas's right-click
@@ -20,7 +26,6 @@ const OWNS_KEYS = [
   '[role="menu"]',
   '[role="menubar"]',
   '[role="listbox"]',
-  `[${OWN_KEYS_ATTRIBUTE}]`,
 ].join(', ')
 
 /**
@@ -35,8 +40,11 @@ const OPEN_LAYERS = [
   `[${OPEN_LAYER_ATTRIBUTE}]`,
 ].join(', ')
 
-/** Plain keys in these are typing or picking: a select's trigger types ahead to an option. */
-const PICKS_WITH_KEYS = '[data-ide-text-input], [role="combobox"]'
+/**
+ * Plain keys in these are typing or picking: a select's trigger types ahead to
+ * an option, a panel with its own keys closes on Esc. Chords still reach the app.
+ */
+const PICKS_WITH_KEYS = `[data-ide-text-input], [role="combobox"], [${OWN_KEYS_ATTRIBUTE}]`
 
 function closest(target: EventTarget | null, selector: string): boolean {
   const element = target as Element | null

@@ -20,7 +20,7 @@ import {
 export interface StepSaveClient {
   createVersion(
     workflowId: string,
-    data: { ir: unknown; baseGraphHash?: string },
+    data: { ir: unknown; baseGraphHash?: string; replaceEntries?: string[] },
   ): Promise<SavedVersion>
 }
 
@@ -306,6 +306,8 @@ export function createStepSaver(deps: StepSaveDeps): StepSaver {
       written = await client.createVersion(workflowId, {
         ir: withoutFileSnapshot(patched),
         baseGraphHash: version.graphHash,
+        // Confirmed on the trigger edit this post carries, never by another save.
+        ...replaceEntriesOf(applied),
       })
     } catch (err) {
       markSaving(applied, false)
@@ -451,4 +453,10 @@ export function createStepSaver(deps: StepSaveDeps): StepSaver {
     save: enqueueSave,
     currentVersion,
   }
+}
+
+/** The entry files the trigger edits in a post were confirmed to replace. */
+function replaceEntriesOf(applied: readonly PendingGraphOp[]): { replaceEntries?: string[] } {
+  const paths = [...new Set(applied.flatMap((entry) => entry.replaceEntries ?? []))]
+  return paths.length > 0 ? { replaceEntries: paths } : {}
 }

@@ -126,6 +126,15 @@ export interface TestInstanceSteps {
   incomplete?: boolean
 }
 
+/** One time a test session fires one of its schedules. */
+export interface TestScheduleFire {
+  /** Epoch milliseconds, the start of a minute. */
+  at: number
+  cron: string
+  /** An IANA name; `UTC` for a schedule without one. */
+  timezone: string
+}
+
 /**
  * Runs a generated bundle somewhere disposable so a workflow can be executed
  * before it is deployed. Implementations are DB-free; the API owns session
@@ -213,6 +222,20 @@ export interface TestSessionRunner {
 
   /** Worker output after the given cursor, oldest first. */
   logs(handle: StartedTestSessionHandle, after?: string): Promise<TestSessionLogPage>
+
+  /**
+   * Fires the session's schedules at these times, in order, as the platform
+   * would after a deploy, until `stopSchedules` or the session stops.
+   * Replaces fires set before. Optional, with `stopSchedules`: a runner
+   * without them can't run schedules, and the API answers 501.
+   */
+  startSchedules?(
+    handle: StartedTestSessionHandle,
+    fires: readonly TestScheduleFire[],
+  ): Promise<void>
+
+  /** Stops the fires `startSchedules` set; the session stays up. Idempotent. */
+  stopSchedules?(handle: StartedTestSessionHandle): Promise<void>
 
   /**
    * Stops the worker and disposes the container/workspace. Idempotent, and

@@ -24,6 +24,7 @@ import {
   TEST_LOG_PATH,
   TEST_LOG_SOURCE,
   testEntrySource,
+  testScriptEntrySource,
 } from './test-sessions/test-entry.js'
 
 const INSTALL_TIMEOUT_MS = 60_000
@@ -85,18 +86,21 @@ export async function buildDevWorkspaceFiles(
   const subScriptBindings = ir ? getSubScriptBindings(ir.nodes) : []
   const isScript = options.kind === 'script'
   const className = compiled.entryClass ?? workflowClassName(options.workflowName)
-  // A test session's workflow runs through its own entry: steps reported, one instance endable.
-  const testEntry = test && !isScript
-  if (testEntry) {
+  // A test session runs through its own entry: a workflow's steps reported and one instance
+  // endable; a schedule's run shown, for a workflow and a function alike.
+  const testEntry = Boolean(test)
+  if (test) {
+    const entryOptions = {
+      entry: compiled.entry,
+      token: test.token,
+      secretNames: Object.keys(options.secrets ?? {}),
+    }
     files.push({ path: TEST_LOG_PATH, content: TEST_LOG_SOURCE })
     files.push({
       path: TEST_ENTRY_PATH,
-      content: testEntrySource({
-        entry: compiled.entry,
-        className,
-        token: test.token,
-        secretNames: Object.keys(options.secrets ?? {}),
-      }),
+      content: isScript
+        ? testScriptEntrySource(entryOptions)
+        : testEntrySource({ ...entryOptions, className }),
     })
   }
 

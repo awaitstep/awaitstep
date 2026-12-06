@@ -829,7 +829,6 @@ describe('Cloudflare script bundle modules', () => {
     ],
     edges: [],
     entryNodeId: 'call',
-    trigger: { type: 'http' },
   }
 
   it('declares a sub-script service binding on the script Env', () => {

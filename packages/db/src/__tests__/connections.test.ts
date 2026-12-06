@@ -279,6 +279,28 @@ describe.each([
       ).toBe(false)
     })
 
+    it('tells whether a workflow still has schedules in its deploy settings', async () => {
+      await h.adapter.createConnection(write())
+      await h.adapter.upsertDeploymentConfig({
+        id: 'dc-1',
+        workflowId: 'wf-enrich',
+        connectionId: 'c-1',
+        provider: 'cloudflare',
+        config: '{"cronTriggers":["0 * * * *"]}',
+      })
+      await h.adapter.upsertDeploymentConfig({
+        id: 'dc-2',
+        workflowId: 'wf-sync',
+        connectionId: 'c-1',
+        provider: 'cloudflare',
+        config: '{"cronTriggers":[],"workersDev":true}',
+      })
+      expect(await h.adapter.hasDeploySettingList('wf-enrich', 'cronTriggers')).toBe(true)
+      expect(await h.adapter.hasDeploySettingList('wf-sync', 'cronTriggers')).toBe(false)
+      expect(await h.adapter.hasDeploySettingList('wf-sync', 'workersDev')).toBe(false)
+      expect(await h.adapter.hasDeploySettingList('wf-none', 'cronTriggers')).toBe(false)
+    })
+
     it('reads nothing for another organization', async () => {
       await h.adapter.createConnection(write())
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-globex', 'p-g', 'wf-g')).toBeNull()

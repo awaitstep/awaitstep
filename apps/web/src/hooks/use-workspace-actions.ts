@@ -24,6 +24,7 @@ import { useReviewActions } from './use-review-actions'
 import { useReviewCommands } from './use-review-commands'
 import { useSwitchView } from './use-switch-view'
 import { currentRemovalBlocker, requestNodeRemoval } from '../lib/ide/remove-request'
+import { flushPendingEdits } from '../lib/pending-edits'
 
 const NO_SHORTCUTS = {}
 
@@ -133,6 +134,7 @@ export function useWorkspaceActions({
     () => ({
       ...reviewCommands,
       saveAll: () => {
+        flushPendingEdits()
         if (canEdit) void projectFiles.saveAll()
       },
       discardChanges: draftUndo.discardAll,

@@ -31,6 +31,8 @@ import {
   validateBundle,
   withoutComments,
   INSTANCE_ID_HEADER,
+  triggerBundleFiles,
+  withTriggerFetch,
 } from '@awaitstep/codegen'
 import { builtinGenerators } from './generator-registry.js'
 import { getSubWorkflowBindings } from './generators/sub-workflow.js'
@@ -330,7 +332,12 @@ function generateWorkflowInternal(
   // the project has any, the trigger code is not consulted and the default
   // scaffold only supplies the fetch entry when no module does.
   const hasWaitForEvent = ir.nodes.some((node) => node.type === 'wait_for_event')
-  const modules = projectHandlerModules(ir.runtime?.files)
+  // The Trigger node answers HTTP unless the project writes its own fetch handler.
+  const modules = withTriggerFetch(
+    projectHandlerModules(ir.runtime?.files),
+    ir.trigger,
+    triggerCode ?? ir.runtime?.triggerCode,
+  )
   // The built-in send-event route answers unless the project's own fetch
   // handler sends events itself: then that handler owns every request.
   const builtInSendEvent =
@@ -427,7 +434,7 @@ ${scope}${sendEvent}${indent(fetchHandlerEmission.body, 4)}
       (schedule) => schedule.timezone !== 'UTC' || !annotationCrons.includes(schedule.cron),
     ),
     ...(wiring?.scheduled && { handler: wiring.scheduled }),
-    fallback: 'start-workflow',
+    fallback: ir.trigger ? ('trigger' as const) : 'start-workflow',
   })
   if (wiring)
     handlerBlocks.push(
@@ -678,6 +685,7 @@ ${envFields.join('\n')}
     runtimeModuleFile(),
     ...(tracked ? runTrackerFiles() : []),
     ...(scheduled?.files ?? []),
+    ...triggerBundleFiles(ir.trigger, 'workflow'),
   ]
 
   return {

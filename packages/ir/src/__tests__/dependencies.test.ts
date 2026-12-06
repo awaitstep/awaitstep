@@ -104,7 +104,6 @@ describe('validateArtifact runtime.dependencies gate', () => {
     const result = validateArtifact({
       ...baseIR,
       kind: 'script',
-      trigger: { type: 'http' },
       runtime: { dependencies: { x: 'git+https://attacker.example/r.git' } },
     })
     expect(result.ok).toBe(false)

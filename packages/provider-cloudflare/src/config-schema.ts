@@ -82,9 +82,9 @@ export const cloudflareDeploymentConfigSchema = z
     compatibilityDate: z.string().optional(),
     compatibilityFlags: z.array(z.string()).optional(),
 
-    // Scheduling
-    // Each entry is a cron expression (read in UTC), or one with the timezone
-    // it is read in and the params each run it starts is given.
+    // Scheduling: written at deploy from the Trigger node's schedules
+    // (`ir.trigger.schedules`), never edited here. Each entry is a cron
+    // expression (read in UTC), or one with its timezone and run params.
     cronTriggers: z
       .array(
         z.union([
@@ -232,19 +232,6 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           widget: 'boolean',
           help: 'A unique URL per deployment',
           summaryLabel: 'Preview URLs',
-        },
-      ],
-    },
-    {
-      title: 'Scheduling',
-      fields: [
-        {
-          path: 'cronTriggers',
-          label: 'Schedules',
-          widget: 'schedules',
-          placeholder: '0 */6 * * *',
-          help: 'Each starts a run on its cron expression, in the timezone you pick',
-          summaryLabel: 'Cron',
         },
       ],
     },

@@ -14,6 +14,7 @@ import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
 
 /**
  * Names a loop item cannot take: the step module's own parameters, the
@@ -23,6 +24,9 @@ import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until
 const LOOP_ITEM_TAKEN: ReadonlySet<string> = new Set([...GENERATED_BODY_NAMES, 'index', 'Promise'])
 
 export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]> {
+  // The schema recurses into nested inputs; a too-deep one is refused before it can overflow.
+  const tooDeep = triggerDepthProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooDeep) return { ok: false, errors: [tooDeep] }
   const result = workflowIRSchema.safeParse(input)
 
   if (!result.success) {
@@ -40,6 +44,9 @@ export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]
 }
 
 export function validateScript(input: unknown): Result<ScriptIR, ValidationError[]> {
+  // The schema recurses into nested inputs; a too-deep one is refused before it can overflow.
+  const tooDeep = triggerDepthProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooDeep) return { ok: false, errors: [tooDeep] }
   const result = scriptIRSchema.safeParse(input)
 
   if (!result.success) {
@@ -116,6 +123,7 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   if (ir.runtime?.files) {
     errors.push(...validateProjectFiles(ir.runtime.files))
   }
+  if (ir.trigger) errors.push(...triggerProblems(ir.trigger))
 
   const nodeIds = new Set(ir.nodes.map((n) => n.id))
 

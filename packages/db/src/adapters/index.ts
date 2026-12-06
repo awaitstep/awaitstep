@@ -566,6 +566,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         deployments: schema.deployments,
         deploymentConfigs: schema.deploymentConfigs,
         workflowRuns: schema.workflowRuns,
+        workflowVersions: schema.workflowVersions,
         runReportKeys: schema.runReportKeys,
         member: schema.member,
         user: schema.user,
@@ -691,7 +692,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._dialect,
     )
-    this._deploymentConfigs = new DeploymentConfigsAdapter(db, schema.deploymentConfigs)
+    this._deploymentConfigs = new DeploymentConfigsAdapter(
+      db,
+      schema.deploymentConfigs,
+      this._dialect,
+    )
     this._images = new ImagesAdapter(
       db,
       {
@@ -2038,6 +2043,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean> {
     return this._testSessions.touch(id, userId, cutoffs)
   }
+  setTestSessionSchedules(
+    id: string,
+    userId: string,
+    until: number | null,
+    cutoffs: TestSessionCutoffs,
+  ): Promise<TestSession | null> {
+    return this._testSessions.setSchedules(id, userId, until, cutoffs)
+  }
   markTestSessionStopped(
     id: string,
     status: Extract<TestSessionStatus, 'stopped' | 'failed'>,
@@ -2254,6 +2267,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
     return this._deploymentConfigs.listByWorkflow(workflowId)
+  }
+  hasDeploySettingList(workflowId: string, key: string): Promise<boolean> {
+    return this._deploymentConfigs.hasListSetting(workflowId, key)
   }
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
     return this._deploymentConfigs.delete(workflowId, connectionId)

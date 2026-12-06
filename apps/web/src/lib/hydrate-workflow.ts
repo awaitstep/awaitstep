@@ -1,10 +1,11 @@
 import { normalizeStepModules } from '@awaitstep/codegen'
-import { loadArtifact } from '@awaitstep/ir'
+import { DEFAULT_TRIGGER, loadArtifact } from '@awaitstep/ir'
 import type { ArtifactIR, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
 import { secretDisplayName } from './env-var-parser'
 import type { WorkflowSummary, WorkflowVersion, WorkflowFull, VersionSummary } from './api-client'
 import { toFlowType } from '../stores/workflow-store'
 import { pinnedHandles } from './canvas/node-sides'
+import { isTriggerNodeId } from './trigger/trigger-view'
 
 /**
  * The URL's node to select on this hydration, or undefined when that node was
@@ -13,6 +14,21 @@ import { pinnedHandles } from './canvas/node-sides'
  */
 export function nodeToSelectOnce(param: string | undefined, applied: string | undefined) {
   return param !== applied ? param : undefined
+}
+
+/**
+ * The URL's node once a hydration has dealt with it: selected, or nothing
+ * to select. A hydration from a cached read that predates the node (Code
+ * saved it a moment ago) leaves it pending, so the fresh read selects it.
+ */
+export function nodeParamApplied(input: {
+  param: string | undefined
+  applied: string | undefined
+  wanted: string | undefined
+  selected: string | null
+}): string | undefined {
+  if (input.wanted === undefined || input.selected === input.wanted) return input.param
+  return input.applied
 }
 
 /**
@@ -82,6 +98,10 @@ export function buildWorkflowStoreState(
     // opened workflow would leak into this workflow's exported runtime.
     runtimeResources: [],
     runtimeProvider: null,
+    // A workflow with no version yet is new: it starts with a Trigger node.
+    // One with a version shows its document's, or none once it was removed.
+    trigger: versionData?.ir ? null : DEFAULT_TRIGGER,
+    savedTrigger: null,
     deployConfig: {},
     validationResult: null,
     simulationResult: null,
@@ -161,6 +181,8 @@ export function buildWorkflowStoreState(
         // A version saved before steps were modules opens as modules, so the
         // editor shows the function and the next save stores it.
         migrated = loaded.value
+        state.trigger = loaded.value.trigger ?? null
+        state.savedTrigger = state.trigger
         irNodes = normalizeStepModules(loaded.value).nodes
         irEdges = loaded.value.edges
       } else {
@@ -192,7 +214,8 @@ export function buildWorkflowStoreState(
       // An edge's chosen sides travel in the store as its handle ids.
       state.edges = storeEdges(irEdges) as typeof state.edges
       const wanted = [options.selectNodeId, options.keepSelectedNodeId].find(
-        (id) => id && hydratedNodes.some((n) => n.id === id),
+        (id) =>
+          id && (hydratedNodes.some((n) => n.id === id) || (isTriggerNodeId(id) && state.trigger)),
       )
       if (wanted) {
         state.selectedNodeId = wanted

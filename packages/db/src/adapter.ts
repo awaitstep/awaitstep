@@ -1108,6 +1108,17 @@ export interface DatabaseAdapter
   ): Promise<TestSessionUsage>
   /** Bumps the idle clock; false once the session is expired, finished, not theirs, or they can no longer edit there. */
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean>
+  /**
+   * Starts (`until`, the last fire in epoch ms) or stops (`null`) a live session's
+   * schedules, as a use of it; null once it is expired, finished, not theirs,
+   * or they can no longer edit there.
+   */
+  setTestSessionSchedules(
+    id: string,
+    userId: string,
+    until: number | null,
+    cutoffs: TestSessionCutoffs,
+  ): Promise<TestSession | null>
   /** False when another writer already finished it (the transition is in the statement). */
   markTestSessionStopped(
     id: string,
@@ -1205,6 +1216,8 @@ export interface DatabaseAdapter
     updatedBy?: string
   }): Promise<DeploymentConfig>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
+  /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key` (old schedules). */
+  hasDeploySettingList(workflowId: string, key: string): Promise<boolean>
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void>
 
   // API keys (B3): one level each — organization, project or workspace — with

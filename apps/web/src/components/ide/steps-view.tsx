@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { CodeTriggerEntry } from '../trigger/code-trigger-entry'
 import { Map as MapIcon, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { removalBlocker, type StepPlacement } from '@awaitstep/codegen'
@@ -285,6 +286,7 @@ export function StepsView({
           </div>
         )}
       </div>
+      {hasVersion && <CodeTriggerEntry />}
       {!map.hasManifest && rows.length > 0 && (
         <p className="border-b border-border px-3 py-2 text-2xs leading-relaxed text-muted-foreground">
           No step files for this version, so steps here don’t open code.

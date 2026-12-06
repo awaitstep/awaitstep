@@ -21,8 +21,14 @@ function handleKeyDown(event: KeyboardEvent) {
   // The Code view and the canvas toolbar own their bindings (⌘K opens the
   // Code view's own palette), whichever listener the browser runs first.
   if (event.defaultPrevented || ideBindsKey(event)) return
-  const used = appDispatcher().handle(event, keyContext(event.target, document))
-  if (!used) return
+  const context = keyContext(event.target, document)
+  const used = appDispatcher().handle(event, context)
+  if (!used) {
+    // In a dialog the app's chords don't run, and the browser's meaning
+    // (Save Page for ⌘S) would be just as wrong.
+    if (context.inDialog && appDispatcher().bindsChord(event)) event.preventDefault()
+    return
+  }
   event.preventDefault()
   // A chord is ours outright (⌘K must not also reach Monaco). A single key
   // still travels on, so a handler further down never misses it.

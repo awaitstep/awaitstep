@@ -15,10 +15,10 @@
     }
   },
   "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
+    "build": "node scripts/emit-inputs-source.mjs && tsup",
+    "dev": "node scripts/emit-inputs-source.mjs && tsup --watch",
     "test": "vitest run --passWithNoTests",
-    "type-check": "tsc --noEmit",
+    "type-check": "node scripts/emit-inputs-source.mjs && tsc --noEmit",
     "lint": "eslint src/"
   },
   "devDependencies": {

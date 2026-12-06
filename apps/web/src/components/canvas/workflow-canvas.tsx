@@ -55,6 +55,14 @@ import { buildContainerEdgeColors } from '../../lib/container-edge-colors'
 import { CanvasContextMenu, type ContextMenuAction } from './canvas-context-menu'
 import { CanvasLanguageService } from './canvas-language-service'
 import { useWorkflowTypeContext } from '../../lib/monaco/use-workflow-type-context'
+import { findEntryNodeId } from '../../lib/build-ir'
+import {
+  TRIGGER_NODE_ID,
+  isTriggerNodeId,
+  splitTriggerChanges,
+  triggerEdge,
+  triggerFlowNode,
+} from '../../lib/trigger/trigger-view'
 
 const edgeTypes = { smoothstep: LabeledEdge }
 
@@ -108,6 +116,8 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
     pasteNodesFromClipboard,
     removeNode,
     readOnly,
+    trigger,
+    setTrigger,
   } = useWorkflowStore()
   const { registry } = useNodeRegistry()
   const focusedNodeExists = focusNodeId !== undefined && nodes.some((n) => n.id === focusNodeId)
@@ -120,6 +130,44 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
     () => runningNodeIds(runOverlay.active, runOverlay.nodeStatuses),
     [runOverlay.active, runOverlay.nodeStatuses],
   )
+  // The Trigger node is drawn above the entry; the graph itself never holds it.
+  const entryId = useMemo(() => findEntryNodeId(nodes, edges), [nodes, edges])
+  const triggerSelected = isTriggerNodeId(selectedNodeId)
+  const [triggerMeasured, setTriggerMeasured] = useState<{ width: number; height: number }>()
+  const entryNode = nodes.find((node) => node.id === entryId)
+  const entryX = entryNode?.position.x
+  const entryY = entryNode?.position.y
+  // Rebuilt only when what it shows moves, not on every graph change.
+  const triggerNode = useMemo(
+    () =>
+      trigger
+        ? triggerFlowNode(
+            trigger,
+            entryX === undefined || entryY === undefined ? null : { x: entryX, y: entryY },
+            triggerSelected,
+            triggerMeasured,
+          )
+        : null,
+    [trigger, entryX, entryY, triggerSelected, triggerMeasured],
+  )
+  const shownNodes = useMemo(
+    () => (triggerNode ? [triggerNode, ...nodes] : nodes),
+    [triggerNode, nodes],
+  )
+
+  const handleNodesChange = useCallback(
+    (changes: Parameters<typeof onNodesChange>[0]) => {
+      const { graph, removed, measured } = splitTriggerChanges(changes)
+      if (measured) setTriggerMeasured(measured)
+      if (removed && !readOnly) {
+        setTrigger(null)
+        if (isTriggerNodeId(useWorkflowStore.getState().selectedNodeId)) selectNode(null)
+      }
+      if (graph.length > 0) onNodesChange(graph)
+    },
+    [onNodesChange, readOnly, setTrigger, selectNode],
+  )
+
   const [contextMenu, setContextMenu] = useState<
     | { type: 'node'; x: number; y: number; nodeId: string }
     | { type: 'pane'; x: number; y: number; flowPosition: { x: number; y: number } }
@@ -232,6 +280,14 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
           .getState()
           .nodes.filter((n) => n.selected)
           .map((n) => n.id)
+        if (isTriggerNodeId(contextMenu.nodeId)) {
+          if (action === 'delete' && !readOnly) {
+            setTrigger(null)
+            selectNode(null)
+          }
+          setContextMenu(null)
+          return
+        }
         const ids = selected.includes(contextMenu.nodeId) ? selected : [contextMenu.nodeId]
         if (action === 'duplicate') {
           if (!readOnly) {
@@ -262,6 +318,8 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
       pasteNodesFromClipboard,
       removeNode,
       readOnly,
+      setTrigger,
+      selectNode,
     ],
   )
 
@@ -446,6 +504,15 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
         },
       }
     })
+    const toEntry = trigger ? triggerEdge(entryId) : null
+    if (toEntry) {
+      const flowingIn = triggerSelected || hoveredNodeId === TRIGGER_NODE_ID
+      next.unshift({
+        ...toEntry,
+        markerEnd: arrowMarker(edgeColor({ highlighted: false })),
+        animated: flowingIn,
+      })
+    }
     const stable = reuseUnchanged(prevStyledRef.current, next)
     prevStyledRef.current = stable
     return stable
@@ -458,6 +525,9 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
     hoveredNodeId,
     running,
     containerEdgeColors,
+    trigger,
+    entryId,
+    triggerSelected,
   ])
 
   const handleNodeMouseEnter = useCallback((_event: React.MouseEvent, node: { id: string }) => {
@@ -475,9 +545,9 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
         />
       )}
       <ReactFlow
-        nodes={nodes}
+        nodes={shownNodes}
         edges={styledEdges}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         isValidConnection={isValidConnection}

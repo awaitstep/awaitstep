@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { cn } from '../../lib/utils'
 import { debounce } from '../../lib/debounce'
+import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
 
 type InputProps = React.ComponentProps<'input'> & {
   debounceMs?: number
@@ -37,7 +38,14 @@ function Input({
   }, [value])
 
   // A pending edit is written, not dropped, when the input goes away or loses focus.
-  useEffect(() => () => debouncedOnChange?.flush(), [debouncedOnChange])
+  useEffect(
+    () => () => {
+      if (!debouncedOnChange) return
+      debouncedOnChange.flush()
+      releasePendingEdit(debouncedOnChange.flush)
+    },
+    [debouncedOnChange],
+  )
 
   const handleBlur = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
@@ -63,6 +71,8 @@ function Input({
         setLocalValue(e.target.value)
         pendingRef.current = true
         debouncedOnChange(e)
+        // ⌘S while typing writes this before it saves.
+        holdPendingEdit(debouncedOnChange.flush)
       } else {
         onChange?.(e)
       }

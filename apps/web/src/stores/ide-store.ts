@@ -133,6 +133,8 @@ export interface IdeSessionState extends TabState {
    * and the IDE only reads the graph.
    */
   selectedNodeId: string | null
+  /** Whether the Trigger node's settings sheet is open (from Steps or the preview). */
+  triggerSheetOpen: boolean
   /** A request to put the keyboard in the Steps list once it is showing. */
   stepsFocusRequested: boolean
   /**
@@ -188,6 +190,7 @@ export interface IdeSessionState extends TabState {
   setCursor: (cursor: CursorPosition) => void
   setEditorHandle: (handle: EditorHandle | null) => void
   selectNode: (nodeId: string | null) => void
+  setTriggerSheetOpen: (open: boolean) => void
   requestStepsFocus: () => void
   consumeStepsFocus: () => void
   requestEditorFocus: () => void
@@ -221,6 +224,7 @@ const initialSession = {
   dismissedOutside: {} as Readonly<Record<string, string | null>>,
   editorHandle: null as EditorHandle | null,
   selectedNodeId: null as string | null,
+  triggerSheetOpen: false,
   stepsFocusRequested: false,
   editorFocusRequested: false,
 }
@@ -322,6 +326,7 @@ export const useIdeStore = create<IdeSessionState>()((set, get) => ({
   selectNode: (selectedNodeId) => {
     if (get().selectedNodeId !== selectedNodeId) set({ selectedNodeId })
   },
+  setTriggerSheetOpen: (triggerSheetOpen) => set({ triggerSheetOpen }),
   moveFile: (from, to) => {
     const state = get()
     const draft = state.drafts[from]

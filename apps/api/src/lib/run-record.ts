@@ -8,6 +8,7 @@ import type {
   Workflow,
   WorkflowRun,
 } from '@awaitstep/db'
+import type { InputProblem } from '@awaitstep/ir'
 import type { AppEmails, AppEnv } from '../types.js'
 import type { AppNodeRegistry } from './node-registry.js'
 import { tellRunFailed } from './run-failure.js'
@@ -51,9 +52,11 @@ export interface RunStartRefusal {
    * 409: a run under that instance id exists. 429: the provider is at a limit
    * (`retryAfterSeconds` says when to ask again). 502: it wouldn't start it.
    */
-  status: 400 | 404 | 409 | 429 | 502
+  status: 400 | 404 | 409 | 422 | 429 | 502
   error: string
   retryAfterSeconds?: number
+  /** Each input that broke the Trigger node's rules, when that is why. */
+  fields?: InputProblem[]
 }
 
 /** The response for a refusal: its error and status, and `Retry-After` when it names a wait. */
@@ -61,7 +64,10 @@ export function refusalResponse(c: Context<AppEnv>, refusal: RunStartRefusal) {
   if (refusal.retryAfterSeconds !== undefined) {
     c.header('Retry-After', String(Math.max(1, Math.ceil(refusal.retryAfterSeconds))))
   }
-  return c.json({ error: refusal.error }, refusal.status)
+  return c.json(
+    { error: refusal.error, ...(refusal.fields && { fields: refusal.fields }) },
+    refusal.status,
+  )
 }
 
 /**

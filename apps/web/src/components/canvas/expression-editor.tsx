@@ -21,6 +21,7 @@ import {
 } from '../../lib/monaco/expression-language'
 import { useMonacoTheme } from '../../lib/monaco/theme'
 import { debounce } from '../../lib/debounce'
+import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
 import { cn } from '../../lib/utils'
 import { MonacoEditor } from '../../lib/monaco/runtime'
 
@@ -103,7 +104,13 @@ export function ExpressionEditor({ value, onChange, nodeId, placeholder }: Expre
     [],
   )
   // A pending edit is written, not dropped, when the field goes away.
-  useEffect(() => () => debouncedOnChange.flush(), [debouncedOnChange])
+  useEffect(
+    () => () => {
+      debouncedOnChange.flush()
+      releasePendingEdit(debouncedOnChange.flush)
+    },
+    [debouncedOnChange],
+  )
   useEffect(() => {
     if (!pendingRef.current) setLocalValue(value)
   }, [value])
@@ -114,6 +121,8 @@ export function ExpressionEditor({ value, onChange, nodeId, placeholder }: Expre
       setLocalValue(next)
       pendingRef.current = true
       debouncedOnChange(next)
+      // ⌘S while typing writes this before it saves.
+      holdPendingEdit(debouncedOnChange.flush)
       // Squiggles track keystrokes, not just context changes.
       const monaco = monacoRef.current
       const model = editorRef.current?.getModel()

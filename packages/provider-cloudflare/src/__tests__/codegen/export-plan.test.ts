@@ -19,7 +19,6 @@ function graph(nodes: WorkflowNode[], edges: WorkflowIR['edges']): WorkflowIR {
     nodes,
     edges,
     entryNodeId: nodes[0]!.id,
-    trigger: { type: 'http' },
   } as WorkflowIR
 }
 

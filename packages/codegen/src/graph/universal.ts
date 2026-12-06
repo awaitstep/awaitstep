@@ -2,6 +2,7 @@ import { isBuiltinNodeType } from '@awaitstep/ir'
 import type { ScriptIR, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { RUNTIME_MODULE_SOURCE } from '@awaitstep/sdk/runtime-source'
 import { validateBundle, projectBundleFiles } from '../bundle.js'
+import { triggerBundleFiles } from '../trigger-module.js'
 import { computeVarNames, createGenerationContext } from '../context.js'
 import { topologicalSort, upstreamVarNames } from '../dag.js'
 import { indent } from '../format.js'
@@ -90,6 +91,7 @@ export function generateUniversalWorkflowBundle(
         { path: UNIVERSAL_ENV_PATH, source: envSource, role: 'module' },
         ...files,
         runtimeFile(),
+        ...triggerBundleFiles(ir.trigger, 'workflow', { presentation: true }),
         ...projectBundleFiles(ir.runtime?.files),
       ],
     }),
@@ -322,6 +324,7 @@ export function generateUniversalFunctionBundle(
         { path: UNIVERSAL_ENV_PATH, source: envSource, role: 'module' },
         ...files,
         runtimeFile(),
+        ...triggerBundleFiles(ir.trigger, 'script', { presentation: true }),
         ...projectBundleFiles(ir.runtime?.files),
       ],
     }),

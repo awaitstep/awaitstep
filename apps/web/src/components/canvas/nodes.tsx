@@ -5,6 +5,7 @@ import type { FlowNode } from '../../stores/workflow-store'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { isCustomNodeType } from '../../lib/node-categories'
 import type { BranchCondition } from '@awaitstep/ir'
+import { TriggerNode } from '../trigger/trigger-node'
 
 export const StepNode = memo(function StepNode({ data, selected }: NodeProps<FlowNode>) {
   const node = data.irNode
@@ -197,4 +198,5 @@ export const nodeTypes = {
   sub_script: SubScriptNode,
   race: RaceNode,
   custom: CustomNodeComponent,
+  trigger: TriggerNode,
 }

@@ -35,7 +35,7 @@ export function runReportsAt(
 }
 
 export const REPORTS_UNREACHABLE =
-  'Cloudflare can’t reach this app’s address, so runs can’t report to it.'
+  'Cloudflare can’t reach this app’s address, so runs stay Queued here. Set RUN_REPORT_URL to a public address (a tunnel works) and deploy again.'
 export const REPORTS_UNENCRYPTED =
   'Run reports travel unencrypted, step outputs included. Use an https address.'
 

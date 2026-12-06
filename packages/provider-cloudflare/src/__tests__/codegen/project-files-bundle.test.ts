@@ -89,7 +89,6 @@ describe('project files in generated bundles', () => {
     const scriptIr: ScriptIR = {
       kind: 'script',
       metadata: { name: 'Fn', version: 1, createdAt: '', updatedAt: '' },
-      trigger: { type: 'http' },
       entryNodeId: 'fetch',
       nodes: [node('fetch', 'Fetch', { code: 'return 1;' })],
       edges: [],

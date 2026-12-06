@@ -13,6 +13,7 @@ import {
   nestedStepProblem,
   generatedNameProblems,
   bundleCodeFiles,
+  callsTrigger,
   bundleDeployFiles,
   bundlePackageManifest,
   checkRequirements,
@@ -24,13 +25,17 @@ import {
   mergeRequirements,
 } from '@awaitstep/codegen'
 import { collectCompileErrors } from '@awaitstep/codegen/transpile'
-import type { ArtifactIR, NodeDefinition, ProjectFile } from '@awaitstep/ir'
+import type { ArtifactIR, NodeDefinition, ProjectFile, WorkflowTrigger } from '@awaitstep/ir'
 import {
   CUSTOM_NODE_TYPE_PREFIX,
+  PROJECT_HANDLERS_PATH,
+  TRIGGER_DEPENDENCIES,
   isBuiltinNodeType,
   loadArtifact,
   missingRequiredFields,
   parsePackageManifest,
+  projectHandlerModules,
+  triggerDependencyProblem,
 } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
@@ -53,6 +58,8 @@ import {
 } from './import-check.js'
 import { graphHash } from './graph-hash.js'
 import { foldProjectFiles, foldProjectHandlers, foldWorkflowRuntime } from './runtime-fold.js'
+import { reconcileTriggerEntries } from './trigger-entry-files.js'
+import { withTriggerSchedules } from './schedule-config.js'
 
 export interface WorkflowContext {
   adapter: WorkflowProvider
@@ -100,6 +107,8 @@ export interface WorkflowContext {
   /** The library modules folded in, which the source view labels. */
   libraryModules: BundledLibraryModule[]
 }
+
+/** An import of the Trigger node's generated module, static or dynamic. */
 
 /**
  * One finding about a workflow. The shape lives in `@awaitstep/codegen` so
@@ -213,7 +222,7 @@ export async function prepareWorkflow(
     input.version ?? db.getWorkflowVersionById(versionId),
     input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
   ])
-  const projectFiles = input.projectFiles ?? loadedFiles
+  let projectFiles = input.projectFiles ?? loadedFiles
   if (!version || version.workflowId !== workflow.id) {
     return { error: 'Version not found', status: 404 }
   }
@@ -244,6 +253,17 @@ export async function prepareWorkflow(
   let ir: ArtifactIR = parsedIr
   if (ir.kind === undefined && workflow.kind === 'script') {
     ir = { ...ir, kind: 'script' } as ArtifactIR
+  }
+  // A run (not a read) of the live files brings the Trigger node's entry
+  // files in line first, as a save would have.
+  if (!lenient && !input.projectFiles && isCurrentVersion) {
+    projectFiles = await reconcileTriggerEntries(db, {
+      workflowId: workflow.id,
+      version,
+      ir,
+      files: loadedFiles,
+      legacyTriggerCode: !!ir.runtime?.triggerCode || !!workflow.triggerCode?.trim(),
+    })
   }
   // Fold the legacy workflow columns into ir.runtime — from here on the IR is
   // the single self-contained description (trigger code, deps, env, bindings).
@@ -531,6 +551,16 @@ export async function prepareWorkflow(
   // only the deploy itself needs them.
   let bundle: GeneratedBundle
   const triggerCode = ir.runtime?.triggerCode
+  // A test session fires the Trigger node's schedules when asked to, so its
+  // code carries their table (each one's params) as a deploy's does.
+  // A provider with no schedule setting gets no config at all, as before.
+  const sessionSchedules =
+    input.testSession && adapter.capabilities?.scheduleConfigKey
+      ? (ir.trigger?.schedules ?? [])
+      : []
+  const deploymentConfig =
+    input.deploymentConfig ??
+    (sessionSchedules.length > 0 ? withTriggerSchedules({}, adapter, sessionSchedules) : undefined)
   const generateConfig: ProviderConfig = {
     provider: adapter.name,
     credentials: {},
@@ -539,7 +569,7 @@ export async function prepareWorkflow(
     }),
     options: {
       ...(triggerCode && { triggerCode }),
-      ...(input.deploymentConfig !== undefined && { deploymentConfig: input.deploymentConfig }),
+      ...(deploymentConfig !== undefined && { deploymentConfig }),
       ...(input.testSession && { testSession: true }),
     },
   }
@@ -597,12 +627,19 @@ export async function prepareWorkflow(
   const manifestSource = bundlePackageManifest(bundle)
   const manifest = manifestSource ? parsePackageManifest(manifestSource) : null
   const workflowDeps = manifest ? (manifest.dependencies ?? {}) : (ir.runtime?.dependencies ?? {})
-  const nodeDeps = collectNodeDependencies(ir, nodeRegistry)
-  const { dependencies, findings: dependencyFindings } = dependenciesWithLibrary(
+  // The Trigger node's validator ships zod beside the graph, as a node's own package would.
+  const nodeDeps = {
+    ...collectNodeDependencies(ir, nodeRegistry),
+    ...(ir.trigger && TRIGGER_DEPENDENCIES),
+  }
+  const { dependencies, findings: libraryFindings } = dependenciesWithLibrary(
     workflowDeps,
     nodeDeps,
     libraryFold.dependencySources,
   )
+  // Checked on the merged set: a library's zod would replace the validator's.
+  const triggerProblem = ir.trigger ? triggerDependencyProblem(dependencies) : null
+  const dependencyFindings = triggerProblem ? [triggerProblem, ...libraryFindings] : libraryFindings
   if (dependencyFindings.length > 0) {
     if (!lenient) {
       return {
@@ -665,6 +702,17 @@ export async function prepareWorkflow(
       }),
     }
   }
+
+  // A handler written around the Trigger node, left behind when the node went:
+  // `#awaitstep/trigger` is only generated while the node is there.
+  const orphan = ir.trigger ? undefined : codeFiles.find((file) => callsTrigger(file.source))
+  if (orphan) {
+    const message = `${orphan.path} imports #awaitstep/trigger, but this workflow has no Trigger node. Add the node back, or change the file.`
+    if (!lenient) return { error: message, status: 422 }
+    diagnostics.push({ source: 'import', message, path: orphan.path })
+  }
+  // An entry file that left the node out: it runs, but the node's settings don't.
+  if (ir.trigger && lenient) diagnostics.push(...entryBypassWarnings(ir.trigger, codeFiles))
 
   // Only a read looks for these. Compiling says nothing about whether an
   // import resolves — each file transpiles alone — so a misspelled `#app/`
@@ -757,4 +805,50 @@ function requiredFieldProblems(
     }
   }
   return problems
+}
+
+/**
+ * Warnings for a project entry that doesn't call the Trigger node: the file
+ * answers instead, and the node's settings (the method, the input checks, the
+ * schedules' inputs) no longer apply. A warning: writing your own is allowed.
+ */
+export function entryBypassWarnings(
+  trigger: WorkflowTrigger,
+  files: readonly { path: string; source: string }[],
+): SourceDiagnostic[] {
+  const modules = projectHandlerModules(files)
+  const bypassing = (path: string | undefined) => {
+    const file = path ? files.find((candidate) => candidate.path === path) : undefined
+    return file && !callsTrigger(file.source) ? file.path : undefined
+  }
+  const warnings: SourceDiagnostic[] = []
+  const fetch = bypassing(modules.fetch)
+  if (fetch) {
+    warnings.push({
+      source: 'import',
+      severity: 'warning',
+      path: fetch,
+      message: `${fetch} doesn't call the Trigger node, so its HTTP settings and input checks don't apply. Call httpTrigger or readInputs from #awaitstep/trigger to use them.`,
+    })
+  }
+  // A project still on handlers.ts answers from it, whatever the node says.
+  const legacy = files.find((file) => file.path === PROJECT_HANDLERS_PATH)
+  if (legacy) {
+    warnings.push({
+      source: 'import',
+      severity: 'warning',
+      path: legacy.path,
+      message: `${legacy.path} still answers requests, so the Trigger node's HTTP settings and input checks don't apply. Convert it to handler modules to use the node.`,
+    })
+  }
+  const scheduled = (trigger.schedules?.length ?? 0) > 0 ? bypassing(modules.scheduled) : undefined
+  if (scheduled) {
+    warnings.push({
+      source: 'import',
+      severity: 'warning',
+      path: scheduled,
+      message: `${scheduled} doesn't call the Trigger node, so its schedules' inputs aren't checked. Call runTrigger from #awaitstep/trigger to start runs as the node is set up.`,
+    })
+  }
+  return warnings
 }

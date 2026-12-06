@@ -2,6 +2,7 @@ import type {
   GeneratedBundle,
   StartedTestSessionHandle,
   TestInstanceSteps,
+  TestScheduleFire,
   TestSessionHandle,
   TestSessionLogPage,
   TestSessionResponse,
@@ -9,11 +10,27 @@ import type {
   TestSessionStart,
   TestSessionTarget,
 } from '@awaitstep/codegen'
+import { TestSessionRefusal } from '@awaitstep/codegen'
 import { assertRegistryDependencies } from '@awaitstep/ir'
 import { buildDevWorkspaceFiles } from '../dev-workspace.js'
 import { completeLines, logPageFromBuffers } from './log-page.js'
 import { isStepLine, stepMarker, stepsFromLines, stepToken } from './step-records.js'
+import {
+  isScheduleLine,
+  scheduleMarker,
+  scheduleReportEntry,
+  UNREADABLE_SCHEDULE_REPORT,
+} from './schedule-records.js'
 import { TEST_ACTION_HEADER, TEST_TOKEN_HEADER } from './test-entry.js'
+import {
+  SCHEDULE_CURRENT_PATH,
+  SCHEDULE_DIR,
+  SCHEDULE_FIRES_PATH,
+  SCHEDULE_LOOP_PATH,
+  SCHEDULE_LOOP_SOURCE,
+  scheduleLoopArgs,
+  scheduleLoopFires,
+} from './schedule-loop.js'
 
 // The Sandbox instance is injected from the Worker entry point as a factory,
 // the same seam the deployer uses: importing @cloudflare/sandbox here would
@@ -24,6 +41,8 @@ type Sandbox = any
 const WORKSPACE = '/workspace'
 const WRANGLER_PORT = 8787
 const PROCESS_ID = 'wrangler-dev'
+/** The schedule loop's process ids start with this; each start gets its own. */
+const SCHEDULES_PROCESS = 'schedules-'
 
 /**
  * A session's step marker. The runner keeps no state, so the session's token
@@ -215,8 +234,82 @@ export class SandboxTestSessionRunner implements TestSessionRunner {
     const sandbox = this.sandboxFor(handle.containerId)
     const output = await sandbox.getProcessLogs(handle.processId)
     const marker = markerOf(handle.processId)
-    // Step lines are the Instance pane's, not Output's.
-    return logPageFromBuffers(output ?? {}, after, Date.now(), (line) => isStepLine(line, marker))
+    const schedules = scheduleMarker(handle.processId)
+    // Step lines are the Instance pane's, not Output's; a schedule's report is shown as its run's block.
+    return logPageFromBuffers(output ?? {}, after, Date.now(), {
+      skip: (line) => isStepLine(line, marker),
+      // Read only for the lines this page sends: the whole buffer is paged on every tick.
+      shape: (line) =>
+        isScheduleLine(line, schedules)
+          ? (scheduleReportEntry(line, schedules) ?? UNREADABLE_SCHEDULE_REPORT)
+          : undefined,
+    })
+  }
+
+  /**
+   * Runs the schedule loop beside the worker; the container ends it with the
+   * session. Its output stays in the container, not in the session's.
+   */
+  async startSchedules(
+    handle: StartedTestSessionHandle,
+    fires: readonly TestScheduleFire[],
+  ): Promise<void> {
+    const sandbox = this.sandboxFor(handle.containerId)
+    await this.assertWorker(sandbox, handle)
+    const generation = crypto.randomUUID()
+    try {
+      await sandbox.exec(`mkdir -p ${SCHEDULE_DIR}`, { cwd: WORKSPACE })
+      await sandbox.writeFile(`${WORKSPACE}/${SCHEDULE_LOOP_PATH}`, SCHEDULE_LOOP_SOURCE)
+      await sandbox.writeFile(
+        `${WORKSPACE}/${SCHEDULE_FIRES_PATH}`,
+        JSON.stringify(scheduleLoopFires(fires)),
+      )
+      // Written before the earlier loops are ended: whichever outlives this
+      // finds another Start's id and stops before it fires again.
+      await sandbox.writeFile(`${WORKSPACE}/${SCHEDULE_CURRENT_PATH}`, generation)
+      await this.endScheduleLoops(sandbox)
+      // wrangler listens on 0.0.0.0: IPv4, whatever `localhost` resolves to.
+      const args = scheduleLoopArgs({ host: '127.0.0.1', port: handle.port, generation })
+      await sandbox.startProcess(`node ${SCHEDULE_LOOP_PATH} ${args.map(shellWord).join(' ')}`, {
+        cwd: WORKSPACE,
+        processId: `${SCHEDULES_PROCESS}${generation}`,
+      })
+    } catch (err) {
+      // The platform's own wording stays out of what the client is told.
+      throw new Error('Could not start the schedules', { cause: err })
+    }
+  }
+
+  async stopSchedules(handle: StartedTestSessionHandle): Promise<void> {
+    const sandbox = this.sandboxFor(handle.containerId)
+    await this.assertWorker(sandbox, handle)
+    try {
+      await sandbox.writeFile(`${WORKSPACE}/${SCHEDULE_CURRENT_PATH}`, '')
+      await this.endScheduleLoops(sandbox)
+    } catch (err) {
+      throw new Error('Could not stop the schedules', { cause: err })
+    }
+  }
+
+  /**
+   * The session's worker is still in its container. Without it the container
+   * was replaced (slept, evicted): the session is over, and nothing is set up
+   * in a container that runs no worker.
+   */
+  private async assertWorker(sandbox: Sandbox, handle: StartedTestSessionHandle) {
+    const worker = await sandbox.getProcess(handle.processId).catch(() => null)
+    if (!worker || (typeof worker.status === 'string' && worker.status !== 'running')) {
+      throw new TestSessionRefusal('Test session has stopped', 410)
+    }
+  }
+
+  private async endScheduleLoops(sandbox: Sandbox) {
+    const processes: { id?: unknown }[] = (await sandbox.listProcesses()) ?? []
+    for (const process of processes) {
+      if (typeof process.id === 'string' && process.id.startsWith(SCHEDULES_PROCESS)) {
+        await sandbox.killProcess(process.id).catch(() => {})
+      }
+    }
   }
 
   async stop(handle: TestSessionHandle): Promise<void> {
@@ -278,4 +371,9 @@ function parseBody(text: string): unknown {
   } catch {
     return text
   }
+}
+
+/** One argument for the shell: the loop's are ours (paths, a uuid, a URL), quoted all the same. */
+function shellWord(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
 }
