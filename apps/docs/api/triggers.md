@@ -201,7 +201,7 @@ These endpoints need the `/api` prefix and the workflow in the path. A run that 
 | Resume    | `POST /api/workflows/:workflowId/runs/:runId/resume`    | `workflows:run` |
 | Terminate | `POST /api/workflows/:workflowId/runs/:runId/terminate` | `workflows:run` |
 
-Run again, from a past run's payload, is the dashboard's and takes a session only.
+[Run again](../monitoring/runs.md#run-again), from a past run's payload, is the dashboard's and takes a session only.
 
 ## Calling a function
 

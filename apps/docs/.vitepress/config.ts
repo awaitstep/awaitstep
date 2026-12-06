@@ -158,6 +158,20 @@ export default withMermaid(
           ],
         },
         {
+          text: 'Deploying',
+          items: [
+            { text: 'Deploy', link: '/deploying/deploy' },
+            { text: 'Versions', link: '/deploying/versions' },
+          ],
+        },
+        {
+          text: 'Monitoring',
+          items: [
+            { text: 'Runs', link: '/monitoring/runs' },
+            { text: 'Alerts', link: '/monitoring/alerts' },
+          ],
+        },
+        {
           text: 'Templates',
           items: [
             { text: 'Overview', link: '/templates/' },

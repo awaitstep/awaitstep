@@ -4,7 +4,7 @@ title: Deploy Failures
 
 # Deploy Failures
 
-A deploy that is refused answers with `{ "error": "…" }`, and the deploy page shows the same text. Each section below starts with that text.
+A deploy that is refused answers with `{ "error": "…" }`, and the [Deploy page](../deploying/deploy.md#checks-before-a-deploy) shows the same text. Each section below starts with that text.
 
 ## `Missing or unresolved environment variables: A, B`
 
@@ -131,7 +131,7 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 ## A deploy was cancelled
 
-**Cause:** Someone pressed **Cancel** on the deploy page, or called `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The stream reports `CANCELLED` and the deployment's status is `cancelled`.
+**Cause:** Someone pressed **Cancel deploy** on the [Deploy page](../deploying/deploy.md#cancel-a-deploy), or called `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The stream reports `CANCELLED` and the deployment's status is `cancelled`.
 
 A deploy can be cancelled only before the upload starts. After that the call answers `409`. See [Deploy Pipeline](../concepts/deploy-pipeline.md#cancelling-a-deploy).
 

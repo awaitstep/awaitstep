@@ -69,7 +69,7 @@ The first time you sign in, AwaitStep asks for your name and offers to set up a 
 
 ## 5. Deploy
 
-1. Click **Deploy**. The Deploy page opens.
+1. Click **Deploy**. The [Deploy page](../deploying/deploy.md) opens.
 2. Check the account it deploys to, then click **Deploy v1**.
 
 AwaitStep compiles the workflow to TypeScript, bundles it with `wrangler` and uploads it to your Cloudflare account. The progress card ends with **Deployed**.
@@ -78,7 +78,7 @@ AwaitStep compiles the workflow to TypeScript, bundles it with `wrangler` and up
 
 1. Open the workflow's page and click **Run**, beside **Open editor** and **Deploy**.
 2. Leave the payload empty and click **Trigger**.
-3. Open the run from the **Runs** tab to see each step, its output and how long it took.
+3. Open the run from the **Runs** tab (see [Runs](../monitoring/runs.md)) to see each step, its output and how long it took.
 
 :::tip
 You can also start a run over HTTP. See [Triggers](../api/triggers).

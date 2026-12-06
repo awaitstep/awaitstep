@@ -12,7 +12,7 @@ The statuses used here are defined in [Run Lifecycle](../concepts/run-lifecycle.
 
 **Fix:**
 
-1. Open the run page. It shows the step that is running and its tries.
+1. Open the [run page](../monitoring/runs.md#the-run-page). It shows the step that is running and its tries.
 2. If a step has been retrying for longer than you expect, check the external API it calls. See [Timeouts](./timeouts.md) for step timeouts and retry delays.
 3. If the run is stuck for good, terminate it:
 
@@ -59,7 +59,7 @@ If no event arrives before the node's timeout, the run does not fail. It takes t
 
 **Cause:** Someone pressed **Pause** on the run, or called the pause endpoint. Nothing else sets `paused`. A sleeping run or a run waiting for an event shows `waiting`, not `paused`.
 
-**Fix:** Resume it with **Resume** on the run page, or:
+**Fix:** Resume it with **Resume** on the [run page](../monitoring/runs.md#control-a-run), or:
 
 ```bash
 curl -X POST https://app.awaitstep.dev/api/workflows/<id>/runs/<runId>/resume \
