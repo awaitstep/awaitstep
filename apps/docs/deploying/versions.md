@@ -31,7 +31,7 @@ The top band has:
 
 Below the band, a **Versions** card lists the versions, newest first. Each row has the version number, who saved it and when. A version that is live on any account has a **Deployed** badge, and a locked one has a **locked** badge. Click a number to open the editor at that version. A version that is not live has a **Deploy** button, which opens the Deploy page set to it. A **Recent runs** card sits beside it.
 
-If a module or custom node the workflow uses has a newer published version than an account runs, the band says so and offers **Redeploy**. A deploy always bundles the latest published Library version, so a redeploy picks it up.
+If a module or custom node the workflow uses has a newer published version than an account runs, the band says so and offers **Redeploy**. A deploy always bundles the latest published [Library](../nodes/library.md) version, so a redeploy picks it up.
 
 ## Lock a version
 

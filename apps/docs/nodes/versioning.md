@@ -33,7 +33,7 @@ An organization installs one version of a marketplace node. Every workflow in th
 
 Each node in a workflow's IR records a `version`, but code generation does not read it. The generator takes the node's definition and template from the version installed for the organization. If an organization updates a node, deploying the same IR again produces different code.
 
-Library nodes work differently: a deploy always uses the latest published version of a Library node.
+[Library](./library.md) nodes work differently: a deploy always uses the latest published version of a Library node.
 
 ## Updating a node
 

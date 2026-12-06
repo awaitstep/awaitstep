@@ -43,7 +43,7 @@ There are three sources for custom nodes:
 
 - **Local nodes**: authored in your repository under `nodes/<node_id>/`.
 - **Remote nodes**: installed for your organization from the AwaitStep marketplace or a custom registry.
-- **Library nodes**: custom nodes published as versions from a project or workspace. They appear first in the node palette, in the **Custom nodes** group, with the id `custom:<itemId>`. They have a Cloudflare template only, and a deploy always uses the latest published version. The Library has its own page.
+- **Library nodes**: custom nodes published as versions from a project or workspace. They appear first in the node palette, in the **Custom nodes** group, with the id `custom:<itemId>`. They have a Cloudflare template only, and a deploy always uses the latest published version. See [Library](./library.md).
 
 See [Custom Nodes](./custom-nodes.md) and [Marketplace](./marketplace.md) for details.
 

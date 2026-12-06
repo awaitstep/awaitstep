@@ -6,7 +6,7 @@ The canvas is the visual editor in AwaitStep. It is built on [XYFlow](https://xy
 
 ## Adding nodes
 
-The node palette is a floating panel. Show or hide it with the **Nodes** toggle in the bar under the canvas. It has a search box ("Search nodes…") and groups the nodes: **Custom nodes** (from your Library, shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
+The node palette is a floating panel. Show or hide it with the **Nodes** toggle in the bar under the canvas. It has a search box ("Search nodes…") and groups the nodes: **Custom nodes** (from your [Library](../nodes/library.md), shown first), **Core**, **Communication**, **Data & Storage**, **Business**, **DevOps**, **AI** and **Projects**. Each group shows how many nodes it holds.
 
 Drag a node from the palette onto the canvas, or click it to add it. **Browse Marketplace** at the bottom of the palette opens the marketplace so you can install more nodes. See [Marketplace](../nodes/marketplace.md).
 

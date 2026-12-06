@@ -110,6 +110,7 @@ export default withMermaid(
           text: 'Core Concepts',
           items: [
             { text: 'Architecture', link: '/concepts/architecture' },
+            { text: 'Teams and access', link: '/concepts/teams' },
             { text: 'Workflows vs Functions', link: '/concepts/workflow-ir#scripts-vs-workflows' },
             { text: 'Workflow & Script IR', link: '/concepts/workflow-ir' },
             { text: 'Node Types', link: '/concepts/node-types' },
@@ -121,13 +122,14 @@ export default withMermaid(
           ],
         },
         {
-          text: 'Node Registry',
+          text: 'Nodes and Library',
           items: [
             { text: 'Overview', link: '/nodes/overview' },
             { text: 'Built-in Nodes', link: '/nodes/built-in' },
             { text: 'Custom Nodes', link: '/nodes/custom-nodes' },
             { text: 'Versioning', link: '/nodes/versioning' },
             { text: 'Marketplace', link: '/nodes/marketplace' },
+            { text: 'Library', link: '/nodes/library' },
           ],
         },
         {
