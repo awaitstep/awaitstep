@@ -1,4 +1,5 @@
 ---
+import { ALL_PRODUCT_PAGES, EDITION_MENU, PRODUCT_MENU } from '../../content/product/menu'
 import { APP_URL, NAV_LINKS, REPO_URL } from '../../content/site'
 import { starCount } from '../../lib/github'
 import { pagePath } from '../../lib/paths'
@@ -11,6 +12,7 @@ interface Props {
 const { overHero = false } = Astro.props
 const stars = await starCount()
 const here = pagePath(Astro.url.pathname)
+const inProduct = ALL_PRODUCT_PAGES.some((p) => p.path === here)
 const repoLabel = stars ? `AwaitStep on GitHub, ${stars} stars` : 'AwaitStep on GitHub'
 ---
 
@@ -43,6 +45,55 @@ const repoLabel = stars ? `AwaitStep on GitHub, ${stars} stars` : 'AwaitStep on 
 
     <nav class="nav__menu" id="site-menu" aria-label="Main" data-nav-menu>
       <ul class="nav__links">
+        {/* The Product menu. On a wide screen a button opens a two-column panel (without script,
+            hovering or focusing it does): what AwaitStep does, each page with a link to each of its
+            topics, then where it runs. In the phone menu the button, the column titles, the lines
+            and the topic links are hidden and the pages are listed first, in place. Every entry is
+            a plain link in the HTML, so crawlers follow them all. */}
+        <li class="nav__group" data-nav-group>
+          <button
+            class="nav__group-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="nav-product"
+            data-nav-group-toggle
+            aria-current={inProduct ? 'true' : undefined}
+          >
+            Product
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
+          </button>
+          <div class="nav__panel" id="nav-product">
+            {
+              [
+                { title: 'Product', entries: PRODUCT_MENU, editions: false },
+                { title: 'Run it your way', entries: EDITION_MENU, editions: true },
+              ].map((col) => (
+                <div class:list={['nav__col', col.editions && 'nav__col--editions dot-ground']}>
+                  <p class="nav__col-title">{col.title}</p>
+                  <ul class="nav__col-list">
+                    {col.entries.map((e) => (
+                      <li class:list={['nav__entry', e.href === '/pricing' && 'nav__entry--cloud']}>
+                        <a class="nav__entry-link" href={e.href} aria-current={e.href === here ? 'page' : undefined}>
+                          <span class="nav__panel-name">{e.label}</span>
+                          <span class="nav__panel-line">{e.line}</span>
+                        </a>
+                        {e.topics.length > 0 && (
+                          <ul class="nav__topics" aria-label={`${e.label} topics`}>
+                            {e.topics.map((t) => (
+                              <li>
+                                <a href={t.href}>{t.label}</a>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            }
+          </div>
+        </li>
         {
           NAV_LINKS.map((l) => (
             <li>

@@ -1,0 +1,46 @@
+---
+/**
+ * The text of a product topic or one of its parts: its line, its points as a list of terms, and
+ * code or a command, highlighted at build time in the site's colours.
+ */
+import { Code } from 'astro:components'
+import type { ProductCode, ProductPoint } from '../../content/product/page'
+import { CODE_THEME } from '../../lib/code-theme'
+
+interface Props {
+  body: string
+  points?: readonly ProductPoint[] | undefined
+  code?: ProductCode | undefined
+  /** The topic's own line reads larger than a part's. */
+  lead?: boolean
+}
+
+const { body, points, code, lead = false } = Astro.props
+---
+
+<div class="feature__body">
+  <p class:list={[lead && 'lead']}>{body}</p>
+  {
+    points && (
+      <dl class="rows feature__points">
+        {points.map((pt) => (
+          <div>
+            <dt>{pt.title}</dt>
+            <dd>{pt.body}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  {
+    code && (
+      <figure class="snippet">
+        <figcaption class="snippet__head">
+          <span>{code.label}</span>
+          <span class="snippet__lang">{code.lang === 'ts' ? 'TypeScript' : 'Terminal'}</span>
+        </figcaption>
+        <Code code={code.text} lang={code.lang} theme={CODE_THEME} />
+      </figure>
+    )
+  }
+</div>
