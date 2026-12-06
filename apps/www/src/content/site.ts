@@ -15,8 +15,6 @@ export interface SiteLink {
 
 /** The top nav's text links, in order. The GitHub link and Sign in follow them. */
 export const NAV_LINKS: readonly SiteLink[] = [
-  { label: 'Use cases', href: '/use-cases' },
-  { label: 'Integrations', href: '/integrations' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Docs', href: DOCS_URL },
   { label: 'Changelog', href: '/changelog' },
@@ -24,8 +22,6 @@ export const NAV_LINKS: readonly SiteLink[] = [
 
 /** The footer's links, in order. */
 export const FOOTER_LINKS: readonly SiteLink[] = [
-  { label: 'Use cases', href: '/use-cases' },
-  { label: 'Integrations', href: '/integrations' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Changelog', href: '/changelog' },
   { label: 'Docs', href: DOCS_URL },

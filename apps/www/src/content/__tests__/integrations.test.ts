@@ -1,15 +1,9 @@
 import { BUILTIN_NODE_TYPE_LIST } from '@awaitstep/ir'
 import { describe, expect, it } from 'vitest'
 import registryIndex from '../../../../../registry/index.json'
-import {
-  BUILTIN_COPY,
-  BUILTIN_NODES,
-  categoriesOf,
-  INTEGRATIONS,
-  toIntegrations,
-} from '../integrations'
+import { BUILTIN_COPY, BUILTIN_NODES, INTEGRATIONS, toIntegrations } from '../integrations'
 
-describe('the integrations page data', () => {
+describe('the integrations data', () => {
   it('lists every node in the registry index', () => {
     expect(INTEGRATIONS.map((n) => n.id).sort()).toEqual(
       registryIndex.nodes.map((n) => n.id).sort(),
@@ -50,17 +44,5 @@ describe('toIntegrations', () => {
 
   it('makes keywords from the name, category and tags, lower-cased', () => {
     expect(toIntegrations(nodes)[1].keywords).toBe('zeta ai llm')
-  })
-})
-
-describe('categoriesOf', () => {
-  it('orders categories by how many items use them, then A to Z', () => {
-    const items = [
-      { category: 'Email' },
-      { category: 'AI' },
-      { category: 'AI' },
-      { category: 'CRM' },
-    ]
-    expect(categoriesOf(items)).toEqual(['AI', 'CRM', 'Email'])
   })
 })

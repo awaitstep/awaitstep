@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap'
 export default defineConfig({
   output: 'static',
   site: 'https://awaitstep.dev',
-  // One URL per page, no trailing slash: /integrations builds to integrations.html, and the nav
+  // One URL per page, no trailing slash: /pricing builds to pricing.html, and the nav
   // links, canonical tags and sitemap all use the same form.
   trailingSlash: 'never',
   build: { format: 'file' },
