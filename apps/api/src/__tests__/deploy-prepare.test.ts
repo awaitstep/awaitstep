@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
+import { contentHash, handlerModuleScaffold, triggerFetchScaffold } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
 import { reportClaimsOf } from '../lib/run-report-token.js'
@@ -220,6 +221,127 @@ describe('prepareDeploy', () => {
     expect(prepared.resolvedDeploymentConfig).toMatchObject({
       cronTriggers: ['0 * * * *'],
     })
+  })
+
+  it.each([
+    [
+      'deploys the Trigger node schedules in place of any sent in the deploy settings',
+      {
+        inputs: [],
+        http: { method: 'POST' },
+        schedules: [{ cron: '0 9 * * *', timezone: 'Europe/Amsterdam' }],
+      },
+      [{ cron: '0 9 * * *', timezone: 'Europe/Amsterdam' }],
+    ],
+    ['deploys no schedules for a workflow without a trigger', undefined, undefined],
+  ])('%s', async (_name, trigger, expected) => {
+    const version = await mockDb.createVersion({
+      id: 'v-trigger',
+      workflowId: 'wf-1',
+      ir: JSON.stringify({ ...validIR, ...(trigger && { trigger }) }),
+    })
+    await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+    const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    const prepared = await prepareDeploy({
+      db: mockDb,
+      workflow,
+      organizationId: TEST_ORG_ID,
+      projectId: TEST_PROJECT_ID,
+      connectionId: 'conn-1',
+      deploymentConfig: { cronTriggers: ['*/5 * * * *'] },
+    })
+    if (isDeployError(prepared)) throw new Error(prepared.error)
+    expect((prepared.resolvedDeploymentConfig as { cronTriggers?: unknown }).cronTriggers).toEqual(
+      expected,
+    )
+  })
+
+  it.each([
+    ['bundles zod for the Trigger node validator', undefined, { zod: '^4.6.7' }],
+    ['refuses a project that pins zod 3 beside a Trigger node', { zod: '^3.23.0' }, null],
+  ])('%s', async (_name, dependencies, expected) => {
+    const version = await mockDb.createVersion({
+      id: 'v-zod',
+      workflowId: 'wf-1',
+      ir: JSON.stringify({
+        ...validIR,
+        trigger: { inputs: [{ name: 'email', type: 'string' }], http: { method: 'POST' } },
+        ...(dependencies && { runtime: { dependencies } }),
+      }),
+    })
+    await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+    const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    const prepared = await prepareDeploy({
+      db: mockDb,
+      workflow,
+      organizationId: TEST_ORG_ID,
+      projectId: TEST_PROJECT_ID,
+      connectionId: 'conn-1',
+    })
+    if (expected === null) {
+      expect(isDeployError(prepared) && prepared.error).toContain('zod 4')
+      return
+    }
+    if (isDeployError(prepared)) throw new Error(prepared.error)
+    expect(prepared.providerConfig.options?.dependencies).toMatchObject(expected)
+  })
+
+  it('refuses a handler that imports #awaitstep/trigger once the Trigger node is gone', async () => {
+    const version = await mockDb.createVersion({
+      id: 'v-orphan',
+      workflowId: 'wf-1',
+      ir: JSON.stringify(validIR),
+    })
+    await mockDb.upsertWorkflowFile({
+      id: 'f-orphan',
+      workflowId: 'wf-1',
+      hash: 'h-orphan',
+      size: 80,
+      path: 'handlers/fetch.ts',
+      source:
+        'import httpTrigger from "#awaitstep/trigger";\nexport default (c) => httpTrigger(c);\n',
+    })
+    await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+    const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    const prepared = await prepareDeploy({
+      db: mockDb,
+      workflow,
+      organizationId: TEST_ORG_ID,
+      projectId: TEST_PROJECT_ID,
+      connectionId: 'conn-1',
+    })
+    expect(isDeployError(prepared) && prepared.error).toMatch(
+      /handlers\/fetch.ts imports #awaitstep\/trigger, but this workflow has no Trigger node/,
+    )
+  })
+
+  it('runs the Trigger node of a project last saved before its entry files followed it', async () => {
+    const stock = handlerModuleScaffold({ kind: 'fetch', target: 'workflow' })
+    const version = await mockDb.createVersion({
+      id: 'v-stale',
+      workflowId: 'wf-1',
+      ir: JSON.stringify({ ...validIR, trigger: { inputs: [], http: { method: 'POST' } } }),
+    })
+    await mockDb.upsertWorkflowFile({
+      id: 'f-stale',
+      workflowId: 'wf-1',
+      hash: contentHash(stock),
+      size: stock.length,
+      path: 'handlers/fetch.ts',
+      source: stock,
+    })
+    await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
+    const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    const prepared = await prepareDeploy({
+      db: mockDb,
+      workflow,
+      organizationId: TEST_ORG_ID,
+      projectId: TEST_PROJECT_ID,
+      connectionId: 'conn-1',
+    })
+    if (isDeployError(prepared)) throw new Error(prepared.error)
+    const stored = await mockDb.getWorkflowFile('wf-1', 'handlers/fetch.ts')
+    expect(stored?.source).toBe(triggerFetchScaffold())
   })
 
   it('bakes the resolved deployment config into that one bundle', async () => {

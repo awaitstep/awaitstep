@@ -565,6 +565,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         deployments: schema.deployments,
         deploymentConfigs: schema.deploymentConfigs,
         workflowRuns: schema.workflowRuns,
+        workflowVersions: schema.workflowVersions,
         runReportKeys: schema.runReportKeys,
         member: schema.member,
         user: schema.user,

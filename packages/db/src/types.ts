@@ -182,6 +182,8 @@ export type DeployedConnection = Connection & {
   serviceUrl: string | null
   /** The settings that deploy went out with (JSON), the URL is judged against; null on old rows. */
   deploySettings: string | null
+  /** The Trigger node of the version live there (JSON); null without one, or once that version is deleted. */
+  deployedTrigger: string | null
 }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
@@ -422,6 +424,8 @@ export interface LiveService {
   /** The version live there: its id (null once deleted) and number. */
   versionId: string | null
   versionNumber: number | null
+  /** The Trigger node of the version live there (JSON), the way calls reach it; null without one. */
+  liveTrigger: string | null
 }
 
 /** How many of an organization's workflows use an installed node in their current version. */

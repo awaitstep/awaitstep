@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { contentHash } from '@awaitstep/codegen'
+import {
+  contentHash,
+  handlerModuleScaffold,
+  triggerFetchScaffold,
+  triggerScheduledScaffold,
+} from '@awaitstep/codegen'
 import {
   createTestApp,
   recordedAuditEvents,
@@ -214,6 +219,80 @@ describe('version routes', () => {
       expect(source).toContain('({ request, env }: FetchContext<Env>)')
       expect(source).not.toContain('#app/worker')
       expect(source).not.toContain('ExecutionContext')
+    })
+
+    describe('entry files with a Trigger node', () => {
+      const post = (ir: unknown, baseGraphHash?: string) =>
+        app.request(url('/api/workflows/wf-1/versions'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ir, ...(baseGraphHash && { baseGraphHash }) }),
+        })
+      const files = async () =>
+        Object.fromEntries(
+          (await mockDb.listWorkflowFiles('wf-1')).map((file) => [file.path, file.source]),
+        )
+      const http = { inputs: [], http: { method: 'POST' } }
+      const scheduled = { ...http, schedules: ['0 9 * * *'] }
+
+      it('writes handlers/fetch.ts and, with schedules, handlers/scheduled.ts calling the node', async () => {
+        expect((await post({ ...validIR, trigger: scheduled })).status).toBe(201)
+        expect(await files()).toEqual({
+          'handlers/fetch.ts': triggerFetchScaffold(),
+          'handlers/scheduled.ts': triggerScheduledScaffold(),
+        })
+      })
+
+      it('swaps the stock files as the schedules and the node go, keeping a changed one', async () => {
+        const first = await post({ ...validIR, trigger: scheduled })
+        let { graphHash: base } = (await first.json()) as { graphHash: string }
+        const next = async (ir: unknown) => {
+          const res = await post(ir, base)
+          expect(res.ok).toBe(true)
+          base = ((await res.json()) as { graphHash: string }).graphHash
+        }
+
+        await next({ ...validIR, trigger: http })
+        expect(Object.keys(await files())).toEqual(['handlers/fetch.ts'])
+
+        await next(validIR)
+        expect(await files()).toEqual({
+          'handlers/fetch.ts': handlerModuleScaffold({ kind: 'fetch', target: 'workflow' }),
+        })
+
+        await mockDb.upsertWorkflowFile({
+          id: 'f-mine',
+          workflowId: 'wf-1',
+          path: 'handlers/fetch.ts',
+          source: '// mine',
+          hash: contentHash('// mine'),
+          size: 7,
+        })
+        await next({ ...validIR, trigger: http })
+        expect(await files()).toEqual({ 'handlers/fetch.ts': '// mine' })
+      })
+
+      it('swaps an untouched default fetch.ts when a Trigger node is added', async () => {
+        const first = await post(validIR)
+        const { graphHash: base } = (await first.json()) as { graphHash: string }
+        expect(await files()).toEqual({
+          'handlers/fetch.ts': handlerModuleScaffold({ kind: 'fetch', target: 'workflow' }),
+        })
+        expect((await post({ ...validIR, trigger: http }, base)).ok).toBe(true)
+        expect(await files()).toEqual({ 'handlers/fetch.ts': triggerFetchScaffold() })
+      })
+    })
+
+    it('refuses a Trigger node with a broken input, naming it', async () => {
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: { ...validIR, trigger: { inputs: [{ name: 'my-email', type: 'string' }] } },
+        }),
+      })
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(await res.json())).toContain('my-email')
     })
 
     it('does not seed the entry when the document brings a handler file or legacy trigger code', async () => {

@@ -16,6 +16,7 @@ import {
   withoutStaleProjectRuntime,
 } from '../lib/runtime-fold.js'
 import { projectWriteRuleErrors } from '../lib/project-write-rules.js'
+import { triggerEntryWrites } from '../lib/trigger-entry-files.js'
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { unreachableCalls, type UnreachableCall } from '../lib/call-reach.js'
@@ -143,9 +144,10 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // carries the same field: a stale copy (a document loaded before Code
   // deleted the files) must not bring them back, and the files are the way
   // to add either. A stored row that cannot be read vouches for nothing.
+  const latestDoc = reads.latest ? storedDocument(reads.latest.ir) : null
   const ir = withoutStaleProjectRuntime(
     savedIr,
-    reads.latest ? (storedDocument(reads.latest.ir) ?? NOTHING_STORED) : null,
+    reads.latest ? (latestDoc ?? NOTHING_STORED) : null,
   )
 
   // The project-file table is the truth. An IR that arrives carrying files
@@ -166,8 +168,12 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // own (an import ships what it has; a fresh canvas save has nothing). A
   // workflow whose trigger-code setting is still in use keeps that model —
   // a handler module beside it would be refused, and converting is a
-  // deliberate action.
+  // deliberate action. A document with a Trigger node (or one that just lost
+  // it) gets its entry files from the node instead, below.
+  const hadTrigger = !!latestDoc?.trigger
   const freshProject =
+    !ir.trigger &&
+    !hadTrigger &&
     !reads.latest &&
     storedFiles.length === 0 &&
     importedFiles.length === 0 &&
@@ -181,6 +187,18 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
         [...storedFiles, ...seeds].map((f) => f.path),
       )
     : []
+  // With a Trigger node, handlers/fetch.ts (and handlers/scheduled.ts while it
+  // has schedules) call the node: one file per entry, which people and agents
+  // edit. Stock scaffolds are swapped as the node comes and goes; a file
+  // someone changed is left as it is.
+  const entries = triggerEntryWrites({
+    ir,
+    hadTrigger,
+    stored: storedFiles,
+    seeds,
+    legacyTriggerCode: !!ir.runtime?.triggerCode || !!workflow.triggerCode?.trim(),
+  })
+  seeds.splice(0, seeds.length, ...entries.seeds)
   // Stored snapshots are grandfathered by `validateProjectFiles`, but a path
   // that is new to this save is a write and meets the same rules as a
   // `PUT /files`: generated paths (`worker.ts`, `nodes/**`, `awaitstep/**`, …)
@@ -220,6 +238,7 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
       baseGraphHash: body.baseGraphHash,
       seeds: toWorkflowFileRows(workflowId, seeds),
       freshSeeds: toWorkflowFileRows(workflowId, freshSeeds),
+      entrySwaps: entries.swaps,
       legacyTriggerCode: workflow.triggerCode,
     },
     reads,

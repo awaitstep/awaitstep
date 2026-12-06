@@ -26,6 +26,7 @@ const provider = vi.hoisted(() => ({
   refuses: '',
   calls: [] as Array<{
     url: string
+    method?: string
     body: string
     contentType: string | null
     instanceId?: string
@@ -113,6 +114,7 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
               body: string | Uint8Array
               contentType?: string
               headers?: Record<string, string>
+              method?: 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE'
             }) =>
               callFunction(request, (async (url: string, init: RequestInit) => {
                 if (provider.fail) throw new TypeError('fetch failed')
@@ -120,6 +122,7 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
                 const instanceId = headers['X-AwaitStep-Instance-Id']
                 provider.calls.push({
                   url,
+                  ...(init.method !== 'POST' && { method: init.method }),
                   body:
                     init.body instanceof Uint8Array
                       ? new TextDecoder().decode(init.body)
@@ -395,9 +398,9 @@ describe('POST /api/run/:workflowId', () => {
       expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(0)
     })
 
-    it('answers 400 for an instanceId that can’t be one, starting nothing', async () => {
+    it('answers 422 for an instanceId that can’t be one, starting nothing', async () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"instanceId":"a.b"}' })
-      expect(res.status).toBe(400)
+      expect(res.status).toBe(422)
       expect(provider.triggered).toEqual([])
     })
 
@@ -654,6 +657,85 @@ describe('POST /api/run/:workflowId', () => {
     })
   })
 
+  describe('a workflow with a Trigger node', () => {
+    const ROUTE = 'https://wf.acme.com/v1/'
+    const inputs = [
+      { name: 'email', type: 'string', format: 'email' },
+      { name: 'count', type: 'integer', min: 1, required: false, default: 1 },
+    ]
+
+    async function liveWith(trigger: Record<string, unknown>, serviceUrl?: string) {
+      await mockDb.createVersion({
+        id: 'v-1',
+        workflowId: 'wf-1',
+        ir: JSON.stringify({ trigger }),
+      })
+      await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z', serviceUrl)
+    }
+
+    it('checks the params against its inputs, fills defaults and keeps the named instance', async () => {
+      await liveWith({ inputs, http: { method: 'POST' } })
+      const res = await run(app, 'wf-1', {
+        key: PROJECT_KEY,
+        body: '{"email":"a@b.co","instanceId":"order-42","extra":true}',
+      })
+      expect(res.status).toBe(201)
+      expect(provider.triggered).toEqual([
+        { params: { email: 'a@b.co', count: 1 }, account: 'acct-a', instanceId: 'order-42' },
+      ])
+      // The run keeps what the caller sent, so Run again sends it the same way.
+      expect((await mockDb.listRunsByWorkflow('wf-1')).data[0]?.params).toBe(
+        '{"email":"a@b.co","instanceId":"order-42","extra":true}',
+      )
+    })
+
+    it('refuses params that break its inputs with each field, starting and recording nothing', async () => {
+      await liveWith({ inputs, http: { method: 'POST' } })
+      const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"nope","count":0}' })
+      expect(res.status).toBe(422)
+      const body = (await res.json()) as { error: string; fields: { path: string }[] }
+      expect(body.error).toBe('The inputs are not valid')
+      expect(body.fields.map((field) => field.path)).toEqual(['email', 'count'])
+      expect(provider.triggered).toEqual([])
+      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+    })
+
+    it('starts directly, not through its URL, with HTTP off', async () => {
+      await liveWith({ inputs, schedules: ['0 9 * * *'] }, ROUTE)
+      const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
+      expect(res.status).toBe(201)
+      expect(provider.calls).toEqual([])
+      expect(provider.triggered).toEqual([
+        { params: { email: 'a@b.co', count: 1 }, account: 'acct-a' },
+      ])
+    })
+
+    it('runs through its URL with a POST trigger, where the worker checks the inputs', async () => {
+      await liveWith({ inputs, http: { method: 'POST' } }, ROUTE)
+      provider.workerStarts = true
+      await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
+      expect(provider.calls).toHaveLength(1)
+      expect(provider.triggered).toEqual([])
+    })
+
+    it('calls a GET trigger with GET and its inputs in the query, so its own handler runs', async () => {
+      await liveWith({ inputs, http: { method: 'GET' } }, ROUTE)
+      provider.workerStarts = true
+      await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
+      expect(provider.calls).toMatchObject([
+        { url: 'https://wf.acme.com/v1/?email=a%40b.co', method: 'GET', body: 'undefined' },
+      ])
+      expect(provider.triggered).toEqual([])
+    })
+
+    it('refuses a nested object for a GET trigger, calling nothing', async () => {
+      await liveWith({ inputs, http: { method: 'GET' } }, ROUTE)
+      const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":{"a":1}}' })
+      expect(res.status).toBe(422)
+      expect(provider.calls).toEqual([])
+    })
+  })
+
   describe('which account', () => {
     it('uses the account of the newest live deploy when none is named', async () => {
       await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
@@ -733,6 +815,40 @@ describe('POST /api/run/:workflowId', () => {
         status: 'complete',
         responseStatus: 201,
         output: 'created',
+      })
+    })
+
+    describe('with a Trigger node', () => {
+      async function triggered(trigger: Record<string, unknown>) {
+        await mockDb.createVersion({
+          id: 'v-1',
+          workflowId: 'fn-1',
+          ir: JSON.stringify({ trigger }),
+        })
+      }
+
+      it('calls a GET trigger with GET and the body’s values in the query', async () => {
+        await triggered({ inputs: [{ name: 'limit', type: 'integer' }], http: { method: 'GET' } })
+        const res = await run(app, 'fn-1', { key: PROJECT_KEY, body: '{"limit":5}' })
+        expect(res.status).toBe(200)
+        expect(provider.calls).toMatchObject([
+          { url: 'https://fn.acme.workers.dev/?limit=5', method: 'GET' },
+        ])
+      })
+
+      it('calls a PUT trigger with PUT and the body as sent', async () => {
+        await triggered({ inputs: [], http: { method: 'PUT' } })
+        await run(app, 'fn-1', { key: PROJECT_KEY, body: '{"a":1}' })
+        expect(provider.calls).toMatchObject([{ method: 'PUT', body: '{"a":1}' }])
+      })
+
+      it('refuses to call one with HTTP off, calling and recording nothing', async () => {
+        await triggered({ inputs: [], schedules: ['0 9 * * *'] })
+        const res = await run(app, 'fn-1', { key: PROJECT_KEY, body: '{}' })
+        expect(res.status).toBe(409)
+        expect(((await res.json()) as { error: string }).error).toMatch(/HTTP off/)
+        expect(provider.calls).toEqual([])
+        expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
       })
     })
 

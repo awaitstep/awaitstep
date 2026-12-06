@@ -60,6 +60,7 @@ export interface ConnectionTables {
   deployments: AnyTable
   deploymentConfigs: AnyTable
   workflowRuns: AnyTable
+  workflowVersions: AnyTable
   runReportKeys: AnyTable
   member: AnyTable
   user: AnyTable
@@ -345,6 +346,14 @@ export class ConnectionsAdapter {
     const account = accountOf(this.t.deployments, id, workflowId)
     const newestDeploy = (column: SQL | AnyTable) =>
       sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
+    const v = aliasedTable(this.t.workflowVersions, 'cdwv')
+    const triggerOf =
+      this.dialect === 'pg'
+        ? sql`((${v.ir})::json->'trigger')::text`
+        : sql`json_extract(${v.ir}, '$.trigger')`
+    const deployedTrigger = sql<
+      string | null
+    >`(select ${triggerOf} from ${aliasedFrom(v)} where ${v.id} = (${newestDeploy(live.versionId)}))`
     const rows = await this.db
       .select({
         ...getTableColumns(this.table),
@@ -358,6 +367,8 @@ export class ConnectionsAdapter {
         // Where that deploy answers: a run goes through it when it has one.
         serviceUrl: sql<string | null>`(${newestDeploy(live.serviceUrl)})`,
         deploySettings: sql<string | null>`(${newestDeploy(live.configSnapshot)})`,
+        // The Trigger node of the version live there (JSON), which a run's params are checked against.
+        deployedTrigger: deployedTrigger,
         // The workflow's stored deploy settings there (retention for the runs it starts).
         deploymentConfig: sql<
           string | null
@@ -571,6 +582,11 @@ export class ConnectionsAdapter {
     // Matched by the bound id: an outer column in a select list renders unqualified.
     const newest = <T>(column: unknown) =>
       sql<T>`(select ${column} from ${aliasedFrom(live)} where ${where} order by ${live.createdAt} desc, ${live.id} desc limit 1)`
+    const v = aliasedTable(this.t.workflowVersions, 'lsv')
+    const triggerOf =
+      this.dialect === 'pg'
+        ? sql`((${v.ir})::json->'trigger')::text`
+        : sql`json_extract(${v.ir}, '$.trigger')`
     const rows = await this.db
       .select({
         connectionId: this.table.id,
@@ -579,6 +595,9 @@ export class ConnectionsAdapter {
         deploySettings: newest<string | null>(live.configSnapshot),
         versionId: newest<string | null>(live.versionId),
         versionNumber: newest<number | null>(live.versionNumber),
+        liveTrigger: sql<
+          string | null
+        >`(select ${triggerOf} from ${aliasedFrom(v)} where ${v.id} = ${newest(live.versionId)})`,
         deployed: sql<unknown>`exists (select 1 from ${aliasedFrom(live)} where ${where})`,
       })
       .from(this.table)
@@ -592,6 +611,7 @@ export class ConnectionsAdapter {
           deploySettings: string | null
           versionId: string | null
           versionNumber: number | string | null
+          liveTrigger: string | null
           deployed: unknown
         }
       | undefined
@@ -603,6 +623,7 @@ export class ConnectionsAdapter {
       deploySettings: row.deploySettings ?? null,
       versionId: row.versionId ?? null,
       versionNumber: row.versionNumber === null ? null : Number(row.versionNumber),
+      liveTrigger: row.liveTrigger ?? null,
     }
   }
 

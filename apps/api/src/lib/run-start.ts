@@ -9,6 +9,8 @@ import {
   type WorkflowProvider,
 } from '@awaitstep/codegen'
 import type { DeployedConnection, Workflow, WorkflowRun } from '@awaitstep/db'
+import { inputSourceOf, validateInputs, type WorkflowTrigger } from '@awaitstep/ir'
+import { triggerRequestOf } from './trigger-request.js'
 import { resolveProvider } from './provider-resolver.js'
 import { createLogger } from './logger.js'
 import {
@@ -24,6 +26,7 @@ import {
   type RunStartRefusal,
 } from './run-record.js'
 import { startThroughUrl } from './run-through-url.js'
+import { withQuery } from './run-request.js'
 
 export {
   MAX_RUN_PAYLOAD_BYTES,
@@ -58,6 +61,11 @@ export const FUNCTION_NOT_LIVE_ANYWHERE = 'This function isn’t live on any acc
 export const RUN_NOT_FOUND = 'Run not found'
 export const NOT_JSON = 'The body must be JSON: it is the run’s params'
 export const INSTANCE_NOT_FOUND = 'Instance not found'
+/** A function whose Trigger node has HTTP off: AwaitStep calls it over HTTP, so it can't. */
+export const FUNCTION_HTTP_OFF =
+  'This function has HTTP off on its Trigger node, so it can’t be called. Turn HTTP on to call it.'
+
+const INVALID_INPUTS = 'The inputs are not valid'
 
 /**
  * Starts one run of a workflow, or sends the built-in send-event body to one,
@@ -98,7 +106,24 @@ export async function startWorkflowRun(
   }
 
   const live = liveWorkflow(deps, workflow, connection)
-  return live.runUrl ? startThroughUrl(live, live.runUrl, payload) : startDirectly(live, payload)
+  const trigger = liveTrigger(connection.deployedTrigger)
+  // Through the URL, on the method its Trigger node listens on, so the
+  // project's own handlers/fetch.ts runs as for any caller. With HTTP off the
+  // worker answers no one, so the run starts directly, inputs checked here.
+  return live.runUrl && (!trigger || trigger.http)
+    ? startThroughUrl(live, live.runUrl, payload, trigger)
+    : startDirectly(live, payload, trigger)
+}
+
+/** The Trigger node of the version live on that account, when it has one. */
+function liveTrigger(json: string | null): WorkflowTrigger | null {
+  if (!json) return null
+  try {
+    const value = JSON.parse(json) as { inputs?: unknown } | null
+    return value && Array.isArray(value.inputs) ? (value as WorkflowTrigger) : null
+  } catch {
+    return null
+  }
 }
 
 function liveWorkflow(
@@ -144,7 +169,11 @@ function liveWorkflow(
 }
 
 /** No URL of its own: the body is read as the built-in route reads it, and the provider's API does the rest. */
-async function startDirectly(live: LiveWorkflow, payload: RunPayload): Promise<RunStartOutcome> {
+async function startDirectly(
+  live: LiveWorkflow,
+  payload: RunPayload,
+  trigger: WorkflowTrigger | null,
+): Promise<RunStartOutcome> {
   const { adapter, workflow } = live
   if (payload.notJson) return { ok: false, status: 400, error: NOT_JSON }
   const label = adapter.capabilities?.label ?? adapter.name
@@ -170,10 +199,19 @@ async function startDirectly(live: LiveWorkflow, payload: RunPayload): Promise<R
   }
 
   const named = namedInstanceId(payload.params)
-  if (!named.ok) return { ok: false, status: 400, error: named.error }
+  // A value that breaks a rule is a 422; a body that isn't JSON stays a 400.
+  if (!named.ok) return { ok: false, status: 422, error: named.error }
+  // Checked as the worker's own Trigger node checks a request: the run gets
+  // the declared inputs, defaults filled in. The instance id was read above.
+  const checked = trigger
+    ? validateInputs(trigger.inputs, payload.params)
+    : { ok: true as const, params: payload.params }
+  if (!checked.ok) {
+    return { ok: false, status: 422, error: INVALID_INPUTS, fields: checked.fields }
+  }
   let instanceId: string
   try {
-    ;({ instanceId } = await adapter.trigger(workflow.id, payload.params, live.config, {
+    ;({ instanceId } = await adapter.trigger(workflow.id, checked.params, live.config, {
       ...(named.instanceId && { instanceId: named.instanceId }),
     }))
   } catch (err) {
@@ -274,9 +312,28 @@ export async function callFunctionRun(
       ? live.serviceUrl
       : urlToCall(adapter, live.serviceUrl, live.deploySettings)
   if (!url) return { ok: false, status: 400, error: STALE_URL }
+  // Called the way its Trigger node listens; with HTTP off nothing answers over HTTP.
+  const trigger = liveTrigger(live.liveTrigger)
+  if (trigger && !trigger.http) return { ok: false, status: 409, error: FUNCTION_HTTP_OFF }
+  let params: unknown
+  if (trigger && inputSourceOf(trigger.http!.method) === 'query') {
+    try {
+      const text = typeof body === 'string' ? body : new TextDecoder().decode(body)
+      params = text.trim() === '' ? undefined : JSON.parse(text)
+    } catch {
+      return { ok: false, status: 400, error: NOT_JSON }
+    }
+  }
+  const shaped = triggerRequestOf(trigger?.http?.method ?? 'POST', { params, body })
+  if (!shaped.ok) return { ok: false, status: 400, error: shaped.error }
   const startedAt = Date.now()
   const result = await adapter.callFunction(
-    { url, body, ...(contentType && { contentType }) },
+    {
+      url: withQuery(url, shaped.query),
+      body: shaped.body ?? '',
+      method: shaped.method,
+      ...(contentType && { contentType }),
+    },
     deps.publicFetch,
   )
   if (!result.ok && result.kind === 'refused')

@@ -1,4 +1,6 @@
-import { INSTANCE_ID_HEADER, namedInstanceId } from '@awaitstep/codegen'
+import { INSTANCE_ID_HEADER, namedInstanceId, sendEventBody } from '@awaitstep/codegen'
+import type { WorkflowTrigger } from '@awaitstep/ir'
+import { triggerRequestOf } from './trigger-request.js'
 import {
   keptPayload,
   recordCall,
@@ -25,10 +27,12 @@ export async function startThroughUrl(
   live: LiveWorkflow,
   url: string,
   payload: RunPayload,
+  /** The live version's Trigger node: the request goes the way it listens. */
+  trigger: WorkflowTrigger | null = null,
 ): Promise<RunStartOutcome> {
   const { adapter, config, deps, workflow, connection } = live
   const named = namedInstanceId(payload.params)
-  if (!named.ok) return { ok: false, status: 400, error: named.error }
+  if (!named.ok) return { ok: false, status: 422, error: named.error }
   const instanceId = named.instanceId ?? freshInstanceId()
 
   // An id the caller named may already be a run (a send-event body names the
@@ -38,11 +42,23 @@ export async function startThroughUrl(
     : false
 
   const body = payload.body ?? (payload.params === undefined ? '' : JSON.stringify(payload.params))
+  const isEvent = !!sendEventBody(
+    payload.params,
+    payload.query ? new URLSearchParams(payload.query) : undefined,
+  )
+  const shaped = triggerRequestOf(
+    trigger?.http?.method ?? 'POST',
+    { params: payload.params, body, ...(payload.query && { query: payload.query }) },
+    isEvent,
+  )
+  // Inputs a GET or DELETE can't carry in its query string break its rules: 422.
+  if (!shaped.ok) return { ok: false, status: 422, error: shaped.error }
   const startedAt = Date.now()
   const answer = await adapter.callFunction!(
     {
-      url: withQuery(url, payload.query),
-      body,
+      url: withQuery(url, shaped.query ?? payload.query),
+      body: shaped.body ?? '',
+      method: shaped.method,
       ...(payload.contentType && { contentType: payload.contentType }),
       headers: { [INSTANCE_ID_HEADER]: instanceId },
     },

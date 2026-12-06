@@ -487,6 +487,14 @@ function newestLiveAccount(workflowId: string): string | null {
   )
 }
 
+/** The `trigger` of a stored version's IR as JSON text, as the real query reads it. */
+function liveTriggerOf(versionId: string | null): string | null {
+  const ir = versionId ? store.versions.get(versionId)?.ir : undefined
+  if (!ir) return null
+  const trigger = (JSON.parse(ir) as { trigger?: unknown }).trigger
+  return trigger === undefined ? null : JSON.stringify(trigger)
+}
+
 const mockDb: DatabaseAdapter = {
   // Membership
   async isOrgMember(userId, organizationId) {
@@ -1327,6 +1335,7 @@ const mockDb: DatabaseAdapter = {
           serviceUrl: newest.serviceUrl ?? null,
           deploySettings: newest.configSnapshot ?? null,
           deploymentConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
+          deployedTrigger: liveTriggerOf(newest.versionId),
         }
       : null
   },
@@ -1351,6 +1360,7 @@ const mockDb: DatabaseAdapter = {
           deploySettings: newest.configSnapshot ?? null,
           versionId: newest.versionId,
           versionNumber: newest.versionNumber,
+          liveTrigger: liveTriggerOf(newest.versionId),
         }
       : null
   },

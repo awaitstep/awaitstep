@@ -328,7 +328,7 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
 
     it('checks a function, not only a workflow', async () => {
       setWorkflowKind('wf-1', 'script')
-      await saveVersion({ ...validIR, kind: 'script', trigger: { type: 'http' } })
+      await saveVersion({ ...validIR, kind: 'script' })
       const { status, body } = await check()
       expect(status).toBe(200)
       expect(body.ok).toBe(true)
