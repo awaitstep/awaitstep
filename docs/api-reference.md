@@ -1610,11 +1610,11 @@ subpath-import prefix, so the same code runs under Node tooling too.
 `handlers/`, each with a default export, and the filename is the only fact
 the deploy reads from them:
 
-| File                        | Export (types from `#awaitstep/runtime`)                                                    | Declares                                                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `handlers/fetch.ts`         | `({ request, env, execution }: FetchContext<Env>) => Promise<Response>`                     | the HTTP entry. With a Trigger node, saving writes one that calls the node (`httpTrigger`); without one, the first save seeds the default |
-| `handlers/queue/<queue>.ts` | `({ batch, env, execution }: QueueContext<Env>) => Promise<void>`                           | a consumer of `<queue>` (lowercase letters, digits, `-`)                                                                                  |
-| `handlers/scheduled.ts`     | `({ cron, scheduledTime, params, env, execution }: ScheduledContext<Env>) => Promise<void>` | the handler for every schedule on the Trigger node. While the node has schedules, saving writes one that calls `runTrigger`               |
+| File                        | Export (types from `#awaitstep/runtime`)                                                       | Declares                                                                                                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `handlers/fetch.ts`         | `({ request, env, execution }: FetchContext<Env>) => Promise<Response>`                        | the HTTP entry. With a Trigger node, saving writes one that calls the node (`httpTrigger`); without one, the first save seeds the default                                       |
+| `handlers/queue/<queue>.ts` | `({ batch, env, execution }: QueueContext<Env>) => Promise<void>`                              | a consumer of `<queue>` (lowercase letters, digits, `-`)                                                                                                                        |
+| `handlers/scheduled.ts`     | `({ cron, scheduledTime, params, env, execution }: ScheduledContext<Env>) => Promise<unknown>` | the handler for every schedule on the Trigger node. While the node has schedules, saving writes one that returns `runTrigger`. What it returns shows in a test session's Output |
 
 The contract is AwaitStep's, so a handler deploys unchanged to any provider: every context carries `execution`, whose `waitUntil(promise)` keeps work alive after the handler returns; a queue batch is `{ queue, messages: [{ id, body }] }` and a handler that throws has the batch retried; a schedule is `{ cron, scheduledTime }`. Converting an annotated `handlers.ts` keeps the names its bodies were written against: an `@fetch` declared as `(req, env, context)` gets `const req = request; const context = execution;`, a body using `ctx` gets `const ctx = execution;`, a scheduled body using `controller` gets `const controller = { cron, scheduledTime };` — each only when used. The generated `worker.ts` imports whichever modules exist and adapts what the Cloudflare runtime hands it into these contexts. A handler imports what the graph exports from the generated graph module — `runGraph` from `#awaitstep/function` in a function; `AWAITSTEP_RETENTION`, `startWorkflow` and `workflowStatus` from `#awaitstep/workflow` in a workflow — which imports nothing of the project, so no import cycle forms. `worker.ts` exports nothing but its handlers; a file still importing `#app/worker` no longer resolves and must import from the graph module. Nothing is parsed out of
 code: the queue binding, cron expressions and per-queue settings
@@ -3571,10 +3571,15 @@ variables and dependencies); otherwise it is stopped and a new one starts
 Returns `201` with `{ session, reused: false }`. A session reports its `id`,
 `workflowId`, `versionId`, `runtime`, `status`, `error` and clocks; the
 container and process behind it are not part of the response.
-`capabilities` says what the session's runner can do for one run beyond its
-status and send-event: `{ steps, terminate }`. Both are `true` on Cloud and on a
-self-hosted install (local and container test sessions alike); a custom runner
-may report `false`.
+`capabilities` says what the session's runner can do beyond a run's status and
+send-event: `{ steps, terminate, schedules }`. All are `true` on a self-hosted
+install (local and container test sessions alike); a custom runner may report
+`false`.
+
+`schedules` is `null` when the session's code has no Trigger node schedules;
+otherwise `{ running, upcoming }`: whether Start schedule is on, and the next
+fires (ISO, at most ten; empty while off). Read the session again once they
+have passed. A new session starts with schedules off.
 
 A session also reports `files`: the project files it was built from, as
 `{ "<path>": "<content hash>" }` (at most 100 entries), or `null` for a session
@@ -3660,6 +3665,29 @@ Ends one run this session started; the session stays up. `501` when the
 session's runner cannot end one run (`capabilities.terminate` is `false`):
 stop the session instead. `409` the run has already ended, `404` no such run
 in this session, `429` the write rate limit.
+
+**Permission:** `workflows:run`
+
+### `POST /test-sessions/:sessionId/schedules`
+
+Start schedule: the session fires its Trigger node schedules at their cron
+times, each in its own timezone and with its own params, as a deploy would,
+until Stop schedule or the session ends. What fires is what the session was
+built with; the request has no body. Returns `{ session }` with `schedules`
+running and its upcoming fires. Starting again starts over: one set of fires
+runs at a time, however many Starts arrive.
+
+Refusals: `409` the session's code has no schedules (save one on the Trigger
+node and start a new session), or none fires within a session's longest life; `404` /
+`410` as for trigger; `501` the session's runner can't run schedules
+(`capabilities.schedules` is `false`); `429` the write rate limit.
+
+**Permission:** `workflows:run`
+
+### `DELETE /test-sessions/:sessionId/schedules`
+
+Stop schedule: no more fires; the session stays up. Stopping when nothing
+runs is not an error. Returns `{ session }`.
 
 **Permission:** `workflows:run`
 
