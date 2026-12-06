@@ -19,6 +19,7 @@ import type { AppEnv } from '../types.js'
 import { followTestSession } from '../lib/test-session-stream.js'
 import { zValidator } from '../lib/validation.js'
 import { testSessionCutoffs, type TestSessionLimits } from '../lib/test-session-policy.js'
+import { readSessionSchedules, scheduleFires } from '../lib/test-session-schedules.js'
 import {
   resolveTestSession,
   sessionHandle,
@@ -87,12 +88,41 @@ function serialize(session: TestSession, runner: TestSessionRunner) {
     lastUsedAt: session.lastUsedAt,
     files: built.files,
     graphHash: built.graphHash,
+    schedules: scheduleState(session),
     /** What the runner can show and do for one instance, beyond status and send-event. */
     capabilities: {
       steps: typeof runner.instanceSteps === 'function',
       terminate: typeof runner.terminate === 'function',
+      schedules: runsSchedules(runner),
     },
   }
+}
+
+const runsSchedules = (runner: TestSessionRunner) =>
+  typeof runner.startSchedules === 'function' && typeof runner.stopSchedules === 'function'
+
+/** How many upcoming fires a session reports: the panel moves "Next run" on through them. */
+const UPCOMING_FIRES = 10
+
+/**
+ * Whether the session fires its schedules, and its next fires (ISO, at most
+ * ten): null when its code holds none. Running ends with its last fire, or
+ * with the session.
+ */
+function scheduleState(
+  session: TestSession,
+  now: number = Date.now(),
+): { running: boolean; upcoming: string[] } | null {
+  const schedules = readSessionSchedules(session.schedules)
+  if (schedules.length === 0) return null
+  const until = session.schedulesUntil
+  const upcoming =
+    session.status === 'running' && until !== null && until >= now
+      ? scheduleFires(schedules, now, until, UPCOMING_FIRES).map((fire) =>
+          new Date(fire.at).toISOString(),
+        )
+      : []
+  return { running: upcoming.length > 0, upcoming }
 }
 
 function deps(c: {
@@ -406,6 +436,101 @@ testSessions.post(
     }
   },
 )
+
+// ── Schedules ──────────────────────────────────────────
+
+const NO_SCHEDULES =
+  'This test session’s code has no schedules. Add one to the Trigger node, save, and start a new session.'
+
+/**
+ * Start schedule: the session fires its own code's schedules at their
+ * times, as a deploy would, until Stop schedule or the session ends. What
+ * fires is what the session was built with, never the request.
+ */
+testSessions.post('/test-sessions/:sessionId/schedules', async (c) => {
+  const context = deps(c)
+  if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
+  const { runner } = context
+  if (!runsSchedules(runner)) {
+    return c.json({ error: 'This test session runtime can’t run schedules' }, 501)
+  }
+
+  const userId = c.get('userId')
+  const resolved = await resolveTestSession(
+    context,
+    c.req.param('sessionId'),
+    userId,
+    c.get('projectId'),
+    c.get('workspaceId'),
+  )
+  if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
+  const { session } = resolved
+
+  const schedules = readSessionSchedules(session.schedules)
+  if (schedules.length === 0) return c.json({ error: NO_SCHEDULES }, 409)
+  // As far ahead as a session can live: the fires end with it whatever is left.
+  const now = Date.now()
+  const fires = scheduleFires(schedules, now, now + context.limits.maxLifetimeMs)
+  if (fires.length === 0) {
+    return c.json({ error: 'None of its schedules fire while a test session can run' }, 409)
+  }
+
+  const handle = sessionHandle(session) as StartedTestSessionHandle
+  try {
+    await runner.startSchedules!(handle, fires)
+  } catch (err) {
+    return runnerFailure(c, context, session, err)
+  }
+  const until = fires[fires.length - 1]!.at
+  const updated = await context.db.setTestSessionSchedules(
+    session.id,
+    userId,
+    until,
+    testSessionCutoffs(context.limits),
+  )
+  if (!updated) {
+    // It ended while the fires were being set: whatever the runner made for
+    // them meanwhile (a workspace, a container) ends too. Stop is idempotent.
+    await runner.stop(handle).catch(() => {})
+    return c.json({ error: 'Test session has stopped' }, 410)
+  }
+  return c.json({ session: serialize(updated, runner) })
+})
+
+/** Stop schedule: no more fires; the session stays up. Stopping twice is fine. */
+testSessions.delete('/test-sessions/:sessionId/schedules', async (c) => {
+  const context = deps(c)
+  if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
+  const { runner } = context
+  if (!runsSchedules(runner)) {
+    return c.json({ error: 'This test session runtime can’t run schedules' }, 501)
+  }
+
+  const userId = c.get('userId')
+  const resolved = await resolveTestSession(
+    context,
+    c.req.param('sessionId'),
+    userId,
+    c.get('projectId'),
+    c.get('workspaceId'),
+  )
+  if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
+  const { session } = resolved
+
+  try {
+    await runner.stopSchedules!(sessionHandle(session) as StartedTestSessionHandle)
+  } catch (err) {
+    return runnerFailure(c, context, session, err)
+  }
+  const updated = await context.db.setTestSessionSchedules(
+    session.id,
+    userId,
+    null,
+    testSessionCutoffs(context.limits),
+  )
+  if (!updated) return c.json({ error: 'Test session has stopped' }, 410)
+  return c.json({ session: serialize(updated, runner) })
+})
 
 // ── Stop ───────────────────────────────────────────────
 

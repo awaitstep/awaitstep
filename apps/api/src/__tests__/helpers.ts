@@ -36,6 +36,7 @@ import type {
   GeneratedBundle,
   ProcessLogEntry,
   StartedTestSessionHandle,
+  TestScheduleFire,
   TestSessionRunner,
   TestSessionTarget,
 } from '@awaitstep/codegen'
@@ -1979,6 +1980,8 @@ const mockDb: DatabaseAdapter = {
       stoppedAt: null,
       files: data.files ? JSON.stringify(data.files) : null,
       sourceHash: data.sourceHash ?? null,
+      schedules: data.schedules?.length ? JSON.stringify(data.schedules) : null,
+      schedulesUntil: null,
     }
     store.testSessions.set(session.id, session)
     return session
@@ -2032,6 +2035,15 @@ const mockDb: DatabaseAdapter = {
     if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return false
     store.testSessions.set(id, { ...session, lastUsedAt: now() })
     return true
+  },
+  async setTestSessionSchedules(id, userId, until, cutoffs) {
+    const session = store.testSessions.get(id)
+    if (!session || session.userId !== userId) return null
+    if (store.testSessionNonEditors.has(userId)) return null
+    if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return null
+    const updated: TestSession = { ...session, schedulesUntil: until, lastUsedAt: now() }
+    store.testSessions.set(id, updated)
+    return updated
   },
   async markTestSessionStopped(id, status, options) {
     const session = store.testSessions.get(id)
@@ -3008,7 +3020,11 @@ export class FakeTestSessionRunner implements TestSessionRunner {
     return `fake-${sessionId}`
   }
 
-  async start(_bundle: GeneratedBundle, target: TestSessionTarget) {
+  /** What each start was given to run. */
+  bundles: GeneratedBundle[] = []
+
+  async start(bundle: GeneratedBundle, target: TestSessionTarget) {
+    this.bundles.push(bundle)
     if (this.failStart) {
       throw typeof this.failStart === 'string' ? new Error(this.failStart) : this.failStart
     }
@@ -3022,6 +3038,19 @@ export class FakeTestSessionRunner implements TestSessionRunner {
     if (this.failTrigger) throw this.failTrigger
     this.triggers.push({ sessionId: handle.sessionId, payload })
     return { status: 200, body: { instanceId: 'inst-1' } }
+  }
+
+  /** Each Start schedule's fires, by session; a Stop removes them. */
+  scheduleFires = new Map<string, readonly TestScheduleFire[]>()
+  failSchedules: Error | null = null
+
+  async startSchedules(handle: StartedTestSessionHandle, fires: readonly TestScheduleFire[]) {
+    if (this.failSchedules) throw this.failSchedules
+    this.scheduleFires.set(handle.sessionId, fires)
+  }
+
+  async stopSchedules(handle: StartedTestSessionHandle) {
+    this.scheduleFires.delete(handle.sessionId)
   }
 
   /** Events sent, oldest first. */

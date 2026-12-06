@@ -59,6 +59,7 @@ import {
 import { graphHash } from './graph-hash.js'
 import { foldProjectFiles, foldProjectHandlers, foldWorkflowRuntime } from './runtime-fold.js'
 import { reconcileTriggerEntries } from './trigger-entry-files.js'
+import { withTriggerSchedules } from './schedule-config.js'
 
 export interface WorkflowContext {
   adapter: WorkflowProvider
@@ -553,6 +554,16 @@ export async function prepareWorkflow(
   // only the deploy itself needs them.
   let bundle: GeneratedBundle
   const triggerCode = ir.runtime?.triggerCode
+  // A test session fires the Trigger node's schedules when asked to, so its
+  // code carries their table (each one's params) as a deploy's does.
+  // A provider with no schedule setting gets no config at all, as before.
+  const sessionSchedules =
+    input.testSession && adapter.capabilities?.scheduleConfigKey
+      ? (ir.trigger?.schedules ?? [])
+      : []
+  const deploymentConfig =
+    input.deploymentConfig ??
+    (sessionSchedules.length > 0 ? withTriggerSchedules({}, adapter, sessionSchedules) : undefined)
   const generateConfig: ProviderConfig = {
     provider: adapter.name,
     credentials: {},
@@ -561,7 +572,7 @@ export async function prepareWorkflow(
     }),
     options: {
       ...(triggerCode && { triggerCode }),
-      ...(input.deploymentConfig !== undefined && { deploymentConfig: input.deploymentConfig }),
+      ...(deploymentConfig !== undefined && { deploymentConfig }),
       ...(input.testSession && { testSession: true }),
     },
   }

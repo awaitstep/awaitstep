@@ -581,6 +581,8 @@ export function createRouter(
   router.post('/test-sessions/:sessionId/instances/:instanceId/events', key('workflows', 'run'))
   router.post('/test-sessions/:sessionId/instances/:instanceId/terminate', key('workflows', 'run'))
   router.delete('/test-sessions/:sessionId', key('workflows', 'run'))
+  router.post('/test-sessions/:sessionId/schedules', key('workflows', 'run'))
+  router.delete('/test-sessions/:sessionId/schedules', key('workflows', 'run'))
   for (const path of [
     '/runs',
     '/deployments',
@@ -760,6 +762,8 @@ export function createRouter(
   // Each send or terminate reads the session's build and asks the runner afresh.
   router.post('/test-sessions/:sessionId/instances/:instanceId/events', writeLimit)
   router.post('/test-sessions/:sessionId/instances/:instanceId/terminate', writeLimit)
+  // Starting writes files into the session and starts a process there.
+  router.on(['POST', 'DELETE'], '/test-sessions/:sessionId/schedules', writeLimit)
   router.use('/workflows/:workflowId/takedown', writeLimit)
   router.post('/api-keys', apiKeyCreateLimit)
   router.post('/library/items', writeLimit)

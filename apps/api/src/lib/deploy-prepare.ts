@@ -12,6 +12,7 @@ import type { DatabaseAdapter, DeploymentLibraryVersion, Workflow } from '@await
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
+import { withTriggerSchedules } from './schedule-config.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
 import { reportWarnings } from './run-report-address.js'
@@ -257,7 +258,7 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
     if (!parsed.success) {
       return { error: 'Invalid deployment config', status: 422, details: parsed.error }
     }
-    return { config: withSchedules(onDefaults(parsed.data), adapter, input.schedules) }
+    return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
   }
 
   // 2. Stored deployment config
@@ -270,7 +271,7 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
     delete storedConfig.triggerCode
     const parsed = adapter.deploymentConfigSchema.safeParse(storedConfig)
     if (parsed.success) {
-      return { config: withSchedules(onDefaults(parsed.data), adapter, input.schedules) }
+      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
     }
     // Stored config is stale/invalid — fall through to legacy/defaults
   }
@@ -280,12 +281,12 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
   if (legacyConfig) {
     const parsed = adapter.deploymentConfigSchema.safeParse(legacyConfig)
     if (parsed.success) {
-      return { config: withSchedules(onDefaults(parsed.data), adapter, input.schedules) }
+      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
     }
   }
 
   // 4. Provider defaults
-  return { config: withSchedules(defaults, adapter, input.schedules) }
+  return { config: withTriggerSchedules(defaults, adapter, input.schedules) }
 }
 
 function normalizeLegacyConfig(workflow: Workflow): unknown | undefined {
@@ -309,23 +310,4 @@ export function triggerSchedulesFromIr(irText: string | undefined): ScheduleEntr
   } catch {
     return []
   }
-}
-
-/**
- * The deploy config with the provider's schedule setting set to the
- * workflow's schedules: a value saved in the deploy settings before schedules
- * moved to the Trigger node is replaced, so nothing fires that the canvas
- * doesn't show. A provider without that setting keeps its config as it is.
- */
-function withSchedules(
-  config: unknown,
-  adapter: WorkflowProvider,
-  schedules: ScheduleEntry[],
-): unknown {
-  const key = adapter.capabilities?.scheduleConfigKey
-  if (!key || config === null || typeof config !== 'object' || Array.isArray(config)) {
-    return config
-  }
-  const { [key]: _saved, ...rest } = config as Record<string, unknown>
-  return schedules.length > 0 ? { ...rest, [key]: schedules } : rest
 }
