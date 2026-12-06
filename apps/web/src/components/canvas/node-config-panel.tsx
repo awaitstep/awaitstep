@@ -39,6 +39,8 @@ import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { isBuiltinNodeType, isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from '@awaitstep/ir'
 import { retargetEdge } from '../../lib/canvas/node-sides'
+import { isTriggerNodeId } from '../../lib/trigger/trigger-view'
+import { CanvasTriggerPanel } from '../trigger/canvas-trigger-panel'
 
 export function validateNode(node: WorkflowNode, expectedFunctionName?: string): string[] {
   const errors: string[] = []
@@ -182,6 +184,7 @@ export function NodeConfigPanel() {
   // Keyed by the node, so the enlarged editor and the folded section start
   // afresh when another node is picked.
   if (!selectedNodeId) return null
+  if (isTriggerNodeId(selectedNodeId)) return <CanvasTriggerPanel />
   return <NodeConfigBody key={selectedNodeId} nodeId={selectedNodeId} />
 }
 
@@ -279,6 +282,8 @@ function NodeConfigBody({
         workflowEnvVars,
         runtimeResources,
         runtimeProvider,
+        // A step's scope is the graph's; the Trigger node adds nothing to it.
+        trigger: null,
         nodes,
         edges,
         kind,

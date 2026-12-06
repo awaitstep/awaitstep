@@ -13,6 +13,7 @@ import {
   Workflow,
   Zap,
   Send,
+  Play,
 } from 'lucide-react'
 
 export interface NodeVisuals {
@@ -102,6 +103,14 @@ const iconMap: Record<string, NodeVisuals> = {
     accent: 'bg-node-race/15 text-node-race',
     rail: 'bg-node-race',
   },
+}
+
+/** The Trigger node: not an IR node type, drawn above the entry. */
+export const TRIGGER_VISUALS: NodeVisuals = {
+  icon: <Play className="h-2.5 w-2.5" />,
+  paletteIcon: <Play className="h-4 w-4" />,
+  accent: 'bg-node-event/15 text-node-event',
+  rail: 'bg-node-event',
 }
 
 const defaultVisuals: NodeVisuals = {

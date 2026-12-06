@@ -100,6 +100,36 @@ describe('buildWorkflowStoreState', () => {
     )
   })
 
+  it.each([
+    [
+      'a workflow with no version starts with the default Trigger node',
+      null,
+      { inputs: [], http: { method: 'POST' } },
+    ],
+    ['a version without a trigger opens without one', baseVersion, null],
+    [
+      'a version with a trigger opens with it',
+      {
+        ...baseVersion,
+        ir: JSON.stringify({
+          ...JSON.parse(baseVersion.ir),
+          trigger: { inputs: [{ name: 'email', type: 'string' }], schedules: ['0 9 * * *'] },
+        }),
+      },
+      { inputs: [{ name: 'email', type: 'string' }], schedules: ['0 9 * * *'] },
+    ],
+  ])('%s, and saves it back as it is', (_name, version, trigger) => {
+    const state = buildWorkflowStoreState(baseWorkflow, version, 1, false)
+    expect(state.trigger).toEqual(trigger)
+    const ir = buildIRFromState({
+      ...(state as Parameters<typeof buildIRFromState>[0]),
+      nodes: [],
+      edges: [],
+    })
+    if (trigger) expect(ir.trigger).toEqual(trigger)
+    else expect(ir).not.toHaveProperty('trigger')
+  })
+
   it('maps server workflow fields to metadata', () => {
     const result = buildWorkflowStoreState(baseWorkflow, null, 3, false)
     expect(result.metadata).toEqual({

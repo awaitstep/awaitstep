@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { HandlerTarget } from '@awaitstep/codegen'
+import type { WorkflowTrigger } from '@awaitstep/ir'
 import { itemPageKey } from '../lib/workflows/item-page-cache'
 import { actionToast, failureLine } from '../lib/action-toast'
 import type { SourceFile, WorkflowFull } from '../lib/api-client'
@@ -66,6 +67,8 @@ export interface ProjectFilesController extends ProjectFileActions {
     nodeId: string,
     update: (current: NodeSettings) => NodeSettings,
   ) => SaveNodeFieldsOutcome
+  /** Sets the Trigger node, or removes it with null, as a pending graph edit. */
+  saveTrigger: (trigger: WorkflowTrigger | null) => SaveNodeFieldsOutcome
   /** Removes a node, reconnecting the nodes on either side, as a pending graph edit. */
   removeNode: (nodeId: string) => RemoveNodeOutcome
   /** Discards one pending graph edit, and any later one that only applied because of it. */
@@ -257,6 +260,7 @@ export function useProjectFiles({
         stepCreator.saveNodeFields(nodeId, update),
       saveNodeEdit: (nodeId: string, update: (current: NodeSettings) => NodeSettings) =>
         stepCreator.saveNodeEdit(nodeId, update),
+      saveTrigger: (trigger: WorkflowTrigger | null) => stepCreator.saveTrigger(trigger),
       removeNode: (nodeId: string) => stepCreator.remove(nodeId),
       discardGraphOp: (id: string) => {
         const version = stepSaver.currentVersion()

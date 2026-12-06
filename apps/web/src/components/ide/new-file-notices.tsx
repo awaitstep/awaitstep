@@ -13,8 +13,7 @@ export function ScheduleBanner({ onOpenCanvas }: { onOpenCanvas: () => void }) {
         </Button>
       }
     >
-      This handler has no schedule yet. Add a cron trigger to the deployment config before you
-      deploy.
+      This handler has no schedule yet. Add one on the Trigger node before you deploy.
     </EditorBanner>
   )
 }

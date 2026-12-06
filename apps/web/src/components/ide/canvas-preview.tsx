@@ -19,6 +19,7 @@ import { EDGE_COLOR, withFlow } from '../../lib/canvas/edge-flow'
 import { LabeledEdge } from '../canvas/labeled-edge'
 import { withContainerEdgeColors } from '../../lib/container-edge-colors'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { isTriggerNodeId, triggerView } from '../../lib/trigger/trigger-view'
 import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { highlightFor } from '../../lib/ide/step-map'
@@ -72,8 +73,15 @@ interface CanvasPreviewProps {
  * where it goes.
  */
 export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) {
-  const { nodes: graphNodes, edges } = useWorkflowStore(
-    useShallow((s) => ({ nodes: s.nodes, edges: s.edges })),
+  const {
+    nodes: graphNodes,
+    edges,
+    trigger,
+  } = useWorkflowStore(useShallow((s) => ({ nodes: s.nodes, edges: s.edges, trigger: s.trigger })))
+  // The Trigger node sits above the entry, as on the canvas; the graph never holds it.
+  const triggerShown = useMemo(
+    () => triggerView(trigger, graphNodes, edges),
+    [trigger, graphNodes, edges],
   )
   const { map, graphVersionId, codeVersionId, versions, hasVersion } = useStepSync()
   const activePath = useIdeStore((s) => s.activePath)
@@ -86,20 +94,20 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
   // Selection is drawn from the IDE's own state; the graph in the store is
   // never touched. Outlines are CSS (below), so typing in a file does not
   // rebuild any node.
-  const selectable = useMemo(
-    () =>
-      graphNodes.map((node) => {
-        const selected = node.id === selectedNodeId
-        return selected === Boolean(node.selected) ? node : { ...node, selected }
-      }),
-    [graphNodes, selectedNodeId],
-  )
+  const selectable = useMemo(() => {
+    const steps = graphNodes.map((node) => {
+      const selected = node.id === selectedNodeId
+      return selected === Boolean(node.selected) ? node : { ...node, selected }
+    })
+    return triggerShown ? [triggerShown.node, ...steps] : steps
+  }, [graphNodes, selectedNodeId, triggerShown])
   const { nodes, onNodesChange } = useMeasuredNodes(selectable)
   // Sides from the measured nodes: the sizes React Flow draws them at.
-  const styledEdges = useMemo(
-    () => withFlow(withEdgeSides(nodes, withContainerEdgeColors(graphNodes, edges))),
-    [nodes, graphNodes, edges],
-  )
+  const styledEdges = useMemo(() => {
+    const graph = withEdgeSides(nodes, withContainerEdgeColors(graphNodes, edges))
+    const toEntry = triggerShown?.edge
+    return withFlow(toEntry ? [toEntry, ...graph] : graph)
+  }, [nodes, graphNodes, edges, triggerShown])
   const outlines = outlineCss(OUTLINE_SCOPE, highlight.primary, highlight.usedBy)
   const selectedExists = selectedNodeId !== null && graphNodes.some((n) => n.id === selectedNodeId)
   const syncLabel = previewSyncLabel({ graphVersionId, codeVersionId, versions })
@@ -112,11 +120,14 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
     })
   }
 
+  // The Trigger node has no file of its own: its settings are in the Steps list.
   const handleNodeClick: NodeMouseHandler = (_event, node) => {
+    if (isTriggerNodeId(node.id)) return
     selectStep(map, node.id, 'editor')
   }
 
   const handleNodeDoubleClick: NodeMouseHandler = (_event, node) => {
+    if (isTriggerNodeId(node.id)) return
     void switchView('canvas', { version: versionParam, node: node.id })
   }
 
@@ -132,9 +143,9 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
         <div className="flex min-w-0 items-center gap-1.5">
           <Workflow className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="text-xs font-medium text-foreground">Canvas preview</span>
-          {nodes.length > 0 && (
+          {graphNodes.length > 0 && (
             <span className="rounded-full bg-muted/60 px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
-              {nodes.length}
+              {graphNodes.length}
             </span>
           )}
         </div>
@@ -172,7 +183,7 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
       {selectedExists && <StepInspector nodeId={selectedNodeId} />}
       <div className={`${OUTLINE_SCOPE} min-h-0 flex-1`}>
         {outlines && <style>{outlines}</style>}
-        {nodes.length === 0 ? (
+        {graphNodes.length === 0 ? (
           hasVersion ? (
             <PreviewEmptyState />
           ) : (

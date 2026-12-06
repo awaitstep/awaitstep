@@ -288,8 +288,8 @@ describe('DeployPage provider', () => {
   })
 
   it('shows only the setting groups the provider’s schema has', async () => {
-    const schedulingOnly: DeploymentConfigUiSchema = {
-      groups: cloudflareDeploymentConfigUiSchema.groups.filter((g) => g.title === 'Scheduling'),
+    const compatibilityOnly: DeploymentConfigUiSchema = {
+      groups: cloudflareDeploymentConfigUiSchema.groups.filter((g) => g.title === 'Compatibility'),
     }
     getItemDeployAccounts.mockResolvedValue({
       connections: [account('c-testa1b2', 'Acme', 'shared', 'test-provider')],
@@ -297,10 +297,10 @@ describe('DeployPage provider', () => {
     })
     getItemDeploySettings.mockResolvedValue({
       ...settings(DEFAULTS, 'c-testa1b2'),
-      uiSchema: schedulingOnly,
+      uiSchema: compatibilityOnly,
     })
     renderPage()
-    expect(await screen.findByRole('button', { name: /Scheduling/ })).toBeVisible()
+    expect(await screen.findByRole('button', { name: /Compatibility/ })).toBeVisible()
     for (const hidden of [/Routing/, /Instance retention/, /Observability/, /Preview & access/]) {
       expect(screen.queryByRole('button', { name: hidden })).toBeNull()
     }
@@ -328,12 +328,12 @@ describe('DeployPage settings', () => {
   it('shows each group’s values and whether it is the default', async () => {
     getItemDeployAccounts.mockResolvedValue(TWO)
     getItemDeploySettings.mockResolvedValue(
-      settings({ ...DEFAULTS, cronTriggers: ['0 */6 * * *'] }),
+      settings({ ...DEFAULTS, compatibilityDate: '2026-01-01' }),
     )
     renderPage()
-    const scheduling = await screen.findByRole('button', { name: /Scheduling/ })
-    expect(scheduling).toHaveTextContent('Cron 0 */6 * * *')
-    expect(scheduling).toHaveTextContent('Changed')
+    const compatibility = await screen.findByRole('button', { name: /Compatibility/ })
+    expect(compatibility).toHaveTextContent('Date 2026-01-01')
+    expect(compatibility).toHaveTextContent('Changed')
     expect(screen.getByRole('button', { name: /Preview & access/ })).toHaveTextContent('Default')
     expect(screen.getByText('1 changed from the defaults')).toBeVisible()
   })
@@ -341,73 +341,20 @@ describe('DeployPage settings', () => {
   it('opens one group at a time, and an edit updates its line and tag', async () => {
     getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
-    const scheduling = await screen.findByRole('button', { name: /Scheduling/ })
+    const compatibility = await screen.findByRole('button', { name: /Compatibility/ })
     expect(screen.getByText('All at their defaults')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: /Routing/ }))
     expect(screen.getByText('Route patterns')).toBeVisible()
-    await userEvent.click(scheduling)
+    await userEvent.click(compatibility)
     expect(screen.queryByText('Route patterns')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Add to Schedules' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Schedules 1' }), '0 * * * *')
-    expect(scheduling).toHaveTextContent('Cron 0 * * * *')
-    expect(scheduling).toHaveTextContent('Changed')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Compatibility date' }), '2026-01-01')
+    expect(compatibility).toHaveTextContent('Date 2026-01-01')
+    expect(compatibility).toHaveTextContent('Changed')
     expect(screen.getByText('1 changed from the defaults')).toBeVisible()
 
     await userEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
     expect(screen.getByText('All at their defaults')).toBeVisible()
-    expect(scheduling).toHaveTextContent('Default')
-  })
-
-  it('shows when a schedule fires next, what is wrong with one, and takes its params', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    getItemDeploySettings.mockResolvedValue(
-      settings({
-        ...DEFAULTS,
-        cronTriggers: [{ cron: '0 8 * * *', timezone: 'Europe/Amsterdam' }],
-      }),
-    )
-    renderPage()
-    const scheduling = await screen.findByRole('button', { name: /Scheduling/ })
-    expect(scheduling).toHaveTextContent('Cron 0 8 * * * (Europe/Amsterdam)')
-    await userEvent.click(scheduling)
-    expect(screen.getByRole('button', { name: 'Timezone: Europe/Amsterdam' })).toBeVisible()
-    expect(screen.getByText(/^Next: .*08:00/)).toBeVisible()
-
-    const cron = screen.getByRole('textbox', { name: 'Schedules 1' })
-    await userEvent.clear(cron)
-    await userEvent.type(cron, '0 8 * * 0')
-    expect(screen.getByRole('alert')).toHaveTextContent('1 is Sunday')
-    await userEvent.clear(cron)
-    await userEvent.type(cron, '0 8 * * MON')
-    expect(screen.queryByRole('alert')).toBeNull()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Params' }))
-    const params = screen.getByRole('textbox', { name: 'Schedules 1 params' })
-    await userEvent.type(params, '{{"shift":')
-    expect(screen.getByText('This is not JSON yet.')).toBeVisible()
-    await userEvent.type(params, '"day"}')
-    expect(screen.getByText('JSON given to each run this schedule starts.')).toBeVisible()
-  })
-
-  it('shows each schedule its own params after the one above it is removed', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    getItemDeploySettings.mockResolvedValue(
-      settings({
-        ...DEFAULTS,
-        cronTriggers: [
-          { cron: '0 8 * * *', params: { shift: 'day' } },
-          { cron: '0 20 * * *', params: { shift: 'night' } },
-        ],
-      }),
-    )
-    renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: /Scheduling/ }))
-    // Typed text, not yet JSON, on the first row.
-    await userEvent.type(screen.getByRole('textbox', { name: 'Schedules 1 params' }), 'x')
-    await userEvent.click(screen.getByRole('button', { name: 'Remove 0 8 * * *' }))
-    expect(screen.getByRole('textbox', { name: 'Schedules 1' })).toHaveValue('0 20 * * *')
-    const params = screen.getByRole('textbox', { name: 'Schedules 1 params' })
-    expect(JSON.parse((params as HTMLTextAreaElement).value)).toEqual({ shift: 'night' })
+    expect(compatibility).toHaveTextContent('Default')
   })
 })
 

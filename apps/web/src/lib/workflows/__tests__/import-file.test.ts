@@ -17,7 +17,6 @@ describe('parseImportFile', () => {
     const script = {
       ...exported,
       kind: 'script',
-      trigger: { type: 'http' },
       nodes: exported.nodes.filter((n) => n.id === 'step-1'),
       edges: [],
     }

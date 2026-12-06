@@ -1,5 +1,5 @@
 import { normalizeStepModules } from '@awaitstep/codegen'
-import { loadArtifact } from '@awaitstep/ir'
+import { DEFAULT_TRIGGER, loadArtifact } from '@awaitstep/ir'
 import type { ArtifactIR, WorkflowNode, WorkflowRuntime } from '@awaitstep/ir'
 import { secretDisplayName } from './env-var-parser'
 import type { WorkflowSummary, WorkflowVersion, WorkflowFull, VersionSummary } from './api-client'
@@ -82,6 +82,9 @@ export function buildWorkflowStoreState(
     // opened workflow would leak into this workflow's exported runtime.
     runtimeResources: [],
     runtimeProvider: null,
+    // A workflow with no version yet is new: it starts with a Trigger node.
+    // One with a version shows its document's, or none once it was removed.
+    trigger: versionData?.ir ? null : DEFAULT_TRIGGER,
     deployConfig: {},
     validationResult: null,
     simulationResult: null,
@@ -161,6 +164,7 @@ export function buildWorkflowStoreState(
         // A version saved before steps were modules opens as modules, so the
         // editor shows the function and the next save stores it.
         migrated = loaded.value
+        state.trigger = loaded.value.trigger ?? null
         irNodes = normalizeStepModules(loaded.value).nodes
         irEdges = loaded.value.edges
       } else {

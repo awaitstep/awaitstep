@@ -14,7 +14,7 @@ import { HANDLER_SCHEDULED_PATH } from '@awaitstep/ir'
 import { scheduleMissing } from '../../lib/ide/schedule-gap'
 import { testRunToggle } from '../../lib/workflows/test-run-toggle'
 import { fetchHandlerSkipped } from '../../lib/ide/fetch-skipped'
-import { useProviderCapabilities } from '../../hooks/use-provider-capabilities'
+import { useWorkflowStore } from '../../stores/workflow-store'
 import type { ProjectFilesController } from '../../hooks/use-project-files'
 import type { useWorkspaceSession } from '../../hooks/use-workspace-session'
 import { useEditorAccess } from '../../contexts/editor-scope-context'
@@ -111,10 +111,8 @@ export function WorkspaceLayout({
     observer.observe(editorPane)
     return () => observer.disconnect()
   }, [editorPane])
-  const capabilities = useProviderCapabilities()
-  const scheduleConfigKey = capabilities.find(
-    (capability) => capability.scheduleConfigKey,
-  )?.scheduleConfigKey
+  // The Trigger node as Code shows it: the saved version with pending edits.
+  const trigger = useWorkflowStore((s) => s.trigger)
   const {
     isHistorical,
     readOnlyVersion,
@@ -201,8 +199,7 @@ export function WorkspaceLayout({
 
   const scheduleGap = scheduleMissing({
     hasScheduledModule: files.has(HANDLER_SCHEDULED_PATH),
-    deployConfig: fullData.workflow.deployConfig,
-    ...(scheduleConfigKey && { scheduleConfigKey }),
+    trigger,
   })
 
   // Deploy what is on screen: unsaved files become their version first, as the
@@ -444,6 +441,7 @@ export function WorkspaceLayout({
         readOnlyReason={data.workspace?.message ?? null}
         saveNodeFields={projectFiles.saveNodeFields}
         saveNodeEdit={projectFiles.saveNodeEdit}
+        saveTrigger={projectFiles.saveTrigger}
       >
         {view}
       </NodeEditProvider>

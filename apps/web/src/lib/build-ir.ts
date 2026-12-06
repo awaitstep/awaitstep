@@ -49,6 +49,7 @@ type BuildState = Pick<
   | 'workflowEnvVars'
   | 'runtimeResources'
   | 'runtimeProvider'
+  | 'trigger'
 >
 
 /**
@@ -95,6 +96,7 @@ export function buildIRFromState(state: BuildState) {
     edges: irEdges,
     entryNodeId: findEntryNodeId(irNodes, irEdges),
     ...(runtime && { runtime }),
+    ...(state.trigger && { trigger: state.trigger }),
   }
   if (state.kind === 'script') return { ...base, kind: 'script' as const }
   return base

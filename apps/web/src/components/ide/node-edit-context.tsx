@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import type { WorkflowTrigger } from '@awaitstep/ir'
 import type { FieldUpdate, NodeSettings, SaveNodeFieldsOutcome } from '../../lib/ide/step-create'
 
 export interface NodeEditValue {
@@ -13,6 +14,8 @@ export interface NodeEditValue {
     nodeId: string,
     update: (current: NodeSettings) => NodeSettings,
   ) => SaveNodeFieldsOutcome
+  /** Records a change to the Trigger node (null removes it) as a pending graph edit. */
+  saveTrigger?: (trigger: WorkflowTrigger | null) => SaveNodeFieldsOutcome
 }
 
 const NodeEditContext = createContext<NodeEditValue | null>(null)
@@ -23,11 +26,18 @@ export function NodeEditProvider({
   readOnlyReason = null,
   saveNodeFields,
   saveNodeEdit,
+  saveTrigger,
   children,
 }: NodeEditValue & { children: ReactNode }) {
   const value = useMemo(
-    () => ({ canEdit, readOnlyReason, saveNodeFields, saveNodeEdit }),
-    [canEdit, readOnlyReason, saveNodeFields, saveNodeEdit],
+    () => ({
+      canEdit,
+      readOnlyReason,
+      saveNodeFields,
+      saveNodeEdit,
+      saveTrigger,
+    }),
+    [canEdit, readOnlyReason, saveNodeFields, saveNodeEdit, saveTrigger],
   )
   return <NodeEditContext.Provider value={value}>{children}</NodeEditContext.Provider>
 }

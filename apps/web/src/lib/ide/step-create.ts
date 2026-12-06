@@ -5,6 +5,7 @@ import {
   stepSourcePath,
   type ArtifactIR,
   type WorkflowNode,
+  type WorkflowTrigger,
 } from '@awaitstep/ir'
 import {
   applyGraphOp,
@@ -94,6 +95,11 @@ export interface StepCreator {
    * records nothing.
    */
   remove(nodeId: string): RemoveNodeOutcome
+  /**
+   * Sets the Trigger node (null removes it) as a pending graph edit. Edits in
+   * a row are one entry, gone once the trigger is back as it was saved.
+   */
+  saveTrigger(trigger: WorkflowTrigger | null): SaveNodeFieldsOutcome
 }
 
 const newNodeId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
@@ -200,7 +206,37 @@ export function createStepCreator(deps: StepCreateDeps): StepCreator {
     return { status: 'recorded' }
   }
 
+  function recordTrigger(trigger: WorkflowTrigger | null): SaveNodeFieldsOutcome {
+    const state = editable()
+    if (!state.ok) return state.outcome
+    if (sameTrigger(state.doc.trigger ?? null, trigger)) return { status: 'recorded' }
+    const ops = getStore().graphOps
+    const last = ops.at(-1)
+    const merging =
+      last !== undefined &&
+      last.op.kind === 'trigger' &&
+      last.postedOn === undefined &&
+      last.saving === undefined
+    const rest = merging ? ops.slice(0, -1) : ops
+    const before = applyGraphOps(replayBase(state.version, rest), opsOf(waitingOps(rest))).ir
+    if (sameTrigger(before.trigger ?? null, trigger)) {
+      getStore().replaceGraphOps(rest)
+      return { status: 'recorded' }
+    }
+    const entry = {
+      ...(merging ? last! : { id: newPendingOpId() }),
+      op: { kind: 'trigger' as const, trigger },
+      label: trigger ? 'Changed the Trigger node' : 'Removed the Trigger node',
+    }
+    getStore().replaceGraphOps([...rest, entry])
+    return { status: 'recorded' }
+  }
+
   return {
+    saveTrigger(trigger) {
+      return recordTrigger(trigger)
+    },
+
     saveNodeFields(nodeId, update) {
       return recordNodeEdit(nodeId, (current) => ({ ...current, data: update(current.data) }))
     },
@@ -263,6 +299,19 @@ function armOf(
 }
 
 /** The fields whose values differ (order and absent-vs-undefined aside). */
+/** JSON with object keys sorted: equal triggers compare equal however their keys were ordered. */
+function sortedJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  )
+}
+
+function sameTrigger(a: WorkflowTrigger | null, b: WorkflowTrigger | null): boolean {
+  return sortedJson(a) === sortedJson(b)
+}
+
 function changedKeys(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
     (key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]),

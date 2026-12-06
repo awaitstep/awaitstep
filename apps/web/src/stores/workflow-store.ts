@@ -11,8 +11,14 @@ import {
   type OnEdgesChange,
   type Connection,
 } from '@xyflow/react'
-import { withoutWaitArmTo } from '@awaitstep/ir'
-import type { ResourceDeclaration, WorkflowNode, NodeType, WorkflowMetadata } from '@awaitstep/ir'
+import { DEFAULT_TRIGGER, withoutWaitArmTo } from '@awaitstep/ir'
+import type {
+  ResourceDeclaration,
+  WorkflowNode,
+  NodeType,
+  WorkflowMetadata,
+  WorkflowTrigger,
+} from '@awaitstep/ir'
 import { validateWorkflowForPublish, type PublishValidationResult } from '../lib/validate-workflow'
 import { fallbackPosition } from '../lib/hydrate-workflow'
 import type { NodeRegistry } from '@awaitstep/ir'
@@ -196,6 +202,8 @@ const getInitialWorkflowState = () => ({
   triggerCode: '',
   runtimeResources: [],
   runtimeProvider: null,
+  // A new workflow starts with a Trigger node; a loaded one takes its document's.
+  trigger: DEFAULT_TRIGGER as WorkflowTrigger | null,
   deployConfig: {},
   validationResult: null,
   simulationResult: null,
@@ -226,6 +234,8 @@ interface WorkflowState {
   runtimeResources: ResourceDeclaration[]
   /** The runtime the canvas declares; null until a provider-specific binding is used. */
   runtimeProvider: string | null
+  /** How the workflow is started from outside; null once its Trigger node is removed. */
+  trigger: WorkflowTrigger | null
   deployConfig: DeployConfig
   validationResult: PublishValidationResult | null
   simulationResult: SimulationResult | null
@@ -288,6 +298,8 @@ interface WorkflowState {
   runSimulation: () => SimulationResult
   clearSimulation: () => void
   loadWorkflow: (metadata: WorkflowMetadata, nodes: FlowNode[], edges: Edge[]) => void
+  /** Replaces the Trigger node's settings; null removes the node. */
+  setTrigger: (trigger: WorkflowTrigger | null) => void
   setWorkflowId: (id: string | null) => void
   markClean: () => void
   reset: () => void
@@ -421,6 +433,7 @@ type UndoableState = Pick<
   | 'triggerCode'
   | 'runtimeResources'
   | 'runtimeProvider'
+  | 'trigger'
 >
 
 const UNDO_LIMIT = 100
@@ -477,6 +490,7 @@ function undoableSlice(state: WorkflowState): UndoableState {
     triggerCode: state.triggerCode,
     runtimeResources: state.runtimeResources,
     runtimeProvider: state.runtimeProvider,
+    trigger: state.trigger,
   }
 }
 
@@ -527,7 +541,8 @@ function undoableEquality(past: UndoableState, current: UndoableState): boolean 
     past.dependencies === current.dependencies &&
     past.triggerCode === current.triggerCode &&
     past.runtimeResources === current.runtimeResources &&
-    past.runtimeProvider === current.runtimeProvider
+    past.runtimeProvider === current.runtimeProvider &&
+    past.trigger === current.trigger
   )
 }
 
@@ -1068,6 +1083,10 @@ export const useWorkflowStore = create<WorkflowState>()(
 
       setDeployConfig: (config) => {
         set({ deployConfig: config, isDirty: true })
+      },
+
+      setTrigger: (trigger) => {
+        set({ trigger, isDirty: true })
       },
 
       runValidation: (nodeRegistry?: NodeRegistry) => {

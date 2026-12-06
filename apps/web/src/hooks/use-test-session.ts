@@ -329,6 +329,10 @@ export function useTestSession({
       const known = queryClient.getQueryData<TestSession | null>(testSessionKey(workflowId))
       if (!reused && known?.id !== started.id) reset(started.id)
       setSession(started)
+      // Starting can bring the Trigger node's entry files in line on the
+      // server (an old stock handlers/fetch.ts); the files on screen follow.
+      void queryClient.invalidateQueries({ queryKey: ['workflow-source', workflowId] })
+      void queryClient.invalidateQueries({ queryKey: ['project-file', workflowId] })
       actionToast.success('Test session started')
       return true
     } catch (err) {
