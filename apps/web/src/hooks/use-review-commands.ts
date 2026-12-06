@@ -11,6 +11,7 @@ import { useIdeStore } from '../stores/ide-store'
 import type { ReviewBindings } from '../components/ide/review-bindings'
 import { activeTargetPath } from './use-review-actions'
 import type { ProjectFilesController } from './use-project-files'
+import { flushPendingEdits } from '../lib/pending-edits'
 
 interface ReviewCommandsInput {
   baseline: ReadonlyMap<string, SourceFile>
@@ -54,6 +55,8 @@ export function useReviewCommands(input: ReviewCommandsInput) {
     }
     return {
       save: () => {
+        // What is still being typed in a field is part of this save.
+        flushPendingEdits()
         if (!canEdit) {
           if (readOnlyMessage) actionToast.info(readOnlyMessage)
           return

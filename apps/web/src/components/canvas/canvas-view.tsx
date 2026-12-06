@@ -9,6 +9,7 @@ import { ClientOnly } from './client-only'
 import { CanvasSkeleton } from './canvas-skeleton'
 import { LoadingView } from '../ui/loading-view'
 import { clearWorkflowHistory, useWorkflowStore } from '../../stores/workflow-store'
+import { flushPendingEdits } from '../../lib/pending-edits'
 import { SimulationPanel } from './simulation-panel'
 import { ValidationPanel } from './validation-panel'
 import { BindingsPanel } from './bindings-panel'
@@ -251,13 +252,19 @@ export function CanvasView({
 
   // ⌘S saves too, as in the Code view, instead of the browser's Save Page.
   // Off whenever the toolbar's Save button is, but the key is still consumed.
-  const canSave = canSaveCanvas({ readOnly: isReadOnly, isSaving, isDirty, saveConflict })
-
+  // A key pressed while typing writes the field first, so the save takes what
+  // was just typed and judges "anything to save" by the store as it is now.
   function handleSaveKey() {
-    if (canSave) handleSave()
+    flushPendingEdits()
+    const dirty = useWorkflowStore.getState().isDirty
+    if (canSaveCanvas({ readOnly: isReadOnly, isSaving, isDirty: dirty, saveConflict })) {
+      handleSave()
+    }
   }
 
   useAppShortcuts('canvas', { canvasSave: handleSaveKey })
+  const saveKeyRef = useRef(handleSaveKey)
+  saveKeyRef.current = handleSaveKey
 
   // ⌘↵ saves from anywhere on the canvas, including while typing in a
   // config field (chords fire in fields; plain keys never do).
@@ -267,11 +274,11 @@ export function CanvasView({
       // A dialog above the canvas keeps its own keys: ⌘↵ in it is not "save the canvas".
       if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return
       e.preventDefault()
-      if (canSave) handleSave()
+      saveKeyRef.current()
     }
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [handleSave, canSave])
+  }, [])
 
   // Auto-save 30s after the last meaningful change. Skipped on read-only
   // workflows, on never-saved workflows (so a stray drag on /new doesn't

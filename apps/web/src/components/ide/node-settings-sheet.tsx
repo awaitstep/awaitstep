@@ -1,4 +1,5 @@
 import { NodeSettingsPanel, type NodeWriter } from '../canvas/node-config-panel'
+import { SAVE_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet'
 
 interface NodeSettingsSheetProps {
@@ -29,7 +30,7 @@ export function NodeSettingsSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="lg" layout="sectioned">
+      <SheetContent side="right" size="lg" layout="sectioned" {...{ [SAVE_KEYS_ATTRIBUTE]: '' }}>
         <SheetTitle className="sr-only">{nodeName} settings</SheetTitle>
         <SheetDescription className="sr-only">
           {readOnly ? 'Read-only.' : 'Changes wait for Save.'}

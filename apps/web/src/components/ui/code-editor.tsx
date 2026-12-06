@@ -2,6 +2,7 @@ import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'rea
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { debounce } from '../../lib/debounce'
+import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
 import { configureMonaco } from '../../lib/monaco/setup'
 import { BASE_EDITOR_OPTIONS, FULLSCREEN_EDITOR_OPTIONS } from '../../lib/monaco/options'
 import { useMonacoTheme } from '../../lib/monaco/theme'
@@ -66,7 +67,14 @@ export function CodeEditor({
   }, [value])
 
   // A pending edit is written, not dropped, when the editor goes away or loses focus.
-  useEffect(() => () => debouncedOnChange?.flush(), [debouncedOnChange])
+  useEffect(
+    () => () => {
+      if (!debouncedOnChange) return
+      debouncedOnChange.flush()
+      releasePendingEdit(debouncedOnChange.flush)
+    },
+    [debouncedOnChange],
+  )
 
   const editorRef = useRef<{ getValue: () => string } | null>(null)
   const onValidateRef = useRef(onValidate)
@@ -95,6 +103,8 @@ export function CodeEditor({
         setLocalValue(v)
         pendingRef.current = true
         debouncedOnChange(v)
+        // ⌘S while typing writes this before it saves.
+        holdPendingEdit(debouncedOnChange.flush)
       } else {
         onChangeRef.current(v)
       }

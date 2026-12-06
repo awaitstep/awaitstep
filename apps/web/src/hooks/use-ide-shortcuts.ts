@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { matchShortcut, REPEATING_SHORTCUTS, type IdeShortcutId } from '../lib/ide/shortcuts'
 import { isMacPlatform } from '../lib/platform'
+import { SAVE_KEYS_ATTRIBUTE } from '../lib/shortcuts/key-context'
 
 /** A handler that returns `false` declines the key: it goes on to whoever else wants it. */
 export type IdeShortcutHandlers = Partial<
   Record<IdeShortcutId, (event: KeyboardEvent) => void | false>
 >
+
+/** The saves, which also run from a dialog marked as saving with the workspace. */
+const SAVES: ReadonlySet<IdeShortcutId> = new Set(['save', 'saveAll'])
 
 /** The only shortcuts whose handlers may decline; every other one owns its key outright. */
 const DECLINABLE: ReadonlySet<IdeShortcutId> = new Set(['run', 'nextSearchHit', 'prevSearchHit'])
@@ -102,7 +106,13 @@ export function useIdeShortcuts(
     function handleKeyDown(event: KeyboardEvent) {
       // Dialogs and the explorer's name row own their keys while open.
       const id = matchShortcut(event, isMac)
+      const savesHere =
+        id !== null &&
+        SAVES.has(id) &&
+        event.target instanceof Element &&
+        event.target.closest(`[${SAVE_KEYS_ATTRIBUTE}]`) !== null
       if (
+        !savesHere &&
         event.target instanceof Element &&
         event.target.closest('[role="dialog"], [role="alertdialog"], [data-ide-text-input]')
       ) {

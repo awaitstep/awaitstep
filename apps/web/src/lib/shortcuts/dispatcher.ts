@@ -157,6 +157,22 @@ export function createShortcutDispatcher(options: { isMac: boolean; now?: () => 
 
   return {
     handle,
+    /**
+     * Whether a mounted layer binds this chord, though it can't run here (in a
+     * dialog): the caller still keeps it from the browser (⌘S is not Save Page).
+     * A chord that means something in a field (⌘A) is left alone.
+     */
+    bindsChord(event: KeyEventLike): boolean {
+      return (
+        candidates(
+          (s) =>
+            !!s.keys &&
+            isChord(s.keys) &&
+            !s.notWhileTyping &&
+            matchesShortcut(event, s.keys, options.isMac),
+        ).length > 0
+      )
+    },
     /** Shortcuts some mounted layer can run now, innermost first: the palette lists them. */
     bound(): AppShortcutId[] {
       return [...new Set(candidates(() => true).map(({ id }) => id))]
