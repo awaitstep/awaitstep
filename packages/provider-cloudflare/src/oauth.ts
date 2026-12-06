@@ -22,6 +22,20 @@ export function canDeployWithScopes(scopes: string[] | undefined): boolean {
   return scopes === undefined || scopes.some((scope) => CLOUDFLARE_DEPLOY_SCOPES.includes(scope))
 }
 
+/**
+ * Whether stored credentials can deploy. An API token carries whatever the
+ * dashboard gave it; an OAuth grant deploys only with a deploy scope, read
+ * from the `scopes` the token came with (space-separated; none stored =
+ * unknown).
+ */
+export function canDeployWithCredentials(credentials: Record<string, string>): boolean {
+  if (credentials['authKind'] !== 'oauth') return true
+  const raw = credentials['scopes']
+  const scopes =
+    typeof raw === 'string' && raw.trim().length > 0 ? raw.split(/\s+/).filter(Boolean) : undefined
+  return canDeployWithScopes(scopes)
+}
+
 export interface CloudflareOAuthClientConfig {
   clientId: string
   clientSecret: string

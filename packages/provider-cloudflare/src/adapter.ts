@@ -68,6 +68,7 @@ import { workerName, sanitizedWorkflowName } from './naming.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
+import { canDeployWithCredentials } from './oauth.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
   detectBindings,
@@ -447,6 +448,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       field: 'accountId',
       error: 'An account ID is 32 letters and digits (0–9, a–f)',
     }
+  }
+
+  canDeployWith(credentials: Record<string, string>): boolean {
+    return canDeployWithCredentials(credentials)
   }
 
   async verifyCredentials(config: ProviderConfig): Promise<CredentialsCheckResult> {

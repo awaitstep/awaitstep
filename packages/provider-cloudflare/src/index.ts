@@ -52,6 +52,7 @@ export { CloudflareAPI } from './api.js'
 export { checkCloudflareToken } from './token-check.js'
 export {
   authorizationUrl,
+  canDeployWithCredentials,
   canDeployWithScopes,
   CLOUDFLARE_DEPLOY_SCOPES,
   CloudflareOAuthError,
