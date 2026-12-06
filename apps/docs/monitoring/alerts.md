@@ -57,11 +57,11 @@ The Inbox lists your latest 100 notices. Notices are deleted after 30 days.
 
 ## Other notices
 
-| Notice                    | Who gets it                                                       | When                                                 |
-| ------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
-| API key expiring          | The key's creator                                                 | 7 days and 1 day before it expires                   |
-| Cloudflare token expiring | The connection's creator and the organization's owners and admins | 7 days and 1 day before it expires                   |
-| Cloudflare token invalid  | The same people, and a project account's admins                   | When the daily check finds the token no longer works |
+| Notice                             | Who gets it                                                       | When                                                 |
+| ---------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
+| [API key](../api/keys.md) expiring | The key's creator                                                 | 7 days and 1 day before it expires                   |
+| Cloudflare token expiring          | The connection's creator and the organization's owners and admins | 7 days and 1 day before it expires                   |
+| Cloudflare token invalid           | The same people, and a project account's admins                   | When the daily check finds the token no longer works |
 
 The Inbox also holds requests for edit access and their answers, answers to invitations, and deploys of a workflow shared with every workspace. Failures and edit-access requests are also emailed.
 

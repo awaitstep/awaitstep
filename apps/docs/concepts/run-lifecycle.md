@@ -50,7 +50,7 @@ There are three ways to start a run.
 
 **1. From the dashboard.** Click **Run** on the workflow. The dashboard calls `POST /workflows/:workflowId/trigger` with the account (`connectionId`) and the run's `params`. This endpoint takes a session only; an API key answers `403`. The params payload is capped at 100 KB.
 
-**2. With an API key.** `POST /run/:workflowId` is how other systems start a run. It needs a project or workspace key with `workflows:run`. The body is the run's params. Add `?account=<connectionId>` to pick an account; without it, the account of the newest live deploy is used.
+**2. With an API key.** `POST /run/:workflowId` is how other systems start a run. It needs a project or workspace key with `workflows:run`. The body is the run's params. Add `?account=<connectionId>` to pick an account; without it, the account of the newest live deploy is used. See [Run endpoint](../api/run.md).
 
 ```http
 POST /api/run/:workflowId

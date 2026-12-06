@@ -184,6 +184,8 @@ export default withMermaid(
           text: 'API Reference',
           items: [
             { text: 'REST API', link: '/api/rest' },
+            { text: 'API keys', link: '/api/keys' },
+            { text: 'Run endpoint', link: '/api/run' },
             { text: 'Project Files', link: '/api/project-files' },
             { text: 'Functions', link: '/api/rest#functions' },
             { text: 'Triggers', link: '/api/triggers' },
