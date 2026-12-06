@@ -99,7 +99,7 @@ The rules:
 
 ## Handlers
 
-A project can hold a `handlers/` folder. `handlers/fetch.ts` answers HTTP requests to the deployed worker, `handlers/scheduled.ts` runs on a cron schedule, `handlers/queue/<name>.ts` consumes a queue, and `handlers/shared.ts` holds code the handlers share. See [Custom Routes](./custom-routes.md) and [Triggering](./triggering.md) for what they do.
+A project can hold a `handlers/` folder. `handlers/fetch.ts` answers HTTP requests to the deployed worker, `handlers/scheduled.ts` runs on a cron schedule, `handlers/queue/<name>.ts` consumes a queue, and `handlers/shared.ts` holds code the handlers share. With a Trigger node, the first two call the node. The **Steps** view has a **Trigger** row that opens the node's settings, or **Add trigger** when there is none. Changes to it wait for Save like any other. See [Trigger node and handlers](./handlers.md) for what the handlers do, and [Custom Routes](./custom-routes.md) for the URL.
 
 ## Generated files are read-only
 

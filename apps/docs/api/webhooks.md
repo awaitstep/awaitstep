@@ -38,7 +38,7 @@ A function is different: it keeps `workers.dev` on by default, so it has a URL a
 2. Deploy.
 3. Register the URL as a webhook endpoint in the sending service (GitHub, Stripe, Shopify, and so on).
 
-With the seeded `handlers/fetch.ts`, a POST request parses the JSON body, starts a new workflow instance with that data as params, and responds with what `startWorkflow` returns for the new instance. A GET request with `?instanceId=` reports that instance's status.
+With the default `handlers/fetch.ts`, a request on the Trigger node's method (`POST` unless you changed it) is checked against the node's inputs, starts a new workflow instance with that data as params, and is answered with what `startWorkflow` returns for the new instance. A request that breaks the inputs is `422`. See [Trigger node and handlers](/building-workflows/handlers). A GET request with `?instanceId=` reports that instance's status.
 
 Runs started this way are not recorded in AwaitStep's Runs. Runs started through `POST /api/run/:workflowId` are, because AwaitStep names the run's instance in a header, and the first instance the handler creates takes it. See [Triggering Workflows](/building-workflows/triggering).
 
@@ -48,7 +48,7 @@ Anyone who can reach a route, a custom domain or `workers.dev` can call the hand
 
 ### Customising the handler
 
-The seeded handler starts an instance for any POST request. To change it, open `handlers/fetch.ts` in Code. You can:
+The default handler starts an instance for any request that passes the Trigger node's checks, and it does not know who sent it. To change it, open `handlers/fetch.ts` in Code and keep calling `httpTrigger`, or call `readInputs` and answer yourself. You can:
 
 - Validate a signature before accepting the webhook
 - Extract specific fields from the request body
@@ -56,7 +56,7 @@ The seeded handler starts an instance for any POST request. To change it, open `
 
 ### Responding quickly
 
-The seeded handler starts a workflow instance and answers right away. The work of the workflow runs afterwards in the Workflow runtime, so the sender is not kept waiting. A sending service that needs a fast `200 OK` fits this model: answer, then process durably.
+The default handler starts a workflow instance and answers right away. The work of the workflow runs afterwards in the Workflow runtime, so the sender is not kept waiting. A sending service that needs a fast `200 OK` fits this model: answer, then process durably.
 
 ## REST API trigger as an alternative
 

@@ -46,7 +46,7 @@ Set it in **⋮ → Environment variables…** or at a higher level, as a secret
 
 ## Run it
 
-The step needs the raw request body and the signature header as the payload. The default fetch handler parses the body, so this template needs a handler of your own. Open `handlers/fetch.ts` in **Code** and pass both values on. The header name depends on your provider:
+The step needs the raw request body and the signature header as the payload. The default fetch handler parses the body, so this template needs a handler of your own. Open `handlers/fetch.ts` in **Code** and pass both values on. The header name depends on your provider. This handler does not call the Trigger node, so **Save** asks you to confirm, and the node's method and input checks do not run. That is what you want here, because the step checks the signature itself:
 
 ```typescript
 import { startWorkflow } from '#awaitstep/workflow'
@@ -59,7 +59,7 @@ export default async function ({ request, env }: FetchContext<Env>): Promise<Res
 }
 ```
 
-This handler is an example for you to adapt. It is not part of the template. The workflow needs a URL of its own for a provider to call it. See [Triggering](../building-workflows/triggering.md) and [Custom routes](../building-workflows/custom-routes.md).
+This handler is an example for you to adapt. It is not part of the template. The workflow needs a URL of its own for a provider to call it. See [Trigger node and handlers](../building-workflows/handlers.md), [Triggering](../building-workflows/triggering.md) and [Custom routes](../building-workflows/custom-routes.md).
 
 To try the workflow without a provider, post a payload to the run endpoint with an API key. The signature must match a base64 HMAC-SHA256 of `rawBody`, made with your `WEBHOOK_SECRET`:
 

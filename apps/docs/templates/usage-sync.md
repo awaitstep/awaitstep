@@ -4,7 +4,7 @@ title: Usage sync to Stripe
 
 # Usage sync to Stripe
 
-This template collects usage records, posts each one to a Stripe billing meter, then posts a summary to Slack. It is built to run from a cron trigger. It is in the **Billing** tab of the [template picker](./index.md#pick-a-template).
+This template collects usage records, posts each one to a Stripe billing meter, then posts a summary to Slack. It is built to run from a schedule. It is in the **Billing** tab of the [template picker](./index.md#pick-a-template).
 
 ## The graph
 
@@ -43,18 +43,7 @@ Set them in **⋮ → Environment variables…** or at a higher level, as secret
 
 ## Run it
 
-The template reads no payload, so it can start from a schedule. Schedules are set per account on the workflow's Deploy page, under **Settings**, **Scheduling**, **Schedules**. The cron handler is `handlers/scheduled.ts`. A new one is an empty stub, so write the call that starts the workflow in it:
-
-```typescript
-import { startWorkflow } from '#awaitstep/workflow'
-import type { ScheduledContext } from '#awaitstep/runtime'
-
-export default async function ({ env }: ScheduledContext<Env>): Promise<void> {
-  await startWorkflow(env, {})
-}
-```
-
-This handler is an example for you to adapt. It is not part of the template. See [Triggering](../building-workflows/triggering.md).
+The template reads no payload, so it can start from a schedule. Add one on the Trigger node's **Schedule** tab, for example `0 2 * * *` for every night at 02:00, pick its timezone, save and deploy. Saving writes `handlers/scheduled.ts`, which starts the run for each fire. See [Schedules](../deploying/schedules.md). To try it before you deploy, use **Start schedule** in a [test session](../building-workflows/testing.md#schedules).
 
 To run it once by hand, click **Run** in the workflow's header, or use an API key:
 

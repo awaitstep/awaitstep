@@ -75,9 +75,9 @@ A workflow has a URL of its own once it has a route, a custom domain or `workers
 
 ### Workflows with a Trigger node
 
-When the deployed version has a Trigger node with HTTP on, the call goes to the workflow's own URL on the trigger's method, and the entry checks the inputs. For a `GET` or `DELETE` trigger, send a flat JSON object. AwaitStep moves its values into the query string. A nested object or list is `422`.
+When the deployed version has a Trigger node with HTTP on and the workflow has a URL of its own, the call goes to that URL on the trigger's method, and the entry checks the inputs. For a `GET` or `DELETE` trigger, send a flat JSON object. AwaitStep moves its values into the query string. A nested object or list is `422`. See [Trigger node and handlers](/building-workflows/handlers).
 
-With HTTP off, a workflow's run starts through Cloudflare's API and AwaitStep checks the body against the trigger's inputs first. Defaults are filled in and undeclared keys are dropped. A body that breaks the inputs is `422`, naming each field:
+Without a URL of its own, or with HTTP off, a workflow's run starts through Cloudflare's API and AwaitStep checks the body against the trigger's inputs first. Defaults are filled in and undeclared keys are dropped. A body that breaks the inputs is `422`, naming each field:
 
 ```json
 {

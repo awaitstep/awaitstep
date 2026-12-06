@@ -149,6 +149,6 @@ curl -X POST https://<function-url> \
   -d '{ "orderId": "ord_001" }'
 ```
 
-The default handler is the seeded `handlers/fetch.ts`. It answers `Response.json(graph)` to a POST, where `graph` holds the values of nodes marked **Return this value**, and `200` with no body to other methods. Edit `handlers/fetch.ts` in Code to change what a function answers. Unhandled errors become `500` with `{ message }`. Each request is a fresh invocation, so there are no retries.
+The default handler is `handlers/fetch.ts`. With a Trigger node, which a new function has, it calls the node: a request on the node's method with valid inputs runs the function and answers `Response.json(graph)`, where `graph` holds the values of nodes marked **Return this value**. Another method is `405`, and inputs that break the node's rules are `422`. With HTTP off on the node, the function answers `404` and cannot be called. A function with no Trigger node is seeded with a handler that answers `Response.json(graph)` to a POST and `200` with no body to other methods. Edit `handlers/fetch.ts` in Code to change what a function answers. See [Trigger node and handlers](/building-workflows/handlers). Unhandled errors become `500` with `{ message }`. Each request is a fresh invocation, so there are no retries.
 
 See the [REST API](./rest#functions) for the function constraints, and [Compilation](/concepts/compilation#script-shape-kind-script) for the emitted Worker code.

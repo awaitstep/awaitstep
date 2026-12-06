@@ -10,7 +10,7 @@ There are 16 templates, all for workflows. A function has no templates.
 
 ## What a template does not include
 
-- **No trigger.** The description says what should start it, such as Stripe's `invoice.payment_failed` event. You add the trigger yourself. See [Triggering](../building-workflows/triggering.md).
+- **No trigger settings.** A template loads onto a workflow with its default Trigger node: HTTP on, `POST`, no inputs and no schedule. The description says what should start it, such as Stripe's `invoice.payment_failed` event. You set the inputs, the method and the schedules yourself. See [Trigger node and handlers](../building-workflows/handlers.md) and [Triggering](../building-workflows/triggering.md).
 - **No variable values.** A template reads variables by name. You set the values. See [Secrets and variables](../building-workflows/secrets.md).
 - **No installed nodes.** A template that sends email uses the Resend node, and one that posts to Slack uses the Slack node. A template loads without them. The picker card says "Uses Resend" or "Uses Slack", and the canvas tells you which to install. See [Marketplace](../nodes/marketplace.md). The email sender is the placeholder `you@example.com`.
 
@@ -35,7 +35,7 @@ Each template's nodes are named by their ids, which is how they show on the canv
 
 - **[Failed payment recovery](./failed-payment-recovery.md).** Emails the customer, then waits 3 days for a `payment-succeeded` event. If it arrives, the run records the recovery. If not, the account is downgraded. Uses Resend. Variable: `RESEND_API_KEY`.
 - **Trial ending.** Emails a reminder, then waits 3 days for a `subscribed` event. If none comes, the trial ends. Meant to start on Stripe's `customer.subscription.trial_will_end` event. Uses Resend. The step that reads the event uses a placeholder customer email, so look it up in your own code.
-- **[Usage sync to Stripe](./usage-sync.md).** Collects usage records, posts each one to a Stripe billing meter in a loop, then posts a summary to Slack. Meant to run from a cron trigger. Uses Slack. Variables: `STRIPE_SECRET_KEY`, `SLACK_BOT_TOKEN`.
+- **[Usage sync to Stripe](./usage-sync.md).** Collects usage records, posts each one to a Stripe billing meter in a loop, then posts a summary to Slack. Meant to run from a [schedule](../deploying/schedules.md). Uses Slack. Variables: `STRIPE_SECRET_KEY`, `SLACK_BOT_TOKEN`.
 
 ### Onboarding
 

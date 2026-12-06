@@ -46,7 +46,7 @@ stateDiagram-v2
 
 ## Starting a run
 
-There are three ways to start a run.
+There are four ways to start a run.
 
 **1. From the dashboard.** Click **Run** on the workflow. The dashboard calls `POST /workflows/:workflowId/trigger` with the account (`connectionId`) and the run's `params`. This endpoint takes a session only; an API key answers `403`. The params payload is capped at 100 KB.
 
@@ -68,7 +68,9 @@ How the run starts depends on the workflow's deploy. When the deploy has a URL o
 
 A body `instanceId` names the instance. An ID that is already in use answers `409`.
 
-**3. From a request to the workflow's own URL.** A request there runs `handlers/fetch.ts`. A run starts when that handler calls `startWorkflow`. See [Triggering](../building-workflows/triggering.md).
+**3. From a request to the workflow's own URL.** A request there runs `handlers/fetch.ts`. A run starts when that handler calls `startWorkflow`, which the Trigger node's `httpTrigger` does once the request passes the node's checks. See [Triggering](../building-workflows/triggering.md).
+
+**4. From a schedule.** Each schedule on the Trigger node starts a run at its cron time, with the inputs you gave it. See [Schedules](../deploying/schedules.md).
 
 Runs can also start from a test session in the editor. See [Testing](../building-workflows/testing.md).
 

@@ -30,7 +30,7 @@ flowchart TD
 
 - Set the Resend sender in `email_customer` to an address you own.
 - Replace the TODO in `downgrade_account` with the call that downgrades or pauses the account in your app.
-- In your trigger, check Stripe's `Stripe-Signature` header before you start the workflow. The template's own `// TODO:` says anyone can post a fake event to a public URL. See [Inbound webhook handler](./inbound-webhook-handler.md) for a signature check.
+- In your `handlers/fetch.ts`, check Stripe's `Stripe-Signature` header before you start the workflow. The template's own `// TODO:` says anyone can post a fake event to a public URL. See [Inbound webhook handler](./inbound-webhook-handler.md) for a signature check.
 - Install the Resend node if your organization does not have it. See [Marketplace](../nodes/marketplace.md).
 
 ## Variables
@@ -43,7 +43,7 @@ Set it in **⋮ → Environment variables…** or at a higher level. See [Secret
 
 ## Run it
 
-The template has no trigger. The first step reads `event.payload.data.object`, so the run needs Stripe's event as its payload. After you deploy, start a run from the dashboard, or with an API key:
+The template sets nothing on the Trigger node, which takes any payload until you declare inputs. The first step reads `event.payload.data.object`, so the run needs Stripe's event as its payload. After you deploy, start a run from the dashboard, or with an API key:
 
 ```bash
 curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
