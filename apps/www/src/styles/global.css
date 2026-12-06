@@ -368,6 +368,10 @@ html:not(.js) .nav {
 .nav__links a[aria-current='page'] {
   color: var(--color-ink);
 }
+/* The page you are on (and Product, on a product page, below): its name in lime. */
+.nav__links a[aria-current='page'] {
+  color: var(--color-accent-text);
+}
 .nav__repo {
   gap: var(--space-xs);
 }
@@ -390,6 +394,185 @@ html:not(.js) .nav {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* The Product menu. On a wide screen its list opens under the button (by click, or by hover and
+   focus without script); in the phone menu it is listed in place under its name. */
+.nav__group {
+  position: relative;
+}
+.nav__group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-2);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-short) var(--ease-out);
+}
+.nav__group-toggle:hover,
+.nav__group-toggle[aria-current='true'],
+.nav__group-toggle[aria-expanded='true'] {
+  color: var(--color-ink);
+}
+/* On a product page the button stays lime when hovered or open, too. */
+.nav__group-toggle[aria-current='true'] {
+  color: var(--color-accent-text);
+}
+.nav__group-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.nav__group-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.nav__group-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.nav__panel :where(ul, p) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 64.0625rem) {
+  /* Two columns under the nav bar's right end (the group is not the anchor; the bar is, so a wide
+     panel never runs off the screen): the product pages with their topics, then where it runs. */
+  .nav__group {
+    position: static;
+  }
+  .nav__panel {
+    position: absolute;
+    top: calc(100% - 4px);
+    /* The bar is a .container: its content (and the Sign in button) ends one gutter in. */
+    right: var(--gutter);
+    z-index: var(--z-dropdown);
+    display: none;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    /* Percentages are of the bar, so the panel never outgrows the screen. */
+    width: min(44rem, calc(100% - 2 * var(--gutter)));
+    border: 1px solid var(--color-rule);
+    background: var(--color-paper);
+  }
+  /* Bridges the gap under the button, so the pointer can travel into the panel without leaving
+     the group (which would close it). The panel must not clip its overflow, or this goes too. */
+  .nav__panel::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0 auto;
+    height: 8px;
+  }
+  .nav__group.is-open .nav__panel,
+  html:not(.js) .nav__group:hover .nav__panel,
+  html:not(.js) .nav__group:focus-within .nav__panel {
+    display: grid;
+  }
+  .nav__col {
+    display: grid;
+    align-content: start;
+    gap: var(--space-xs);
+    padding: var(--space-md);
+  }
+  .nav__col--editions {
+    /* .dot-ground clips its own dots; the panel cannot clip (see the bridge). */
+    border-left: 1px solid var(--color-rule);
+    background: var(--color-paper-2);
+  }
+  /* Its dots (.dot-ground) rise out of the column's empty corner and fade before the links
+     (both classes, to win over .dot-ground's own default). */
+  .nav__col--editions.dot-ground {
+    --dot-fade: radial-gradient(
+      circle at 100% 100%,
+      var(--color-ink) 0,
+      var(--color-ink) 30%,
+      transparent 65%
+    );
+  }
+  .nav__col-title {
+    padding-inline: var(--space-sm);
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+  .nav__col-list {
+    display: grid;
+    gap: var(--space-3xs);
+  }
+  .nav__links .nav__entry-link {
+    display: grid;
+    gap: 2px;
+    min-height: 0;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-control);
+  }
+  .nav__links .nav__entry-link:hover,
+  .nav__links .nav__entry-link:focus-visible {
+    background: var(--color-paper-3);
+  }
+  .nav__col:not(.nav__col--editions) .nav__entry-link:hover,
+  .nav__col:not(.nav__col--editions) .nav__entry-link:focus-visible {
+    background: var(--color-paper-2);
+  }
+  /* The page you are on, in the panel: filled like a hover, and its name (not its line) in lime. */
+  .nav__links .nav__entry-link[aria-current='page'] {
+    background: var(--color-paper-3);
+  }
+  .nav__col:not(.nav__col--editions) .nav__entry-link[aria-current='page'] {
+    background: var(--color-paper-2);
+  }
+  .nav__entry-link[aria-current='page'] .nav__panel-name {
+    color: var(--color-accent-text);
+  }
+  /* A page's topics: small links in a row under its name, each straight to its section. */
+  .nav__topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-sm);
+    padding: 0 var(--space-sm) var(--space-xs);
+  }
+  .nav__links .nav__topics a {
+    min-height: 28px;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+  .nav__links .nav__topics a:hover,
+  .nav__links .nav__topics a:focus-visible {
+    color: var(--color-accent-text);
+  }
+}
+.nav__panel-name {
+  color: var(--color-ink);
+}
+.nav__panel-line {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 64rem) {
+  .nav__group-toggle {
+    display: none;
+  }
+  /* In the phone menu the pages are plain links in the list: no columns, lines or topics, and no
+     Cloud entry (Pricing is in the list already). */
+  .nav__panel,
+  .nav__col,
+  .nav__col-list {
+    display: contents;
+  }
+  .nav__col-title,
+  .nav__panel-line,
+  .nav__topics,
+  .nav__entry--cloud {
+    display: none;
+  }
+  .nav__panel-name {
+    color: inherit;
+  }
 }
 .nav__end {
   display: flex;
@@ -635,15 +818,11 @@ html:not(.js) .nav {
   padding-block: var(--section-gap-s);
   border-top: 1px solid var(--color-rule);
 }
-/* Seams vary: a tinted band for workflows and functions, the Code view running straight out of
-   it, a wider breath before the two offers, and the questions on whitespace alone. */
+/* Seams vary: workflows and functions on the canvas's dot grid, the Code view running straight
+   out of it, a wider breath before the two offers, and the questions on whitespace alone. */
 .kinds {
-  background: var(--color-paper-2);
   border-top: 0;
   padding-block: var(--section-gap);
-}
-.kinds .kinds__col {
-  background: var(--color-paper);
 }
 .build {
   border-top: 0;
@@ -763,6 +942,8 @@ html:not(.js) .nav {
 .loop.is-pinned .loop__shot {
   position: absolute;
   inset: 0;
+  /* The image's own height must not size the row: the stage does. */
+  grid-template-rows: minmax(0, 1fr);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -803,8 +984,8 @@ html:not(.js) .nav {
   }
   /* On a phone the screen fills the frame from its top-left corner, so it reads at a useful size. */
   .loop.is-pinned .loop__shot .shot__frame {
-    background-size: cover;
-    background-position: left top;
+    object-fit: cover;
+    object-position: left top;
   }
   .loop.is-pinned .loop__stage {
     margin-bottom: var(--space-lg);
@@ -818,10 +999,14 @@ html:not(.js) .nav {
   min-width: 0;
 }
 /* The screenshots carry their own fade (transparent sides and bottom) and their 35 degree lean
-   back, baked into the files, so they sit on any background with no transform here. */
+   back, baked into the files, so they sit on any background with no transform here. The image's
+   width and height attributes reserve its space before it loads. */
 .shot__frame {
-  aspect-ratio: var(--shot-aspect);
-  background: var(--shot) top center / contain no-repeat;
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  object-position: top center;
 }
 .shot figcaption {
   color: var(--color-muted);
@@ -1061,10 +1246,130 @@ html:not(.js) .nav {
   }
 }
 
-/* ---- footer (statement) ---- */
+/* The canvas's dot grid behind a section, animated like the sign-in page's (apps/web styles.css,
+   scene-dots and scene-glints): the grid drifts, and a brighter copy shows through two wandering
+   spots. --dot-fade shapes where the grid shows. */
+.dot-ground {
+  --dot-fade: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-ink) 25%,
+    var(--color-ink) 75%,
+    transparent
+  );
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.dot-ground::before,
+.dot-ground::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-size: 22px 22px;
+}
+.dot-ground::before {
+  background-image: radial-gradient(var(--scene-dot) 1px, transparent 1.4px);
+  mask-image: var(--dot-fade);
+}
+/* The glints: the fade, intersected with the union of the two spots (mask-composite reads each
+   layer onto the ones below it). */
+.dot-ground::after {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--color-ink) 70%, transparent) 1px,
+    transparent 1.4px
+  );
+  mask-image:
+    var(--dot-fade), radial-gradient(closest-side, var(--color-ink), transparent),
+    radial-gradient(closest-side, var(--color-ink), transparent);
+  mask-size:
+    100% 100%,
+    340px 340px,
+    260px 260px;
+  mask-repeat: no-repeat, repeat, repeat;
+  mask-composite: intersect, add;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dot-ground::before {
+    animation: dot-drift 9s linear infinite;
+  }
+  .dot-ground::after {
+    animation:
+      dot-drift 9s linear infinite,
+      dot-glint 16s linear infinite;
+  }
+}
+@keyframes dot-drift {
+  to {
+    background-position: 22px 22px;
+  }
+}
+@keyframes dot-glint {
+  to {
+    mask-position:
+      0 0,
+      340px 340px,
+      -520px 260px;
+  }
+}
+
+/* ---- footer (statement), on the brand colour ---- */
+/* The page's tokens are swapped one level in, so everything inside takes its colour on lime. */
 .footer {
+  --band-ground: var(--color-accent);
+  --band-ink: var(--color-accent-ink);
   padding-block: var(--space-3xl) var(--space-xl);
-  border-top: 1px solid var(--color-rule);
+  background: var(--band-ground);
+  color: var(--band-ink);
+}
+.footer > .container {
+  --color-paper: var(--band-ground);
+  --color-paper-2: color-mix(in oklab, var(--band-ink) 8%, var(--band-ground));
+  --color-ink: var(--band-ink);
+  --color-ink-2: color-mix(in oklab, var(--band-ink) 85%, var(--band-ground));
+  --color-muted: color-mix(in oklab, var(--band-ink) 75%, var(--band-ground));
+  --color-rule: color-mix(in oklab, var(--band-ink) 22%, var(--band-ground));
+  --color-accent: var(--band-ink);
+  --color-accent-hover: color-mix(in oklab, var(--band-ink) 82%, var(--band-ground));
+  --color-accent-ink: var(--band-ground);
+  --color-focus: var(--band-ink);
+}
+/* The page slides off a footer pinned underneath; its content rises as it is uncovered. Only where
+   the footer (about 560px tall) fits on one screen, so its top is never out of reach. */
+@media (min-width: 48rem) and (min-height: 45rem) {
+  body {
+    timeline-scope: --page-sheet;
+  }
+  main {
+    position: relative;
+    z-index: var(--z-base);
+    background: var(--color-paper);
+    view-timeline: --page-sheet block;
+  }
+  .footer {
+    position: sticky;
+    bottom: 0;
+  }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .footer > .container {
+        animation: footer-rise linear both;
+        animation-timeline: --page-sheet;
+        animation-range: exit 0px exit 520px;
+      }
+    }
+  }
+}
+@keyframes footer-rise {
+  from {
+    transform: translate3d(0, -96px, 0);
+    opacity: 0.4;
+  }
+}
+.footer ::selection {
+  background: color-mix(in oklab, var(--band-ink) 20%, transparent);
 }
 .footer__statement {
   max-width: 24ch;
@@ -1091,6 +1396,11 @@ html:not(.js) .nav {
 .footer__links a:hover {
   color: var(--color-ink);
   text-decoration: underline;
+}
+/* The page you are on: lime cannot show on the lime band, so full ink and the heavier weight. */
+.footer__links a[aria-current='page'] {
+  color: var(--color-ink);
+  font-weight: 600;
 }
 .footer__legal {
   margin-top: var(--space-xl);

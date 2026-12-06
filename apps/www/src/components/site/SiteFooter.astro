@@ -1,5 +1,7 @@
 ---
-import { APP_URL, DEFAULT_CLOSING, FOOTER_LINKS, INSTALL_URL, LICENSE_URL } from '../../content/site'
+import { ALL_PRODUCT_PAGES } from '../../content/product/menu'
+import { APP_URL, DEFAULT_CLOSING, FOOTER_LINKS, LICENSE_URL } from '../../content/site'
+import { pagePath } from '../../lib/paths'
 
 interface Props {
   /** The large closing line above the actions. */
@@ -7,6 +9,8 @@ interface Props {
 }
 
 const { statement = DEFAULT_CLOSING } = Astro.props
+const here = pagePath(Astro.url.pathname)
+const current = (href: string) => (href === here ? 'page' : undefined)
 ---
 
 <footer class="footer">
@@ -14,10 +18,23 @@ const { statement = DEFAULT_CLOSING } = Astro.props
     <p class="footer__statement">{statement}</p>
     <div class="actions footer__actions">
       <a class="btn" href={APP_URL}>Start building</a>
-      <a class="btn btn--quiet" href={INSTALL_URL}>Self-host</a>
+      <a class="btn btn--quiet" href="/self-host">Self-host</a>
     </div>
     <nav class="footer__links" aria-label="Footer">
-      {FOOTER_LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
+      {
+        ALL_PRODUCT_PAGES.map((p) => (
+          <a href={p.path} aria-current={current(p.path)}>
+            {p.name}
+          </a>
+        ))
+      }
+      {
+        FOOTER_LINKS.map((l) => (
+          <a href={l.href} aria-current={current(l.href)}>
+            {l.label}
+          </a>
+        ))
+      }
     </nav>
     <p class="footer__legal">
       The self-hosted edition is open source under <a href={LICENSE_URL}>AGPL-3.0</a>.
