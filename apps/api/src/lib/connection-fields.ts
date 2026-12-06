@@ -18,6 +18,21 @@ export function credentialError(
   return resolveProvider(provider).validateCredentials?.(credentials) ?? null
 }
 
+/**
+ * What only an OAuth flow writes into stored credentials. Refresh, revoke,
+ * reconnect and `canDeploy` all read them off the row, so a pasted token that
+ * carried them could pass itself off as a grant.
+ */
+const GRANT_ONLY_CREDENTIALS = ['authKind', 'refreshToken', 'scopes'] as const
+
+/** Refuses pasted credentials that name a field only an OAuth grant has. */
+export function pastedCredentialError(
+  credentials: Record<string, string>,
+): { field: string; error: string } | null {
+  const taken = GRANT_ONLY_CREDENTIALS.find((key) => Object.hasOwn(credentials, key))
+  return taken ? { field: taken, error: `A pasted token can’t set “${taken}”` } : null
+}
+
 /** Why a connection the instance operates can't be changed; the answer to every write on one. */
 export const MANAGED_CONNECTION = 'This connection is managed for you and can’t be changed'
 

@@ -27,6 +27,7 @@ import {
   MANAGED_CONNECTION,
   managedMark,
   parseTokenStatus,
+  pastedCredentialError,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
 import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
@@ -125,7 +126,8 @@ export function createConnectionRoutes() {
       const body = c.req.valid('json')
       const provider = providerNamed(body.provider)
       if (!provider) return c.json({ error: `Unsupported provider: ${body.provider}` }, 400)
-      const invalid = credentialError(body.provider, body.credentials)
+      const invalid =
+        pastedCredentialError(body.credentials) ?? credentialError(body.provider, body.credentials)
       if (invalid) return c.json(invalid, 400)
 
       // "Check token and connect": nothing is stored for a token the provider refuses.
@@ -210,6 +212,8 @@ export function createConnectionRoutes() {
       )
     }
     if (body.credentials) {
+      const pasted = pastedCredentialError(body.credentials)
+      if (pasted) return c.json(pasted, 400)
       const merged = { ...parseCredentials(before.credentials), ...body.credentials }
       // Stored credentials that can't be read (another encryption key) lose the
       // account in the merge: the provider's credential rule asks for it again.
