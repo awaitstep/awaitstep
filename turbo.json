@@ -1,7 +1,8 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": [".env"],
-  "globalEnv": ["*"],
+  "globalEnv": ["*", "!RUN_REPORT_URL"],
+  "globalPassThroughEnv": ["RUN_REPORT_URL"],
   "concurrency": "16",
   "tasks": {
     "build": {
