@@ -3,12 +3,13 @@ import { initScrollSteps } from './scroll-steps'
 
 /**
  * The hero video: a recorded pass through the dashboard. It plays and loops unless the visitor
- * prefers reduced motion or has asked to save data, and pauses while off screen. Otherwise, and
+ * prefers reduced motion, has asked to save data or is on a phone-sized screen (where the 700 KB
+ * file would hold up the page on mobile data), and pauses while off screen. Otherwise, and
  * without script, the poster stands still.
  */
 function initHeroVideo() {
   const video = document.querySelector<HTMLVideoElement>('[data-hero-video]')
-  if (!video || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!video || matchMedia('(prefers-reduced-motion: reduce), (max-width: 40rem)').matches) return
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
   if (connection?.saveData) return
   new IntersectionObserver(([entry]) => {
