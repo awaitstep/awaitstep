@@ -5,6 +5,7 @@ import type { RunStep } from '../lib/api-client'
 import {
   buildRunTimeline,
   graphShapeOf,
+  isPausedRunStatus,
   isTerminalRunStatus,
   mapRunStepsToNodeStatuses,
   type RunGraphShape,
@@ -77,7 +78,7 @@ export function useRunTelemetry(workflowId: string, page: HeldRunPage): RunTelem
     )
   }, [graph, shape, stepsResponse, steps, run.status])
 
-  const endedAt = isActive ? null : run.updatedAt
+  const endedAt = isActive && !isPausedRunStatus(run.status) ? null : run.updatedAt
   const { entries, spanMs } = useMemo(() => {
     const timeline = buildRunTimeline(steps, { status: run.status, endedAt })
     const list = buildStepList({

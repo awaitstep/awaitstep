@@ -1,6 +1,7 @@
 import type { RunStep } from './api-client'
 import {
   isInterruptedStep,
+  isPausedStep,
   isTerminalRunStatus,
   isTimedOutWait,
   type Containment,
@@ -8,7 +9,8 @@ import {
 } from './run-steps'
 
 /** How a step row reads on the run page (26a–26c). */
-export type StepRowState = 'done' | 'failed' | 'waiting' | 'running' | 'timedOut' | 'interrupted'
+export type StepRowState =
+  'done' | 'failed' | 'waiting' | 'running' | 'paused' | 'timedOut' | 'interrupted'
 
 export interface StepItem {
   kind: 'step'
@@ -41,6 +43,7 @@ export type StepListEntry = StepItem | StepGroup
 export function stepRowState(step: RunStep, runStatus: string): StepRowState {
   if (isTimedOutWait(step)) return 'timedOut'
   if (isInterruptedStep(step, runStatus)) return 'interrupted'
+  if (isPausedStep(step, runStatus)) return 'paused'
   switch (step.status) {
     case 'complete':
       return 'done'
@@ -54,9 +57,10 @@ export function stepRowState(step: RunStep, runStatus: string): StepRowState {
 }
 
 const GROUP_RANK: Record<StepRowState, number> = {
-  failed: 5,
-  running: 4,
-  waiting: 3,
+  failed: 6,
+  running: 5,
+  waiting: 4,
+  paused: 3,
   interrupted: 2,
   timedOut: 1,
   done: 0,
@@ -208,7 +212,10 @@ export function focusStep(items: StepItem[], runStatus: string): StepItem | unde
   const last = (keep: (i: StepItem) => boolean) => items.filter(keep).at(-1)
   if (runStatus === 'errored') return last((i) => i.state === 'failed') ?? items.at(-1)
   if (!isTerminalRunStatus(runStatus)) {
-    return last((i) => i.state === 'running' || i.state === 'waiting') ?? items.at(-1)
+    return (
+      last((i) => i.state === 'running' || i.state === 'waiting' || i.state === 'paused') ??
+      items.at(-1)
+    )
   }
   return items.at(-1)
 }

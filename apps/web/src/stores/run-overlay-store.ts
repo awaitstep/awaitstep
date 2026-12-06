@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 
 /** `timed_out`: a wait whose event never came; the run went on down its timeout path. */
-export type StepStatus = 'complete' | 'running' | 'errored' | 'timed_out' | 'pending' | 'skipped'
+export type StepStatus =
+  'complete' | 'running' | 'paused' | 'errored' | 'timed_out' | 'pending' | 'skipped'
 
 interface RunOverlayState {
   active: boolean

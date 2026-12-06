@@ -21,13 +21,17 @@ const run = (over: Partial<ApiWorkspaceRun> = {}): ApiWorkspaceRun => ({
 })
 
 describe('runResult', () => {
-  it('folds the provider statuses into the three the pages show', () => {
-    expect(runResult('complete')).toBe('succeeded')
-    expect(runResult('errored')).toBe('failed')
-    expect(runResult('terminated')).toBe('failed')
-    for (const status of ['queued', 'running', 'paused', 'waiting', 'unknown']) {
-      expect(runResult(status), status).toBe('running')
-    }
+  it.each([
+    ['complete', 'succeeded'],
+    ['errored', 'failed'],
+    ['terminated', 'failed'],
+    ['paused', 'paused'],
+    ['queued', 'running'],
+    ['running', 'running'],
+    ['waiting', 'running'],
+    ['unknown', 'running'],
+  ])('shows a run %s as %s', (status, result) => {
+    expect(runResult(status)).toBe(result)
   })
 })
 
