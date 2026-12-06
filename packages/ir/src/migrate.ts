@@ -3,12 +3,30 @@ import { IR_VERSION } from './types.js'
 /**
  * Lazily migrates a raw IR document to the current {@link IR_VERSION}.
  *
- * v3 removes the workflow trigger block (schedules live in the provider's
- * deployment config; a script's `kind` is its HTTP entry) and renames v2
+ * v3 removes the old workflow trigger block (`{ type: 'http' | 'cron', … }`;
+ * a cron one becomes the current trigger's schedule) and renames v2
  * `runtime.bindings` to provider-scoped `runtime.resources`. v1 documents
  * still carry an annotation `triggerCode`, which is retained until the
- * project is converted to handler modules.
+ * project is converted to handler modules. The current `trigger`
+ * (`{ inputs, http?, schedules? }`) shares the old block's name and is kept.
  */
+/** The current trigger lists its inputs; the old block named a `type` instead. */
+function isCurrentTrigger(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Array.isArray((value as Record<string, unknown>).inputs)
+  )
+}
+
+function legacyCronOf(value: unknown): string | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const block = value as Record<string, unknown>
+  return block.type === 'cron' && typeof block.expression === 'string' && block.expression.trim()
+    ? block.expression.trim()
+    : undefined
+}
+
 export function migrateArtifact(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw
 
@@ -35,11 +53,18 @@ export function migrateArtifact(raw: unknown): unknown {
     )
   })
 
-  if (doc.irVersion === IR_VERSION && !('trigger' in doc) && !hasBindings && !needsWaitTimeout) {
+  const legacyTrigger = 'trigger' in doc && !isCurrentTrigger(doc.trigger)
+
+  if (doc.irVersion === IR_VERSION && !legacyTrigger && !hasBindings && !needsWaitTimeout) {
     return raw
   }
 
-  const { trigger: _trigger, ...rest } = doc
+  const { trigger, ...rest } = doc
+  if (!legacyTrigger && trigger !== undefined) rest.trigger = trigger
+  const legacyCron = legacyTrigger ? legacyCronOf(trigger) : undefined
+  // An old cron block becomes the current trigger's one schedule, beside the
+  // HTTP start the workflow always had.
+  if (legacyCron) rest.trigger = { inputs: [], http: { method: 'POST' }, schedules: [legacyCron] }
   if (nodes && needsWaitTimeout) {
     rest.nodes = nodes.map((node) => {
       if (node === null || typeof node !== 'object') return node

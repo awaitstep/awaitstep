@@ -1,4 +1,6 @@
 import type { RetryBackoff, StepConfig } from '@awaitstep/sdk'
+import type { ScheduleEntry } from './schedule/entry.js'
+import type { TriggerInput } from './trigger/inputs.js'
 
 export type NodeId = string
 export type EdgeId = string
@@ -347,6 +349,21 @@ export interface WorkflowRuntime {
 }
 
 /**
+ * How a workflow or function is started from outside: the inputs it takes,
+ * an HTTP request (absent = no HTTP start), and schedules. Not a graph node:
+ * the canvas draws it above the entry node. Absent on a document whose
+ * trigger was removed, or that predates it; that document starts as before
+ * (the seeded `handlers/fetch.ts`).
+ */
+export interface WorkflowTrigger {
+  inputs: TriggerInput[]
+  /** Absent: HTTP is off, and the worker starts nothing over HTTP. */
+  http?: { method: HttpMethod }
+  /** When the workflow runs on its own, each with the inputs it is given. */
+  schedules?: ScheduleEntry[]
+}
+
+/**
  * Current IR document version. Documents without an `irVersion` field are v1;
  * `migrateArtifact` (migrate.ts) lazily upgrades them at load time — stored
  * rows are never rewritten in place.
@@ -368,6 +385,7 @@ export interface WorkflowIR {
   entryNodeId: NodeId
   /** Absent on legacy documents — folded in from workflow columns at load. */
   runtime?: WorkflowRuntime
+  trigger?: WorkflowTrigger
 }
 
 export interface ScriptIR {
@@ -380,6 +398,7 @@ export interface ScriptIR {
   entryNodeId: NodeId
   /** Absent on legacy documents — folded in from workflow columns at load. */
   runtime?: WorkflowRuntime
+  trigger?: WorkflowTrigger
 }
 
 export type ArtifactIR = WorkflowIR | ScriptIR

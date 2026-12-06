@@ -22,17 +22,33 @@ describe('migrateArtifact', () => {
     expect(migrateArtifact(v2)).toBe(v2)
   })
 
-  it('migrates legacy bindings to resources and drops the trigger block', () => {
+  it('migrates legacy bindings to resources and a legacy cron block to a Trigger node', () => {
     const legacy = {
       ...(simpleWorkflow as Record<string, unknown>),
       trigger: { type: 'cron', expression: '0 * * * *' },
       runtime: { bindings: [{ name: 'KV_CACHE', type: 'kv', resourceId: 'abc' }] },
     }
     const migrated = migrateArtifact(legacy) as Record<string, unknown>
-    expect(migrated.trigger).toBeUndefined()
+    expect(migrated.trigger).toEqual({
+      inputs: [],
+      http: { method: 'POST' },
+      schedules: ['0 * * * *'],
+    })
     expect((migrated.runtime as { resources: unknown }).resources).toEqual([
       { name: 'KV_CACHE', kind: 'kv', resourceId: 'abc' },
     ])
+  })
+
+  it("keeps the current trigger, which shares the old block's name", () => {
+    const trigger = { inputs: [{ name: 'email', type: 'string' }], http: { method: 'POST' } }
+    const current = {
+      ...(simpleWorkflow as Record<string, unknown>),
+      irVersion: IR_VERSION,
+      trigger,
+    }
+    expect(migrateArtifact(current)).toBe(current)
+    const v1 = { ...(simpleWorkflow as Record<string, unknown>), trigger }
+    expect((migrateArtifact(v1) as Record<string, unknown>).trigger).toEqual(trigger)
   })
 
   it('merges existing resources with legacy bindings and keeps unknown fields', () => {
