@@ -1,50 +1,47 @@
 # Marketplace
 
-The AwaitStep marketplace is a public registry of community-authored custom nodes. Browse integrations, install them into your project, and contribute your own nodes back to the community.
+The AwaitStep marketplace is a public registry of custom nodes. Browse integrations, install them for your organization, and contribute your own nodes back.
 
-## Browsing Nodes
+## Browsing nodes
 
-Open the marketplace with **Browse Marketplace** at the bottom of the canvas's node palette. Nodes are organized by category with search and filtering.
+Open the marketplace with **Browse Marketplace** at the bottom of the canvas's node palette. It also opens from the Code view (**Add → Custom node → Browse marketplace**), and the same list is the **Resources → Nodes** page.
+
+The dialog is titled **Marketplace**: "Nodes installed here are available in every project."
 
 ![The Marketplace over the canvas: the installed nodes, then the ones you can install](/images/marketplace.png)
 
-Nodes are searchable by name, category, tag, and author. Each node listing shows:
+Use the search box ("Search nodes"), the **Show** filter (All, Installed, Available) and the **Category** filter to narrow the list. Each node card shows:
 
-- Name, description, and category
-- Current version and publish date
-- Author and license
-- Config and output schema
-- Provider and version details
+- The name and description
+- The category, the version and the author, as `category · v1.1.0 · by awaitstep`
+- For an installed node, how many workflows use it ("Used in 3 workflows", or "Not used yet")
+- An **Update available** badge when a newer version exists
 
-## Installing a Node
-
-To install a node from the marketplace into your project:
+## Installing a node
 
 1. Open the marketplace and find the node you want.
 2. Click **Install**.
-3. Select the version to pin (defaults to the latest stable release).
-4. The node is fetched from the registry, validated, and added to your project's node registry.
+3. The node is fetched from the registry, validated and added to your organization.
 
-Once installed, the node appears in the node picker and can be added to any workflow in your project.
+There is no version to choose: **Install** adds the latest version. The install is per organization: once installed, the node is in the palette of every project in the organization, and a workflow in any of them can use it. Installing a node that is already installed answers `409`.
 
 :::tip
-Installed nodes are pinned to the version you selected. The node will not automatically update when a new version is published. See [Versioning](./versioning.md) for how to update.
+An installed node stays on the version it was installed at, for every workflow in the organization, until someone clicks **Update** on its card. See [Versioning](./versioning.md).
 :::
 
-## Uninstalling a Node
-
-To uninstall a node:
+## Uninstalling a node
 
 1. Go to **Resources → Nodes**.
 2. Find the installed node and click **Uninstall**.
 
-:::warning
-You cannot uninstall a node that is currently used in one or more workflows. Remove all instances of the node from your workflows first.
-:::
+A node that is in use can still be uninstalled. The dialog says how many workflows use it: "Deployed versions keep running, but the next deploy fails until you reinstall the node or remove it from those workflows." Click **Uninstall anyway** to confirm.
 
-## Using a Custom Registry
+## Using a custom registry
 
-By default, AwaitStep fetches nodes from the official registry at `https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`. You can override this to use a private registry by setting the `REGISTRY_URL` environment variable in the deployment/process environment.
+By default AwaitStep fetches nodes from the official registry at `https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`. There are two ways to use a private registry:
+
+- Set the `REGISTRY_URL` environment variable in the deployment's environment.
+- Set **Registry URL** in the instance settings. See [Instance Settings](../installation/instance-settings.md).
 
 ```
 REGISTRY_URL=https://registry.your-company.com
@@ -67,12 +64,12 @@ The client verifies a version's checksum from `index.json` against the definitio
 A custom registry may publish only `checksum`; current releases fall back to it. The definition types come from `@awaitstep/ir`.
 
 :::info
-The `REGISTRY_URL` override applies to all node installs and update checks for the project. It does not affect built-in nodes, which are always bundled with AwaitStep.
+The registry override applies to all node installs and update checks. It does not affect built-in nodes, which are always bundled with AwaitStep.
 :::
 
-## Contributing Nodes
+## Contributing nodes
 
-Anyone can publish a node to the official registry. To contribute:
+Anyone can propose a node for the official registry. To contribute:
 
 ### 1. Author the node
 
@@ -97,12 +94,10 @@ A maintainer reviews the node for correct secret handling, current provider endp
 
 ### Updating a published node
 
-Add a new version directory instead of editing a published one. Put only the changed fields in its `overrides.json` and copy the previous template before applying the change. Old versions remain available; installed projects are not updated automatically.
+Add a new version directory instead of editing a published one. Put only the changed fields in its `overrides.json` and copy the previous template before applying the change. Old versions remain available. Installed organizations are not updated automatically: someone clicks **Update** on the node's card.
 
-## Official Nodes
+## Nodes in the official registry
 
-Nodes authored by `awaitstep` are official integrations maintained by the AwaitStep team. They are marked with a verified badge in the marketplace. The official registry currently includes:
+The official registry currently includes:
 
 `activecampaign`, `airtable`, `anthropic`, `asana`, `convertkit`, `datadog`, `direct-mail`, `discord`, `elevenlabs`, `firebase-firestore`, `github`, `google-calendar`, `google-gemini`, `google-sheets`, `hubspot`, `intercom`, `jira`, `lemon-squeezy`, `linear`, `mailchimp`, `microsoft-teams`, `monday`, `notion`, `openai`, `paddle`, `pagerduty`, `paypal`, `perplexity`, `replicate`, `resend`, `s3`, `salesforce`, `segment`, `sendgrid`, `sentry`, `shopify`, `slack`, `stripe`, `supabase`, `telegram`, `trello`, `twilio`, `typeform`, `upstash-redis`, `zendesk`.
-
-Community-contributed nodes are listed separately and are not officially maintained by AwaitStep.

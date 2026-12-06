@@ -1,153 +1,147 @@
 # Run Lifecycle
 
-A run is a single execution instance of a deployed **workflow**. Each run has its own instance ID, status, and output.
+A run is a single execution of a deployed **workflow**. Each run has its own run ID, instance ID, status, steps and output. All paths on this page are under `/api`. The full request and response shapes are in the [REST API](/api/rest) reference.
 
-::: info Scripts have no run lifecycle
-This page only applies to artifacts with `kind: 'workflow'`. Functions (`kind: 'script'`) are stateless fetch-only Workers — every HTTP request is a fresh invocation, there's no instance ID, no Runs tab, and `pause`/`resume`/`terminate` are not applicable. Calling `POST /workflows/:id/trigger` on a script returns 400; invoke the deployed Worker URL directly via HTTP instead. See [Workflow IR → Scripts vs Workflows](./workflow-ir#scripts-vs-workflows) for the discriminator.
+::: info Functions are recorded as runs too
+A call to a deployed function (`kind: 'script'`) is recorded as a run, with an instance ID that starts with `call_`. It has no steps, and `pause`, `resume` and `terminate` do not apply to it. On AwaitStep Cloud, calls are counted rather than kept as runs. `POST /workflows/:id/trigger` on a function answers `400`: call it with `POST /run/:workflowId` instead. See [Workflow IR → Scripts vs Workflows](./workflow-ir#scripts-vs-workflows) for the discriminator.
 :::
 
-## Run Statuses
+## Run statuses
 
-| Status       | Description                                                                                                                                                             |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `queued`     | The run has been created but the Cloudflare Workflows engine has not started it yet.                                                                                    |
-| `running`    | Steps are actively executing.                                                                                                                                           |
-| `paused`     | Execution is paused at a `wait_for_event` or `sleep` node. The workflow is durably suspended and will resume automatically when the event arrives or the sleep expires. |
-| `waiting`    | The workflow is waiting on an internal Cloudflare condition (e.g. between retries).                                                                                     |
-| `errored`    | A step threw an error that exceeded the retry limit, or an unhandled exception occurred.                                                                                |
-| `terminated` | The run was manually terminated.                                                                                                                                        |
-| `complete`   | The workflow ran to completion successfully.                                                                                                                            |
+| Status       | Description                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `queued`     | The run has been created but the engine has not started it yet.                                                                      |
+| `running`    | Steps are executing.                                                                                                                 |
+| `waiting`    | The run is at a sleep or is waiting for an event. It resumes by itself when the timer ends or the event arrives.                     |
+| `paused`     | Someone paused the run with the **Pause** button (or the pause call). It stays paused until it is resumed.                           |
+| `complete`   | The workflow ran to the end.                                                                                                         |
+| `errored`    | A step threw and ran out of retries, or an unhandled error ended the run.                                                            |
+| `terminated` | The run was stopped with **Terminate**.                                                                                              |
+| `lost`       | The run went quiet and AwaitStep could not find out what became of it. The dashboard shows **Stopped reporting**. This is not final. |
 
-## Status Transitions
+A retry is a step status (`retrying`), not a run status.
+
+The run's status comes from AwaitStep's own database. The deployed code carries a run tracker that reports each run's status and steps to AwaitStep as it goes. AwaitStep asks the platform only when you press Pause, Resume or Terminate. Reading a run never waits on Cloudflare.
+
+A run becomes `lost` when its code can no longer find out how it is, when nothing has been heard of it for 7 days while it was still open, or when nothing was ever heard of it and it was started more than an hour ago. In that last case the deploy cannot reach AwaitStep, or was made before deploys reported their runs: deploy the workflow again. A `lost` run moves on if it reports again.
+
+## Status transitions
 
 ```mermaid
 stateDiagram-v2
-    [*] --> queued : trigger / manual start
-    queued --> running : engine picks up
-    running --> paused : sleep / wait_for_event
-    paused --> running : event received / timer fires
-    running --> waiting : between retries
-    waiting --> running : retry delay elapsed
-    running --> errored : step exceeds retry limit
-    running --> complete : last step completes
-    running --> terminated : manual terminate
-    paused --> terminated : manual terminate
+    [*] --> queued : run started
+    queued --> running : engine picks it up
+    running --> waiting : sleep or wait for event
+    waiting --> running : timer ends / event arrives
+    running --> paused : Pause
+    paused --> running : Resume
+    running --> complete : last step finishes
+    running --> errored : a step runs out of retries
+    running --> terminated : Terminate
+    waiting --> terminated : Terminate
+    paused --> terminated : Terminate
+    running --> lost : stops reporting
+    lost --> running : reports again
 ```
 
-## Creating a Run
+## Starting a run
 
-Runs are created by triggering the deployed workflow. There are three ways:
+There are three ways to start a run.
 
-**1. From the AwaitStep UI**
+**1. From the dashboard.** Click **Run** on the workflow. The dashboard calls `POST /workflows/:workflowId/trigger` with the account (`connectionId`) and the run's `params`. This endpoint takes a session only; an API key answers `403`. The params payload is capped at 100 KB.
 
-Click **Run** on the workflow detail page. You can optionally provide a JSON input payload. The UI displays the new run's status in real time.
-
-**2. Via the AwaitStep API**
+**2. With an API key.** `POST /run/:workflowId` is how other systems start a run. It needs a project or workspace key with `workflows:run`. The body is the run's params. Add `?account=<connectionId>` to pick an account; without it, the account of the newest live deploy is used.
 
 ```http
-POST /api/v1/workflows/:workflowId/runs
+POST /api/run/:workflowId
+Authorization: Bearer ask_...
 Content-Type: application/json
 
-{
-  "input": { "userId": "usr_abc123" }
-}
+{ "userId": "usr_abc123" }
 ```
 
-Response:
+How the run starts depends on the workflow's deploy. When the deploy has a URL of its own (a custom domain, a route, or `workers.dev` turned on), the request goes to the workflow's `handlers/fetch.ts` there and the answer is the handler's own, with the run's ID in the `X-AwaitStep-Run-Id` header. Without a URL, which is the default for a workflow, AwaitStep starts the run through Cloudflare's API and answers `201`:
+
+```json
+{ "runId": "run_7", "instanceId": "01JXXX...", "status": "queued" }
+```
+
+A body `instanceId` names the instance. An ID that is already in use answers `409`.
+
+**3. From a request to the workflow's own URL.** A request there runs `handlers/fetch.ts`. A run starts when that handler calls `startWorkflow`. See [Triggering](../building-workflows/triggering.md).
+
+Runs can also start from a test session in the editor.
+
+## Reading a run
+
+Read a run with `GET /workflows/:workflowId/runs/:runId`. It takes the **run ID**, not the instance ID, and it is a plain database read. The answer holds the run's status, version, account, `instanceId`, `output` and `error`:
 
 ```json
 {
-  "instanceId": "01JXXX...",
-  "status": "queued"
+  "id": "run_1",
+  "workflowId": "wf_1",
+  "versionNumber": 5,
+  "instanceId": "inst_1",
+  "status": "running",
+  "output": null,
+  "error": null,
+  "trigger": "dashboard",
+  "createdAt": "2026-11-11T10:00:00.000Z",
+  "updatedAt": "2026-11-11T10:00:02.000Z"
 }
 ```
 
-**3. Via a trigger**
+(The real answer has a few more fields. See the [REST API](/api/rest) reference.)
 
-If the workflow has an HTTP trigger configured, Cloudflare will start a run for each incoming request. The request body is passed as the workflow input.
+Steps are read separately, so a status check does not resend them: `GET …/runs/:runId/steps` lists them, and `GET …/runs/:runId/steps/:stepId` returns one step's output and tries. `GET …/runs/:runId/stream` is a live stream of status and step changes.
 
-## Polling Run Status
+## Waiting runs
 
-Poll the status of a run via the API:
+A run is `waiting` when it reaches a `sleep`, `sleep_until` or `wait_for_event` node. A waiting run uses no CPU. The platform keeps its state and resumes it:
 
-```http
-GET /api/v1/workflows/:workflowId/runs/:instanceId
-```
+- **sleep** resumes after the duration.
+- **sleep_until** resumes at the date.
+- **wait_for_event** resumes when an event arrives, or when the timeout ends.
 
-Response:
+### Sending an event
 
-```json
-{
-  "instanceId": "01JXXX...",
-  "status": "complete",
-  "output": { "chargeId": "ch_abc123", "success": true },
-  "error": null
-}
-```
-
-The `output` field contains the return value of the last step in the workflow. The `error` field contains the error message if the run errored.
-
-:::tip
-The Cloudflare Workflows engine is the system of record for run status. AwaitStep proxies status requests directly to the Cloudflare API — there is no intermediate polling cache.
-:::
-
-## Paused Runs
-
-A run is paused when it reaches a `sleep`, `sleep_until`, or `wait_for_event` node. Paused runs do not consume CPU or memory. The Cloudflare Workflows engine durably persists the run's state and resumes it automatically:
-
-- **sleep** — resumes after the specified duration
-- **sleep_until** — resumes at the specified timestamp
-- **wait_for_event** — resumes when an event is sent
-
-### Sending an Event to Resume a Run
+Send an event to a waiting run with the same endpoint that starts runs, using `action: "send-event"`:
 
 ```http
-POST /api/v1/workflows/:workflowId/runs/:instanceId/events
+POST /api/run/:workflowId
+Authorization: Bearer ask_...
 Content-Type: application/json
 
 {
-  "eventType": "user-approval",
+  "action": "send-event",
+  "instanceId": "01JXXX...",
+  "type": "user-approval",
   "payload": { "approved": true, "approvedBy": "alice@example.com" }
 }
 ```
 
-The payload is available in the workflow as `wait_node_result.payload`.
+`type` is the node's event type. Without a URL of its own, AwaitStep sends the event through Cloudflare's API and answers `200` `{ "ok": true }`; an unknown instance answers `404`. From your own code, use `sendEvent(env, instanceId, type, payload)` from `#awaitstep/workflow`. The node's value is the event, and `payload` is what you sent.
 
-If a `wait_for_event` node has a `timeout` configured and the timeout expires before an event arrives, the workflow throws a timeout error and transitions to `errored`.
+If no event arrives before the timeout, the run takes the **on-timeout** path.
 
-## Terminating a Run
+## Pausing, resuming and terminating
 
-A run can be manually terminated from the UI or via the API:
+The run page has **Pause**, **Resume** and **Terminate** buttons. They call:
 
 ```http
-DELETE /api/v1/workflows/:workflowId/runs/:instanceId
+POST /api/workflows/:workflowId/runs/:runId/pause
+POST /api/workflows/:workflowId/runs/:runId/resume
+POST /api/workflows/:workflowId/runs/:runId/terminate
 ```
 
-Terminating a run that is `running` or `paused` sends a cancellation signal to the Cloudflare Workflows engine. The run transitions to `terminated`. Terminated runs cannot be resumed.
+They need `workflows:run`. The status you ask for is saved at once, then the run's code is asked to report. A run that has already ended answers `409` `{ "error": "The run has already ended" }`. A terminated run cannot be resumed.
 
-## Run Output and Errors
-
-Once a run is in a terminal state (`complete`, `errored`, or `terminated`), its output or error message is available in the run detail view and via the API.
+## Run output and errors
 
 ![A run page: its status, duration and version, the path it took, and the step that timed out with its error](/images/run-details.png)
 
-- **complete** — `output` contains the serialized return value of the last step.
-- **errored** — `error` contains the error message from the step that failed.
-- **terminated** — both `output` and `error` are null.
+The run page shows the status, duration, version and the path the run took, and each step's output, tries and error. The run object has `output` and `error` fields.
 
-:::info
-Step outputs are persisted by the Cloudflare Workflows engine in durable storage. They survive worker restarts and are available even after the run completes.
-:::
+## Limits that affect runs
 
-## Cloudflare Limits Affecting Runs
-
-| Limit                         | Value                           |
-| ----------------------------- | ------------------------------- |
-| Concurrent workflow instances | 1,000 per account               |
-| Max workflow duration         | 1 year                          |
-| Max step CPU time             | 15 minutes per step             |
-| Max step wall time            | 30 seconds per `step.do()` call |
-| Max steps per workflow        | 100                             |
-| Max event payload size        | 1 MB                            |
-
-See [Cloudflare Limits](./cloudflare-limits.md) for details and workarounds.
+Cloudflare sets the limits on steps, state size, concurrency and sleep time. AwaitStep adds a few of its own. See [Cloudflare Limits](./cloudflare-limits.md).
