@@ -17,5 +17,6 @@ export {
   triggerDependencyProblem,
   triggerDepthProblem,
   triggerProblems,
+  NO_WAY_TO_START_MESSAGE,
   triggerSchedules,
 } from './trigger.js'

@@ -185,9 +185,17 @@ function inputListProblems(
   })
 }
 
+/** Why a Trigger node with HTTP off and no schedules can't be saved. */
+export const NO_WAY_TO_START_MESSAGE =
+  'The Trigger node starts nothing: turn on HTTP or add a schedule'
+
 /** Everything wrong with a trigger, as save would refuse it. */
 export function triggerProblems(trigger: WorkflowTrigger): ValidationError[] {
   const errors: ValidationError[] = []
+  // Refused here, so every saved version (and every deploy) has a way to start.
+  if (!trigger.http && (trigger.schedules ?? []).length === 0) {
+    errors.push({ path: 'trigger', message: NO_WAY_TO_START_MESSAGE })
+  }
   inputListProblems(trigger.inputs, 'trigger.inputs', errors)
 
   if (trigger.http && inputSourceOf(trigger.http.method) === 'query') {

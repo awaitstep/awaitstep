@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   inputsTypeSource,
+  NO_WAY_TO_START_MESSAGE,
   triggerDependencyProblem,
   triggerProblems,
   validateArtifact,
@@ -113,6 +114,16 @@ describe('validateInputs', () => {
 })
 
 describe('triggerProblems', () => {
+  it.each<[string, WorkflowTrigger, boolean]>([
+    ['HTTP off and no schedules', { inputs: [] }, true],
+    ['HTTP off and an empty schedule list', { inputs: [], schedules: [] }, true],
+    ['HTTP on', { inputs: [], http: { method: 'POST' } }, false],
+    ['a schedule only', { inputs: [], schedules: ['0 9 * * *'] }, false],
+  ])('with %s, says whether it starts nothing', (_name, trigger, refused) => {
+    const problem = triggerProblems(trigger).find((found) => found.path === 'trigger')
+    expect(problem?.message).toBe(refused ? NO_WAY_TO_START_MESSAGE : undefined)
+  })
+
   it.each<[string, WorkflowTrigger, string]>([
     [
       'a name that is not an identifier',
@@ -204,7 +215,10 @@ describe('triggerProblems', () => {
     ['a lookahead', '(?=a)b'],
     ['a backreference', '(a)\\1'],
   ])('refuses a pattern with %s, which it cannot check', (_name, pattern) => {
-    const problems = triggerProblems({ inputs: [{ name: 'a', type: 'string', pattern }] })
+    const problems = triggerProblems({
+      inputs: [{ name: 'a', type: 'string', pattern }],
+      http: { method: 'POST' },
+    })
     expect(problems.map((problem) => problem.message)).toEqual([
       expect.stringContaining('not a pattern this can check'),
     ])
@@ -213,7 +227,10 @@ describe('triggerProblems', () => {
   it.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
     'refuses an input named %s, which every object already has',
     (name) => {
-      const problems = triggerProblems({ inputs: [{ name, type: 'string' }] })
+      const problems = triggerProblems({
+        inputs: [{ name, type: 'string' }],
+        http: { method: 'POST' },
+      })
       expect(problems.map((problem) => problem.path)).toEqual(['trigger.inputs.0.name'])
     },
   )
