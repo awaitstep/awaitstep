@@ -36,8 +36,12 @@ jobs:
 
       - run: pnpm --filter @awaitstep/docs build
 
-      - uses: cloudflare/wrangler-action@v3
+      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/docs/.vitepress/dist --project-name=awaitstep-docs
+          # wrangler is a devDependency of apps/docs, so the action finds it there. Run from the
+          # workspace root, it would try `pnpm add wrangler` at the root, which pnpm refuses.
+          workingDirectory: apps/docs
+          wranglerVersion: '4.166.0'
+          command: pages deploy .vitepress/dist --project-name=awaitstep-docs
