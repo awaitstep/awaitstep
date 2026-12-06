@@ -2,6 +2,8 @@
 
 AwaitStep ships 13 built-in nodes. In a workflow, a step node is wrapped in `flow.step()` by the compile pipeline, which gives it durable execution, automatic retries and stored output. A step marked **Inline** is not a step, and an HTTP node is a plain request unless it is marked durable. The generated module imports `#awaitstep/runtime` and is provider-neutral: even `sub_workflow` and `sub_script` call the runtime's platform adapter, which the provider implements over its own primitives.
 
+The Trigger node is not one of the 13. It is the workflow's `trigger`, not a graph node. See [Trigger node and handlers](../building-workflows/handlers.md).
+
 The samples below are real generator output, trimmed to the lines that matter. Every step's label is `Name (id)`, and its code lives in its own module, `steps/<id>.ts`.
 
 ## step

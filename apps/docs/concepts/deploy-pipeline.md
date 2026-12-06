@@ -144,7 +144,7 @@ The deploy produces a single Cloudflare Worker:
 - **Custom route:** if configured, the worker is also reachable at your own domain (for example `api.example.com/my-workflow/*`). See [Custom Routes](../building-workflows/custom-routes.md).
 - **Dashboard URL:** a link to the Cloudflare dashboard for the deployed worker.
 
-The Cloudflare entry exports a `WorkflowEntrypoint` class and a `fetch` handler that runs your `handlers/fetch.ts`. <Badge type="warning" text="Cloudflare Only" /> The portable `awaitstep/workflow.ts` module next to it names no provider.
+The Cloudflare entry exports a `WorkflowEntrypoint` class and a `fetch` handler that runs your `handlers/fetch.ts`. <Badge type="warning" text="Cloudflare Only" /> The portable `awaitstep/workflow.ts` module next to it names no provider. The version's schedules are written to the account's cron triggers by the same deploy. See [Schedules](../deploying/schedules.md#deploying).
 
 ## Custom routes
 

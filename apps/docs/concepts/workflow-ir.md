@@ -22,6 +22,7 @@ interface WorkflowIR {
   edges: Edge[]
   entryNodeId: NodeId // ID of the first node to execute
   runtime?: WorkflowRuntime // Project files, dependencies, env and resources
+  trigger?: WorkflowTrigger // How runs start: inputs, HTTP and schedules
 }
 
 interface WorkflowMetadata {
@@ -68,7 +69,7 @@ A node's `version` records the definition version it was added with. Code genera
 
 ## Runtime block
 
-The IR has no trigger block. HTTP, queue and schedule starts are handler modules (`handlers/fetch.ts`, `handlers/queue/<queue>.ts`, `handlers/scheduled.ts`) plus provider deployment configuration (for Cloudflare, `cronTriggers` and `queueConsumers`). A function's `kind` is its HTTP entry; it has no trigger either.
+How a run starts is the optional `trigger` field: the inputs a run takes, the HTTP method, and the schedules. The canvas draws it as the Trigger node above the first node. It is not a graph node, and it is absent on a document whose node was removed. The code that answers is still handler modules (`handlers/fetch.ts`, `handlers/scheduled.ts`, `handlers/queue/<queue>.ts`), which call the node. Queue consumers stay provider deployment configuration (for Cloudflare, `queueConsumers`). See [Trigger node and handlers](../building-workflows/handlers.md) and the [IR Schema](/api/ir-schema#trigger).
 
 The optional `runtime` block holds everything beyond the graph:
 

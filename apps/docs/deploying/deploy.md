@@ -48,11 +48,12 @@ Each group is one row with a short summary and a badge, **Default** or **Changed
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
 | Routing            | **Route patterns** and **Custom domains**. See [Custom Routes](../building-workflows/custom-routes.md). |
 | Preview & access   | **workers.dev subdomain** and **Preview URLs**.                                                         |
-| Scheduling         | **Schedules**. Schedules get their own page later.                                                      |
 | Compatibility      | **Compatibility date** and **Flags**.                                                                   |
 | Performance        | **Smart Placement** and **CPU limit (ms)**.                                                             |
 | Instance retention | **Successful runs** and **Failed runs**.                                                                |
 | Observability      | **Logs and traces**, with sampling and log options once it is on, and **Logpush**.                      |
+
+Schedules are not a deploy setting. They live on the workflow's Trigger node, and every deploy writes them to the account. See [Schedules](./schedules.md).
 
 A few settings are worth knowing:
 

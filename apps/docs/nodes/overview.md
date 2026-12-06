@@ -33,6 +33,8 @@ Built-in nodes are bundled with AwaitStep. They cannot be removed or overridden.
 
 See [Built-in Nodes](./built-in.md) for the full reference.
 
+The **Trigger** node on the canvas is not one of them. It is not a step in the graph: it is the workflow's `trigger`, which holds the inputs, HTTP method and schedules. See [Trigger node and handlers](../building-workflows/handlers.md).
+
 ### Custom Nodes
 
 Custom nodes extend AwaitStep with integrations you write or install from the marketplace. They follow the same `NodeDefinition` schema as built-in nodes and are indistinguishable from built-ins once installed.

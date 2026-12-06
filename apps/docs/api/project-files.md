@@ -185,8 +185,15 @@ when it starts is a file you own, under `handlers/`:
 
 Each exports a default function. The filename is the only thing the deploy
 reads from it, so `handlers/queue/orders.ts` consumes the `orders` queue; the
-queue binding and cron expressions stay in the workflow definition. A queue
-name is lowercase letters, digits and `-`, 1 to 63 characters.
+queue binding and cron expressions stay in the workflow definition (the cron
+expressions are the Trigger node's `trigger.schedules`). A queue name is
+lowercase letters, digits and `-`, 1 to 63 characters.
+
+With a Trigger node, saving writes `handlers/fetch.ts` (and, while the node has
+schedules, `handlers/scheduled.ts`) so that it calls the node, but only over a
+file that still holds the stock source. A file you changed is kept. A handler
+that imports `#awaitstep/trigger` while the workflow has no Trigger node is
+refused at deploy. See [Trigger node and handlers](/building-workflows/handlers).
 
 One file per entry. A second file for the same entry is refused — including a
 different extension for the same name — because nothing would say which one

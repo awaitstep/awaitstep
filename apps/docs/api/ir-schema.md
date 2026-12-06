@@ -21,6 +21,7 @@ interface WorkflowIR {
   edges: Edge[]
   entryNodeId: string
   runtime?: WorkflowRuntime
+  trigger?: WorkflowTrigger // How runs start
 }
 
 interface ScriptIR {
@@ -31,6 +32,7 @@ interface ScriptIR {
   edges: Edge[]
   entryNodeId: string
   runtime?: WorkflowRuntime
+  trigger?: WorkflowTrigger // How runs start
 }
 ```
 
@@ -169,15 +171,46 @@ interface ResourceDeclaration {
 
 An older document may carry `runtime.bindings` (`{ name, type }`). `migrateArtifact` turns it into `resources` (`type` becomes `kind`).
 
-## Triggers
+## Trigger
 
-An IR has no trigger block. v3 removed it, and `migrateArtifact` drops a `trigger` field from an older document.
+The optional `trigger` field says how a run starts. The canvas draws it as the Trigger node. It is not in `nodes`.
 
-- The HTTP entry is the project's `handlers/fetch.ts`.
-- Schedules are deploy settings kept per account, and run `handlers/scheduled.ts`.
-- A function's `kind` is its HTTP entry.
+```typescript
+interface WorkflowTrigger {
+  inputs: TriggerInput[] // At most 100
+  http?: { method: 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE' } // Absent: HTTP is off
+  schedules?: ScheduleEntry[] // At most 25
+}
 
-See [Project files](./project-files) for the handler modules.
+interface TriggerInput {
+  name: string // A JavaScript identifier. The value arrives as event.payload.<name>
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array'
+  required?: boolean // Absent means required
+  default?: unknown // Only on an input that is not required
+  enum?: string[] // string
+  minLength?: number // string
+  maxLength?: number // string
+  pattern?: string // string. No lookarounds or backreferences
+  format?: 'email' | 'url' | 'uuid' | 'datetime' // string
+  min?: number // number, integer
+  max?: number // number, integer
+  items?: Omit<TriggerInput, 'name'> // array
+  fields?: TriggerInput[] // object
+}
+
+type ScheduleEntry = string | { cron: string; timezone?: string; params?: unknown }
+```
+
+- A new workflow starts with `{ "inputs": [], "http": { "method": "POST" } }`.
+- Validation refuses a trigger with HTTP off and no schedules.
+- A schedule is a cron expression, read in UTC, or an object with an IANA `timezone` and the `params` each run is given (at most 100 KB). A schedule's params must pass the inputs. The same expression and timezone twice is refused.
+- `GET` and `DELETE` read their inputs from the query string, so they cannot have `object` or `array` inputs.
+- An input name cannot be `instanceId`, or a name every object has, such as `constructor`.
+- A document without `trigger` starts as before: through its `handlers/fetch.ts`.
+
+An older document may carry a `trigger` block of the form `{ type: 'http' | 'cron', … }`. `migrateArtifact` drops it, and a `cron` one becomes the current trigger's one schedule.
+
+See [Trigger node and handlers](/building-workflows/handlers) and [Schedules](/deploying/schedules).
 
 ## Complete example
 

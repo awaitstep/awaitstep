@@ -187,7 +187,7 @@ A function is a workflow with `kind: "script"`. It uses the same routes and vers
 - **No durable nodes.** Validation rejects `sleep`, `sleep_until` and `wait_for_event` in a function.
 - **No run lifecycle.** A function has no steps, and `pause`, `resume` and `terminate` do not apply to a call.
 - **`kind` is fixed.** Set it when you create the function. `PATCH` does not accept it.
-- **HTTP entry.** The entry is `handlers/fetch.ts`. A new function is seeded with a handler that answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**.
+- **HTTP entry.** The entry is `handlers/fetch.ts`. A new function has a Trigger node, and its `handlers/fetch.ts` calls the node, which answers `Response.json(graph)`, where `graph` holds the nodes marked **Return this value**. With HTTP off on the node, a function cannot be called.
 - **Calling it.** `POST /workflows/:id/trigger` answers `400` for a function: it is called, not triggered. Call it with [`POST /run/:workflowId`](./run) and a key, or send a request to its own URL. A call through `POST /run/:workflowId` is recorded as a run.
 
 See [Compilation](/concepts/compilation#script-shape-kind-script) for the emitted Worker and [Triggers](./triggers#calling-a-function) for calling one.
@@ -275,7 +275,7 @@ The deployment settings for one workflow on one account: `config` (what is store
 
 ### <span class="api-method put">PUT</span> <span class="api-endpoint">/workflows/:workflowId/deploy-config/:connectionId</span> <span class="api-scope">workflows:deploy</span>
 
-Update the settings. The body is merged over what is stored, and `bindings` merge separately, so saving one mapping keeps routes, cron triggers and other mappings.
+Update the settings. The body is merged over what is stored, and `bindings` merge separately, so saving one mapping keeps routes and other mappings. Cron triggers are not set here: every deploy writes them from the Trigger node's schedules, over anything stored.
 
 ```json
 { "config": { "bindings": { "KV_USERS": { "kind": "kv", "resourceId": "namespace-id" } } } }
@@ -405,15 +405,19 @@ Pause a run. `…/resume` resumes a paused run and `…/terminate` stops one. Al
 
 A test session runs a workflow before you deploy it, in a disposable worker. Nothing is deployed and test runs are never recorded as runs. Sessions belong to the user who started one (for a key, its creator). Another user gets `404`. A session that timed out answers `410`. Where sessions are off, a start answers `503`, and where they are not available at all, every endpoint answers `501`.
 
-| Endpoint                                                                                              | Scope             | Purpose                                                                                                                   |
-| ----------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| <span class="api-method post">POST</span> `/workflows/:workflowId/test-sessions`                      | `workflows:write` | Start a session, or get the one you have (`200`, `reused: true`). A new one is `201`. A key cannot pass `stopOthers`      |
-| <span class="api-method get">GET</span> `/workflows/:workflowId/test-sessions`                        | `workflows:read`  | Your live session for the workflow, or `{ "session": null }`                                                              |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/trigger`                         | `workflows:run`   | Invoke the session's `fetch` handler with `{ "payload": {} }` (under 100 KB). Answers `{ status, body }`                  |
-| <span class="api-method get">GET</span> `/test-sessions/:sessionId/stream`                            | `workflows:read`  | Server-Sent Events: `logs`, `instance`, `closed`. `?after=` continues from a cursor, `?instanceId=` also streams that run |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/events`    | `workflows:run`   | Send `{ "type", "payload" }` to a run the session started                                                                 |
-| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/terminate` | `workflows:run`   | End one run. The session stays up                                                                                         |
-| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId`                             | `workflows:run`   | Stop the session                                                                                                          |
+| Endpoint                                                                                              | Scope             | Purpose                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| <span class="api-method post">POST</span> `/workflows/:workflowId/test-sessions`                      | `workflows:write` | Start a session, or get the one you have (`200`, `reused: true`). A new one is `201`. A key cannot pass `stopOthers`             |
+| <span class="api-method get">GET</span> `/workflows/:workflowId/test-sessions`                        | `workflows:read`  | Your live session for the workflow, or `{ "session": null }`                                                                     |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/trigger`                         | `workflows:run`   | Invoke the session's `fetch` handler with `{ "payload": {} }` (under 100 KB). Answers `{ status, body }`                         |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/schedules`                       | `workflows:run`   | Start schedule: the session fires the Trigger node's schedules at their cron times until stopped. No body. Answers `{ session }` |
+| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId/schedules`                   | `workflows:run`   | Stop schedule. The session stays up. Stopping when nothing runs is not an error                                                  |
+| <span class="api-method get">GET</span> `/test-sessions/:sessionId/stream`                            | `workflows:read`  | Server-Sent Events: `logs`, `instance`, `closed`. `?after=` continues from a cursor, `?instanceId=` also streams that run        |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/events`    | `workflows:run`   | Send `{ "type", "payload" }` to a run the session started                                                                        |
+| <span class="api-method post">POST</span> `/test-sessions/:sessionId/instances/:instanceId/terminate` | `workflows:run`   | End one run. The session stays up                                                                                                |
+| <span class="api-method delete">DELETE</span> `/test-sessions/:sessionId`                             | `workflows:run`   | Stop the session                                                                                                                 |
+
+A session reports `schedules`: `null` when its code has no Trigger node schedules, otherwise `{ running, upcoming }`, whether Start schedule is on and the next fires (ISO, at most ten). Its `capabilities` include `schedules`, which is `false` when the runner cannot fire them. Start schedule answers `409` when the session's code has no schedules or none fires while a session can live, and `501` when the runner cannot run them. A new session starts with schedules off. See [Schedules](../deploying/schedules.md#try-schedules-in-a-test-session).
 
 ---
 

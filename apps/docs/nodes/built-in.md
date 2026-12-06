@@ -1,6 +1,6 @@
 # Built-in Nodes Reference
 
-All 13 built-in nodes are available in every AwaitStep workflow. They cannot be removed or overridden. Their definitions declare four providers (`cloudflare`, `inngest`, `temporal` and `stepfunctions`), but Cloudflare is the only provider shipped.
+All 13 built-in nodes are available in every AwaitStep workflow. The Trigger node, which the canvas draws above the first node, is not one of them. It sets how a run starts and is described in [Trigger node and handlers](../building-workflows/handlers.md). They cannot be removed or overridden. Their definitions declare four providers (`cloudflare`, `inngest`, `temporal` and `stepfunctions`), but Cloudflare is the only provider shipped.
 
 The generated code on this page is real generator output, trimmed to the lines that matter. A step's label is `Name (id)`, and its code is a module in `steps/<id>.ts`. See [Node Types](../concepts/node-types.md) for more on how each node compiles.
 

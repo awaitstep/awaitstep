@@ -4,11 +4,11 @@ title: Triggering Workflows
 
 # Triggering Workflows
 
-A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. For how a run moves after it starts, see [Run Lifecycle](../concepts/run-lifecycle.md).
+A deployed workflow can be started from the dashboard, with an API key, or by a request to its own URL. It can also start from a schedule, from a queue, or from a test run in the editor. The [Trigger node](./handlers.md) sets the inputs a run takes, the HTTP method and the schedules. For how a run moves after it starts, see [Run Lifecycle](../concepts/run-lifecycle.md).
 
 ## Manual trigger
 
-Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Trigger a run** has a **Connection** picker, a **Payload (JSON)** box and a **Trigger** button. The payload becomes `event.payload`. The dialog also shows a ready-made `curl` command you can use from another system.
+Click **Run** in the workflow's header (**Call** for a function). The button is disabled until the workflow is deployed. A dialog titled **Trigger a run** has a **Connection** picker, a **Payload (JSON)** box and a **Trigger** button. The payload becomes `event.payload`, after it is checked against the Trigger node's inputs, if it has any. The dialog also shows a ready-made `curl` command you can use from another system.
 
 Manual triggers are useful for testing and one-off executions.
 
@@ -20,7 +20,7 @@ Start a run from another system with an API key:
 POST /api/run/:workflowId
 ```
 
-**Required scope:** `workflows:run`, on a workspace or project key. The JSON body is the run's params and becomes `event.payload`. Add `?account=<connectionId>` to pick an account.
+**Required scope:** `workflows:run`, on a workspace or project key. The JSON body is the run's params and becomes `event.payload`. When the workflow has a Trigger node with inputs, the body is checked against them, and a body that breaks them is `422`. See [Run endpoint](../api/run.md#workflows-with-a-trigger-node). Add `?account=<connectionId>` to pick an account.
 
 ```bash
 curl -X POST https://app.awaitstep.dev/api/run/wf_abc123 \
@@ -54,11 +54,25 @@ Using the instance ID answers `404`. See [Triggers API](../api/triggers.md) for 
 
 A deployed workflow's worker has a `fetch` handler that accepts HTTP requests and creates workflow instances. A workflow has no public URL by default. It is reached at a URL of its own once you add one: a [custom route or domain](./custom-routes.md), or `workers.dev` turned on in the deploy settings.
 
-Runs started from AwaitStep (Trigger, Run again and `POST /api/run/:workflowId`) go through that handler when the deploy has such a URL, so your own checks run first. AwaitStep names the run's instance in an `X-AwaitStep-Instance-Id` header, and the first instance the request creates takes it, through `startWorkflow` or `env.WORKFLOW.create`. That is how the run shows up in Runs. Without a URL, AwaitStep starts runs through Cloudflare's API and the handler is skipped.
+The Trigger node decides what that handler accepts: the method, the inputs and their rules, and whether HTTP is on at all. See [Trigger node and handlers](./handlers.md) for the statuses it answers with and how to add your own checks.
 
-### Default trigger code
+Runs started from AwaitStep (Trigger, Run again and `POST /api/run/:workflowId`) go through that handler when the deploy has such a URL, so your own checks run first. AwaitStep names the run's instance in an `X-AwaitStep-Instance-Id` header, and the first instance the request creates takes it, through `startWorkflow` or `env.WORKFLOW.create`. That is how the run shows up in Runs. Without a URL, AwaitStep starts runs through Cloudflare's API and the handler is skipped. The Trigger node's inputs are still checked first.
 
-A new workflow is seeded with `handlers/fetch.ts`:
+### Default handler
+
+With a Trigger node, saving writes `handlers/fetch.ts` so that it calls the node:
+
+```typescript
+import httpTrigger from '#awaitstep/trigger'
+import type { FetchContext } from '#awaitstep/runtime'
+import type { Env } from '#awaitstep/env'
+
+export default async function (context: FetchContext<Env>): Promise<Response> {
+  return httpTrigger(context)
+}
+```
+
+A workflow with no Trigger node is seeded with this instead:
 
 ```typescript
 import { startWorkflow, workflowStatus } from '#awaitstep/workflow'
@@ -92,9 +106,9 @@ export default async function ({ request, env }: FetchContext<Env>): Promise<Res
 
 A body `instanceId` names the instance (`startWorkflow` takes `params.instanceId`, or `{ instanceId }` as its third argument).
 
-You can change this code. Open `handlers/fetch.ts` in Code. It is a plain module whose default export receives `request`, `env` and `execution`. Save it and the next deploy wires it into the worker. A handler can also import `sendEvent` and `getInstance` from `#awaitstep/workflow`.
+You can change either one. Open `handlers/fetch.ts` in Code. It is a plain module whose default export receives `request`, `env` and `execution`. Save it and the next deploy wires it into the worker. A handler can also import `sendEvent` and `getInstance` from `#awaitstep/workflow`.
 
-Queue consumers live in `handlers/queue/<queue>.ts` and the cron handler in `handlers/scheduled.ts`. Schedules are set per account on the workflow's Deploy page, under **Settings**, **Scheduling**, **Schedules**.
+Queue consumers live in `handlers/queue/<queue>.ts` and the cron handler in `handlers/scheduled.ts`. Schedules are set on the Trigger node's **Schedule** tab. See [Schedules](../deploying/schedules.md).
 
 ### Incoming webhook example
 
@@ -115,5 +129,5 @@ Anyone who can reach the worker's URL can start instances and read their status.
 :::
 
 :::tip
-To secure the HTTP trigger, add signature verification inside `handlers/fetch.ts`. Check an `X-Signature` header using `crypto.subtle` before creating the workflow instance.
+To secure the HTTP trigger, add signature verification inside `handlers/fetch.ts`. Check an `X-Signature` header using `crypto.subtle` before you call `httpTrigger` or create the workflow instance.
 :::

@@ -101,6 +101,22 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 ---
 
+## `<path> imports #awaitstep/trigger, but this workflow has no Trigger node`
+
+**Cause:** A handler file imports the Trigger node's generated module, but the workflow's node was removed. The module only exists while the node does.
+
+**Fix:** Add the node back with **Add trigger**, or change the file so it no longer imports `#awaitstep/trigger`. See [Trigger node and handlers](../building-workflows/handlers.md#what-happens-when-a-handler-stops-calling-the-node).
+
+---
+
+## `The Trigger node checks inputs with zod 4, and this workflow asks for zod …`
+
+**Cause:** The node's input checks need one major version of `zod` (and of `re2js`), and the project's `package.json` pins another.
+
+**Fix:** Use a range for the version the message names, or remove the Trigger node.
+
+---
+
 ## `Import "…" in … reaches outside the project` / `The bundle reaches outside the project`
 
 **Cause:** A step body, project file or dependency imports a path above the project root (`'../../config.json'` from a top-level file), an absolute path, or a bare package that only exists outside the project. The deploy would pick that file up from the machine doing the build, so it is refused. The first message comes from the check on your source and names the file and specifier. The second comes from the check on the real build directory.

@@ -149,6 +149,7 @@ export default withMermaid(
             { text: 'Secrets & Env Vars', link: '/building-workflows/secrets' },
             { text: 'Code view', link: '/building-workflows/code-view' },
             { text: 'Testing', link: '/building-workflows/testing' },
+            { text: 'Trigger node and handlers', link: '/building-workflows/handlers' },
             { text: 'Triggering', link: '/building-workflows/triggering' },
             { text: 'Custom Routes', link: '/building-workflows/custom-routes' },
             {
@@ -161,6 +162,7 @@ export default withMermaid(
           text: 'Deploying',
           items: [
             { text: 'Deploy', link: '/deploying/deploy' },
+            { text: 'Schedules', link: '/deploying/schedules' },
             { text: 'Versions', link: '/deploying/versions' },
           ],
         },

@@ -247,7 +247,7 @@ The provider entry is `awaitstep/entry.ts`. On Cloudflare it imports `createAwai
 
 ### Script shape (kind: 'script')
 
-A function bundle has `awaitstep/function.ts`, which exports `runGraph`. The fetch handler is project code in `handlers/fetch.ts`, which imports `runGraph` from `#awaitstep/function`.
+A function bundle has `awaitstep/function.ts`, which exports `runGraph`. The fetch handler is project code in `handlers/fetch.ts`. With a Trigger node it calls the node's generated module, `awaitstep/trigger.ts`, which imports `runGraph` from `#awaitstep/function`. Without one, `handlers/fetch.ts` imports `runGraph` itself.
 
 ```typescript
 // awaitstep/function.ts
@@ -273,7 +273,7 @@ export async function runGraph(env: Env, event: { payload: unknown }) {
 ```
 
 ```typescript
-// handlers/fetch.ts (the scaffold a new function starts with)
+// handlers/fetch.ts (the scaffold a function without a Trigger node starts with)
 import { runGraph } from '#awaitstep/function'
 import type { FetchContext } from '#awaitstep/runtime'
 
@@ -301,4 +301,6 @@ A node that is not returned and that no later node reads is dropped: its `await`
 
 ### Handlers
 
-Both shapes start from handler modules in the project: `handlers/fetch.ts` for HTTP, `handlers/queue/<queue>.ts` for each queue you consume, and `handlers/scheduled.ts` for cron triggers. They replace the old `triggerCode` field and the annotated `handlers.ts`, which are only read to convert old projects. Handlers have their own page.
+Both shapes start from handler modules in the project: `handlers/fetch.ts` for HTTP, `handlers/queue/<queue>.ts` for each queue you consume, and `handlers/scheduled.ts` for cron triggers. They replace the old `triggerCode` field and the annotated `handlers.ts`, which are only read to convert old projects. See [Trigger node and handlers](../building-workflows/handlers.md).
+
+A document with a `trigger` also gets two generated modules: `awaitstep/trigger.ts`, which holds the HTTP answer, the input checks and the run a schedule starts, and `awaitstep/inputs.ts`, the validator it calls. Both are rebuilt on every generate. Unless the project has its own `handlers/fetch.ts`, the entry uses `awaitstep/trigger.ts` as the fetch handler. A deploy adds `zod` and `re2js` to the bundle's packages for the validator.

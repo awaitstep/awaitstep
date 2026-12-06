@@ -46,6 +46,8 @@ A session runs your saved files, not unsaved edits. The panel says so, and once 
 
 The **Trigger payload** box takes JSON up to 100 KB. An empty box sends `{}`. Click **Trigger** to send it. The payload is sent as the body of a POST to the session's `handlers/fetch.ts`. With the default handler, it becomes `event.payload`.
 
+With a [Trigger node](./handlers.md) that declares inputs, the payload is checked against them as a request body would be, and a payload that breaks them answers `422` with each field named. The session always sends a `POST`, so a node set to another method answers `405`, and a node with HTTP off answers `404`. Use `POST` while you test.
+
 In Code, `Alt` + `Enter` does the right thing for the state the session is in. Its button is labelled **Start and trigger**, **Trigger session** or **Restart and trigger**.
 
 The panel has three panes:
@@ -76,6 +78,10 @@ curl -s -X POST "$API/test-sessions/$SESSION_ID/instances/$INSTANCE_ID/events?pr
 ```
 
 The event type is 1 to 100 letters, digits, `-` or `_`. The answer is `{ "status": …, "body": … }`, with the worker's own reply. It answers `400` when the workflow has no Wait for Event step and `409` when the graph changed since the session started. See [Test sessions](../api/rest.md#test-sessions) for the other endpoints.
+
+### Schedules
+
+When the session's saved code has [schedules](../deploying/schedules.md#try-schedules-in-a-test-session), its header shows **Start schedule**. The session then fires each schedule at its cron time, in its timezone and with its inputs, until you click **Stop schedule** or the session ends. The header shows when the next one is due.
 
 ### Saved changes and restarts
 
