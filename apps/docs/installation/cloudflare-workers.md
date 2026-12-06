@@ -38,7 +38,8 @@ flowchart LR
 ```bash
 git clone -b dev https://github.com/awaitstep/awaitstep.git
 cd awaitstep
-pnpm --dir apps/api exec wrangler login   # after pnpm install, or let the script install first
+pnpm install --frozen-lockfile
+pnpm --dir apps/api exec wrangler login
 ./scripts/cf-install.sh
 ```
 
@@ -54,7 +55,7 @@ It ends by printing the address and the follow-up commands with your prefix. To 
 
 ## Deploy from GitHub Actions
 
-`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release (Mondays, or by hand), but only if the variable `CF_DEPLOY_ENABLED` is `true`.
+`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. The Monday promotion deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running the promotion by hand deploys even when the variable is unset.
 
 The workflow:
 
@@ -77,6 +78,8 @@ Create a token from the **Edit Cloudflare Workers** template, scoped to your acc
 | Account › Account Settings › Read | always                                      |
 | Account › Hyperdrive › Read       | with `CF_HYPERDRIVE_ID`                     |
 | Zone › Workers Routes › Edit      | with a custom domain or route, on that zone |
+
+The deploy also ships the Sandbox container. If wrangler stops at the container step with a permission error, add the Containers permission it names to the token.
 
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page.
 
@@ -137,7 +140,7 @@ The Worker also reads these. Set them by hand with `wrangler secret put <NAME> -
 
 - `LOG_EMAIL_LINKS=1`, to sign in on a new install without Resend or OAuth (below);
 - `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET`, for connecting Cloudflare accounts with OAuth ([Cloudflare Connection](./cloudflare-connection));
-- `WEB_URL`, `PUBLIC_RUN_URL`, `S3_REGION`;
+- `WEB_URL`, `S3_REGION`;
 - `ENABLE_TEST_SESSIONS` and the `TEST_SESSION_*` limits.
 
 ## PostgreSQL through Hyperdrive
@@ -178,7 +181,7 @@ pnpm --dir apps/api exec wrangler tail awaitstep-api
 
 Request a link on the sign-in page and open the `Magic link for` line's link. It works once and expires in 5 minutes. Then delete the secret (`wrangler secret delete LOG_EMAIL_LINKS --name awaitstep-api`): anyone who can read the log can sign in with these links.
 
-Then set who may sign up under the account menu → **Instance settings**.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
 
 ## Check it
 
@@ -198,7 +201,7 @@ pnpm --dir apps/api exec wrangler d1 migrations list DB --remote --config wrangl
 
 ## Rate limits on Workers
 
-The API's rate limits, the per-client limit and the sign-in and sign-up limits, are counted in memory, and every Worker isolate counts on its own, so they are loose here. For a limit that holds, add [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) on `/api/auth/sign-in/*` and `/api/auth/sign-up/*`. Requests without `CF-Connecting-IP` (local `wrangler dev`, internal calls) share one limit.
+The API's rate limits, the per-client limit and the sign-in limits, are counted in memory, and every Worker isolate counts on its own, so they are loose here. For a limit that holds, add [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) on `/api/auth/sign-in/magic-link` and `/api/auth/passkey/verify-authentication`. Requests without `CF-Connecting-IP` (local `wrangler dev`, internal calls) share one limit.
 
 ## Troubleshooting
 

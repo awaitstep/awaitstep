@@ -49,6 +49,8 @@ Do not use your Global API Key. It grants unrestricted access to your entire Clo
 
 When your instance has `CLOUDFLARE_OAUTH_CLIENT_ID` and `CLOUDFLARE_OAUTH_CLIENT_SECRET` set, the form also has a **Setup with Cloudflare.com** button. It signs you in to Cloudflare and connects the account without a token. See [Environment Variables](./environment-variables#cloudflare-sign-in) for the settings.
 
+An instance owner can turn pasted tokens off under Instance settings → **Features** → **Cloudflare API tokens**. The form then shows only **Setup with Cloudflare.com**. See [Instance Settings](./instance-settings#features).
+
 ## Token rotation
 
 When you need to rotate the token (e.g. for security hygiene or after a suspected leak):

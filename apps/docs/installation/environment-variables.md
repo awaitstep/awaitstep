@@ -64,6 +64,8 @@ AwaitStep has no passwords. Set at least one way to sign in: an email link, GitH
 | `RESEND_FROM_EMAIL` | `AwaitStep <noreply@awaitstep.dev>` | The sender of those emails. Use an address on a domain you verified with Resend.                                                                                                                |
 | `LOG_EMAIL_LINKS`   | (off)                               | Set to `1` to write sign-in and invitation links to the container log, for an install with no email service. Anyone who can read the log can use the links. Remove it after your first sign-in. |
 
+Resend is the only email service AwaitStep sends through; there is no SMTP setting.
+
 The sign-in page shows the email form when the API can deliver a link: with `RESEND_API_KEY`, or with `LOG_EMAIL_LINKS=1`. A fresh install with no email service and no OAuth app signs in with `LOG_EMAIL_LINKS=1`. See [Sign in](./docker-compose#sign-in).
 
 ### OAuth
@@ -85,11 +87,11 @@ The sign-in page shows a GitHub or Google button when that provider's client ID 
 
 ## Instance owner
 
-| Variable               | Default | Description                                                                                                                                                                                                                        |
-| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in. When unset, the oldest account on the install is the owner. Set it before the first sign-up on a public address, or to get back in if you lose the owner. |
+| Variable               | Default | Description                                                                                                                                                                                                                                                                                      |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INSTANCE_OWNER_EMAIL` | (unset) | Comma-separated addresses that become instance owners when they sign in with that address verified. When unset, the first account to sign in becomes the owner, until the first-run setup is done. Set it before the first sign-in on a public address, or to get back in if you lose the owner. |
 
-Instance owners change the install's rules in the dashboard, under the account menu → **Instance settings**: who can sign up, allowed email domains, who can create organizations, a required second step, and feature switches.
+Instance owners change the install's rules in the dashboard, under the account menu → **Instance settings**. See [Instance Settings](./instance-settings).
 
 ## Cloudflare sign-in
 

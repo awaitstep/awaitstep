@@ -27,7 +27,9 @@ There are two ways to run AwaitStep on DigitalOcean:
    curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/install.sh -o install.sh && bash install.sh
    ```
 
-   Enter `https://` and your domain as the public URL, and let Caddy manage the certificate.
+   Enter `https://` and your domain as the public URL, and answer `y` to **Manage SSL certificate with Caddy** (the default is No).
+
+   Before you sign in, add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env` and run `docker compose up -d`, so the install is yours and not the first visitor's.
 
    **Check:** `docker compose ps` shows `healthy`, and `https://<your-domain>/api/health` answers `{"status":"ok","runtime":"node"}`.
 
@@ -106,7 +108,7 @@ Without Resend or an OAuth app, you can sign in on a new install with links prin
 3. In the app's **Runtime Logs**, find the line starting `Magic link for`, and open its link. It works once and expires in 5 minutes.
 4. Remove `LOG_EMAIL_LINKS` and redeploy. Anyone who can read the logs can sign in with these links.
 
-Then set who may sign up under the account menu → **Instance settings**. By default anyone who can open the address can sign up.
+Your first sign-in as the owner ends with **Set up this instance**, where you choose who may sign up and who may create organizations. You can change it later under the account menu → **Instance settings**. See [Instance Settings](../instance-settings). By default anyone who can open the address can sign up.
 
 ### Visitor addresses
 

@@ -41,6 +41,31 @@ Database migrations run automatically on startup. You do not need to run any mig
 
 If you used the install script, the containers are named `awaitstep` and `awaitstep-caddy`. Compose commands work the same, and you can also see them with `docker ps`.
 
+## Upgrading from 1.x
+
+A 1.x install made by the old install script carries settings that 2.x no longer wants. Back up first (above), then, in the install folder:
+
+1. **Remove the local dev route.** Delete `ENABLE_LOCAL_DEV=true` from `.env`, and the `handle /local-dev/* { … }` block from the `Caddyfile`. 2.x still honours the setting, but the dashboard no longer uses those routes, and they run workflow code on the server.
+2. **Let Caddy name the visitor.** Add a secret to `.env`:
+
+   ```bash
+   echo "TRUSTED_PROXY_SECRET=$(openssl rand -hex 32)" >> .env
+   ```
+
+   AwaitStep reads it from `.env`. Pass it to the `caddy` service in `docker-compose.yml` too (`TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET}` under its `environment:`), and add these lines inside each `reverse_proxy` block of the `Caddyfile`:
+
+   ```
+   header_up X-AwaitStep-Proxy {$TRUSTED_PROXY_SECRET}
+   header_up X-AwaitStep-Client {client_ip}
+   ```
+
+   See [Visitor Addresses](./visitor-addresses#your-own-proxy-trusted-proxy-secret) for why.
+
+3. **Name the owner.** Add `INSTANCE_OWNER_EMAIL=you@example.com` to `.env`. See [Instance Settings](./instance-settings#who-owns-the-install).
+4. **Pull and recreate**, as above, and check `/api/health`.
+
+The database changes between 1.x and 2.x run once at startup and can't be undone; going back to 1.x means restoring the backup.
+
 ## Choosing a version
 
 The compose file names the image tag. Check the [GitHub Container Registry](https://github.com/awaitstep/awaitstep/pkgs/container/awaitstep) for the tags that exist.
