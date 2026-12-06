@@ -35,7 +35,7 @@ export function CustomNodeDialog({ orgName, onClose }: CustomNodeDialogProps) {
     >
       <p className="text-sm leading-relaxed text-foreground/90">
         A custom node is a step {orgName} writes once: it shows in every project’s palette next to
-        the marketplace nodes, and each workflow pins the version it uses.
+        the marketplace nodes, and each deploy uses its latest published version.
       </p>
       <p className="text-xs text-muted-foreground">
         You write and publish them from the workflow editor; they appear here once published.{' '}

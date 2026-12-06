@@ -158,7 +158,7 @@ export function NodesTab({ org, canManage, reason, asDialog }: NodesTabProps) {
                 {...card}
                 section="available"
                 title="Available from the marketplace"
-                caption={`${bar.counts.available} · installing adds it to every project, and workflows pin the version they use`}
+                caption={`${bar.counts.available} · installing adds it to every project, and deploys use the installed version`}
                 emptyText="Nothing more to install."
               />
             )}
