@@ -1,10 +1,10 @@
 import { useState, type ChangeEvent } from 'react'
 import { Search } from 'lucide-react'
-import type { NodeType } from '@awaitstep/ir'
+import { isBuiltinNodeType, type NodeType } from '@awaitstep/ir'
 import type { NodeSide } from '../../lib/canvas/node-sides'
 import { Input } from '../ui/input'
 import { PaletteRow } from './node-palette-row'
-import { BUILTIN_IDS, usePaletteGroups } from './use-palette-groups'
+import { usePaletteGroups } from './use-palette-groups'
 
 const SIDE_TITLE: Record<NodeSide, string> = {
   top: 'Add above',
@@ -66,7 +66,7 @@ export function NodeInsertList({ side, fromName, onPick }: NodeInsertListProps) 
                 mode="pick"
                 definition={definition}
                 source={customNodes.get(definition.id)}
-                builtin={BUILTIN_IDS.has(definition.id)}
+                builtin={isBuiltinNodeType(definition.id)}
                 onAdd={onPick}
               />
             ))}

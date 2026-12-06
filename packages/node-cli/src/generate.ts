@@ -1,18 +1,8 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { nodeBundleChecksumInput, nodeDefinitionSchema } from '@awaitstep/ir'
+import { isBuiltinNodeType, nodeBundleChecksumInput, nodeDefinitionSchema } from '@awaitstep/ir'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
-
-const BUILTIN_IDS = new Set([
-  'step',
-  'sleep',
-  'sleep_until',
-  'branch',
-  'parallel',
-  'http_request',
-  'wait_for_event',
-])
 
 interface GenerateResult {
   bundles: NodeBundle[]
@@ -103,7 +93,7 @@ async function processNode(
   }
 
   // Check not a builtin
-  if (BUILTIN_IDS.has(definition.id)) {
+  if (isBuiltinNodeType(definition.id)) {
     return { error: `"${definition.id}" conflicts with a builtin node type` }
   }
 

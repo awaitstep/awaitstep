@@ -11,7 +11,7 @@ import {
   type OnEdgesChange,
   type Connection,
 } from '@xyflow/react'
-import { withoutWaitArmTo } from '@awaitstep/ir'
+import { isBuiltinNodeType, withoutWaitArmTo } from '@awaitstep/ir'
 import type { ResourceDeclaration, WorkflowNode, NodeType, WorkflowMetadata } from '@awaitstep/ir'
 import { validateWorkflowForPublish, type PublishValidationResult } from '../lib/validate-workflow'
 import { fallbackPosition } from '../lib/hydrate-workflow'
@@ -44,24 +44,9 @@ import { copyToClipboard } from '../lib/utils'
 
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
 
-const BUILTIN_FLOW_TYPES = new Set([
-  'step',
-  'sleep',
-  'sleep_until',
-  'branch',
-  'parallel',
-  'http_request',
-  'wait_for_event',
-  'try_catch',
-  'loop',
-  'break',
-  'sub_workflow',
-  'sub_script',
-  'race',
-])
-
+/** A builtin node draws as its own kind; every other node as the template node. */
 export function toFlowType(irType: string): string {
-  return BUILTIN_FLOW_TYPES.has(irType) ? irType : 'custom'
+  return isBuiltinNodeType(irType) ? irType : 'custom'
 }
 
 const CLIPBOARD_FORMAT = 'awaitstep/nodes-v1'

@@ -94,6 +94,17 @@ describe('build', () => {
     expect(registry.templates['sleep']).toBeUndefined()
   })
 
+  it('refuses a local bundle named after a builtin, and writes no registry', async () => {
+    const bundles = [makeBundle('webhook_post'), makeBundle('race')]
+    await writeFile(join(tmpDir, 'nodes.local.json'), JSON.stringify(bundles))
+
+    const result = await build(tmpDir)
+
+    expect(result.error).toContain('"race"')
+    expect(result.error).toContain('conflicts with a builtin')
+    await expect(readFile(join(tmpDir, 'registry.json'), 'utf-8')).rejects.toThrow()
+  })
+
   it('writes to the correct output path', async () => {
     const result = await build(tmpDir)
     expect(result.outputPath).toBe(join(tmpDir, 'registry.json'))
