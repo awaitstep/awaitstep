@@ -2,7 +2,7 @@
 
 The canvas is the visual workflow editor in AwaitStep. It is built on [XYFlow](https://xyflow.com) (formerly React Flow) and provides a spatial, node-graph interface for building workflows.
 
-![A complex workflow with loops, branches, try/catch, and parallel execution](/images/canvas-complex.png)
+![A workflow on the canvas with a sleep, a wait for an event with two branches and a custom node, beside the node palette](/images/canvas-complex.png)
 
 ## Adding Nodes
 
