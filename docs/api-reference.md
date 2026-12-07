@@ -2289,7 +2289,8 @@ room right now and the same deploy can be tried again, and `409` with
 workflow already has a deploy running (`deploying`, `uploading` or `cancelling`) — on any account, however it
 was started — the request is refused with `409` and
 `{ "error": "This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.", "deploymentId": "<deployment id>" }`,
-naming the running deploy. The deployment is
+naming the running deploy. Any caller that may deploy the workflow (a key with `workflows: deploy`) may
+cancel that deploy by this id with `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The deployment is
 listed (as `deploying`) while the request is still open, so another request can
 cancel it by its `id` from `GET /workflows/:workflowId/deployments`.
 
