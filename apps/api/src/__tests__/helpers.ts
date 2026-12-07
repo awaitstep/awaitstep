@@ -262,6 +262,11 @@ function envVarReach(v: EnvVar) {
   }
 }
 
+/** As the adapter answers a variable: a secret's value is never read. */
+function shownEnvVar<T extends EnvVar>(v: T): Omit<T, 'value'> & { value: string | null } {
+  return { ...v, value: v.isSecret ? null : v.value }
+}
+
 function envVarLevel(v: EnvVar): 'organization' | 'project' | 'workspace' {
   if (v.workspaceId) return 'workspace'
   return v.projectId ? 'project' : 'organization'
@@ -2628,7 +2633,7 @@ const mockDb: DatabaseAdapter = {
       if (v.name === row.name && envVarAtPlace(v, place)) throw uniqueViolation()
     }
     store.envVars.set(row.id, row)
-    return row
+    return shownEnvVar(row)
   },
   async listEnvVarsByOrganization(organizationId) {
     const rows = [...store.envVars.values()]
@@ -2636,7 +2641,7 @@ const mockDb: DatabaseAdapter = {
       data: rows
         .filter((v) => v.organizationId === organizationId && v.projectId === null)
         .map((v) => ({
-          ...v,
+          ...shownEnvVar(v),
           overriddenIn: new Set(
             rows.filter((o) => o.projectId !== null && o.name === v.name).map((o) => o.projectId),
           ).size,
@@ -2647,23 +2652,27 @@ const mockDb: DatabaseAdapter = {
   },
   async listEnvVarsByProject(organizationId, projectId) {
     return {
-      data: [...store.envVars.values()].filter(
-        (v) =>
-          v.organizationId === organizationId &&
-          v.projectId === projectId &&
-          v.workspaceId === null,
-      ),
+      data: [...store.envVars.values()]
+        .filter(
+          (v) =>
+            v.organizationId === organizationId &&
+            v.projectId === projectId &&
+            v.workspaceId === null,
+        )
+        .map(shownEnvVar),
       nextCursor: null,
     }
   },
   async listEnvVarsByWorkspace(organizationId, projectId, workspaceId) {
     return {
-      data: [...store.envVars.values()].filter(
-        (v) =>
-          v.organizationId === organizationId &&
-          v.projectId === projectId &&
-          v.workspaceId === workspaceId,
-      ),
+      data: [...store.envVars.values()]
+        .filter(
+          (v) =>
+            v.organizationId === organizationId &&
+            v.projectId === projectId &&
+            v.workspaceId === workspaceId,
+        )
+        .map(shownEnvVar),
       nextCursor: null,
     }
   },
@@ -2679,7 +2688,7 @@ const mockDb: DatabaseAdapter = {
       const level = envVarLevel(v) as 'organization' | 'project'
       const overriding = rows.filter((o) => o.workspaceId !== null && o.name === v.name)
       return {
-        ...v,
+        ...shownEnvVar(v),
         level,
         setAt: { level, id: v.projectId ?? v.organizationId, name: null },
         reach: level === 'project' ? envVarReach(v) : null,
@@ -2716,7 +2725,7 @@ const mockDb: DatabaseAdapter = {
       const below = inPlace.find((o) => o.name === v.name && envVarRank(o) > envVarRank(v))
       const overrides = below ? envVarLevel(below) : null
       return {
-        ...v,
+        ...shownEnvVar(v),
         level,
         source: { level, id: v.workspaceId ?? v.projectId ?? v.organizationId, name: null },
         overrides: overrides === 'project' || overrides === 'organization' ? overrides : null,
@@ -2736,7 +2745,7 @@ const mockDb: DatabaseAdapter = {
     }
     const updated = { ...v, ...data, updatedAt: now() }
     store.envVars.set(id, updated)
-    return updated
+    return shownEnvVar(updated)
   },
   async createEnvVarWithReach(data, placeIds) {
     const ids = [...new Set(placeIds)]

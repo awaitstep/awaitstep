@@ -167,6 +167,7 @@ import type {
   WorkspacePageOverview,
   EnvVar,
   OrgEnvVar,
+  ShownEnvVar,
   ResolvedProjectVariable,
   ResolvedWorkspaceVariable,
   VariablePlace,
@@ -2317,7 +2318,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     name: string
     value: string
     isSecret: boolean
-  }): Promise<EnvVar | null> {
+  }): Promise<ShownEnvVar | null> {
     return this._envVars.create(data)
   }
   listEnvVarsByOrganization(
@@ -2332,7 +2333,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     projectId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this._envVars.listByProject(organizationId, projectId, pagination)
   }
   listEnvVarsByWorkspace(
@@ -2340,7 +2341,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     projectId: string,
     workspaceId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this._envVars.listByWorkspace(organizationId, projectId, workspaceId, pagination)
   }
   listResolvedVariablesForProject(
@@ -2361,7 +2362,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean; allPlaces?: true },
-  ): Promise<EnvVar | null> {
+  ): Promise<ShownEnvVar | null> {
     return this._envVars.update(id, place, data)
   }
   createEnvVarWithReach(

@@ -84,6 +84,7 @@ export type {
   WorkspaceKeyCount,
   EnvVar,
   OrgEnvVar,
+  ShownEnvVar,
   VariableReach,
   VariableReachInput,
   VariableReachPlace,

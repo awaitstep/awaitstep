@@ -132,6 +132,7 @@ import type {
   WorkflowPageSummary,
   WorkspacePageOverview,
   OrgEnvVar,
+  ShownEnvVar,
   ResolvedProjectVariable,
   ResolvedWorkspaceVariable,
   VariablePlace,
@@ -1324,7 +1325,7 @@ export interface DatabaseAdapter
     isSecret: boolean
     /** False when the caller lists the places next (`addEnvVarReach`); default true. */
     allPlaces?: boolean
-  }): Promise<EnvVar | null>
+  }): Promise<ShownEnvVar | null>
   /** The organization's own rows, each with how many projects `visibleTo` can open set the name themselves. */
   listEnvVarsByOrganization(
     organizationId: string,
@@ -1337,13 +1338,13 @@ export interface DatabaseAdapter
     organizationId: string,
     projectId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>>
+  ): Promise<PaginatedResult<ShownEnvVar>>
   listEnvVarsByWorkspace(
     organizationId: string,
     projectId: string,
     workspaceId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>>
+  ): Promise<PaginatedResult<ShownEnvVar>>
   /** Each name once as the project resolves it (project over org), with where it is set and the viewer's workspaces that override it. */
   listResolvedVariablesForProject(
     organizationId: string,
@@ -1366,7 +1367,7 @@ export interface DatabaseAdapter
     id: string,
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean; allPlaces?: true },
-  ): Promise<EnvVar | null>
+  ): Promise<ShownEnvVar | null>
   /**
    * Writes a project's or organization's variable that applies only to the
    * listed workspaces / projects, with its list, in one atomic batch. Places
@@ -1385,7 +1386,7 @@ export interface DatabaseAdapter
       isSecret: boolean
     },
     placeIds: string[],
-  ): Promise<{ row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }>
+  ): Promise<{ row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }>
   /**
    * `updateEnvVar`, and the listed places added to the variable's list, in one
    * atomic batch. Never narrows: a variable that applies everywhere answers
@@ -1398,7 +1399,9 @@ export interface DatabaseAdapter
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean },
     placeIds: string[],
-  ): Promise<{ row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }>
+  ): Promise<
+    { row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }
+  >
   /** Deletes the row where it is addressed — false when no row matched there. */
   /** The deleted variable's name; null when none at that place. */
   deleteEnvVar(id: string, place: VariablePlace): Promise<string | null>

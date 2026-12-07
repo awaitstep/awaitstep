@@ -1008,7 +1008,13 @@ export interface VariableReach {
 export type VariableReachInput = { all: true } | { all: false; ids: string[] }
 
 /** An org-wide variable with how many projects (the viewer can open) set their own value. */
-export type OrgEnvVar = EnvVar & { overriddenIn: number; reach: VariableReach }
+/**
+ * A variable as every read and write answers it: a secret's value is never
+ * read from the database (null). Only a deploy's resolution reads the values.
+ */
+export type ShownEnvVar = Omit<EnvVar, 'value'> & { value: string | null }
+
+export type OrgEnvVar = ShownEnvVar & { overriddenIn: number; reach: VariableReach }
 
 /** The place a resolved value comes from; `name` is null in a schema without the org table. */
 export interface VariableSource {
@@ -1018,7 +1024,7 @@ export interface VariableSource {
 }
 
 /** Project settings → Variables: each name once, the project's value over the org's. */
-export type ResolvedProjectVariable = EnvVar & {
+export type ResolvedProjectVariable = ShownEnvVar & {
   level: 'organization' | 'project'
   setAt: VariableSource
   /** The workspaces the viewer can open that set their own value. */
@@ -1028,7 +1034,7 @@ export type ResolvedProjectVariable = EnvVar & {
 }
 
 /** Workspace settings → Variables: each name once, the closest level winning. */
-export type ResolvedWorkspaceVariable = EnvVar & {
+export type ResolvedWorkspaceVariable = ShownEnvVar & {
   level: VariableLevel
   source: VariableSource
   /** The level whose value this one replaces, when it replaces one. */
