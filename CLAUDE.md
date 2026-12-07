@@ -142,7 +142,8 @@ When review feedback is shared, work through **every** comment in it — in full
 
 ## Release Notes (What's new)
 
-- A user-visible `feat:`/`fix:` adds a fragment in `apps/web/release-notes/<slug>.md` (copy `_template.md.example`), written for people using the dashboard, not the commit log. The file name is the note's id — never rename it once shipped. Only the newest 20 are bundled.
+- What's new lists **product changes only**, never the commit log. A note is written only for: a **new capability** people will use (`new`), a **change to how something they already use works** (`improved`), or a **fix to a serious problem** — lost work, a broken deploy or run, security, data shown to the wrong person (`fixed`). Small polish, copy, layout, refactors and minor fixes get **no** note. Related changes share one note; extend an unreleased note rather than adding a second.
+- The note is a fragment in `apps/web/release-notes/<slug>.md` (copy `_template.md.example`): one plain paragraph, then up to 6 `- ` highlights. A `new` note carries a screenshot (`image:` + `imageAlt:`, a `.webp` under 200 KB in `apps/web/public/whats-new/`, no real names, emails or keys in frame); the release-notes tests check the file is there, is `.webp` and is under 200 KB. The file name is the note's id — never rename it once shipped. Only the newest 20 are bundled.
 
 ## UI Copy
 
