@@ -1,3 +1,4 @@
+import { wideWorkflow } from '../lib/workflow-row.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -165,16 +166,19 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
     return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
   }
 
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
+  if (!c.get('workflow')) return c.json({ error: 'Workflow not found' }, 404)
   // Everything the save is judged against, in one round: the files decide
-  // the seeds below, the version and deployment decide how it is written.
+  // the seeds below, the version and deployment decide how it is written,
+  // and the workflow's own columns (a trigger-code setting still in use) are
+  // read here, by the one handler that judges them.
   // What it calls out of its reach is said with the save, not refused: a
   // deploy, a test session and a local run refuse it.
-  const [reads, unreachable] = await Promise.all([
+  const [reads, unreachable, workflow] = await Promise.all([
     readForSave(db, workflowId),
     unreachableCalls(db, workflowId, c.get('organizationId'), savedIr),
+    wideWorkflow(c),
   ])
+  if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
   const storedFiles = reads.files
 
   // A file snapshot or legacy trigger-code / dependencies block is honoured
@@ -352,7 +356,7 @@ versions.post(
  * as a save; no precondition, since the graph is whatever the version holds.
  */
 versions.post('/:workflowId/versions/commit', async (c) => {
-  const workflow = c.get('workflow')
+  const workflow = await wideWorkflow(c)
   if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
   const result = await commitProjectFiles(c.get('db'), {
     workflowId: workflow.id,
@@ -388,7 +392,11 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
   const workflowId = c.req.param('workflowId')
   const versionId = c.req.param('versionId')
 
-  const targetVersion = await db.getWorkflowVersionById(versionId)
+  // The version, and beside it the workflow's trigger-code setting its uses are judged with.
+  const [targetVersion, workflow] = await Promise.all([
+    db.getWorkflowVersionById(versionId),
+    wideWorkflow(c),
+  ])
   if (!targetVersion || targetVersion.workflowId !== workflowId) {
     return c.json({ error: 'Not found' }, 404)
   }
@@ -408,9 +416,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
       // The reverted document is current now: its uses replace the ones the
       // version it replaced recorded, or the delete guard would judge the wrong code.
       ...(revertedDoc && {
-        uses: workflowLibraryUses(
-          withLegacyTriggerCode(revertedDoc, c.get('workflow')?.triggerCode),
-        ),
+        uses: workflowLibraryUses(withLegacyTriggerCode(revertedDoc, workflow?.triggerCode)),
       }),
     }),
     revertedDoc

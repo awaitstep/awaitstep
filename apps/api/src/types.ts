@@ -6,6 +6,7 @@ import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
   Workflow,
+  WorkflowScope,
   ConnectionPlace,
   WorkspaceChip,
   LibraryItemAccess,
@@ -186,7 +187,10 @@ export interface AppEnv {
       twoFactorEnabled?: boolean | null
     } | null
     session: { id: string; userId: string; expiresAt: Date; createdAt?: Date | string } | null
-    workflow: Workflow | undefined
+    /** The route's workflow, without its variables, trigger code, dependencies or legacy deploy config. */
+    workflow: WorkflowScope | undefined
+    /** The whole row, once a handler asked for it (`wideWorkflow`): never set by a middleware. */
+    workflowRow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined
     /** What's new, newest first: the app's notes and the extensions'. */

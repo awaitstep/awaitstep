@@ -225,6 +225,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowBuildColumns,
   WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -1399,6 +1400,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getWorkflowById(id: string): Promise<Workflow | null> {
     return this._workflows.getById(id)
+  }
+  getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
+    return this._workflows.getBuildColumns(id)
   }
   listWorkflowsByProject(
     projectId: string,

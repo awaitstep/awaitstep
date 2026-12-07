@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import { nanoid } from 'nanoid'
 import type { DeployProgressEvent, DeployResult } from '@awaitstep/codegen'
-import { STALE_DEPLOY_MS, type SettledDeploymentStatus, type Workflow } from '@awaitstep/db'
+import { STALE_DEPLOY_MS, type SettledDeploymentStatus, type WorkflowScope } from '@awaitstep/db'
 import { sharedDeployGroupKey } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import type { DeployContext } from './deploy-prepare.js'
@@ -38,7 +38,7 @@ export interface DeployRunHooks {
  */
 export async function runDeploy(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   prepared: DeployContext,
   hooks: DeployRunHooks = {},
 ): Promise<{ deploymentId: string; result: DeployResult }> {
@@ -189,7 +189,7 @@ function watchForCancel(
  */
 async function tellSharedDeploy(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   version: number,
 ): Promise<void> {
   if (!workflow.sharedAt || !workflow.workspaceId) return

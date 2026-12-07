@@ -612,10 +612,12 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async getWorkflowForUser(userId, workflowId) {
-    const workflow = store.workflows.get(workflowId)
-    if (!workflow || !memberOfTestOrg(userId)) return null
-    const project = store.projects.get(workflow.projectId)
+    const stored = store.workflows.get(workflowId)
+    if (!stored || !memberOfTestOrg(userId)) return null
+    const project = store.projects.get(stored.projectId)
     if (!project || project.organizationId !== TEST_ORG_ID) return null
+    // As the real read: the scope leaves the variables and build columns out.
+    const { envVars: _e, triggerCode: _t, dependencies: _d, deployConfig: _c, ...workflow } = stored
     return { workflow, organizationId: project.organizationId, ...testGrantRows() }
   },
   async getWorkflowInProject(userId, workflowId, ref, workspace) {
@@ -1068,6 +1070,12 @@ const mockDb: DatabaseAdapter = {
   },
   async getWorkflowById(id) {
     return store.workflows.get(id) ?? null
+  },
+  async getWorkflowBuildColumns(id) {
+    const stored = store.workflows.get(id)
+    if (!stored) return null
+    const { envVars, triggerCode, dependencies, deployConfig } = stored
+    return { envVars, triggerCode, dependencies, deployConfig }
   },
   async listWorkflowsByProject(projectId) {
     return {

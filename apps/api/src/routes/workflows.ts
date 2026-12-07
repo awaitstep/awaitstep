@@ -14,6 +14,7 @@ import {
   reservedEnvVarIssue,
 } from '@awaitstep/ir'
 import { inheritedWorkspaceRole, workspaceCapabilities } from '@awaitstep/ir'
+import { wideWorkflow } from '../lib/workflow-row.js'
 import { unresolvableEnvRefs } from '../lib/env-resolve.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
@@ -153,7 +154,8 @@ workflows.get('/', zValidator('query', listQuerySchema), async (c) => {
 })
 
 workflows.get('/:id', async (c) => {
-  const workflow = c.get('workflow')
+  // The whole record, variables and trigger code included: read here, not by every request's scope.
+  const workflow = await wideWorkflow(c)
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   return c.json(workflowRecord(workflow))
 })
@@ -169,20 +171,23 @@ workflows.get('/:id/summary', async (c) => {
 
 workflows.get('/:id/full', async (c) => {
   const db = c.get('db')
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Not found' }, 404)
+  const scope = c.get('workflow')
+  if (!scope) return c.json({ error: 'Not found' }, 404)
 
   const versionId = c.req.query('version')
 
-  const [liveDeployments, versionsResult, latest, projectFiles, handlersFile, requested] =
+  // The record's own columns (variables, trigger code) are read beside the rest.
+  const [workflow, liveDeployments, versionsResult, latest, projectFiles, handlersFile, requested] =
     await Promise.all([
-      db.listLiveDeployments(workflow.id),
-      db.listVersionsByWorkflow(workflow.id, { limit: 100 }),
-      versionId ? null : db.getLatestVersion(workflow.id),
-      db.listWorkflowFileSummaries(workflow.id),
-      db.getWorkflowFile(workflow.id, PROJECT_HANDLERS_PATH),
+      wideWorkflow(c),
+      db.listLiveDeployments(scope.id),
+      db.listVersionsByWorkflow(scope.id, { limit: 100 }),
+      versionId ? null : db.getLatestVersion(scope.id),
+      db.listWorkflowFileSummaries(scope.id),
+      db.getWorkflowFile(scope.id, PROJECT_HANDLERS_PATH),
       versionId ? db.getWorkflowVersionById(versionId) : null,
     ])
+  if (!workflow) return c.json({ error: 'Not found' }, 404)
   const versions = versionsResult.data
 
   // The current version is the highest-numbered one — the row a save builds
@@ -283,7 +288,8 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
   // The variables as this request read them: the UPDATE only writes while they are still stored.
   let guard: { storedEnvVars: string | null } | undefined
   if (envVars !== undefined) {
-    const current = c.get('workflow')
+    // Only a change to the variables reads the stored ones it is judged against.
+    const current = await wideWorkflow(c)
     if (!current) return c.json({ error: 'Not found' }, 404)
     if (
       envVarsBase !== undefined &&
@@ -387,7 +393,12 @@ workflows.patch(
 
     // The target is read with the caller's roles there: moving into a
     // project is a project admin's act, and a hidden one is not found.
-    const target = await db.getProjectIfMember(c.get('userId'), { id: targetProjectId })
+    // Beside it, the workflow's own variables: what the move may leave unresolved.
+    const [target, moving] = await Promise.all([
+      db.getProjectIfMember(c.get('userId'), { id: targetProjectId }),
+      wideWorkflow(c),
+    ])
+    if (!moving) return c.json({ error: 'Not found' }, 404)
     if (!target || target.project.organizationId !== organizationId) {
       return c.json({ error: 'Target project not found' }, 404)
     }
@@ -404,7 +415,7 @@ workflows.patch(
     // one query, both project and org scope, no page limit. Listing the
     // first 100 project variables per reference missed org-level ones and
     // warned about variables that resolve perfectly well.
-    const warnings = await unresolvableEnvRefs(db, organizationId, targetProjectId, workflow)
+    const warnings = await unresolvableEnvRefs(db, organizationId, targetProjectId, moving)
 
     // Into the target's oldest workspace in the same statement: a workflow
     // left in a workspace of its old project would be read and deleted there.

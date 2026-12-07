@@ -40,9 +40,10 @@ import {
 import type {
   DatabaseAdapter,
   DeploymentLibraryVersion,
-  Workflow,
+  WorkflowScope,
   WorkflowVersion,
 } from '@awaitstep/db'
+import { workflowRowOf } from './workflow-row.js'
 import type { AppNodeRegistry } from './node-registry.js'
 import { createMergedNodeRegistry } from './node-registry.js'
 import { providerRunsAs, resolveProvider, validateNodesForProvider } from './provider-resolver.js'
@@ -152,7 +153,12 @@ export interface WorkflowPrepareError {
 
 export interface WorkflowPrepareInput {
   db: DatabaseAdapter
-  workflow: Workflow
+  /**
+   * The request's workflow. The columns its scope leaves unread (variables,
+   * trigger code, dependencies) are read here, beside the version; a caller
+   * that already holds the whole row passes that and nothing is read twice.
+   */
+  workflow: WorkflowScope
   organizationId: string
   projectId: string
   nodeRegistry?: AppNodeRegistry
@@ -206,23 +212,27 @@ export interface WorkflowPrepareInput {
 export async function prepareWorkflow(
   input: WorkflowPrepareInput,
 ): Promise<WorkflowContext | WorkflowPrepareError> {
-  const { db, workflow, organizationId } = input
+  const { db, organizationId } = input
+  const scope = input.workflow
   const mode: PrepareMode = input.mode ?? 'deploy'
   const lenient = mode === 'read'
   const diagnostics: PrepareDiagnostic[] = []
   const checked: DiagnosticSource[] = []
 
-  const versionId = input.version?.id ?? input.versionId ?? workflow.currentVersionId
+  const versionId = input.version?.id ?? input.versionId ?? scope.currentVersionId
   if (!versionId) return { error: NO_VERSION_MESSAGE, status: 400 }
 
   // Only the current version reads the live project-file table; older
   // versions deploy their snapshot, so their rows are never fetched.
-  const isCurrentVersion = versionId === workflow.currentVersionId
-  const [version, loadedFiles] = await Promise.all([
+  const isCurrentVersion = versionId === scope.currentVersionId
+  const [version, loadedFiles, workflow] = await Promise.all([
     input.version ?? db.getWorkflowVersionById(versionId),
-    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
+    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(scope.id) : [],
+    workflowRowOf(db, scope),
   ])
   let projectFiles = input.projectFiles ?? loadedFiles
+  // Deleted since the request's scope was read.
+  if (!workflow) return { error: 'Workflow not found', status: 404 }
   if (!version || version.workflowId !== workflow.id) {
     return { error: 'Version not found', status: 404 }
   }

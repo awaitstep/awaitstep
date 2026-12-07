@@ -1,3 +1,4 @@
+import { wideWorkflow, workflowRowOf } from '../lib/workflow-row.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -27,10 +28,10 @@ import {
 } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
-  Workflow,
   WorkflowFile,
   WorkflowFileSummary,
   WorkflowVersion,
+  WorkflowScope,
 } from '@awaitstep/db'
 import { etag, requestedHash, retiredByDelete, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
@@ -86,7 +87,10 @@ function summarize(file: WorkflowFileSummary) {
  * once per request and passed on: the source mode and the legacy
  * trigger-code lookup are both questions about this same row.
  */
-function currentVersion(db: DatabaseAdapter, workflow: Workflow): Promise<WorkflowVersion | null> {
+function currentVersion(
+  db: DatabaseAdapter,
+  workflow: WorkflowScope,
+): Promise<WorkflowVersion | null> {
   if (!workflow.currentVersionId) return Promise.resolve(null)
   return db.getWorkflowVersionById(workflow.currentVersionId)
 }
@@ -162,10 +166,13 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
   // One listing answers the count and total-size caps and the collision
   // check; the version row is what the handler write rules are judged
   // against.
-  const [existing, version] = await Promise.all([
+  // The workflow's trigger-code setting is one of those rules' inputs: read beside them.
+  const [existing, version, row] = await Promise.all([
     db.listWorkflowFileSummaries(workflow.id),
     currentVersion(db, workflow),
+    wideWorkflow(c),
   ])
+  if (!row) return c.json({ error: 'Not found' }, 404)
 
   const current = existing.find((f) => f.path === path) ?? null
   const collision = findProjectPathCollision(
@@ -179,7 +186,7 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
   // one write is just the smallest change set.
   const writeErrors = await projectWriteRuleErrors({
     db,
-    workflow,
+    workflow: row,
     version,
     existing,
     changes: [{ path, source }],
@@ -232,7 +239,7 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
 /** The workflow's chosen deploy provider, else the only provider this build knows. */
 async function conversionAdapter(
   db: DatabaseAdapter,
-  workflow: Workflow,
+  workflow: WorkflowScope,
 ): Promise<WorkflowProvider> {
   // The annotation model predates connections; a project with none still
   // converts through the build's default provider.
@@ -248,7 +255,7 @@ async function conversionAdapter(
 async function planConversion(
   db: DatabaseAdapter,
   adapter: WorkflowProvider,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   /**
    * The current version row, as a promise so this still runs in parallel
    * with the caller's other reads. Awaited only on the path that needs it —
@@ -268,14 +275,19 @@ async function planConversion(
   if (!convert) {
     return { error: `The ${adapter.name} provider has no annotation model to convert`, status: 501 }
   }
-  const existing = await db.listWorkflowFiles(workflow.id)
+  // The files, and the trigger-code setting a project without handlers.ts converts from.
+  const [existing, row] = await Promise.all([
+    db.listWorkflowFiles(workflow.id),
+    workflowRowOf(db, workflow),
+  ])
+  if (!row) return { error: 'Not found', status: 404 }
   if (hasHandlerModules(projectHandlerModules(existing))) {
     return { error: 'The project already uses handler modules', status: 409 }
   }
   const stored = existing.find((f) => f.path === PROJECT_HANDLERS_PATH) ?? null
   const legacy = stored
     ? ({ source: stored.source, origin: 'file' } as const)
-    : await legacyTriggerCode(db, workflow, version ? await version : undefined)
+    : await legacyTriggerCode(db, row, version ? await version : undefined)
   if (!legacy) {
     return { error: 'Nothing to convert: no handlers.ts and no trigger code', status: 404 }
   }

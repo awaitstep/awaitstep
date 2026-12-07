@@ -5,8 +5,8 @@ import type {
   DatabaseAdapter,
   DeployedConnection,
   RunTrigger,
-  Workflow,
   WorkflowRun,
+  WorkflowScope,
 } from '@awaitstep/db'
 import type { InputProblem } from '@awaitstep/ir'
 import type { AppEmails, AppEnv } from '../types.js'
@@ -102,7 +102,7 @@ export type RunStartOutcome =
 /** Everything a start reads about where the workflow is live, once. */
 export interface LiveWorkflow {
   deps: RunStartDeps
-  workflow: Workflow
+  workflow: WorkflowScope
   connection: DeployedConnection
   adapter: WorkflowProvider
   /** What the provider calls the workflow there: runs are started under it. */
@@ -180,7 +180,7 @@ export type CallAnswer = Exclude<FunctionCallResult, { kind: 'refused' }>
 
 /** Where a call was made: the workflow and what is live on that account. */
 export interface CallPlace {
-  workflow: Workflow
+  workflow: WorkflowScope
   versionId: string | null
   versionNumber: number | null
   connectionId: string
@@ -223,7 +223,7 @@ export async function recordCall(
 /** Only on a failure: where the function lives, for the Inbox and the email. */
 async function tellCallFailed(
   deps: RunStartDeps,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   run: WorkflowRun,
 ): Promise<void> {
   const target = await deps.db.getWorkflowFailurePlace(workflow.id, deps.organizationId)

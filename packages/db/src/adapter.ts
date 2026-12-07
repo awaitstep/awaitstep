@@ -163,6 +163,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowBuildColumns,
   WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -572,6 +573,11 @@ export interface DatabaseAdapter
     kind?: 'workflow' | 'script'
   }): Promise<Workflow | null>
   getWorkflowById(id: string): Promise<Workflow | null>
+  /**
+   * The columns a request's workflow scope leaves unread (variables, trigger
+   * code, dependencies, legacy deploy config), by primary key.
+   */
+  getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null>
   listWorkflowsByProject(
     projectId: string,
     pagination?: PaginationParams,

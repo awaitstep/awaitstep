@@ -1,7 +1,7 @@
 import type { ProviderConfig } from '@awaitstep/codegen'
 import type { ArtifactIR } from '@awaitstep/ir'
 import { globalEnvRefName } from '@awaitstep/ir'
-import type { DatabaseAdapter, ResolvedEnvVar, Workflow } from '@awaitstep/db'
+import type { DatabaseAdapter, ResolvedEnvVar, Workflow, WorkflowScope } from '@awaitstep/db'
 import type { AppNodeRegistry } from './node-registry.js'
 
 export function collectRequiredEnvVars(ir: ArtifactIR, nodeRegistry?: AppNodeRegistry): string[] {
@@ -27,7 +27,7 @@ export interface WorkflowPlace {
 }
 
 /** The workflow's own place, from its row. */
-export function placeOf(organizationId: string, workflow: Workflow): WorkflowPlace {
+export function placeOf(organizationId: string, workflow: WorkflowScope): WorkflowPlace {
   return { organizationId, projectId: workflow.projectId, workspaceId: workflow.workspaceId }
 }
 

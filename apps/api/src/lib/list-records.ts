@@ -1,8 +1,8 @@
 import type {
   DeploymentListItem,
-  Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  WorkflowScope,
 } from '@awaitstep/db'
 
 // List rows as their pages render them. Code, IR, outputs, snapshots and the
@@ -107,7 +107,7 @@ export interface WorkflowListRecord {
   updatedAt: string
 }
 
-export function workflowListRecord(row: Workflow): WorkflowListRecord {
+export function workflowListRecord(row: WorkflowScope): WorkflowListRecord {
   return {
     id: row.id,
     projectId: row.projectId,

@@ -2,7 +2,7 @@ import { contentHash, projectBundleFiles } from '@awaitstep/codegen'
 import type { SourceDiagnostic, DiagnosticSource } from '@awaitstep/codegen'
 import { collectCompileErrors } from '@awaitstep/codegen/transpile'
 import { PACKAGE_MANIFEST_PATH, validatePackageManifest } from '@awaitstep/ir'
-import type { DatabaseAdapter, Workflow } from '@awaitstep/db'
+import type { DatabaseAdapter, WorkflowScope } from '@awaitstep/db'
 import { escapingImports } from './import-check.js'
 
 /**
@@ -26,7 +26,10 @@ export interface BlankSource {
 }
 
 /** True when a read of this workflow has no version to generate from. */
-export function hasNoVersion(workflow: Workflow, requestedVersionId: string | undefined): boolean {
+export function hasNoVersion(
+  workflow: WorkflowScope,
+  requestedVersionId: string | undefined,
+): boolean {
   return !requestedVersionId && !workflow.currentVersionId
 }
 
@@ -75,7 +78,7 @@ export async function projectFileDiagnostics(
 
 export async function readBlankSource(
   db: DatabaseAdapter,
-  workflow: Workflow,
+  workflow: WorkflowScope,
 ): Promise<BlankSource> {
   const stored = await db.listWorkflowFiles(workflow.id)
   const bundled = projectBundleFiles(stored.map(({ path, source }) => ({ path, source })))

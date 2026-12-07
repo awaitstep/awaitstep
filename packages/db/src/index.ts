@@ -160,6 +160,8 @@ export type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowBuildColumns,
+  WorkflowScope,
   WorkflowInProjectAccess,
   WorkspacePersonRow,
   ProjectMemberRow,

@@ -1,3 +1,4 @@
+import { wideWorkflow } from '../lib/workflow-row.js'
 import { Hono } from 'hono'
 import { parseOptionalJson } from '../lib/validation.js'
 import { prepareWorkflow, isPrepareError } from '../lib/workflow-prepare.js'
@@ -170,10 +171,14 @@ source.post('/:workflowId/source/check', async (c) => {
   // current version reads them at all — so both go out at once rather than
   // the prepare waiting on this one to issue its own.
   const isCurrentVersion = versionId === workflow.currentVersionId
-  const [version, stored] = await Promise.all([
+  // The whole workflow row goes with them: candidates are judged against its
+  // settings, and the prepare below is handed it rather than reading it again.
+  const [version, stored, row] = await Promise.all([
     db.getWorkflowVersionById(versionId),
     isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
+    wideWorkflow(c),
   ])
+  if (!row) return c.json({ error: 'Not found' }, 404)
   if (!version || version.workflowId !== workflow.id) {
     return c.json({ error: 'Version not found' }, 404)
   }
@@ -181,9 +186,9 @@ source.post('/:workflowId/source/check', async (c) => {
   // The overlay is also where the candidates are judged — by the same rules
   // the matching write path applies, so a check cannot bless what a save
   // would refuse.
-  let judged: JudgedState = judgedState(workflow, isCurrentVersion ? stored : undefined)
+  let judged: JudgedState = judgedState(row, isCurrentVersion ? stored : undefined)
   if (candidates.length > 0) {
-    const built = await buildCandidateOverlay({ db, workflow, version, stored, candidates })
+    const built = await buildCandidateOverlay({ db, workflow: row, version, stored, candidates })
     if (isCandidateRefusal(built)) {
       return c.json(
         { error: built.error, ...(built.details !== undefined && { details: built.details }) },

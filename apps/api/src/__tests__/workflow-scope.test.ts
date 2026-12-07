@@ -116,3 +116,65 @@ describe('a workflow item’s access', () => {
     expect(reads.workflow).toHaveBeenCalledTimes(1)
   })
 })
+
+// The access read holds the workflow's place, never its variables or code:
+// those are read by primary key, once, by the handler that answers with them.
+describe('a workflow’s variables and build columns', () => {
+  const PROJECT = `projectId=${TEST_PROJECT_ID}`
+
+  beforeEach(async () => {
+    await mockDb.updateWorkflow('wf-1', {
+      triggerCode: 'export default {}',
+      envVarList: [{ name: 'TOKEN', value: 'hidden', isSecret: true }],
+    })
+  })
+
+  it.each([
+    ['its page', `/api/workflows/wf-1/page/place?${PROJECT}`],
+    ['its summary', `/api/workflows/wf-1/summary?${PROJECT}`],
+    ['its runs', `/api/workflows/wf-1/runs?${PROJECT}`],
+    ['its versions', `/api/workflows/wf-1/versions?${PROJECT}`],
+    ['its deployments', `/api/workflows/wf-1/deployments?${PROJECT}`],
+    ['its own nodes', `/api/workflows/wf-1/custom-nodes?${PROJECT}`],
+  ])('are not read for %s', async (_name, path) => {
+    const columns = vi.spyOn(mockDb, 'getWorkflowBuildColumns')
+    const whole = vi.spyOn(mockDb, 'getWorkflowById')
+    const res = await app.request(path)
+    expect(res.status).toBeLessThan(500)
+    expect(columns).not.toHaveBeenCalled()
+    expect(whole).not.toHaveBeenCalled()
+  })
+
+  it('are read once for the workflow itself, the secret masked', async () => {
+    const columns = vi.spyOn(mockDb, 'getWorkflowBuildColumns')
+    const res = await app.request(`/api/workflows/wf-1?${PROJECT}`)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { triggerCode: string; envVars: string }
+    expect(body.triggerCode).toBe('export default {}')
+    expect(body.envVars).toContain('TOKEN')
+    expect(body.envVars).not.toContain('hidden')
+    expect(columns).toHaveBeenCalledTimes(1)
+  })
+
+  it('answer not found when the workflow went between the two reads', async () => {
+    vi.spyOn(mockDb, 'getWorkflowBuildColumns').mockResolvedValue(null)
+    const res = await app.request(`/api/workflows/wf-1?${PROJECT}`)
+    expect(res.status).toBe(404)
+  })
+
+  it('are read for a change to the variables, and not for a rename', async () => {
+    const columns = vi.spyOn(mockDb, 'getWorkflowBuildColumns')
+    const patch = (body: unknown) =>
+      app.request(`/api/workflows/wf-1?${PROJECT}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await patch({ name: 'Renamed' })).status).toBe(200)
+    expect(columns).not.toHaveBeenCalled()
+    expect(
+      (await patch({ envVars: [{ name: 'TOKEN', value: 'next', isSecret: true }] })).status,
+    ).toBe(200)
+    expect(columns).toHaveBeenCalledTimes(1)
+  })
+})

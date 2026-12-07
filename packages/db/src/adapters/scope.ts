@@ -1,4 +1,13 @@
-import { and, asc, eq, isNotNull, aliasedTable, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  isNotNull,
+  aliasedTable,
+  sql,
+  type Column,
+} from 'drizzle-orm'
 import type {
   GrantRows,
   MemberRole,
@@ -9,9 +18,9 @@ import type {
   ProjectRef,
   ScopeRows,
   ScopeSlugs,
-  Workflow,
   WorkflowAccess,
   WorkflowInProjectAccess,
+  WorkflowScope,
   WorkspaceAccess,
   WorkspaceIds,
   WorkspaceInProjectRef,
@@ -188,6 +197,22 @@ export class ScopeAdapter {
     return rows[0] ?? null
   }
 
+  /**
+   * The columns a request holds of its workflow: everything but the variables,
+   * the trigger code, the dependencies and the legacy deploy config.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an aliased table of either dialect
+  private workflowScope(wf: any) {
+    const {
+      envVars: _envVars,
+      triggerCode: _triggerCode,
+      dependencies: _dependencies,
+      deployConfig: _deployConfig,
+      ...scope
+    } = getTableColumns(wf) as Record<string, Column>
+    return scope
+  }
+
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
   async getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null> {
     const wf = aliasedTable(this.t.workflows, 'wf')
@@ -199,7 +224,7 @@ export class ScopeAdapter {
     const wm = aliasedTable(this.t.workspaceMembers, 'mwm')
     const rows = await this.db
       .select({
-        workflow: wf,
+        workflow: this.workflowScope(wf),
         organizationId: p.organizationId,
         orgRole: me.role,
         projectGrant: pm.role,
@@ -222,7 +247,7 @@ export class ScopeAdapter {
     const row = rows[0]
     if (!row) return null
     return {
-      workflow: row.workflow as Workflow,
+      workflow: row.workflow as WorkflowScope,
       organizationId: row.organizationId,
       orgRole: row.orgRole,
       projectGrant: row.projectGrant,
@@ -253,7 +278,7 @@ export class ScopeAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        workflow: wf,
+        workflow: this.workflowScope(wf),
         projectId: p.id,
         organizationId: p.organizationId,
         projectName: p.name,
@@ -303,7 +328,7 @@ export class ScopeAdapter {
     if (!row) return null
     if (workspace !== undefined && row.namedId === null) return null
     return {
-      workflow: row.workflow as Workflow,
+      workflow: row.workflow as WorkflowScope,
       organizationId: row.organizationId,
       project: { id: row.projectId, organizationId: row.organizationId, name: row.projectName },
       named:

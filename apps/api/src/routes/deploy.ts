@@ -5,7 +5,7 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { DeployResult, DeployConfigResponse } from '@awaitstep/codegen'
-import type { Workflow } from '@awaitstep/db'
+import type { WorkflowScope } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { recordAudit } from '../lib/audit.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
@@ -421,7 +421,7 @@ function againAsSent(body: string, contentType: string): RunPayload {
  */
 async function startRun(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   connectionId: string,
   readPayload: () => Promise<RunPayload | null>,
 ) {

@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import type { Workflow } from '@awaitstep/db'
+import type { WorkflowScope } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectScopes, apiKeyWorkspaceScopes, isSession } from './auth.js'
 import { applyGrantRows } from './access.js'
@@ -11,7 +11,7 @@ import { MISSING_PROJECT, sessionProjectRef, workspaceParam } from './project.js
  * Whether a scoped key reaches the workflow: a project-level key by the
  * workflow's project, a workspace-level key by its workspace.
  */
-function keyReaches(c: Context<AppEnv>, workflow: Workflow): boolean {
+function keyReaches(c: Context<AppEnv>, workflow: WorkflowScope): boolean {
   const level = apiKeyLevel(c)
   if (level === 'project') return apiKeyProjectScopes(c).includes(workflow.projectId)
   if (level === 'workspace') return apiKeyWorkspaceScopes(c).includes(workflow.workspaceId)

@@ -1670,9 +1670,29 @@ export interface WorkspaceAccess extends GrantRows, WorkspaceIds {
   projectName: string
 }
 
+/**
+ * A workflow as a request holds it: what the scope checks and most handlers
+ * read. Its variables (encrypted secrets among them), trigger code,
+ * dependencies and legacy deploy config stay in the database until a handler
+ * that uses them reads them itself.
+ */
+export type WorkflowScope = Omit<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
+/**
+ * The columns a request does not hold of its workflow: read, by primary key,
+ * by the handler that builds, checks or answers with them.
+ */
+export type WorkflowBuildColumns = Pick<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
 /** A workflow the caller can open, with their rows in its workspace. */
 export interface WorkflowAccess extends GrantRows {
-  workflow: Workflow
+  workflow: WorkflowScope
   organizationId: string
 }
 

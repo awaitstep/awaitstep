@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid'
 import { NO_VERSION_MESSAGE } from './blank-source.js'
-import type { DatabaseAdapter, TestSession, Workflow } from '@awaitstep/db'
+import type { DatabaseAdapter, TestSession, WorkflowScope } from '@awaitstep/db'
 import {
   GenerateInputError,
   TestSessionRefusal,
@@ -30,7 +30,7 @@ export interface TestSessionDeps {
 }
 
 export interface StartTestSessionInput extends TestSessionDeps {
-  workflow: Workflow
+  workflow: WorkflowScope
   organizationId: string
   projectId: string
   userId: string

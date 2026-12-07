@@ -1,5 +1,5 @@
 import { eq, desc, and, or, lt, asc, exists, isNull, sql, aliasedTable } from 'drizzle-orm'
-import type { Workflow } from '../types.js'
+import type { Workflow, WorkflowBuildColumns } from '../types.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom } from './json-array.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
@@ -63,6 +63,21 @@ export class WorkflowsAdapter {
 
   async getById(id: string): Promise<Workflow | null> {
     const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
+    return rows[0] ?? null
+  }
+
+  /** The workflow's variables, trigger code, dependencies and legacy deploy config: what a request's scope leaves unread. */
+  async getBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
+    const rows: WorkflowBuildColumns[] = await this.db
+      .select({
+        envVars: this.table.envVars,
+        triggerCode: this.table.triggerCode,
+        dependencies: this.table.dependencies,
+        deployConfig: this.table.deployConfig,
+      })
+      .from(this.table)
+      .where(eq(this.table.id, id))
+      .limit(1)
     return rows[0] ?? null
   }
 
