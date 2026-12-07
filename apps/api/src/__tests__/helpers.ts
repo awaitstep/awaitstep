@@ -1270,24 +1270,59 @@ const mockDb: DatabaseAdapter = {
         .sort((a, b) => b.version - a.version)[0] ?? null
     )
   },
-  async updateLatestVersionIfIrMatches(latest, expectedIr, patch) {
-    const v = store.versions.get(latest.id)
-    if (!v || v.ir !== expectedIr) return null
-    const newer = [...store.versions.values()].some(
-      (o) => o.workflowId === latest.workflowId && o.version > latest.version,
+  async saveVersion(save) {
+    // As the real unit: everything is stored, or nothing is.
+    const { write, workflowId } = save
+    const newest = (id: string) => {
+      const mine = store.versions.get(id)
+      return (
+        !!mine &&
+        ![...store.versions.values()].some(
+          (o) => o.workflowId === mine.workflowId && o.version > mine.version,
+        )
+      )
+    }
+    let version: WorkflowVersion | null = null
+    if (write.as === 'new') {
+      version = await mockDb.createVersion({ ...write, workflowId })
+      const wf = store.workflows.get(workflowId)
+      const current = wf?.currentVersionId ? store.versions.get(wf.currentVersionId) : undefined
+      if (wf && !(current && current.version >= version.version)) {
+        store.workflows.set(workflowId, { ...wf, currentVersionId: version.id, updatedAt: now() })
+      }
+    } else {
+      const stored = store.versions.get(write.latest.id)
+      if (!stored || stored.ir !== write.latest.ir || !newest(stored.id)) {
+        return { version: null, filesWritten: 0 }
+      }
+      if (write.as === 'over') {
+        const wentOut = [...store.deployments.values()].some(
+          (d) => d.versionId === stored.id && (d.status === 'success' || d.status === 'taken_down'),
+        )
+        if (wentOut) return { version: null, filesWritten: 0 }
+        version = { ...stored, ir: write.ir, createdBy: write.createdBy, createdAt: now() }
+        store.versions.set(stored.id, version)
+      }
+    }
+    let filesWritten = 0
+    if (save.files) {
+      for (const [key, file] of store.files) {
+        if (file.workflowId === workflowId) store.files.delete(key)
+      }
+      filesWritten += (await mockDb.upsertWorkflowFiles(save.files)).length
+    }
+    const absent = (save.seeds ?? []).filter(
+      (data) => !store.files.has(`${data.workflowId}|${data.path}`),
     )
-    if (newer) return null
-    const saved = { ...v, ...patch }
-    store.versions.set(latest.id, saved)
-    return saved
-  },
-  async advanceCurrentVersion(workflowId, version) {
-    const wf = store.workflows.get(workflowId)
-    if (!wf) return false
-    const current = wf.currentVersionId ? store.versions.get(wf.currentVersionId) : undefined
-    if (current && current.version >= version.version) return false
-    store.workflows.set(workflowId, { ...wf, currentVersionId: version.id, updatedAt: now() })
-    return true
+    filesWritten += (await mockDb.upsertWorkflowFiles(absent)).length
+    for (const swap of save.swaps ?? []) {
+      const done = swap.file
+        ? await mockDb.updateWorkflowFileIfMatches(swap.file, swap.expectedHash)
+        : await mockDb.deleteWorkflowFile(workflowId, swap.path, swap.expectedHash)
+      if (done) filesWritten++
+    }
+    if (save.uses) store.workflowLibraryUses.set(workflowId, { workflowId, ...save.uses })
+    return { version, filesWritten }
   },
   async listVersionsByWorkflow(workflowId) {
     return {
@@ -1956,10 +1991,6 @@ const mockDb: DatabaseAdapter = {
     const [row] = await this.upsertWorkflowFiles([data])
     return row!
   },
-  async createWorkflowFilesIfAbsent(rows) {
-    const absent = rows.filter((data) => !store.files.has(`${data.workflowId}|${data.path}`))
-    return this.upsertWorkflowFiles(absent)
-  },
   async updateWorkflowFileIfMatches(data, expectedHash) {
     const key = `${data.workflowId}|${data.path}`
     const existing = store.files.get(key)
@@ -1974,12 +2005,6 @@ const mockDb: DatabaseAdapter = {
     }
     store.files.set(key, row)
     return row
-  },
-  async replaceWorkflowFiles(workflowId, rows) {
-    for (const [key, file] of store.files) {
-      if (file.workflowId === workflowId) store.files.delete(key)
-    }
-    return this.upsertWorkflowFiles(rows)
   },
   async deleteWorkflowFile(workflowId, path, expectedHash) {
     const key = `${workflowId}|${path}`
@@ -2914,9 +2939,6 @@ const mockDb: DatabaseAdapter = {
   },
   async rewriteLibraryUsages() {
     return notMocked('rewriteLibraryUsages')
-  },
-  async rewriteWorkflowLibraryUsages(uses) {
-    store.workflowLibraryUses.set(uses.workflowId, uses)
   },
   async resolveLibraryBundle() {
     return { items: [], truncated: false, oversize: false }

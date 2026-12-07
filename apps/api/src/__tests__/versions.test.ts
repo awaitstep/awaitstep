@@ -65,6 +65,22 @@ function withoutSeededEntry<T extends { path: string }>(files: readonly T[] | un
   return (files ?? []).filter((f) => f.path !== 'handlers/fetch.ts')
 }
 
+/**
+ * Runs `meanwhile` between a save's read and its write, once: another writer
+ * getting there first. With `lost` the write is then lost outright, as one
+ * whose check no longer holds.
+ */
+function beforeNextWrite(
+  meanwhile: (latest: { id: string; ir: string }) => Promise<void>,
+  options: { lost?: boolean } = {},
+) {
+  const real = mockDb.saveVersion
+  return vi.spyOn(mockDb, 'saveVersion').mockImplementationOnce(async (save) => {
+    if (save.write.as !== 'new') await meanwhile(save.write.latest)
+    return options.lost ? { version: null, filesWritten: 0 } : real.call(mockDb, save)
+  })
+}
+
 function url(path: string) {
   return `${path}${path.includes('?') ? '&' : '?'}projectId=${TEST_PROJECT_ID}`
 }
@@ -1097,12 +1113,9 @@ describe('version routes', () => {
     it('writes no seeds either when the write loses a race and the retry answers 409', async () => {
       const legacy = await legacyFirstVersion()
       const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
-      const spy = vi
-        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
-        .mockImplementationOnce(async (latest) => {
-          await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
-          return null
-        })
+      const spy = beforeNextWrite(async (latest) => {
+        await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+      })
       try {
         const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
         const res = await post({ ir: withDeps, baseGraphHash: legacy.graphHash })
@@ -1115,20 +1128,16 @@ describe('version routes', () => {
 
     it('never seeds over a file another writer created between the read and the write', async () => {
       const legacy = await legacyFirstVersion()
-      const real = mockDb.updateLatestVersionIfIrMatches
-      const spy = vi
-        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
-        .mockImplementationOnce(async (latest, expectedIr, patch) => {
-          await mockDb.upsertWorkflowFile({
-            id: 'theirs',
-            workflowId: 'wf-1',
-            path: 'package.json',
-            source: '{"dependencies":{"theirs":"1.0.0"}}',
-            hash: 'h-theirs',
-            size: 36,
-          })
-          return real.call(mockDb, latest, expectedIr, patch)
+      const spy = beforeNextWrite(async () => {
+        await mockDb.upsertWorkflowFile({
+          id: 'theirs',
+          workflowId: 'wf-1',
+          path: 'package.json',
+          source: '{"dependencies":{"theirs":"1.0.0"}}',
+          hash: 'h-theirs',
+          size: 36,
         })
+      })
       try {
         const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
         const res = await post({ ir: withDeps, baseGraphHash: legacy.graphHash })
@@ -1292,9 +1301,8 @@ describe('version routes', () => {
       })
       await mockDb.updateWorkflow('wf-1', { currentVersionId: version.id })
       const base = (await (await app.request(url('/api/workflows/wf-1/full'))).json()).graphHash
-      const spy = vi
-        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
-        .mockImplementationOnce(async () => {
+      const spy = beforeNextWrite(
+        async () => {
           // A conversion to handler modules lands between this save's read
           // and its write; the save loses its race and re-reads.
           await mockDb.upsertWorkflowFile({
@@ -1305,8 +1313,9 @@ describe('version routes', () => {
             hash: 'h-mod',
             size: 40,
           })
-          return null
-        })
+        },
+        { lost: true },
+      )
       try {
         const res = await post({
           ir: { ...modifiedIR, runtime: legacy.runtime },
@@ -1391,27 +1400,24 @@ describe('version routes', () => {
 
     it('re-reads and re-folds once after a lost race, so a files-only commit that landed is kept', async () => {
       const created = await (await post({ ir: validIR })).json()
-      const spy = vi
-        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
-        .mockImplementationOnce(async (latest, expectedIr) => {
-          // Another request commits a new file into the version between this
-          // save's read and its write: the text moves, the graph does not.
-          await mockDb.upsertWorkflowFile({
-            id: 'f-1',
-            workflowId: 'wf-1',
-            path: 'lib/late.ts',
-            source: 'export const late = 1',
-            hash: contentHash('export const late = 1'),
-            size: 21,
-          })
-          await mockDb.updateVersion(latest.id, {
-            ir: JSON.stringify({
-              ...JSON.parse(expectedIr),
-              runtime: { files: [{ path: 'lib/late.ts', source: 'export const late = 1' }] },
-            }),
-          })
-          return null
+      const spy = beforeNextWrite(async (latest) => {
+        // Another request commits a new file into the version between this
+        // save's read and its write: the text moves, the graph does not.
+        await mockDb.upsertWorkflowFile({
+          id: 'f-1',
+          workflowId: 'wf-1',
+          path: 'lib/late.ts',
+          source: 'export const late = 1',
+          hash: contentHash('export const late = 1'),
+          size: 21,
         })
+        await mockDb.updateVersion(latest.id, {
+          ir: JSON.stringify({
+            ...JSON.parse(latest.ir),
+            runtime: { files: [{ path: 'lib/late.ts', source: 'export const late = 1' }] },
+          }),
+        })
+      })
       try {
         const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
         expect(res.status).toBe(200)
@@ -1426,15 +1432,38 @@ describe('version routes', () => {
       }
     })
 
+    it('starts a new version when the draft went out on an account between the read and the write', async () => {
+      const created = await (await post({ ir: validIR })).json()
+      const spy = beforeNextWrite(async (latest) => {
+        await mockDb.createDeployment({
+          id: 'd-live',
+          workflowId: 'wf-1',
+          versionId: latest.id,
+          versionNumber: 1,
+          connectionId: 'conn-1',
+          serviceName: 'svc',
+          status: 'success',
+        })
+      })
+      try {
+        const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
+        expect(res.status).toBe(201)
+        const next = await res.json()
+        expect(next.version).toBe(2)
+        // What shipped stays as it shipped.
+        expect(JSON.parse(await stored(created.id)).nodes[0].data.code).not.toBe(MODIFIED_MODULE)
+        expect(JSON.parse(await stored(next.id)).nodes[0].data.code).toBe(MODIFIED_MODULE)
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
     it('answers 409 with what is stored when the graph moved under a lost race', async () => {
       const created = await (await post({ ir: validIR })).json()
       const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
-      const spy = vi
-        .spyOn(mockDb, 'updateLatestVersionIfIrMatches')
-        .mockImplementationOnce(async (latest) => {
-          await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
-          return null
-        })
+      const spy = beforeNextWrite(async (latest) => {
+        await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+      })
       try {
         const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })
         expect(res.status).toBe(409)
@@ -1542,6 +1571,27 @@ describe('version routes', () => {
       expect(withoutSeededEntry(doc.runtime.files)).toEqual([
         { path: 'lib/x.ts', source: 'export const x = 1' },
       ])
+    })
+
+    it('a revert stores the version, its files and its uses as one unit', async () => {
+      const v1 = await (await save(validIR)).json()
+      await deploy(v1.id)
+      await save(modifiedIR)
+      const spy = vi.spyOn(mockDb, 'saveVersion')
+      try {
+        const res = await app.request(url(`/api/workflows/wf-1/versions/${v1.id}/revert`), {
+          method: 'POST',
+        })
+        expect(res.status).toBe(201)
+        expect(spy).toHaveBeenCalledTimes(1)
+        const [unit] = spy.mock.calls[0]!
+        const target = (await mockDb.getWorkflowVersionById(v1.id))!
+        expect(unit.write).toMatchObject({ as: 'new', ir: target.ir })
+        expect(unit.files).toBeDefined()
+        expect(unit.uses).toEqual({ slugs: [], nodeItemIds: [] })
+      } finally {
+        spy.mockRestore()
+      }
     })
 
     it('a revert answers with the new version’s graph hash', async () => {

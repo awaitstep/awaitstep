@@ -93,62 +93,87 @@ export class LibraryUsagesAdapter {
   }
 
   /**
-   * Makes `uses` the workflow's whole set of rows. Two saves racing on pg
-   * (READ COMMITTED) can each miss the other's fresh rows in their delete,
-   * so an insert meeting an existing row skips it rather than failing a
-   * save whose version is already written. Module slugs are stored
-   * as written (resolved when read); a custom node only when it is in the
-   * workflow's reach — its own workspace's or its project's own — so an IR
-   * naming some other item cannot make that item look used and block its delete.
+   * The statements that make `uses` the workflow's whole set of rows, not
+   * yet run; a save runs them in the unit that writes the version they
+   * describe. With `onlyIf` (the save's check that its version is still the
+   * one it means) nothing changes unless it holds, so a save that lost its
+   * race leaves the rows to the save that won. Module slugs are stored as
+   * written (resolved when read), all in one statement from one bound list;
+   * a custom node only when it is in the workflow's reach — its own
+   * workspace's or its project's own — so an IR naming some other item
+   * cannot make that item look used and block its delete. A row already
+   * there is skipped rather than failing the save.
    */
-  async rewriteWorkflow(uses: WorkflowLibraryUses): Promise<void> {
+  rewriteWorkflowStatements(
+    tx: AnyDb,
+    uses: WorkflowLibraryUses,
+    now: string,
+    onlyIf?: SQL,
+  ): unknown[] {
     const u = this.t.libraryUsages
-    const now = new Date().toISOString()
-    await atomically(this.db, (tx) => {
-      const statements: unknown[] = [
-        tx.delete(u).where(eq(u.workflowId, uses.workflowId)).returning({ id: u.id }),
-      ]
-      const slugRows = [...new Set(uses.slugs)].map((slug) => ({
-        id: `${uses.workflowId}:${slug}`,
-        workflowId: uses.workflowId,
-        consumerItemId: null,
-        slug,
-        nodeId: null,
-        createdAt: now,
-      }))
-      for (const some of chunked(slugRows, rowsPerInsert(u))) {
-        statements.push(tx.insert(u).values(some).onConflictDoNothing().returning({ id: u.id }))
+    const guarded = onlyIf ? sql` and ${onlyIf}` : sql``
+    const statements: unknown[] = [
+      tx
+        .delete(u)
+        .where(sql`${u.workflowId} = ${uses.workflowId}${guarded}`)
+        .returning({ id: u.id }),
+    ]
+    const blank = {
+      id: null,
+      workflowId: uses.workflowId,
+      consumerItemId: null,
+      slug: null,
+      nodeId: null,
+      createdAt: now,
+    }
+    const slugs = [...new Set(uses.slugs)]
+    if (slugs.length > 0) {
+      // One row per slug, so the id is the pair: a rewrite never races itself into duplicates.
+      const listed =
+        this.dialect === 'pg'
+          ? sql`json_array_elements_text(${JSON.stringify(slugs)}::json) as listed(value)`
+          : sql`json_each(${JSON.stringify(slugs)}) as listed`
+      const fields = {
+        ...boundFields(u, blank),
+        id: sql`${uses.workflowId} || ':' || listed.value`,
+        slug: sql`listed.value`,
       }
-      // Every placed node in one INSERT … SELECT: only items in the workflow's
-      // reach (its own workspace's or its project's own, read from the
-      // workflow row in the same statement) get a row.
-      if (uses.nodeItemIds.length > 0) {
-        const n = this.t.libraryItems
-        const wf = aliasedTable(this.t.workflows, 'lww')
-        const fields = {
-          ...boundFields(u, {
-            id: null,
-            workflowId: uses.workflowId,
-            consumerItemId: null,
-            slug: null,
-            nodeId: null,
-            createdAt: now,
-          }),
-          // A slug has no ':', so a node's id can never meet a slug row's.
-          id: sql`${uses.workflowId} || ':node:' || ${n.id}`,
-          nodeId: sql`${n.id}`,
-        }
-        const inReach = sql`${n.id} in ${idList(this.dialect, [...new Set(uses.nodeItemIds)])} and ${n.kind} = 'node' and exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${uses.workflowId} and ${wf.projectId} = ${n.projectId} and coalesce(${n.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), ''))`
-        statements.push(
-          tx
-            .insert(u)
-            .select(tx.select(fields).from(n).where(inReach))
-            .onConflictDoNothing()
-            .returning({ id: u.id }),
-        )
+      statements.push(
+        tx
+          .insert(u)
+          // Always a WHERE: without one SQLite reads the upsert's ON as a join's.
+          .select(
+            tx
+              .select(fields)
+              .from(listed)
+              .where(onlyIf ?? sql`true`),
+          )
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    // Every placed node in one INSERT … SELECT: only items in the workflow's
+    // reach (its own workspace's or its project's own, read from the
+    // workflow row in the same statement) get a row.
+    if (uses.nodeItemIds.length > 0) {
+      const n = this.t.libraryItems
+      const wf = aliasedTable(this.t.workflows, 'lww')
+      const fields = {
+        ...boundFields(u, blank),
+        // A slug has no ':', so a node's id can never meet a slug row's.
+        id: sql`${uses.workflowId} || ':node:' || ${n.id}`,
+        nodeId: sql`${n.id}`,
       }
-      return statements
-    })
+      const inReach = sql`${n.id} in ${idList(this.dialect, [...new Set(uses.nodeItemIds)])} and ${n.kind} = 'node' and exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${uses.workflowId} and ${wf.projectId} = ${n.projectId} and coalesce(${n.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), ''))${guarded}`
+      statements.push(
+        tx
+          .insert(u)
+          .select(tx.select(fields).from(n).where(inReach))
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    return statements
   }
 
   /**

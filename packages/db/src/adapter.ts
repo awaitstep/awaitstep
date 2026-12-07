@@ -16,7 +16,6 @@ import type {
   LibraryBundle,
   LibraryBundleRoots,
   LibraryBundleLimits,
-  WorkflowLibraryUses,
   WorkflowCustomNode,
   WorkflowCustomNodeTemplate,
   WorkflowCustomNodeReach,
@@ -71,6 +70,8 @@ import type {
   RunOutcome,
   FailurePlace,
   VersionDeleteCheck,
+  VersionSave,
+  VersionSaveOutcome,
   LatestVersionForSave,
   ConnectionCoverage,
   ConnectionListOptions,
@@ -750,29 +751,16 @@ export interface DatabaseAdapter
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
   /**
-   * Saves over `latest` in place, the precondition inside the UPDATE itself:
-   * the row's `ir` must still read `expectedIr` and the workflow must have no
-   * higher version number, so two saves racing on one draft cannot both
-   * succeed and a draft is not saved over once a newer version is there.
-   * (As with every statement-level guard here, Postgres judges the subquery
-   * on the statement's snapshot: a version inserted in the same instant can
-   * still be missed.) Null when nothing matched.
+   * Stores one save of a workflow's version with everything that follows it
+   * — the current-version pointer, the project files it seeds, swaps or
+   * replaces, and the library usage rows — as one unit: all of it, or none.
+   * A draft is saved over only while it still holds the text the caller
+   * read, is still the newest version and has never gone out on any account;
+   * what follows is written only while the version is still the one the save
+   * means. A `new` write at a number that is taken surfaces as
+   * `isUniqueViolation`.
    */
-  updateLatestVersionIfIrMatches(
-    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version'>,
-    expectedIr: string,
-    patch: UpdateVersionData,
-  ): Promise<WorkflowVersion | null>
-  /**
-   * Points the workflow at `version` unless it already points at one with a
-   * higher or equal number — the check inside the UPDATE, so two creators
-   * whose pointer writes land in reverse order cannot leave the workflow on
-   * the older of the two. True when the pointer moved.
-   */
-  advanceCurrentVersion(
-    workflowId: string,
-    version: Pick<WorkflowVersion, 'id' | 'version'>,
-  ): Promise<boolean>
+  saveVersion(save: VersionSave): Promise<VersionSaveOutcome>
   listVersionsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -1065,14 +1053,11 @@ export interface DatabaseAdapter
   upsertWorkflowFiles(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
   /** Insert only; null when the path already exists (the check is in the statement). */
   createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null>
-  /** Insert-only for a set: stored paths are left alone; returns the rows written. */
-  createWorkflowFilesIfAbsent(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
   /** Conditional replace; `'*'` only requires existence. Null when nothing matched. */
   updateWorkflowFileIfMatches(
     data: UpsertWorkflowFileData,
     expectedHash: string,
   ): Promise<WorkflowFile | null>
-  replaceWorkflowFiles(workflowId: string, rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
   deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean>
 
   // Test sessions (disposable workers running a workflow before deploy)
@@ -1544,8 +1529,6 @@ export interface DatabaseAdapter
   restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<void>
   /** Makes `slugs` the item's whole set of uses, resolved as a deploy resolves them. */
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void>
-  /** Makes `uses` the workflow's whole set of uses; custom nodes out of its reach are skipped. */
-  rewriteWorkflowLibraryUsages(uses: WorkflowLibraryUses): Promise<void>
   /**
    * Every library item a workflow's bundle reaches from `roots`, each at its
    * latest published version, in one statement, within `limits`.

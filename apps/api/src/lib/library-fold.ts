@@ -214,25 +214,20 @@ export async function foldLibrary(
 }
 
 /**
- * Rewrites a workflow's usage rows from a version it now has as current:
- * every path that makes a version current (a save, a files commit, a
- * revert) calls this, so Used by and the delete guard follow the document.
- * `ir` must already carry the project files the version holds, and any
- * legacy trigger code.
+ * A workflow's usage rows for a version it now has as current. Every path
+ * that makes a version current (a save, a files commit, a revert) stores
+ * them in the unit that writes the version, so Used by and the delete guard
+ * follow the document. `ir` must already carry the project files the
+ * version holds, and any legacy trigger code.
  */
-export function recordWorkflowLibraryUses(
-  db: DatabaseAdapter,
-  workflowId: string,
-  ir: ArtifactIR,
-): Promise<void> {
+export function workflowLibraryUses(ir: ArtifactIR): { slugs: string[]; nodeItemIds: string[] } {
   const roots = workflowLibraryRoots(ir)
-  return db.rewriteWorkflowLibraryUsages({
-    workflowId,
+  return {
     // Slugs are one row each, so they stay capped; nodes are one scoped
     // statement however many, so none is dropped before the reach check.
     slugs: roots.slugs.slice(0, MAX_LIBRARY_BUNDLE_ITEMS),
     nodeItemIds: roots.nodeItemIds,
-  })
+  }
 }
 
 /** A published node version as the registry takes it, its id forced to `custom:<itemId>`. */

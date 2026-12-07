@@ -232,12 +232,19 @@ describe.each([
     expect(within.items.every((i) => i.files.length === 1)).toBe(true)
   })
 
+  /** Lead enrichment's usage rows, as a save of its current text writes them. */
+  const recordUses = (uses: { slugs: string[]; nodeItemIds: string[] }) =>
+    h.adapter.saveVersion({
+      workflowId: 'wf-enrich',
+      write: { as: 'kept', latest: { id: 'v-enrich-2', ir: '{}' } },
+      uses,
+    })
+
   it('records a workflow’s uses, keeping only custom nodes in its reach', async () => {
     await add(item('scoring', { slug: 'lead-scoring' }))
     await add(item('notify', { kind: 'node', workspaceId: null }))
     await add(item('ops-node', { kind: 'node', workspaceId: 'ws-ops' }))
-    await h.adapter.rewriteWorkflowLibraryUsages({
-      workflowId: 'wf-enrich',
+    await recordUses({
       slugs: ['lead-scoring'],
       // Many ids out of reach sorting first never crowd out a real one.
       nodeItemIds: [...Array.from({ length: 150 }, (_, k) => `aaa-${k}`), 'notify', 'ops-node'],
@@ -251,8 +258,7 @@ describe.each([
     expect(await h.adapter.deleteLibraryItemIfUnused('ops-node')).toBe(true)
 
     // A rewrite replaces the whole set.
-    await h.adapter.rewriteWorkflowLibraryUsages({
-      workflowId: 'wf-enrich',
+    await recordUses({
       slugs: [],
       nodeItemIds: [],
     })
@@ -264,8 +270,7 @@ describe.each([
     await seedDeployAccount(h)
     const scoring = item('scoring', { slug: 'lead-scoring' })
     await add(scoring)
-    await h.adapter.rewriteWorkflowLibraryUsages({
-      workflowId: 'wf-enrich',
+    await recordUses({
       slugs: ['lead-scoring'],
       nodeItemIds: [],
     })

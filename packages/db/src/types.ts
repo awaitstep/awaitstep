@@ -159,6 +159,46 @@ export type WorkflowVersionListItem = Pick<
 > &
   Authored
 
+/** A stored project file a save replaces — or, with no `file`, removes — while it still has `expectedHash`. */
+export interface WorkflowFileSwap {
+  path: string
+  expectedHash: string
+  file: UpsertWorkflowFileData | null
+}
+
+/** What a save does to the version row itself. */
+export type VersionWrite =
+  /** A new row: at `version`, or at the workflow's next number when left out. */
+  | { as: 'new'; id: string; ir: string; createdBy?: string; version?: number }
+  /** Over the draft `latest`, while it still holds the text read and never went out on any account. */
+  | { as: 'over'; latest: WorkflowVersion; ir: string; createdBy: string }
+  /** No write: `latest` already holds the text, and only what follows it catches up. */
+  | { as: 'kept'; latest: Pick<WorkflowVersion, 'id' | 'ir'> }
+
+/**
+ * One save of a workflow's version with everything that follows it, stored
+ * as one unit (`saveVersion`). What follows is written only while the
+ * version is still the one the save means.
+ */
+export interface VersionSave {
+  workflowId: string
+  write: VersionWrite
+  /** Project files created where their path is free; a stored path keeps its content. */
+  seeds?: UpsertWorkflowFileData[]
+  swaps?: WorkflowFileSwap[]
+  /** Makes these the workflow's whole file set (a revert); with a `new` write only. */
+  files?: UpsertWorkflowFileData[]
+  /** Makes these the workflow's whole set of library uses; left out, the rows stay as they are. */
+  uses?: { slugs: string[]; nodeItemIds: string[] }
+}
+
+export interface VersionSaveOutcome {
+  /** The version row as written; null when the write lost its race, and for a `kept` save. */
+  version: WorkflowVersion | null
+  /** How many project files the unit created, replaced or removed (a revert's clear-out aside). */
+  filesWritten: number
+}
+
 export interface UpdateVersionData {
   ir?: string
   locked?: number

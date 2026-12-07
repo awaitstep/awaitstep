@@ -47,7 +47,6 @@ import type {
   LibraryBundle,
   LibraryBundleRoots,
   LibraryBundleLimits,
-  WorkflowLibraryUses,
   WorkflowCustomNode,
   WorkflowCustomNodeTemplate,
   WorkflowCustomNodeReach,
@@ -110,6 +109,8 @@ import type {
   RunOutcome,
   FailurePlace,
   VersionDeleteCheck,
+  VersionSave,
+  VersionSaveOutcome,
   LatestVersionForSave,
   LiveDeploymentRow,
   ConnectionCoverage,
@@ -278,6 +279,7 @@ import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { VersionsAdapter } from './versions.js'
+import { VersionSavesAdapter } from './version-saves.js'
 import { ConnectionsAdapter } from './connections.js'
 import { ProjectConnectionsAdapter } from './project-connections.js'
 import { RunsAdapter } from './runs.js'
@@ -382,6 +384,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _audit: AuditAdapter
   private _notifications: NotificationsAdapter
   private _versions: VersionsAdapter
+  private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
   private _projectConnections: ProjectConnectionsAdapter
   private _runs: RunsAdapter
@@ -729,6 +732,18 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       libraryTables,
       libraryFields,
       libraryRoles,
+      this._dialect,
+    )
+    this._versionSaves = new VersionSavesAdapter(
+      db,
+      {
+        workflowVersions: schema.workflowVersions,
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+      },
+      this._versions,
+      this._workflowFiles,
+      this._libraryUsages,
       this._dialect,
     )
     this._libraryBundle = new LibraryBundleAdapter(db, this._dialect)
@@ -1666,18 +1681,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
   }
-  updateLatestVersionIfIrMatches(
-    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version'>,
-    expectedIr: string,
-    patch: UpdateVersionData,
-  ): Promise<WorkflowVersion | null> {
-    return this._versions.updateIfIrMatches(latest, expectedIr, patch)
-  }
-  advanceCurrentVersion(
-    workflowId: string,
-    version: Pick<WorkflowVersion, 'id' | 'version'>,
-  ): Promise<boolean> {
-    return this._versions.advanceCurrent(workflowId, version)
+  saveVersion(save: VersionSave): Promise<VersionSaveOutcome> {
+    return this._versionSaves.save(save)
   }
   async getNextVersionNumber(workflowId: string): Promise<number> {
     const max = await this._versions.getMaxVersionNumber(workflowId)
@@ -1975,20 +1980,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null> {
     return this._workflowFiles.createIfAbsent(data)
   }
-  createWorkflowFilesIfAbsent(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]> {
-    return this._workflowFiles.createManyIfAbsent(rows)
-  }
   updateWorkflowFileIfMatches(
     data: UpsertWorkflowFileData,
     expectedHash: string,
   ): Promise<WorkflowFile | null> {
     return this._workflowFiles.updateIfMatches(data, expectedHash)
-  }
-  replaceWorkflowFiles(
-    workflowId: string,
-    rows: UpsertWorkflowFileData[],
-  ): Promise<WorkflowFile[]> {
-    return this._workflowFiles.replaceAll(workflowId, rows)
   }
   deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean> {
     return this._workflowFiles.deleteByPath(workflowId, path, expectedHash)
@@ -2597,9 +2593,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void> {
     return this._libraryUsages.rewrite(place, slugs)
-  }
-  rewriteWorkflowLibraryUsages(uses: WorkflowLibraryUses): Promise<void> {
-    return this._libraryUsages.rewriteWorkflow(uses)
   }
   resolveLibraryBundle(
     roots: LibraryBundleRoots,

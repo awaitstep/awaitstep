@@ -39,7 +39,7 @@ import {
   withLegacyTriggerCode,
   type VersionSaveResult,
 } from '../lib/version-save.js'
-import { recordWorkflowLibraryUses } from '../lib/library-fold.js'
+import { workflowLibraryUses } from '../lib/library-fold.js'
 import { recordAudit, type AuditRecord } from '../lib/audit.js'
 import type { AppEnv } from '../types.js'
 import { versionDetailRecord, versionPageRecord } from '../lib/list-records.js'
@@ -398,35 +398,27 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
   // files rather than whatever was live.
   // The reverted graph is judged as a save is: what it calls out of reach is said.
   const revertedDoc = storedDocument(targetVersion.ir)
-  const [newVersion, unreachable] = await Promise.all([
-    db.createVersion({
-      id: nanoid(),
+  // The new version, the pointer, the file table and the uses are one unit:
+  // a failed write never leaves the files reverted under a version that is not.
+  const [saved, unreachable] = await Promise.all([
+    db.saveVersion({
       workflowId,
-      ir: targetVersion.ir,
-      createdBy: c.get('userId'),
+      write: { as: 'new', id: nanoid(), ir: targetVersion.ir, createdBy: c.get('userId') },
+      files: toWorkflowFileRows(workflowId, snapshotFilesOf(targetVersion.ir)),
+      // The reverted document is current now: its uses replace the ones the
+      // version it replaced recorded, or the delete guard would judge the wrong code.
+      ...(revertedDoc && {
+        uses: workflowLibraryUses(
+          withLegacyTriggerCode(revertedDoc, c.get('workflow')?.triggerCode),
+        ),
+      }),
     }),
     revertedDoc
       ? unreachableCalls(db, workflowId, c.get('organizationId'), revertedDoc)
       : Promise.resolve([]),
-    db.replaceWorkflowFiles(
-      workflowId,
-      toWorkflowFileRows(workflowId, snapshotFilesOf(targetVersion.ir)),
-    ),
   ])
-
-  // The reverted document is current now: its uses replace the ones the
-  // version it replaced recorded, or the delete guard would judge the wrong code.
-  const reverted = revertedDoc
-  await Promise.all([
-    db.advanceCurrentVersion(workflowId, newVersion),
-    reverted
-      ? recordWorkflowLibraryUses(
-          db,
-          workflowId,
-          withLegacyTriggerCode(reverted, c.get('workflow')?.triggerCode),
-        )
-      : undefined,
-  ])
+  // A new row is always written, or the unit failed whole.
+  const newVersion = saved.version!
   const audited = workflowAudit(c, workflowId)
   await recordAudit(c, {
     event: 'version.revert',
