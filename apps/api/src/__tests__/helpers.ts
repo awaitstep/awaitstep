@@ -2158,8 +2158,7 @@ const mockDb: DatabaseAdapter = {
       if (
         d.workflowId === data.workflowId &&
         ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
-        d.startedAt !== null &&
-        d.startedAt < staleBefore
+        (d.startedAt === null || d.startedAt < staleBefore)
       ) {
         store.deployments.set(d.id, {
           ...d,
@@ -2168,6 +2167,15 @@ const mockDb: DatabaseAdapter = {
         })
       }
     }
+    // As the real index: another deploy of this workflow still in flight blocks this one.
+    const running = [...store.deployments.values()].find(
+      (d) =>
+        d.workflowId === data.workflowId &&
+        ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+        d.startedAt !== null &&
+        d.startedAt >= staleBefore,
+    )
+    if (running) return { busy: { deploymentId: running.id } }
     if (libraryVersions?.length) store.deploymentLibraryVersions.set(data.id, libraryVersions)
     // As the real statement: a first reporting deploy there stands as the key until one is live.
     const keyAt = `${data.workflowId}:${data.connectionId}`
@@ -2189,6 +2197,7 @@ const mockDb: DatabaseAdapter = {
       cancelledBy: null,
       cancelledAt: null,
     })
+    return { busy: null }
   },
   async markDeploymentUploading(id) {
     const d = store.deployments.get(id)
@@ -2242,6 +2251,31 @@ const mockDb: DatabaseAdapter = {
   },
   async readDeploymentStatus(id) {
     return store.deployments.get(id)?.status ?? null
+  },
+  async readDeploymentInFlight(workflowId) {
+    // As the real statement: the newest running row, stale ones read as none.
+    const cutoff = new Date(Date.now() - STALE_DEPLOY_MS).toISOString()
+    const running = [...store.deployments.values()]
+      .filter(
+        (d) =>
+          d.workflowId === workflowId &&
+          ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+          d.startedAt !== null &&
+          d.startedAt >= cutoff,
+      )
+      .sort((a, b) => a.startedAt!.localeCompare(b.startedAt!) || a.id.localeCompare(b.id))
+      .at(-1)
+    if (!running) return null
+    return {
+      deploymentId: running.id,
+      status: running.status,
+      version: running.versionNumber,
+      accountName: running.connectionId
+        ? (store.connections.get(running.connectionId)?.name ?? null)
+        : null,
+      startedByName: running.createdBy ? TEST_MEMBER.name : null,
+      startedAt: running.startedAt,
+    }
   },
   async isLiveVersionLocked(workflowId, connectionId) {
     // As the real query: the account's live row, then its version (gone: unlocked).

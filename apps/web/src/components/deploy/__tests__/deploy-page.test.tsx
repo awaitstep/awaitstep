@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ItemDeployAccounts, ItemDeployLive } from '@awaitstep/ir'
@@ -16,11 +16,18 @@ import type * as ApiClient from '../../../lib/api-client'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 const getItemDeployAccounts = vi.hoisted(() => vi.fn())
 const getItemDeploySettings = vi.hoisted(() => vi.fn())
+const getItemDeployInFlight = vi.hoisted(() => vi.fn())
 const getDeployConfigPreview = vi.hoisted(() => vi.fn())
 const getProviders = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/api-client', async (original) => ({
   ...(await original<typeof ApiClient>()),
-  api: { getItemDeployAccounts, getItemDeploySettings, getDeployConfigPreview, getProviders },
+  api: {
+    getItemDeployAccounts,
+    getItemDeploySettings,
+    getItemDeployInFlight,
+    getDeployConfigPreview,
+    getProviders,
+  },
 }))
 
 // The stream itself is the hook's; the page only reads its state.
@@ -33,6 +40,7 @@ const stream = vi.hoisted(() => ({
   startedAt: null as number | null,
   finishedAt: null as number | null,
   failure: null as 'server' | 'connection' | null,
+  deploymentId: null as string | null,
   startDeploy: vi.fn(),
   retry: vi.fn(),
   canCancel: false,
@@ -70,6 +78,7 @@ vi.mock('../../navigation/router-shell-link', () => ({
 }))
 
 import { useOrgStore } from '../../../stores/org-store'
+import { itemPageKeys } from '../../../lib/workflows/item-page-cache'
 import { DeployPage } from '../deploy-page'
 import { EditorScopeProvider } from '../../../contexts/editor-scope-context'
 
@@ -145,15 +154,15 @@ const TWO: ItemDeployAccounts = {
 let live: ItemDeployLive[] = []
 
 function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script' } = {}) {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(
+    <QueryClientProvider client={queryClient}>
       <EditorScopeProvider value={{ org: 'acme', project: 'project-101', workspace: 'sales' }}>
         <DeployPage workflowId="wf-1" version={13} live={live} {...props} />
       </EditorScopeProvider>
     </QueryClientProvider>,
   )
+  return { ...view, queryClient }
 }
 
 beforeEach(() => {
@@ -163,6 +172,7 @@ beforeEach(() => {
   getProviders.mockResolvedValue({ providers: [CLOUDFLARE] })
   getItemDeployAccounts.mockReset()
   getItemDeploySettings.mockReset()
+  getItemDeployInFlight.mockReset()
   getDeployConfigPreview.mockReset()
   // Each account answers its own; with none named, the default's.
   getItemDeploySettings.mockImplementation((_id: string, accountId?: string) =>
@@ -172,6 +182,8 @@ beforeEach(() => {
     filename: 'wrangler.json',
     content: { workers_dev: true },
   })
+  // No other deploy is running by default.
+  getItemDeployInFlight.mockResolvedValue(null)
   Object.assign(stream, {
     state: 'idle',
     error: null,
@@ -180,6 +192,7 @@ beforeEach(() => {
     startedAt: null,
     finishedAt: null,
     failure: null,
+    deploymentId: null,
     canCancel: false,
     cancelPending: false,
     cancelling: false,
@@ -451,5 +464,34 @@ describe('DeployPage progress', () => {
     expect(screen.getByRole('button', { name: /Routing/ })).toHaveTextContent('Default')
     await userEvent.click(screen.getByRole('button', { name: 'Deploy v13' }))
     expect(stream.startDeploy).toHaveBeenCalledWith('c-ownb84d', DEFAULTS)
+  })
+})
+
+describe('DeployPage while another deploy runs', () => {
+  it('blocks Deploy, then re-enables it once the running deploy settles', async () => {
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    getItemDeployInFlight.mockResolvedValue({
+      deploymentId: 'd-other',
+      status: 'deploying',
+      version: 13,
+      accountName: 'Acme production',
+      startedByName: 'Ama Mensah',
+      startedAt: new Date().toISOString(),
+    })
+    const { queryClient } = renderPage()
+    expect(await screen.findByText('A deploy is running')).toBeVisible()
+    expect(
+      screen.getByText('Wait for it to finish, or cancel it on the Deployments tab.'),
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'View deployments' })).toBeVisible()
+
+    // The running deploy settles elsewhere: the read returns null, Deploy is back.
+    getItemDeployInFlight.mockResolvedValue(null)
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: itemPageKeys.deployInFlight('wf-1') })
+    })
+    await waitFor(() => expect(screen.queryByText('A deploy is running')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeEnabled()
   })
 })

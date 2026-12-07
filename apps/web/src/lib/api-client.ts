@@ -6,6 +6,7 @@ import type {
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
+  ItemDeployInFlight,
   ItemDeploymentDetail,
   ItemDeployments,
   ItemCodeChanges,
@@ -743,6 +744,11 @@ export function createApiClient(scope: () => ApiScope) {
 
     getItemDeployAccounts(id: string): Promise<ItemDeployAccounts> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/accounts`))
+    },
+
+    /** The running deploy, or null when none is in flight. */
+    getItemDeployInFlight(id: string): Promise<ItemDeployInFlight | null> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/in-flight`))
     },
 
     /** Null while no account is chosen. `accountId`: else the one Deploy starts on. */

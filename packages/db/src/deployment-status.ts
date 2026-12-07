@@ -74,6 +74,12 @@ export interface SettleDeploymentData {
   reports?: boolean
 }
 
+/** What starting a deploy found: the running deploy's id when one is in flight. */
+export interface StartDeploymentResult {
+  /** Set when this workflow already has a deploy running: that deploy's id. */
+  busy: { deploymentId: string } | null
+}
+
 /** The reason a deploy left running by a server that stopped is given. */
 export const INTERRUPTED_DEPLOY_ERROR = 'Interrupted — the server stopped during this deploy.'
 

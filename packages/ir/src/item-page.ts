@@ -204,6 +204,20 @@ export interface ItemDeploy {
 /** The accounts Deploy offers. */
 export type ItemDeployAccounts = Pick<DeployConnections, 'connections' | 'defaultId'>
 
+/** The workflow's running deploy, as the Deploy page shows it; null while none is in flight. */
+export interface ItemDeployInFlight {
+  deploymentId: string
+  /** `deploying`, `uploading` or `cancelling`. */
+  status: string
+  /** The version being deployed; null once the version is deleted. */
+  version: number | null
+  /** The account it deploys to; null once the account is deleted. */
+  accountName: string | null
+  /** Who started it; null once they're removed. */
+  startedByName: string | null
+  startedAt: string | null
+}
+
 /** An account a run may be started on. */
 export interface ItemRunTarget {
   accountId: string

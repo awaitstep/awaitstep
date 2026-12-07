@@ -9,6 +9,7 @@ import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
   StartDeploymentData,
+  StartDeploymentResult,
 } from './deployment-status.js'
 import type {
   CreateLibraryItemData,
@@ -51,6 +52,7 @@ import type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Connection,
   DeployConfigLookup,
@@ -1164,9 +1166,10 @@ export interface DatabaseAdapter
   }): Promise<Deployment>
   /**
    * Records a deploy as it starts (`deploying`); settles this workflow's
-   * running rows started before `staleBefore` as interrupted.
+   * running rows started before `staleBefore` as interrupted. `busy` names the
+   * running deploy when one already holds the workflow.
    */
-  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<void>
+  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult>
   /** `deploying` → `uploading`; false when a cancel was asked for first. */
   markDeploymentUploading(id: string): Promise<boolean>
   /** Settles a deploy as `success`, `failed` or `cancelled`. */
@@ -1179,6 +1182,8 @@ export interface DatabaseAdapter
   ): Promise<CancelDeploymentAnswer>
   /** A deployment's status, or null when the row is gone. */
   readDeploymentStatus(id: string): Promise<string | null>
+  /** The workflow's running deploy (version, account, who, when); null with none in flight. */
+  readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null>
   /** The version live on that account (its newest successful deploy) is locked. */
   isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean>
   listDeploymentsByWorkflow(

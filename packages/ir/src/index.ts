@@ -538,6 +538,7 @@ export type {
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
+  ItemDeployInFlight,
   ItemDeployLive,
   ItemDeploymentDetail,
   ItemDeploymentRow,

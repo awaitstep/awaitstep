@@ -1,7 +1,12 @@
 import type { Context } from 'hono'
 import { nanoid } from 'nanoid'
 import type { DeployProgressEvent, DeployResult } from '@awaitstep/codegen'
-import { STALE_DEPLOY_MS, type SettledDeploymentStatus, type Workflow } from '@awaitstep/db'
+import {
+  STALE_DEPLOY_MS,
+  type SettledDeploymentStatus,
+  type StartDeploymentResult,
+  type Workflow,
+} from '@awaitstep/db'
 import { sharedDeployGroupKey } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import type { DeployContext } from './deploy-prepare.js'
@@ -30,11 +35,40 @@ export interface DeployRunHooks {
 }
 
 /**
- * Runs one prepared deploy end to end: records it as it starts, deploys it
- * while watching its row for a cancel, and settles the row with how it
- * ended. A cancel asked for before the upload aborts the provider's work; the
- * upload itself is never interrupted. Never throws for a provider failure —
- * that, a crash inside the provider and a cancel all come back as the result.
+ * Creates the deployment row — a deploy records itself as it starts, so the
+ * page and a cancel know its id before any deploy work begins. Answers `busy`
+ * with the running deploy's id when this workflow already has one in flight,
+ * without starting anything.
+ */
+export async function createDeployRecord(
+  c: Context<AppEnv>,
+  workflow: Workflow,
+  prepared: DeployContext,
+): Promise<StartDeploymentResult> {
+  const db = c.get('db')
+  const { deploymentSnapshot } = deploymentConfigSnapshots(prepared)
+  return db.startDeployment(
+    {
+      id: prepared.deploymentId,
+      workflowId: workflow.id,
+      versionId: prepared.versionId,
+      versionNumber: prepared.versionNumber,
+      connectionId: prepared.connectionId,
+      configSnapshot: deploymentSnapshot,
+      createdBy: c.get('userId'),
+      libraryVersions: prepared.library,
+      reports: prepared.reports,
+    },
+    new Date(Date.now() - STALE_DEPLOY_MS).toISOString(),
+  )
+}
+
+/**
+ * Runs an already-recorded deploy end to end: deploys it while watching its
+ * row for a cancel, and settles the row with how it ended. A cancel asked for
+ * before the upload aborts the provider's work; the upload itself is never
+ * interrupted. Never throws for a provider failure — that, a crash inside the
+ * provider and a cancel all come back as the result.
  */
 export async function runDeploy(
   c: Context<AppEnv>,
@@ -43,33 +77,9 @@ export async function runDeploy(
   hooks: DeployRunHooks = {},
 ): Promise<{ deploymentId: string; result: DeployResult }> {
   const db = c.get('db')
-  const { adapter, bundle, providerConfig, versionId, connectionId } = prepared
-  const configSnapshot = JSON.stringify(prepared.resolvedDeploymentConfig)
-  // The deployment row's snapshot additionally pins the step manifest of the
-  // code actually shipped — run telemetry joins step labels to nodes through
-  // it. The reusable deployment_configs copy stays schema-clean.
-  const deploymentSnapshot = bundle.manifest
-    ? JSON.stringify({
-        ...(prepared.resolvedDeploymentConfig as Record<string, unknown>),
-        stepManifest: bundle.manifest,
-      })
-    : configSnapshot
-
+  const { adapter, bundle, providerConfig, connectionId } = prepared
+  const { configSnapshot } = deploymentConfigSnapshots(prepared)
   const { deploymentId } = prepared
-  await db.startDeployment(
-    {
-      id: deploymentId,
-      workflowId: workflow.id,
-      versionId,
-      versionNumber: prepared.versionNumber,
-      connectionId,
-      configSnapshot: deploymentSnapshot,
-      createdBy: c.get('userId'),
-      libraryVersions: prepared.library,
-      reports: prepared.reports,
-    },
-    new Date(Date.now() - STALE_DEPLOY_MS).toISOString(),
-  )
 
   const controller = new AbortController()
   const stopWatching = watchForCancel(c, deploymentId, controller, hooks.pollMs ?? CANCEL_POLL_MS)
@@ -147,6 +157,26 @@ export async function runDeploy(
   // who started the deploy.
 
   return { deploymentId, result }
+}
+
+/**
+ * The two config texts a deploy writes: `configSnapshot`, the settings alone
+ * for the reusable deployment-config row, and `deploymentSnapshot`, the same
+ * settings with the step manifest of the code actually shipped pinned in —
+ * run telemetry joins step labels to nodes through it.
+ */
+function deploymentConfigSnapshots(prepared: DeployContext): {
+  configSnapshot: string
+  deploymentSnapshot: string
+} {
+  const configSnapshot = JSON.stringify(prepared.resolvedDeploymentConfig)
+  const deploymentSnapshot = prepared.bundle.manifest
+    ? JSON.stringify({
+        ...(prepared.resolvedDeploymentConfig as Record<string, unknown>),
+        stepManifest: prepared.bundle.manifest,
+      })
+    : configSnapshot
+  return { configSnapshot, deploymentSnapshot }
 }
 
 /**

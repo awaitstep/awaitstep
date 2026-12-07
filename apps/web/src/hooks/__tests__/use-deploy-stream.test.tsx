@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 import { useOrgStore } from '../../stores/org-store'
-import { itemPageKey } from '../../lib/workflows/item-page-cache'
+import { itemPageKey, itemPageKeys } from '../../lib/workflows/item-page-cache'
 import { useDeployStream } from '../use-deploy-stream'
 
 // What the Deploy page reads from a deploy: where it got to, when it started
@@ -129,6 +129,26 @@ describe('useDeployStream', () => {
     )
     expect(done.failure).toBe('server')
     expect(done.error).toContain('Invalid deployment config')
+  })
+
+  it('returns to idle on a 409, leaving the running deploy to the in-flight read', async () => {
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const done = await deploy(
+      json(
+        {
+          error:
+            'This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.',
+          deploymentId: 'dep-running',
+        },
+        409,
+      ),
+    )
+    expect(done.state).toBe('idle')
+    expect(done.error).toBeNull()
+    expect(done.failure).toBeNull()
+    expect(done.deploymentId).toBeNull()
+    // The in-flight read is asked again: it shows the running deploy.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: itemPageKeys.deployInFlight('wf-1') })
   })
 
   it('treats a dropped stream as unknown, not as failed or live', async () => {

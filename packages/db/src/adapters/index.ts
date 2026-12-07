@@ -89,6 +89,7 @@ import type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Connection,
   DeployConfigLookup,
@@ -290,6 +291,7 @@ import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
   StartDeploymentData,
+  StartDeploymentResult,
 } from '../deployment-status.js'
 import { ApiKeysAdapter } from './api-keys.js'
 import { EnvVarsAdapter } from './env-vars.js'
@@ -2148,7 +2150,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }): Promise<Deployment> {
     return this._deployments.create(data)
   }
-  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<void> {
+  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult> {
     return this._deployments.start(data, staleBefore)
   }
   markDeploymentUploading(id: string): Promise<boolean> {
@@ -2166,6 +2168,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   readDeploymentStatus(id: string): Promise<string | null> {
     return this._deployments.readStatus(id)
+  }
+  readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null> {
+    return this._deployments.readInFlight(workflowId)
   }
   async isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

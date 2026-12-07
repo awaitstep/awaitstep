@@ -20,6 +20,7 @@ const SECTIONS = [
   'place',
   'deploy',
   'deploy/accounts',
+  'deploy/in-flight',
   'deploy/settings',
   'run-targets',
   'call-targets',
@@ -301,6 +302,30 @@ describe('an item page', () => {
     it('answers a graph of its own workflow only', async () => {
       expect((await read('code/graph/ver-fn')).status).toBe(200)
       expect((await read('code/graph/v-elsewhere')).status).toBe(404)
+    })
+
+    it('answers the running deploy for the Deploy page, and null with none', async () => {
+      expect(await (await read('deploy/in-flight')).json()).toBeNull()
+      const startedAt = new Date().toISOString()
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-running',
+        workflowId: 'wf-fn',
+        connectionId: 'c-acme',
+        versionNumber: 4,
+        serviceName: '',
+        status: 'uploading',
+        createdBy: 'u-ama',
+        startedAt,
+        createdAt: AT,
+      })
+      expect(await (await read('deploy/in-flight')).json()).toEqual({
+        deploymentId: 'd-running',
+        status: 'uploading',
+        version: 4,
+        accountName: 'Acme production',
+        startedByName: 'Ama Mensah',
+        startedAt,
+      })
     })
 
     it.each([

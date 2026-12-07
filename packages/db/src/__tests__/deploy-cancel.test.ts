@@ -173,13 +173,6 @@ describe.each([
       },
       {
         ...base,
-        id: 'd-recent',
-        workflowId: 'wf-enrich',
-        status: 'deploying',
-        startedAt: '2026-10-29T00:00:00.000Z',
-      },
-      {
-        ...base,
         id: 'd-other',
         workflowId: 'wf-sync',
         versionId: null,
@@ -206,7 +199,6 @@ describe.each([
     )
     // It was uploading: part of it may be live, so it never reads as a plain failure.
     expect(await row('d-old')).toMatchObject({ status: 'failed', error: INTERRUPTED_UPLOAD_ERROR })
-    expect(await row('d-recent')).toMatchObject({ status: 'deploying', error: null })
     expect(await row('d-other')).toMatchObject({ status: 'deploying' })
     expect(await row('d-done')).toMatchObject({ status: 'success' })
     expect(await row('d-new')).toMatchObject({ status: 'deploying' })
