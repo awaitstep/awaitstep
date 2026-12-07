@@ -635,6 +635,8 @@ export interface ConnectionCoverage {
 /** Deploy's settings lookup for one account: no credentials, the stored config as saved. */
 export interface DeployConfigLookup {
   provider: string
+  /** The account's name, for the record of a settings change. */
+  name: string
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
   /** The workflow's stored deployment config on this account (JSON text), if any. */

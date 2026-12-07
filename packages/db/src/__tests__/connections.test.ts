@@ -317,12 +317,14 @@ describe.each([
       })
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-enrich')).toEqual({
         provider: 'cloudflare',
+        name: 'Acme production',
         covered: true,
         config: '{"cronTriggers":["0 * * * *"]}',
       })
       // Another workflow has none stored; another project isn't served.
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-sync')).toEqual({
         provider: 'cloudflare',
+        name: 'Acme production',
         covered: true,
         config: null,
       })

@@ -579,9 +579,28 @@ describe('project connections on the API', () => {
         { connectionId: prod, config: {} },
       )
       expect(preview.status).toBe(403)
+      const refusedSave = await send(
+        'u-ama',
+        `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`,
+        { config: {} },
+        'PUT',
+      )
+      expect(refusedSave.status).toBe(403)
 
       await add([prod])
       expect(await deployWith()).not.toEqual({ error: CONNECTION_NOT_SERVING, status: 403 })
+      // Reading, saving and previewing the settings never read the account's credentials.
+      const credentialReads = [
+        vi.spyOn(h.adapter, 'getConnectionForProject'),
+        vi.spyOn(h.adapter, 'getProviderConnectionById'),
+        vi.spyOn(h.adapter, 'getDeploymentConfig'),
+      ]
+      const drawn = await send(
+        'u-ama',
+        '/workflows/wf-sales/deploy-config-preview?projectId=p-101',
+        { connectionId: prod, config: {} },
+      )
+      expect(drawn.status).toBe(200)
       const fresh = await call('u-ama', `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`)
       expect(fresh.status).toBe(200)
       // Nothing stored yet: the settings start at the provider's defaults, sent alongside.
@@ -620,6 +639,8 @@ describe('project connections on the API', () => {
       })
       // The defaults stay the provider's, whatever is stored.
       expect(rereadBody.defaults).not.toHaveProperty('routes')
+      for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
     })
   })
 })

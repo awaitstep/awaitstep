@@ -250,16 +250,21 @@ deploy.put(
     const connectionId = c.req.param('connectionId')
     const organizationId = c.get('organizationId')
 
-    const found = await db.getConnectionForProject(connectionId, organizationId, workflow.projectId)
+    // The account's provider and name, whether it serves the project and the
+    // settings already stored on it: one read, the credentials left alone.
+    const found = await db.getDeployConfigFor(
+      connectionId,
+      organizationId,
+      workflow.projectId,
+      workflow.id,
+    )
     if (!found) return c.json({ error: 'Connection not found' }, 404)
     if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
 
-    const adapter = resolveProvider(connection.provider)
-    const stored = await db.getDeploymentConfig(workflow.id, connectionId)
+    const adapter = resolveProvider(found.provider)
     let base = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-    if (stored) {
-      const raw = JSON.parse(stored.config) as Record<string, unknown>
+    if (found.config) {
+      const raw = JSON.parse(found.config) as Record<string, unknown>
       delete raw.triggerCode
       const existing = adapter.deploymentConfigSchema.safeParse(raw)
       if (existing.success) base = existing.data as Record<string, unknown>
@@ -282,7 +287,7 @@ deploy.put(
       id: nanoid(),
       workflowId: workflow.id,
       connectionId,
-      provider: connection.provider,
+      provider: found.provider,
       config: JSON.stringify(parsed.data),
       updatedBy: c.get('userId'),
     })
@@ -290,7 +295,7 @@ deploy.put(
       event: 'workflow.deploy_config',
       facts: {
         name: workflow.name,
-        provider: connection.name,
+        provider: found.name,
         bindings: Object.entries(
           (
             parsed.data as {
@@ -304,7 +309,7 @@ deploy.put(
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,
     })
-    return c.json({ config: parsed.data, provider: connection.provider })
+    return c.json({ config: parsed.data, provider: found.provider })
   },
 )
 
@@ -322,18 +327,19 @@ deploy.post(
     const body = c.req.valid('json')
     const db = c.get('db')
 
-    const found = await db.getConnectionForProject(
+    // Only the provider is needed to draw a preview: no credentials are read for it.
+    const found = await db.getDeployConfigFor(
       body.connectionId,
       organizationId,
       c.get('projectId'),
+      c.req.param('workflowId'),
     )
     if (!found) {
       return c.json({ error: 'Connection not found' }, 404)
     }
     if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
 
-    const adapter = resolveProvider(connection.provider)
+    const adapter = resolveProvider(found.provider)
     const preview = adapter.buildDeploymentConfigPreview(body.config)
     return c.json(preview)
   },

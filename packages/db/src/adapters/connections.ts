@@ -317,9 +317,9 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * What Deploy's settings read for one account — its provider, whether it
-   * serves the project, and the workflow's stored config on it — one statement,
-   * without reading the credentials.
+   * What Deploy's settings read and write against for one account — its
+   * provider and name, whether it serves the project, and the workflow's
+   * stored config on it — one statement, without reading the credentials.
    */
   async getDeployConfigFor(
     id: string,
@@ -331,6 +331,7 @@ export class ConnectionsAdapter {
     const rows = await this.db
       .select({
         provider: this.table.provider,
+        name: this.table.name,
         covered: fieldOf(
           sql<unknown>`${isProjectsAccount(this.dialect, this.t, this.table, projectId)}`,
         ),
@@ -342,9 +343,15 @@ export class ConnectionsAdapter {
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .limit(1)
-    const row = rows[0] as { provider: string; covered: unknown; config: string | null } | undefined
+    const row = rows[0] as
+      { provider: string; name: string; covered: unknown; config: string | null } | undefined
     if (!row) return null
-    return { provider: row.provider, covered: truthy(row.covered), config: row.config ?? null }
+    return {
+      provider: row.provider,
+      name: row.name,
+      covered: truthy(row.covered),
+      config: row.config ?? null,
+    }
   }
 
   /** The project's own account (never a shared one), as stored: credentials decrypted, not refreshed. */

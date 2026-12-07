@@ -1480,7 +1480,12 @@ const mockDb: DatabaseAdapter = {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
     const stored = store.deploymentConfigs.get(`${workflowId}|${id}`)
-    return { provider: connection.provider, covered: true, config: stored?.config ?? null }
+    return {
+      provider: connection.provider,
+      name: connection.name,
+      covered: true,
+      config: stored?.config ?? null,
+    }
   },
   async listConnectionsByOrganization(organizationId) {
     return {
