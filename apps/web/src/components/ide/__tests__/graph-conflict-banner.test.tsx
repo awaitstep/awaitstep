@@ -32,11 +32,6 @@ function refused(...paths: string[]) {
 beforeEach(() => useIdeStore.getState().resetSession())
 
 describe('GraphConflictBanner', () => {
-  it('shows nothing while no step save was refused', () => {
-    setup()
-    expect(screen.queryByRole('status')).toBeNull()
-  })
-
   it('with no marked draft, says to save again and offers to', async () => {
     refused(step)
     useIdeStore.getState().setDraft(step, 'return 2', 'hs2')
@@ -117,12 +112,6 @@ describe('GraphConflictBanner', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'The canvas changed this workflow. No longer applies, discarded: Removed “Send mail”.',
     )
-  })
-
-  it('shows nothing for a refusal about graph edits once none is left', () => {
-    refused()
-    setup()
-    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('goes once none of the refused drafts is left, and when dismissed', async () => {

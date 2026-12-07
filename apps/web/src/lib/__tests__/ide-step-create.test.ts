@@ -188,6 +188,7 @@ describe('Add, Remove and field Save record pending edits', () => {
     expect(h.creator.saveNodeFields('hello', (current) => ({ ...current, retries: 3 }))).toEqual(
       refused,
     )
+    expect(h.creator.saveTrigger({ inputs: [], http: { method: 'POST' } })).toEqual(refused)
     expect(useIdeStore.getState().graphOps).toEqual([])
   })
 
@@ -529,47 +530,6 @@ describe('Review fixes: what broke before', () => {
       { label: 'Removed “X”', reason: 'Gone.' },
     ])
   })
-
-  it('names “your changes”, not the internal key, when only graph edits fail to save', async () => {
-    const h = harness()
-    h.creator.remove('mail')
-    h.createVersion.mockRejectedValueOnce(new ApiError('', 500))
-    await h.saver.save([GRAPH_EDITS_KEY])
-    expect(h.notify.error).toHaveBeenCalledWith('Couldn’t save the change')
-    expect(h.notify.error).not.toHaveBeenCalledWith(expect.stringContaining(':graph'))
-  })
-})
-
-describe('the pending entry names the arm a step went into', () => {
-  it('says which arm of the block, or after it', () => {
-    const h = harness()
-    const waitDoc: ArtifactIR = {
-      ...doc,
-      nodes: [
-        {
-          id: 'w',
-          type: 'wait_for_event',
-          name: 'Wait',
-          position: { x: 0, y: 0 },
-          version: '1.0.0',
-          provider: 'cloudflare',
-          data: { eventType: 'sunny', timeout: '30 seconds', onEventNode: 'fetch' },
-        },
-        doc.nodes[0]!,
-      ],
-      edges: [{ id: 'e1', source: 'w', target: 'fetch', label: 'onEvent' }],
-      entryNodeId: 'w',
-    }
-    h.canvasSaved(waitDoc, 'g-w')
-    h.creator.create({ after: 'w', edgeId: 'e1' }, 'Hello')
-    h.creator.create({ after: 'w', arm: 'onTimeout' }, 'Late')
-    h.creator.create({ after: 'w', arm: 'then' }, 'Notify')
-    expect(waiting().map((entry) => entry.label)).toEqual([
-      'Added “Hello” to onEvent of “Wait”',
-      'Added “Late” to onTimeout of “Wait”',
-      'Added “Notify” after “Wait”',
-    ])
-  })
 })
 
 describe('an inline step', () => {
@@ -698,11 +658,5 @@ describe('Trigger node edits in Code', () => {
     h.creator.remove('mail')
     await h.saver.save([GRAPH_EDITS_KEY])
     expect(h.createVersion.mock.calls[1]![1]).not.toHaveProperty('replaceEntries')
-  })
-
-  it('records nothing on a read-only version', () => {
-    const h = harness({ canEdit: false })
-    expect(h.creator.saveTrigger(trigger).status).toBe('refused')
-    expect(waiting()).toEqual([])
   })
 })

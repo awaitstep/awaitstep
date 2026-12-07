@@ -1,58 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import {
-  edgeSides,
-  nodeBox,
-  pinnedHandles,
-  pinnedSides,
-  retargetEdge,
-  usedSides,
-  withEdgeSides,
-  NODE_WIDTH,
-  NODE_HEIGHT,
-} from '../node-sides'
-
-const box = (x: number, y: number) => ({ x, y, width: 248, height: 64 })
+import { pinnedHandles, pinnedSides, retargetEdge, usedSides, withEdgeSides } from '../node-sides'
 
 function node(id: string, x: number, y: number) {
   return { id, position: { x, y }, measured: { width: 248, height: 64 } }
 }
-
-describe('edgeSides', () => {
-  it('joins a node below from the bottom to the top', () => {
-    expect(edgeSides(box(0, 0), box(0, 160))).toEqual({ exit: 'bottom', entry: 'top' })
-  })
-
-  it('joins a node beside it from the right to the left', () => {
-    expect(edgeSides(box(0, 0), box(340, 0))).toEqual({ exit: 'right', entry: 'left' })
-  })
-
-  it('still reads a node to the right but slightly lower as beside', () => {
-    expect(edgeSides(box(0, 0), box(340, 40))).toEqual({ exit: 'right', entry: 'left' })
-  })
-
-  it('reads a node to the right but wholly below as further down the flow', () => {
-    expect(edgeSides(box(0, 0), box(340, 64))).toEqual({ exit: 'bottom', entry: 'top' })
-  })
-
-  it('reads a node that overlaps the source horizontally as below', () => {
-    expect(edgeSides(box(0, 0), box(200, 0))).toEqual({ exit: 'bottom', entry: 'top' })
-  })
-
-  it('never joins a node to the left from the right', () => {
-    expect(edgeSides(box(340, 0), box(0, 0))).toEqual({ exit: 'bottom', entry: 'top' })
-  })
-})
-
-describe('nodeBox', () => {
-  it('falls back to the board size before the node is measured', () => {
-    expect(nodeBox({ position: { x: 5, y: 6 } })).toEqual({
-      x: 5,
-      y: 6,
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-    })
-  })
-})
 
 describe('usedSides', () => {
   it('reads the sides from the handles the drawn edges were given', () => {

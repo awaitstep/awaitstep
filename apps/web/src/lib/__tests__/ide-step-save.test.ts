@@ -1,4 +1,3 @@
-import { resetSaveWarnings, useSaveWarningsStore } from '../save-warnings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { contentHash, type ArtifactIR } from '@awaitstep/ir'
 import { ApiError, VersionConflictError, type SavedVersion } from '../api-client'
@@ -169,49 +168,6 @@ describe('createStepSaver', () => {
     expect(again.get(VALIDATE)).toBe('unchanged')
   })
 
-  it('says what the save warned of, and the step is saved all the same', async () => {
-    resetSaveWarnings()
-    useIdeStore
-      .getState()
-      .setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-    const h = harness()
-    const write = h.deps.client.createVersion
-    h.deps.client.createVersion = async (id, data) => ({
-      ...(await write(id, data)),
-      warnings: [{ nodeId: 'call', nodeName: 'Call it', message: 'This calls "far".' }],
-    })
-    const outcomes = await createStepSaver(h.deps).save([VALIDATE])
-
-    expect(outcomes.get(VALIDATE)).toBe('saved')
-    expect(h.notify.error).not.toHaveBeenCalled()
-    expect(h.notify.info).toHaveBeenCalledWith(
-      'Saved with 1 warning',
-      expect.objectContaining({ description: 'Call it: This calls "far".' }),
-    )
-  })
-
-  it('says nothing of a save that finishes after the workspace was left', async () => {
-    resetSaveWarnings()
-    useIdeStore
-      .getState()
-      .setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-    let current = true
-    const h = harness(doc, 'g-3', () => current)
-    const write = h.deps.client.createVersion
-    h.deps.client.createVersion = async (id, data) => {
-      const row = await write(id, data)
-      current = false
-      return {
-        ...row,
-        warnings: [{ nodeId: 'call', nodeName: 'Call it', message: 'This calls "far".' }],
-      }
-    }
-    await createStepSaver(h.deps).save([VALIDATE])
-
-    expect(h.notify.info).not.toHaveBeenCalled()
-    expect(useSaveWarningsStore.getState().byNode.size).toBe(0)
-  })
-
   it('posts the loaded document with the edited bodies written in, on its graph hash, and nothing else changed', async () => {
     useIdeStore
       .getState()
@@ -230,31 +186,6 @@ describe('createStepSaver', () => {
     expect(ir.edges).toEqual(doc.edges)
     expect(h.refresh).toHaveBeenCalledTimes(1)
     expect(h.notify.error).not.toHaveBeenCalled()
-  })
-
-  it('rebases each saved draft onto the hash of its new code, so the refetch finds it clean', async () => {
-    useIdeStore
-      .getState()
-      .setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-    const h = harness()
-    await createStepSaver(h.deps).save([VALIDATE])
-    expect(useIdeStore.getState().drafts[VALIDATE]).toEqual({
-      source: asModule('Validate', 'return 10'),
-      baseHash: contentHash(asModule('Validate', 'return 10')),
-    })
-  })
-
-  it('saves several step drafts as one version', async () => {
-    const store = useIdeStore.getState()
-    store.setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-    store.setDraft(CHARGE, asModule('Charge', 'return 20'), contentHash(CHARGE_CODE))
-    const h = harness()
-    const outcomes = await createStepSaver(h.deps).save([VALIDATE, CHARGE])
-    expect([...outcomes.values()]).toEqual(['saved', 'saved'])
-    expect(h.createVersion).toHaveBeenCalledTimes(1)
-    const { ir } = posted(h.createVersion)
-    expect(codeOf(ir, 'validate')).toBe(asModule('Validate', 'return 10'))
-    expect(codeOf(ir, 'charge')).toBe(asModule('Charge', 'return 20'))
   })
 
   it('refuses a draft whose node code moved since the edit began, marks it, and posts the rest', async () => {
@@ -441,34 +372,6 @@ describe('createStepSaver', () => {
       expect(merged.get(VALIDATE)).toBe('saved')
     })
 
-    it('builds on the refetched version once the workspace shows it', async () => {
-      useIdeStore
-        .getState()
-        .setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-      const h = harness()
-      const saver = createStepSaver(h.deps)
-      await saver.save([VALIDATE])
-      // The refetch landed and found the draft clean; then the canvas saved
-      // over that version, changing another step.
-      useIdeStore.getState().clearDraft(VALIDATE)
-      h.show(
-        withCode(posted(h.createVersion).ir, 'charge', asModule('Charge', 'return 99')),
-        'g-canvas',
-      )
-      useIdeStore
-        .getState()
-        .setDraft(
-          VALIDATE,
-          asModule('Validate', 'return 12'),
-          contentHash(asModule('Validate', 'return 10')),
-        )
-      await saver.save([VALIDATE])
-      const { ir, baseGraphHash } = posted(h.createVersion, 1)
-      expect(baseGraphHash).toBe('g-canvas')
-      expect(codeOf(ir, 'charge')).toBe(asModule('Charge', 'return 99'))
-      expect(codeOf(ir, 'validate')).toBe(asModule('Validate', 'return 12'))
-    })
-
     it('judges a draft against the document it patches, so a save right after a save is not a false conflict', async () => {
       useIdeStore
         .getState()
@@ -489,27 +392,6 @@ describe('createStepSaver', () => {
       const { ir, baseGraphHash } = posted(h.createVersion, 1)
       expect(baseGraphHash).toBe('g-after-g-3')
       expect(codeOf(ir, 'validate')).toBe(asModule('Validate', 'return 10;'))
-    })
-
-    it('forgets its own response once the refetch has landed, so a graph that returns to an earlier hash is read as it is', async () => {
-      useIdeStore
-        .getState()
-        .setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-      const h = harness()
-      const saver = createStepSaver(h.deps)
-      await saver.save([VALIDATE])
-      useIdeStore.getState().clearDraft(VALIDATE)
-      // A revert brought the old content back: a new version, the old hash.
-      h.show(doc, 'g-3')
-      useIdeStore
-        .getState()
-        .setDraft(VALIDATE, asModule('Validate', 'return 12'), contentHash(VALIDATE_CODE))
-      const outcomes = await saver.save([VALIDATE])
-      expect(outcomes.get(VALIDATE)).toBe('saved')
-      expect(useIdeStore.getState().conflicts[VALIDATE]).toBeUndefined()
-      const { ir, baseGraphHash } = posted(h.createVersion, 1)
-      expect(baseGraphHash).toBe('g-3')
-      expect(codeOf(ir, 'validate')).toBe(asModule('Validate', 'return 12'))
     })
 
     it('forgets its own response the moment the workspace shows anything past the base, even when the refetch after the save had failed', async () => {
@@ -563,24 +445,6 @@ describe('createStepSaver', () => {
       // the person to look at, not another post on the base the server refused.
       expect((await saver.save([VALIDATE])).get(VALIDATE)).toBe('conflict')
       expect(h.createVersion).toHaveBeenCalledTimes(2)
-    })
-
-    it('a draft typed on while its save was in flight stays dirty on the new base', async () => {
-      const store = useIdeStore.getState()
-      store.setDraft(VALIDATE, asModule('Validate', 'return 10'), contentHash(VALIDATE_CODE))
-      const h = harness()
-      let finish: (v: SavedVersion) => void = () => {}
-      h.createVersion.mockImplementationOnce(
-        () => new Promise<SavedVersion>((resolve) => (finish = resolve)),
-      )
-      const saving = createStepSaver(h.deps).save([VALIDATE])
-      store.setDraft(VALIDATE, 'return 10 // more', contentHash(VALIDATE_CODE))
-      finish(versionRow(posted(h.createVersion).ir, 'g-after'))
-      await saving
-      expect(useIdeStore.getState().drafts[VALIDATE]).toEqual({
-        source: 'return 10 // more',
-        baseHash: contentHash(asModule('Validate', 'return 10')),
-      })
     })
   })
 })

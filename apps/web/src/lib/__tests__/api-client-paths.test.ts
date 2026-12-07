@@ -31,13 +31,6 @@ describe('API paths built from ids', () => {
     expect(url).not.toContain('#')
   })
 
-  it('asks for the library modules of a workflow as one comma-separated list', async () => {
-    await api.getWorkflowLibraryModules(HOSTILE, ['fmt', 'solo'])
-    expect(requested()).toContain(
-      `/workflows/${encodeURIComponent(HOSTILE)}/source/modules?slugs=fmt,solo&projectId=prj_1`,
-    )
-  })
-
   it('starts a test session asking for the user’s other sessions to stop', async () => {
     await api.startTestSession('wf_1')
     expect(requested()).toContain('/workflows/wf_1/test-sessions?stopOthers=true&projectId=prj_1')

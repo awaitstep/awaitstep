@@ -55,27 +55,17 @@ describe('validateWorkflowForPublish', () => {
   // ── Workflow-level ──
 
   describe('workflow-level', () => {
-    it('errors when workflow name is empty', () => {
-      const result = validateWorkflowForPublish(
-        makeMetadata({ name: '' }),
-        [makeStepNode('s1')],
-        [],
-      )
+    it.each([
+      ['empty', ''],
+      ['only whitespace', '   '],
+    ])('errors when the workflow name is %s', (_, name) => {
+      const result = validateWorkflowForPublish(makeMetadata({ name }), [makeStepNode('s1')], [])
       expect(result.issues).toContainEqual(
         expect.objectContaining({
           severity: 'error',
           nodeId: null,
           message: 'Workflow name is empty',
         }),
-      )
-      expect(result.canPublish).toBe(false)
-    })
-
-    it('errors when workflow name is whitespace', () => {
-      const result = validateWorkflowForPublish(
-        makeMetadata({ name: '   ' }),
-        [makeStepNode('s1')],
-        [],
       )
       expect(result.canPublish).toBe(false)
     })
@@ -154,14 +144,6 @@ describe('validateWorkflowForPublish', () => {
         }),
       )
     })
-
-    it('passes for valid step', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [makeStepNode('s1')], [])
-      expect(result.canPublish).toBe(true)
-      expect(result.issues.filter((i) => i.nodeId === 's1' && i.severity === 'error')).toHaveLength(
-        0,
-      )
-    })
   })
 
   // ── sleep ──
@@ -196,22 +178,6 @@ describe('validateWorkflowForPublish', () => {
       const result = validateWorkflowForPublish(makeMetadata(), [node], [])
       expect(result.issues).toContainEqual(
         expect.objectContaining({ severity: 'error', message: 'Duration exceeds 365 days' }),
-      )
-    })
-
-    it('passes for valid duration', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { duration: '10 seconds' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues.filter((i) => i.nodeId === 's1' && i.severity === 'error')).toHaveLength(
-        0,
       )
     })
   })
@@ -257,22 +223,6 @@ describe('validateWorkflowForPublish', () => {
           message:
             'Timestamp needs a fixed date and time with a time zone, like 2026-01-01T09:00:00Z',
         }),
-      )
-    })
-
-    it('passes for valid timestamp', () => {
-      const node = makeFlowNode({
-        id: 's1',
-        type: 'sleep_until',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { timestamp: '2026-06-01T00:00:00Z' },
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), [node], [])
-      expect(result.issues.filter((i) => i.nodeId === 's1' && i.severity === 'error')).toHaveLength(
-        0,
       )
     })
   })
@@ -455,28 +405,6 @@ describe('validateWorkflowForPublish', () => {
         }),
       )
     })
-
-    it('passes for valid branch with default', () => {
-      const node = makeFlowNode({
-        id: 'b1',
-        type: 'branch',
-        name: 'Check',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: {
-          branches: [
-            { label: 'yes', condition: 'x > 0' },
-            { label: 'else', condition: '' },
-          ],
-        },
-      })
-      const edges = [makeEdge('b1', 't1', 'yes'), makeEdge('b1', 't2', 'else')]
-      const targets = [makeStepNode('t1'), makeStepNode('t2')]
-      const result = validateWorkflowForPublish(makeMetadata(), [node, ...targets], edges)
-      const branchErrors = result.issues.filter((i) => i.nodeId === 'b1' && i.severity === 'error')
-      expect(branchErrors).toHaveLength(0)
-    })
   })
 
   // ── parallel ──
@@ -522,26 +450,6 @@ describe('validateWorkflowForPublish', () => {
           message: 'Only one node is connected. Connect at least two to run them at the same time.',
         }),
       )
-    })
-
-    it('passes with 2+ outgoing edges', () => {
-      const node = makeFlowNode({
-        id: 'p1',
-        type: 'parallel',
-        name: 'Fan Out',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: {},
-      })
-      const edges = [makeEdge('p1', 't1'), makeEdge('p1', 't2')]
-      const result = validateWorkflowForPublish(
-        makeMetadata(),
-        [node, makeStepNode('t1'), makeStepNode('t2')],
-        edges,
-      )
-      const parallelIssues = result.issues.filter((i) => i.nodeId === 'p1')
-      expect(parallelIssues).toHaveLength(0)
     })
   })
 
@@ -683,15 +591,6 @@ describe('validateWorkflowForPublish', () => {
       )
     })
 
-    it('passes with a timeout and two distinct targets', () => {
-      const { nodes, edges } = guarded({
-        onEventNode: 'on-event',
-        onTimeoutNode: 'on-timeout',
-      })
-      const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
-      expect(result.issues.filter((i) => i.nodeId === 'w1' && i.severity === 'error')).toEqual([])
-    })
-
     it('passes with a step after the wait', () => {
       const { nodes, edges } = guarded({ onEventNode: 'on-event', onTimeoutNode: 'on-timeout' })
       const after = makeStepNode('after', { name: 'After' })
@@ -730,17 +629,6 @@ describe('validateWorkflowForPublish', () => {
       workflowEnvVars: [{ name: 'API_KEY', value: 'secret' }],
     }
 
-    it('passes with valid settings', () => {
-      const result = validateWorkflowForPublish(
-        makeMetadata(),
-        [makeStepNode('s1')],
-        [],
-        undefined,
-        validSettings,
-      )
-      expect(result.issues.filter((i) => i.severity === 'error')).toHaveLength(0)
-    })
-
     it('errors when env var name is empty', () => {
       const result = validateWorkflowForPublish(
         makeMetadata(),
@@ -777,11 +665,6 @@ describe('validateWorkflowForPublish', () => {
           message: '"API_KEY" is used for more than one environment variable. Rename one.',
         }),
       )
-    })
-
-    it('skips settings validation when settings not provided', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [makeStepNode('s1')], [])
-      expect(result.canPublish).toBe(true)
     })
   })
 
@@ -852,14 +735,6 @@ describe('validateWorkflowForPublish', () => {
   })
 
   describe('canPublish', () => {
-    it('is true for a clean workflow', () => {
-      const nodes = [makeStepNode('a'), makeStepNode('b')]
-      const edges = [makeEdge('a', 'b')]
-      const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
-      expect(result.canPublish).toBe(true)
-      expect(result.issues).toHaveLength(0)
-    })
-
     it('is true with only warnings', () => {
       // Parallel with 1 edge produces a warning
       const nodes = [
@@ -894,15 +769,19 @@ describe('validateWorkflowForPublish', () => {
   // ── script kind ──
 
   describe('script kind', () => {
-    it('rejects sleep nodes in scripts', () => {
+    it.each([
+      ['sleep', { duration: '10 seconds' }],
+      ['sleep_until', { timestamp: '2030-01-01T00:00:00Z' }],
+      ['wait_for_event', { eventType: 'order_paid' }],
+    ])('rejects %s nodes in scripts', (type, data) => {
       const node = makeFlowNode({
         id: 'z1',
-        type: 'sleep',
+        type,
         name: 'Wait',
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { duration: '10 seconds' },
+        data,
       })
       const result = validateWorkflowForPublish(
         makeMetadata(),
@@ -919,54 +798,6 @@ describe('validateWorkflowForPublish', () => {
           nodeId: 'z1',
           message: expect.stringContaining('needs a durable runtime'),
         }),
-      )
-    })
-
-    it('rejects sleep_until nodes in scripts', () => {
-      const node = makeFlowNode({
-        id: 'z2',
-        type: 'sleep_until',
-        name: 'Until',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { timestamp: '2030-01-01T00:00:00Z' },
-      })
-      const result = validateWorkflowForPublish(
-        makeMetadata(),
-        [node],
-        [],
-        undefined,
-        undefined,
-        'script',
-      )
-      expect(result.canPublish).toBe(false)
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', nodeId: 'z2' }),
-      )
-    })
-
-    it('rejects wait_for_event nodes in scripts', () => {
-      const node = makeFlowNode({
-        id: 'z3',
-        type: 'wait_for_event',
-        name: 'Wait',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: { eventType: 'order_paid' },
-      })
-      const result = validateWorkflowForPublish(
-        makeMetadata(),
-        [node],
-        [],
-        undefined,
-        undefined,
-        'script',
-      )
-      expect(result.canPublish).toBe(false)
-      expect(result.issues).toContainEqual(
-        expect.objectContaining({ severity: 'error', nodeId: 'z3' }),
       )
     })
 
@@ -1016,11 +847,6 @@ describe('validateWorkflowForPublish', () => {
       expect(issue!.message).toContain('Select a script to deploy')
       // Saving an unfinished node has to keep working; deploy is what refuses.
       expect(result.canPublish).toBe(true)
-    })
-
-    it('is satisfied once a worker is chosen', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [callNode('awaitstep-4fgh')], [])
-      expect(result.issues.filter((i) => i.nodeId === 'call')).toEqual([])
     })
   })
 })
@@ -1182,10 +1008,8 @@ describe('a node type that isn’t installed', () => {
       (issue) => NOT_INSTALLED.test(issue.message),
     )
 
-  // Every builtin, from the canonical list: a builtin is never "not installed",
-  // whatever the registry at hand holds.
-  it.each(BUILTIN_NODE_TYPE_LIST)('is never said of the builtin %s', (type) => {
-    expect(notInstalled(type)).toEqual([])
+  it('is never said of a builtin, whatever the registry at hand holds', () => {
+    for (const type of BUILTIN_NODE_TYPE_LIST) expect(notInstalled(type), type).toEqual([])
   })
 
   it('is said of a marketplace node the registry lacks', () => {

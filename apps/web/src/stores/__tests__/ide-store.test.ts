@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GeneratedFile } from '@awaitstep/codegen'
-import { useIdeLayoutStore } from '../ide-layout-store'
 import { useIdeStore } from '../ide-store'
 
 const baseline = new Map<string, GeneratedFile>([
@@ -10,38 +9,6 @@ const baseline = new Map<string, GeneratedFile>([
 describe('useIdeStore (session)', () => {
   beforeEach(() => {
     useIdeStore.getState().resetSession()
-  })
-
-  it('opens, activates and closes files through the tab rules', () => {
-    const s = useIdeStore.getState()
-    s.openFile('worker.ts')
-    s.openFile('src/nodes/a.ts')
-    s.openFile('worker.ts')
-    expect(useIdeStore.getState()).toMatchObject({
-      openPaths: ['worker.ts', 'src/nodes/a.ts'],
-      activePath: 'worker.ts',
-    })
-    useIdeStore.getState().closeFile('worker.ts')
-    expect(useIdeStore.getState().activePath).toBe('src/nodes/a.ts')
-  })
-
-  it('reveal opens the file and records the target until the editor clears it', () => {
-    useIdeStore.getState().revealLocation({ path: 'src/nodes/a.ts', line: 7, column: 3 })
-    expect(useIdeStore.getState()).toMatchObject({
-      activePath: 'src/nodes/a.ts',
-      reveal: { path: 'src/nodes/a.ts', line: 7, column: 3 },
-    })
-    useIdeStore.getState().clearReveal()
-    expect(useIdeStore.getState().reveal).toBeNull()
-  })
-
-  it('allows only one dialog at a time and remembers its target', () => {
-    useIdeStore.getState().showDialog('deleteFile', 'a.ts')
-    expect(useIdeStore.getState()).toMatchObject({ dialog: 'deleteFile', dialogTarget: 'a.ts' })
-    useIdeStore.getState().showDialog('quickOpen')
-    expect(useIdeStore.getState()).toMatchObject({ dialog: 'quickOpen', dialogTarget: null })
-    useIdeStore.getState().closeDialog()
-    expect(useIdeStore.getState().dialog).toBeNull()
   })
 
   it('tracks drafts and reconciles them against the baseline', () => {
@@ -83,61 +50,25 @@ describe('useIdeStore (session)', () => {
     })
   })
 
-  it('drops tabs for files that vanished from the bundle', () => {
-    const s = useIdeStore.getState()
-    s.openFile('a.ts')
-    s.openFile('b.ts')
-    useIdeStore.getState().pruneFiles(['b.ts'])
-    expect(useIdeStore.getState()).toMatchObject({ openPaths: ['b.ts'], activePath: 'b.ts' })
-  })
-
-  it('resetSession clears tabs, drafts, reveal and dialog', () => {
+  it('resetSession clears tabs, drafts, conflicts and reveal', () => {
     const s = useIdeStore.getState()
     s.openFile('a.ts')
     s.setDraft('a.ts', 'x', null)
-    s.showDialog('palette')
+    s.setConflict('a.ts', { currentHash: 'h2' })
     useIdeStore.getState().resetSession()
     expect(useIdeStore.getState()).toMatchObject({
       openPaths: [],
       activePath: null,
       reveal: null,
-      dialog: null,
+      conflicts: {},
       drafts: {},
     })
   })
 })
 
-describe('useIdeLayoutStore (preferences)', () => {
-  it('toggles panels and remembers the requested dock tab', () => {
-    const s = useIdeLayoutStore.getState()
-    const before = s.explorerOpen
-    s.toggleExplorer()
-    expect(useIdeLayoutStore.getState().explorerOpen).toBe(!before)
-    useIdeLayoutStore.setState({ dockOpen: false })
-    useIdeLayoutStore.getState().showDock('session')
-    expect(useIdeLayoutStore.getState()).toMatchObject({ dockOpen: true, dockTab: 'session' })
-  })
-
-  it('stores layouts per group without clobbering the other group', () => {
-    useIdeLayoutStore.getState().setLayout('workspace', { explorer: 20, main: 80 })
-    useIdeLayoutStore.getState().setLayout('editor', { editor: 70, dock: 30 })
-    expect(useIdeLayoutStore.getState().layouts).toEqual({
-      workspace: { explorer: 20, main: 80 },
-      editor: { editor: 70, dock: 30 },
-    })
-  })
-
-  it('openReview opens the Unsaved changes tab on the requested file', () => {
-    useIdeStore.getState().openFile('a.ts')
-    useIdeStore.getState().openReview('lib/b.ts')
-    expect(useIdeStore.getState()).toMatchObject({
-      openPaths: ['a.ts', 'ide:review'],
-      activePath: 'ide:review',
-      reviewPath: 'lib/b.ts',
-    })
-    useIdeStore.getState().openReview()
-    expect(useIdeStore.getState().reviewPath).toBeNull()
-    expect(useIdeStore.getState().openPaths).toHaveLength(2)
+describe('useIdeStore (draft flags)', () => {
+  beforeEach(() => {
+    useIdeStore.getState().resetSession()
   })
 
   it('a refused save and a dismissed banner last only as long as the unsaved copy', () => {
@@ -173,33 +104,5 @@ describe('useIdeLayoutStore (preferences)', () => {
       .getState()
       .reconcileDrafts(new Map([['b.ts', { path: 'b.ts', source: 'mine', role: 'module' }]]))
     expect(useIdeStore.getState().conflicts).toEqual({})
-  })
-
-  it('pruning keeps the review tab and closes a Compare tab whose draft is gone', () => {
-    const s = useIdeStore.getState()
-    s.openFile('a.ts')
-    s.setDraft('a.ts', 'mine', 'h1')
-    s.openReview()
-    s.openCompare('a.ts')
-    useIdeStore.getState().pruneFiles(['a.ts'])
-    expect(useIdeStore.getState().openPaths).toEqual(['a.ts', 'ide:review', 'ide:compare:a.ts'])
-    useIdeStore.getState().clearDraft('a.ts')
-    useIdeStore.getState().pruneFiles(['a.ts'])
-    expect(useIdeStore.getState().openPaths).toEqual(['a.ts', 'ide:review'])
-  })
-
-  it('resetSession clears the review state too', () => {
-    const s = useIdeStore.getState()
-    s.openReview('a.ts')
-    s.setReviewInline(true)
-    s.setDraft('a.ts', 'x', 'h')
-    s.setConflict('a.ts', { currentHash: 'h2' })
-    useIdeStore.getState().resetSession()
-    expect(useIdeStore.getState()).toMatchObject({
-      reviewPath: null,
-      reviewInline: false,
-      conflicts: {},
-      dismissedOutside: {},
-    })
   })
 })

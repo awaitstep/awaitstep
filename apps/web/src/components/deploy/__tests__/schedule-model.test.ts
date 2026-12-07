@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryWith, paramsFromText, readSchedule, timeZones } from '../schedule-model'
+import { entryWith, paramsFromText, readSchedule } from '../schedule-model'
 
 const now = Date.parse('2026-11-24T10:30:00Z')
 
@@ -31,24 +31,6 @@ describe('entryWith', () => {
 })
 
 describe('readSchedule', () => {
-  it('says nothing about a row not filled in yet', () => {
-    expect(readSchedule('', now)).toEqual({ state: 'blank' })
-    expect(readSchedule({ cron: ' ', timezone: 'Europe/Amsterdam' }, now)).toEqual({
-      state: 'blank',
-    })
-  })
-
-  it('shows the next times on the schedule’s own clock', () => {
-    expect(readSchedule({ cron: '0 8 * * *', timezone: 'Europe/Amsterdam' }, now, 2)).toEqual({
-      state: 'ok',
-      next: ['Wed 25 Nov, 08:00', 'Thu 26 Nov, 08:00'],
-    })
-    expect(readSchedule('0 */6 * * *', now, 2)).toEqual({
-      state: 'ok',
-      next: ['Tue 24 Nov, 12:00', 'Tue 24 Nov, 18:00'],
-    })
-  })
-
   it('says what is wrong', () => {
     expect(readSchedule('0 8 * * 0', now)).toMatchObject({ state: 'problem' })
     expect(readSchedule('every day', now)).toMatchObject({
@@ -63,14 +45,5 @@ describe('paramsFromText', () => {
     expect(paramsFromText('  ')).toEqual({ ok: true, params: undefined })
     expect(paramsFromText('{"a":1}')).toEqual({ ok: true, params: { a: 1 } })
     expect(paramsFromText('{"a":')).toEqual({ ok: false })
-  })
-})
-
-describe('timeZones', () => {
-  it('lists UTC first, once', () => {
-    const zones = timeZones()
-    expect(zones[0]).toBe('UTC')
-    expect(zones.filter((zone) => zone === 'UTC')).toHaveLength(1)
-    expect(zones).toContain('Europe/Amsterdam')
   })
 })

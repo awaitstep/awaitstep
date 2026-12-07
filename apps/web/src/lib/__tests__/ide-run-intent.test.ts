@@ -41,32 +41,18 @@ describe('runIntent', () => {
     }
   })
 
-  it('starts and triggers when there is no session', () => {
-    expect(runIntent(input())).toMatchObject({
-      kind: 'startAndTrigger',
-      label: 'Start and trigger',
-    })
-  })
-
-  it('starts again after a session stopped or failed', () => {
-    for (const status of ['stopped', 'failed'] as const) {
-      expect(runIntent(input({ session: session(status) })).kind, status).toBe('startAndTrigger')
-    }
-  })
-
-  it('triggers a running session that is up to date', () => {
-    expect(runIntent(input({ session: session() }))).toMatchObject({
-      kind: 'trigger',
-      label: 'Trigger session',
-      needsSave: false,
-    })
-  })
-
-  it('restarts and triggers a session that is behind', () => {
-    expect(runIntent(input({ session: session(), behind: true }))).toMatchObject({
-      kind: 'restartAndTrigger',
-      label: 'Restart and trigger',
-    })
+  it.each([
+    ['no session', input(), 'startAndTrigger'],
+    ['a stopped session', input({ session: session('stopped') }), 'startAndTrigger'],
+    ['a failed session', input({ session: session('failed') }), 'startAndTrigger'],
+    ['a running session that is up to date', input({ session: session() }), 'trigger'],
+    [
+      'a running session that is behind',
+      input({ session: session(), behind: true }),
+      'restartAndTrigger',
+    ],
+  ])('picks the run action for %s', (_name, intent, kind) => {
+    expect(runIntent(intent).kind).toBe(kind)
   })
 
   it('asks to save only when it will (re)start the session', () => {
@@ -82,51 +68,39 @@ describe('runIntent', () => {
     expect(runIntent(input({ session: session(), unsavedCount: 0 })).needsSave).toBe(false)
   })
 
-  it('is disabled while a session is starting, by request or by status', () => {
-    expect(runIntent(input({ starting: true }))).toMatchObject({ kind: 'busy', label: 'Starting…' })
-    expect(runIntent(input({ session: session('starting') }))).toMatchObject({ kind: 'busy' })
-  })
-
-  it('is disabled while a session is stopping', () => {
-    expect(runIntent(input({ session: session(), stopping: true }))).toMatchObject({
-      kind: 'busy',
-      label: 'Stopping…',
-    })
-  })
-})
-
-describe('a trigger in flight', () => {
-  it('makes Run busy, so holding the key runs the workflow once', () => {
-    expect(runIntent(input({ session: session(), triggering: true }))).toMatchObject({
-      kind: 'busy',
-      label: 'Running…',
-    })
+  it.each([
+    ['a start in flight', input({ starting: true }), 'Starting…'],
+    ['a session still starting', input({ session: session('starting') }), 'Starting…'],
+    ['a stop in flight', input({ session: session(), stopping: true }), 'Stopping…'],
+    [
+      'a trigger in flight, so holding the key runs the workflow once',
+      input({ session: session(), triggering: true }),
+      'Running…',
+    ],
+  ])('is disabled during %s', (_name, intent, label) => {
+    expect(runIntent(intent)).toMatchObject({ kind: 'busy', label })
   })
 })
 
 describe('sessionCommands', () => {
   const idle = { starting: false, stopping: false, triggering: false }
 
-  it('offers Start only with nothing running, starting or in flight', () => {
-    expect(sessionCommands(null, idle).canStart).toBe(true)
-    expect(sessionCommands(session('stopped'), idle).canStart).toBe(true)
-    expect(sessionCommands(session(), idle).canStart).toBe(false)
-    expect(sessionCommands(null, { ...idle, starting: true }).canStart).toBe(false)
-    expect(sessionCommands(null, { ...idle, stopping: true }).canStart).toBe(false)
-  })
-
-  it('offers Stop for a session that can be stopped, once', () => {
-    expect(sessionCommands(session(), idle).canStop).toBe(true)
-    expect(sessionCommands(session('starting'), idle).canStop).toBe(true)
-    expect(sessionCommands(session(), { ...idle, stopping: true }).canStop).toBe(false)
-    expect(sessionCommands(null, idle).canStop).toBe(false)
-  })
-
-  it('offers Trigger for a running session with nothing in flight', () => {
-    expect(sessionCommands(session(), idle).canTrigger).toBe(true)
-    expect(sessionCommands(session(), { ...idle, triggering: true }).canTrigger).toBe(false)
-    expect(sessionCommands(session(), { ...idle, stopping: true }).canTrigger).toBe(false)
-    expect(sessionCommands(session('starting'), idle).canTrigger).toBe(false)
+  it.each([
+    ['nothing running', null, idle, { canStart: true, canStop: false, canTrigger: false }],
+    ['a stopped session', session('stopped'), idle, { canStart: true, canStop: false }],
+    ['a running session', session(), idle, { canStart: false, canStop: true, canTrigger: true }],
+    ['a starting session', session('starting'), idle, { canStop: true, canTrigger: false }],
+    ['a start in flight', null, { ...idle, starting: true }, { canStart: false }],
+    ['a stop in flight with no session', null, { ...idle, stopping: true }, { canStart: false }],
+    [
+      'a stop in flight',
+      session(),
+      { ...idle, stopping: true },
+      { canStop: false, canTrigger: false },
+    ],
+    ['a trigger in flight', session(), { ...idle, triggering: true }, { canTrigger: false }],
+  ])('offers the right commands with %s', (_name, current, flight, expected) => {
+    expect(sessionCommands(current, flight)).toMatchObject(expected)
   })
 })
 

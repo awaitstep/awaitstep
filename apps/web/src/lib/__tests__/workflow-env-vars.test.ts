@@ -47,6 +47,12 @@ describe('toApiEnvVars', () => {
     ])
   })
 
+  it('still reads a space before SECRET_ as a secret instead of a plain variable', () => {
+    expect(toApiEnvVars([{ name: ' SECRET_KEY', value: 'x' }])).toEqual([
+      { name: 'KEY', isSecret: true, value: 'x' },
+    ])
+  })
+
   it('round-trips a secret whose stored name already starts with SECRET_', () => {
     const rows = parseEnvVars(JSON.stringify([{ name: 'SECRET_KEY', value: 'm', isSecret: true }]))
     expect(toApiEnvVars(rows)).toEqual([{ name: 'SECRET_KEY', isSecret: true, value: 'm' }])
@@ -63,15 +69,12 @@ describe('envVarsError', () => {
     ).toBeNull()
   })
 
-  it('refuses a name the API would refuse', () => {
-    expect(envVarsError([{ name: '1BAD', value: '' }])).toMatch(/isn’t a valid name/)
-    expect(envVarsError([{ name: 'my-key', value: '' }])).toMatch(/isn’t a valid name/)
-  })
-
-  it('refuses a name a deploy sets itself', () => {
-    expect(envVarsError([{ name: 'SECRET_AWAITSTEP_REPORT_TOKEN', value: 'x' }])).toMatch(
-      /used by AwaitStep/,
-    )
+  it.each([
+    ['a name the API would refuse', '1BAD', /isn’t a valid name/],
+    ['a name with a dash', 'my-key', /isn’t a valid name/],
+    ['a name a deploy sets itself', 'SECRET_AWAITSTEP_REPORT_TOKEN', /used by AwaitStep/],
+  ])('refuses %s', (_label, name, message) => {
+    expect(envVarsError([{ name, value: 'x' }])).toMatch(message)
   })
 
   it('refuses one name used twice, even as a secret and a plain variable', () => {
@@ -87,14 +90,6 @@ describe('envVarsError', () => {
         { name: 'A', value: '' },
       ]),
     ).toMatch(/more than once/)
-  })
-})
-
-describe('toApiEnvVars and a space before SECRET_', () => {
-  it('still reads it as a secret instead of a plain variable', () => {
-    expect(toApiEnvVars([{ name: ' SECRET_KEY', value: 'x' }])).toEqual([
-      { name: 'KEY', isSecret: true, value: 'x' },
-    ])
   })
 })
 

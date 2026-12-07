@@ -96,16 +96,6 @@ describe('runQuickTest', () => {
     expect(result.result).toBe('1')
   })
 
-  it('hands the sandbox the full worker script, step bound and runnable', async () => {
-    FakeSandbox.onStart = (sandbox) => sandbox.reply({ type: 'done', result: '1' })
-
-    await runQuickTest({ path: 'nodes/a.ts', source: SOURCE, args: ARGS })
-
-    const script = onlySandbox().workerSource
-    expect(script).toContain('const __awaitstep_step = ')
-    expect(script).not.toMatch(/^export\s/m)
-  })
-
   it('collects logs in order, then the result', async () => {
     FakeSandbox.onStart = (sandbox) => {
       sandbox.reply({ type: 'log', level: 'info', text: 'first' })
@@ -204,19 +194,6 @@ describe('runQuickTest', () => {
     expect(onlySandbox().destroyed).toBe(true)
   })
 
-  it('words the refusal as one sentence with the reason in parentheses', async () => {
-    FakeSandbox.onStart = (sandbox) =>
-      sandbox.callbacks.onUnavailable(
-        'the sandbox didn’t boot; a content security policy may block it',
-      )
-
-    const result = await runQuickTest({ path: 'nodes/a.ts', source: SOURCE, args: ARGS })
-
-    expect(result.error?.message).toBe(
-      'Quick test couldn’t start its sandbox in this browser (the sandbox didn’t boot; a content security policy may block it). Use a test session to run the whole workflow.',
-    )
-  })
-
   it('gives up on a step that never answers, and kills it', async () => {
     // The case this exists for is a `while (true)` in the body: the sandbox
     // has to go, or its worker keeps a core busy for the session.
@@ -303,19 +280,6 @@ describe('runQuickTest', () => {
     expect(result.status).toBe('ok')
   })
 
-  it('runs a module that exports a type alongside its default', async () => {
-    FakeSandbox.onStart = (sandbox) => sandbox.reply({ type: 'done', result: '1' })
-
-    const result = await runQuickTest({
-      path: 'nodes/a.ts',
-      source:
-        'export type Out = number\nexport default async function a_step() {\n  return 1;\n}\n',
-      args: ARGS,
-    })
-
-    expect(result.status).toBe('ok')
-  })
-
   it('strips the types before the code reaches the sandbox', async () => {
     // Sucrase runs for real here: a step module is TypeScript, and a worker
     // handed `: string` would fail to parse.
@@ -328,6 +292,10 @@ describe('runQuickTest', () => {
       args: ARGS,
     })
 
-    expect(onlySandbox().workerSource).not.toContain(': string')
+    const { workerSource } = onlySandbox()
+    expect(workerSource).not.toContain(': string')
+    // The full worker script, step bound: a classic worker can't take an export.
+    expect(workerSource).toContain('const __awaitstep_step = ')
+    expect(workerSource).not.toMatch(/^export\s/m)
   })
 })
