@@ -355,8 +355,12 @@ export class LibraryVersionsAdapter {
     keep: number,
   ): Promise<PublishLibraryVersionOutcome> {
     if (data.rewrite) {
-      const written = await this.files.updateIfMatches(data.rewrite.file, data.rewrite.expectedHash)
-      if (!written) return { ok: false, reason: 'changed' }
+      const written = (await this.files.updateIfMatchesStatement(
+        this.db,
+        data.rewrite.file,
+        data.rewrite.expectedHash,
+      )) as unknown[]
+      if (written.length === 0) return { ok: false, reason: 'changed' }
     }
     const v = this.t.libraryVersions
     const now = new Date().toISOString()

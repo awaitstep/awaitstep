@@ -53,7 +53,9 @@ import type {
   LibraryConsumerPlace,
   LibraryConsumers,
   LibraryFile,
+  LibraryFileRemoval,
   LibraryFileSummary,
+  LibraryFileWrite,
   LibraryItem,
   LibraryItemAccess,
   LibraryItemSources,
@@ -75,7 +77,6 @@ import type {
   PublishLibraryVersionOutcome,
   RestoreLibraryVersionData,
   UpdateLibraryItemData,
-  UpsertLibraryFileData,
 } from '../library-types.js'
 import { eq, and, desc, or, lt, sql, aliasedTable } from 'drizzle-orm'
 import type {
@@ -303,6 +304,7 @@ import { AccountAdapter } from './account.js'
 import { ImagesAdapter } from './images.js'
 import { LibraryFields, type LibraryTables } from './library-fields.js'
 import { LibraryFilesAdapter } from './library-files.js'
+import { LibraryFileWritesAdapter } from './library-file-writes.js'
 import { LibraryItemsAdapter } from './library-items.js'
 import { LibraryUsagesAdapter } from './library-usages.js'
 import { LibraryBundleAdapter } from './library-bundle.js'
@@ -402,6 +404,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
   private _libraryFiles: LibraryFilesAdapter
+  private _libraryFileWrites: LibraryFileWritesAdapter
   private _libraryVersions: LibraryVersionsAdapter
   private _libraryUsages: LibraryUsagesAdapter
   private _libraryBundle: LibraryBundleAdapter
@@ -743,6 +746,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       },
       this._versions,
       this._workflowFiles,
+      this._libraryUsages,
+      this._dialect,
+    )
+    this._libraryFileWrites = new LibraryFileWritesAdapter(
+      db,
+      libraryTables,
       this._libraryUsages,
       this._dialect,
     )
@@ -2530,20 +2539,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getLibraryFile(itemId: string, path: string): Promise<LibraryFile | null> {
     return this._libraryFiles.get(itemId, path)
   }
-  upsertLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile> {
-    return this._libraryFiles.upsert(data)
+  writeLibraryFile(write: LibraryFileWrite): Promise<LibraryFileSummary | null> {
+    return this._libraryFileWrites.write(write)
   }
-  createLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile | null> {
-    return this._libraryFiles.createIfAbsent(data)
-  }
-  updateLibraryFileIfMatches(
-    data: UpsertLibraryFileData,
-    expectedHash: string,
-  ): Promise<LibraryFile | null> {
-    return this._libraryFiles.updateIfMatches(data, expectedHash)
-  }
-  deleteLibraryFile(itemId: string, path: string, expectedHash?: string): Promise<boolean> {
-    return this._libraryFiles.delete(itemId, path, expectedHash)
+  deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean> {
+    return this._libraryFileWrites.remove(removal)
   }
   getLibraryTree(
     itemId: string,

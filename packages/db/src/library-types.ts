@@ -88,6 +88,45 @@ export interface LibraryFile {
 
 export type LibraryFileSummary = Omit<LibraryFile, 'source'>
 
+/** How module imports are written and which files hold code: the caller's conventions, which this package does not know. */
+export interface LibraryImportConvention {
+  /** What a module import starts with: `#modules/`. */
+  importPrefix: string
+  /** The extensions of the files whose imports count, lower-case and without the dot. */
+  codeExtensions: readonly string[]
+}
+
+/** What a write to a code file changes in what its item imports. */
+export interface LibraryImportChange extends LibraryImportConvention {
+  /** Slugs the file now imports that may have no usage row yet. */
+  added: string[]
+  /** Slugs the file stopped importing: each goes only if nothing else of the item imports it. */
+  removed: string[]
+}
+
+/** A write to a library item's working copy (`writeLibraryFile`). */
+export interface LibraryFileWrite {
+  file: UpsertLibraryFileData
+  /** `create`: only where the path is free. `put`: create or replace. `replace`: only a stored file, with that hash (`'*'`: any). */
+  mode: 'create' | 'put' | { replace: string }
+  /** The item's caps, checked in the write itself with this file counted in. */
+  limits: { maxFiles: number; maxTotalBytes: number }
+  /** A node's version folder the path sits in: nothing is written once that version is published. */
+  versionFolder?: string
+  /** For a code file whose imports changed: the usage rows follow in the same unit. */
+  imports?: LibraryImportChange
+}
+
+/** A delete from a library item's working copy (`deleteLibraryFile`). */
+export interface LibraryFileRemoval {
+  itemId: string
+  path: string
+  /** Only while the file still has this hash. */
+  expectedHash?: string
+  /** For a code file: the usage rows nothing imports any longer go in the same unit. */
+  imports?: LibraryImportConvention
+}
+
 export interface UpsertLibraryFileData {
   id: string
   itemId: string

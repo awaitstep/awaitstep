@@ -2892,14 +2892,8 @@ const mockDb: DatabaseAdapter = {
   async getLibraryFile() {
     return notMocked('getLibraryFile')
   },
-  async upsertLibraryFile() {
-    return notMocked('upsertLibraryFile')
-  },
-  async createLibraryFile() {
-    return notMocked('createLibraryFile')
-  },
-  async updateLibraryFileIfMatches() {
-    return notMocked('updateLibraryFileIfMatches')
+  async writeLibraryFile() {
+    return notMocked('writeLibraryFile')
   },
   async deleteLibraryFile() {
     return notMocked('deleteLibraryFile')

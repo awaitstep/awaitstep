@@ -22,7 +22,9 @@ import type {
   LibraryConsumerPlace,
   LibraryConsumers,
   LibraryFile,
+  LibraryFileRemoval,
   LibraryFileSummary,
+  LibraryFileWrite,
   LibraryItem,
   LibraryItemAccess,
   LibraryItemSources,
@@ -44,7 +46,6 @@ import type {
   PublishLibraryVersionOutcome,
   RestoreLibraryVersionData,
   UpdateLibraryItemData,
-  UpsertLibraryFileData,
 } from './library-types.js'
 import type {
   Workflow,
@@ -1486,15 +1487,16 @@ export interface DatabaseAdapter
   listLibraryFiles(itemId: string): Promise<LibraryFile[]>
   listLibraryFileSummaries(itemId: string): Promise<LibraryFileSummary[]>
   getLibraryFile(itemId: string, path: string): Promise<LibraryFile | null>
-  upsertLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile>
-  /** Insert only; null when the path already exists. */
-  createLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile | null>
-  /** Conditional replace; `'*'` only requires existence. Null when nothing matched. */
-  updateLibraryFileIfMatches(
-    data: UpsertLibraryFileData,
-    expectedHash: string,
-  ): Promise<LibraryFile | null>
-  deleteLibraryFile(itemId: string, path: string, expectedHash?: string): Promise<boolean>
+  /**
+   * Writes one file of the item's working copy as one unit with what follows
+   * it. The mode's precondition, the item's file and size caps and the
+   * read-only rule of a published version folder ride in the write itself;
+   * the usage rows for what a code file imports are stored with it. Null
+   * when the write was refused: nothing changed.
+   */
+  writeLibraryFile(write: LibraryFileWrite): Promise<LibraryFileSummary | null>
+  /** Removes one file; with `imports`, the usage rows nothing imports any longer go with it. True when it was removed. */
+  deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean>
   /** The working copy's metadata and (for a node) every published file's, in one statement. */
   getLibraryTree(
     itemId: string,

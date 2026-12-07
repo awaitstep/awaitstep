@@ -2,6 +2,8 @@ import { aliasedTable, eq, sql, type SQL } from 'drizzle-orm'
 import type {
   LibraryConsumerPlace,
   LibraryConsumers,
+  LibraryImportChange,
+  LibraryImportConvention,
   LibraryResolvedModule,
   LibraryUsages,
   LibraryUses,
@@ -25,6 +27,9 @@ import { chunked, rowsPerInsert } from './statement-params.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = any
+
+/** What can follow a module's slug in an import specifier: a closing quote, or a subpath's slash. */
+const SPECIFIER_ENDS = ["'", '"', '`', '/']
 
 /**
  * Who uses which library item. A consumer's rows are the slugs its code
@@ -86,6 +91,98 @@ export class LibraryUsagesAdapter {
       }
     }
     return statements
+  }
+
+  /**
+   * What a write to one of the item's code files does to its usage rows, not
+   * yet run: rows for the slugs the file now imports (only if `landed`, the
+   * write's own check, holds), and — when it stopped importing some — the
+   * removal of those nothing of the item imports any longer.
+   */
+  fileImportStatements(
+    tx: AnyDb,
+    itemId: string,
+    change: LibraryImportChange,
+    now: string,
+    landed: SQL,
+  ): unknown[] {
+    const u = this.t.libraryUsages
+    const statements: unknown[] = []
+    const added = [...new Set(change.added)]
+    if (added.length > 0) {
+      const listed =
+        this.dialect === 'pg'
+          ? sql`json_array_elements_text(${JSON.stringify(added)}::json) as listed(value)`
+          : sql`json_each(${JSON.stringify(added)}) as listed`
+      const fields = {
+        ...boundFields(u, {
+          id: null,
+          workflowId: null,
+          consumerItemId: itemId,
+          slug: null,
+          nodeId: null,
+          createdAt: now,
+        }),
+        // One row per slug, so the id is the pair: two writers never store it twice.
+        id: sql`${itemId} || ':' || listed.value`,
+        slug: sql`listed.value`,
+      }
+      statements.push(
+        tx
+          .insert(u)
+          .select(tx.select(fields).from(listed).where(landed))
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    if (change.removed.length > 0) {
+      statements.push(this.dropUnusedItemSlugsStatement(tx, itemId, change, change.removed))
+    }
+    return statements
+  }
+
+  /**
+   * Removes the item's usage rows that nothing of it imports any longer, not
+   * yet run. "Imports" is judged in the statement, on the rows as they are
+   * when it runs — never on a list read earlier: a slug stays while any code
+   * file of the working copy names its specifier, or any kept version lists
+   * it. With `among`, only those slugs are considered.
+   */
+  dropUnusedItemSlugsStatement(
+    tx: AnyDb,
+    itemId: string,
+    convention: LibraryImportConvention,
+    among?: string[],
+  ): unknown {
+    const u = this.t.libraryUsages
+    const f = aliasedTable(this.t.libraryItemFiles, 'luf')
+    const v = aliasedTable(this.t.libraryVersions, 'luv')
+    const specifier = sql`${convention.importPrefix} || ${u.slug}`
+    // A specifier ends at its closing quote or at a subpath's slash, so a
+    // longer slug that starts the same way is never taken for this one.
+    const named = sql.join(
+      SPECIFIER_ENDS.map((end) =>
+        this.dialect === 'pg'
+          ? sql`strpos(${f.source}, ${specifier} || ${end}) > 0`
+          : sql`instr(${f.source}, ${specifier} || ${end}) > 0`,
+      ),
+      sql` or `,
+    )
+    const isCode = sql.join(
+      convention.codeExtensions.map((extension) => sql`lower(${f.path}) like ${`%.${extension}`}`),
+      sql` or `,
+    )
+    const listed =
+      this.dialect === 'pg'
+        ? sql`(select json_array_elements_text(${v.imports}::json))`
+        : sql`(select value from json_each(${v.imports}))`
+    const only = among ? sql` and ${u.slug} in ${idList(this.dialect, [...new Set(among)])}` : sql``
+    return tx
+      .delete(u)
+      .where(
+        sql`${u.consumerItemId} = ${itemId} and ${u.slug} is not null${only} and not exists (select 1 from ${aliasedFrom(f)} where ${f.itemId} = ${itemId} and (${isCode}) and (${named})) and not exists (select 1 from ${aliasedFrom(v)} where ${v.itemId} = ${itemId} and ${u.slug} in ${listed})`,
+      )
+      .returning({ id: u.id })
   }
 
   async rewrite(place: LibraryConsumerPlace, slugs: string[]): Promise<void> {
