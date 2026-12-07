@@ -92,16 +92,15 @@ import {
 
 interface CloudflareOptions {
   workflowId: string
-  workflowName: string
   dependencies?: Record<string, string>
 }
 
+/** What a deploy reads from the options: the id names the Worker and its Workflow, so no display name. */
 function extractOptions(config: ProviderConfig): CloudflareOptions | null {
   const workflowId = config.options?.['workflowId'] as string | undefined
-  const workflowName = config.options?.['workflowName'] as string | undefined
-  if (!workflowId || !workflowName) return null
+  if (!workflowId) return null
   const dependencies = config.options?.['dependencies'] as Record<string, string> | undefined
-  return { workflowId, workflowName, dependencies }
+  return { workflowId, dependencies }
 }
 
 export type DeployStage =
@@ -579,11 +578,11 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const opts = extractOptions(config)
 
     if (!opts) {
-      report('FAILED', 'Missing workflowId or workflowName', 0)
+      report('FAILED', 'Missing workflowId', 0)
       return {
         success: false,
         deploymentId: '',
-        error: 'workflowId and workflowName are required in config.options',
+        error: 'workflowId is required in config.options',
       }
     }
 

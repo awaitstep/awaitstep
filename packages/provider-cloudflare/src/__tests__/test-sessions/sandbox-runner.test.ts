@@ -91,11 +91,15 @@ function makeFakeSandbox(
   return fake
 }
 
-const bundle = toBundle({
-  filename: 'worker.ts',
-  source: 'export default {}',
-  compiled: 'export default {}',
-})
+// The class a generated workflow bundle states it exports, as every one does.
+const bundle = {
+  ...toBundle({
+    filename: 'worker.ts',
+    source: 'export default {}',
+    compiled: 'export default {}',
+  }),
+  entryClass: 'MyFlow',
+}
 
 function target(overrides: Partial<TestSessionTarget> = {}): TestSessionTarget {
   return {
