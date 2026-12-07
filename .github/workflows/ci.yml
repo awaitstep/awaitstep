@@ -44,8 +44,10 @@ jobs:
       - name: Build the node registry
         run: pnpm nodes:build
 
+      # Quiet on purpose: a package that passes prints nothing, and a failing one prints only what
+      # its failing tests logged. `pnpm test` gives the full output.
       - name: Test
-        run: pnpm test
+        run: pnpm test:ci
 
   # Auto-pass for registry index and release-please PRs
   test-skip:

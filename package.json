@@ -13,6 +13,7 @@
     "dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev",
     "web:dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev --filter=@awaitstep/web...",
     "test": "dotenv -- turbo run test",
+    "test:ci": "dotenv -- turbo run test --output-logs=errors-only -- --silent=passed-only",
     "test:affected": "dotenv -- node scripts/test-affected.mjs",
     "test:scripts": "node --test scripts/check-hyperdrive-caching.test.mjs scripts/install.test.mjs scripts/dockerignore.test.mjs scripts/patch-wrangler-config.test.mjs",
     "lint": "turbo run lint",
