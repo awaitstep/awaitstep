@@ -148,8 +148,11 @@ function liveWorkflow(
       /* corrupt JSON — use defaults */
     }
   }
-  // The name it was deployed under there, so a rename since doesn't lose it.
-  const deployedName = connection.deployedName ?? workflow.name
+  // The name the workflow is known by there, recorded with every successful
+  // deploy (its id-based name). A live workflow always has one: functions are
+  // refused before this runs, and nothing has shipped, so no deploy predates
+  // the recorded name.
+  const deployedName = connection.deployedName!
   const credentials = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
   const config: ProviderConfig = {
     provider: connection.provider,

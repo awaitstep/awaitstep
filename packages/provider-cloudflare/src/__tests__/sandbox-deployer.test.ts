@@ -353,6 +353,24 @@ describe('SandboxWranglerDeployer workflow names', () => {
     await expect(deployer.build(bundle, named)).rejects.toThrow(/alphanumeric/)
     expect(getSandbox).not.toHaveBeenCalled()
   })
+
+  it('writes the id-based workflow name it is handed into the wrangler config', async () => {
+    let lastSandbox: FakeSandbox | undefined
+    const deployer = new SandboxWranglerDeployer(() => {
+      lastSandbox = makeFakeSandbox(() => ({ success: true, stdout: 'deployed' }))
+      return lastSandbox
+    })
+
+    await deployer.deploy(bundle, {
+      ...baseOptions,
+      workflowId: 'wf-a',
+      workflowName: 'awaitstep-wf-a',
+    })
+
+    const wrangler = JSON.parse(lastSandbox!.files.get('/workspace/wrangler.json')!)
+    expect(wrangler.workflows[0].name).toBe('awaitstep-wf-a')
+    expect(wrangler.name).toBe('awaitstep-wf-a')
+  })
 })
 
 describe('SandboxWranglerDeployer sandbox ids', () => {

@@ -87,16 +87,26 @@ describe('getSubWorkflowBindings', () => {
     expect(bindings).toHaveLength(2)
     expect(bindings[0]).toEqual({
       binding: 'ORDER_FULFILLMENT',
-      name: 'Order-Fulfillment',
+      name: 'awaitstep-abc123',
       className: 'OrderFulfillment',
       scriptName: 'awaitstep-abc123',
     })
     expect(bindings[1]).toEqual({
       binding: 'SEND_EMAIL',
-      name: 'Send-Email',
+      name: 'awaitstep-xyz',
       className: 'SendEmail',
       scriptName: 'awaitstep-xyz',
     })
+  })
+
+  it('binds an AwaitStep target by its id-based name, a non-AwaitStep target by its class kebab', () => {
+    const nodes = [
+      subNode({ workflowId: 'awaitstep-abc123', workflowName: 'OrderFulfillment' }),
+      subNode({ workflowId: 'vendor-payments', workflowName: 'VendorPayments' }),
+    ]
+    const bindings = getSubWorkflowBindings(nodes)
+    expect(bindings[0]!.name).toBe('awaitstep-abc123')
+    expect(bindings[1]!.name).toBe('Vendor-Payments')
   })
 
   it('ignores non sub_workflow nodes', () => {

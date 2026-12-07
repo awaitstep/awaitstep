@@ -1,4 +1,3 @@
-import { sanitizedWorkflowName } from '../naming.js'
 import { CloudflareApiError } from '../api-error.js'
 import { describe, it, expect, vi } from 'vitest'
 import type { ScriptIR, WorkflowIR } from '@awaitstep/ir'
@@ -198,24 +197,41 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(options.className).toBe('OrderFollowUp')
     })
 
-    it('hands back the name it deployed under, which lookups name the Workflow from once', async () => {
+    it('names the Workflow from its id, whatever its display name', async () => {
       const artifact = adapter.generate(simpleIR)
-      // Names the naming rule changes, and would change again if applied twice.
-      for (const name of ['Lead enrichment', '日本語', `${'x'.repeat(63)} y`]) {
-        const result = await adapter.deploy(artifact, {
-          ...providerConfig,
-          options: { ...providerConfig.options, workflowName: name },
-        })
-        expect(result.deployedName).toBe(name)
-        // The deployers name the Workflow sanitizedWorkflowName(name), once. A run lookup
-        // with the stored name must ask Cloudflare for that same Workflow.
-        lookedUp.names = []
-        await adapter.hasInstance('i-1', {
-          ...providerConfig,
-          options: { workflowName: result.deployedName },
-        })
-        expect(lookedUp.names).toEqual([sanitizedWorkflowName(name)])
-      }
+      // Two workflows that share a display name, with different ids, deploy
+      // under different Cloudflare workflow names.
+      const first = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-1', workflowName: 'Order Flow' },
+      })
+      const second = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-2', workflowName: 'Order Flow' },
+      })
+      expect(first.deployedName).toBe('awaitstep-wf-1')
+      expect(second.deployedName).toBe('awaitstep-wf-2')
+
+      // The same workflow, renamed, deploys under the same name: the display
+      // name is not read for naming.
+      const renamed = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-1', workflowName: 'Renamed Flow' },
+      })
+      expect(renamed.deployedName).toBe('awaitstep-wf-1')
+
+      // The deployer got the id-based name (which its wrangler config names the
+      // Workflow), and a lookup with the stored name asks Cloudflare for that
+      // same Workflow.
+      const [, deployOptions] = vi.mocked(mockDeployer.deploy).mock.calls.at(-1)!
+      expect(deployOptions.workflowName).toBe('awaitstep-wf-1')
+
+      lookedUp.names = []
+      await adapter.hasInstance('i-1', {
+        ...providerConfig,
+        options: { workflowName: renamed.deployedName },
+      })
+      expect(lookedUp.names).toEqual(['awaitstep-wf-1'])
     })
 
     it('says a run is gone when Cloudflare has no such Workflow or instance, and nothing else', async () => {
