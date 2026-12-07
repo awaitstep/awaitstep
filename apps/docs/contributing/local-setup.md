@@ -64,6 +64,18 @@ pnpm dev
 
 The dashboard sends `/api` to the API, so use `http://localhost:3000` for everything.
 
+### Deploying from dev to Cloudflare
+
+A workflow deployed to a real Cloudflare account reports each run back to the app, and Cloudflare can't reach `localhost`, so its runs stay **Queued**. Start dev with a tunnel:
+
+```bash
+pnpm dev --tunnel   # or pnpm web:dev --tunnel
+```
+
+It starts a Cloudflare quick tunnel (no account needed) and prints `Run reports: https://<name>.trycloudflare.com`. Only run reports go through it: the rest of the API stays on your machine. Deploy after it starts. The address changes every time, so deploy again after a restart.
+
+The first start downloads `cloudflared` once, a pinned release checked against its SHA-256. Set `CLOUDFLARED_BIN` to use your own copy, or `RUN_REPORT_URL` to use your own public address instead of a tunnel.
+
 ## 5. Sign in
 
 1. Open `http://localhost:3000` and enter any email address.
