@@ -2306,6 +2306,13 @@ const mockDb: DatabaseAdapter = {
     if (outcome.status === 'success' && outcome.reports) {
       store.reportKeys.set(`${d.workflowId}:${d.connectionId}`, id)
     }
+    if (outcome.status === 'success' && outcome.remember && d.connectionId) {
+      await this.upsertDeploymentConfig({
+        ...outcome.remember,
+        workflowId: d.workflowId,
+        connectionId: d.connectionId,
+      })
+    }
   },
   async requestDeploymentCancel(workflowId, id, userId) {
     const d = store.deployments.get(id)

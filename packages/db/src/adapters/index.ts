@@ -673,6 +673,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.projects,
       schema.deploymentLibraryVersions,
       schema.runReportKeys,
+      schema.deploymentConfigs,
     )
     const keyTables = {
       apiKeys: schema.apiKeys,

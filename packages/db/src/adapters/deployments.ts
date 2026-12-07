@@ -27,6 +27,7 @@ import {
   type StartDeploymentData,
 } from '../deployment-status.js'
 import { atomically } from './atomic.js'
+import { boundFields } from './insert-where.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
@@ -45,6 +46,7 @@ export class DeploymentsAdapter {
     private projects: AnyTable,
     private libraryVersions: AnyTable,
     private reportKeys: AnyTable,
+    private configs: AnyTable,
   ) {}
 
   async create(data: {
@@ -271,7 +273,9 @@ export class DeploymentsAdapter {
 
   /**
    * Settles a deploy with how it ended. `created_at` becomes the moment it
-   * settled, which is what "live" and every history ordering read.
+   * settled, which is what "live" and every history ordering read. A
+   * success stores the settings it went out with (`remember`) in the same
+   * unit, so the row never says live beside the settings of the deploy before.
    */
   async settle(id: string, outcome: SettleDeploymentData): Promise<void> {
     const t = this.table
@@ -301,7 +305,8 @@ export class DeploymentsAdapter {
           ),
         )
       if (outcome.status === 'success') {
-        if (!outcome.reports) return [update]
+        const remembered = outcome.remember ? [this.rememberQuery(tx, id, outcome.remember)] : []
+        if (!outcome.reports) return [update, ...remembered]
         // Live: this deploy's key is the workflow's only one there. What the deploy before was given, and
         // anyone who read it, reports no more. Written whether or not a key is there: a takedown or another
         // deploy's failure may have taken it while this one was on its way.
@@ -323,13 +328,54 @@ export class DeploymentsAdapter {
             target: [k.workflowId, k.connectionId],
             set: { key: sql`excluded.key` },
           })
-        return [update, live]
+        return [update, live, ...remembered]
       }
       const held = this.heldBy(eq(t.workflowId, k.workflowId), eq(t.connectionId, k.connectionId))
       // Not live: its own key reports no more from here on (a key holds only for a deploy on its way or
       // live). The row goes when no other deploy there has a use for it.
       return [update, tx.delete(k).where(and(exists(its), notExists(held)))]
     })
+  }
+
+  /**
+   * The workflow's settings for the deploy's account, over the ones stored.
+   * The pair is read off the deploy's own row; an account deleted meanwhile
+   * (the row's is null then) has nothing to remember them for.
+   */
+  private rememberQuery(
+    tx: AnyTable,
+    id: string,
+    remember: NonNullable<SettleDeploymentData['remember']>,
+  ) {
+    const c = this.configs
+    const settled = aliasedTable(this.table, 'settled')
+    return tx
+      .insert(c)
+      .select(
+        this.db
+          .select({
+            ...boundFields(c, {
+              id: remember.id,
+              provider: remember.provider,
+              config: remember.config,
+              updatedAt: new Date().toISOString(),
+              updatedBy: remember.updatedBy ?? null,
+            }),
+            workflowId: settled.workflowId,
+            connectionId: settled.connectionId,
+          })
+          .from(settled)
+          .where(and(eq(settled.id, id), isNotNull(settled.connectionId))),
+      )
+      .onConflictDoUpdate({
+        target: [c.workflowId, c.connectionId],
+        set: {
+          provider: sql`excluded.provider`,
+          config: sql`excluded.config`,
+          updatedAt: sql`excluded.updated_at`,
+          updatedBy: sql`excluded.updated_by`,
+        },
+      })
   }
 
   /** A deploy there that is live, or on its way: it holds the report key. */

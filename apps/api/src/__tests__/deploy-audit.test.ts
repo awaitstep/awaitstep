@@ -200,6 +200,24 @@ describe('deploys in the audit log', () => {
     expect(body).not.toContain('wrangler failed')
   })
 
+  it('keeps the settings a deploy went out with only when it went live, and with the row that says so', async () => {
+    const stored = async () => (await mockDb.getDeploymentConfig('wf-1', 'conn-1'))?.config ?? null
+    outcome.success = false
+    await post(app, '/deploy', { connectionId: 'conn-1', config: { route: 'failed.example.com' } })
+    expect(await stored()).toBeNull()
+
+    // The row could not be settled: the settings are not stored without it.
+    outcome.success = true
+    const unsettled = vi.spyOn(mockDb, 'settleDeployment').mockRejectedValueOnce(new Error('down'))
+    expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(200)
+    unsettled.mockRestore()
+    expect(await stored()).toBeNull()
+
+    expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(200)
+    expect(await stored()).not.toBeNull()
+    expect(storedDeployments('wf-1').map((d) => d.status)).toContain('success')
+  })
+
   it('records nothing for a deploy that failed', async () => {
     outcome.success = false
     expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(500)
