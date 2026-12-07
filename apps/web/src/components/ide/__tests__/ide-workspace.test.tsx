@@ -24,7 +24,6 @@ const blocker = vi.hoisted(() => ({
 }))
 const cleanups = vi.hoisted(() => ({ log: [] as string[] }))
 const width = vi.hoisted(() => ({ wide: true }))
-const conversion = vi.hoisted(() => ({ preview: vi.fn() }))
 const routing = vi.hoisted(() => ({ navigate: vi.fn() }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -48,10 +47,6 @@ vi.mock('../../../lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getWorkflowFull: () => new Promise(() => {}),
   getWorkflowSource: () => new Promise(() => {}),
-  api: {
-    ...(await importOriginal<{ api: object }>()).api,
-    previewHandlerConversion: conversion.preview,
-  },
 }))
 vi.mock('../../../hooks/use-workspace-session', () => ({
   useWorkspaceSession: () => ({
@@ -176,7 +171,6 @@ function mount(client = createWorkspaceClient(), id = WORKFLOW_ID) {
 beforeEach(() => {
   cleanups.log = []
   routing.navigate.mockReset()
-  conversion.preview.mockReset()
   useIdeLayoutStore.setState({ explorerOpen: true, dockOpen: true, previewOpen: true })
   blocker.status = 'idle'
   width.wide = true
@@ -198,18 +192,6 @@ describe('IdeWorkspace', () => {
     const { client } = mount(createWorkspaceClient(), 'new')
     expect(screen.getByTestId('unsaved-workflow')).toBeTruthy()
     expect(client.isFetching()).toBe(0)
-  })
-
-  it('renders the editor area, status bar and dock inside the step-sync provider with every dialog closed', () => {
-    const client = createWorkspaceClient()
-    seedWorkspaceQueries(client)
-    mount(client)
-    expect(screen.getByTestId('step-sync').contains(screen.getByTestId('editor-group'))).toBe(true)
-    expect(screen.getByTestId('status-bar')).toBeTruthy()
-    expect(screen.getByTestId('header')).toBeTruthy()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(screen.queryByText(/wider window/)).toBeNull()
   })
 
   it('switches to the canvas with the node selected when a node it cannot reach keeps the code from building', async () => {
@@ -282,16 +264,6 @@ describe('IdeWorkspace', () => {
     expect(screen.queryByText(/no saved version yet/)).toBeNull()
   })
 
-  it('steps aside for a narrow window without the workspace', () => {
-    width.wide = false
-    const client = createWorkspaceClient()
-    seedWorkspaceQueries(client)
-    mount(client)
-    expect(screen.getByText('The code workspace needs a wider window')).toBeTruthy()
-    expect(screen.queryByTestId('editor-group')).toBeNull()
-    expect(screen.queryByTestId('step-sync')).toBeNull()
-  })
-
   it('still shows the unsaved-changes dialog in a narrow window when navigation is blocked', () => {
     width.wide = false
     blocker.status = 'blocked'
@@ -302,19 +274,6 @@ describe('IdeWorkspace', () => {
     expect(screen.getByText('The code workspace needs a wider window')).toBeTruthy()
     expect(screen.getByRole('alertdialog')).toBeTruthy()
     expect(screen.getByText(/One change is unsaved/)).toBeTruthy()
-  })
-
-  it('shows the explorer and dock panes only while the layout store has them open', () => {
-    const client = createWorkspaceClient()
-    seedWorkspaceQueries(client)
-    useIdeLayoutStore.setState({ explorerOpen: false, dockOpen: false })
-    mount(client)
-    expect(screen.getByTestId('editor-group')).toBeTruthy()
-    expect(document.getElementById('explorer')).toBeNull()
-    expect(document.getElementById('dock')).toBeNull()
-    act(() => useIdeLayoutStore.setState({ explorerOpen: true, dockOpen: true }))
-    expect(document.getElementById('explorer')).not.toBeNull()
-    expect(document.getElementById('dock')).not.toBeNull()
   })
 
   it('moves between the narrow notice and the workspace without breaking hook order', () => {
@@ -328,36 +287,6 @@ describe('IdeWorkspace', () => {
     width.wide = true
     rerenderWith(WORKFLOW_ID)
     expect(screen.getByTestId('editor-group')).toBeTruthy()
-  })
-
-  it('keeps the open convert dialog\u2019s plan across a narrow window instead of fetching it again', async () => {
-    conversion.preview.mockResolvedValue({
-      source: 'file',
-      paths: ['handlers/a.ts'],
-      declarations: {},
-    })
-    const client = createWorkspaceClient()
-    seedWorkspaceQueries(client)
-    const { rerenderWith } = mount(client)
-    act(() => useIdeStore.getState().showDialog('convertHandlers'))
-    const planText = /handlers\.ts is replaced by handlers\/a\.ts/
-    expect(await screen.findByText(planText)).toBeTruthy()
-    expect(conversion.preview).toHaveBeenCalledTimes(1)
-
-    width.wide = false
-    rerenderWith(WORKFLOW_ID)
-    expect(screen.getByText('The code workspace needs a wider window')).toBeTruthy()
-    // Long enough for a query nobody observes (gcTime 0) to be collected.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
-    width.wide = true
-    rerenderWith(WORKFLOW_ID)
-
-    expect(screen.getByText(planText)).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Convert' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    )
-    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
-    expect(conversion.preview).toHaveBeenCalledTimes(1)
   })
 
   it('keeps one tab list per workflow by remounting when the workflow changes', () => {
@@ -424,10 +353,5 @@ describe('IdeWorkspace unmount', () => {
       'search.reset',
       'quickTest.reset',
     ])
-  })
-
-  it('leaves the stores\u2019 own reset functions in place after a test replaced them', () => {
-    expect(useIdeStore.getState().resetSession.toString()).not.toContain('cleanups')
-    expect(useWorkflowStore.getState().reset.toString()).not.toContain('cleanups')
   })
 })

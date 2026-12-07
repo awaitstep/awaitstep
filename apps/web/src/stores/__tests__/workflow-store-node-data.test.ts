@@ -212,16 +212,21 @@ describe('a wait’s arm fields on the canvas', () => {
     } as never)
   }
 
-  it('clears the field of an arm whose connection is deleted', () => {
+  it.each([
+    [
+      'an arm whose connection is deleted',
+      () => useWorkflowStore.getState().onEdgesChange([{ type: 'remove', id: 'e1' }]),
+      { onEventNode: '', onTimeoutNode: 'late' },
+    ],
+    [
+      'the arm naming a removed node',
+      () => useWorkflowStore.getState().removeNode('late'),
+      { onEventNode: 's', onTimeoutNode: '' },
+    ],
+  ])('clears the field of %s', (_name, change, expected) => {
     seedWait()
-    useWorkflowStore.getState().onEdgesChange([{ type: 'remove', id: 'e1' }])
-    expect(dataOf('w')).toMatchObject({ onEventNode: '', onTimeoutNode: 'late' })
-  })
-
-  it('clears the field naming a removed node', () => {
-    seedWait()
-    useWorkflowStore.getState().removeNode('late')
-    expect(dataOf('w')).toMatchObject({ onEventNode: 's', onTimeoutNode: '' })
+    change()
+    expect(dataOf('w')).toMatchObject(expected)
   })
 })
 

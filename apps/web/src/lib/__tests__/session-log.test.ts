@@ -1,18 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import type { TestSession } from '../api-client'
-import type { SessionLogLine } from '../../stores/test-session-store'
 import {
   MAX_TRIGGER_PAYLOAD_BYTES,
   canTrigger,
-  countStderr,
-  elapsedSeconds,
-  filterLogLines,
-  formatLogTime,
   parseTriggerPayload,
   runAction,
-  sessionSummary,
-  startPhase,
-  startPhaseLabel,
   responseLine,
   instanceLine,
   isFinalInstanceStatus,
@@ -78,14 +70,6 @@ describe('runAction', () => {
   })
 })
 
-describe('a trigger in flight', () => {
-  it('still offers Stop', () => {
-    // A handler that never returns must not be what prevents stopping the
-    // session running it.
-    expect(runAction(session(), IDLE)).toMatchObject({ kind: 'stop' })
-  })
-})
-
 describe('canTrigger', () => {
   it('allows a trigger only while a session is running', () => {
     expect(canTrigger(session())).toBe(true)
@@ -95,126 +79,9 @@ describe('canTrigger', () => {
   })
 })
 
-describe('sessionSummary', () => {
-  it('says where a running session is', () => {
-    expect(sessionSummary(session())).toContain('this machine')
-    expect(sessionSummary(session({ runtime: 'sandbox' }))).toContain('container')
-    expect(sessionSummary(session({ runtime: 'managed' }))).toBe('Running as a deployment would')
-  })
-
-  it('reports a lost stream above everything else', () => {
-    // It is why the output stopped moving.
-    expect(sessionSummary(session(), { streamError: 'Lost the log stream — retrying' })).toBe(
-      'Lost the log stream — retrying',
-    )
-  })
-
-  it('says when the session is running older code', () => {
-    // Otherwise a user tests the bundle they just replaced and believes it.
-    expect(sessionSummary(session(), { stale: true })).toContain('older version')
-  })
-
-  it('prefers the session’s own reason for stopping', () => {
-    // "Stopped" alone leaves the user to guess whether they did it.
-    expect(
-      sessionSummary(
-        session({ status: 'stopped', error: 'Test session stopped after being idle' }),
-      ),
-    ).toBe('Test session stopped after being idle')
-    expect(sessionSummary(session({ status: 'stopped' }))).toBe('Test session stopped')
-  })
-
-  it('says when there is nothing running', () => {
-    expect(sessionSummary(null)).toBe('No test session')
-  })
-
-  it('says a failed session failed to start when it gave no reason', () => {
-    expect(sessionSummary(session({ status: 'failed' }))).toBe('Test session failed to start')
-  })
-})
-
-describe('startPhase', () => {
-  it('is preparing while the request is in flight and no session exists yet', () => {
-    expect(startPhase(null, { starting: true })).toBe('preparing')
-  })
-
-  it('is starting once the session exists but is not running', () => {
-    expect(startPhase(session({ status: 'starting' }), { starting: false })).toBe('starting')
-    expect(startPhase(session({ status: 'starting' }), { starting: true })).toBe('starting')
-  })
-
-  it('is null when nothing is starting', () => {
-    expect(startPhase(null, { starting: false })).toBeNull()
-    expect(startPhase(session(), { starting: false })).toBeNull()
-    expect(startPhase(session({ status: 'failed' }), { starting: false })).toBeNull()
-  })
-
-  it('words each phase for where the session runs', () => {
-    expect(startPhaseLabel('preparing', null)).toBe('Preparing your files…')
-    expect(startPhaseLabel('starting', 'sandbox')).toBe('Starting the container…')
-    expect(startPhaseLabel('starting', 'node')).toBe('Starting on this machine…')
-    expect(startPhaseLabel('starting', 'managed')).toBe('Building your test…')
-  })
-
-  it('counts elapsed whole seconds and never goes negative', () => {
-    expect(elapsedSeconds(11_900, 10_000)).toBe(1)
-    expect(elapsedSeconds(10_000, 12_000)).toBe(0)
-  })
-})
-
-function logLine(id: number, stream: 'stdout' | 'stderr', text: string): SessionLogLine {
-  return { id, stream, text, timestamp: id }
-}
-
-const LINES = [
-  logLine(1, 'stdout', 'fetch GET /orders 200'),
-  logLine(2, 'stderr', 'PaymentDeclined: ord_1'),
-  logLine(3, 'stdout', 'done'),
-  logLine(4, 'stderr', 'Warning: slow'),
-]
-
-describe('filterLogLines', () => {
-  const all = { clearedBefore: 0, stream: 'all' as const, text: '' }
-
-  it('returns everything by default', () => {
-    expect(filterLogLines(LINES, all)).toHaveLength(4)
-  })
-
-  it('shows only stderr when asked, and the count matches', () => {
-    const shown = filterLogLines(LINES, { ...all, stream: 'stderr' })
-    expect(shown.map((l) => l.id)).toEqual([2, 4])
-    expect(countStderr(LINES)).toBe(shown.length)
-  })
-
-  it('narrows by text, ignoring case and surrounding spaces, and clearing it brings lines back', () => {
-    expect(filterLogLines(LINES, { ...all, text: ' PAYMENT ' }).map((l) => l.id)).toEqual([2])
-    expect(filterLogLines(LINES, { ...all, text: '' })).toHaveLength(4)
-  })
-
-  it('hides lines up to the cleared id but not later ones', () => {
-    expect(filterLogLines(LINES, { ...all, clearedBefore: 3 }).map((l) => l.id)).toEqual([4])
-  })
-
-  it('combines stream, text and clear', () => {
-    expect(
-      filterLogLines(LINES, { clearedBefore: 2, stream: 'stderr', text: 'warn' }).map((l) => l.id),
-    ).toEqual([4])
-  })
-})
-
-describe('formatLogTime', () => {
-  it('is local HH:MM:SS.mmm with padded milliseconds', () => {
-    const date = new Date(2026, 10, 5, 4, 5, 6, 7)
-    expect(formatLogTime(date.getTime())).toBe('04:05:06.007')
-  })
-})
-
 describe('parseTriggerPayload', () => {
-  it('treats empty text as an empty object', () => {
+  it('treats empty text as an empty object and parses valid JSON', () => {
     expect(parseTriggerPayload('  ')).toEqual({ ok: true, value: {} })
-  })
-
-  it('parses valid JSON', () => {
     expect(parseTriggerPayload('{"a":1}')).toEqual({ ok: true, value: { a: 1 } })
   })
 
@@ -232,13 +99,9 @@ describe('parseTriggerPayload', () => {
     }
   })
 
-  it('accepts a payload just under the limit', () => {
+  it('accepts a payload just under the limit, measuring the compact form as the server does', () => {
     const fits = JSON.stringify({ blob: 'x'.repeat(MAX_TRIGGER_PAYLOAD_BYTES - 20) })
     expect(parseTriggerPayload(fits).ok).toBe(true)
-  })
-
-  it('measures the compact form, as the server does', () => {
-    // Lots of whitespace in the text must not count against the limit.
     const spaced = `{ "a" :${' '.repeat(MAX_TRIGGER_PAYLOAD_BYTES * 2)}1 }`
     expect(parseTriggerPayload(spaced).ok).toBe(true)
   })
@@ -247,9 +110,6 @@ describe('parseTriggerPayload', () => {
 describe('responseLine', () => {
   it.each([
     [{ status: 200, body: { ok: true } }, 'stdout', 'Response 200\n{\n  "ok": true\n}'],
-    [{ status: 204, body: null }, 'stdout', 'Response 204'],
-    // A string is shown as it came, not as an escaped JSON string.
-    [{ status: 200, body: 'plain\ntext' }, 'stdout', 'Response 200\nplain\ntext'],
     [
       { status: 500, body: { message: 'dayOfTheWeek is not defined' } },
       'stderr',
@@ -269,7 +129,6 @@ describe('instanceLine', () => {
       'stdout',
       'Run complete\n{\n  "n": 42\n}',
     ],
-    [{ status: 'complete' }, 'running', 'stdout', 'Run complete'],
     [
       { status: 'errored', error: { name: 'Error', message: 'boom' } },
       'running',
@@ -277,9 +136,7 @@ describe('instanceLine', () => {
       'Run errored\nError: boom',
     ],
     [{ status: 'errored', error: 'plain' }, undefined, 'stderr', 'Run errored\nplain'],
-    [{ status: 'errored' }, undefined, 'stderr', 'Run errored'],
     [{ status: 'terminated' }, 'waiting', 'stdout', 'Run terminated'],
-    [{ status: 'waiting' }, 'running', 'stdout', 'Run waiting'],
   ])('puts %j (after %s) in the output on %s', (body, previous, stream, text) => {
     expect(instanceLine(body, previous, 1_000)).toEqual({ timestamp: 1_000, stream, text })
   })

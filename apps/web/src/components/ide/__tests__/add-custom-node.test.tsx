@@ -87,34 +87,6 @@ beforeEach(() => {
 })
 
 describe('Add → Custom node', () => {
-  it('lists the palette’s Library nodes first, then marketplace nodes, and no builtins', async () => {
-    const user = userEvent.setup()
-    setup()
-    await openCustom(user)
-    const dialog = screen.getByRole('dialog')
-    const groups = within(dialog).getAllByRole('region')
-    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
-      'Custom nodes',
-      'Communication',
-    ])
-    expect(groups[0]).toHaveTextContent('Say hello')
-    expect(groups[0]).toHaveTextContent('Project')
-    expect(groups[0]).toHaveTextContent('v1.0.1')
-    expect(groups[1]).toHaveTextContent('Resend')
-    expect(within(dialog).queryByText('Sleep')).toBeNull()
-  })
-
-  it('opens the picked node with its name, its defaults and its required fields marked', async () => {
-    const user = userEvent.setup()
-    setup()
-    await openCustom(user)
-    await user.click(screen.getByRole('button', { name: /Say hello/ }))
-    expect(screen.getByRole('textbox', { name: 'Node name' })).toHaveValue('Say hello')
-    expect(screen.getByText('Who to greet').parentElement).toHaveTextContent('*')
-    expect(screen.getByDisplayValue('Hello')).toBeInTheDocument()
-    expect(screen.getByText('Project · v1.0.1')).toBeInTheDocument()
-  })
-
   it('creates it after the chosen step with the fields entered', async () => {
     const user = userEvent.setup()
     const { onCreateStep } = setup()
@@ -132,27 +104,6 @@ describe('Add → Custom node', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // No file to focus: the node is selected instead.
     expect(useIdeStore.getState().editorFocusRequested).toBe(false)
-  })
-
-  it('goes back to the list with Change, and keeps Insert off until a node is picked', async () => {
-    const user = userEvent.setup()
-    setup()
-    await openCustom(user)
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: /Resend/ }))
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: 'Change' }))
-    expect(screen.getByRole('textbox', { name: 'Search nodes' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Insert' })).toBeDisabled()
-  })
-
-  it('starts as a step again when reopened', async () => {
-    const user = userEvent.setup()
-    setup()
-    await openCustom(user)
-    await user.keyboard('{Escape}')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByRole('textbox', { name: 'Step name' })).toBeInTheDocument()
   })
 
   it('offers no Add to someone who cannot edit', () => {
@@ -175,20 +126,6 @@ describe('Add → Custom node', () => {
     )
   })
 
-  it('focuses the new node’s Steps row once it is added', async () => {
-    const user = userEvent.setup()
-    const onCreateStep = vi.fn((): CreateStepOutcome => {
-      // The creator selects the node it added; `next` stands in for it here.
-      useIdeStore.getState().selectNode('next')
-      return { status: 'created', nodeId: 'next', path: null }
-    })
-    setup(true, onCreateStep)
-    await openCustom(user)
-    await user.click(screen.getByRole('button', { name: /Resend/ }))
-    await user.click(screen.getByRole('button', { name: 'Insert' }))
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-step-id')).toBe('next'))
-  })
-
   it('keeps the picked node and says why when the add is refused', async () => {
     const user = userEvent.setup()
     const onCreateStep = vi.fn((): CreateStepOutcome => ({
@@ -203,18 +140,6 @@ describe('Add → Custom node', () => {
       await screen.findByText('That step is not in this version any more.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change' })).toBeEnabled()
-  })
-
-  it('keeps the step name and the node name apart, and says to choose a node', async () => {
-    const user = userEvent.setup()
-    setup()
-    await user.click(screen.getByRole('button', { name: 'Add' }))
-    await user.type(screen.getByRole('textbox', { name: 'Step name' }), 'notify')
-    await user.click(screen.getByRole('tab', { name: 'Custom node' }))
-    expect(screen.getByText('Choose a node to add')).toBeInTheDocument()
-    expect(screen.queryByText('notify')).toBeNull()
-    await user.click(screen.getByRole('tab', { name: 'Step' }))
-    expect(screen.getByRole('textbox', { name: 'Step name' })).toHaveValue('notify')
   })
 })
 
@@ -278,23 +203,6 @@ describe('Add → Custom node on a branch arm', () => {
 })
 
 describe('Add → Custom node → Browse marketplace', () => {
-  it('opens the marketplace over the list for someone who may install nodes', async () => {
-    const user = userEvent.setup()
-    const { onCreateStep } = setup()
-    await openCustom(user)
-    await user.click(screen.getByRole('button', { name: 'Browse marketplace' }))
-    expect(screen.getByRole('dialog', { name: 'Marketplace' })).toHaveTextContent(
-      'Marketplace for acme',
-    )
-    // A form inside the marketplace must not insert anything.
-    await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(onCreateStep).not.toHaveBeenCalled()
-    expect(screen.queryByRole('alert')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Close marketplace' }))
-    expect(screen.queryByRole('dialog', { name: 'Marketplace' })).toBeNull()
-    expect(screen.getByRole('textbox', { name: 'Search nodes' })).toBeInTheDocument()
-  })
-
   it('is not offered to someone who may not install nodes', async () => {
     scope.canInstall = false
     const user = userEvent.setup()

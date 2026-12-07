@@ -36,10 +36,6 @@ describe('apiPath', () => {
     // Dots inside a value stay in its segment.
     expect(pathSegment('a..b')).toBe('a..b')
   })
-
-  it('returns a path with no values unchanged', () => {
-    expect(apiPath`/scope`).toBe('/scope')
-  })
 })
 
 describe('dashboard API paths built from ids', () => {

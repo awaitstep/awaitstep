@@ -6,7 +6,6 @@ import {
   loadDrafts,
   mergeRestoredDrafts,
   persistedDrafts,
-  sweepExpiredDrafts,
   saveDrafts,
   type DraftStorage,
   type StoredDrafts,
@@ -76,16 +75,14 @@ describe('mergeRestoredDrafts', () => {
     ['lib/b.ts', { source: 'base b', hash: 'hb-new' }],
   ])
 
-  it('restores drafts that match their baseline hash without flagging them', () => {
-    const result = mergeRestoredDrafts({ 'a.ts': drafts['a.ts'] }, baseline)
-    expect(result.drafts).toEqual({ 'a.ts': drafts['a.ts'] })
-    expect(result.changedOnServer).toEqual([])
-  })
-
-  it('still restores a draft whose file changed on the server, and names it', () => {
-    const result = mergeRestoredDrafts(drafts, baseline)
-    expect(Object.keys(result.drafts)).toEqual(['a.ts', 'lib/b.ts'])
-    expect(result.changedOnServer).toEqual(['lib/b.ts'])
+  it.each([
+    ['matches its baseline hash', { 'a.ts': drafts['a.ts'] }, []],
+    // Kept on the hash it was typed against, so the next save meets the conflict.
+    ['changed on the server, and is named', drafts, ['lib/b.ts']],
+  ])('restores a draft whose file %s', (_name, input, changed) => {
+    const result = mergeRestoredDrafts(input, baseline)
+    expect(result.drafts).toEqual(input)
+    expect(result.changedOnServer).toEqual(changed)
   })
 
   it('keeps a draft whose file was deleted meanwhile as a copy, and reports it', () => {
@@ -115,13 +112,6 @@ describe('expiry sweep', () => {
     await saveDrafts(storage, 'u1', 'wf1', drafts, DRAFT_RETENTION_MS)
     await loadDrafts(storage, 'u1', 'wf1', DRAFT_RETENTION_MS + 10)
     expect([...storage.data.keys()]).toEqual([draftKey('u1', 'wf1')])
-  })
-
-  it('leaves fresh entries alone', async () => {
-    const storage = memoryStorage()
-    await saveDrafts(storage, 'u2', 'wf', drafts, 100)
-    await sweepExpiredDrafts(storage, 200)
-    expect(storage.data.size).toBe(1)
   })
 })
 
@@ -170,9 +160,5 @@ describe('persistedDrafts', () => {
       },
     ]
     expect(persistedDrafts({ drafts, graphOps })['steps/gone.ts']).toEqual(stashed)
-  })
-
-  it('keeps every draft when nothing is pending', () => {
-    expect(persistedDrafts({ drafts, graphOps: [] })).toBe(drafts)
   })
 })

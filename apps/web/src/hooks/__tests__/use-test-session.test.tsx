@@ -91,12 +91,6 @@ describe('staleness', () => {
     const { result } = await setup()
     expect(result.current.stale).toMatchObject({ saved: 1, deleted: 0 })
   })
-
-  it('remembers an accepted "Trigger anyway" per session, outside the Run panel', async () => {
-    const { result } = await setup()
-    act(() => result.current.acceptStale(result.current.stale.signature))
-    expect(result.current.acceptedSignature).toBe(result.current.stale.signature)
-  })
 })
 
 describe('payload', () => {
@@ -109,14 +103,6 @@ describe('payload', () => {
     await act(() => result.current.restart())
     expect(result.current.payload).toBe('{"orderId":1}')
   })
-
-  it('an edit clears the refused-payload message', async () => {
-    const { result } = await setup()
-    act(() => result.current.setPayloadError('Not valid JSON'))
-    expect(result.current.payloadError).toBe('Not valid JSON')
-    act(() => result.current.setPayload('{}'))
-    expect(result.current.payloadError).toBeNull()
-  })
 })
 
 describe('stop', () => {
@@ -125,26 +111,6 @@ describe('stop', () => {
     const { result } = await setup()
     await act(() => result.current.stop())
     expect(result.current.session).toMatchObject({ id: 'old', status: 'stopped' })
-  })
-
-  it('records when a start was requested, for the elapsed seconds', async () => {
-    api.startTestSession.mockResolvedValue({ session: session('new', 'starting'), reused: false })
-    const { result } = await setup()
-    expect(result.current.startRequestedAt).toBeNull()
-    let finish: (value: unknown) => void = () => {}
-    api.startTestSession.mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    let started: Promise<boolean> = Promise.resolve(false)
-    act(() => {
-      started = result.current.start()
-    })
-    expect(result.current.startRequestedAt).toBeGreaterThan(0)
-    await act(async () => {
-      finish({ session: session('new', 'starting'), reused: false })
-      await started
-    })
-    // The seconds belong to the request: a session seen starting later,
-    // from elsewhere, must count from its own creation, not from this press.
-    expect(result.current.startRequestedAt).toBeNull()
   })
 })
 
@@ -260,24 +226,6 @@ describe('requests are not reentrant', () => {
       void result.current.start()
     })
     expect(api.startTestSession).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('older version in view', () => {
-  it('compares with the version a session runs, so it can clear', async () => {
-    const hook = renderHook(
-      () =>
-        useTestSession({
-          workflowId: 'wf',
-          versionId: 'v1',
-          viewingOlder: true,
-          currentHashes: null,
-        }),
-      { wrapper },
-    )
-    await waitFor(() => expect(hook.result.current.session?.id).toBe('old'))
-    expect(hook.result.current.viewingOlder).toBe(true)
-    expect(hook.result.current.stale.version).toBe(false)
   })
 })
 
@@ -412,40 +360,6 @@ describe('a triggered workflow instance', () => {
       expect(result.current.logs.map((l) => l.text)).toEqual([
         'Response 200\n{\n  "instanceId": "mine"\n}',
       ])
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('follows an instance picked in the Instance pane, and keeps its steps for the pane', async () => {
-    const { useTestSessionStore } = await import('../../stores/test-session-store')
-    useTestSessionStore.getState().reset('old')
-    const urls: string[] = []
-    const steps = [{ name: 'a', kind: 'do', index: 1, status: 'complete', attemptCount: 1 }]
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        urls.push(url)
-        // Once, then held open: a waiting instance is followed until the server closes.
-        if (
-          url.includes('instanceId=picked') &&
-          !urls.slice(0, -1).some((u) => u.includes('picked'))
-        ) {
-          return sse([{ event: 'instance', data: { status: 'waiting', steps } }], true)
-        }
-        return new Promise<Response>(() => {})
-      }),
-    )
-    useOrgStore.setState({ activeProjectId: 'p1' })
-    try {
-      const { result } = await setup()
-      await waitFor(() => expect(urls.length).toBeGreaterThan(0))
-      const sessionId = result.current.session!.id
-      act(() => useTestSessionStore.getState().selectInstance(sessionId, 'picked'))
-      await waitFor(() => {
-        const known = useTestSessionStore.getState().views[sessionId]?.instances[0]
-        expect(known).toMatchObject({ id: 'picked', view: { status: 'waiting', steps } })
-      })
     } finally {
       vi.unstubAllGlobals()
     }

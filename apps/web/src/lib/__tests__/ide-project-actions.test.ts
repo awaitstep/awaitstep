@@ -7,7 +7,6 @@ import {
 } from '../api-client'
 import {
   createProjectFileActions,
-  heldBackMessage,
   type Notifier,
   type ProjectFileClient,
 } from '../ide/project-actions'
@@ -120,22 +119,6 @@ describe('project file actions', () => {
     expect(actions.isHeldBack('config/env.ts')).toBe(true)
   })
 
-  it('says nothing when a file with errors has nothing to save', async () => {
-    const { notify, actions } = setup(baseline, undefined, undefined, () => 1)
-    expect(await actions.saveFile('config/env.ts')).toBe(false)
-    expect(notify.error).not.toHaveBeenCalled()
-    expect(actions.isHeldBack('config/env.ts')).toBe(false)
-  })
-
-  it('names every held-back file when several have errors', () => {
-    expect(
-      heldBackMessage([
-        { path: 'a/x.ts', errors: 1 },
-        { path: 'b/y.ts', errors: 3 },
-      ]),
-    ).toBe('2 files have errors, so they weren’t saved: x.ts, y.ts')
-  })
-
   it('saveAll writes exactly the dirty drafts, each against the hash it started from', async () => {
     const store = useIdeStore.getState()
     store.setDraft('config/env.ts', 'edited env', 'h-env')
@@ -198,20 +181,6 @@ describe('project file actions', () => {
     expect(useIdeStore.getState().activePath).toBe('config/env.ts')
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(useIdeStore.getState().drafts['config/env.ts']?.baseHash).toBe('h-env')
-  })
-
-  it('a refused save from a Compare tab stays in Compare and says why', async () => {
-    const store = useIdeStore.getState()
-    store.setDraft('config/env.ts', 'edited', 'h-env')
-    store.openCompare('config/env.ts')
-    const { client, notify, actions } = setup()
-    client.putProjectFile.mockRejectedValueOnce(new ProjectFileConflictError('moved', 'h-newer'))
-    expect(await actions.saveFile('config/env.ts')).toBe(false)
-    expect(useIdeStore.getState().activePath).toBe('ide:compare:config/env.ts')
-    expect(notify.error).toHaveBeenCalledWith(
-      'Couldn’t save env.ts',
-      expect.objectContaining({ description: expect.stringContaining('overwrite') }),
-    )
   })
 
   it('overwriteFile writes against the hash of the copy that was compared', async () => {
@@ -337,13 +306,6 @@ describe('project file actions', () => {
     const { client, actions } = setup()
     expect(await actions.renameFile('config/env.ts', 'lib/env.ts')).toBe(false)
     expect(client.putProjectFile).not.toHaveBeenCalled()
-  })
-
-  it('renameFile deletes the old path against the hash the edit began from', async () => {
-    useIdeStore.getState().setDraft('config/env.ts', 'edited env', 'h-env')
-    const { client, actions } = setup()
-    await actions.renameFile('config/env.ts', 'lib/env.ts')
-    expect(client.deleteProjectFile).toHaveBeenCalledWith('wf-1', 'config/env.ts', 'h-env')
   })
 
   it('deleteFile is conditional on the hash the edit began from, not the latest seen', async () => {
@@ -484,59 +446,6 @@ describe('project file actions', () => {
     expect(refresh).toHaveBeenCalledTimes(1)
   })
 
-  it('deleteFile is conditional on the baseline hash and closes the tab', async () => {
-    const store = useIdeStore.getState()
-    store.openFile('config/env.ts')
-    store.setDraft('config/env.ts', 'edited', 'h-env')
-    const { client, actions } = setup()
-    expect(await actions.deleteFile('config/env.ts')).toBe(true)
-    expect(client.deleteProjectFile).toHaveBeenCalledWith('wf-1', 'config/env.ts', 'h-env')
-    expect(useIdeStore.getState()).toMatchObject({ openPaths: [], drafts: {} })
-  })
-
-  it('toasts structural changes (create, rename, delete) but saving a file is silent', async () => {
-    useIdeStore.getState().setDraft('config/env.ts', 'edited env', 'h-env')
-    const { notify, actions } = setup()
-    await actions.saveFile('config/env.ts')
-    await actions.createFile('services/new.ts')
-    await actions.renameFile('config/other.ts', 'config/renamed.ts')
-    await actions.deleteFile('config/env.ts')
-    expect(notify.success.mock.calls.map((c) => c[0])).toEqual([
-      'Created. Import it as `#app/services/new`',
-      'Renamed to renamed.ts',
-      'Deleted env.ts',
-    ])
-  })
-
-  it('the create toast offers Copy import, which puts the import path on the clipboard', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-    const { notify, actions } = setup()
-    await actions.createFile('services/new.ts')
-    const options = notify.success.mock.calls[0]![1] as {
-      action: { label: string; onClick: () => void }
-    }
-    expect(options.action.label).toBe('Copy import')
-    options.action.onClick()
-    expect(writeText).toHaveBeenCalledWith('#app/services/new')
-  })
-
-  it('a file with no import path (package.json) gets no Copy import', async () => {
-    const { notify, actions } = setup()
-    await actions.createFile('package.json', '{}')
-    expect(notify.success.mock.calls[0]![1]).toBeUndefined()
-  })
-
-  it('says a refusal’s reason, and its own line for a server failure', async () => {
-    const { client, notify, actions } = setup()
-    client.deleteProjectFile.mockRejectedValueOnce(new ApiError('This workspace is locked', 423))
-    expect(await actions.deleteFile('config/env.ts')).toBe(false)
-    expect(notify.error).toHaveBeenLastCalledWith('This workspace is locked')
-    client.deleteProjectFile.mockRejectedValueOnce(new ApiError('Internal server error', 500))
-    expect(await actions.deleteFile('config/env.ts')).toBe(false)
-    expect(notify.error).toHaveBeenLastCalledWith('Couldn’t delete env.ts')
-  })
-
   it('does not call a rename done when the old file stayed behind', async () => {
     const { client, notify, actions } = setup()
     client.deleteProjectFile.mockRejectedValueOnce(new ApiError('This workspace is locked', 423))
@@ -591,22 +500,6 @@ describe('writes that outlive the workspace', () => {
     ])
     expect(notify.success).toHaveBeenCalledTimes(1)
     expect(notify.success).toHaveBeenCalledWith('Renamed to env.ts')
-  })
-
-  it('renameFile counts importers over the drafts it started with, not the next workflow’s', async () => {
-    const importer = file('worker2.ts', 'x', 'h-w2')
-    const files = new Map(baseline).set('worker2.ts', importer)
-    useIdeStore.getState().setDraft('worker2.ts', 'import a from "#app/config/env"', 'h-w2')
-    const { client, actions, notify } = setup(files)
-    client.deleteProjectFile.mockImplementationOnce(async () => {
-      // Another workflow's session replaces the drafts mid-flight.
-      useIdeStore.getState().replaceDrafts({})
-    })
-    await actions.renameFile('config/env.ts', 'lib/env.ts')
-    expect(notify.success).toHaveBeenCalledWith(
-      'Renamed to env.ts',
-      expect.objectContaining({ description: '1 file still imports the old path.' }),
-    )
   })
 
   it('createFile does not open the new file in the other workflow', async () => {

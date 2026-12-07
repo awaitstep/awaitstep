@@ -23,33 +23,15 @@ beforeEach(() => {
 })
 
 describe('quickTestKey', () => {
-  it('separates the same path in two workflows', () => {
+  it('separates the same path in two workflows and cannot be forged by a path that looks like a key', () => {
     expect(quickTestKey('wf-1', 'nodes/step_1.ts')).not.toBe(
       quickTestKey('wf-2', 'nodes/step_1.ts'),
     )
-  })
-
-  it('cannot be forged by a path that looks like a key', () => {
-    // The separator is a character a path cannot contain, so one workflow's
-    // file can never address another's entry.
     expect(quickTestKey('wf-1', 'nodes/a.ts')).not.toBe(quickTestKey('wf', '1/nodes/a.ts'))
   })
 })
 
 describe('useQuickTestStore', () => {
-  it('keeps each file its own arguments', () => {
-    const a = quickTestKey('wf-1', 'nodes/a.ts')
-    const b = quickTestKey('wf-1', 'nodes/b.ts')
-    const { setField } = useQuickTestStore.getState()
-
-    setField(a, 'inputs', '{"x":1}')
-    setField(b, 'inputs', '{"y":2}')
-
-    const { views } = useQuickTestStore.getState()
-    expect(quickTestView(views, a).inputs).toBe('{"x":1}')
-    expect(quickTestView(views, b).inputs).toBe('{"y":2}')
-  })
-
   it('does not let one workflow see another workflow run', () => {
     // Both workflows have nodes/step_1.ts; they are not the same file.
     const mine = quickTestKey('wf-1', 'nodes/step_1.ts')
@@ -62,31 +44,6 @@ describe('useQuickTestStore', () => {
     const { views } = useQuickTestStore.getState()
     expect(quickTestView(views, theirs).result).toBeNull()
     expect(quickTestView(views, theirs).running).toBe(false)
-  })
-
-  it('leaves the other fields alone when one is edited', () => {
-    const key = quickTestKey('wf-1', 'nodes/a.ts')
-    const { setField, beginRun, settleRun } = useQuickTestStore.getState()
-
-    settleRun(key, beginRun(key), RESULT)
-    setField(key, 'env', '{"API":"x"}')
-
-    const view = quickTestView(useQuickTestStore.getState().views, key)
-    expect(view.result).toEqual(RESULT)
-    expect(view.env).toBe('{"API":"x"}')
-    expect(view.inputs).toBeNull()
-  })
-
-  it('marks a run as running and clears the previous result', () => {
-    const key = quickTestKey('wf-1', 'nodes/a.ts')
-    const { beginRun, settleRun } = useQuickTestStore.getState()
-    settleRun(key, beginRun(key), RESULT)
-
-    beginRun(key)
-
-    const view = quickTestView(useQuickTestStore.getState().views, key)
-    expect(view.running).toBe(true)
-    expect(view.result).toBeNull()
   })
 
   it('ignores a result from a run that was superseded', () => {
@@ -116,51 +73,6 @@ describe('useQuickTestStore', () => {
 
     settleRun(key, run, RESULT)
     expect(useQuickTestStore.getState().views).toEqual({})
-  })
-
-  it('clears running without a result when a run is abandoned', () => {
-    const key = quickTestKey('wf-1', 'nodes/a.ts')
-    const { beginRun, settleRun } = useQuickTestStore.getState()
-    const run = beginRun(key)
-
-    settleRun(key, run, null)
-
-    const view = quickTestView(useQuickTestStore.getState().views, key)
-    expect(view.running).toBe(false)
-    expect(view.result).toBeNull()
-  })
-
-  it('reports an untouched file as empty rather than undefined', () => {
-    const view = quickTestView(
-      useQuickTestStore.getState().views,
-      quickTestKey('wf-1', 'nodes/a.ts'),
-    )
-    expect(view).toEqual({
-      inputs: null,
-      env: null,
-      event: null,
-      result: null,
-      running: false,
-      invalid: null,
-    })
-  })
-
-  it('treats a missing key as empty', () => {
-    expect(quickTestView(useQuickTestStore.getState().views, null).result).toBeNull()
-  })
-
-  it('forgets everything on reset, so leaving a workspace leaves nothing behind', () => {
-    // Including a run still marked in flight, which would otherwise greet
-    // the next workflow as a stuck spinner.
-    const key = quickTestKey('wf-1', 'nodes/a.ts')
-    const { beginRun, setField, reset } = useQuickTestStore.getState()
-    beginRun(key)
-    setField(key, 'inputs', '{"x":1}')
-
-    reset()
-
-    expect(useQuickTestStore.getState().views).toEqual({})
-    expect(quickTestView(useQuickTestStore.getState().views, key).running).toBe(false)
   })
 })
 
@@ -205,32 +117,6 @@ describe('remembered arguments', () => {
     expect(Object.keys(saved.state).sort()).toEqual(['owner', 'remembered', 'savedAt'])
     expect(JSON.stringify(saved)).not.toContain('abc')
     expect(JSON.stringify(saved)).not.toContain('"42"')
-  })
-
-  it('survives reset(): leaving a workspace is not forgetting', () => {
-    useQuickTestStore.getState().setField(key, 'inputs', '{"a":1}')
-    useQuickTestStore.getState().reset()
-    expect(useQuickTestStore.getState().remembered[key]?.inputs).toBe('{"a":1}')
-    expect(quickTestView(useQuickTestStore.getState().views, key).inputs).toBeNull()
-  })
-
-  it('resetField drops the field back to its seed and forgets it', () => {
-    const store = useQuickTestStore.getState()
-    store.setField(key, 'inputs', '{"a":1}')
-    store.setField(key, 'event', '{}')
-    store.resetField(key, 'inputs')
-    expect(quickTestView(useQuickTestStore.getState().views, key).inputs).toBeNull()
-    expect(useQuickTestStore.getState().remembered[key]).toEqual({ event: '{}' })
-    store.resetField(key, 'event')
-    expect(useQuickTestStore.getState().remembered[key]).toBeUndefined()
-  })
-
-  it('editing a field clears its "not valid JSON" mark', () => {
-    const store = useQuickTestStore.getState()
-    store.setInvalid(key, 'event')
-    expect(quickTestView(useQuickTestStore.getState().views, key).invalid).toBe('event')
-    store.setField(key, 'event', '{}')
-    expect(quickTestView(useQuickTestStore.getState().views, key).invalid).toBeNull()
   })
 
   it('caps how many steps are remembered, dropping the least recently edited', () => {

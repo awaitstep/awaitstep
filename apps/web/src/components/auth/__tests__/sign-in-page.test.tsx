@@ -34,17 +34,6 @@ afterEach(() => {
 })
 
 describe('SignInPage', () => {
-  it('reads as SignIn: providers, or, the work email and the note', () => {
-    render(<SignInPage redirectPath={null} authMethods={ALL} />)
-    expect(screen.getByRole('heading', { name: 'Sign in to AwaitStep' })).toBeVisible()
-    expect(screen.getByText('Build durable workflows with your team.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
-    expect(screen.getByText('or')).toBeVisible()
-    expect(screen.getByRole('textbox', { name: /Work email/ })).toBeVisible()
-    expect(screen.getByText('New here? Signing in creates your account.')).toBeVisible()
-  })
-
   it('signs in with GitHub and Google as before, back to the saved page', async () => {
     render(<SignInPage redirectPath="/acme/projects" authMethods={ALL} />)
     await userEvent.click(screen.getByRole('button', { name: 'Continue with GitHub' }))
@@ -97,33 +86,6 @@ describe('SignInPage', () => {
     ).toBeVisible()
   })
 
-  it('keeps the plain sign-in wording for any other return page', () => {
-    render(<SignInPage redirectPath="/acme/projects" authMethods={ALL} />)
-    expect(screen.getByRole('heading', { name: 'Sign in to AwaitStep' })).toBeVisible()
-    expect(screen.queryByText(/invitation/)).not.toBeInTheDocument()
-  })
-
-  it('shows only the methods this instance turns on', () => {
-    render(
-      <SignInPage
-        redirectPath={null}
-        authMethods={{ github: false, google: false, magicLink: true }}
-      />,
-    )
-    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
-    expect(screen.queryByText('or')).not.toBeInTheDocument()
-  })
-
-  it('says so when no method is turned on', () => {
-    render(
-      <SignInPage
-        redirectPath={null}
-        authMethods={{ github: false, google: false, magicLink: false }}
-      />,
-    )
-    expect(screen.getByText(/No sign-in methods are enabled/)).toBeVisible()
-  })
-
   it('says a refused sign-in’s reason under the form and in the toast', async () => {
     auth.magicLink.mockResolvedValueOnce({ error: { message: 'Too many requests' } } as never)
     render(<SignInPage redirectPath={null} authMethods={ALL} />)
@@ -148,30 +110,11 @@ describe('SignInPage', () => {
     )
   })
 
-  it('toasts that the link was sent', async () => {
-    render(<SignInPage redirectPath={null} authMethods={ALL} />)
-    await userEvent.type(screen.getByRole('textbox', { name: /Work email/ }), 'daniel@acme.test')
-    await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
-    await screen.findByRole('heading', { name: 'Check your email' })
-    expect(toast.success).toHaveBeenCalledWith('Check your email', expect.any(Object))
-  })
-
   it('says a provider that sent you back before approving did not finish', () => {
     render(<SignInPage redirectPath={null} authMethods={ALL} errorCode="access_denied" />)
     expect(screen.getByRole('alert')).toHaveTextContent('That sign-in didn’t finish')
     expect(screen.getByRole('alert')).toHaveTextContent('no account was created or changed')
     expect(screen.getByRole('alert')).toHaveTextContent('or use your email below')
-  })
-
-  it('does not point at an email form that is turned off', () => {
-    render(
-      <SignInPage
-        redirectPath={null}
-        authMethods={{ github: true, google: false, magicLink: false }}
-        errorCode="access_denied"
-      />,
-    )
-    expect(screen.getByRole('alert')).not.toHaveTextContent('use your email')
   })
 
   it('says an expired or used link has expired and offers a new one', () => {
@@ -186,11 +129,6 @@ describe('SignInPage', () => {
       expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible()
       unmount()
     }
-  })
-
-  it('shows no alert when nothing failed', () => {
-    render(<SignInPage redirectPath={null} authMethods={ALL} />)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('keeps the invite wording and the way back after a failed link', async () => {

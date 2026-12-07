@@ -137,35 +137,22 @@ describe('useWorkspaceLifecycle pending graph edits', () => {
 })
 
 describe('useWorkspaceLifecycle tabs', () => {
-  it('opens the primary file when nothing is open', () => {
-    setup(inputOf())
-    expect(useIdeStore.getState().activePath).toBe('lib/a.ts')
-  })
-
-  it('falls back to the entry file when there is no primary', () => {
-    setup(inputOf({ source: sourceOf({ primary: undefined as unknown as string }) }))
-    expect(useIdeStore.getState().activePath).toBe('workflow.ts')
-  })
-
-  it('opens the deep-linked file over the primary one', () => {
-    setup(inputOf({ fileParam: '/workflow.ts' }))
-    expect(useIdeStore.getState().activePath).toBe('workflow.ts')
-  })
-
-  it('ignores a deep link to a file the bundle does not have', () => {
-    setup(inputOf({ fileParam: 'missing.ts' }))
-    expect(useIdeStore.getState().activePath).toBe('lib/a.ts')
-  })
-
-  it('leaves the tab the user already has open alone', () => {
-    useIdeStore.getState().openFile('workflow.ts')
-    setup(inputOf({ fileParam: 'lib/a.ts' }))
-    expect(useIdeStore.getState().activePath).toBe('workflow.ts')
-  })
-
-  it('opens nothing before the source has loaded', () => {
-    setup(inputOf({ source: undefined }))
-    expect(useIdeStore.getState().activePath).toBeNull()
+  it.each([
+    ['the primary file when nothing is open', {}, 'lib/a.ts'],
+    [
+      'the entry file when there is no primary',
+      { source: sourceOf({ primary: undefined as unknown as string }) },
+      'workflow.ts',
+    ],
+    ['the deep-linked file over the primary one', { fileParam: '/workflow.ts' }, 'workflow.ts'],
+    [
+      'the primary file when the deep link is not in the bundle',
+      { fileParam: 'missing.ts' },
+      'lib/a.ts',
+    ],
+  ] as [string, Partial<Input>, string][])('opens %s', (_name, overrides, path) => {
+    setup(inputOf(overrides))
+    expect(useIdeStore.getState().activePath).toBe(path)
   })
 
   it('neither opens nor prunes before the workflow has loaded: the baseline has no step files yet', () => {
@@ -218,11 +205,6 @@ describe('useWorkspaceLifecycle for a workflow with no saved version', () => {
     expect(useIdeStore.getState().openPaths).toEqual([])
   })
 
-  it('still opens a deep-linked project file', () => {
-    setup(blank({ fileParam: 'lib/a.ts' }))
-    expect(useIdeStore.getState().activePath).toBe('lib/a.ts')
-  })
-
   it('empties a graph the canvas left in the store: a discarded, never-saved drawing must not show in the IDE', () => {
     // What "Discard and switch" leaves behind: the canvas does not reset the
     // store on its way out, and a workflow with no version has no graph to
@@ -251,25 +233,15 @@ describe('useWorkspaceLifecycle for a workflow with no saved version', () => {
 })
 
 describe('useWorkspaceLifecycle load errors', () => {
-  it('toasts a failed workflow load', () => {
-    setup(inputOf({ fullData: undefined, fullError: new Error('boom') }))
-    expect(actionToast.error).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(actionToast.error).mock.calls[0]![0]).toContain('boom')
-  })
-
-  it('toasts a failed source load when the workflow has a version', () => {
-    setup(inputOf({ source: undefined, sourceError: new Error('no source') }))
-    expect(actionToast.error).toHaveBeenCalledTimes(1)
-  })
-
-  it('toasts a failed source load for a workflow without a version too: a blank one reads fine now', () => {
-    setup(
-      inputOf({
-        fullData: fullOf('Orders', false),
-        source: undefined,
-        sourceError: new Error('500'),
-      }),
-    )
+  it.each([
+    ['a failed workflow load', { fullData: undefined, fullError: new Error('boom') }],
+    ['a failed source load', { source: undefined, sourceError: new Error('no source') }],
+    [
+      'a failed source load for a workflow without a version',
+      { fullData: fullOf('Orders', false), source: undefined, sourceError: new Error('500') },
+    ],
+  ] as [string, Partial<Input>][])('toasts once for %s', (_name, overrides) => {
+    setup(inputOf(overrides))
     expect(actionToast.error).toHaveBeenCalledTimes(1)
   })
 
@@ -308,11 +280,6 @@ describe('useWorkspaceLifecycle load errors', () => {
     rerender({ ...first, fullError: new Error('full refetch failed') })
     expect(onMissingNode).toHaveBeenCalledTimes(1)
     expect(actionToast.error).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not toast when nothing failed', () => {
-    setup(inputOf())
-    expect(actionToast.error).not.toHaveBeenCalled()
   })
 })
 

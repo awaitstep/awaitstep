@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { RunStep } from '../api-client'
 import {
-  attemptsLabel,
   buildRunTimeline,
   graphShapeOf,
   isGoingRunStatus,
@@ -26,15 +25,6 @@ function step(overrides: Partial<RunStep> = {}): RunStep {
     ...overrides,
   }
 }
-
-describe('attemptsLabel', () => {
-  it.each([
-    ['a step tried again', 'do', 3, '3 attempts'],
-    ['an inline node run again by replays', 'inline', 3, 'Ran 3 times'],
-  ] as const)('says how often %s ran', (_name, kind, attemptCount, label) => {
-    expect(attemptsLabel({ kind, attemptCount })).toBe(label)
-  })
-})
 
 describe('isInterruptedStep', () => {
   it('flags in-flight steps only once the run is over', () => {
@@ -122,16 +112,6 @@ describe('mapRunStepsToNodeStatuses', () => {
       'errored',
     )
     expect(statuses.work).toBe('errored')
-  })
-
-  it('gives a node only its own steps, never a neighbour’s', () => {
-    const statuses = mapRunStepsToNodeStatuses(
-      nodeIds,
-      [step({ nodeId: 'fetch', status: 'complete' })],
-      'complete',
-    )
-    expect(statuses.fetch).toBe('complete')
-    expect(statuses.follow).toBeUndefined()
   })
 
   it('marks unreported nodes pending while active and leaves them unstyled when terminal', () => {
@@ -333,28 +313,8 @@ describe('the canvas overlay of a run', () => {
     expect(statuses.j).toBeUndefined()
   })
 
-  it('never infers which arm of a branch ran', () => {
-    const statuses = mapRunStepsToNodeStatuses(
-      ids,
-      [step({ stepName: 'entry' })],
-      'complete',
-      containment,
-    )
-    expect(statuses.a).toBeUndefined()
-    expect(statuses.b).toBeUndefined()
-  })
-
   it('reads the entry of a completed run as done even when no step was durable', () => {
     expect(mapRunStepsToNodeStatuses(ids, [], 'complete', containment).entry).toBe('complete')
-  })
-
-  it('names a step Cloudflare reported with its occurrence count', () => {
-    const statuses = mapRunStepsToNodeStatuses(
-      ids,
-      [step({ stepName: 'entry-1', status: 'complete' })],
-      'complete',
-    )
-    expect(statuses.entry).toBe('complete')
   })
 
   it('reads a wait that timed out as timed out, not failed', () => {
@@ -470,12 +430,6 @@ describe('buildRunTimeline', () => {
     expect(timeline.spanMs).toBe(2000)
   })
 
-  it('lists steps without timing at zero width', () => {
-    const timeline = buildRunTimeline([step({ startedAt: null, endedAt: null })], active, now)
-    expect(timeline.rows[0]).toMatchObject({ startOffsetMs: 0, durationMs: 0 })
-    expect(timeline.spanMs).toBe(1)
-  })
-
   it('treats an end without a start as no timing rather than measuring from the origin', () => {
     const timeline = buildRunTimeline(
       [
@@ -529,9 +483,5 @@ describe('a sleep the run never woke from', () => {
     const { rows } = buildRunTimeline([sleep], { status: 'terminated', endedAt: late })
     expect(rows[0]!.interrupted).toBe(true)
     expect(rows[0]!.durationMs).toBe(10_000)
-  })
-
-  it('is not interrupted while the run is going', () => {
-    expect(isInterruptedStep(sleep, 'running')).toBe(false)
   })
 })

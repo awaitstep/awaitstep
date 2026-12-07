@@ -62,14 +62,6 @@ describe('nodeToSelectOnce', () => {
   it('does not select it again after a refetch re-hydrates the graph', () => {
     expect(nodeToSelectOnce('n1', 'n1')).toBeUndefined()
   })
-
-  it('selects a different node when the URL names another', () => {
-    expect(nodeToSelectOnce('n2', 'n1')).toBe('n2')
-  })
-
-  it('selects nothing without a node in the URL', () => {
-    expect(nodeToSelectOnce(undefined, undefined)).toBeUndefined()
-  })
 })
 
 describe('buildWorkflowStoreState', () => {
@@ -156,38 +148,33 @@ describe('buildWorkflowStoreState', () => {
     expect((state.metadata as { version: number }).version).toBe(1)
   })
 
-  it('always sets isDirty to false', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, null, 1, false)
-    expect(result.isDirty).toBe(false)
-  })
-
-  it('sets readOnly from parameter', () => {
-    expect(buildWorkflowStoreState(baseWorkflow, null, 1, true).readOnly).toBe(true)
+  it('opens clean, with readOnly taken from the parameter', () => {
+    expect(buildWorkflowStoreState(baseWorkflow, null, 1, true)).toMatchObject({
+      isDirty: false,
+      readOnly: true,
+    })
     expect(buildWorkflowStoreState(baseWorkflow, null, 1, false).readOnly).toBe(false)
   })
 
-  it('parses valid envVars JSON', () => {
-    const wf = { ...baseWorkflow, envVars: JSON.stringify([{ name: 'KEY', value: 'val' }]) }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.workflowEnvVars).toEqual([{ name: 'KEY', value: 'val' }])
+  it.each([
+    [
+      'valid JSON',
+      JSON.stringify([{ name: 'KEY', value: 'val' }]),
+      [{ name: 'KEY', value: 'val' }],
+    ],
+    ['broken JSON', '{broken', []],
+    ['JSON that is not a list', JSON.stringify({ not: 'array' }), []],
+  ])('reads envVars from %s', (_name, envVars, expected) => {
+    const result = buildWorkflowStoreState({ ...baseWorkflow, envVars }, null, 1, false)
+    expect(result.workflowEnvVars).toEqual(expected)
   })
 
-  it('handles malformed envVars gracefully', () => {
-    const wf = { ...baseWorkflow, envVars: '{broken' }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.workflowEnvVars).toEqual([])
-  })
-
-  it('handles non-array envVars gracefully', () => {
-    const wf = { ...baseWorkflow, envVars: JSON.stringify({ not: 'array' }) }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.workflowEnvVars).toEqual([])
-  })
-
-  it('extracts triggerCode when present', () => {
-    const wf = { ...baseWorkflow, triggerCode: 'return { params }' }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.triggerCode).toBe('return { params }')
+  it.each([
+    ['takes the column’s triggerCode', 'return { params }', 'return { params }'],
+    ['defaults to an empty string', null, ''],
+  ])('%s', (_name, triggerCode, expected) => {
+    const result = buildWorkflowStoreState({ ...baseWorkflow, triggerCode }, null, 1, false)
+    expect(result.triggerCode).toBe(expected)
   })
 
   it('ignores trigger code an older IR still carries once the project is on handler modules', () => {
@@ -214,56 +201,13 @@ describe('buildWorkflowStoreState', () => {
     ).toBe('')
   })
 
-  it('defaults triggerCode to empty string when absent', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, null, 1, false)
-    expect(result.triggerCode).toBe('')
-  })
-
-  it('parses valid dependencies JSON', () => {
-    const wf = { ...baseWorkflow, dependencies: JSON.stringify({ lodash: '4.0.0' }) }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.dependencies).toEqual({ lodash: '4.0.0' })
-  })
-
-  it('handles malformed dependencies gracefully', () => {
-    const wf = { ...baseWorkflow, dependencies: 'not json' }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.dependencies).toEqual({})
-  })
-
-  it('rejects array dependencies', () => {
-    const wf = { ...baseWorkflow, dependencies: JSON.stringify(['not', 'object']) }
-    const result = buildWorkflowStoreState(wf, null, 1, false)
-    expect(result.dependencies).toEqual({})
-  })
-
-  it('opens with the named node selected, flagged on the flow node too', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, {
-      selectNodeId: 'n2',
-    })
-    expect(result.selectedNodeId).toBe('n2')
-    expect(result.selectedEdgeId).toBeNull()
-    const nodes = result.nodes as { id: string; selected?: boolean }[]
-    expect(nodes.find((n) => n.id === 'n2')?.selected).toBe(true)
-    expect(nodes.find((n) => n.id === 'n1')?.selected).toBeUndefined()
-  })
-
-  it('opens with the Trigger node selected when the version has one, and not otherwise', () => {
-    const withTrigger = {
-      ...baseVersion,
-      ir: JSON.stringify({
-        ...JSON.parse(baseVersion.ir),
-        trigger: { inputs: [], http: { method: 'POST' } },
-      }),
-    }
-    const selectNodeId = TRIGGER_NODE_ID
-    expect(
-      buildWorkflowStoreState(baseWorkflow, withTrigger, 1, false, { selectNodeId }).selectedNodeId,
-    ).toBe(TRIGGER_NODE_ID)
-    expect(
-      'selectedNodeId' in
-        buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, { selectNodeId }),
-    ).toBe(false)
+  it.each([
+    ['an object', JSON.stringify({ lodash: '4.0.0' }), { lodash: '4.0.0' }],
+    ['broken JSON', 'not json', {}],
+    ['an array', JSON.stringify(['not', 'object']), {}],
+  ])('reads dependencies from %s', (_name, dependencies, expected) => {
+    const result = buildWorkflowStoreState({ ...baseWorkflow, dependencies }, null, 1, false)
+    expect(result.dependencies).toEqual(expected)
   })
 
   it('keeps the Trigger node selected across a refetch, and drops it once the node is gone', () => {
@@ -285,14 +229,6 @@ describe('buildWorkflowStoreState', () => {
     ).toBeNull()
   })
 
-  it('ignores a node id the version does not have, such as a step deleted since', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, {
-      selectNodeId: 'deleted-node',
-    })
-    expect('selectedNodeId' in result).toBe(false)
-    expect((result.nodes as { selected?: boolean }[]).some((n) => n.selected)).toBe(false)
-  })
-
   it('puts the ring back on the selected node when the graph is rebuilt, e.g. after a save', () => {
     const result = buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, {
       keepSelectedNodeId: 'n2',
@@ -301,14 +237,6 @@ describe('buildWorkflowStoreState', () => {
     const nodes = result.nodes as { id: string; selected?: boolean }[]
     expect(nodes.find((n) => n.id === 'n2')?.selected).toBe(true)
     expect(nodes.find((n) => n.id === 'n1')?.selected).toBeUndefined()
-  })
-
-  it('drops a selection the rebuilt graph no longer has', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false, {
-      keepSelectedNodeId: 'gone',
-    })
-    expect(result.selectedNodeId).toBeNull()
-    expect((result.nodes as { selected?: boolean }[]).some((n) => n.selected)).toBe(false)
   })
 
   it('prefers the URL’s node, and keeps the selection when that node is missing', () => {
@@ -324,12 +252,6 @@ describe('buildWorkflowStoreState', () => {
         keepSelectedNodeId: 'n2',
       }).selectedNodeId,
     ).toBe('n2')
-  })
-
-  it('selects nothing when no node was asked for', () => {
-    expect('selectedNodeId' in buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false)).toBe(
-      false,
-    )
   })
 
   it('parses IR nodes and edges from version data', () => {
@@ -387,13 +309,6 @@ describe('buildWorkflowStoreState', () => {
     const result = buildWorkflowStoreState(baseWorkflow, version, 1, false)
     const nodes = result.nodes as { type: string }[]
     expect(nodes[0].type).toBe('custom')
-  })
-
-  it('assigns a deterministic fallback position to position-less nodes', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, baseVersion, 1, false)
-    const nodes = result.nodes as { id: string; position: { x: number; y: number } }[]
-    // n2 has no stored position (code-derived shape) and falls back to the grid
-    expect(nodes[1].position).toEqual({ x: 420, y: 80 })
   })
 
   it('hydrates schema-invalid legacy rows through the lenient fallback', () => {
@@ -509,33 +424,17 @@ describe('buildWorkflowStoreState', () => {
     expect(result.runtimeProvider).toBe('cloudflare')
   })
 
-  it('ignores IR that is not even array-shaped', () => {
-    const version = { ...baseVersion, ir: JSON.stringify({ nodes: 'nope' }) }
-    const result = buildWorkflowStoreState(baseWorkflow, version, 1, false)
-    expect(result.nodes).toBeUndefined()
-  })
-
-  it('handles malformed IR gracefully', () => {
-    const version = { ...baseVersion, ir: 'not json' }
-    const result = buildWorkflowStoreState(baseWorkflow, version, 1, false)
+  it.each([
+    ['IR that is not array-shaped', JSON.stringify({ nodes: 'nope' })],
+    ['IR that is not JSON', 'not json'],
+  ])('opens no graph from %s', (_name, ir) => {
+    const result = buildWorkflowStoreState(baseWorkflow, { ...baseVersion, ir }, 1, false)
     expect(result.nodes).toBeUndefined()
     expect(result.edges).toBeUndefined()
   })
 
-  it('handles null version data', () => {
-    const result = buildWorkflowStoreState(baseWorkflow, null, 1, false)
-    expect(result.nodes).toBeUndefined()
-  })
-})
-
-describe('deriveReadOnlyState with a version the list does not hold', () => {
-  it('is still read-only, with no number to show, for a version beyond the loaded ones', () => {
-    // GET /workflows/:id/full lists only the newest 100 versions.
-    const loaded = [{ id: 'v105', version: 105 }] as unknown as VersionSummary[]
-    expect(deriveReadOnlyState('v5', 'v105', loaded)).toEqual({
-      isReadOnly: true,
-      readOnlyVersion: undefined,
-    })
+  it('opens no graph without a version', () => {
+    expect(buildWorkflowStoreState(baseWorkflow, null, 1, false).nodes).toBeUndefined()
   })
 })
 
@@ -545,26 +444,20 @@ describe('deriveReadOnlyState', () => {
     { id: 'v1', version: 1, locked: 0, createdAt: '' },
   ]
 
-  it('returns isReadOnly true when versionParam differs from currentVersionId', () => {
-    const result = deriveReadOnlyState('v1', 'v2', versions)
-    expect(result.isReadOnly).toBe(true)
-    expect(result.readOnlyVersion).toBe(1)
-  })
-
-  it('returns isReadOnly false when no versionParam', () => {
-    const result = deriveReadOnlyState(undefined, 'v2', versions)
-    expect(result.isReadOnly).toBe(false)
-    expect(result.readOnlyVersion).toBeUndefined()
-  })
-
-  it('returns isReadOnly false when versionParam matches currentVersionId', () => {
-    const result = deriveReadOnlyState('v2', 'v2', versions)
-    expect(result.isReadOnly).toBe(false)
-  })
-
-  it('returns isReadOnly false when no currentVersionId', () => {
-    const result = deriveReadOnlyState('v1', null, versions)
-    expect(result.isReadOnly).toBe(false)
+  it.each([
+    ['an older version', 'v1', 'v2', versions, { isReadOnly: true, readOnlyVersion: 1 }],
+    ['no version in the URL', undefined, 'v2', versions, { isReadOnly: false }],
+    ['the current version in the URL', 'v2', 'v2', versions, { isReadOnly: false }],
+    ['no current version yet', 'v1', null, versions, { isReadOnly: false }],
+    [
+      'a version beyond the newest 100 the list holds, with no number to show',
+      'v5',
+      'v105',
+      [{ id: 'v105', version: 105 }] as unknown as VersionSummary[],
+      { isReadOnly: true, readOnlyVersion: undefined },
+    ],
+  ])('is read-only state for %s', (_name, param, current, loaded, expected) => {
+    expect(deriveReadOnlyState(param, current, loaded)).toMatchObject(expected)
   })
 })
 

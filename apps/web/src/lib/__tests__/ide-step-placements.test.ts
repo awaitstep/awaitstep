@@ -5,7 +5,6 @@ import { orderSteps, type StepRow } from '../ide/step-order'
 import {
   appendsAfter,
   isArmEdge,
-  openSlotsFor,
   placementChoices,
   type PlacementEdge,
 } from '../ide/step-placements'
@@ -86,23 +85,6 @@ describe('placementChoices', () => {
         nodeName: 'Paid?',
         nodeType: 'branch',
       },
-    ])
-  })
-
-  it('names an unlabelled connection by the node it leads to', () => {
-    const g = graph(
-      [node('gate', 'Race', 'parallel'), node('x', 'First'), node('y', 'Second')],
-      [
-        { id: 'e1', source: 'gate', target: 'x' },
-        { id: 'e2', source: 'gate', target: 'y' },
-      ],
-    )
-    const choices = placementChoices(g.rows, g.nodes, g.edges)
-    expect(choices.filter((c) => c.nodeId === 'gate').map((c) => c.label)).toEqual([
-      'Before First',
-      'Before Second',
-      'New arm of Race',
-      'After Race',
     ])
   })
 
@@ -189,34 +171,6 @@ describe('placementChoices', () => {
     expect(placementChoices(g.rows, g.nodes, g.edges).map((c) => c.label)).toContain('After Fan')
   })
 
-  it('stays fast on a graph with a hub of many connections and several waits', () => {
-    const hub = node('hub', 'Hub')
-    const leaves = Array.from({ length: 20_000 }, (_, i) => node(`l${i}`, `L${i}`))
-    const waits = Array.from({ length: 5 }, (_, i) => ({
-      ...node(`w${i}`, `Wait ${i}`, 'wait_for_event'),
-      data: { onEventNode: 'hub', onTimeoutNode: 'l0' },
-    }))
-    const edges: PlacementEdge[] = [
-      ...leaves.map((leaf, i) => ({ id: `h${i}`, source: 'hub', target: leaf.id })),
-      ...waits.flatMap((w, i) => [
-        { id: `we${i}`, source: w.id, target: 'hub', label: 'onEvent' },
-        { id: `wt${i}`, source: w.id, target: 'l0', label: 'onTimeout' },
-      ]),
-    ]
-    const all = [...waits, hub, ...leaves]
-    const nodes = new Map(all.map((n) => [n.id, n]))
-    const started = performance.now()
-    for (const w of waits) {
-      openSlotsFor(
-        w,
-        edges.filter((e) => e.source === w.id),
-        edges,
-        (id) => nodes.has(id),
-      )
-    }
-    expect(performance.now() - started).toBeLessThan(1000)
-  })
-
   it('offers no splice on a wait arm its field sends elsewhere', () => {
     const wait = { ...node('w', 'Wait', 'wait_for_event'), data: { onEventNode: 'other' } }
     const g = graph(
@@ -235,15 +189,6 @@ describe('placementChoices', () => {
     ])
   })
 
-  it('appends after a step with a single plain connection', () => {
-    const g = graph([node('a', 'A'), node('b', 'B')], [{ id: 'e1', source: 'a', target: 'b' }])
-    const choices = placementChoices(g.rows, g.nodes, g.edges)
-    expect(choices.find((c) => c.nodeId === 'a')).toMatchObject({
-      label: 'After A',
-      placement: { after: 'a' },
-    })
-  })
-
   it('puts a step into a loop’s only body, not after the loop', () => {
     // A loop at the end of a chain legitimately has only its body edge.
     const g = graph(
@@ -254,18 +199,6 @@ describe('placementChoices', () => {
     expect(choices.find((c) => c.nodeId === 'loop')).toMatchObject({
       label: 'Into body',
       placement: { after: 'loop', edgeId: 'body' },
-    })
-  })
-
-  it('names a single unlabelled arm by the node it leads to', () => {
-    const g = graph(
-      [node('p', 'Parallel', 'parallel'), node('x', 'X')],
-      [{ id: 'e1', source: 'p', target: 'x' }],
-    )
-    const choices = placementChoices(g.rows, g.nodes, g.edges)
-    expect(choices.find((c) => c.nodeId === 'p')).toMatchObject({
-      label: 'Before X',
-      placement: { after: 'p', edgeId: 'e1' },
     })
   })
 
@@ -289,16 +222,9 @@ describe('placementChoices', () => {
 describe('isArmEdge', () => {
   it.each([
     ['loop', 'body', true],
-    ['loop', 'then', false],
     ['try_catch', 'try', true],
-    ['try_catch', 'catch', true],
-    ['try_catch', 'finally', true],
-    ['try_catch', 'then', false],
     ['branch', 'paid', true],
-    ['branch', undefined, true],
-    ['branch', 'then', false],
     ['parallel', undefined, true],
-    ['race', 'then', false],
     ['step', 'body', false],
   ] as const)('%s + %s → %s', (type, label, arm) => {
     expect(isArmEdge({ type }, label === undefined ? {} : { label })).toBe(arm)

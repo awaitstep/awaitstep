@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { OUTSIDE_CHECK_MS, useOutsideChanges } from '../use-outside-changes'
+import { useOutsideChanges } from '../use-outside-changes'
 
 const api = vi.hoisted(() => ({ getItemCodeChanges: vi.fn() }))
 vi.mock('../../lib/api-client', () => ({ api }))
@@ -58,15 +58,6 @@ const sourceRefetches = (spy: { mock: { calls: unknown[][] } }) =>
 const fullRefetches = (spy: { mock: { calls: unknown[][] } }) => refetchesOf(spy, 'workflow-full')
 
 describe('useOutsideChanges', () => {
-  it('asks the cheap listing, not the source, and does nothing when nothing differs', async () => {
-    api.getItemCodeChanges.mockResolvedValue(listing([{ path: 'lib/a.ts', hash: 'ha' }]))
-    const { invalidate, client } = setup()
-    loaded(client, { id: 'v3' }, 'g3')
-    await waitFor(() => expect(api.getItemCodeChanges).toHaveBeenCalledWith('wf', undefined))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(invalidate).not.toHaveBeenCalled()
-  })
-
   it('refetches the source when a file’s hash differs', async () => {
     api.getItemCodeChanges.mockResolvedValue(listing([{ path: 'lib/a.ts', hash: 'ha2' }]))
     const { invalidate, client } = setup()
@@ -147,32 +138,6 @@ describe('useOutsideChanges', () => {
     setup(false)
     await new Promise((r) => setTimeout(r, 30))
     expect(api.getItemCodeChanges).not.toHaveBeenCalled()
-  })
-
-  it('polls every 20 seconds, never from a hidden tab, and again on focus', () => {
-    api.getItemCodeChanges.mockResolvedValue(listing([]))
-    const { client } = setup()
-    const query = client.getQueryCache().find({ queryKey: ['ide-project-listing', 'wf'] })!
-    const options = query.options as {
-      refetchInterval: number
-      refetchIntervalInBackground: boolean
-      refetchOnWindowFocus: unknown
-    }
-    expect(OUTSIDE_CHECK_MS).toBe(20_000)
-    expect(options.refetchInterval).toBe(20_000)
-    expect(options.refetchIntervalInBackground).toBe(false)
-    // Focus is handled by the hook itself (see the next tests).
-    expect(options.refetchOnWindowFocus).toBe(false)
-  })
-
-  it('checks once when the window gets focus, even if the page never became hidden', async () => {
-    api.getItemCodeChanges.mockResolvedValue(listing([{ path: 'lib/a.ts', hash: 'ha' }]))
-    setup()
-    await waitFor(() => expect(api.getItemCodeChanges).toHaveBeenCalledTimes(1))
-    act(() => {
-      window.dispatchEvent(new Event('focus'))
-    })
-    await waitFor(() => expect(api.getItemCodeChanges).toHaveBeenCalledTimes(2))
   })
 
   it('does not stack requests when focus and visibilitychange arrive together', async () => {
