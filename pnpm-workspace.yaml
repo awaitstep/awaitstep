@@ -24,9 +24,20 @@ overrides:
   # Drop a line once every parent ships the fixed version on its own. A
   # scoped line covers only the parents it names: re-run `pnpm audit --prod`
   # after bumping a parent, which can add a dependency the selectors miss.
-  dompurify: '^3.4.17' # sanitizer bypasses (monaco-editor, mermaid)
+  # SAFE_FOR_TEMPLATES bypasses. Reaches mermaid (docs); monaco-editor 0.58 bundles its own
+  # DOMPurify 3.4.17, which this cannot replace, but never sets SAFE_FOR_TEMPLATES.
+  dompurify: '^3.5.1'
   vue: '^3.5.44' # @vue/server-renderer XSS (better-auth, vitepress)
   miniflare>undici: '^7.30.1' # DoS in miniflare's pinned 7.29.1 (test sessions, local dev)
+  miniflare>sharp: '^0.35.6' # miniflare pins 0.35.2 (libvips advisories fixed in 0.35.4)
+  '@joshwooding/vite-plugin-react-docgen-typescript>glob': '^14.0.6' # ignore-pattern brace expansion DoS; Storybook 10's docgen pins glob 13 and only calls globSync
+  vitepress>vite: '^6.4.4' # files outside server.fs.allow served by the docs dev server; vitepress 1.x asks for vite 5
+  ws: '^8.23.1' # unbounded pong buffering (miniflare, @cloudflare/vite-plugin)
+  seroval: '^1.6.11' # script injection in serialized output (TanStack Router)
+  engine.io: '^6.6.13' # DoS (react-email's preview server)
+  cross-spawn: '^7.1.2' # command injection on Windows (dotenv-cli)
+  brace-expansion: '^5.1.2' # recursion DoS (minimatch)
+  '@esbuild-kit/core-utils>esbuild': '^0.25.12' # dev server request forgery; drizzle-kit's loader pins 0.18
   js-yaml: '^4.3.2' # quadratic CPU on crafted YAML
   fast-uri: '^3.1.9' # host confusion / SSRF in ajv's URI parsing
   postcss: '^8.5.31' # source-map path traversal
