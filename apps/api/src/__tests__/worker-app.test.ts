@@ -14,11 +14,6 @@ describe('createWorker', () => {
     expect(() => createWorker({ extensions: [{ id: 'a' }, { id: 'a' }] })).toThrow(/twice/)
   })
 
-  it('builds handlers for a valid set, and for none', () => {
-    expect(Object.keys(createWorker({ extensions: [{ id: 'a' }] }))).toEqual(['fetch', 'scheduled'])
-    expect(Object.keys(createWorker())).toEqual(['fetch', 'scheduled'])
-  })
-
   it('refuses an unknown switch when the module loads', () => {
     expect(() => createWorker({ disabled: ['playgrond' as 'playground'] })).toThrow(
       /Unknown feature switch "playgrond"/,

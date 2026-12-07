@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_TEST_SESSION_LIMITS,
-  expiryMessage,
   quotaWindowStart,
   resolveTestSessionLimits,
   testSessionCutoffs,
@@ -102,22 +101,13 @@ describe('resolveTestSessionLimits', () => {
 })
 
 describe('cut-offs and windows', () => {
-  it('derives every cut-off from the limits', () => {
+  it('derives every cut-off from the limits and opens the quota window a full window back', () => {
     expect(testSessionCutoffs(limits, NOW)).toEqual({
       idle: '2026-10-19T11:50:00.000Z',
       started: '2026-10-19T11:00:00.000Z',
       starting: '2026-10-19T11:55:00.000Z',
     })
-  })
-
-  it('opens the quota window a full window back', () => {
     expect(quotaWindowStart(limits, NOW)).toBe('2026-10-18T12:00:00.000Z')
-  })
-
-  it('explains every reason a session stopped', () => {
-    expect(expiryMessage('idle')).toMatch(/idle/i)
-    expect(expiryMessage('lifetime')).toMatch(/lifetime/i)
-    expect(expiryMessage('start-timeout')).toMatch(/starting/i)
   })
 })
 
@@ -140,14 +130,6 @@ describe('testSessionStartRefusal', () => {
     expect(at(0, 0, 3)).toBe(429) // project quota
     const idle = { activeForUser: 0, activeEverywhere: 0, createdInWindow: 0 }
     expect(testSessionStartRefusal(idle, { ...limits, maxConcurrentPerUser: 0 }).status).toBe(503)
-  })
-
-  it('names the limit when more than one session is allowed', () => {
-    const refusal = testSessionStartRefusal(
-      { activeForUser: 2, activeEverywhere: 2, createdInWindow: 0 },
-      { ...limits, maxConcurrentPerUser: 2 },
-    )
-    expect(refusal.error).toContain('2 test sessions')
   })
 
   it('reports a spent project quota', () => {

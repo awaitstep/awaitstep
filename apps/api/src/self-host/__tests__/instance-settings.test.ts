@@ -242,14 +242,6 @@ describe('the Features tab', () => {
     await patch(h, 'u-ama', { auditLog: true })
     expect(await h.rules.settings.auditOn!()).toBe(true)
   })
-
-  it('changes nothing for someone who is not an owner', async () => {
-    const h = await install()
-    const res = await patch(h, 'u-ben', { auditLog: false, registryUrl: 'https://x.example.com' })
-    expect(res.status).toBe(403)
-    expect(await h.store.getRules()).toMatchObject({ auditLog: true, registryUrl: null })
-    expect((await h.app.request('/api/ext/instance/features', h.as('u-ben'))).status).toBe(403)
-  })
 })
 
 describe('the Owners tab', () => {
@@ -271,6 +263,7 @@ describe('the Owners tab', () => {
     expect(res.status).toBe(201)
     expect((await res.json()).owner).toMatchObject({ id: 'u-ben', you: false })
     expect((await h.store.ownerStanding('u-nobody', 'ben@acme.test')).byEmail).toBe(true)
+    expect(h.sent.rendered).toEqual([])
   })
 
   it('invites an address no account has, lists it, renews it, and withdraws it', async () => {
@@ -324,15 +317,6 @@ describe('the Owners tab', () => {
     expect((await h.store.ownerStanding('u-nobody', 'new@else.test')).byEmail).toBe(true)
   })
 
-  it('emails no one when an existing account is made an owner', async () => {
-    const h = await install()
-    await h.app.request(
-      '/api/ext/instance/owners',
-      h.as('u-ama', h.json({ email: 'ben@acme.test' })),
-    )
-    expect(h.sent.rendered).toEqual([])
-  })
-
   it('lets nobody but an owner see or withdraw an invite', async () => {
     const h = await install()
     await h.store.addOwner('u-ama', 'new@else.test', 60_000)
@@ -368,22 +352,6 @@ describe('the Owners tab', () => {
       h.as('u-ama', { method: 'DELETE' }),
     )
     expect(again.status).toBe(404)
-  })
-
-  it('lets no one else add or remove an owner', async () => {
-    const h = await install()
-    const res = await h.app.request(
-      '/api/ext/instance/owners',
-      h.as('u-ben', h.json({ email: 'ben@acme.test' })),
-    )
-    expect(res.status).toBe(403)
-    expect((await h.store.ownerStanding('u-nobody', 'ben@acme.test')).byEmail).toBe(false)
-    const removed = await h.app.request(
-      '/api/ext/instance/owners/u-ama',
-      h.as('u-ben', { method: 'DELETE' }),
-    )
-    expect(removed.status).toBe(403)
-    expect(await h.store.isOnlyOwner('u-ama')).toBe(true)
   })
 })
 

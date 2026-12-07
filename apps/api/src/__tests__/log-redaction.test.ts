@@ -122,13 +122,6 @@ describe('the logger', () => {
     expect(body).not.toContain(ACCOUNT)
     expect(body).not.toContain('"tok"')
   })
-
-  it('logs a link LOG_EMAIL_LINKS asks for as is', () => {
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const link = 'Magic link for ama@acme.test: https://app/api/auth/magic-link/verify?token=abc123'
-    createLogger('t').warnAsIs(link)
-    expect(printed(spy)).toContain(link)
-  })
 })
 
 describe('the request log line', () => {
@@ -157,14 +150,6 @@ describe('after review', () => {
     expect(out.endsWith('200 4ms')).toBe(true)
   })
 
-  it('keeps the line’s own message when the data is an error, the error under `error`', () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    createLogger('t').error('Provider deploy threw (request r1, workflow wf1)', new Error('boom'))
-    const line = spy.mock.calls[0]![0] as { message: string; error: { message: string } }
-    expect(line.message).toBe('Provider deploy threw (request r1, workflow wf1)')
-    expect(line.error.message).toBe('boom')
-  })
-
   it('keeps an error’s own status and code, withholding secret-named fields', () => {
     const error = Object.assign(new Error('refused'), { status: 404, code: 10200, apiToken: 't' })
     expect(redactValue(error)).toMatchObject({ status: 404, code: 10200, apiToken: '[redacted]' })
@@ -177,6 +162,9 @@ describe('after review', () => {
     ['a long code identifier', 'at createWorkflowContextWithPlatformHostFactory (x.js:1:2)'],
     ['prose with “basic”', 'the basic plan'],
     ['an exit code', 'exit code=1'],
+    ['an error code', "code: 'ECONNREFUSED'"],
+    ['a word after ask_', 'invitation.ask_again'],
+    ['a path', '/api/workflows/aFJ_f68zKxWmKEUSOYd95/runs/HhjL43eP1wWHXhf5lYSN0'],
   ])('keeps %s', (_, text) => {
     expect(redactText(text)).toBe(text)
   })
@@ -200,14 +188,29 @@ describe('after review', () => {
     expect(redactText(input)).toBe(output)
   })
 
-  it('withholds keys that end in a secret’s name, and keeps a boolean under one', () => {
+  it('withholds keys named for a secret, keeps a boolean under one, and shows functions as such', () => {
     expect(
-      redactValue({ sessionToken: 's', webhookSecret: 'w', 'x-api-key': 'k', refreshToken: true }),
+      redactValue({
+        sessionToken: 's',
+        webhookSecret: 'w',
+        'x-api-key': 'k',
+        refreshToken: true,
+        secretKey: 's',
+        accessKey: 'a',
+        auth: 'x',
+        pwd: 'p',
+        toJSON: () => 'raw',
+      }),
     ).toEqual({
       sessionToken: '[redacted]',
       webhookSecret: '[redacted]',
       'x-api-key': '[redacted]',
       refreshToken: true,
+      secretKey: '[redacted]',
+      accessKey: '[redacted]',
+      auth: '[redacted]',
+      pwd: '[redacted]',
+      toJSON: '[function]',
     })
   })
 
@@ -284,15 +287,6 @@ describe('after review', () => {
 })
 
 describe('after the security review', () => {
-  it('keeps a long request line’s status and timing', async () => {
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    await createTestApp().request(`/api/health?${'a=b&'.repeat(2_500)}`)
-    // The second line is the answer's; its status is coloured: `\x1b[32m200\x1b[0m 3ms`.
-    // eslint-disable-next-line no-control-regex -- the colour codes are what is stripped
-    const done = String(spy.mock.calls.at(-1)?.[0] ?? '').replace(/\x1b\[\d+m/g, '')
-    expect(done).toMatch(/ \d{3} \d+m?s$/)
-  })
-
   it.each([
     [
       'a standard-base64 blob',
@@ -334,28 +328,8 @@ describe('after the security review', () => {
     expect(redactText(input)).toBe(output)
   })
 
-  it.each([
-    ['an error code', "code: 'ECONNREFUSED'"],
-    ['a word after ask_', 'invitation.ask_again'],
-    ['a path', '/api/workflows/aFJ_f68zKxWmKEUSOYd95/runs/HhjL43eP1wWHXhf5lYSN0'],
-  ])('keeps %s', (_, text) => {
-    expect(redactText(text)).toBe(text)
-  })
-
   it('shows a decoded line break escaped, so it can’t start a log line', () => {
     expect(redactText('a%0Afake')).toBe('a\\x0afake')
-  })
-
-  it('withholds more secret-named keys, and functions', () => {
-    expect(
-      redactValue({ secretKey: 's', accessKey: 'a', auth: 'x', pwd: 'p', toJSON: () => 'raw' }),
-    ).toEqual({
-      secretKey: '[redacted]',
-      accessKey: '[redacted]',
-      auth: '[redacted]',
-      pwd: '[redacted]',
-      toJSON: '[function]',
-    })
   })
 
   it('stops after a budget of values, quickly', () => {

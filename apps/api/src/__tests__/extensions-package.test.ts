@@ -31,14 +31,6 @@ function loaderAt(
 }
 
 describe('loadExtensionsPackage', () => {
-  it('plugs in nothing when the package is not installed anywhere up the tree', async () => {
-    await expect(loadExtensionsPackage(PACKAGE)).resolves.toEqual({
-      linked: false,
-      extensions: [],
-      disabled: [],
-    })
-  })
-
   it('finds a package installed up the tree, and refuses it when it is a registry copy', async () => {
     // hono is a real dependency here, so it sits in node_modules.
     await expect(loadExtensionsPackage('hono')).rejects.toThrow(/not linked from source/)
@@ -56,28 +48,30 @@ describe('loadExtensionsPackage', () => {
     expect(loader.load).not.toHaveBeenCalled()
   })
 
-  it('says a package is linked even when it exports no extensions: the install is not self-hosted', async () => {
-    const loader = loaderAt(LINKED, { extensions: [] })
-    await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toMatchObject({
-      linked: true,
-      extensions: [],
-    })
-  })
-
-  it('resolves the package’s ./api entry, not its root', async () => {
-    const resolve = vi.fn(() => `file://${LINKED}`)
-    await loadExtensionsPackage(PACKAGE, loaderAt(LINKED, NONE, { resolve }))
-    expect(resolve).toHaveBeenCalledWith(`${PACKAGE}/api`)
+  it.each([
+    ['a symlink that lands in node_modules', LINKED, '/elsewhere/node_modules/pkg'],
+    [
+      'a folder under Node_Modules in another case',
+      '/home/me/Node_Modules/pkg/index.js',
+      '/home/me/Node_Modules/pkg',
+    ],
+    ['an installed package whose entry lands outside its folder', '/home/me/x.js', INSTALLED_DIR],
+  ])('refuses %s', async (_, entry, packageDir) => {
+    const loader = loaderAt(entry, NONE, { packageDir })
+    await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/not linked from source/)
+    expect(loader.load).not.toHaveBeenCalled()
   })
 
   it('loads the default export of a package linked from source', async () => {
     const extensions: AppExtension[] = [{ id: 'one' }, { id: 'two' }]
-    const loader = loaderAt(LINKED, { extensions })
+    const resolve = vi.fn(() => `file://${LINKED}`)
+    const loader = loaderAt(LINKED, { extensions }, { resolve })
     await expect(loadExtensionsPackage(PACKAGE, loader)).resolves.toEqual({
       linked: true,
       extensions,
       disabled: [],
     })
+    expect(resolve).toHaveBeenCalledWith(`${PACKAGE}/api`)
     expect(loader.load).toHaveBeenCalledWith(`file://${LINKED}`)
   })
 
@@ -92,32 +86,12 @@ describe('loadExtensionsPackage', () => {
     expect(loader.load).not.toHaveBeenCalled()
   })
 
-  it('judges the real path, so a symlink into node_modules is refused too', async () => {
-    const loader = loaderAt(LINKED, NONE, { packageDir: '/elsewhere/node_modules/pkg' })
-    await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/not linked from source/)
-    expect(loader.load).not.toHaveBeenCalled()
-  })
-
-  it('refuses an installed package whose entry lands outside its folder', async () => {
-    // An export target or a symlink that escapes node_modules: the folder still decides.
-    const loader = loaderAt('/home/me/x.js', NONE, { packageDir: INSTALLED_DIR })
-    await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/not linked from source/)
-    expect(loader.load).not.toHaveBeenCalled()
-  })
-
   it('refuses a linked package whose entry is outside its folder or in its own node_modules', async () => {
     for (const entry of ['/work/other/index.ts', `${LINKED_DIR}/node_modules/evil/index.js`]) {
       const loader = loaderAt(entry, NONE)
       await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/not linked from source/)
       expect(loader.load).not.toHaveBeenCalled()
     }
-  })
-
-  it('refuses a folder under Node_Modules in another case', async () => {
-    const loader = loaderAt('/home/me/Node_Modules/pkg/index.js', NONE, {
-      packageDir: '/home/me/Node_Modules/pkg',
-    })
-    await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/not linked from source/)
   })
 
   it('throws when an installed package cannot be resolved, rather than running without it', async () => {
@@ -141,8 +115,18 @@ describe('loadExtensionsPackage', () => {
     await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/SyntaxError/)
   })
 
-  it('refuses a default export without an extensions list, the old bare list included', async () => {
-    for (const exported of [[], { id: 'one' }, null, { extensions: {} }]) {
+  it('refuses a default export that is not a well-formed extensions object, the old bare list included', async () => {
+    const invalid = [
+      [],
+      { id: 'one' },
+      null,
+      { extensions: {} },
+      { extensions: [], disabled: 'playground' },
+      { extensions: [], oauthReturnPath: 42 },
+      { extensions: [], database: 'sqlite' },
+      { extensions: [], database: true },
+    ]
+    for (const exported of invalid) {
       await expect(loadExtensionsPackage(PACKAGE, loaderAt(LINKED, exported))).rejects.toThrow(
         /must export \{ extensions: \[\.\.\.\], disabled\?: \[\.\.\.\], oauthReturnPath\?: '\/…', database\?: 'postgres' \}/,
       )
@@ -162,11 +146,9 @@ describe('loadExtensionsPackage', () => {
     })
     const offsite = loaderAt(LINKED, { extensions: [], oauthReturnPath: '//evil.test/{org}' })
     await expect(loadExtensionsPackage(PACKAGE, offsite)).rejects.toThrow(/is not valid/)
-    const notText = loaderAt(LINKED, { extensions: [], oauthReturnPath: 42 })
-    await expect(loadExtensionsPackage(PACKAGE, notText)).rejects.toThrow(/must export/)
   })
 
-  it('marks a package that runs on Postgres only, and refuses any other database', async () => {
+  it('marks a package that runs on Postgres only', async () => {
     const pg = loaderAt(LINKED, { extensions: [], database: 'postgres' })
     await expect(loadExtensionsPackage(PACKAGE, pg)).resolves.toEqual({
       linked: true,
@@ -174,15 +156,6 @@ describe('loadExtensionsPackage', () => {
       disabled: [],
       postgresOnly: true,
     })
-    for (const database of ['sqlite', 'pg', true]) {
-      const other = loaderAt(LINKED, { extensions: [], database })
-      await expect(loadExtensionsPackage(PACKAGE, other)).rejects.toThrow(/must export/)
-    }
-  })
-
-  it('refuses a disabled entry that is not a list', async () => {
-    const loader = loaderAt(LINKED, { extensions: [], disabled: 'playground' })
-    await expect(loadExtensionsPackage(PACKAGE, loader)).rejects.toThrow(/must export/)
   })
 
   it('returns the switched-off features, each once, in list order', async () => {

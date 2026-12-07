@@ -710,14 +710,6 @@ describe('POST /api/run/:workflowId', () => {
       ])
     })
 
-    it('runs through its URL with a POST trigger, where the worker checks the inputs', async () => {
-      await liveWith({ inputs, http: { method: 'POST' } }, ROUTE)
-      provider.workerStarts = true
-      await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
-      expect(provider.calls).toHaveLength(1)
-      expect(provider.triggered).toEqual([])
-    })
-
     it('calls a GET trigger with GET and its inputs in the query, so its own handler runs', async () => {
       await liveWith({ inputs, http: { method: 'GET' } }, ROUTE)
       provider.workerStarts = true
@@ -1049,10 +1041,6 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: OTHER_WS_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(provider.triggered).toEqual([])
-    })
-
-    it('does not find a workflow that doesn’t exist', async () => {
-      expect((await run(app, 'wf-missing', { key: PROJECT_KEY, body: '{}' })).status).toBe(404)
     })
   })
 

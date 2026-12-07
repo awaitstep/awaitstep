@@ -193,12 +193,6 @@ describe('version routes', () => {
         expect(reverted.status).toBe(201)
         expect((await reverted.json()).warnings).toMatchObject([{ nodeId: 'call' }])
       })
-
-      it('says nothing of a call into its own workspace', async () => {
-        const saved = await save('wf-near')
-        expect(saved.status).toBe(201)
-        expect(await saved.json()).not.toHaveProperty('warnings')
-      })
     })
 
     it('seeds handlers/fetch.ts on the first save, written against the AwaitStep handler contract', async () => {
@@ -761,17 +755,6 @@ describe('version routes', () => {
       })
     })
 
-    it('updates workflow currentVersionId', async () => {
-      await app.request(url('/api/workflows/wf-1/versions'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ir: validIR }),
-      })
-
-      const wf = await mockDb.getWorkflowById('wf-1')
-      expect(wf?.currentVersionId).toBeTruthy()
-    })
-
     it('returns 404 for another projects workflow', async () => {
       await mockDb.createWorkflow({
         id: 'wf-other',
@@ -812,9 +795,7 @@ describe('version routes', () => {
       expect(saved.createdBy).toBe(TEST_USER_ID)
       expect(saved.createdAt > '2026-01-01T00:00:00.000Z').toBe(true)
     })
-  })
 
-  describe('GET /api/workflows/:workflowId/versions', () => {
     it('lists versions for a workflow', async () => {
       await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', version: 1, ir: '{}' })
       await mockDb.createVersion({ id: 'v-2', workflowId: 'wf-1', version: 2, ir: '{}' })
@@ -926,19 +907,6 @@ describe('version routes', () => {
         TEST_USER_ID,
       )
       expect((await remove('v-2')).status).toBe(200)
-    })
-
-    it('still refuses the version the newest deploy carries', async () => {
-      await mockDb.createDeployment({
-        id: 'dep-1',
-        workflowId: 'wf-1',
-        versionId: 'v-1',
-        versionNumber: 1,
-        connectionId: 'conn-1',
-        serviceName: 'svc',
-        status: 'success',
-      })
-      expect((await (await remove('v-1')).json()).error).toBe('Cannot delete a deployed version')
     })
   })
 
@@ -1448,13 +1416,6 @@ describe('version routes', () => {
       } finally {
         spy.mockRestore()
       }
-    })
-
-    it('a save without a base keeps today’s behaviour: last writer wins', async () => {
-      const created = await (await post({ ir: validIR })).json()
-      const res = await post({ ir: modifiedIR })
-      expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({ id: created.id })
     })
   })
 

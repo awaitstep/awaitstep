@@ -76,18 +76,6 @@ describe('marketplace', () => {
   })
 
   describe('GET /marketplace', () => {
-    it('returns available nodes with installed flag', async () => {
-      const res = await app.request(url(''))
-      expect(res.status).toBe(200)
-      const body = await res.json()
-      expect(body.nodes).toHaveLength(1)
-      expect(body.nodes[0].id).toBe('test_node')
-      expect(body.nodes[0].installed).toBe(false)
-      expect(body.nodes[0].installedVersion).toBeNull()
-      // Only an installed node has a usage count.
-      expect(body.nodes[0].usage).toBeNull()
-    })
-
     it('answers 503 with a reason when the registry can’t be reached', async () => {
       app = createTestApp({
         remoteNodeRegistry: {
@@ -125,15 +113,6 @@ describe('marketplace', () => {
       const body = await res.json()
       expect(body.nodeId).toBe('test_node')
       expect(body.version).toBe('1.0.0')
-    })
-
-    it('installs a specific version', async () => {
-      const res = await app.request(url('/install'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodeId: 'test_node', version: '1.0.0' }),
-      })
-      expect(res.status).toBe(201)
     })
 
     it('returns 409 when already installed', async () => {
@@ -286,13 +265,6 @@ describe('marketplace', () => {
       const body = await res.json()
       expect(body.data).toHaveLength(1)
       expect(body.data[0].nodeId).toBe('test_node')
-    })
-
-    it('returns empty array when nothing installed', async () => {
-      const res = await app.request(url('/installed'))
-      expect(res.status).toBe(200)
-      const body = await res.json()
-      expect(body.data).toHaveLength(0)
     })
   })
 

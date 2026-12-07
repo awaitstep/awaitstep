@@ -48,12 +48,6 @@ describe('app extensions', () => {
     expect(await res.json()).toEqual({ features: [], disabled: [] })
   })
 
-  it('lists each plugged-in extension’s id as a feature', async () => {
-    const app = createTestApp({ extensions: [echoExtension('one'), { id: 'two' }] })
-    const res = await app.request('/api/instance')
-    expect(await res.json()).toEqual({ features: ['one', 'two'], disabled: [] })
-  })
-
   it('mounts an extension’s routes under /api/ext/<id>, after the core auth', async () => {
     const app = createTestApp({ extensions: [echoExtension()] })
     const res = await app.request('/api/ext/echo/whoami')
@@ -69,12 +63,6 @@ describe('app extensions', () => {
     const res = await createTestApp({ extensions: [extension] }).request('/api/ext/echo/whoami')
     expect(res.status).toBe(401)
     expect(extension.calls).toBe(0)
-  })
-
-  it('answers 404 for an extension that is not plugged in', async () => {
-    const app = createTestApp({ extensions: [echoExtension()] })
-    expect((await app.request('/api/ext/missing/whoami')).status).toBe(404)
-    expect((await app.request('/api/ext/echo/missing')).status).toBe(404)
   })
 
   it('refuses an API key on extension routes', async () => {

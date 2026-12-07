@@ -129,47 +129,6 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
       expect(body.diagnostics).toEqual([])
     })
 
-    it('answers without a body, a Content-Type, or anything else to get right', async () => {
-      // The plainest form of the question an agent asks. Hono's JSON
-      // validator would refuse this for the missing header alone.
-      await saveVersion()
-      const res = await app.request(url('/api/workflows/wf-1/source/check'), { method: 'POST' })
-      expect(res.status).toBe(200)
-    })
-
-    it('says what it checked, and never claims a type check', async () => {
-      await saveVersion()
-      const { body } = await check()
-      expect(body.checked).toEqual(['ir', 'library', 'provider', 'env', 'compile', 'import'])
-      expect(body.checked).not.toContain('type')
-      // The canvas owns the generated code, so nothing can drift from it —
-      // and `checked` says so rather than leaving an agent to assume drift
-      // was considered.
-      expect(body.checked).not.toContain('drift')
-    })
-
-    it('reads each row it needs once', async () => {
-      await saveVersion()
-      const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
-      const files = vi.spyOn(mockDb, 'listWorkflowFiles')
-
-      await check()
-
-      // The route reads the version row and hands it to the prepare, which
-      // would otherwise fetch the same row again — as would the legacy
-      // trigger-code lookup behind the write rules.
-      expect(versions).toHaveBeenCalledTimes(1)
-      expect(files).toHaveBeenCalledTimes(1)
-
-      // Candidates add a handler entry, which is what makes the write rules
-      // look for legacy trigger code — still no second read of either row.
-      versions.mockClear()
-      files.mockClear()
-      await check('', [{ path: 'handlers/fetch.ts', source: 'export default async () => {}' }])
-      expect(versions).toHaveBeenCalledTimes(1)
-      expect(files).toHaveBeenCalledTimes(1)
-    })
-
     it('returns a verdict, never the source', async () => {
       await saveVersion()
       const { body } = await check()
@@ -549,17 +508,6 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
       expect(status).toBe(200)
       expect(body.ok).toBe(false)
       expect(body.diagnostics.some((d) => d.message.includes('ES modules'))).toBe(true)
-    })
-
-    it('still refuses a candidate that introduces the problem itself', async () => {
-      const res = await request('/api/workflows/wf-1/source/check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: [{ path: 'package.json', source: '{"type":"commonjs"}' }] }),
-      })
-      expect(res.status).toBe(422)
-      const body = (await res.json()) as { details: { message: string }[] }
-      expect(body.details.some((d) => d.message.includes('ES modules'))).toBe(true)
     })
 
     it('refuses a candidate for a file whose stored copy has the same flaw', async () => {

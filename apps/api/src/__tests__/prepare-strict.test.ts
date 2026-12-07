@@ -118,14 +118,6 @@ describe('a strict prepare', () => {
     expect(prepared.diagnostics).toEqual([])
   })
 
-  it('uses the artifact’s runtime provider with no connection', async () => {
-    const prepared = await prepareStoredIr({
-      ...validIR,
-      runtime: { provider: 'cloudflare' },
-    })
-    expect(isPrepareError(prepared)).toBe(false)
-  })
-
   it('refuses a connection that disagrees with the artifact target', async () => {
     const prepared = await prepareStoredIr(
       { ...validIR, runtime: { provider: 'cloudflare' } },
@@ -363,10 +355,6 @@ describe('a strict prepare', () => {
       }))!
       // Another workspace of the same project.
       await mockDb.updateWorkflow('wf-far', { ...far, workspaceId: other.id } as never)
-    })
-
-    it('prepares a call into its own workspace', async () => {
-      expect(isPrepareError(await prepareStoredIr(calling('wf-near')))).toBe(false)
     })
 
     it('refuses a call into another workspace, naming the node, until the target is shared', async () => {

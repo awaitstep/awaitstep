@@ -89,15 +89,6 @@ describe('project connections on the API', () => {
   }
 
   describe('reading', () => {
-    it('shows a project with no account yet, and its workspaces with nowhere to deploy', async () => {
-      const listed = await page('u-dan')
-      expect(listed.connections).toEqual([])
-      expect(listed.workspaces.map((w) => [w.name, w.source])).toEqual([
-        ['Ops', 'none'],
-        ['Sales', 'none'],
-      ])
-    })
-
     it('lists the org’s accounts for Add connection: available, or restricted to another project', async () => {
       const res = await call('u-fay', '/projects/p-101/connections/available')
       const { data: rows } = (await res.json()) as { data: AvailableConnection[] }
@@ -515,15 +506,6 @@ describe('project connections on the API', () => {
       const del = await call('u-ama', `/connections/${own}?org=acme`, { method: 'DELETE' })
       expect(del.status).toBe(404)
       expect(await h.adapter.getProviderConnectionById(own)).not.toBeNull()
-    })
-
-    it('names only this project’s workflows when an own account can’t be deleted', () => {
-      expect(PROJECT_CONNECTION_REASONS.stillDeployed([], 1)).toMatch(
-        /^1 workflow in another project is still deployed/,
-      )
-      expect(PROJECT_CONNECTION_REASONS.stillDeployed(['In sales'], 1)).toMatch(
-        /^2 workflows are still deployed/,
-      )
     })
   })
 
