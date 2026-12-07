@@ -106,6 +106,9 @@ import type {
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
+  WorkflowFileWrite,
+  WorkflowFileRemoval,
+  HandlerConversionWrite,
   TestSession,
   TestSessionCutoffs,
   TestSessionStatus,
@@ -1050,16 +1053,30 @@ export interface DatabaseAdapter
   /** Paths, hashes and sizes only — for listings and ownership checks. */
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]>
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null>
+  /** The stored file's content hash, without its text; null when there is no such file. */
+  getWorkflowFileHash(workflowId: string, path: string): Promise<string | null>
+  /** Seeds files with no cap or precondition: a request writes through `writeWorkflowFile`. */
   upsertWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile>
   upsertWorkflowFiles(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
-  /** Insert only; null when the path already exists (the check is in the statement). */
-  createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null>
-  /** Conditional replace; `'*'` only requires existence. Null when nothing matched. */
-  updateWorkflowFileIfMatches(
-    data: UpsertWorkflowFileData,
-    expectedHash: string,
-  ): Promise<WorkflowFile | null>
-  deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean>
+  /**
+   * Writes one project file with its precondition and the project's caps in
+   * the statement itself. Null when it was refused: the path was taken
+   * (`create`), the stored file was missing or changed (`replace`), or the
+   * project would pass a cap.
+   */
+  writeWorkflowFile(write: WorkflowFileWrite): Promise<WorkflowFileSummary | null>
+  /**
+   * True when a row was removed; with `expectedHash` only while it matches.
+   * `retire` clears those workflow settings in the same unit, and only when
+   * the file goes.
+   */
+  deleteWorkflowFile(removal: WorkflowFileRemoval): Promise<boolean>
+  /**
+   * A handler conversion as one unit: its modules, the deploy settings it
+   * folded, and the removal of the file it replaces. Null when that file
+   * changed since it was read: nothing was written.
+   */
+  convertWorkflowHandlers(data: HandlerConversionWrite): Promise<WorkflowFileSummary[] | null>
 
   // Test sessions (disposable workers running a workflow before deploy)
   /**

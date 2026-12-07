@@ -137,6 +137,9 @@ import type {
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
+  WorkflowFileWrite,
+  WorkflowFileRemoval,
+  HandlerConversionWrite,
   TestSession,
   TestSessionCutoffs,
   TestSessionStatus,
@@ -305,6 +308,7 @@ import { ImagesAdapter } from './images.js'
 import { LibraryFields, type LibraryTables } from './library-fields.js'
 import { LibraryFilesAdapter } from './library-files.js'
 import { LibraryFileWritesAdapter } from './library-file-writes.js'
+import { WorkflowFileWritesAdapter } from './workflow-file-writes.js'
 import { LibraryItemsAdapter } from './library-items.js'
 import { LibraryUsagesAdapter } from './library-usages.js'
 import { LibraryBundleAdapter } from './library-bundle.js'
@@ -393,6 +397,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _runDeliveries: RunDeliveriesAdapter
   private _runSteps: RunStepsAdapter
   private _workflowFiles: WorkflowFilesAdapter
+  private _workflowFileWrites: WorkflowFileWritesAdapter
   private _testSessions: TestSessionsAdapter
   private _deployments: DeploymentsAdapter
   private _apiKeys: ApiKeysAdapter
@@ -643,6 +648,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)
+    this._workflowFileWrites = new WorkflowFileWritesAdapter(
+      db,
+      {
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+        deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+    )
     this._testSessions = new TestSessionsAdapter(
       db,
       schema.testSessions,
@@ -1986,17 +2000,17 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   upsertWorkflowFiles(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]> {
     return this._workflowFiles.upsertMany(rows)
   }
-  createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null> {
-    return this._workflowFiles.createIfAbsent(data)
+  getWorkflowFileHash(workflowId: string, path: string): Promise<string | null> {
+    return this._workflowFiles.getHash(workflowId, path)
   }
-  updateWorkflowFileIfMatches(
-    data: UpsertWorkflowFileData,
-    expectedHash: string,
-  ): Promise<WorkflowFile | null> {
-    return this._workflowFiles.updateIfMatches(data, expectedHash)
+  writeWorkflowFile(write: WorkflowFileWrite): Promise<WorkflowFileSummary | null> {
+    return this._workflowFileWrites.write(write)
   }
-  deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean> {
-    return this._workflowFiles.deleteByPath(workflowId, path, expectedHash)
+  deleteWorkflowFile(removal: WorkflowFileRemoval): Promise<boolean> {
+    return this._workflowFileWrites.remove(removal)
+  }
+  convertWorkflowHandlers(data: HandlerConversionWrite): Promise<WorkflowFileSummary[] | null> {
+    return this._workflowFileWrites.convertHandlers(data)
   }
 
   // Test sessions

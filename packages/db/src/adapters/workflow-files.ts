@@ -51,6 +51,16 @@ export class WorkflowFilesAdapter {
     return rows[0] ?? null
   }
 
+  /** The stored file's content hash alone: telling "gone" from "changed" needs no text. */
+  async getHash(workflowId: string, path: string): Promise<string | null> {
+    const rows = await this.db
+      .select({ hash: this.table.hash })
+      .from(this.table)
+      .where(and(eq(this.table.workflowId, workflowId), eq(this.table.path, path)))
+      .limit(1)
+    return (rows[0]?.hash as string | undefined) ?? null
+  }
+
   /**
    * Create-or-replace on the (workflowId, path) identity, as one unit: stored
    * ids and createdAt survive conflicts, everything else is the incoming
@@ -123,77 +133,5 @@ export class WorkflowFilesAdapter {
         .onConflictDoNothing({ target: [this.table.workflowId, this.table.path] })
         .returning({ id: this.table.id }),
     )
-  }
-
-  /**
-   * Insert only: the "must not exist" precondition rides in the INSERT's
-   * conflict clause, so two writers creating the same path cannot both
-   * succeed. Null when the path was already taken.
-   */
-  async createIfAbsent(data: UpsertWorkflowFileData): Promise<WorkflowFile | null> {
-    const now = new Date().toISOString()
-    const rows = await this.db
-      .insert(this.table)
-      .values({
-        id: data.id,
-        workflowId: data.workflowId,
-        path: data.path,
-        source: data.source,
-        hash: data.hash,
-        size: data.size,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoNothing({ target: [this.table.workflowId, this.table.path] })
-      .returning()
-    return rows[0] ?? null
-  }
-
-  /**
-   * Conditional replace for optimistic concurrency: the precondition rides
-   * in the UPDATE's own WHERE clause, so two writers racing on the same
-   * file cannot both succeed. `expectedHash` of `'*'` only requires the
-   * file to exist. Null when nothing matched (missing or changed).
-   */
-  async updateIfMatches(
-    data: UpsertWorkflowFileData,
-    expectedHash: string,
-  ): Promise<WorkflowFile | null> {
-    const rows = await this.db
-      .update(this.table)
-      .set({
-        source: data.source,
-        hash: data.hash,
-        size: data.size,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(
-        and(
-          eq(this.table.workflowId, data.workflowId),
-          eq(this.table.path, data.path),
-          ...(expectedHash !== '*' ? [eq(this.table.hash, expectedHash)] : []),
-        ),
-      )
-      .returning()
-    return rows[0] ?? null
-  }
-
-  /**
-   * True when a row was removed. With `expectedHash` the delete is
-   * conditional in the same statement (optimistic concurrency), so a stale
-   * caller removes nothing instead of racing a newer write.
-   */
-  async deleteByPath(workflowId: string, path: string, expectedHash?: string): Promise<boolean> {
-    const rows = await this.db
-      .delete(this.table)
-      .where(
-        and(
-          eq(this.table.workflowId, workflowId),
-          eq(this.table.path, path),
-          ...(expectedHash !== undefined ? [eq(this.table.hash, expectedHash)] : []),
-        ),
-      )
-      .returning({ id: this.table.id })
-    return rows.length > 0
   }
 }

@@ -159,6 +159,36 @@ export type WorkflowVersionListItem = Pick<
 > &
   Authored
 
+/** One project file write, judged where it lands. */
+export interface WorkflowFileWrite {
+  file: UpsertWorkflowFileData
+  /**
+   * `create`: only where the path is free. `put`: create or replace.
+   * `replace`: only over a stored file holding that hash (`'*'`: any stored file).
+   */
+  mode: 'create' | 'put' | { replace: string }
+  /** The project's caps, checked in the write's own statement: a file over either is not written. */
+  limits: { maxFiles: number; maxTotalBytes: number }
+}
+
+export interface WorkflowFileRemoval {
+  workflowId: string
+  path: string
+  expectedHash?: string
+  /** The workflow settings the file stood in for, cleared with it. */
+  retire?: { triggerCode?: null; dependencies?: null }
+}
+
+/** A handler conversion's writes, stored together or not at all. */
+export interface HandlerConversionWrite {
+  workflowId: string
+  /** The annotation file the modules replace: everything waits on it still holding this hash. */
+  replaces?: { path: string; hash: string }
+  files: UpsertWorkflowFileData[]
+  /** The workflow's stored deploy settings the declarations were folded into, by row id. */
+  configs: { id: string; config: string }[]
+}
+
 /** A stored project file a save replaces — or, with no `file`, removes — while it still has `expectedHash`. */
 export interface WorkflowFileSwap {
   path: string

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { MAX_PROJECT_FILES } from '@awaitstep/ir'
 import { createTestApp, resetStore, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
 
 const validIR = {
@@ -467,6 +468,66 @@ describe('project file routes', () => {
       method: 'POST',
     })
     expect(again.status).toBe(409)
+  })
+
+  it('converts nothing when handlers.ts is edited between the plan and the write', async () => {
+    await putFile(
+      app,
+      'handlers.ts',
+      '@scheduled function hourly(controller, env, ctx) {\n  @crons ["0 * * * *"]\n}\n',
+    )
+    await mockDb.upsertDeploymentConfig({
+      id: 'dc-1',
+      workflowId: 'wf-1',
+      connectionId: 'conn-1',
+      provider: 'cloudflare',
+      config: '{}',
+    })
+    // Someone saves the file after the conversion read it.
+    const realConfigs = mockDb.listDeploymentConfigsByWorkflow.bind(mockDb)
+    const editFirst = vi
+      .spyOn(mockDb, 'listDeploymentConfigsByWorkflow')
+      .mockImplementationOnce(async (workflowId) => {
+        const read = await realConfigs(workflowId)
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        await putFile(app, 'handlers.ts', '@fetch function handler() {}\n')
+        return read
+      })
+    const res = await app.request(url('/api/workflows/wf-1/project/convert-handlers'), {
+      method: 'POST',
+    })
+    editFirst.mockRestore()
+    expect(res.status).toBe(409)
+    const body = await res.json()
+    expect(body.error).toMatch(/nothing was converted/)
+    const tree = await (await app.request(url('/api/workflows/wf-1/project'))).json()
+    // Neither model's half: the edited file alone, and the settings as they were.
+    expect(tree.files).toEqual([
+      expect.objectContaining({ path: 'handlers.ts', hash: body.currentHash }),
+    ])
+    expect((await mockDb.getDeploymentConfig('wf-1', 'conn-1'))!.config).toBe('{}')
+  })
+
+  it('refuses in the write itself a file that no longer fits, whatever the route read', async () => {
+    await mockDb.upsertWorkflowFiles(
+      Array.from({ length: MAX_PROJECT_FILES }, (_, k) => ({
+        id: `f-${k}`,
+        workflowId: 'wf-1',
+        path: `lib/f-${k}.ts`,
+        source: '',
+        hash: 'h',
+        size: 0,
+      })),
+    )
+    // The route's own check passes on a list read before the project filled up.
+    const stale = vi.spyOn(mockDb, 'listWorkflowFileSummaries').mockResolvedValueOnce([])
+    const res = await putFile(app, 'lib/late.ts', 'export {}')
+    stale.mockRestore()
+    expect(res.status).toBe(422)
+    expect((await res.json()).error).toBe(`Maximum ${MAX_PROJECT_FILES} project files`)
+    expect(await mockDb.getWorkflowFile('wf-1', 'lib/late.ts')).toBeNull()
+    // A stored file is still replaced in a full project.
+    expect((await putFile(app, 'lib/f-0.ts', 'export const a = 1')).status).toBe(200)
   })
 
   it('converts the legacy trigger-code setting when there is no file, and clears it', async () => {

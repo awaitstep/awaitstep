@@ -407,7 +407,7 @@ describe('version routes', () => {
 
         it('writes back an entry file the node needs when a commit would drop it', async () => {
           await post({ ...validIR, trigger: http })
-          await mockDb.deleteWorkflowFile('wf-1', 'handlers/fetch.ts')
+          await mockDb.deleteWorkflowFile({ workflowId: 'wf-1', path: 'handlers/fetch.ts' })
           const res = await app.request(url('/api/workflows/wf-1/versions/commit'), {
             method: 'POST',
           })

@@ -88,44 +88,11 @@ describe('workflow files adapter', () => {
     expect(await db.adapter.getWorkflowFile('wf-2', 'b.ts')).toMatchObject({ path: 'b.ts' })
   })
 
-  it('replaces conditionally on the stored hash in a single statement', async () => {
-    await db.adapter.upsertWorkflowFile(row())
-    expect(
-      await db.adapter.updateWorkflowFileIfMatches(row({ source: 'v3', hash: 'h3' }), 'stale'),
-    ).toBeNull()
-    expect(
-      await db.adapter.updateWorkflowFileIfMatches(row({ path: 'missing.ts' }), '*'),
-    ).toBeNull()
-    const updated = await db.adapter.updateWorkflowFileIfMatches(
-      row({ id: 'ignored', source: 'v3', hash: 'h3' }),
-      'h1',
-    )
-    expect(updated).toMatchObject({ id: 'f-1', source: 'v3', hash: 'h3' })
-    expect(
-      await db.adapter.updateWorkflowFileIfMatches(row({ source: 'v4', hash: 'h4' }), '*'),
-    ).toMatchObject({ hash: 'h4' })
-  })
-
   it('lists summaries without the text', async () => {
     await db.adapter.upsertWorkflowFile(row({ source: 'export const big = 1' }))
     const [summary] = await db.adapter.listWorkflowFileSummaries('wf-1')
     expect(summary).toMatchObject({ path: 'config/env.ts', hash: 'h1' })
     expect(summary).not.toHaveProperty('source')
-  })
-
-  it('creates only when the path is free, in one statement', async () => {
-    const created = await db.adapter.createWorkflowFile(row({ id: '1', source: 'first' }))
-    expect(created?.source).toBe('first')
-    expect(await db.adapter.createWorkflowFile(row({ id: '2', source: 'second' }))).toBeNull()
-    expect((await db.adapter.getWorkflowFile('wf-1', 'config/env.ts'))?.source).toBe('first')
-  })
-
-  it('deletes by path and reports whether anything was removed', async () => {
-    await db.adapter.upsertWorkflowFile(row())
-    expect(await db.adapter.deleteWorkflowFile('wf-2', 'config/env.ts')).toBe(false)
-    expect(await db.adapter.deleteWorkflowFile('wf-1', 'config/env.ts', 'stale')).toBe(false)
-    expect(await db.adapter.deleteWorkflowFile('wf-1', 'config/env.ts', 'h1')).toBe(true)
-    expect(await db.adapter.deleteWorkflowFile('wf-1', 'config/env.ts')).toBe(false)
   })
 
   it('cascades with the workflow', async () => {

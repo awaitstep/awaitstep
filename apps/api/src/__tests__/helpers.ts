@@ -1317,8 +1317,16 @@ const mockDb: DatabaseAdapter = {
     filesWritten += (await mockDb.upsertWorkflowFiles(absent)).length
     for (const swap of save.swaps ?? []) {
       const done = swap.file
-        ? await mockDb.updateWorkflowFileIfMatches(swap.file, swap.expectedHash)
-        : await mockDb.deleteWorkflowFile(workflowId, swap.path, swap.expectedHash)
+        ? await mockDb.writeWorkflowFile({
+            file: swap.file,
+            mode: { replace: swap.expectedHash },
+            limits: { maxFiles: Infinity, maxTotalBytes: Infinity },
+          })
+        : await mockDb.deleteWorkflowFile({
+            workflowId,
+            path: swap.path,
+            expectedHash: swap.expectedHash,
+          })
       if (done) filesWritten++
     }
     if (save.uses) store.workflowLibraryUses.set(workflowId, { workflowId, ...save.uses })
@@ -1985,33 +1993,49 @@ const mockDb: DatabaseAdapter = {
       return row
     })
   },
-  async createWorkflowFile(data) {
-    const key = `${data.workflowId}|${data.path}`
-    if (store.files.has(key)) return null
-    const [row] = await this.upsertWorkflowFiles([data])
-    return row!
+  async getWorkflowFileHash(workflowId, path) {
+    return store.files.get(`${workflowId}|${path}`)?.hash ?? null
   },
-  async updateWorkflowFileIfMatches(data, expectedHash) {
-    const key = `${data.workflowId}|${data.path}`
-    const existing = store.files.get(key)
-    if (!existing) return null
-    if (expectedHash !== '*' && existing.hash !== expectedHash) return null
-    const row: WorkflowFile = {
-      ...existing,
-      source: data.source,
-      hash: data.hash,
-      size: data.size,
-      updatedAt: now(),
+  // The precondition and the caps the real adapter carries in the statement.
+  async writeWorkflowFile({ file, mode, limits }) {
+    const existing = store.files.get(`${file.workflowId}|${file.path}`)
+    if (!store.workflows.has(file.workflowId)) return null
+    if (mode === 'create' && existing) return null
+    if (typeof mode === 'object') {
+      if (!existing) return null
+      if (mode.replace !== '*' && existing.hash !== mode.replace) return null
     }
-    store.files.set(key, row)
-    return row
+    const others = [...store.files.values()].filter(
+      (f) => f.workflowId === file.workflowId && f.path !== file.path,
+    )
+    if (!existing && others.length >= limits.maxFiles) return null
+    if (others.reduce((sum, f) => sum + f.size, 0) + file.size > limits.maxTotalBytes) return null
+    const [{ source: _source, ...summary }] = await this.upsertWorkflowFiles([file])
+    return summary
   },
-  async deleteWorkflowFile(workflowId, path, expectedHash) {
+  async deleteWorkflowFile({ workflowId, path, expectedHash, retire }) {
     const key = `${workflowId}|${path}`
     const existing = store.files.get(key)
     if (!existing) return false
     if (expectedHash !== undefined && existing.hash !== expectedHash) return false
+    const workflow = store.workflows.get(workflowId)
+    if (retire && workflow) store.workflows.set(workflowId, { ...workflow, ...retire })
     return store.files.delete(key)
+  },
+  async convertWorkflowHandlers({ workflowId, replaces, files, configs }) {
+    if (replaces) {
+      const key = `${workflowId}|${replaces.path}`
+      if (store.files.get(key)?.hash !== replaces.hash) return null
+      store.files.delete(key)
+    }
+    for (const { id, config } of configs) {
+      for (const [key, row] of store.deploymentConfigs) {
+        if (row.id === id && row.workflowId === workflowId) {
+          store.deploymentConfigs.set(key, { ...row, config })
+        }
+      }
+    }
+    return (await this.upsertWorkflowFiles(files)).map(({ source: _source, ...rest }) => rest)
   },
 
   // Test sessions — the caps the real adapter enforces inside its INSERT are
