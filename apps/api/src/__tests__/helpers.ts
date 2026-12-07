@@ -496,6 +496,12 @@ export function storedDeployments(workflowId: string): Deployment[] {
   return [...store.deployments.values()].filter((d) => d.workflowId === workflowId).sort(newerFirst)
 }
 
+/** Changes a stored connection behind the app's back, as a concurrent write would. */
+export function patchStoredConnection(id: string, patch: Partial<Connection>): void {
+  const stored = store.connections.get(id)
+  if (stored) store.connections.set(id, { ...stored, ...patch })
+}
+
 /** Takes a version out of the store behind the app's back, as its delete does. */
 export function removeStoredVersion(id: string): void {
   store.versions.delete(id)
@@ -1165,7 +1171,6 @@ const mockDb: DatabaseAdapter = {
     return []
   },
   async clearNotifications() {},
-  async clearNotificationsByPrefix() {},
   async notifyExpiringKeys() {
     return 0
   },
@@ -1494,11 +1499,16 @@ const mockDb: DatabaseAdapter = {
   async updateConnection(id, data) {
     const c = store.connections.get(id)
     if (!c || c.organizationId !== data.organizationId) return null
+    // As the real statement: the row's place and the moment it was read ride in the WHERE.
+    if (data.ownedBy !== undefined && c.projectId !== data.ownedBy) return null
+    if (data.expectedUpdatedAt !== undefined && c.updatedAt !== data.expectedUpdatedAt) return null
     const {
       projectIds: _projectIds,
       organizationId: _organizationId,
       visibleTo: _visibleTo,
       expectedUpdatedAt: _expectedUpdatedAt,
+      ownedBy: _ownedBy,
+      clearNotices: _clearNotices,
       token,
       ...rest
     } = data

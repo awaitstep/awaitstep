@@ -381,3 +381,4 @@ export type {
   WorkspaceCandidateRow,
   WorkspaceCardRow,
 } from './picker-types.js'
+export type { NoticesToClear } from './adapters/notice-clearing.js'

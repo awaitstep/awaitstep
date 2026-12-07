@@ -1,3 +1,4 @@
+import type { NoticesToClear } from './notice-clearing.js'
 import type {
   ItemDeployAccountRow,
   ItemDeploymentDetailRow,
@@ -600,6 +601,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       deployments: schema.deployments,
       workflowVersions: schema.workflowVersions,
       user: schema.user,
+      notifications: schema.notifications,
     }
     this._projectConnections = new ProjectConnectionsAdapter(
       db,
@@ -1654,9 +1656,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notify(entry: NotificationInsert): Promise<NotifiedRecipient[]> {
     return this._notifications.notify(entry)
   }
-  clearNotificationsByPrefix(organizationId: string, prefixes: string[]): Promise<void> {
-    return this._notifications.clearByPrefix(organizationId, prefixes)
-  }
   clearNotifications(organizationId: string, groupKey: string): Promise<void> {
     return this._notifications.clear(organizationId, groupKey)
   }
@@ -1815,8 +1814,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
   }
-  deleteConnection(id: string): Promise<boolean> {
-    return this._connections.delete(id)
+  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean> {
+    return this._connections.delete(id, clearNotices)
   }
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null> {
     return this._connections.getOwnedByProject(id, projectId)
@@ -1859,7 +1858,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   createProjectConnection(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null> {
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null> {
     return this._projectConnections.create(input)
   }
   setProjectDefaultConnection(projectId: string, connectionId: string): Promise<string | null> {
@@ -1876,7 +1875,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   removeProjectConnection(
     projectId: string,
     connectionId: string,
-    options?: { fixedProviders?: readonly string[] },
+    options?: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear },
   ): Promise<ProjectConnectionRemoval | null> {
     return this._projectConnections.remove(projectId, connectionId, options)
   }

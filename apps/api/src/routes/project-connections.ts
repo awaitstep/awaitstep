@@ -10,7 +10,7 @@ import {
 import { isUniqueViolation, type ProjectConnectionsRows } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { recordAudit } from '../lib/audit.js'
-import { clearConnectionNotices } from '../lib/notify.js'
+import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
   accountSuffixOf,
@@ -323,10 +323,11 @@ projectConnectionRoutes.patch(
       ...(body.name !== undefined && { name: body.name }),
       credentials: JSON.stringify(merged),
       token: check.token,
+      // The replaced token's warnings no longer hold, and go with the write.
+      clearNotices: noticeGroup.connectionTokens(connectionId),
     })
     // Deleted (or moved) since the read above.
     if (!updated) return c.json(NOT_FOUND, 404)
-    await clearConnectionNotices(db, organizationId, connectionId)
     await recordAudit(c, {
       event: 'project_connection.update',
       facts: {
@@ -358,6 +359,8 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
   const ownedBefore = await db.getProjectOwnedConnection(connectionId, projectId)
   const found = await db.removeProjectConnection(projectId, connectionId, {
     fixedProviders: instanceOperatedProviders(),
+    // An owned account that is deleted takes its token warnings with it, in the same unit.
+    clearNotices: { organizationId, prefixes: noticeGroup.connectionTokens(connectionId) },
   })
   if (!found) return c.json(NOT_FOUND, 404)
   const { fixed, ...removed } = found
@@ -373,10 +376,7 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
       409,
     )
   }
-  if (removed.owned) {
-    if (ownedBefore) await revokeConnectionGrant(c, ownedBefore)
-    await clearConnectionNotices(db, organizationId, connectionId)
-  }
+  if (removed.owned && ownedBefore) await revokeConnectionGrant(c, ownedBefore)
   const change = [
     removed.owned ? 'Deleted: it belonged to this project' : null,
     removed.wasDefault ? 'Was the default' : null,

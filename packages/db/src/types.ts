@@ -564,6 +564,12 @@ export interface ConnectionUpdate {
   visibleTo?: ConnectionListOptions['visibleTo']
   /** Only update the row still at this `updatedAt`: a refresh must not clobber a reconnect. */
   expectedUpdatedAt?: string
+  /**
+   * Group-key prefixes of the organization's notifications the change makes
+   * stale (a replaced token's warnings): deleted in the update's own unit,
+   * and only when the update lands.
+   */
+  clearNotices?: string[]
 }
 
 export interface ConnectionListOptions {
@@ -691,6 +697,11 @@ export interface ProjectConnectionCreate {
   credentials: string
   token?: ConnectionTokenCheck
   makeDefault: boolean
+  /**
+   * Also points this workspace of the project at the new account, in the
+   * same unit: when the workspace isn't the project's, nothing is written.
+   */
+  forWorkspace?: { workspaceId: string; setBy: string }
 }
 
 export interface ProjectConnectionRemoval {

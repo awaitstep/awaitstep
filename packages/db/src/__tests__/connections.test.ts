@@ -1178,20 +1178,55 @@ describe.each([
       expect(await h.adapter.notifyExpiringConnections(expiring())).toBe(0)
     })
 
-    it('takes back one connection’s warnings by prefix, and no one else’s', async () => {
+    it('takes back one connection’s warnings with the write that makes them stale, and no one else’s', async () => {
+      const warnings = (id: string) => [
+        `connection.token_expiring:${id}:`,
+        `connection.token_invalid:${id}:`,
+      ]
       await h.adapter.createConnection(write({ id: 'c_1', ...token('2026-11-05T12:00:00.000Z') }))
       // `_` is a LIKE wildcard: c_1's prefix must not reach c11's rows.
       await h.adapter.createConnection(write({ id: 'c11', ...token('2026-11-05T12:00:00.000Z') }))
       expect(await h.adapter.notifyExpiringConnections(expiring())).toBe(4)
-      await h.adapter.clearNotificationsByPrefix('org-acme', [
-        'connection.token_expiring:c_1:',
-        'connection.token_invalid:c_1:',
+
+      // A write that does not land takes nothing back: a stale read, another organization.
+      expect(
+        await h.adapter.updateConnection('c_1', {
+          organizationId: 'org-acme',
+          credentials: CREDS,
+          expectedUpdatedAt: '2000-01-01T00:00:00.000Z',
+          clearNotices: warnings('c_1'),
+        }),
+      ).toBeNull()
+      expect(
+        await h.adapter.updateConnection('c_1', {
+          organizationId: 'org-globex',
+          credentials: CREDS,
+          clearNotices: warnings('c_1'),
+        }),
+      ).toBeNull()
+      expect(await inbox('u-ben')).toHaveLength(2)
+
+      // The token is replaced: its warnings go in the same unit.
+      expect(
+        await h.adapter.updateConnection('c_1', {
+          organizationId: 'org-acme',
+          credentials: CREDS,
+          clearNotices: warnings('c_1'),
+        }),
+      ).not.toBeNull()
+      expect((await inbox('u-ben')).map((r) => r.groupKey)).toEqual([
+        'connection.token_expiring:c11:2026-11-05T12:00:00.000Z:7d',
       ])
-      const left = (await inbox('u-ben')).map((r) => r.groupKey)
-      expect(left).toEqual(['connection.token_expiring:c11:2026-11-05T12:00:00.000Z:7d'])
-      // Another organization's rows are never reached.
-      await h.adapter.clearNotificationsByPrefix('org-globex', ['connection.token_expiring:c11:'])
-      expect(await inbox('u-ben')).toHaveLength(1)
+
+      // A delete takes them with the row.
+      expect(
+        await h.adapter.deleteConnection('c11', {
+          organizationId: 'org-acme',
+          prefixes: warnings('c11'),
+        }),
+      ).toBe(true)
+      expect(await inbox('u-ben')).toEqual([])
+      expect(await h.count('connections', "id = 'c11'")).toBe(0)
     })
 
     it('tells the keepers of a dead token through notify', async () => {
@@ -1487,6 +1522,15 @@ describe('refreshing a connection on read', () => {
 
     // The next read (a plain adapter) sees what the refresh wrote.
     const persisted = await h.adapter.getProviderConnectionById('c-refresh')
+    // The read hands on the row's new moment: a write "only if unchanged" since it lands.
+    expect(read!.updatedAt).toBe(persisted!.updatedAt)
+    expect(
+      await h.adapter.updateConnection('c-refresh', {
+        organizationId: 'org-acme',
+        name: 'Renamed',
+        expectedUpdatedAt: read!.updatedAt,
+      }),
+    ).toMatchObject({ name: 'Renamed' })
     expect(JSON.parse(persisted!.credentials)).toMatchObject({
       apiToken: 'new-access',
       refreshToken: 'new-refresh',

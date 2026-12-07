@@ -1,3 +1,4 @@
+import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
@@ -708,8 +709,6 @@ export interface DatabaseAdapter
   notify(entry: NotificationInsert): Promise<NotifiedRecipient[]>
   /** Deletes a group's rows in the organization (an answered ask, an undone decline). */
   clearNotifications(organizationId: string, groupKey: string): Promise<void>
-  /** Deletes the organization's rows whose group key starts with one of `prefixes`. */
-  clearNotificationsByPrefix(organizationId: string, prefixes: string[]): Promise<void>
   /** Warns live keys' creators before expiry, once per threshold, in one statement; rows written. */
   notifyExpiringKeys(check: ExpiringKeysCheck): Promise<number>
   /** The org home's Failing now: a count and the first row, in one statement. */
@@ -872,8 +871,11 @@ export interface DatabaseAdapter
   ): Promise<{ organizationId: string } | null>
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
-  /** Whether a row went: false when it was already gone. */
-  deleteConnection(id: string): Promise<boolean>
+  /**
+   * Whether a row went: false when it was already gone. `clearNotices` are
+   * deleted in the same unit once the row is gone.
+   */
+  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean>
   /** The project's own account (never a shared one). */
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null>
 
@@ -911,10 +913,15 @@ export interface DatabaseAdapter
     alreadyAdded: string[]
     defaultId: string | null
   }>
-  /** Connects a new account from the project; null when the project isn't the org's. */
+  /**
+   * Connects a new account from the project, and with `forWorkspace` points
+   * that workspace at it in the same unit (`workspaceName` then). Null when
+   * the project isn't the org's or the workspace isn't the project's:
+   * nothing is written.
+   */
   createProjectConnection(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null>
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null>
   /** Makes one of the project's accounts its default; its name, or null when it isn't one. */
   setProjectDefaultConnection(projectId: string, connectionId: string): Promise<string | null>
   /** Points a workspace at one of the project's accounts, or back to the default. */
@@ -932,7 +939,7 @@ export interface DatabaseAdapter
   removeProjectConnection(
     projectId: string,
     connectionId: string,
-    options?: { fixedProviders?: readonly string[] },
+    options?: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear },
   ): Promise<ProjectConnectionRemoval | null>
   /**
    * What is live on each account a workflow has a successful deployment with (that

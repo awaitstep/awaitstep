@@ -13,6 +13,7 @@ import type {
 import type { TokenCrypto } from '../crypto.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { clearNoticesQuery, type NoticesToClear } from './notice-clearing.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -430,12 +431,14 @@ export class ProjectConnectionsAdapter {
    * Connects a new account from the project, as one unit: always the
    * project's own ("This project only") — an account shared with the
    * organization is connected on the org's page. It is the default when
-   * asked, or when the project has none. Null when the project isn't the
-   * organization's: then nothing is written.
+   * asked, or when the project has none. With `forWorkspace`, that workspace
+   * is pointed at it in the same unit. Null when the project isn't the
+   * organization's, or the workspace isn't the project's: then nothing is
+   * written.
    */
   async create(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null> {
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null> {
     const now = new Date().toISOString()
     const cT = this.t.connections
     const pcT = this.t.projectConnections
@@ -459,6 +462,13 @@ export class ProjectConnectionsAdapter {
       updatedAt: now,
     }
     const exists = sql`exists (select 1 from ${aliasedFrom(made)} where ${made.id} = ${input.id} and ${made.organizationId} = ${input.organizationId})`
+    // The workspace it is also connected for must be the project's, or nothing is written.
+    const w = aliasedTable(this.t.workspaces, 'pcw')
+    const wcT = this.t.workspaceConnections
+    const { forWorkspace } = input
+    const workspaceIsProjects = forWorkspace
+      ? sql`exists (select 1 from ${aliasedFrom(w)} where ${w.id} = ${forWorkspace.workspaceId} and ${w.projectId} = ${input.projectId})`
+      : undefined
     const isDefault = input.makeDefault
       ? yes
       : sql`(case when exists (select 1 from ${aliasedFrom(has)} where ${has.projectId} = ${input.projectId} and ${has.isDefault} = ${yes}) then ${this.dialect === 'pg' ? sql`false` : sql`0`} else ${yes} end)`
@@ -469,7 +479,13 @@ export class ProjectConnectionsAdapter {
           tx
             .select(boundFields(cT, row))
             .from(p)
-            .where(and(eq(p.id, input.projectId), eq(p.organizationId, input.organizationId))),
+            .where(
+              and(
+                eq(p.id, input.projectId),
+                eq(p.organizationId, input.organizationId),
+                workspaceIsProjects,
+              ),
+            ),
         )
         .returning({ id: cT.id }),
       ...(input.makeDefault ? [] : [this.clearDeadDefault(tx, input.projectId, exists)]),
@@ -500,10 +516,60 @@ export class ProjectConnectionsAdapter {
             .where(exists),
         )
         .returning({ id: pcT.connectionId, isDefault: pcT.isDefault }),
+      // The workspace deploys to the new account from here on, whatever it pointed at.
+      ...(forWorkspace
+        ? [
+            tx
+              .insert(wcT)
+              .select(
+                tx
+                  .select({
+                    ...boundFields(wcT, {
+                      workspaceId: '',
+                      connectionId: input.id,
+                      setBy: forWorkspace.setBy,
+                      setAt: now,
+                    }),
+                    workspaceId: w.id,
+                  })
+                  .from(w)
+                  .where(
+                    and(
+                      eq(w.id, forWorkspace.workspaceId),
+                      eq(w.projectId, input.projectId),
+                      exists,
+                    ),
+                  ),
+              )
+              .onConflictDoUpdate({
+                target: wcT.workspaceId,
+                set: {
+                  connectionId: sql`excluded.connection_id`,
+                  setBy: sql`excluded.set_by`,
+                  setAt: sql`excluded.set_at`,
+                },
+              })
+              .returning({ id: wcT.workspaceId }),
+            tx
+              .select({ name: w.name })
+              .from(w)
+              .where(and(eq(w.id, forWorkspace.workspaceId), eq(w.projectId, input.projectId)))
+              .limit(1),
+          ]
+        : []),
     ])
     if ((results[0] ?? []).length === 0) return null
-    const added = (results[results.length - 1] as { id: string; isDefault: unknown }[])[0]
-    return { id: input.id, name: input.name, isDefault: truthy(added?.isDefault) }
+    const linkAt = results.length - (forWorkspace ? 3 : 1)
+    const added = (results[linkAt] as { id: string; isDefault: unknown }[])[0]
+    const workspaceName = forWorkspace
+      ? (results[results.length - 1] as { name: string }[])[0]?.name
+      : undefined
+    return {
+      id: input.id,
+      name: input.name,
+      isDefault: truthy(added?.isDefault),
+      ...(workspaceName !== undefined && { workspaceName }),
+    }
   }
 
   /** Makes one of the project's accounts its default, as one unit. Its name, or null when it isn't one. */
@@ -630,11 +696,13 @@ export class ProjectConnectionsAdapter {
    * workflows are still deployed with is kept — deleting it would leave their
    * workers running with no credentials to take them down or run them — and
    * `blockedBy` names those workflows. Null when it wasn't one of the project's.
+   * `clearNotices` are deleted in the same unit once the account's row is gone
+   * (an owned one that was deleted; one only taken off the project keeps them).
    */
   async remove(
     projectId: string,
     connectionId: string,
-    options: { fixedProviders?: readonly string[] } = {},
+    options: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear } = {},
   ): Promise<ProjectConnectionRemoval | null> {
     const pcT = this.t.projectConnections
     const wcT = this.t.workspaceConnections
@@ -706,6 +774,17 @@ export class ProjectConnectionsAdapter {
           ),
         )
         .returning({ id: pcT.connectionId }),
+      // An owned account that was deleted above: its notifications go with it.
+      ...(options.clearNotices && options.clearNotices.prefixes.length > 0
+        ? [
+            clearNoticesQuery(
+              tx,
+              this.t.notifications,
+              options.clearNotices,
+              sql`not exists (select 1 from ${aliasedFrom(oc)} where ${oc.id} = ${connectionId})`,
+            ),
+          ]
+        : []),
     ])
     const found = (
       results[0] as {

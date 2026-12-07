@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTestApp,
   mockDb,
+  patchStoredConnection,
+  recordedAuditEvents,
   resetStore,
   setTestOrgRole,
   TEST_ORG_ID,
@@ -367,12 +369,8 @@ describe('Cloudflare OAuth routes', () => {
     stubCloudflare()
     const create = vi
       .spyOn(mockDb, 'createProjectConnection')
-      .mockResolvedValue({ id: 'pc-2', name: 'Acme', isDefault: false })
-    const setWorkspace = vi.spyOn(mockDb, 'setWorkspaceConnection').mockResolvedValue({
-      workspaceName: 'Sales',
-      connectionName: 'Acme',
-      changed: true,
-    })
+      .mockResolvedValue({ id: 'pc-2', name: 'Acme', isDefault: false, workspaceName: 'Sales' })
+    const setWorkspace = vi.spyOn(mockDb, 'setWorkspaceConnection')
     const location = await postStart(
       app,
       `org=${TEST_ORG_SLUG}&project=${TEST_PROJECT_SLUG}&workspaceId=${TEST_WORKSPACE_ID}`,
@@ -384,14 +382,19 @@ describe('Cloudflare OAuth routes', () => {
       `/api/oauth/cloudflare/callback?code=code-1&state=${encodeURIComponent(state)}`,
     )
     expect(res.status).toBe(302)
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ makeDefault: false }))
-    expect(setWorkspace).toHaveBeenCalledWith(
+    // The account and the workspace's pick of it are one write.
+    expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: TEST_PROJECT_ID,
-        workspaceId: TEST_WORKSPACE_ID,
-        connectionId: 'pc-2',
+        makeDefault: false,
+        forWorkspace: { workspaceId: TEST_WORKSPACE_ID, setBy: TEST_USER_ID },
       }),
     )
+    expect(setWorkspace).not.toHaveBeenCalled()
+    expect(recordedAuditEvents().map((e) => [e.event, e.detail])).toEqual([
+      ['project_connection.create', expect.any(String)],
+      ['workspace_connection.set', expect.stringContaining('Deploys to Acme')],
+    ])
   })
 
   it('says whether OAuth is available', async () => {
@@ -403,25 +406,12 @@ describe('Cloudflare OAuth routes', () => {
     expect(await disabled.json()).toEqual({ enabled: false })
   })
 
-  it('does not leave a project account when the workspace default cannot be set', async () => {
-    stubCloudflare()
-    const create = vi
-      .spyOn(mockDb, 'createProjectConnection')
-      .mockResolvedValue({ id: 'pc-x', name: 'Acme', isDefault: false })
-    const setWorkspace = vi.spyOn(mockDb, 'setWorkspaceConnection').mockResolvedValue({
-      workspaceName: 'Sales',
-      connectionName: null,
-      changed: false,
-    })
-    const remove = vi.spyOn(mockDb, 'removeProjectConnection').mockResolvedValue({
-      owned: true,
-      name: 'Acme',
-      blockedBy: [],
-      blockedElsewhere: 0,
-      fixed: false,
-      wasDefault: false,
-      workspacesCleared: 0,
-    })
+  it('saves neither the account nor the pick when the workspace cannot take it', async () => {
+    const fetchMock = stubCloudflare()
+    // The unit wrote nothing: the workspace is no longer the project's.
+    const create = vi.spyOn(mockDb, 'createProjectConnection').mockResolvedValue(null)
+    const setWorkspace = vi.spyOn(mockDb, 'setWorkspaceConnection')
+    const remove = vi.spyOn(mockDb, 'removeProjectConnection')
     const location = await postStart(
       app,
       `org=${TEST_ORG_SLUG}&project=${TEST_PROJECT_SLUG}&workspaceId=${TEST_WORKSPACE_ID}`,
@@ -436,14 +426,18 @@ describe('Cloudflare OAuth routes', () => {
     const back = new URL(res.headers.get('location')!)
     expect(back.searchParams.get('oauth')).toBe('error')
     expect(back.searchParams.get('reason')).toBe('save')
-    expect(create).toHaveBeenCalled()
-    expect(setWorkspace).toHaveBeenCalled()
-    expect(remove).toHaveBeenCalledWith(TEST_PROJECT_ID, 'pc-x')
+    expect(create).toHaveBeenCalledTimes(1)
+    // Nothing to undo, and nothing recorded as done.
+    expect(setWorkspace).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect(recordedAuditEvents()).toEqual([])
+    // The grant that was not stored is withdrawn.
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === CONFIG.revokeUrl)).toBe(true)
   })
 
   it('re-authorizes an existing connection in place', async () => {
     const fetchMock = stubCloudflare()
-    const clearNotices = vi.spyOn(mockDb, 'clearNotificationsByPrefix').mockResolvedValue(undefined)
+    const update = vi.spyOn(mockDb, 'updateConnection')
     await mockDb.createConnection({
       id: 'c-reconnect',
       organizationId: TEST_ORG_ID,
@@ -486,7 +480,70 @@ describe('Cloudflare OAuth routes', () => {
     const revokeBody = new URLSearchParams(String(revoke![1]?.body))
     expect(revokeBody.get('token')).toBe('old-refresh')
     expect(revokeBody.get('token_type_hint')).toBe('refresh_token')
-    expect(clearNotices).toHaveBeenCalled()
+    // Written only over the row that was read, with its old token's warnings taken back in the same unit.
+    expect(update).toHaveBeenCalledWith(
+      'c-reconnect',
+      expect.objectContaining({
+        organizationId: TEST_ORG_ID,
+        expectedUpdatedAt: expect.any(String),
+        clearNotices: [
+          'connection.token_expiring:c-reconnect:',
+          'connection.token_invalid:c-reconnect:',
+        ],
+      }),
+    )
+  })
+
+  it('saves nothing over a connection that changed while the person was signing in', async () => {
+    const fetchMock = stubCloudflare()
+    await mockDb.createConnection({
+      id: 'c-reconnect',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      credentials: JSON.stringify({
+        authKind: 'oauth',
+        accountId: 'acct-1',
+        apiToken: 'old-access',
+        refreshToken: 'old-refresh',
+      }),
+      name: 'Acme',
+      token: { status: 'active', expiresAt: null, checkedAt: new Date().toISOString() },
+    })
+    const location = await postStart(app, `org=${TEST_ORG_SLUG}&connection=c-reconnect`)
+    const state = new URL(((await location.json()) as { url: string }).url).searchParams.get(
+      'state',
+    )!
+    // Another reconnect lands between this callback's read and its write.
+    const realRead = mockDb.getProviderConnectionById.bind(mockDb)
+    vi.spyOn(mockDb, 'getProviderConnectionById').mockImplementation(async (id, organizationId) => {
+      const read = await realRead(id, organizationId)
+      if (read) {
+        patchStoredConnection(id, {
+          credentials: JSON.stringify({
+            authKind: 'oauth',
+            accountId: 'acct-1',
+            apiToken: 'newer-access',
+            refreshToken: 'newer-refresh',
+          }),
+          updatedAt: '2031-01-01T00:00:00.000Z',
+        })
+      }
+      return read
+    })
+    const res = await app.request(
+      `/api/oauth/cloudflare/callback?code=code-1&state=${encodeURIComponent(state)}`,
+    )
+    const back = new URL(res.headers.get('location')!)
+    expect(back.searchParams.get('oauth')).toBe('error')
+    expect(back.searchParams.get('reason')).toBe('save')
+    const [row] = (await mockDb.listConnections(TEST_ORG_ID)).data
+    expect(JSON.parse(row!.credentials)).toMatchObject({ refreshToken: 'newer-refresh' })
+    // The grant the row now holds is left alone; only the one just issued is withdrawn.
+    const revoked = fetchMock.mock.calls
+      .filter(([url]) => String(url) === CONFIG.revokeUrl)
+      .map(([, init]) => new URLSearchParams(String(init?.body)).get('token'))
+    expect(revoked).toEqual(['refresh-1'])
   })
 
   it('re-authorizes a project connection without creating another', async () => {
@@ -512,6 +569,8 @@ describe('Cloudflare OAuth routes', () => {
       updatedAt: new Date().toISOString(),
     }
     vi.spyOn(mockDb, 'getProviderConnectionById').mockResolvedValue(projectConnection)
+    // The callback reads it again as the project's own.
+    const owned = vi.spyOn(mockDb, 'getProjectOwnedConnection').mockResolvedValue(projectConnection)
     const update = vi.spyOn(mockDb, 'updateConnection').mockResolvedValue({
       ...projectConnection,
       projects: [],
@@ -532,9 +591,14 @@ describe('Cloudflare OAuth routes', () => {
       `/api/oauth/cloudflare/callback?code=code-1&state=${encodeURIComponent(state)}`,
     )
     expect(res.status).toBe(302)
+    expect(owned).toHaveBeenCalledWith('pc-1', TEST_PROJECT_ID)
     expect(update).toHaveBeenCalledWith(
       'pc-1',
-      expect.objectContaining({ credentials: expect.any(String) }),
+      expect.objectContaining({
+        credentials: expect.any(String),
+        ownedBy: TEST_PROJECT_ID,
+        expectedUpdatedAt: projectConnection.updatedAt,
+      }),
     )
     expect(createProject).not.toHaveBeenCalled()
     const revoke = fetchMock.mock.calls.find(([url]) => String(url) === CONFIG.revokeUrl)

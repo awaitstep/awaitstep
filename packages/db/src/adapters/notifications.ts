@@ -1,16 +1,4 @@
-import {
-  aliasedTable,
-  and,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  lt,
-  ne,
-  or,
-  sql,
-  type SQL,
-} from 'drizzle-orm'
+import { aliasedTable, and, desc, eq, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm'
 import type {
   ExpiringKeysCheck,
   NotificationInsert,
@@ -243,29 +231,6 @@ export class NotificationsAdapter {
     await this.db
       .delete(n)
       .where(and(eq(n.organizationId, organizationId), eq(n.groupKey, groupKey)))
-  }
-
-  /**
-   * Deletes the organization's rows whose group key starts with any of the
-   * prefixes: every warning about one connection's token, whatever its
-   * expiry or check time. Compared with `substr`, not `like`, so `_` and `%`
-   * in an id are plain characters.
-   */
-  async clearByPrefix(organizationId: string, prefixes: string[]): Promise<void> {
-    if (prefixes.length === 0) return
-    const n = this.t.notifications
-    await this.db
-      .delete(n)
-      .where(
-        and(
-          eq(n.organizationId, organizationId),
-          or(
-            ...prefixes.map(
-              (prefix) => sql`substr(${n.groupKey}, 1, ${prefix.length}) = ${prefix}`,
-            ),
-          ),
-        ),
-      )
   }
 
   /**
