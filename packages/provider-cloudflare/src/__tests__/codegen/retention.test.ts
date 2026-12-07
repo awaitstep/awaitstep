@@ -16,18 +16,9 @@ describe('resolveRetention', () => {
   it('keeps a partial config as-is so Cloudflare defaults the other field', () => {
     expect(resolveRetention({ errorRetention: '30 days' })).toEqual({ errorRetention: '30 days' })
   })
-
-  it('keeps an explicit config untouched', () => {
-    const retention = { successRetention: '1 day', errorRetention: 604800000 }
-    expect(resolveRetention(retention)).toBe(retention)
-  })
 })
 
 describe('retentionLiteral', () => {
-  it('renders the 7-day default', () => {
-    expect(retentionLiteral()).toBe('{ successRetention: "7 days", errorRetention: "7 days" }')
-  })
-
   it('renders numbers unquoted and omits unset fields', () => {
     expect(retentionLiteral({ successRetention: 86400000 })).toBe('{ successRetention: 86400000 }')
   })

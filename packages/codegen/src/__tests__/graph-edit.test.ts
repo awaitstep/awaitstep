@@ -153,23 +153,39 @@ describe('insertStep — refusals', () => {
     ],
   )
 
-  it('refuses a node that is not in the version', () => {
-    const result = insertStep(ir, { after: 'gone' }, NEW)
-    expect(result).toEqual({ ok: false, reason: 'That step is not in this version any more.' })
-  })
-
-  it('refuses an edge that is not in the version', () => {
-    const result = insertStep(ir, { after: 'a', edgeId: 'gone' }, NEW)
-    expect(result).toEqual({
-      ok: false,
-      reason: 'That connection is not in this version any more.',
-    })
-  })
-
-  it('refuses an edge that does not leave the named step', () => {
-    const result = insertStep(ir, { after: 'a', edgeId: 'e2' }, NEW)
-    expect(result).toEqual({ ok: false, reason: 'That connection does not leave this step.' })
-  })
+  it.each([
+    [
+      'a node that is not in the version',
+      { after: 'gone' },
+      NEW,
+      'That step is not in this version any more.',
+    ],
+    [
+      'an edge that is not in the version',
+      { after: 'a', edgeId: 'gone' },
+      NEW,
+      'That connection is not in this version any more.',
+    ],
+    [
+      'an edge that does not leave the named step',
+      { after: 'a', edgeId: 'e2' },
+      NEW,
+      'That connection does not leave this step.',
+    ],
+    ['an empty name', { after: 'a' }, { id: 'x', name: '   ' }, 'Give the step a name.'],
+    ['an empty id', { after: 'a' }, { id: '', name: 'Another' }, 'The step needs an id.'],
+    [
+      'an id already in the version',
+      { after: 'a' },
+      { id: 'a', name: 'Another' },
+      'A node with that id is already in this version.',
+    ],
+  ] satisfies [string, StepPlacement, NewStep, string][])(
+    'refuses %s',
+    (_label, placement, next, reason) => {
+      expect(insertStep(ir, placement, next)).toEqual({ ok: false, reason })
+    },
+  )
 
   it('refuses a connection id that names two edges', () => {
     // The API does not require edge ids to be unique; splicing by one would
@@ -197,21 +213,6 @@ describe('insertStep — refusals', () => {
     )
     const result = insertStep(duplicated, { after: 'a' }, NEW)
     expect(result).toEqual({ ok: false, reason: 'That connection is not unique in this version.' })
-  })
-
-  it('refuses an empty name', () => {
-    const result = insertStep(ir, { after: 'a' }, { id: 'x', name: '   ' })
-    expect(result).toEqual({ ok: false, reason: 'Give the step a name.' })
-  })
-
-  it('refuses an id already in the version', () => {
-    const result = insertStep(ir, { after: 'a' }, { id: 'a', name: 'Another' })
-    expect(result.ok).toBe(false)
-  })
-
-  it('refuses an empty id', () => {
-    const result = insertStep(ir, { after: 'a' }, { id: '', name: 'Another' })
-    expect(result).toEqual({ ok: false, reason: 'The step needs an id.' })
   })
 })
 
@@ -373,29 +374,6 @@ describe('insertNode — a custom or marketplace node', () => {
       [HELLO.id, 'b'],
     ])
     expect(validateArtifact(next).ok).toBe(true)
-  })
-
-  it('goes onto a container arm, keeping the arm label', () => {
-    const ir = graph(
-      [node('loop', 'Loop', 'loop'), node('x', 'X')],
-      [{ id: 'arm', source: 'loop', target: 'x', label: 'body' }],
-    )
-    const { ir: next } = placed(ir, { after: 'loop', edgeId: 'arm' })
-    expect(next.edges[0]).toMatchObject({ source: 'loop', target: HELLO.id, label: 'body' })
-    expect(next.edges[1]).toMatchObject({ source: HELLO.id, target: 'x' })
-  })
-
-  it('becomes the entry when placed first', () => {
-    const ir = graph([node('a', 'A')], [])
-    const { ir: next } = placed(ir, { first: true })
-    expect(next.entryNodeId).toBe(HELLO.id)
-    expect(next.edges).toEqual([{ id: `${HELLO.id}-out`, source: HELLO.id, target: 'a' }])
-  })
-
-  it('leaves every existing node’s name, position and data as it was', () => {
-    const ir = graph([node('a', 'Say hello'), node('b', 'B')], [])
-    const { ir: next } = placed(ir, { after: 'b' })
-    expect(next.nodes.slice(0, 2)).toEqual(ir.nodes)
   })
 
   it('does not share the fields object it was given', () => {

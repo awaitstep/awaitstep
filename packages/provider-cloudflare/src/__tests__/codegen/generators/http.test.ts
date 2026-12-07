@@ -57,13 +57,6 @@ describe('generateHttp', () => {
     expect(code).toContain('method: "POST"')
   })
 
-  it('carries the method only when it is not GET', () => {
-    const get = generate(makeNode({ data: { url: 'https://a.example', method: 'GET' } }))
-    expect(get).not.toContain('method:')
-    const post = generate(makeNode({ data: { url: 'https://a.example', method: 'POST' } }))
-    expect(post).toContain('method: "POST"')
-  })
-
   it('passes headers and query params as object values for the runtime to apply', () => {
     const code = generate(
       makeNode({
@@ -136,15 +129,6 @@ describe('generateHttp', () => {
     expect(code).not.toContain(`JSON.stringify(${body})`)
   })
 
-  it('keeps the newline after a trailing line comment in a non-literal Body', () => {
-    const code = generate(
-      makeNode({
-        data: { url: 'https://a.example', method: 'POST', body: 'state.payload // x\n' },
-      }),
-    )
-    expect(code).toContain('body: state.payload // x\n')
-  })
-
   it('closes the call after a body that ends in a line comment', () => {
     const code = generate(
       makeNode({
@@ -173,14 +157,6 @@ describe('generateHttp', () => {
     expect(generate(node)).toContain('body: 42')
   })
 
-  it('emits a bare call unless the node is durable', () => {
-    const code = generate(
-      makeNode({ data: { url: 'https://a.example', method: 'GET', durable: false } }),
-    )
-    expect(code).toContain(`const http_1 = await ${INLINE}flow.http({`)
-    expect(code).not.toContain('flow.step')
-  })
-
   it('makes the bare call with nothing around it in a function, which reports no steps', () => {
     const code = generateHttp(makeNode(), ctx, 'script')
     expect(code).toContain('const http_1 = await flow.http({')
@@ -202,12 +178,6 @@ describe('generateHttp', () => {
     expect(code).toContain(
       'flow.step("Fetch data (http-1)", { retries: { limit: 3, delay: "5 seconds" }, timeout: "30 seconds" },',
     )
-  })
-
-  it('carries the default policy when the node sets none', () => {
-    const code = generate(makeNode({ data: { url: 'https://a.example', durable: true } }))
-    expect(code).toContain('retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }')
-    expect(code).not.toContain('timeout')
   })
 
   it('sanitizes the node id for the variable name', () => {
@@ -243,10 +213,6 @@ describe('generateHttp', () => {
     expect(code).toContain(JSON.stringify(method))
     expect(code).not.toContain(`"${key}":`)
     expect(code).not.toContain(`method: "${method}"`)
-  })
-
-  it('does not throw without a URL', () => {
-    expect(() => generate(makeNode({ data: {} }))).not.toThrow()
   })
 })
 

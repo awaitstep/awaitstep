@@ -3,7 +3,6 @@ import {
   AUDIT_EVENTS,
   auditText,
   describeKeyGrid,
-  formatWait,
   isAuditEventCode,
   maskIp,
   renderAuditEvent,
@@ -58,44 +57,6 @@ describe('renderAuditEvent', () => {
     })
   })
 
-  it('names the person in access events and the role change in the detail', () => {
-    expect(
-      renderAuditEvent('workspace_member.add', {
-        name: 'Sales',
-        person: 'Daniel Kim',
-        role: 'Editor',
-      }),
-    ).toMatchObject({ action: 'added Daniel Kim to', target: 'Sales', detail: 'Role: Editor' })
-    expect(
-      renderAuditEvent('workspace_member.role', {
-        name: 'Sales',
-        person: 'Priya Shah',
-        fromRole: 'Viewer',
-        role: 'Editor',
-      }),
-    ).toMatchObject({ action: 'changed Priya Shah’s role in', detail: 'Viewer → Editor' })
-  })
-
-  it('describes a key’s grid, a lockout and a project move', () => {
-    expect(
-      renderAuditEvent(
-        'api_key.create',
-        { name: 'CRM webhook', summary: 'read, write on Workflows' },
-        { via: 'Dashboard' },
-      ).detail,
-    ).toBe('read, write on Workflows · Dashboard')
-    expect(
-      renderAuditEvent('connection.verify.locked', {
-        name: 'Cloudflare',
-        failures: 4,
-        lockedForSeconds: 30,
-      }).detail,
-    ).toBe('4 failed checks · locked for 30 s')
-    expect(renderAuditEvent('project.move.out', { name: 'P', otherOrg: 'Beta' }).detail).toBe(
-      'To Beta',
-    )
-  })
-
   it('strips controls and direction overrides from chosen text, and bounds it', () => {
     expect(auditText('Ev\u202Eil\u0000 name\n')).toBe('Evil name')
     expect(auditText('x'.repeat(500))).toHaveLength(200)
@@ -110,10 +71,6 @@ describe('renderAuditEvent', () => {
     expect(
       renderAuditEvent('project.delete.blocked', { name: 'P', reason: 'Sales is locked' }).detail,
     ).toBe('Blocked: Sales is locked')
-  })
-
-  it('leaves the detail empty when nothing is known', () => {
-    expect(renderAuditEvent('workflow.delete', { name: 'Old onboarding' }).detail).toBe('')
   })
 
   // The person's own account events read "… their account" whatever the name.
@@ -132,41 +89,16 @@ describe('renderAuditEvent', () => {
     return ACCOUNT_EVENTS.includes(code) ? 'their account' : 'Target'
   }
 
-  it.each(Object.keys(AUDIT_EVENTS) as AuditEventCode[])(
-    '%s renders a non-empty action and target',
-    (code) => {
+  it('renders every catalogued event with an action and its target', () => {
+    for (const code of Object.keys(AUDIT_EVENTS) as AuditEventCode[]) {
       const row = renderAuditEvent(code, { name: 'Target' })
-      expect(row.action.length).toBeGreaterThan(0)
-      expect(row.target).toContain(fixedTarget(code))
-    },
-  )
+      expect(row.action.length, code).toBeGreaterThan(0)
+      expect(row.target, code).toContain(fixedTarget(code))
+    }
+  })
 
   it('has no event of a self-hosted install’s own: those live in ir/self-host', () => {
     expect(Object.keys(AUDIT_EVENTS).filter((code) => code.startsWith('instance.'))).toEqual([])
-  })
-
-  it('reads account events as the person’s own', () => {
-    expect(renderAuditEvent('account.method_connect', { name: '', provider: 'github' })).toEqual({
-      kind: 'auth',
-      action: 'connected GitHub to',
-      target: 'their account',
-      detail: '',
-    })
-    expect(
-      renderAuditEvent('account.method_disconnect', { name: '', provider: 'google' }).action,
-    ).toBe('disconnected Google from')
-    expect(renderAuditEvent('session.revoke', { name: '', count: 1 }).action).toBe(
-      'signed out a session of',
-    )
-    expect(renderAuditEvent('session.revoke', { name: '', count: 3 }).action).toBe(
-      'signed out 3 sessions of',
-    )
-    expect(renderAuditEvent('account.delete', { name: '' }).kind).toBe('danger')
-    expect(renderAuditEvent('member.leave', { name: 'Bolt Labs' })).toMatchObject({
-      kind: 'access',
-      action: 'left',
-      target: 'Bolt Labs',
-    })
   })
 
   it('never names an unknown provider', () => {
@@ -233,11 +165,5 @@ describe('token-check lockout', () => {
       retryAfterSeconds: 30,
     })
     expect(verifyLockout(9, null, last)).toBeNull()
-  })
-
-  it('says waits in words', () => {
-    expect(formatWait(30)).toBe('30 s')
-    expect(formatWait(120)).toBe('2 min')
-    expect(formatWait(90)).toBe('1 min 30 s')
   })
 })

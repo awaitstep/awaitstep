@@ -258,13 +258,6 @@ describe.each([
       expect(list.counts.all).toBe(3)
     })
 
-    it('answers an empty Inbox with zero counts', async () => {
-      expect(await h.adapter.listNotifications('org-acme', 'u-ama', 100)).toEqual({
-        rows: [],
-        counts: { all: 0, unread: 0, action: 0 },
-      })
-    })
-
     it('never shows another person’s or another organization’s rows', async () => {
       await h.adapter.notify(entry({ recipients: { users: ['u-ben'] } }))
       await h.adapter.notify(

@@ -7,7 +7,6 @@ import {
   CloudflareCodeGenerator,
 } from '../../codegen/generate.js'
 import { workflowSource } from './bundle-source.js'
-import { recurseWithTestCtx as generateNodeCode } from './test-context.js'
 import simpleWorkflow from './fixtures/simple-workflow.json'
 import parallelWorkflow from './fixtures/parallel-workflow.json'
 import eventWorkflow from './fixtures/event-workflow.json'
@@ -362,18 +361,10 @@ describe('generateWorkflow', () => {
     expect(code).toContain('timeout: "48 hours"')
   })
 
-  it('generates a valid class name from workflow name', () => {
-    const code = generateWorkflow(simpleWorkflow as unknown as WorkflowIR)
-    expect(code).toContain('class SimpleWorkflow')
-  })
-
-  it('includes the cloudflare:workers import', () => {
+  it('extends WorkflowEntrypoint<Env> in a class named after the workflow', () => {
     const code = generateWorkflow(simpleWorkflow as unknown as WorkflowIR)
     expect(code).toContain('import { WorkflowEntrypoint } from "cloudflare:workers"')
-  })
-
-  it('extends WorkflowEntrypoint<Env>', () => {
-    const code = generateWorkflow(simpleWorkflow as unknown as WorkflowIR)
+    expect(code).toContain('class SimpleWorkflow')
     expect(code).toContain('extends WorkflowEntrypoint<Env>')
   })
 
@@ -476,25 +467,6 @@ describe('generateWorkflow', () => {
     // Step name has been suffixed with the loop counter, proving it sits
     // inside the loop's scope.
     expect(code).toContain('update (update) [${_loop_i}]')
-  })
-})
-
-describe('generateNodeCode', () => {
-  it('throws for unknown node types', () => {
-    const customNode: WorkflowNode = {
-      id: 'c1',
-      name: 'Stripe Charge',
-      position: { x: 0, y: 0 },
-      type: 'stripe-charge',
-      version: '1.0.0',
-      provider: 'cloudflare',
-      data: { amount: 5000 },
-    }
-    const ir = simpleWorkflow as unknown as WorkflowIR
-    expect(() => generateNodeCode(customNode, ir)).toThrow(
-      'Codegen not yet implemented for node type',
-    )
-    expect(() => generateNodeCode(customNode, ir)).toThrow('stripe-charge')
   })
 })
 

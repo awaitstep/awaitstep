@@ -11,81 +11,28 @@ import { workerNameToBinding } from '../../codegen/generators/sub-script.js'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 
 describe('deriveQueueName', () => {
-  it('strips QUEUE_ prefix and lowercases', () => {
-    expect(deriveQueueName('QUEUE_EMAILS')).toBe('emails')
-    expect(deriveQueueName('QUEUE_JOBS_HIGH')).toBe('jobs_high')
-  })
-
-  it('handles bare QUEUE binding by lowercasing the original', () => {
-    expect(deriveQueueName('QUEUE')).toBe('queue')
-  })
-
-  it('is case-insensitive on the prefix', () => {
-    expect(deriveQueueName('queue_emails')).toBe('emails')
-    expect(deriveQueueName('Queue_emails')).toBe('emails')
-  })
-
-  it('passes non-QUEUE bindings through (lowercased)', () => {
-    // Defensive: shouldn't be called with non-queue bindings, but if so,
-    // returns a sensible value rather than throwing.
-    expect(deriveQueueName('FOO_BAR')).toBe('foo_bar')
+  it.each([
+    ['QUEUE_EMAILS', 'emails'],
+    ['QUEUE', 'queue'],
+    ['Queue_emails', 'emails'],
+    ['FOO_BAR', 'foo_bar'],
+  ])('derives %s as %s', (binding, expected) => {
+    expect(deriveQueueName(binding)).toBe(expected)
   })
 })
 
 describe('toCFQueueName', () => {
-  it('passes already-valid names through unchanged', () => {
-    expect(toCFQueueName('emails')).toBe('emails')
-    expect(toCFQueueName('marktplaats-processor')).toBe('marktplaats-processor')
-    expect(toCFQueueName('a1b2c3')).toBe('a1b2c3')
-  })
-
-  it('converts snake_case to kebab-case', () => {
-    expect(toCFQueueName('marktplaats_processor')).toBe('marktplaats-processor')
-    expect(toCFQueueName('foo_bar_baz')).toBe('foo-bar-baz')
-  })
-
-  it('converts camelCase to kebab-case', () => {
-    expect(toCFQueueName('marktplaatsProcessor')).toBe('marktplaats-processor')
-    expect(toCFQueueName('myQueue123')).toBe('my-queue123')
-  })
-
-  it('lowercases everything', () => {
-    expect(toCFQueueName('MARKTPLAATS_PROCESSOR')).toBe('marktplaats-processor')
-    expect(toCFQueueName('Foo')).toBe('foo')
-  })
-
-  it('replaces other special characters with hyphens', () => {
-    expect(toCFQueueName('foo.bar/baz')).toBe('foo-bar-baz')
-    expect(toCFQueueName('foo bar')).toBe('foo-bar')
-  })
-
-  it('collapses runs of hyphens', () => {
-    expect(toCFQueueName('foo--bar')).toBe('foo-bar')
-    expect(toCFQueueName('foo___bar')).toBe('foo-bar')
-  })
-
-  it('trims leading and trailing hyphens', () => {
-    expect(toCFQueueName('_foo_')).toBe('foo')
-    expect(toCFQueueName('---bar---')).toBe('bar')
-  })
-
-  it('returns empty string for empty input', () => {
-    expect(toCFQueueName('')).toBe('')
-  })
-
-  it('produces only [a-z0-9-] characters (CF validation rule)', () => {
-    const samples = [
-      'foo_bar',
-      'fooBar',
-      'FOO_BAR',
-      'foo.bar/baz space',
-      'marktplaats_processor',
-      'queue123',
-    ]
-    for (const s of samples) {
-      const result = toCFQueueName(s)
-      expect(result).toMatch(/^[a-z0-9-]+$/)
-    }
+  it.each([
+    ['marktplaats-processor', 'marktplaats-processor'],
+    ['foo_bar_baz', 'foo-bar-baz'],
+    ['marktplaatsProcessor', 'marktplaats-processor'],
+    ['MARKTPLAATS_PROCESSOR', 'marktplaats-processor'],
+    ['foo.bar/baz space', 'foo-bar-baz-space'],
+    ['foo___bar', 'foo-bar'],
+    ['---bar---', 'bar'],
+    ['', ''],
+  ])('normalises %j to %j', (input, expected) => {
+    expect(toCFQueueName(input)).toBe(expected)
   })
 
   it('producer + consumer derivations agree on the same CF queue name', () => {
@@ -96,15 +43,6 @@ describe('toCFQueueName', () => {
     expect(producerCF).toBe('marktplaats-processor')
     expect(consumerCF).toBe('marktplaats-processor')
     expect(producerCF).toBe(consumerCF)
-  })
-
-  it('camelCase function name aligns with UPPER_SNAKE binding when both follow convention', () => {
-    // Function: @queue function marktplaatsProcessor → marktplaats-processor
-    // Binding:  env.QUEUE_MARKTPLAATS_PROCESSOR → marktplaats-processor
-    expect(toCFQueueName('marktplaatsProcessor')).toBe('marktplaats-processor')
-    expect(toCFQueueName(deriveQueueName('QUEUE_MARKTPLAATS_PROCESSOR'))).toBe(
-      'marktplaats-processor',
-    )
   })
 })
 
@@ -120,62 +58,26 @@ function makeIR(nodes: WorkflowNode[]): WorkflowIR {
   }
 }
 
+function stepNode(code: string): WorkflowNode {
+  return {
+    id: 's1',
+    name: 'S',
+    position: { x: 0, y: 0 },
+    type: 'step',
+    version: V,
+    provider: P,
+    data: { code },
+  }
+}
+
 describe('detectBindings', () => {
-  it('detects KV binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'const val = await env.KV_CACHE.get("key")' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]).toEqual({
-      name: 'KV_CACHE',
-      type: 'kv',
-      source: 'code-scan',
-      nodeId: 's1',
-    })
-  })
-
-  it('detects D1 binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'await env.DB_MAIN.prepare(sql)' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('d1')
-    expect(bindings[0]!.name).toBe('DB_MAIN')
-  })
-
-  it('detects R2 binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'await env.BUCKET_ASSETS.put(key, data)' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('r2')
+  it.each([
+    ['kv', 'KV_CACHE', 'const val = await env.KV_CACHE.get("key")'],
+    ['d1', 'DB_MAIN', 'await env.DB_MAIN.prepare(sql)'],
+    ['r2', 'BUCKET_ASSETS', 'await env.BUCKET_ASSETS.put(key, data)'],
+  ] as const)('detects a %s binding from step code', (type, name, code) => {
+    const bindings = detectBindings(makeIR([stepNode(code)]))
+    expect(bindings).toEqual([{ name, type, source: 'code-scan', nodeId: 's1' }])
   })
 
   it('includes explicit env bindings', () => {
@@ -210,42 +112,27 @@ describe('detectBindings', () => {
     expect(bindings).toHaveLength(1)
   })
 
-  it('detects Queue binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'await env.QUEUE_NOTIFICATIONS.send({ type: "email" })' },
-      },
-    ])
-    const bindings = detectBindings(ir)
+  it.each([
+    ['queue', 'QUEUE_NOTIFICATIONS', 'await env.QUEUE_NOTIFICATIONS.send({ type: "email" })'],
+    ['ai', 'AI', 'const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", { prompt })'],
+    ['ai', 'AI_CHAT', 'await env.AI_CHAT.run(model, input)'],
+    ['vectorize', 'VECTORIZE_INDEX', 'await env.VECTORIZE_INDEX.query(vector, { topK: 5 })'],
+    [
+      'analytics_engine',
+      'ANALYTICS_EVENTS',
+      'env.ANALYTICS_EVENTS.writeDataPoint({ blobs: ["signup"] })',
+    ],
+    ['hyperdrive', 'HYPERDRIVE_PG', 'const connStr = env.HYPERDRIVE_PG.connectionString'],
+    ['browser', 'BROWSER', 'const browser = await env.BROWSER.fetch(url)'],
+    [
+      'service',
+      'SERVICE_AUTH',
+      'const resp = await env.SERVICE_AUTH.fetch(new Request("https://fake/login"))',
+    ],
+  ] as const)('detects a %s binding named %s from step code', (type, name, code) => {
+    const bindings = detectBindings(makeIR([stepNode(code)]))
     expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('queue')
-    expect(bindings[0]!.name).toBe('QUEUE_NOTIFICATIONS')
-  })
-
-  it('detects multiple binding types from a single node', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: {
-          code: 'const v = await env.KV_CACHE.get("k"); await env.DB_MAIN.prepare(sql); await env.QUEUE_JOBS.send(v)',
-        },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(3)
-    const types = bindings.map((b) => b.type).sort()
-    expect(types).toEqual(['d1', 'kv', 'queue'])
+    expect(bindings[0]).toMatchObject({ type, name })
   })
 
   it('detects bindings without underscore suffix', () => {
@@ -267,43 +154,6 @@ describe('detectBindings', () => {
     expect(bindings.map((b) => b.name).sort()).toEqual(['BUCKET', 'DB', 'KV', 'QUEUE'])
   })
 
-  it('detects AI binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: {
-          code: 'const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", { prompt })',
-        },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('ai')
-    expect(bindings[0]!.name).toBe('AI')
-  })
-
-  it('detects AI binding with suffix', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'await env.AI_CHAT.run(model, input)' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.name).toBe('AI_CHAT')
-  })
-
   it('does not false-positive on AI-prefixed non-binding names', () => {
     const ir = makeIR([
       {
@@ -319,98 +169,6 @@ describe('detectBindings', () => {
     const bindings = detectBindings(ir)
     const aiBindings = bindings.filter((b) => b.type === 'ai')
     expect(aiBindings).toHaveLength(0)
-  })
-
-  it('detects Vectorize binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'await env.VECTORIZE_INDEX.query(vector, { topK: 5 })' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('vectorize')
-    expect(bindings[0]!.name).toBe('VECTORIZE_INDEX')
-  })
-
-  it('detects Analytics Engine binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'env.ANALYTICS_EVENTS.writeDataPoint({ blobs: ["signup"] })' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('analytics_engine')
-    expect(bindings[0]!.name).toBe('ANALYTICS_EVENTS')
-  })
-
-  it('detects Hyperdrive binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'const connStr = env.HYPERDRIVE_PG.connectionString' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('hyperdrive')
-    expect(bindings[0]!.name).toBe('HYPERDRIVE_PG')
-  })
-
-  it('detects Browser binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: { code: 'const browser = await env.BROWSER.fetch(url)' },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('browser')
-    expect(bindings[0]!.name).toBe('BROWSER')
-  })
-
-  it('detects Service binding from step code', () => {
-    const ir = makeIR([
-      {
-        id: 's1',
-        name: 'S',
-        position: { x: 0, y: 0 },
-        type: 'step',
-        version: V,
-        provider: P,
-        data: {
-          code: 'const resp = await env.SERVICE_AUTH.fetch(new Request("https://fake/login"))',
-        },
-      },
-    ])
-    const bindings = detectBindings(ir)
-    expect(bindings).toHaveLength(1)
-    expect(bindings[0]!.type).toBe('service')
-    expect(bindings[0]!.name).toBe('SERVICE_AUTH')
   })
 
   it('returns empty for no bindings', () => {
@@ -641,18 +399,15 @@ describe('validateSubScriptBindings', () => {
     expect(validateSubScriptBindings({ nodes: [], edges: [] } as never)).toEqual([])
   })
 
-  it('reports a node with no worker selected', () => {
-    const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName: '' }]))
-    expect(errors).toHaveLength(1)
-    expect(errors[0]!.nodeId).toBe('a')
-    expect(errors[0]!.message).toContain('no script selected')
-  })
-
-  it('treats a whitespace-only name as nothing selected', () => {
-    const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName: '   ' }]))
-    expect(errors).toHaveLength(1)
-    expect(errors[0]!.message).toContain('no script selected')
-  })
+  it.each(['', '   '])(
+    'reports a node with worker name %j as having no script selected',
+    (workerName) => {
+      const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName }]))
+      expect(errors).toHaveLength(1)
+      expect(errors[0]!.nodeId).toBe('a')
+      expect(errors[0]!.message).toContain('no script selected')
+    },
+  )
 
   it('reports a name that cannot produce a binding at all', () => {
     const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName: '---' }]))

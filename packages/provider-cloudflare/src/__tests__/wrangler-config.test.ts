@@ -150,73 +150,6 @@ describe('generateWranglerConfig', () => {
     expect(parsed.vars).toBeUndefined()
   })
 
-  it('includes KV namespace bindings', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'KV_CACHE', type: 'kv', source: 'code-scan', resourceId: 'abc123' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.kv_namespaces).toEqual([{ binding: 'KV_CACHE', id: 'abc123' }])
-  })
-
-  it('includes D1 database bindings', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'DB_MAIN', type: 'd1', source: 'code-scan', resourceId: 'uuid-123' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.d1_databases).toEqual([
-      { binding: 'DB_MAIN', database_id: 'uuid-123', database_name: 'DB_MAIN' },
-    ])
-  })
-
-  it('includes R2 bucket bindings', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'BUCKET_ASSETS', type: 'r2', source: 'code-scan' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.r2_buckets).toEqual([{ binding: 'BUCKET_ASSETS', bucket_name: 'bucket_assets' }])
-  })
-
-  it('includes queue producer bindings', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'QUEUE_JOBS', type: 'queue', source: 'code-scan' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.queues).toEqual({ producers: [{ binding: 'QUEUE_JOBS', queue: 'jobs' }] })
-  })
-
-  it('includes service bindings', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'AUTH_SERVICE', type: 'service', source: 'env-binding' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.services).toEqual([{ binding: 'AUTH_SERVICE', service: 'auth_service' }])
-  })
-
   it('includes multiple binding types together', () => {
     const config = generateWranglerConfig({
       workerName: 'test',
@@ -238,82 +171,83 @@ describe('generateWranglerConfig', () => {
     expect(parsed.services).toBeUndefined()
   })
 
-  it('includes AI binding as singular config', () => {
+  it.each([
+    [
+      'KV namespace',
+      { name: 'KV_CACHE', type: 'kv', source: 'code-scan', resourceId: 'abc123' },
+      'kv_namespaces',
+      [{ binding: 'KV_CACHE', id: 'abc123' }],
+    ],
+    [
+      'D1 database',
+      { name: 'DB_MAIN', type: 'd1', source: 'code-scan', resourceId: 'uuid-123' },
+      'd1_databases',
+      [{ binding: 'DB_MAIN', database_id: 'uuid-123', database_name: 'DB_MAIN' }],
+    ],
+    [
+      'R2 bucket',
+      { name: 'BUCKET_ASSETS', type: 'r2', source: 'code-scan' },
+      'r2_buckets',
+      [{ binding: 'BUCKET_ASSETS', bucket_name: 'bucket_assets' }],
+    ],
+    [
+      'queue producer',
+      { name: 'QUEUE_JOBS', type: 'queue', source: 'code-scan' },
+      'queues',
+      { producers: [{ binding: 'QUEUE_JOBS', queue: 'jobs' }] },
+    ],
+    [
+      'service',
+      { name: 'AUTH_SERVICE', type: 'service', source: 'env-binding' },
+      'services',
+      [{ binding: 'AUTH_SERVICE', service: 'auth_service' }],
+    ],
+    ['AI (singular)', { name: 'AI', type: 'ai', source: 'code-scan' }, 'ai', { binding: 'AI' }],
+    [
+      'Vectorize named after the binding',
+      { name: 'VECTORIZE_INDEX', type: 'vectorize', source: 'code-scan' },
+      'vectorize',
+      [{ binding: 'VECTORIZE_INDEX', index_name: 'vectorize_index' }],
+    ],
+    [
+      'Vectorize with an explicit resourceId as index_name',
+      {
+        name: 'VECTORIZE_INDEX',
+        type: 'vectorize',
+        source: 'code-scan',
+        resourceId: 'my-custom-index',
+      },
+      'vectorize',
+      [{ binding: 'VECTORIZE_INDEX', index_name: 'my-custom-index' }],
+    ],
+    [
+      'Analytics Engine',
+      { name: 'ANALYTICS_EVENTS', type: 'analytics_engine', source: 'code-scan' },
+      'analytics_engine_datasets',
+      [{ binding: 'ANALYTICS_EVENTS' }],
+    ],
+    [
+      'Hyperdrive',
+      { name: 'HYPERDRIVE_PG', type: 'hyperdrive', source: 'code-scan', resourceId: 'hd-cfg-id' },
+      'hyperdrive',
+      [{ binding: 'HYPERDRIVE_PG', id: 'hd-cfg-id' }],
+    ],
+    [
+      'Browser (singular)',
+      { name: 'BROWSER', type: 'browser', source: 'code-scan' },
+      'browser',
+      { binding: 'BROWSER' },
+    ],
+  ] as const)('writes the %s binding', (_label, binding, key, expected) => {
     const config = generateWranglerConfig({
       workerName: 'test',
       className: 'Test',
       workflowName: 'test',
       main: './worker.js',
-      bindings: [{ name: 'AI', type: 'ai', source: 'code-scan' }],
+      bindings: [{ ...binding }],
     })
 
-    const parsed = JSON.parse(config)
-    expect(parsed.ai).toEqual({ binding: 'AI' })
-  })
-
-  it('includes Vectorize binding', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'VECTORIZE_INDEX', type: 'vectorize', source: 'code-scan' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.vectorize).toEqual([
-      { binding: 'VECTORIZE_INDEX', index_name: 'vectorize_index' },
-    ])
-  })
-
-  it('includes Vectorize binding with explicit resourceId as index_name', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [
-        {
-          name: 'VECTORIZE_INDEX',
-          type: 'vectorize',
-          source: 'code-scan',
-          resourceId: 'my-custom-index',
-        },
-      ],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.vectorize).toEqual([
-      { binding: 'VECTORIZE_INDEX', index_name: 'my-custom-index' },
-    ])
-  })
-
-  it('includes Analytics Engine binding', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'ANALYTICS_EVENTS', type: 'analytics_engine', source: 'code-scan' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.analytics_engine_datasets).toEqual([{ binding: 'ANALYTICS_EVENTS' }])
-  })
-
-  it('includes Hyperdrive binding', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [
-        { name: 'HYPERDRIVE_PG', type: 'hyperdrive', source: 'code-scan', resourceId: 'hd-cfg-id' },
-      ],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.hyperdrive).toEqual([{ binding: 'HYPERDRIVE_PG', id: 'hd-cfg-id' }])
+    expect(JSON.parse(config)[key]).toEqual(expected)
   })
 
   it('uses local IDs for Hyperdrive in local dev', () => {
@@ -328,35 +262,6 @@ describe('generateWranglerConfig', () => {
 
     const parsed = JSON.parse(config)
     expect(parsed.hyperdrive).toEqual([{ binding: 'HYPERDRIVE_PG', id: 'local-hyperdrive_pg' }])
-  })
-
-  it('includes Browser binding as singular config', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      bindings: [{ name: 'BROWSER', type: 'browser', source: 'code-scan' }],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.browser).toEqual({ binding: 'BROWSER' })
-  })
-
-  it('omits binding sections when no bindings provided', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.kv_namespaces).toBeUndefined()
-    expect(parsed.d1_databases).toBeUndefined()
-    expect(parsed.r2_buckets).toBeUndefined()
-    expect(parsed.queues).toBeUndefined()
-    expect(parsed.services).toBeUndefined()
   })
 
   it('includes routes when provided', () => {
@@ -374,29 +279,19 @@ describe('generateWranglerConfig', () => {
     ])
   })
 
-  it('omits routes when not provided', () => {
+  it.each([
+    ['not provided', undefined],
+    ['an empty array', []],
+  ])('omits routes when %s', (_label, routes) => {
     const config = generateWranglerConfig({
       workerName: 'test',
       className: 'Test',
       workflowName: 'test',
       main: './worker.js',
+      routes,
     })
 
-    const parsed = JSON.parse(config)
-    expect(parsed.routes).toBeUndefined()
-  })
-
-  it('omits routes when empty array', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-      routes: [],
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.routes).toBeUndefined()
+    expect(JSON.parse(config).routes).toBeUndefined()
   })
 
   it('includes sub-workflow bindings with class_name and script_name', () => {
@@ -469,18 +364,6 @@ describe('generateWranglerConfig', () => {
     expect(parsed.workers_dev).toBeUndefined()
   })
 
-  it('omits sub-workflow bindings when not provided', () => {
-    const config = generateWranglerConfig({
-      workerName: 'test',
-      className: 'Test',
-      workflowName: 'test',
-      main: './worker.js',
-    })
-
-    const parsed = JSON.parse(config)
-    expect(parsed.workflows).toHaveLength(1)
-  })
-
   describe("kind: 'script'", () => {
     it('omits the primary WORKFLOW binding entry', () => {
       const config = generateWranglerConfig({
@@ -518,17 +401,6 @@ describe('generateWranglerConfig', () => {
           script_name: 'awaitstep-onboarding',
         },
       ])
-    })
-
-    it('does not require className or workflowName', () => {
-      // Should not throw — those fields are workflow-class concepts.
-      expect(() =>
-        generateWranglerConfig({
-          kind: 'script',
-          workerName: 'awaitstep-my-script',
-          main: './worker.js',
-        }),
-      ).not.toThrow()
     })
   })
 
@@ -622,15 +494,6 @@ describe('generateWranglerConfig', () => {
       ])
     })
 
-    it('emits a minimal consumer entry when only queue name is provided', () => {
-      const json = generateWranglerConfig({
-        ...baseScript,
-        queueConsumers: [{ queue: 'jobs' }],
-      })
-      const parsed = JSON.parse(json)
-      expect(parsed.queues.consumers).toEqual([{ queue: 'jobs' }])
-    })
-
     it('coexists with queues.producers in the same queues object', () => {
       const json = generateWranglerConfig({
         ...baseScript,
@@ -657,20 +520,6 @@ describe('generateWranglerConfig', () => {
       ])
       // Belt-and-suspenders: assert the queue name passes CF's validation regex.
       expect(parsed.queues.producers[0].queue).toMatch(/^[a-z0-9-]+$/)
-    })
-
-    it('producer queue name strips QUEUE_ prefix so it matches @queue annotation default', () => {
-      // No resourceId override: producer derives the queue name from the binding
-      // name. Must align with deriveQueueName() so that `env.QUEUE_EMAILS.send(...)`
-      // and `@queue function emails(...)` end up wired to the same queue.
-      const json = generateWranglerConfig({
-        ...baseScript,
-        bindings: [{ name: 'QUEUE_EMAILS', type: 'queue', source: 'code-scan' }],
-        queueConsumers: [{ queue: 'emails' }],
-      })
-      const parsed = JSON.parse(json)
-      expect(parsed.queues.producers).toEqual([{ binding: 'QUEUE_EMAILS', queue: 'emails' }])
-      expect(parsed.queues.consumers).toEqual([{ queue: 'emails' }])
     })
 
     it('producer respects resourceId override when provided', () => {

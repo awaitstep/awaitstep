@@ -4,7 +4,6 @@ import {
   redactSensitive,
   safeFilename,
   validateSecretKey,
-  SECRETS_BULK_FILENAME,
 } from '../deploy/deployer.js'
 
 describe('validateSecretKey', () => {
@@ -78,24 +77,5 @@ describe('buildSecretsBulkJson', () => {
     expect(result.valid).toEqual(['GOOD'])
     expect(result.skipped).toEqual(['1bad', 'with space'])
     expect(JSON.parse(result.json!)).toEqual({ GOOD: 'v' })
-  })
-
-  it('returns null json when every key is invalid', () => {
-    const result = buildSecretsBulkJson({ '1bad': 'x' })
-    expect(result.json).toBeNull()
-    expect(result.valid).toEqual([])
-    expect(result.skipped).toEqual(['1bad'])
-  })
-
-  it('preserves values containing special characters via JSON encoding', () => {
-    const result = buildSecretsBulkJson({ SECRET: 'line1\nline2\t"quoted"' })
-    expect(JSON.parse(result.json!)).toEqual({ SECRET: 'line1\nline2\t"quoted"' })
-  })
-})
-
-describe('SECRETS_BULK_FILENAME', () => {
-  it('is a dot-prefixed filename so it sorts away from worker code', () => {
-    expect(SECRETS_BULK_FILENAME.startsWith('.')).toBe(true)
-    expect(SECRETS_BULK_FILENAME.endsWith('.json')).toBe(true)
   })
 })

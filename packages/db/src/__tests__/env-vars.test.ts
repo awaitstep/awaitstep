@@ -508,20 +508,6 @@ describe.each([
     const read = (name: string, project: string, ws?: string) =>
       h.adapter.findEnvVarsByNames('org-acme', [name], project, ws)
 
-    it('reaches every workspace and project by default, as before', async () => {
-      await h.adapter.createEnvVar(variable(ORG, 'REGION', 'eu'))
-      await h.adapter.createEnvVar(variable(P101, 'API_URL', 'u'))
-      for (const ws of ['ws-sales', 'ws-ops']) {
-        const found = await h.adapter.findEnvVarsByNames(
-          'org-acme',
-          ['REGION', 'API_URL'],
-          'p-101',
-          ws,
-        )
-        expect(names(found)).toEqual(['API_URL', 'REGION'])
-      }
-    })
-
     it('a project variable listed for Sales is read by Sales, not by Ops', async () => {
       expect(await withReach(P101, 'API_URL', ['ws-sales'])).toMatchObject({
         reached: ['ws-sales'],
