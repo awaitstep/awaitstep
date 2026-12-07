@@ -12,7 +12,7 @@
   2. only then a security review; work through its findings the same way;
   3. only then, for backend steps that add or change API endpoints, the e2e run below.
      Do not start the next agent while one is still running, and do not start the next stage while the previous stage's findings are unfixed.
-- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the recipe in `plan/qa/w0-docker/` and the step's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
+- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the Shortcut Doc "QA recipe: Docker e2e from the host dist" and the story's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
 - Only then present the commit summary and wait for the one commit approval.
 
 ## Subagents
@@ -27,7 +27,7 @@ When review feedback is shared, work through **every** comment in it — in full
 - **Fix the cause, not the line cited.** The comment names where the symptom surfaced; find where the mistake actually is. If the right fix is at a different layer, make it there and explain why.
 - **Check for the same bug elsewhere.** A finding is a class of mistake, not one instance. Grep for the pattern across the repo and fix every copy, including ones the reviewer did not list.
 - **Note whether it is new or pre-existing.** New means this change introduced it. Pre-existing in code being touched still gets fixed; pre-existing elsewhere gets flagged, with a recommendation, rather than silently expanded into.
-- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, `plan/decision-context.md` if a decision was reversed, `plan/qa-notes.md`'s "what broke before" list.
+- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, the Shortcut Doc "Decision context (oss)" if a decision was reversed, the story's "what broke before" list.
 - **Add a regression test** that fails without the fix. If a finding slipped through because nothing covered it, that gap is itself a finding.
 - **Report every comment's outcome**, including ones deliberately not fixed and why. Never report a review as handled while any comment is unaddressed or unexplained.
 
@@ -131,14 +131,51 @@ When review feedback is shared, work through **every** comment in it — in full
 - Use JSDoc only on public API surfaces (exported functions/types), not on internal helpers.
 - Prefer self-documenting code (clear names, small functions) over comments explaining what code does.
 
-## Planning
+## Planning (Shortcut)
 
-- Always write plan output (implementation plans, audit reports, task breakdowns) to the `./plan/` directory as markdown files.
-- Name plan files descriptively (e.g., `phase-1-audit.md`, `refactor-connections.md`).
+- Work is tracked in the **AwaitStep Shortcut workspace**, never in files. Create, refine and move stories with the `/new-story` skill. It holds the workspace ids, the epics, the Priority scale and the story format. Don't write plan, audit or task files into the repo.
+- **Story format.** Every story has five parts, written briefly and in plain words a person using AwaitStep would follow, with few acronyms:
+  - **Why**
+  - **What we'll do** (one bullet per slice)
+  - **Not included**
+  - **Open questions**
+  - **Done when**
+
+  Technical detail goes in a story comment, not the description: the files and packages each slice touches, schemas and SQL.
+
+- Every story carries a type, an epic, a Priority and a repo label (`oss` / `cloud`).
 - **One plan item per chat.** Start a new chat (or `/clear`) before beginning a planned item. A long chat carries the previous item's assumptions, half-reverted decisions and stale file contents, and those leak into the next one as confident mistakes.
-- **Refine before executing.** A plan item is not ready to build until it has its own `plan/<item>.md` containing: what it is for (in the user's terms), the slices it breaks into, the files and packages each slice touches, the decisions still open, what it explicitly does **not** cover, and **acceptance criteria** — specific, checkable statements, not "it works".
-- **Wait for agreement on the refinement before writing code.** Refinement is a separate step from execution; do not roll them into one pass.
-- Acceptance criteria are what the QA notes are written against, so phrase them as things a person can check.
+- **Refine before executing.** A story is not ready to build until all five parts are filled in and every "Done when" line can be checked, not just "it works".
+- **Wait for agreement on the refinement before writing code.** Only then does the story move from Backlog to **To Do**. Refinement is a separate step from execution; do not roll them into one pass.
+- **Move the story along.**
+  - **In Progress:** when its branch exists. Branch names carry the story id, e.g. `feat/sc-123-trigger-schedules`.
+  - **In Review:** when the PR opens.
+  - **Done:** when the PR merges.
+- "Done when" lines are what the QA notes are written against.
+- Lasting design decisions go in the Shortcut Doc "Decision context (oss)".
+
+## Issues found while working
+
+Agents notice problems that have nothing to do with the task at hand. Don't let them derail the task, and don't let them get lost.
+
+- **Assess first.** Is it real? How bad is it, on the Priority scale in `/new-story`? Does it block the current task?
+- **It blocks the task:** fix it on the current branch, with the usual review and regression-test rules, and mention it in the summary.
+- **It doesn't block the task:** don't fix it in this run.
+  - **Medium priority or higher:** write it to `issues/<yyyy-mm-dd>-<slug>.md` at the repo root. The folder is gitignored, and each issue gets its own file. Include:
+    - a title
+    - what you saw
+    - where (files and lines)
+    - how to see it
+    - a guessed priority, with a reason
+    - the repo
+    - the task that found it
+  - **Low or Lowest:** one line in the final report, nothing more.
+- **At the end of the run**, list the new issue files and ask whether to file them.
+- **Once the user approves**, run `/file-issues`.
+  - It spawns one `issue-triager` sub-agent (on Sonnet; never in parallel, never a fork).
+  - The triager verifies each issue in the code and assigns its Priority.
+  - It files each confirmed issue as a Backlog story labelled `found-by-agent`, then deletes its file.
+  - Unverified issues are never filed.
 
 ## Release Notes (What's new)
 
@@ -151,13 +188,12 @@ When review feedback is shared, work through **every** comment in it — in full
 
 ## QA Notes
 
-- After implementing a feature, append QA notes to `plan/qa-notes.md` — newest section first, dated, one section per feature.
+- When the PR opens, post the QA notes as a comment on its story, move the story to In Review, and add the `needs qa` label if a hand check is owed.
 - Notes must be runnable: exact commands, URLs, request bodies and expected responses. Never "verify it works".
 - Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
 - Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
-- Keep a short "what broke before" list per feature — the bugs found in review are the first things worth re-testing by hand.
-- **Delete a feature's section as soon as its branch merges into `dev`.** The file is a list of what still needs checking, not a changelog — it holds notes for unmerged work only. Do this as part of the merge, in the same step as deleting the task branch.
-- `plan/` is gitignored, so a deleted section cannot be recovered. Anything worth keeping past the merge — a design decision, why something is the way it is — belongs in `plan/decision-context.md` before the section goes.
+- Keep a short "what broke before" list per feature. The bugs found in review are the first things worth re-testing by hand.
+- The notes stay on the story after the merge. Remove `needs qa` once the hand check is done. Anything worth keeping beyond the story, such as a design decision or why something is the way it is, goes in the Shortcut Doc "Decision context (oss)".
 
 ## File Organization
 
