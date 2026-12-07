@@ -35,6 +35,7 @@ import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { clearNoticesQuery, type NoticesToClear } from './notice-clearing.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -134,8 +135,12 @@ export class ConnectionsAdapter {
     const next = await this.refresh(connection).catch(() => null)
     if (!next) return connection
     const token = next.token
+    // The row's new `updatedAt` is chosen here so the read can hand it on:
+    // a caller that then writes "only if unchanged" compares against it.
+    const refreshedAt = new Date().toISOString()
     const fresh = {
       ...connection,
+      updatedAt: refreshedAt,
       credentials: next.credentials,
       ...(token && {
         tokenStatus: token.status,
@@ -144,12 +149,16 @@ export class ConnectionsAdapter {
       }),
     }
     // A failed write (a delete raced it) does not change what this read uses.
-    const persisted = await this.update(connection.id, {
-      organizationId: connection.organizationId,
-      credentials: next.credentials,
-      ...(token && { token }),
-      expectedUpdatedAt: connection.updatedAt,
-    }).catch(() => null)
+    const persisted = await this.update(
+      connection.id,
+      {
+        organizationId: connection.organizationId,
+        credentials: next.credentials,
+        ...(token && { token }),
+        expectedUpdatedAt: connection.updatedAt,
+      },
+      refreshedAt,
+    ).catch(() => null)
     // A reconnect or replacement landed first; its credentials are the ones
     // that count, not the ones this refresh just minted.
     return persisted ? fresh : connection
@@ -805,8 +814,12 @@ export class ConnectionsAdapter {
    * when nothing was written: the row isn't there (or isn't the
    * organization's), or a project id isn't the organization's.
    */
-  async update(id: string, data: ConnectionUpdate): Promise<ConnectionListRow | null> {
-    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+  async update(
+    id: string,
+    data: ConnectionUpdate,
+    updatedAt = new Date().toISOString(),
+  ): Promise<ConnectionListRow | null> {
+    const updates: Record<string, unknown> = { updatedAt }
     if (data.name !== undefined) updates.name = data.name
     if (data.credentials !== undefined) updates.credentials = await this.encrypt(data.credentials)
     if (data.token) {
@@ -858,6 +871,18 @@ export class ConnectionsAdapter {
           )
         }
       }
+      if (data.clearNotices && data.clearNotices.length > 0) {
+        const landed = aliasedTable(this.table, 'cul')
+        statements.push(
+          clearNoticesQuery(
+            tx,
+            this.t.notifications,
+            { organizationId, prefixes: data.clearNotices },
+            // Only once the update above landed: the row carries the moment it wrote.
+            sql`exists (select 1 from ${aliasedFrom(landed)} where ${landed.id} = ${id} and ${landed.updatedAt} = ${sql.param(updatedAt, this.table.updatedAt)})`,
+          ),
+        )
+      }
       statements.push(this.listQuery(tx, organizationId, { id, visibleTo: data.visibleTo }))
       return statements
     })
@@ -866,13 +891,26 @@ export class ConnectionsAdapter {
     return listed ?? null
   }
 
-  /** Whether a row went: false when it was already gone. */
-  async delete(id: string): Promise<boolean> {
-    const gone = await this.db
-      .delete(this.table)
-      .where(eq(this.table.id, id))
-      .returning({ id: this.table.id })
-    return gone.length > 0
+  /**
+   * Whether a row went: false when it was already gone. `clear` takes its
+   * notifications back in the same unit, once the row is gone.
+   */
+  async delete(id: string, clear?: NoticesToClear): Promise<boolean> {
+    const gone = aliasedTable(this.table, 'cdg')
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      tx.delete(this.table).where(eq(this.table.id, id)).returning({ id: this.table.id }),
+      ...(clear && clear.prefixes.length > 0
+        ? [
+            clearNoticesQuery(
+              tx,
+              this.t.notifications,
+              clear,
+              sql`not exists (select 1 from ${aliasedFrom(gone)} where ${gone.id} = ${id})`,
+            ),
+          ]
+        : []),
+    ])
+    return (results[0] ?? []).length > 0
   }
 
   /**

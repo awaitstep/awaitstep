@@ -2028,7 +2028,7 @@ Copies a version's code into the working copy as the next patch after the latest
 - **Module:** the whole working copy is replaced, and `package.json` carries the new version.
 - **Node:** a new unpublished folder is created. Any open one is replaced, and `node.json` carries the new version.
 
-Returns `{ restoredFrom, version }`.
+Returns `{ restoredFrom, version }`. `409` when another version was published while the restore ran: nothing changed, so send it again.
 
 ### `GET /library/items/:id/icon`
 

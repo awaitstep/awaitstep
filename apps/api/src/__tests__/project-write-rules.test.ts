@@ -52,7 +52,7 @@ describe('projectWriteRuleErrors', () => {
       workflowId: workflow.id,
       ir: ir({ triggerCode: '@fetch function legacy() {}' }),
     })
-    return mockDb.updateWorkflow(workflow.id, { currentVersionId: version.id })
+    return (await mockDb.updateWorkflow(workflow.id, { currentVersionId: version.id }))!
   }
 
   it('lets an ordinary write through', async () => {
@@ -82,7 +82,7 @@ describe('projectWriteRuleErrors', () => {
   })
 
   it('refuses a first handler module while the trigger-code setting still holds code', async () => {
-    const withSetting = await mockDb.updateWorkflow(workflow.id, { triggerCode: 'return 1' })
+    const withSetting = (await mockDb.updateWorkflow(workflow.id, { triggerCode: 'return 1' }))!
     const errors = await projectWriteRuleErrors({
       db: mockDb,
       workflow: withSetting,

@@ -113,9 +113,11 @@ describe('connections of a provider the instance operates', () => {
     )
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: MANAGED_CONNECTION })
-    expect(remove).toHaveBeenCalledWith(TEST_PROJECT_ID, 'conn-run', {
-      fixedProviders: ['instance-run'],
-    })
+    expect(remove).toHaveBeenCalledWith(
+      TEST_PROJECT_ID,
+      'conn-run',
+      expect.objectContaining({ fixedProviders: ['instance-run'] }),
+    )
   })
 
   it('refuses a project-level rename or new token the same way, before any other answer', async () => {

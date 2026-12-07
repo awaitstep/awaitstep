@@ -1029,13 +1029,23 @@ describe.each([
       expect(await h.count('project_members', "project_id = 'p-ama'")).toBe(0)
     })
 
-    it('writes a workspace and its first members as one unit, skipping people outside the org', async () => {
+    it('writes a workspace and its first members as one unit, and nothing once someone is outside the org', async () => {
+      // Cleo is not in Acme: neither the workspace nor Fay's row is written.
+      expect(
+        await h.adapter.createWorkspace(
+          { id: 'ws-out', projectId: 'p-101', name: 'Out', slug: 'out', createdBy: 'u-ama' },
+          [
+            { userId: 'u-fay', role: 'editor' },
+            { userId: 'u-cleo', role: 'editor' },
+          ],
+        ),
+      ).toBeNull()
+      expect(await h.count('workspaces', "id = 'ws-out'")).toBe(0)
+      expect(await h.count('workspace_members', "workspace_id = 'ws-out'")).toBe(0)
+
       const created = await h.adapter.createWorkspace(
         { id: 'ws-new', projectId: 'p-101', name: 'New', slug: 'new', createdBy: 'u-ama' },
-        [
-          { userId: 'u-fay', role: 'editor' },
-          { userId: 'u-cleo', role: 'editor' },
-        ],
+        [{ userId: 'u-fay', role: 'editor' }],
       )
       expect(created!.slug).toBe('new')
       expect(await h.count('workspace_members', "workspace_id = 'ws-new'")).toBe(1)
@@ -1059,17 +1069,13 @@ describe.each([
           "workspace_id = 'ws-floor' AND user_id = 'u-gus' AND role = 'admin'",
         ),
       ).toBe(1)
-      // A taken slug fails the unit on the unique index; nothing of it is written.
-      const error = await h.adapter
-        .createWorkspace(
+      // A taken slug: the check is in the insert, and nothing of the unit is written.
+      expect(
+        await h.adapter.createWorkspace(
           { id: 'ws-dup', projectId: 'p-101', name: 'Sales', slug: 'sales', createdBy: 'u-ama' },
           [{ userId: 'u-fay', role: 'editor' }],
-        )
-        .then(
-          () => null,
-          (e: unknown) => e,
-        )
-      expect(isUniqueViolation(error)).toBe(true)
+        ),
+      ).toBeNull()
       expect(await h.count('workspace_members', "workspace_id = 'ws-dup'")).toBe(0)
     })
 
@@ -1274,11 +1280,24 @@ describe.each([
       expect(await h.memberRows('u-hal')).toHaveLength(1)
 
       // Someone already in the org accepting a second invite keeps one row and gets the places.
-      await h.adapter.createInvitations([
-        invite('inv-2', 'eve@acme.test', [
-          { id: 'ip-3', projectId: 'p-101', workspaceId: 'ws-sales', role: 'admin' },
-        ]),
-      ])
+      // They joined after it was sent: an invitation is not written for a member.
+      await h.db.insert(h.schema.invitation).values({
+        id: 'inv-2',
+        organizationId: 'org-acme',
+        email: 'eve@acme.test',
+        role: 'member',
+        status: 'pending',
+        inviterId: 'u-ama',
+        expiresAt: LATER,
+        createdAt: T0,
+      })
+      await h.db.insert(h.schema.invitationPlaces).values({
+        id: 'ip-3',
+        invitationId: 'inv-2',
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        role: 'admin',
+      })
       await h.adapter.acceptInvitation({
         invitationId: 'inv-2',
         userId: 'u-eve',

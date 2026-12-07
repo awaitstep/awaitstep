@@ -343,18 +343,20 @@ describe('workflows in projects and workspaces', () => {
     it('keeps the stored value when the mask comes back under the same secret name', async () => {
       const id = await create()
       vi.spyOn(mockDb, 'decodeWorkflowEnvVars').mockResolvedValue(stored)
-      const set = vi.spyOn(mockDb, 'setWorkflowEnvVars')
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
       const res = await patch(id, { envVars: [{ name: 'API_TOKEN', value: MASK, isSecret: true }] })
       expect(res.status).toBe(200)
-      expect(set).toHaveBeenCalledWith(id, [
-        { name: 'API_TOKEN', value: 'hunter2', isSecret: true },
-      ])
+      expect(set).toHaveBeenCalledWith(
+        id,
+        { envVarList: [{ name: 'API_TOKEN', value: 'hunter2', isSecret: true }] },
+        undefined,
+      )
     })
 
     it('refuses the mask for a secret that is renamed, was never stored, or is sent as plain', async () => {
       const id = await create()
       vi.spyOn(mockDb, 'decodeWorkflowEnvVars').mockResolvedValue(stored)
-      const set = vi.spyOn(mockDb, 'setWorkflowEnvVars')
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
       set.mockClear()
       for (const v of [
         { name: 'OTHER_TOKEN', value: MASK, isSecret: true },
@@ -372,7 +374,7 @@ describe('workflows in projects and workspaces', () => {
 
     it('refuses one name twice, and a plain variable whose name starts with SECRET_', async () => {
       const id = await create()
-      const set = vi.spyOn(mockDb, 'setWorkflowEnvVars')
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
       set.mockClear()
       const twice = await patch(id, {
         envVars: [
@@ -399,7 +401,7 @@ describe('workflows in projects and workspaces', () => {
       await mockDb.updateWorkflow(id, { envVars: JSON.stringify(stored) })
       const read = await (await app.request(url(`/api/workflows/${id}`))).json()
       expect(read.envVars).not.toContain('hunter2')
-      const set = vi.spyOn(mockDb, 'setWorkflowEnvVars')
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
       set.mockClear()
 
       const stale = await patch(id, {
@@ -415,6 +417,43 @@ describe('workflows in projects and workspaces', () => {
       })
       expect(fresh.status).toBe(200)
       expect(set).toHaveBeenCalledTimes(1)
+    })
+
+    it('answers 409, keeping the other editor’s save, when the variables change while it is being written', async () => {
+      const id = await create()
+      await mockDb.updateWorkflow(id, { envVars: JSON.stringify(stored) })
+      const read = await (await app.request(url(`/api/workflows/${id}`))).json()
+      // Another editor's save lands after this request read the row and before it writes.
+      const theirs = JSON.stringify([{ name: 'REGION', value: 'theirs', isSecret: false }])
+      const decode = mockDb.decodeWorkflowEnvVars.bind(mockDb)
+      vi.spyOn(mockDb, 'decodeWorkflowEnvVars').mockImplementation(async (workflow) => {
+        const decoded = await decode(workflow)
+        await mockDb.updateWorkflow(id, { envVars: theirs })
+        return decoded
+      })
+      const res = await patch(id, {
+        name: 'Renamed with it',
+        envVars: [{ name: 'REGION', value: 'mine' }],
+        envVarsBase: read.envVars,
+      })
+      expect(res.status).toBe(409)
+      // Nothing of the refused save is stored: neither its variables nor its name.
+      expect(await mockDb.getWorkflowById(id)).toMatchObject({ envVars: theirs, name: 'Env' })
+    })
+
+    it('saves the variables and the other fields together', async () => {
+      const id = await create()
+      const set = vi.spyOn(mockDb, 'updateWorkflow')
+      const res = await patch(id, {
+        name: 'Both',
+        envVars: [{ name: 'REGION', value: 'eu' }],
+      })
+      expect(res.status).toBe(200)
+      expect(set).toHaveBeenCalledTimes(1)
+      expect(await res.json()).toMatchObject({
+        name: 'Both',
+        envVars: JSON.stringify([{ name: 'REGION', value: 'eu', isSecret: false }]),
+      })
     })
   })
 })

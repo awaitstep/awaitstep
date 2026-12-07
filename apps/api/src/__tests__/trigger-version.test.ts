@@ -3,6 +3,7 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import {
   createTestApp,
   mockDb,
+  removeStoredVersion,
   resetStore,
   TEST_ORG_ID,
   TEST_PROJECT_ID,
@@ -37,7 +38,9 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
               triggeredUnder.names.push(String(config.options?.['workflowName']))
               triggeredUnder.params.push(params)
               triggeredUnder.instanceIds.push(options?.instanceId)
-              return Promise.resolve({ instanceId: options?.instanceId ?? 'inst-1' })
+              // A new id each time, as a provider gives: a workflow has one run per instance.
+              const made = `inst-${triggeredUnder.instanceIds.length}`
+              return Promise.resolve({ instanceId: options?.instanceId ?? made })
             }
           }
           if (property === 'sendEvent') {
@@ -152,7 +155,7 @@ describe('POST /workflows/:id/trigger records the deployed version', () => {
 
   it('records the number of a deployed version deleted since', async () => {
     await deployed('dep-1', 'v-1', 'conn-a')
-    await mockDb.deleteVersion('v-1')
+    removeStoredVersion('v-1')
     const res = await trigger(app, 'conn-a')
     expect(res.status).toBe(201)
     expect(await res.json()).toMatchObject({ versionId: null, versionNumber: 1 })

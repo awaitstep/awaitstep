@@ -115,6 +115,15 @@ export async function runDeploy(
       deployedName: result.deployedName,
       error: result.error,
       reports: prepared.reports,
+      // The settings it went out with, stored with the success itself.
+      ...(status === 'success' && {
+        remember: {
+          id: nanoid(),
+          provider: prepared.connectionProvider,
+          config: configSnapshot,
+          updatedBy: c.get('userId'),
+        },
+      }),
     })
   } catch (err) {
     // The deploy happened (or didn't) whatever the row says: the caller still
@@ -123,14 +132,6 @@ export async function runDeploy(
   }
 
   if (status === 'success') {
-    await db.upsertDeploymentConfig({
-      id: nanoid(),
-      workflowId: workflow.id,
-      connectionId,
-      provider: prepared.connectionProvider,
-      config: configSnapshot,
-      updatedBy: c.get('userId'),
-    })
     await recordAudit(c, {
       event: 'workflow.deploy',
       facts: {

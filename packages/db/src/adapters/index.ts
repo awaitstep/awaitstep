@@ -1,3 +1,4 @@
+import type { NoticesToClear } from './notice-clearing.js'
 import type {
   ItemDeployAccountRow,
   ItemDeploymentDetailRow,
@@ -47,14 +48,15 @@ import type {
   LibraryBundle,
   LibraryBundleRoots,
   LibraryBundleLimits,
-  WorkflowLibraryUses,
   WorkflowCustomNode,
   WorkflowCustomNodeTemplate,
   WorkflowCustomNodeReach,
   LibraryConsumerPlace,
   LibraryConsumers,
   LibraryFile,
+  LibraryFileRemoval,
   LibraryFileSummary,
+  LibraryFileWrite,
   LibraryItem,
   LibraryItemAccess,
   LibraryItemSources,
@@ -76,13 +78,13 @@ import type {
   PublishLibraryVersionOutcome,
   RestoreLibraryVersionData,
   UpdateLibraryItemData,
-  UpsertLibraryFileData,
 } from '../library-types.js'
 import { eq, and, desc, or, lt, sql, aliasedTable } from 'drizzle-orm'
 import type {
   DatabaseAdapter,
   WorkflowEnvVar,
   WorkflowListFilter,
+  WorkflowUpdate,
   WorkflowWithStatus,
 } from '../adapter.js'
 import type {
@@ -109,6 +111,8 @@ import type {
   RunOutcome,
   FailurePlace,
   VersionDeleteCheck,
+  VersionSave,
+  VersionSaveOutcome,
   LatestVersionForSave,
   LiveDeploymentRow,
   ConnectionCoverage,
@@ -134,6 +138,9 @@ import type {
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
+  WorkflowFileWrite,
+  WorkflowFileRemoval,
+  HandlerConversionWrite,
   TestSession,
   TestSessionCutoffs,
   TestSessionStatus,
@@ -277,6 +284,7 @@ import { SharedWorkflowsAdapter } from './shared-workflows.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { VersionsAdapter } from './versions.js'
+import { VersionSavesAdapter } from './version-saves.js'
 import { ConnectionsAdapter } from './connections.js'
 import { ProjectConnectionsAdapter } from './project-connections.js'
 import { RunsAdapter } from './runs.js'
@@ -300,6 +308,8 @@ import { AccountAdapter } from './account.js'
 import { ImagesAdapter } from './images.js'
 import { LibraryFields, type LibraryTables } from './library-fields.js'
 import { LibraryFilesAdapter } from './library-files.js'
+import { LibraryFileWritesAdapter } from './library-file-writes.js'
+import { WorkflowFileWritesAdapter } from './workflow-file-writes.js'
 import { LibraryItemsAdapter } from './library-items.js'
 import { LibraryUsagesAdapter } from './library-usages.js'
 import { LibraryBundleAdapter } from './library-bundle.js'
@@ -381,12 +391,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _audit: AuditAdapter
   private _notifications: NotificationsAdapter
   private _versions: VersionsAdapter
+  private _versionSaves: VersionSavesAdapter
   private _connections: ConnectionsAdapter
   private _projectConnections: ProjectConnectionsAdapter
   private _runs: RunsAdapter
   private _runDeliveries: RunDeliveriesAdapter
   private _runSteps: RunStepsAdapter
   private _workflowFiles: WorkflowFilesAdapter
+  private _workflowFileWrites: WorkflowFileWritesAdapter
   private _testSessions: TestSessionsAdapter
   private _deployments: DeploymentsAdapter
   private _apiKeys: ApiKeysAdapter
@@ -398,6 +410,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _images: ImagesAdapter
   private _libraryItems: LibraryItemsAdapter
   private _libraryFiles: LibraryFilesAdapter
+  private _libraryFileWrites: LibraryFileWritesAdapter
   private _libraryVersions: LibraryVersionsAdapter
   private _libraryUsages: LibraryUsagesAdapter
   private _libraryBundle: LibraryBundleAdapter
@@ -588,6 +601,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       deployments: schema.deployments,
       workflowVersions: schema.workflowVersions,
       user: schema.user,
+      notifications: schema.notifications,
     }
     this._projectConnections = new ProjectConnectionsAdapter(
       db,
@@ -636,6 +650,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       this._dialect,
     )
     this._workflowFiles = new WorkflowFilesAdapter(db, schema.workflowFiles)
+    this._workflowFileWrites = new WorkflowFileWritesAdapter(
+      db,
+      {
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+        deploymentConfigs: schema.deploymentConfigs,
+      },
+      this._dialect,
+    )
     this._testSessions = new TestSessionsAdapter(
       db,
       schema.testSessions,
@@ -652,6 +675,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.projects,
       schema.deploymentLibraryVersions,
       schema.runReportKeys,
+      schema.deploymentConfigs,
     )
     const keyTables = {
       apiKeys: schema.apiKeys,
@@ -728,6 +752,24 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       libraryTables,
       libraryFields,
       libraryRoles,
+      this._dialect,
+    )
+    this._versionSaves = new VersionSavesAdapter(
+      db,
+      {
+        workflowVersions: schema.workflowVersions,
+        workflows: schema.workflows,
+        workflowFiles: schema.workflowFiles,
+      },
+      this._versions,
+      this._workflowFiles,
+      this._libraryUsages,
+      this._dialect,
+    )
+    this._libraryFileWrites = new LibraryFileWritesAdapter(
+      db,
+      libraryTables,
+      this._libraryUsages,
       this._dialect,
     )
     this._libraryBundle = new LibraryBundleAdapter(db, this._dialect)
@@ -1280,8 +1322,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<InvitationChecks> {
     return this._invitations.checks(organizationId, refs)
   }
-  createInvitations(invitations: CreateInvitationData[]): Promise<void> {
-    return this._invitations.create(invitations)
+  createInvitations(
+    invitations: CreateInvitationData[],
+    options?: { now?: string; pending?: 'refuse' | 'skip' },
+  ): Promise<string[]> {
+    return this._invitations.create(invitations, options)
   }
   listInvitations(organizationId: string, viewerId: string, now: string): Promise<InvitationRow[]> {
     return this._invitations.listByOrganization(organizationId, viewerId, now)
@@ -1467,20 +1512,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }))
     return paginateResults(withStatus, limit, (row) => row.createdAt)
   }
-  updateWorkflow(
+  async updateWorkflow(
     id: string,
-    data: {
-      name?: string
-      description?: string
-      currentVersionId?: string | null
-      envVars?: string | null
-      triggerCode?: string | null
-      dependencies?: string | null
-      deployConfig?: string | null
-      projectId?: string
-    },
-  ): Promise<Workflow> {
-    return this._workflows.update(id, data)
+    { envVarList, ...data }: WorkflowUpdate,
+    guard?: { storedEnvVars: string | null },
+  ): Promise<Workflow | null> {
+    // Encrypted before the statement: the write itself stays one UPDATE.
+    const envVars = envVarList && { envVars: await this.storedEnvVars(envVarList) }
+    return this._workflows.update(id, { ...data, ...envVars }, guard)
   }
   deleteWorkflow(id: string): Promise<void> {
     return this._workflows.delete(id)
@@ -1617,9 +1656,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notify(entry: NotificationInsert): Promise<NotifiedRecipient[]> {
     return this._notifications.notify(entry)
   }
-  clearNotificationsByPrefix(organizationId: string, prefixes: string[]): Promise<void> {
-    return this._notifications.clearByPrefix(organizationId, prefixes)
-  }
   clearNotifications(organizationId: string, groupKey: string): Promise<void> {
     return this._notifications.clear(organizationId, groupKey)
   }
@@ -1671,18 +1707,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
   }
-  updateLatestVersionIfIrMatches(
-    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version'>,
-    expectedIr: string,
-    patch: UpdateVersionData,
-  ): Promise<WorkflowVersion | null> {
-    return this._versions.updateIfIrMatches(latest, expectedIr, patch)
-  }
-  advanceCurrentVersion(
-    workflowId: string,
-    version: Pick<WorkflowVersion, 'id' | 'version'>,
-  ): Promise<boolean> {
-    return this._versions.advanceCurrent(workflowId, version)
+  saveVersion(save: VersionSave): Promise<VersionSaveOutcome> {
+    return this._versionSaves.save(save)
   }
   async getNextVersionNumber(workflowId: string): Promise<number> {
     const max = await this._versions.getMaxVersionNumber(workflowId)
@@ -1703,8 +1729,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null> {
     return this._versions.deleteCheck(versionId, workflowId)
   }
-  deleteVersion(id: string): Promise<void> {
-    return this._versions.delete(id)
+  deleteVersionIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null> {
+    return this._versions.deleteIfAllowed(versionId, workflowId, keep)
   }
 
   // Connections
@@ -1784,8 +1814,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
   }
-  deleteConnection(id: string): Promise<boolean> {
-    return this._connections.delete(id)
+  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean> {
+    return this._connections.delete(id, clearNotices)
   }
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null> {
     return this._connections.getOwnedByProject(id, projectId)
@@ -1828,7 +1858,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   createProjectConnection(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null> {
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null> {
     return this._projectConnections.create(input)
   }
   setProjectDefaultConnection(projectId: string, connectionId: string): Promise<string | null> {
@@ -1845,7 +1875,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   removeProjectConnection(
     projectId: string,
     connectionId: string,
-    options?: { fixedProviders?: readonly string[] },
+    options?: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear },
   ): Promise<ProjectConnectionRemoval | null> {
     return this._projectConnections.remove(projectId, connectionId, options)
   }
@@ -1973,26 +2003,17 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   upsertWorkflowFiles(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]> {
     return this._workflowFiles.upsertMany(rows)
   }
-  createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null> {
-    return this._workflowFiles.createIfAbsent(data)
+  getWorkflowFileHash(workflowId: string, path: string): Promise<string | null> {
+    return this._workflowFiles.getHash(workflowId, path)
   }
-  createWorkflowFilesIfAbsent(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]> {
-    return this._workflowFiles.createManyIfAbsent(rows)
+  writeWorkflowFile(write: WorkflowFileWrite): Promise<WorkflowFileSummary | null> {
+    return this._workflowFileWrites.write(write)
   }
-  updateWorkflowFileIfMatches(
-    data: UpsertWorkflowFileData,
-    expectedHash: string,
-  ): Promise<WorkflowFile | null> {
-    return this._workflowFiles.updateIfMatches(data, expectedHash)
+  deleteWorkflowFile(removal: WorkflowFileRemoval): Promise<boolean> {
+    return this._workflowFileWrites.remove(removal)
   }
-  replaceWorkflowFiles(
-    workflowId: string,
-    rows: UpsertWorkflowFileData[],
-  ): Promise<WorkflowFile[]> {
-    return this._workflowFiles.replaceAll(workflowId, rows)
-  }
-  deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean> {
-    return this._workflowFiles.deleteByPath(workflowId, path, expectedHash)
+  convertWorkflowHandlers(data: HandlerConversionWrite): Promise<WorkflowFileSummary[] | null> {
+    return this._workflowFileWrites.convertHandlers(data)
   }
 
   // Test sessions
@@ -2389,17 +2410,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     }
   }
 
-  async setWorkflowEnvVars(workflowId: string, vars: WorkflowEnvVar[]): Promise<void> {
-    let toStore = vars
-    if (this._crypto) {
-      toStore = await Promise.all(
-        vars.map(async (v) => {
-          if (!v.isSecret) return v
-          return { ...v, value: await this._crypto!.encrypt(v.value) }
-        }),
-      )
-    }
-    await this._workflows.update(workflowId, { envVars: JSON.stringify(toStore) })
+  /** A workflow's own variables as its column holds them: secret values encrypted. */
+  private async storedEnvVars(vars: WorkflowEnvVar[]): Promise<string> {
+    const crypto = this._crypto
+    if (!crypto) return JSON.stringify(vars)
+    return JSON.stringify(
+      await Promise.all(
+        vars.map(async (v) => (v.isSecret ? { ...v, value: await crypto.encrypt(v.value) } : v)),
+      ),
+    )
   }
 
   findEnvVarsByNames(
@@ -2537,20 +2556,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getLibraryFile(itemId: string, path: string): Promise<LibraryFile | null> {
     return this._libraryFiles.get(itemId, path)
   }
-  upsertLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile> {
-    return this._libraryFiles.upsert(data)
+  writeLibraryFile(write: LibraryFileWrite): Promise<LibraryFileSummary | null> {
+    return this._libraryFileWrites.write(write)
   }
-  createLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile | null> {
-    return this._libraryFiles.createIfAbsent(data)
-  }
-  updateLibraryFileIfMatches(
-    data: UpsertLibraryFileData,
-    expectedHash: string,
-  ): Promise<LibraryFile | null> {
-    return this._libraryFiles.updateIfMatches(data, expectedHash)
-  }
-  deleteLibraryFile(itemId: string, path: string, expectedHash?: string): Promise<boolean> {
-    return this._libraryFiles.delete(itemId, path, expectedHash)
+  deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean> {
+    return this._libraryFileWrites.remove(removal)
   }
   getLibraryTree(
     itemId: string,
@@ -2595,14 +2605,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<PublishLibraryVersionOutcome> {
     return this._libraryVersions.publish(data, keep)
   }
-  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<void> {
+  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<boolean> {
     return this._libraryVersions.restore(data)
   }
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void> {
     return this._libraryUsages.rewrite(place, slugs)
-  }
-  rewriteWorkflowLibraryUsages(uses: WorkflowLibraryUses): Promise<void> {
-    return this._libraryUsages.rewriteWorkflow(uses)
   }
   resolveLibraryBundle(
     roots: LibraryBundleRoots,

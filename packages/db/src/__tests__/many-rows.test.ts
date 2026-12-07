@@ -42,22 +42,9 @@ describe.each([
       size: 9,
     }))
 
-  it('upserts and replaces 40 workflow files, returning every row', async () => {
+  it('upserts 40 workflow files, returning every row', async () => {
     expect(await h.adapter.upsertWorkflowFiles(files(40, 'a'))).toHaveLength(40)
-    const replaced = await h.adapter.replaceWorkflowFiles('wf-enrich', files(30, 'b'))
-    expect(replaced.map((f) => f.path).sort()).toEqual(
-      files(30, 'b')
-        .map((f) => f.path)
-        .sort(),
-    )
-    expect(await h.count('workflow_files', "workflow_id = 'wf-enrich'")).toBe(30)
-  })
-
-  it('keeps the old files when a replace fails partway', async () => {
-    await h.adapter.upsertWorkflowFiles(files(5, 'a'))
-    const broken = [...files(20, 'b'), { ...files(1, 'c')[0]!, workflowId: 'wf-gone' }]
-    await expect(h.adapter.replaceWorkflowFiles('wf-enrich', broken)).rejects.toThrow()
-    expect(await h.count('workflow_files', "workflow_id = 'wf-enrich'")).toBe(5)
+    expect(await h.count('workflow_files', "workflow_id = 'wf-enrich'")).toBe(40)
   })
 
   it('moves 100 workflows between workspaces in one statement', async () => {

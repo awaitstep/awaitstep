@@ -192,6 +192,45 @@ describe.each([
       expect(available.map((c) => c.id)).not.toContain('c-own')
     })
 
+    it('points a workspace at the new account in the same unit, or writes nothing', async () => {
+      await add(['c-prod'])
+      // A workspace of another project: neither the account nor the pick is written.
+      expect(
+        await h.adapter.createProjectConnection(
+          owned({ id: 'c-out', forWorkspace: { workspaceId: 'ws-202', setBy: 'u-ama' } }),
+        ),
+      ).toBeNull()
+      expect(await h.count('connections', "id = 'c-out'")).toBe(0)
+      expect(await h.count('project_connections', "connection_id = 'c-out'")).toBe(0)
+      expect(await h.count('workspace_connections')).toBe(0)
+
+      const made = await h.adapter.createProjectConnection(
+        owned({ forWorkspace: { workspaceId: 'ws-sales', setBy: 'u-ama' } }),
+      )
+      // Not the project's default: that one stays.
+      expect(made).toEqual({
+        id: 'c-own',
+        name: 'Checkout staging',
+        isDefault: false,
+        workspaceName: 'Sales',
+      })
+      expect(
+        await h.count(
+          'workspace_connections',
+          "workspace_id = 'ws-sales' AND connection_id = 'c-own'",
+        ),
+      ).toBe(1)
+
+      // A workspace that already deployed elsewhere moves to the new account.
+      await h.adapter.createProjectConnection(
+        owned({ id: 'c-own-2', forWorkspace: { workspaceId: 'ws-sales', setBy: 'u-ben' } }),
+      )
+      expect(await h.count('workspace_connections', "workspace_id = 'ws-sales'")).toBe(1)
+      expect(
+        await h.count('workspace_connections', "connection_id = 'c-own-2' AND set_by = 'u-ben'"),
+      ).toBe(1)
+    })
+
     it('takes over the default when asked, and leaves it otherwise', async () => {
       await add(['c-prod'])
       await h.adapter.createProjectConnection(owned({ id: 'c-own-1' }))
@@ -484,6 +523,37 @@ describe.each([
       expect(await h.count('connections', "id = 'c-own'")).toBe(0)
       const listed = await h.adapter.listProjectConnections('p-101', 'org-acme')
       expect(listed?.connections.map((c) => [c.id, c.isDefault])).toEqual([['c-prod', true]])
+    })
+
+    it('takes a deleted account’s notifications with it, and keeps those of one only taken off', async () => {
+      const notice = (id: string, connectionId: string) => ({
+        id,
+        organizationId: 'org-acme',
+        userId: 'u-ama',
+        kind: 'expiry' as const,
+        event: 'connection.token_expiring',
+        groupKey: `connection.token_expiring:${connectionId}:2026-11-05`,
+        createdAt: T0,
+        updatedAt: T0,
+      })
+      await add(['c-prod', 'c-sandbox'])
+      await h.adapter.createProjectConnection(owned())
+      await h.db
+        .insert(h.schema.notifications)
+        .values([notice('n-own', 'c-own'), notice('n-shared', 'c-sandbox')])
+      const clear = (connectionId: string) => ({
+        clearNotices: {
+          organizationId: 'org-acme',
+          prefixes: [`connection.token_expiring:${connectionId}:`],
+        },
+      })
+      // A shared account leaves the project but still exists: its warnings still hold.
+      await h.adapter.removeProjectConnection('p-101', 'c-sandbox', clear('c-sandbox'))
+      expect(await h.count('notifications')).toBe(2)
+      // The project's own is deleted: nothing is left to warn about.
+      await h.adapter.removeProjectConnection('p-101', 'c-own', clear('c-own'))
+      expect(await h.count('notifications', "id = 'n-own'")).toBe(0)
+      expect(await h.count('notifications', "id = 'n-shared'")).toBe(1)
     })
 
     it('leaves no default when the default goes and more than one is left', async () => {

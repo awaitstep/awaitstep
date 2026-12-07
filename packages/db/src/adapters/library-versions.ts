@@ -1,4 +1,4 @@
-import { aliasedTable, and, desc, eq, sql, type SQL } from 'drizzle-orm'
+import { aliasedTable, and, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import { isUniqueViolation } from '../db-errors.js'
 import type {
   LibraryFileSummary,
@@ -15,7 +15,8 @@ import type {
   PublishLibraryVersionOutcome,
   RestoreLibraryVersionData,
 } from '../library-types.js'
-import { atomically, atomicallyReturning } from './atomic.js'
+import { atomicallyReturning } from './atomic.js'
+import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -26,6 +27,7 @@ import {
 } from './json-array.js'
 import type { LibraryFields, LibraryTables } from './library-fields.js'
 import type { LibraryFilesAdapter } from './library-files.js'
+import { holdLibraryItem } from './library-item-row.js'
 import type { LibraryUsagesAdapter } from './library-usages.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -355,8 +357,12 @@ export class LibraryVersionsAdapter {
     keep: number,
   ): Promise<PublishLibraryVersionOutcome> {
     if (data.rewrite) {
-      const written = await this.files.updateIfMatches(data.rewrite.file, data.rewrite.expectedHash)
-      if (!written) return { ok: false, reason: 'changed' }
+      const written = (await this.files.updateIfMatchesStatement(
+        this.db,
+        data.rewrite.file,
+        data.rewrite.expectedHash,
+      )) as unknown[]
+      if (written.length === 0) return { ok: false, reason: 'changed' }
     }
     const v = this.t.libraryVersions
     const now = new Date().toISOString()
@@ -407,21 +413,35 @@ export class LibraryVersionsAdapter {
           .where(and(eq(i.id, itemId), inserted))
           .returning({ id: i.id })
         return [
+          ...holdLibraryItem(tx, this.dialect, i, itemId),
           insert,
           prune,
           touch,
           ...(removed ? [removed] : []),
-          ...this.usages.rewriteStatements(tx, data.item, data.usageSlugs, {
-            from: v,
-            condition: eq(v.id, data.id),
-          }),
+          // The usage rows follow what the item now holds, judged in the
+          // statements themselves: the version's imports are recorded, and
+          // what neither the working copy nor a kept version imports goes.
+          ...this.usages.fileImportStatements(
+            tx,
+            itemId,
+            { ...data.convention, added: data.imports, removed: [] },
+            now,
+            inserted,
+          ),
+          this.usages.dropUnusedItemSlugsStatement(
+            tx,
+            itemId,
+            data.convention,
+            undefined,
+            inserted,
+          ),
         ]
       })
     } catch (error) {
       if (isUniqueViolation(error)) return { ok: false, reason: 'conflict' }
       throw error
     }
-    const [inserted, pruned] = results
+    const [inserted, pruned] = results.slice(this.dialect === 'pg' ? 1 : 0)
     const row = inserted?.[0]
     // Another publish moved the latest after this one was judged.
     if (!row) return { ok: false, reason: 'conflict' }
@@ -437,16 +457,59 @@ export class LibraryVersionsAdapter {
     }
   }
 
-  /** Replaces part of the working copy with a version's code, and rewrites the usage rows: one unit. */
-  async restore(data: RestoreLibraryVersionData): Promise<void> {
+  /**
+   * Replaces the working copy with a version's code and brings the usage
+   * rows in line, as one unit — and only while the item's latest version is
+   * still the one the restore was judged against (`expectedSeq`), checked in
+   * every statement: a publish that landed first leaves everything as it
+   * was. What is replaced is decided in the DELETE itself (everything but
+   * `keepPath`), never from a list read earlier, so a file created meanwhile
+   * does not survive. False when nothing was restored.
+   */
+  async restore(data: RestoreLibraryVersionData): Promise<boolean> {
     const itemId = data.item.itemId
-    await atomically(this.db, (tx) => {
-      const removed = this.files.deletePathsStatement(tx, itemId, data.removePaths)
-      return [
-        ...(removed ? [removed] : []),
-        ...this.files.upsertStatements(tx, data.files),
-        ...this.usages.rewriteStatements(tx, data.item, data.usageSlugs),
-      ]
-    })
+    const f = this.t.libraryItemFiles
+    const i = this.t.libraryItems
+    const last = aliasedTable(this.t.libraryVersions, 'lrl')
+    const now = new Date().toISOString()
+    const judged = sql`(select coalesce(max(${last.seq}), 0) from ${aliasedFrom(last)} where ${last.itemId} = ${itemId}) = ${data.expectedSeq}`
+    const here = and(eq(i.id, itemId), judged)
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      ...holdLibraryItem(tx, this.dialect, i, itemId),
+      // Answers whether the restore still stands: every later statement asks the same.
+      tx.select({ id: i.id }).from(i).where(here),
+      tx
+        .delete(f)
+        .where(
+          and(
+            eq(f.itemId, itemId),
+            ...(data.keepPath === undefined ? [] : [ne(f.path, data.keepPath)]),
+            judged,
+          ),
+        )
+        .returning({ id: f.id }),
+      // One guarded INSERT … SELECT per file; a path still stored (the kept one) is left as it is.
+      ...this.files.rowsToStore([...data.files, ...(data.filesIfAbsent ?? [])], now).map((row) =>
+        tx
+          .insert(f)
+          .select(
+            tx
+              .select(boundFields(f, { ...row }))
+              .from(i)
+              .where(here),
+          )
+          .onConflictDoNothing({ target: [f.itemId, f.path] })
+          .returning({ id: f.id }),
+      ),
+      ...this.usages.fileImportStatements(
+        tx,
+        itemId,
+        { ...data.convention, added: data.imports, removed: [] },
+        now,
+        judged,
+      ),
+      this.usages.dropUnusedItemSlugsStatement(tx, itemId, data.convention, undefined, judged),
+    ])
+    return (results[this.dialect === 'pg' ? 1 : 0]?.length ?? 0) > 0
   }
 }

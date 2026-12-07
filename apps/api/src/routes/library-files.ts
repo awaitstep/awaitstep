@@ -12,17 +12,17 @@ import {
   isProjectCodePath,
   libraryFilePathError,
   libraryIconError,
-  libraryImportSlugs,
   nodeVersionFolder,
   packageManifestWriteErrors,
   projectFileBytes,
   validatePackageManifest,
 } from '@awaitstep/ir'
-import { draftFolders } from '../lib/library-check.js'
+import type { LibraryFileWrite, LibraryImportChange, LibraryKind } from '@awaitstep/db'
+import { codeImports, draftFolders } from '../lib/library-check.js'
 import {
   LIBRARY_CONVENTIONS as CONVENTIONS,
+  LIBRARY_IMPORT_CONVENTION,
   libraryFileRecord,
-  refreshLibraryUsages,
 } from '../lib/library-records.js'
 import { etag, requestedHash } from '../lib/project-files.js'
 import { zValidator } from '../lib/validation.js'
@@ -169,22 +169,33 @@ libraryFiles.put('/items/:id/files/:path{.+}', zValidator('json', putFileSchema)
     existing.map((f) => f.path),
   )
   if (collision) return c.json({ error: `"${path}" would overwrite "${collision}"` }, 422)
-  if (!current && existing.length >= MAX_PROJECT_FILES) {
-    return c.json({ error: `Maximum ${MAX_PROJECT_FILES} files` }, 422)
-  }
-  const total = existing.reduce((sum, f) => sum + (f.path === path ? 0 : f.size), 0) + size
-  if (total > MAX_PROJECT_TOTAL_BYTES) {
-    return c.json({ error: `Files would exceed ${MAX_PROJECT_TOTAL_BYTES} bytes` }, 422)
-  }
+  const overCap = capError(existing, path, size)
+  if (overCap) return c.json({ error: overCap }, 422)
 
-  const row = { id: nanoid(), itemId: item.id, path, source, hash: contentHash(source), size }
-  const saved = mustCreate
-    ? await db.createLibraryFile(row)
-    : expected === null
-      ? await db.upsertLibraryFile(row)
-      : await db.updateLibraryFileIfMatches(row, expected)
+  // The checks above answer fast and say why; the write carries its own
+  // copy of the ones another writer could break between here and there.
+  const mode = mustCreate ? 'create' : expected === null ? 'put' : { replace: expected }
+  const imports = code ? importChange(item, { path, source }, previous, mode) : null
+  const saved = await db.writeLibraryFile({
+    file: { id: nanoid(), itemId: item.id, path, source, hash: contentHash(source), size },
+    mode,
+    limits: { maxFiles: MAX_PROJECT_FILES, maxTotalBytes: MAX_PROJECT_TOTAL_BYTES },
+    ...(folder && { versionFolder: folder }),
+    ...(imports && { imports }),
+  })
   if (!saved) {
-    const latest = await db.getLibraryFile(item.id, path)
+    // Refused in the write itself: read once what stands in its way now.
+    const [files, nowPublished] = await Promise.all([
+      db.listLibraryFileSummaries(item.id),
+      folder ? db.libraryVersionExists(item.id, folder) : Promise.resolve(false),
+    ])
+    if (folder && nowPublished) return c.json({ error: readOnlyFolder(folder) }, 409)
+    const latest = files.find((f) => f.path === path) ?? null
+    const unmet = mustCreate
+      ? latest !== null
+      : expected !== null && (latest === null || (expected !== '*' && latest.hash !== expected))
+    const overCapNow = unmet ? null : capError(files, path, size)
+    if (overCapNow) return c.json({ error: overCapNow }, 422)
     const error = mustCreate
       ? 'File already exists'
       : latest
@@ -192,31 +203,60 @@ libraryFiles.put('/items/:id/files/:path{.+}', zValidator('json', putFileSchema)
         : 'File does not exist'
     return c.json({ error, currentHash: latest?.hash ?? null }, 409)
   }
-  // Only a write that changed what the file imports changes the usage rows.
-  if (
-    code &&
-    libraryImportSlugs([source]).join() !== libraryImportSlugs([previous?.source ?? '']).join()
-  ) {
-    await refreshLibraryUsages(db, item)
-  }
   c.header('ETag', etag(saved.hash))
   return c.json(libraryFileRecord(saved), current ? 200 : 201)
 })
+
+/** The item's file-count or total-size cap this write would break, counting the file itself once. */
+function capError(
+  files: readonly { path: string; size: number }[],
+  path: string,
+  size: number,
+): string | null {
+  const others = files.filter((f) => f.path !== path)
+  // The count stops a new file only: a stored one is replaced where it is.
+  if (others.length === files.length && files.length >= MAX_PROJECT_FILES) {
+    return `Maximum ${MAX_PROJECT_FILES} files`
+  }
+  const total = others.reduce((sum, f) => sum + f.size, 0) + size
+  if (total > MAX_PROJECT_TOTAL_BYTES) return `Files would exceed ${MAX_PROJECT_TOTAL_BYTES} bytes`
+  return null
+}
+
+/**
+ * What the write changes in what the item imports, or null when nothing:
+ * only a write that changed what the file imports touches the usage rows.
+ */
+function importChange(
+  item: { kind: LibraryKind; slug: string },
+  file: { path: string; source: string },
+  previous: { source: string; hash: string } | null,
+  mode: LibraryFileWrite['mode'],
+): LibraryImportChange | null {
+  const next = codeImports([file], item)
+  const before = previous ? codeImports([{ path: file.path, source: previous.source }], item) : []
+  // Only a write pinned to the content read can take that content's imports
+  // as already recorded; any other may land on a file someone changed since.
+  const pinned = typeof mode === 'object' && mode.replace === previous?.hash
+  const added = pinned ? next.filter((slug) => !before.includes(slug)) : next
+  const removed = before.filter((slug) => !next.includes(slug))
+  if (added.length === 0 && removed.length === 0) return null
+  return { ...LIBRARY_IMPORT_CONVENTION, added, removed }
+}
 
 libraryFiles.delete('/items/:id/files/:path{.+}', async (c) => {
   const db = c.get('db')
   const found = c.get('libraryItem')!
   const path = c.req.param('path')
   const expected = requestedHash(c.req.header('If-Match'))
-  const removed = await db.deleteLibraryFile(
-    found.item.id,
+  // A code file's usage rows go in the same unit, judged on what the delete left.
+  const removed = await db.deleteLibraryFile({
+    itemId: found.item.id,
     path,
-    expected !== null && expected !== '*' ? expected : undefined,
-  )
-  if (removed) {
-    if (isProjectCodePath(path)) await refreshLibraryUsages(db, found.item)
-    return c.body(null, 204)
-  }
+    ...(expected !== null && expected !== '*' && { expectedHash: expected }),
+    ...(isProjectCodePath(path) && { imports: LIBRARY_IMPORT_CONVENTION }),
+  })
+  if (removed) return c.body(null, 204)
   const folder = found.item.kind === 'node' ? nodeVersionFolder(path) : null
   const [current, published] = await Promise.all([
     db.getLibraryFile(found.item.id, path),

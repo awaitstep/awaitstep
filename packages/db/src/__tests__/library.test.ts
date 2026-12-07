@@ -36,6 +36,8 @@ function item(id: string, over: Partial<CreateLibraryItemData> = {}): CreateLibr
   }
 }
 
+const CONVENTION = { importPrefix: '#modules/', codeExtensions: ['ts', 'js'] }
+
 function files(n = 1): LibraryVersionFile[] {
   return Array.from({ length: n }, (_, k) => ({
     path: `f${k}.ts`,
@@ -104,7 +106,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: [],
         rewrite: null,
-        usageSlugs: imports,
+        convention: CONVENTION,
       },
       3,
     )
@@ -231,7 +233,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: ['1.0.0/node.json', '1.0.0/template.ts'],
         rewrite: null,
-        usageSlugs: [],
+        convention: CONVENTION,
       },
       3,
     )
@@ -286,7 +288,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: ['1.0.0/node.json'],
         rewrite: null,
-        usageSlugs: [],
+        convention: CONVENTION,
       },
       3,
     )
@@ -342,7 +344,7 @@ describe.each([
       imports: [],
       publishedBy: null,
       removePaths: [],
-      usageSlugs: [],
+      convention: CONVENTION,
     }
     const file = { id: 'x', itemId: 'm', path: 'index.ts', source: 'bumped', hash: 'h2', size: 6 }
     expect(
@@ -529,16 +531,91 @@ describe.each([
   it('restores a version into the working copy and rewrites the uses in the same unit', async () => {
     await create(item('fmt', { slug: 'fmt' }))
     await create(item('m'))
-    await h.adapter.restoreLibraryVersion({
-      item: { itemId: 'm', projectId: 'p-101', workspaceId: 'ws-sales' },
-      removePaths: ['index.ts'],
-      files: [{ id: 'r1', itemId: 'm', path: 'lib/a.ts', source: 'a', hash: 'ha', size: 1 }],
-      usageSlugs: ['fmt'],
+    await publish('m', '1.0.0')
+    const restore = (expectedSeq: number) =>
+      h.adapter.restoreLibraryVersion({
+        item: { itemId: 'm', projectId: 'p-101', workspaceId: 'ws-sales' },
+        expectedSeq,
+        files: [
+          {
+            id: 'r1',
+            itemId: 'm',
+            path: 'lib/a.ts',
+            source: "import '#modules/fmt'",
+            hash: 'ha',
+            size: 21,
+          },
+        ],
+        imports: ['fmt'],
+        convention: CONVENTION,
+      })
+    // Judged against a latest a publish has since moved: nothing changes.
+    expect(await restore(0)).toBe(false)
+    expect((await h.adapter.listLibraryFileSummaries('m')).map((f) => f.path)).toEqual(['index.ts'])
+    expect((await h.adapter.getLibraryUsages('u-ama', 'fmt')).usedBy.visible).toEqual([])
+
+    // A file created since the caller looked is replaced with the rest.
+    await h.adapter.writeLibraryFile({
+      file: {
+        id: 'late',
+        itemId: 'm',
+        path: 'late.ts',
+        source: "import '#modules/gone'",
+        hash: 'hl',
+        size: 22,
+      },
+      mode: 'put',
+      limits: { maxFiles: 100, maxTotalBytes: 1e6 },
+      imports: { ...CONVENTION, added: ['gone'], removed: [] },
     })
+    expect(await restore(1)).toBe(true)
     expect((await h.adapter.listLibraryFileSummaries('m')).map((f) => f.path)).toEqual(['lib/a.ts'])
     expect((await h.adapter.getLibraryUsages('u-ama', 'fmt')).usedBy.visible).toMatchObject([
       { id: 'm' },
     ])
+    // The replaced file's import went with it.
+    const slugs = await h.db
+      .select({ slug: h.schema.libraryUsages.slug })
+      .from(h.schema.libraryUsages)
+      .where(eq(h.schema.libraryUsages.consumerItemId, 'm'))
+    expect(slugs.map((row: { slug: string }) => row.slug)).toEqual(['fmt'])
+  })
+
+  it('keeps the one file a restore is told to keep, and adds it only when missing', async () => {
+    await create(item('n', { kind: 'node', files: [] }))
+    const icon = (source: string) => ({
+      id: `icon-${source}`,
+      itemId: 'n',
+      path: 'icon.svg',
+      source,
+      hash: `h-${source}`,
+      size: source.length,
+    })
+    const folderFile = (version: string) => ({
+      id: `t-${version}`,
+      itemId: 'n',
+      path: `${version}/template.ts`,
+      source: 'export {}',
+      hash: 'ht',
+      size: 9,
+    })
+    const restore = (version: string, iconSource: string) =>
+      h.adapter.restoreLibraryVersion({
+        item: { itemId: 'n', projectId: 'p-101', workspaceId: 'ws-sales' },
+        expectedSeq: 0,
+        keepPath: 'icon.svg',
+        files: [folderFile(version)],
+        filesIfAbsent: [icon(iconSource)],
+        imports: [],
+        convention: CONVENTION,
+      })
+    expect(await restore('1.0.1', 'from-version')).toBe(true)
+    expect(await restore('1.0.2', 'again')).toBe(true)
+    const stored = Object.fromEntries(
+      (await h.adapter.listLibraryFiles('n')).map((f) => [f.path, f.source]),
+    )
+    // The open folder was replaced; the icon the working copy had stayed.
+    expect(stored).toEqual({ '1.0.2/template.ts': 'export {}', 'icon.svg': 'from-version' })
   })
 
   it('cascades a deleted consumer’s usage rows away', async () => {
@@ -611,7 +688,7 @@ describe.each([
           publishedBy: null,
           removePaths: ['1.0.1/node.json'],
           rewrite: null,
-          usageSlugs: [],
+          convention: CONVENTION,
         },
         1,
       ),
@@ -717,7 +794,7 @@ describe.each([
         publishedBy: null,
         removePaths: [],
         rewrite: null,
-        usageSlugs: ['fmt'],
+        convention: CONVENTION,
       },
       3,
     )

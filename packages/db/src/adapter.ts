@@ -1,3 +1,4 @@
+import type { NoticesToClear } from './adapters/notice-clearing.js'
 import type { AccountPageReads } from './account-page-types.js'
 import type { ItemPageReads } from './item-page-types.js'
 import type { KeyListReads } from './key-list-types.js'
@@ -16,14 +17,15 @@ import type {
   LibraryBundle,
   LibraryBundleRoots,
   LibraryBundleLimits,
-  WorkflowLibraryUses,
   WorkflowCustomNode,
   WorkflowCustomNodeTemplate,
   WorkflowCustomNodeReach,
   LibraryConsumerPlace,
   LibraryConsumers,
   LibraryFile,
+  LibraryFileRemoval,
   LibraryFileSummary,
+  LibraryFileWrite,
   LibraryItem,
   LibraryItemAccess,
   LibraryItemSources,
@@ -45,7 +47,6 @@ import type {
   PublishLibraryVersionOutcome,
   RestoreLibraryVersionData,
   UpdateLibraryItemData,
-  UpsertLibraryFileData,
 } from './library-types.js'
 import type {
   Workflow,
@@ -71,6 +72,8 @@ import type {
   RunOutcome,
   FailurePlace,
   VersionDeleteCheck,
+  VersionSave,
+  VersionSaveOutcome,
   LatestVersionForSave,
   ConnectionCoverage,
   ConnectionListOptions,
@@ -104,6 +107,9 @@ import type {
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
+  WorkflowFileWrite,
+  WorkflowFileRemoval,
+  HandlerConversionWrite,
   TestSession,
   TestSessionCutoffs,
   TestSessionStatus,
@@ -226,6 +232,21 @@ export interface WorkflowEnvVar {
   name: string
   value: string
   isSecret: boolean
+}
+
+/** The fields a workflow update may set. */
+export interface WorkflowUpdate {
+  name?: string
+  description?: string
+  currentVersionId?: string | null
+  /** The variables column as stored; `envVarList` is the way to set them from a request. */
+  envVars?: string | null
+  /** The workflow's own variables: stored with secret values encrypted, in place of `envVars`. */
+  envVarList?: WorkflowEnvVar[]
+  triggerCode?: string | null
+  dependencies?: string | null
+  deployConfig?: string | null
+  projectId?: string
 }
 
 export interface ResolvedEnvVar {
@@ -481,7 +502,16 @@ export interface DatabaseAdapter
       inProject?: string
     },
   ): Promise<InvitationChecks>
-  createInvitations(invitations: CreateInvitationData[]): Promise<void>
+  /**
+   * Writes the invitations with their places as one unit, and answers the
+   * ids written. None is written once an address is in the organization;
+   * an address with an open invitation stops them all (`pending: 'refuse'`,
+   * the default) or only its own (`'skip'`).
+   */
+  createInvitations(
+    invitations: CreateInvitationData[],
+    options?: { now?: string; pending?: 'refuse' | 'skip' },
+  ): Promise<string[]>
   /** Open, unexpired ones, with places in the projects the viewer can open. */
   listInvitations(organizationId: string, viewerId: string, now: string): Promise<InvitationRow[]>
   getInvitation(id: string): Promise<InvitationView | null>
@@ -548,19 +578,17 @@ export interface DatabaseAdapter
     pagination?: PaginationParams,
     filter?: WorkflowListFilter,
   ): Promise<PaginatedResult<WorkflowWithStatus>>
+  /**
+   * Writes the fields in one statement and answers the row as written. With
+   * `guard`, only while the stored variables are still the text the caller
+   * read. Null when nothing was written: the workflow is gone, or its
+   * variables changed meanwhile.
+   */
   updateWorkflow(
     id: string,
-    data: {
-      name?: string
-      description?: string
-      currentVersionId?: string | null
-      envVars?: string | null
-      triggerCode?: string | null
-      dependencies?: string | null
-      deployConfig?: string | null
-      projectId?: string
-    },
-  ): Promise<Workflow>
+    data: WorkflowUpdate,
+    guard?: { storedEnvVars: string | null },
+  ): Promise<Workflow | null>
   deleteWorkflow(id: string): Promise<void>
   /** Into the target project's oldest workspace, in one statement; null when nothing moved. */
   moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null>
@@ -681,8 +709,6 @@ export interface DatabaseAdapter
   notify(entry: NotificationInsert): Promise<NotifiedRecipient[]>
   /** Deletes a group's rows in the organization (an answered ask, an undone decline). */
   clearNotifications(organizationId: string, groupKey: string): Promise<void>
-  /** Deletes the organization's rows whose group key starts with one of `prefixes`. */
-  clearNotificationsByPrefix(organizationId: string, prefixes: string[]): Promise<void>
   /** Warns live keys' creators before expiry, once per threshold, in one statement; rows written. */
   notifyExpiringKeys(check: ExpiringKeysCheck): Promise<number>
   /** The org home's Failing now: a count and the first row, in one statement. */
@@ -737,29 +763,16 @@ export interface DatabaseAdapter
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
   /**
-   * Saves over `latest` in place, the precondition inside the UPDATE itself:
-   * the row's `ir` must still read `expectedIr` and the workflow must have no
-   * higher version number, so two saves racing on one draft cannot both
-   * succeed and a draft is not saved over once a newer version is there.
-   * (As with every statement-level guard here, Postgres judges the subquery
-   * on the statement's snapshot: a version inserted in the same instant can
-   * still be missed.) Null when nothing matched.
+   * Stores one save of a workflow's version with everything that follows it
+   * — the current-version pointer, the project files it seeds, swaps or
+   * replaces, and the library usage rows — as one unit: all of it, or none.
+   * A draft is saved over only while it still holds the text the caller
+   * read, is still the newest version and has never gone out on any account;
+   * what follows is written only while the version is still the one the save
+   * means. A `new` write at a number that is taken surfaces as
+   * `isUniqueViolation`.
    */
-  updateLatestVersionIfIrMatches(
-    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version'>,
-    expectedIr: string,
-    patch: UpdateVersionData,
-  ): Promise<WorkflowVersion | null>
-  /**
-   * Points the workflow at `version` unless it already points at one with a
-   * higher or equal number — the check inside the UPDATE, so two creators
-   * whose pointer writes land in reverse order cannot leave the workflow on
-   * the older of the two. True when the pointer moved.
-   */
-  advanceCurrentVersion(
-    workflowId: string,
-    version: Pick<WorkflowVersion, 'id' | 'version'>,
-  ): Promise<boolean>
+  saveVersion(save: VersionSave): Promise<VersionSaveOutcome>
   listVersionsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -769,7 +782,16 @@ export interface DatabaseAdapter
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */
   getVersionDeleteCheck(versionId: string, workflowId: string): Promise<VersionDeleteCheck | null>
-  deleteVersion(id: string): Promise<void>
+  /**
+   * Deletes the workflow's version in one statement that carries the rules:
+   * unlocked, not current, not live on any account, with at least `keep`
+   * newer versions. Its number, or null when nothing was deleted.
+   */
+  deleteVersionIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null>
 
   // Connections
   /**
@@ -849,8 +871,11 @@ export interface DatabaseAdapter
   ): Promise<{ organizationId: string } | null>
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
-  /** Whether a row went: false when it was already gone. */
-  deleteConnection(id: string): Promise<boolean>
+  /**
+   * Whether a row went: false when it was already gone. `clearNotices` are
+   * deleted in the same unit once the row is gone.
+   */
+  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean>
   /** The project's own account (never a shared one). */
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null>
 
@@ -888,10 +913,15 @@ export interface DatabaseAdapter
     alreadyAdded: string[]
     defaultId: string | null
   }>
-  /** Connects a new account from the project; null when the project isn't the org's. */
+  /**
+   * Connects a new account from the project, and with `forWorkspace` points
+   * that workspace at it in the same unit (`workspaceName` then). Null when
+   * the project isn't the org's or the workspace isn't the project's:
+   * nothing is written.
+   */
   createProjectConnection(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null>
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null>
   /** Makes one of the project's accounts its default; its name, or null when it isn't one. */
   setProjectDefaultConnection(projectId: string, connectionId: string): Promise<string | null>
   /** Points a workspace at one of the project's accounts, or back to the default. */
@@ -909,7 +939,7 @@ export interface DatabaseAdapter
   removeProjectConnection(
     projectId: string,
     connectionId: string,
-    options?: { fixedProviders?: readonly string[] },
+    options?: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear },
   ): Promise<ProjectConnectionRemoval | null>
   /**
    * What is live on each account a workflow has a successful deployment with (that
@@ -1039,19 +1069,30 @@ export interface DatabaseAdapter
   /** Paths, hashes and sizes only — for listings and ownership checks. */
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]>
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null>
+  /** The stored file's content hash, without its text; null when there is no such file. */
+  getWorkflowFileHash(workflowId: string, path: string): Promise<string | null>
+  /** Seeds files with no cap or precondition: a request writes through `writeWorkflowFile`. */
   upsertWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile>
   upsertWorkflowFiles(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
-  /** Insert only; null when the path already exists (the check is in the statement). */
-  createWorkflowFile(data: UpsertWorkflowFileData): Promise<WorkflowFile | null>
-  /** Insert-only for a set: stored paths are left alone; returns the rows written. */
-  createWorkflowFilesIfAbsent(rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
-  /** Conditional replace; `'*'` only requires existence. Null when nothing matched. */
-  updateWorkflowFileIfMatches(
-    data: UpsertWorkflowFileData,
-    expectedHash: string,
-  ): Promise<WorkflowFile | null>
-  replaceWorkflowFiles(workflowId: string, rows: UpsertWorkflowFileData[]): Promise<WorkflowFile[]>
-  deleteWorkflowFile(workflowId: string, path: string, expectedHash?: string): Promise<boolean>
+  /**
+   * Writes one project file with its precondition and the project's caps in
+   * the statement itself. Null when it was refused: the path was taken
+   * (`create`), the stored file was missing or changed (`replace`), or the
+   * project would pass a cap.
+   */
+  writeWorkflowFile(write: WorkflowFileWrite): Promise<WorkflowFileSummary | null>
+  /**
+   * True when a row was removed; with `expectedHash` only while it matches.
+   * `retire` clears those workflow settings in the same unit, and only when
+   * the file goes.
+   */
+  deleteWorkflowFile(removal: WorkflowFileRemoval): Promise<boolean>
+  /**
+   * A handler conversion as one unit: its modules, the deploy settings it
+   * folded, and the removal of the file it replaces. Null when that file
+   * changed since it was read: nothing was written.
+   */
+  convertWorkflowHandlers(data: HandlerConversionWrite): Promise<WorkflowFileSummary[] | null>
 
   // Test sessions (disposable workers running a workflow before deploy)
   /**
@@ -1366,7 +1407,6 @@ export interface DatabaseAdapter
   getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]>
   /** A workflow row's own variables, decoded; `getWorkflowEnvVars` reads the row first. */
   decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]>
-  setWorkflowEnvVars(workflowId: string, vars: WorkflowEnvVar[]): Promise<void>
   /**
    * One row per name — the closest level's (workspace › project › org),
    * chosen in the statement — for the names set at the workspace, its
@@ -1480,15 +1520,16 @@ export interface DatabaseAdapter
   listLibraryFiles(itemId: string): Promise<LibraryFile[]>
   listLibraryFileSummaries(itemId: string): Promise<LibraryFileSummary[]>
   getLibraryFile(itemId: string, path: string): Promise<LibraryFile | null>
-  upsertLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile>
-  /** Insert only; null when the path already exists. */
-  createLibraryFile(data: UpsertLibraryFileData): Promise<LibraryFile | null>
-  /** Conditional replace; `'*'` only requires existence. Null when nothing matched. */
-  updateLibraryFileIfMatches(
-    data: UpsertLibraryFileData,
-    expectedHash: string,
-  ): Promise<LibraryFile | null>
-  deleteLibraryFile(itemId: string, path: string, expectedHash?: string): Promise<boolean>
+  /**
+   * Writes one file of the item's working copy as one unit with what follows
+   * it. The mode's precondition, the item's file and size caps and the
+   * read-only rule of a published version folder ride in the write itself;
+   * the usage rows for what a code file imports are stored with it. Null
+   * when the write was refused: nothing changed.
+   */
+  writeLibraryFile(write: LibraryFileWrite): Promise<LibraryFileSummary | null>
+  /** Removes one file; with `imports`, the usage rows nothing imports any longer go with it. True when it was removed. */
+  deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean>
   /** The working copy's metadata and (for a node) every published file's, in one statement. */
   getLibraryTree(
     itemId: string,
@@ -1520,11 +1561,10 @@ export interface DatabaseAdapter
     data: PublishLibraryVersionData,
     keep: number,
   ): Promise<PublishLibraryVersionOutcome>
-  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<void>
+  /** False when a publish moved the item's latest version first: nothing was restored. */
+  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<boolean>
   /** Makes `slugs` the item's whole set of uses, resolved as a deploy resolves them. */
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void>
-  /** Makes `uses` the workflow's whole set of uses; custom nodes out of its reach are skipped. */
-  rewriteWorkflowLibraryUsages(uses: WorkflowLibraryUses): Promise<void>
   /**
    * Every library item a workflow's bundle reaches from `roots`, each at its
    * latest published version, in one statement, within `limits`.

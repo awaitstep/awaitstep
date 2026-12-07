@@ -159,6 +159,76 @@ export type WorkflowVersionListItem = Pick<
 > &
   Authored
 
+/** One project file write, judged where it lands. */
+export interface WorkflowFileWrite {
+  file: UpsertWorkflowFileData
+  /**
+   * `create`: only where the path is free. `put`: create or replace.
+   * `replace`: only over a stored file holding that hash (`'*'`: any stored file).
+   */
+  mode: 'create' | 'put' | { replace: string }
+  /** The project's caps, checked in the write's own statement: a file over either is not written. */
+  limits: { maxFiles: number; maxTotalBytes: number }
+}
+
+export interface WorkflowFileRemoval {
+  workflowId: string
+  path: string
+  expectedHash?: string
+  /** The workflow settings the file stood in for, cleared with it. */
+  retire?: { triggerCode?: null; dependencies?: null }
+}
+
+/** A handler conversion's writes, stored together or not at all. */
+export interface HandlerConversionWrite {
+  workflowId: string
+  /** The annotation file the modules replace: everything waits on it still holding this hash. */
+  replaces?: { path: string; hash: string }
+  files: UpsertWorkflowFileData[]
+  /** The workflow's stored deploy settings the declarations were folded into, by row id. */
+  configs: { id: string; config: string }[]
+}
+
+/** A stored project file a save replaces — or, with no `file`, removes — while it still has `expectedHash`. */
+export interface WorkflowFileSwap {
+  path: string
+  expectedHash: string
+  file: UpsertWorkflowFileData | null
+}
+
+/** What a save does to the version row itself. */
+export type VersionWrite =
+  /** A new row: at `version`, or at the workflow's next number when left out. */
+  | { as: 'new'; id: string; ir: string; createdBy?: string; version?: number }
+  /** Over the draft `latest`, while it still holds the text read and never went out on any account. */
+  | { as: 'over'; latest: WorkflowVersion; ir: string; createdBy: string }
+  /** No write: `latest` already holds the text, and only what follows it catches up. */
+  | { as: 'kept'; latest: Pick<WorkflowVersion, 'id' | 'ir'> }
+
+/**
+ * One save of a workflow's version with everything that follows it, stored
+ * as one unit (`saveVersion`). What follows is written only while the
+ * version is still the one the save means.
+ */
+export interface VersionSave {
+  workflowId: string
+  write: VersionWrite
+  /** Project files created where their path is free; a stored path keeps its content. */
+  seeds?: UpsertWorkflowFileData[]
+  swaps?: WorkflowFileSwap[]
+  /** Makes these the workflow's whole file set (a revert); with a `new` write only. */
+  files?: UpsertWorkflowFileData[]
+  /** Makes these the workflow's whole set of library uses; left out, the rows stay as they are. */
+  uses?: { slugs: string[]; nodeItemIds: string[] }
+}
+
+export interface VersionSaveOutcome {
+  /** The version row as written; null when the write lost its race, and for a `kept` save. */
+  version: WorkflowVersion | null
+  /** How many project files the unit created, replaced or removed (a revert's clear-out aside). */
+  filesWritten: number
+}
+
 export interface UpdateVersionData {
   ir?: string
   locked?: number
@@ -494,6 +564,12 @@ export interface ConnectionUpdate {
   visibleTo?: ConnectionListOptions['visibleTo']
   /** Only update the row still at this `updatedAt`: a refresh must not clobber a reconnect. */
   expectedUpdatedAt?: string
+  /**
+   * Group-key prefixes of the organization's notifications the change makes
+   * stale (a replaced token's warnings): deleted in the update's own unit,
+   * and only when the update lands.
+   */
+  clearNotices?: string[]
 }
 
 export interface ConnectionListOptions {
@@ -621,6 +697,11 @@ export interface ProjectConnectionCreate {
   credentials: string
   token?: ConnectionTokenCheck
   makeDefault: boolean
+  /**
+   * Also points this workspace of the project at the new account, in the
+   * same unit: when the workspace isn't the project's, nothing is written.
+   */
+  forWorkspace?: { workspaceId: string; setBy: string }
 }
 
 export interface ProjectConnectionRemoval {

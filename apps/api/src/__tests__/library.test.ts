@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { like } from 'drizzle-orm'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The Library's routes on a real database, over the Acme seed: Ama owns the
@@ -328,6 +329,81 @@ describe('library routes', () => {
     expect((await call('u-ama', `/library/items/${id}`)).status).toBe(404)
   })
 
+  it('keeps a module guarded while any file still imports it, however the imports changed', async () => {
+    const mod = (await create('u-ama', { kind: 'module', name: 'Fmt' })).body
+    const user = (await create('u-ama', { kind: 'module', name: 'Reports' })).body
+    const id = user.id as string
+    const importing = "import { fmt } from '#modules/fmt'\nexport const a = fmt\n"
+    const guarded = async () =>
+      (await call('u-ama', `/library/items/${mod.id}/usages`)).json().then((body) => {
+        return (body.usedBy.visible as { id: string }[]).map((consumer) => consumer.id)
+      })
+    expect((await put('u-ama', id, 'a.ts', importing)).status).toBe(201)
+    expect((await put('u-ama', id, 'b.ts', importing)).status).toBe(201)
+    expect(await guarded()).toEqual([id])
+
+    // One file stops importing it: the other still does.
+    expect((await put('u-ama', id, 'a.ts', 'export const a = 1\n')).status).toBe(200)
+    expect(await guarded()).toEqual([id])
+    expect((await call('u-ama', `/library/items/${mod.id}`, { method: 'DELETE' })).status).toBe(409)
+
+    // The last importer is deleted: nothing of the item names the module any more.
+    expect(
+      (await call('u-ama', `/library/items/${id}/files/b.ts`, { method: 'DELETE' })).status,
+    ).toBe(204)
+    expect(await guarded()).toEqual([])
+    expect((await call('u-ama', `/library/items/${mod.id}`, { method: 'DELETE' })).status).toBe(204)
+  })
+
+  it('refuses in the write itself a file another writer’s got ahead of: the cap, then the folder', async () => {
+    const { body } = await create('u-ama', { kind: 'node', name: 'Post to Slack' })
+    const id = body.id as string
+    // The route's own checks pass on what it read; the item fills up before its write lands.
+    const realSummaries = h.adapter.listLibraryFileSummaries.bind(h.adapter)
+    const fillUp = vi
+      .spyOn(h.adapter, 'listLibraryFileSummaries')
+      .mockImplementationOnce(async (itemId) => {
+        const read = await realSummaries(itemId)
+        const now = '2026-10-20T00:00:00.000Z'
+        await h.db.insert(h.schema.libraryItemFiles).values(
+          Array.from({ length: 100 }, (_, k) => ({
+            id: `filler-${k}`,
+            itemId,
+            path: `1.0.0/filler-${k}.ts`,
+            source: '',
+            hash: 'h',
+            size: 0,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+        return read
+      })
+    const overCap = await put('u-ama', id, '1.0.0/late.ts', 'export {}')
+    fillUp.mockRestore()
+    expect(overCap.status).toBe(422)
+    expect((await overCap.json()).error).toBe('Maximum 100 files')
+    expect(await paths(id)).not.toContain('1.0.0/late.ts')
+
+    // The folder is published between the route's read and its write.
+    await h.db
+      .delete(h.schema.libraryItemFiles)
+      .where(like(h.schema.libraryItemFiles.id, 'filler-%'))
+    const realExists = h.adapter.libraryVersionExists.bind(h.adapter)
+    const publishFirst = vi
+      .spyOn(h.adapter, 'libraryVersionExists')
+      .mockImplementationOnce(async (itemId, version) => {
+        const read = await realExists(itemId, version)
+        expect((await publish('u-ama', id)).res.status).toBe(201)
+        return read
+      })
+    const readOnly = await put('u-ama', id, '1.0.0/late.ts', 'export {}')
+    publishFirst.mockRestore()
+    expect(readOnly.status).toBe(409)
+    expect((await readOnly.json()).error).toMatch(/Version 1\.0\.0 is published/)
+    expect(await paths(id)).not.toContain('1.0.0/late.ts')
+  })
+
   it('resolves a workspace’s imports from its own library, then the project’s, never another workspace’s', async () => {
     const ops = 'projectId=p-101&workspaceId=ws-ops'
     await create('u-ama', { kind: 'module', name: 'Fmt' }, ops)
@@ -399,6 +475,37 @@ describe('library routes', () => {
     expect(await paths(id)).toEqual(['index.ts', 'package.json'])
     const manifest = await (await call('u-ama', `/library/items/${id}/files/package.json`)).json()
     expect(JSON.parse(manifest.source).version).toBe('1.0.2')
+  })
+
+  it('refuses a restore judged against a latest a publish has since moved, changing nothing', async () => {
+    const { body } = await create('u-ama', { kind: 'module', name: 'Fmt' })
+    const id = body.id as string
+    await publish('u-ama', id)
+    expect((await put('u-ama', id, 'lib/keep.ts', 'export const keep = 1')).status).toBe(201)
+    // Another publish lands after the restore read the item and before it writes.
+    const realVersion = h.adapter.getLibraryVersion.bind(h.adapter)
+    const publishFirst = vi
+      .spyOn(h.adapter, 'getLibraryVersion')
+      .mockImplementationOnce(async (itemId, version) => {
+        const read = await realVersion(itemId, version)
+        expect((await publish('u-ama', id)).res.status).toBe(201)
+        return read
+      })
+    const res = await call('u-ama', `/library/items/${id}/versions/1.0.0/restore`, {
+      method: 'POST',
+    })
+    publishFirst.mockRestore()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('A version was published just now. Try again')
+    expect(await paths(id)).toContain('lib/keep.ts')
+
+    // Read again, it goes through, and replaces the whole working copy.
+    const again = await call('u-ama', `/library/items/${id}/versions/1.0.0/restore`, {
+      method: 'POST',
+    })
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ restoredFrom: '1.0.0', version: '1.0.2' })
+    expect(await paths(id)).toEqual(['index.ts', 'package.json'])
   })
 
   it('reports the pruned version and refuses deleting a published node file', async () => {

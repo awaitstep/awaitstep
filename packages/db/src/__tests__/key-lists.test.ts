@@ -67,6 +67,63 @@ describe.each([
     h.adapter.listKeyRows(of, { ...query, now: AT, everyPlace: all })
   const ids = async (of: KeyListOf) => (await list(of)).data.map((row) => row.id).sort()
 
+  describe('creating a scoped key', () => {
+    const scopedTo = async (id: string) => ({
+      projects: await h.count('api_key_projects', `key_id = '${id}'`),
+      workspaces: await h.count('api_key_workspaces', `key_id = '${id}'`),
+      key: await h.count('api_keys', `id = '${id}'`),
+    })
+    const create = (id: string, scope: Record<string, unknown>, createdBy = 'u-ama') =>
+      h.adapter.createApiKey({
+        id,
+        organizationId: 'org-acme',
+        createdBy,
+        name: id,
+        keyHash: `hash-${id}`,
+        keyPrefix: 'ask_test',
+        scopes: '["read"]',
+        permissions: '{"runs":["read"]}',
+        ...scope,
+      } as CreateApiKeyData)
+
+    it('writes the key with one row per scope, a scope named twice counting once', async () => {
+      const made = await create('twice', { level: 'project', projectIds: ['p-101', 'p-101'] })
+      expect(made).toMatchObject({ id: 'twice', level: 'project', revokedAt: null })
+      expect(await scopedTo('twice')).toEqual({ key: 1, projects: 1, workspaces: 0 })
+      expect(await scopedTo('shared')).toEqual({ key: 1, projects: 0, workspaces: 2 })
+    })
+
+    it.each<[string, Record<string, unknown>, string?]>([
+      ['a project of another organization', { level: 'project', projectIds: ['p-101', 'p-g'] }],
+      ['another organization’s project first', { level: 'project', projectIds: ['p-g', 'p-101'] }],
+      ['a project that does not exist', { level: 'project', projectIds: ['p-none'] }],
+      ['no projects', { level: 'project', projectIds: [] }],
+      [
+        'a workspace of another project',
+        { level: 'workspace', projectId: 'p-101', workspaceIds: ['ws-sales', 'ws-202'] },
+      ],
+      [
+        'a project the workspaces are not in',
+        { level: 'workspace', projectId: 'p-202', workspaceIds: ['ws-sales'] },
+      ],
+      [
+        'a creator who is not in the organization',
+        { level: 'project', projectIds: ['p-101'] },
+        'u-cleo',
+      ],
+    ])('writes nothing at all for %s', async (_what, scope, createdBy) => {
+      expect(await create('refused', scope, createdBy)).toBeNull()
+      expect(await scopedTo('refused')).toEqual({ key: 0, projects: 0, workspaces: 0 })
+    })
+
+    it('checks the creator’s access and writes the key in one unit', async () => {
+      if (!h.queries) return
+      h.queries.length = 0
+      await create('unit', { level: 'workspace', projectId: 'p-101', workspaceIds: ['ws-ops'] })
+      expect(h.queries.map((query) => query.split(' ')[0])).toEqual(['insert', 'insert'])
+    })
+  })
+
   it.each<[KeyListOf, string[]]>([
     [{ list: 'organization', organizationId: 'org-acme' }, ['bundle', 'bundle-old', 'org']],
     [{ list: 'organization', organizationId: 'org-globex' }, []],

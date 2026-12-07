@@ -1,6 +1,6 @@
 import { triggerEntryChanges } from '@awaitstep/codegen'
 import { PROJECT_HANDLERS_PATH, type ArtifactIR, type ProjectFile } from '@awaitstep/ir'
-import type { DatabaseAdapter, WorkflowFile } from '@awaitstep/db'
+import type { DatabaseAdapter, WorkflowFile, WorkflowFileSwap } from '@awaitstep/db'
 import { toWorkflowFileRows } from './project-files.js'
 
 /** A stored file a save swaps from one stock source to another (or deletes), only while it still holds that source. */
@@ -59,10 +59,11 @@ export function triggerEntryWrites(input: {
 /**
  * Brings a project's entry files in line with its Trigger node before a run
  * or deploy, as a save would have: stock scaffolds become the node's. What
- * runs is always the planned files. They are written back only while the
- * version planned against is still the latest, unchanged, so a save that
- * removed the node meanwhile is never undone; each write is also guarded on
- * the file's hash, and the read-back shows whoever won.
+ * runs is always the planned files. They are written back as one unit, and
+ * only while the version planned against is still the latest, unchanged —
+ * checked in each write's own statement — so a save that removed the node
+ * meanwhile is never undone; a swap is also guarded on the file's hash, and
+ * the read-back shows whoever won.
  */
 export async function reconcileTriggerEntries(
   db: DatabaseAdapter,
@@ -87,21 +88,33 @@ export async function reconcileTriggerEntries(
   if (seeds.length === 0 && swaps.length === 0) return [...files]
   const seedRows = toWorkflowFileRows(workflowId, seeds)
   const planned = plannedFiles(files, swaps, seedRows)
-  const latest = await db.getLatestVersion(workflowId)
-  if (latest?.id !== input.version.id || latest.ir !== input.version.ir) return planned
-  await Promise.all([
-    seedRows.length > 0 ? db.createWorkflowFilesIfAbsent(seedRows) : null,
-    ...swaps.map((swap) =>
-      swap.source === null
-        ? db.deleteWorkflowFile(workflowId, swap.path, swap.expectedHash)
-        : db.updateWorkflowFileIfMatches(
-            toWorkflowFileRows(workflowId, [{ path: swap.path, source: swap.source }])[0]!,
-            swap.expectedHash,
-          ),
-    ),
-  ])
+  // One unit, each write checked in its own statement against the version
+  // planned against (and a swap against its file's hash).
+  const { filesWritten } = await db.saveVersion({
+    workflowId,
+    write: { as: 'kept', latest: input.version },
+    seeds: seedRows,
+    swaps: toFileSwaps(workflowId, swaps),
+  })
+  if (filesWritten === 0) {
+    // Nothing went in: the version moved on, or other writers got to every file first.
+    const latest = await db.getLatestVersion(workflowId)
+    if (latest?.id !== input.version.id || latest.ir !== input.version.ir) return planned
+  }
   // Read back: a guarded write that lost to another writer leaves that writer's file.
   return db.listWorkflowFiles(workflowId)
+}
+
+/** The swaps as the rows a save stores. */
+export function toFileSwaps(workflowId: string, swaps: readonly EntrySwap[]): WorkflowFileSwap[] {
+  return swaps.map((swap) => ({
+    path: swap.path,
+    expectedHash: swap.expectedHash,
+    file:
+      swap.source === null
+        ? null
+        : toWorkflowFileRows(workflowId, [{ path: swap.path, source: swap.source }])[0]!,
+  }))
 }
 
 /** The stored files with the swaps and seeds applied, without writing them. */

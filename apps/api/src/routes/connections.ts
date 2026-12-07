@@ -13,7 +13,7 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
 import { recordAudit } from '../lib/audit.js'
-import { clearConnectionNotices } from '../lib/notify.js'
+import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
   acceptsConnections,
@@ -231,7 +231,12 @@ export function createConnectionRoutes() {
     const conn = await db.updateConnection(id, {
       organizationId,
       ...(body.name && { name: body.name }),
-      ...(credentials && { credentials, token }),
+      // A new token: the old one's warnings no longer hold, and go with the write.
+      ...(credentials && {
+        credentials,
+        token,
+        clearNotices: noticeGroup.connectionTokens(id),
+      }),
       ...coverage,
       visibleTo: listReader(c),
     })
@@ -242,8 +247,6 @@ export function createConnectionRoutes() {
         ? c.json(INVALID_PROJECTS, 400)
         : c.json({ error: 'Not found' }, 404)
     }
-    // A new token: the old one's warnings no longer hold.
-    if (credentials) await clearConnectionNotices(db, organizationId, id)
     const change = [
       body.name && body.name !== before.name ? `Renamed from ${before.name}` : null,
       body.credentials ? 'Credentials changed' : null,
@@ -267,8 +270,13 @@ export function createConnectionRoutes() {
     // A deleted row must not leave AwaitStep authorized on Cloudflare.
     if (before) await revokeConnectionGrant(c, before)
     // A delete that found the row already gone (a concurrent one) records nothing.
-    if (await db.deleteConnection(c.req.param('id'))) {
-      await clearConnectionNotices(db, c.get('organizationId'), c.req.param('id'))
+    // Its token warnings go in the delete's own unit.
+    const id = c.req.param('id')
+    const notices = {
+      organizationId: c.get('organizationId'),
+      prefixes: noticeGroup.connectionTokens(id),
+    }
+    if (await db.deleteConnection(id, notices)) {
       await recordAudit(c, {
         event: 'connection.delete',
         facts: { name: before?.name ?? c.req.param('id') },

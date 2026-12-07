@@ -25,6 +25,7 @@ import {
 } from './json-array.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
+import { boundFields } from './insert-where.js'
 import { KeyFields, type ApiKeyTables } from './key-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -84,6 +85,17 @@ interface ScopeRestriction {
  * read off the TOTAL number of scope rows (revoked included), which a revoke
  * never changes, so a key never migrates pages as consumers drop out.
  */
+/** What a scoped key's creation needs beside its row. */
+interface KeyScope {
+  /** A project that exists whenever the scope is valid: the row the key's INSERT selects from. */
+  anchorProjectId: string
+  /** "The creator opens every scope in the set", as a condition. */
+  allOpen: SQL
+  /** The scope rows' INSERT, running only once the key is `minted`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's handle and pending insert
+  rows: (tx: any, minted: SQL) => any
+}
+
 export class ApiKeysAdapter {
   private table: AnyTable
   private keys: KeyFields
@@ -193,9 +205,10 @@ export class ApiKeysAdapter {
   /**
    * Mints a key with its whole scope set. An organization key is written as
    * is. A project/workspace key is minted only if its creator can open EVERY
-   * scope in the set (all-or-nothing); the key row and all its scope rows are
-   * written as one unit. Null when the creator fails the authorization — the
-   * request-time scope middleware re-checks each place per request.
+   * scope in the set (all-or-nothing), checked in the key's own INSERT; the
+   * key row and all its scope rows are written as one unit. Null when the
+   * creator fails the authorization — the request-time scope middleware
+   * re-checks each place per request.
    */
   async create(data: CreateApiKeyData): Promise<ApiKey | null> {
     const row: ApiKey = {
@@ -221,86 +234,87 @@ export class ApiKeysAdapter {
       return row
     }
 
-    const authorized =
-      data.level === 'project'
-        ? await this.creatorOpensAllProjects(data.createdBy, data.organizationId, data.projectIds)
-        : await this.creatorOpensAllWorkspaces(
-            data.createdBy,
-            data.organizationId,
-            data.projectId,
-            data.workspaceIds,
-          )
-    if (!authorized) return null
-
-    const scopeTable = data.level === 'project' ? this.t.apiKeyProjects : this.t.apiKeyWorkspaces
-    const scopeRows =
-      data.level === 'project'
-        ? data.projectIds.map((projectId) => ({ keyId: data.id, projectId, revokedAt: null }))
-        : data.workspaceIds.map((workspaceId) => ({ keyId: data.id, workspaceId, revokedAt: null }))
-
-    await atomicallyReturning(this.db, (tx) => [
-      tx.insert(this.table).values(row).returning(),
-      tx.insert(scopeTable).values(scopeRows).returning(),
+    // The "creator opens every scope" check rides in the key's own INSERT,
+    // and the scope rows are written only if the key was: nothing lost
+    // between a check and a write can mint a key.
+    const scope = data.level === 'project' ? this.projectScope(data) : this.workspaceScope(data)
+    if (!scope) return null
+    const p = this.t.projects
+    const k = aliasedTable(this.table, 'akm')
+    const minted = sql`exists (select 1 from ${aliasedFrom(k)} where ${k.id} = ${data.id})`
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      tx
+        .insert(this.table)
+        .select(
+          tx
+            .select(boundFields(this.table, { ...row }))
+            .from(p)
+            .where(and(eq(p.id, scope.anchorProjectId), scope.allOpen)),
+        )
+        .returning({ id: this.table.id }),
+      scope.rows(tx, minted),
     ])
-    return row
+    return (results[0]?.length ?? 0) > 0 ? row : null
   }
 
-  /** Whether `who` can open every one of `projectIds`, all in `organizationId`. */
-  private async creatorOpensAllProjects(
-    who: string,
-    organizationId: string,
-    projectIds: string[],
-  ): Promise<boolean> {
-    const want = new Set(projectIds).size
-    if (want === 0) return false
-    const p = this.t.projects
+  /** A project key's scope: "its creator opens every project, all in the organization", and the rows. */
+  private projectScope(data: Extract<CreateApiKeyData, { level: 'project' }>): KeyScope | null {
+    const ids = [...new Set(data.projectIds)]
+    if (ids.length === 0) return null
+    const p = aliasedTable(this.t.projects, 'akp')
     const open = this.roles
-      ? this.roles.projectVisible(who, { organizationId: p.organizationId, projectId: p.id })
+      ? this.roles.projectVisible(data.createdBy, {
+          organizationId: p.organizationId,
+          projectId: p.id,
+        })
       : undefined
-    const rows = await this.db
-      .select({ c: sql<number>`count(*)`.mapWith(Number) })
-      .from(p)
-      .where(
-        and(
-          sql`${p.id} in ${idList(this.dialect, projectIds)}`,
-          eq(p.organizationId, organizationId),
-          open,
-        ),
-      )
-    return (rows[0]?.c ?? 0) === want
+    const listed = sql`${p.id} in ${idList(this.dialect, ids)}`
+    const a = this.t.apiKeyProjects
+    return {
+      anchorProjectId: ids[0]!,
+      allOpen: sql`(select count(*) from ${aliasedFrom(p)} where ${and(listed, eq(p.organizationId, data.organizationId), open)}) = ${ids.length}`,
+      rows: (tx, minted) =>
+        tx
+          .insert(a)
+          .select(
+            tx
+              .select({ keyId: sql`${data.id}`, projectId: p.id, revokedAt: sql`null` })
+              .from(p)
+              .where(and(listed, minted)),
+          )
+          .returning({ keyId: a.keyId }),
+    }
   }
 
-  /** Whether `who` can open every one of `workspaceIds`, all in `projectId`, whose org is `organizationId`. */
-  private async creatorOpensAllWorkspaces(
-    who: string,
-    organizationId: string,
-    projectId: string,
-    workspaceIds: string[],
-  ): Promise<boolean> {
-    const want = new Set(workspaceIds).size
-    if (want === 0 || !this.t.workspaces) return false
-    const w = this.t.workspaces
-    const p = this.t.projects
+  /** A workspace key's scope: "its creator has a role in every workspace, all in the project", and the rows. */
+  private workspaceScope(data: Extract<CreateApiKeyData, { level: 'workspace' }>): KeyScope | null {
+    const ids = [...new Set(data.workspaceIds)]
+    if (ids.length === 0 || !this.t.workspaces) return null
+    const w = aliasedTable(this.t.workspaces, 'akw')
+    const p = aliasedTable(this.t.projects, 'akp')
     const open = this.roles
-      ? sql`${this.roles.workspaceRoleOf(who, {
+      ? sql`${this.roles.workspaceRoleOf(data.createdBy, {
           organizationId: p.organizationId,
           projectId: p.id,
           workspaceId: w.id,
         })} is not null`
       : undefined
-    const rows = await this.db
-      .select({ c: sql<number>`count(*)`.mapWith(Number) })
-      .from(w)
-      .innerJoin(p, eq(p.id, w.projectId))
-      .where(
-        and(
-          sql`${w.id} in ${idList(this.dialect, workspaceIds)}`,
-          eq(w.projectId, projectId),
-          eq(p.organizationId, organizationId),
-          open,
-        ),
-      )
-    return (rows[0]?.c ?? 0) === want
+    const listed = sql`${w.id} in ${idList(this.dialect, ids)}`
+    const a = this.t.apiKeyWorkspaces
+    return {
+      anchorProjectId: data.projectId,
+      allOpen: sql`(select count(*) from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} where ${and(listed, eq(w.projectId, data.projectId), eq(p.organizationId, data.organizationId), open)}) = ${ids.length}`,
+      rows: (tx, minted) =>
+        tx
+          .insert(a)
+          .select(
+            tx
+              .select({ keyId: sql`${data.id}`, workspaceId: w.id, revokedAt: sql`null` })
+              .from(w)
+              .where(and(listed, minted)),
+          )
+          .returning({ keyId: a.keyId }),
+    }
   }
 
   async getById(id: string): Promise<ApiKey | null> {
