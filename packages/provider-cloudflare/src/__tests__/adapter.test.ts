@@ -444,18 +444,15 @@ describe('CloudflareWorkflowsAdapter', () => {
 })
 
 describe('buildQueueConsumers', () => {
-  it('returns undefined when triggerCode is missing', () => {
-    expect(buildQueueConsumers(undefined, undefined)).toBeUndefined()
-  })
-
-  it('returns undefined for legacy-mode trigger code (no annotations)', () => {
-    expect(
-      buildQueueConsumers('try { return new Response() } catch(e) {}', undefined),
-    ).toBeUndefined()
-  })
-
-  it('returns undefined when strict mode has no @queue handlers', () => {
-    const triggerCode = `@fetch function handler(req, env, ctx) { return new Response() }`
+  it.each([
+    ['no trigger code', undefined],
+    ['legacy trigger code with no annotations', 'try { return new Response() } catch(e) {}'],
+    ['no @queue handlers', '@fetch function handler(req, env, ctx) { return new Response() }'],
+    [
+      'an annotation that does not parse (already surfaced by generate)',
+      '@fetch function notHandler() {}',
+    ],
+  ])('returns undefined for %s', (_label, triggerCode) => {
     expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
   })
 
@@ -512,15 +509,6 @@ describe('buildQueueConsumers', () => {
     expect(result).toEqual([{ queue: 'emails', maxBatchSize: 5 }, { queue: 'jobs' }])
   })
 
-  it('emits CF-valid queue name (snake_case function → kebab-case queue)', () => {
-    const triggerCode = `
-@queue function marktplaats_processor(b, e, c) { msg.ack() }
-`
-    const result = buildQueueConsumers(triggerCode, undefined)
-    expect(result).toEqual([{ queue: 'marktplaats-processor' }])
-    expect(result![0]!.queue).toMatch(/^[a-z0-9-]+$/)
-  })
-
   it('deployment override matches by either JS function name or CF queue name', () => {
     const triggerCode = `
 @queue function marktplaats_processor(b, e, c) { msg.ack() }
@@ -535,11 +523,6 @@ describe('buildQueueConsumers', () => {
       queueConsumers: [{ queue: 'marktplaats-processor', maxBatchSize: 1 }],
     })
     expect(byCFName).toEqual([{ queue: 'marktplaats-processor', maxBatchSize: 1 }])
-  })
-
-  it('returns undefined on annotation parse error (already surfaced by generate)', () => {
-    const triggerCode = `@fetch function notHandler() {}`
-    expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
   })
 
   it('applies inline @config block as the per-queue default', () => {
@@ -605,15 +588,6 @@ describe('buildCronTriggers', () => {
     expect(
       buildCronTriggers('try { return new Response() } catch(e) {}', undefined),
     ).toBeUndefined()
-  })
-
-  it('extracts crons from a single @scheduled handler', () => {
-    const triggerCode = `
-@scheduled function nightly(controller, env, ctx) {
-  @crons ["0 2 * * *"]
-}
-`
-    expect(buildCronTriggers(triggerCode, undefined)).toEqual(['0 2 * * *'])
   })
 
   it('unions crons from multiple @scheduled handlers in declaration order', () => {

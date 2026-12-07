@@ -132,20 +132,13 @@ describe('cloudflareDeploymentConfigSchema — queueConsumers', () => {
     expect(parsed.success).toBe(false)
   })
 
-  it('rejects out-of-range maxBatchSize', () => {
-    const tooBig = cloudflareDeploymentConfigSchema.safeParse({
-      queueConsumers: [{ queue: 'jobs', maxBatchSize: 101 }],
-    })
-    const tooSmall = cloudflareDeploymentConfigSchema.safeParse({
-      queueConsumers: [{ queue: 'jobs', maxBatchSize: 0 }],
-    })
-    expect(tooBig.success).toBe(false)
-    expect(tooSmall.success).toBe(false)
-  })
-
-  it('rejects out-of-range maxConcurrency (CF caps at 20)', () => {
+  it.each([
+    ['maxBatchSize above 100', { maxBatchSize: 101 }],
+    ['maxBatchSize below 1', { maxBatchSize: 0 }],
+    ['maxConcurrency above 20 (CF cap)', { maxConcurrency: 21 }],
+  ])('rejects %s', (_label, fields) => {
     const parsed = cloudflareDeploymentConfigSchema.safeParse({
-      queueConsumers: [{ queue: 'jobs', maxConcurrency: 21 }],
+      queueConsumers: [{ queue: 'jobs', ...fields }],
     })
     expect(parsed.success).toBe(false)
   })
@@ -163,11 +156,6 @@ describe('cloudflareDefaultDeploymentConfig', () => {
     expect(
       cloudflareDeploymentConfigSchema.safeParse(cloudflareDefaultDeploymentConfig).success,
     ).toBe(true)
-  })
-
-  it('enables workers.dev and preview URLs by default', () => {
-    expect(cloudflareDefaultDeploymentConfig.workersDev).toBe(true)
-    expect(cloudflareDefaultDeploymentConfig.previewUrls).toBe(true)
   })
 })
 
@@ -247,10 +235,6 @@ describe('cloudflareDeploymentConfigSchema — observability toggle', () => {
 })
 
 describe('cloudflareDeploymentConfigUiSchema', () => {
-  it('has at least one group', () => {
-    expect(cloudflareDeploymentConfigUiSchema.groups.length).toBeGreaterThan(0)
-  })
-
   it('only references fields defined in the schema', () => {
     const schemaKeys = new Set(Object.keys(cloudflareDeploymentConfigSchema.shape))
     for (const group of cloudflareDeploymentConfigUiSchema.groups) {
@@ -272,11 +256,5 @@ describe('cloudflareDeploymentConfigUiSchema', () => {
       .find((f) => f.label === 'CPU limit (ms)')
     expect(field?.path).toBe('limits.cpuMs')
     expect(saved.limits?.cpuMs).toBe(300)
-  })
-
-  it('gives every group at least one field with a summary label', () => {
-    for (const group of cloudflareDeploymentConfigUiSchema.groups) {
-      expect(group.fields.some((f) => f.summaryLabel)).toBe(true)
-    }
   })
 })

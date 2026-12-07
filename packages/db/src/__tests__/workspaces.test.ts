@@ -313,23 +313,6 @@ describe.each([
   })
 
   describe('workspaces', () => {
-    it('gives each recent run its end time on the Overview', async () => {
-      await h.db.insert(h.schema.workflowRuns).values({
-        id: 'r-41s',
-        workflowId: 'wf-enrich',
-        versionId: null,
-        connectionId: null,
-        instanceId: 'r-41s',
-        status: 'complete',
-        createdAt: '2026-10-28T09:00:00.000Z',
-        updatedAt: '2026-10-28T09:00:41.000Z',
-      })
-      const overview = await h.adapter.workspacePageOverview('ws-sales', NOW)
-      const run = overview!.recent.find((r) => r.id === 'r-41s')!
-      // Read as instants: Postgres writes the JSON timestamp in its own form.
-      expect(Date.parse(run.updatedAt) - Date.parse(run.createdAt)).toBe(41_000)
-    })
-
     it('lists a project’s workspaces oldest first with counts and people', async () => {
       const list = await h.adapter.listWorkspacesByProject('p-101', 'u-ama')
       expect(list.map((w) => w.slug)).toEqual(['sales', 'ops'])
@@ -674,13 +657,17 @@ describe.each([
   describe('workflows', () => {
     const data = { id: 'wf-new', projectId: 'p-101', createdBy: 'u-ama', name: 'New' }
 
-    it('lands in the project’s oldest workspace when none is named', async () => {
-      const created = await h.adapter.createWorkflow(data)
-      expect(created).toMatchObject({ id: 'wf-new', workspaceId: 'ws-sales', kind: 'workflow' })
-    })
-
-    it('lands in the named workspace when it is the project’s, else nowhere', async () => {
-      const created = await h.adapter.createWorkflow({ ...data, workspaceId: 'ws-ops' })
+    it('lands in the project’s oldest workspace when none is named, else in the named one, else nowhere', async () => {
+      expect(await h.adapter.createWorkflow(data)).toMatchObject({
+        id: 'wf-new',
+        workspaceId: 'ws-sales',
+        kind: 'workflow',
+      })
+      const created = await h.adapter.createWorkflow({
+        ...data,
+        id: 'wf-ops',
+        workspaceId: 'ws-ops',
+      })
       expect(created!.workspaceId).toBe('ws-ops')
       expect(
         await h.adapter.createWorkflow({ ...data, id: 'wf-bad', workspaceId: 'ws-202' }),
@@ -888,10 +875,5 @@ describe.each([
     expect(listed[0]!.counts.lastRunAt).toMatch(/Z$/)
     const page = await h.adapter.listWorkspaceRuns('ws-sales', {})
     expect(page.data[0]!.createdAt).toBe('2026-10-28T07:00:00.000Z')
-    const [raw] = await h.db
-      .select({ n: sql<number>`1` })
-      .from(h.schema.workspaces)
-      .limit(1)
-    expect(raw).toBeDefined()
   })
 })

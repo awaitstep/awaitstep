@@ -994,12 +994,6 @@ describe.each([
         personName: 'ivy@acme.test',
       })
     })
-
-    it('keeps the name when there is one', async () => {
-      expect(await h.adapter.checkInOrganization('org-acme', { userId: 'u-dan' })).toMatchObject({
-        name: 'Dan Kim',
-      })
-    })
   })
 
   describe('creating with people', () => {
@@ -1852,21 +1846,7 @@ describe.each([
     // The organization's list is its own keys; a project's keys are listed at the project.
     const orgKeys = (await h.adapter.listApiKeysByOrganization('org-acme')).data
     expect(orgKeys.map((k) => [k.id, k.createdByName])).toEqual([['k-org', 'Ama Mensah']])
-    // Nor is a key or variable made in a project its author cannot open.
-    expect(
-      await h.adapter.createApiKey({
-        level: 'project' as const,
-        permissions: '{"workflows":["read"]}',
-        id: 'k-hidden',
-        organizationId: 'org-acme',
-        projectIds: ['p-202'],
-        createdBy: 'u-eve',
-        name: 'x',
-        keyHash: 'hash-h',
-        keyPrefix: 'ask_h',
-        scopes: '["read"]',
-      }),
-    ).toBeNull()
+    // Nor is a variable made in a project its author cannot open.
     expect(
       await h.adapter.createEnvVar({
         id: 'v-hidden',

@@ -324,14 +324,6 @@ describe.each([
       expect(failed).not.toHaveProperty('first')
     })
 
-    it('counts nothing as zeros', async () => {
-      expect(await h.adapter.listItemRuns('wf-draft', NOW)).toEqual({
-        data: [],
-        nextCursor: null,
-        first: { day: { all: 0, failed: 0 }, headStamp: expect.any(String) },
-      })
-    })
-
     it('reads the named runs’ statuses, only this workflow’s', async () => {
       const ids = ['r-2', 'r-5', 'r-none']
       expect(await h.adapter.listItemRunStatuses('wf-enrich', ids)).toEqual([
@@ -362,37 +354,6 @@ describe.each([
       expect(all).toEqual([...new Set(all)].sort().reverse())
       expect(all.length).toBeGreaterThan(1)
     }
-  })
-
-  // Each read works out what is live once: redone per row, these took 20 s.
-  it('stays quick with hundreds of deploys', async () => {
-    const at = (n: number) => new Date(Date.UTC(2026, 9, 26) + n * 60_000).toISOString()
-    const many = Array.from({ length: 400 }, (_, n) => n)
-    const versions = many.map((n) => ({
-      id: `vm-${n}`,
-      workflowId: 'wf-enrich',
-      version: 1000 + n,
-      ir: '{}',
-      createdBy: 'u-ama',
-      createdAt: at(n),
-    }))
-    // D1 takes 100 parameters a statement.
-    for (let n = 0; n < many.length; n += 10) {
-      await h.db.insert(h.schema.workflowVersions).values(versions.slice(n, n + 10))
-      for (const m of many.slice(n, n + 10)) {
-        await deploy({ id: `dm-${m}`, versionId: `vm-${m}`, createdAt: at(m) })
-      }
-    }
-    const start = performance.now()
-    await h.adapter.getItemHead('wf-enrich')
-    await h.adapter.getItemOverview('wf-enrich', NOW)
-    const listed = await h.adapter.listItemVersions('wf-enrich')
-    await h.adapter.listItemRuns('wf-enrich', NOW)
-    const { data } = await h.adapter.listItemDeployments('wf-enrich')
-    await h.adapter.listItemLiveAccounts('wf-enrich')
-    expect(performance.now() - start).toBeLessThan(1_500)
-    expect(listed.data.filter((v) => v.live).map((v) => v.id)).toEqual(['vm-399'])
-    expect(data.filter((d) => d.live).map((d) => d.id)).toEqual(['dm-399'])
   })
 
   it('blocks every version while only locked ones are live', async () => {

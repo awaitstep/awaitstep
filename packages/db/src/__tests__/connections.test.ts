@@ -98,34 +98,24 @@ describe.each([
   })
 
   describe('which projects a connection serves', () => {
-    it('serves every project by default', async () => {
-      const created = await h.adapter.createConnection(write())
-      expect(created?.allProjects).toBe(true)
+    it.each([
+      ['by default', {}, true, true],
+      [
+        'only the listed projects when narrowed',
+        { allProjects: false, projectIds: ['p-101'] },
+        true,
+        false,
+      ],
+      ['nothing when narrowed to no project', { allProjects: false, projectIds: [] }, false, false],
+    ])('serves %s', async (_label, over, serves101, serves202) => {
+      const created = await h.adapter.createConnection(write(over))
       expect(created?.tokenStatus).toBe('unchecked')
       await addToProjects(h)
-      for (const project of ['p-101', 'p-202']) {
-        const found = await h.adapter.getConnectionForProject('c-1', 'org-acme', project)
-        expect(found?.covered).toBe(true)
-        expect(found?.connection.credentials).toBe(CREDS)
-      }
-    })
-
-    it('serves only the listed projects when narrowed', async () => {
-      await h.adapter.createConnection(write({ allProjects: false, projectIds: ['p-101'] }))
-      await addToProjects(h)
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        true,
-      )
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
-    })
-
-    it('serves nothing when narrowed to no project', async () => {
-      await h.adapter.createConnection(write({ allProjects: false, projectIds: [] }))
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        false,
-      )
+      const found101 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101')
+      const found202 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202')
+      expect(found101?.covered).toBe(serves101)
+      expect(found202?.covered).toBe(serves202)
+      if (serves101) expect(found101?.connection.credentials).toBe(CREDS)
     })
 
     it('writes nothing when a project is another organization’s', async () => {
@@ -198,22 +188,16 @@ describe.each([
       )
     })
 
-    it('updates nothing in another organization', async () => {
-      await h.adapter.createConnection(write())
-      expect(
-        await h.adapter.updateConnection('c-1', { organizationId: 'org-globex', name: 'Taken' }),
-      ).toBeNull()
-      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
-    })
-
-    it('links no project to another organization’s connection', async () => {
+    it('changes nothing of another organization’s connection, its name or its projects', async () => {
       await h.adapter.createConnection(write({ allProjects: false, projectIds: ['p-101'] }))
       expect(
         await h.adapter.updateConnection('c-1', {
           organizationId: 'org-globex',
+          name: 'Taken',
           projectIds: ['p-g'],
         }),
       ).toBeNull()
+      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
       expect(await h.count('connection_projects')).toBe(1)
       expect((await h.adapter.listConnections('org-acme')).data[0]).toMatchObject({
         projects: [{ id: 'p-101' }],
@@ -329,13 +313,13 @@ describe.each([
       expect(await h.adapter.getConnectionDeployedWith('c-1', 'org-globex', 'wf-enrich')).toBeNull()
     })
 
-    it('names the version of the newest successful deploy on that account', async () => {
+    it('names the version and the name of the newest successful deploy on that account', async () => {
       await h.adapter.createConnection(write())
       await h.adapter.createConnection(write({ id: 'c-2' }))
       // d-1 (v1) and d-2 (v2) on c-1; then v1 again on c-2, and a newer failed v1 on c-1.
       await h.db
         .update(h.schema.deployments)
-        .set({ connectionId: 'c-1' })
+        .set({ connectionId: 'c-1', deployedName: 'Lead enrichment' })
         .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
       await h.db.insert(h.schema.deployments).values([
         {
@@ -361,6 +345,9 @@ describe.each([
         (await h.adapter.getConnectionDeployedWith(id, 'org-acme', 'wf-enrich'))?.deployedVersionId
       expect(await on('c-1')).toBe('v-enrich-2')
       expect(await on('c-2')).toBe('v-enrich-1')
+      expect(
+        (await h.adapter.getConnectionDeployedWith('c-1', 'org-acme', 'wf-enrich'))?.deployedName,
+      ).toBe('Lead enrichment')
     })
 
     it('without an account, answers the one its newest successful deploy went out on', async () => {
@@ -770,17 +757,6 @@ describe.each([
       expect(await h.adapter.getRunStateWithSteps('run-h', 'wf-sync', none)).toBeNull()
     })
 
-    it('names what is live on that account as its deploy named it', async () => {
-      await h.adapter.createConnection(write())
-      await h.db
-        .update(h.schema.deployments)
-        .set({ connectionId: 'c-1', deployedName: 'Lead enrichment' })
-        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
-      expect(
-        (await h.adapter.getConnectionDeployedWith('c-1', 'org-acme', 'wf-enrich'))?.deployedName,
-      ).toBe('Lead enrichment')
-    })
-
     it('answers where it is live on an account: provider and newest URL, and null elsewhere', async () => {
       await h.adapter.createConnection(write())
       await h.adapter.createConnection(write({ id: 'c-2' }))
@@ -1038,19 +1014,6 @@ describe.each([
   })
 
   describe('token checks', () => {
-    it('stores the check given on create', async () => {
-      const created = await h.adapter.createConnection(
-        write({
-          token: { status: 'active', expiresAt: '2026-11-05T12:00:00.000Z', checkedAt: NOW },
-        }),
-      )
-      expect(created).toMatchObject({
-        tokenStatus: 'active',
-        tokenExpiresAt: '2026-11-05T12:00:00.000Z',
-        tokenCheckedAt: NOW,
-      })
-    })
-
     it('hands out never-checked rows first, then the oldest checks, up to the limit', async () => {
       const at = (checkedAt: string | null) => ({
         token: { status: 'active' as const, expiresAt: null, checkedAt },

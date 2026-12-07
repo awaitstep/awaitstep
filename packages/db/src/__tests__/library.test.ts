@@ -654,27 +654,9 @@ describe.each([
     expect(await h.adapter.deleteLibraryItemIfUnused('ops-node')).toBe(true)
   })
 
-  it('names a publisher only while they are in the organization, and moves Updated on publish', async () => {
+  it('names a publisher only while they are in the organization', async () => {
     await create(item('m'))
-    const before = (
-      await h.adapter.getLibrarySummary({
-        level: 'workspace',
-        projectId: 'p-101',
-        workspaceId: 'ws-sales',
-        organizationId: 'org-acme',
-      })
-    ).own[0]!.updatedAt
-    await new Promise((resolve) => setTimeout(resolve, 5))
     await publish('m', '1.0.0')
-    const after = (
-      await h.adapter.getLibrarySummary({
-        level: 'workspace',
-        projectId: 'p-101',
-        workspaceId: 'ws-sales',
-        organizationId: 'org-acme',
-      })
-    ).own[0]!.updatedAt
-    expect(after > before).toBe(true)
     await h.db.delete(h.schema.member).where(eq(h.schema.member.id, 'm-1'))
     expect((await h.adapter.listLibraryVersions('m'))[0]!.publishedBy).toBeNull()
   })

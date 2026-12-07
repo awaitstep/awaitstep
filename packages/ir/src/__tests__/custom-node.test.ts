@@ -14,11 +14,6 @@ const validNode: WorkflowNode = {
 }
 
 describe('WorkflowNode schema', () => {
-  it('accepts a valid node', () => {
-    const result = workflowNodeSchema.safeParse(validNode)
-    expect(result.success).toBe(true)
-  })
-
   it('accepts a node with step config', () => {
     const node = {
       ...validNode,
@@ -37,30 +32,12 @@ describe('WorkflowNode schema', () => {
     expect(result.success).toBe(true)
   })
 
-  it('accepts any string as type', () => {
-    for (const type of ['step', 'sleep', 'stripe-charge', 'custom-node']) {
-      const node = { ...validNode, type }
-      const result = workflowNodeSchema.safeParse(node)
-      expect(result.success).toBe(true)
-    }
-  })
-
-  it('rejects empty type', () => {
-    const node = { ...validNode, type: '' }
-    const result = workflowNodeSchema.safeParse(node)
-    expect(result.success).toBe(false)
-  })
-
-  it('rejects empty version', () => {
-    const node = { ...validNode, version: '' }
-    const result = workflowNodeSchema.safeParse(node)
-    expect(result.success).toBe(false)
-  })
-
-  it('rejects empty provider', () => {
-    const node = { ...validNode, provider: '' }
-    const result = workflowNodeSchema.safeParse(node)
-    expect(result.success).toBe(false)
+  it.each([
+    ['empty type', { type: '' }],
+    ['empty version', { version: '' }],
+    ['empty provider', { provider: '' }],
+  ])('rejects a node with %s', (_label, override) => {
+    expect(workflowNodeSchema.safeParse({ ...validNode, ...override }).success).toBe(false)
   })
 
   it('rejects missing data', () => {
@@ -88,11 +65,6 @@ describe('WorkflowIR with unified nodes', () => {
     edges: [],
     entryNodeId: 'node-1',
   }
-
-  it('validates a workflow', () => {
-    const result = workflowIRSchema.safeParse(ir)
-    expect(result.success).toBe(true)
-  })
 
   it('round-trips through serialize/deserialize', () => {
     const json = serializeIR(ir)

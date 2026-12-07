@@ -502,7 +502,7 @@ describe.each([
         .set({ connectionId })
         .where(inArray(h.schema.deployments.id, ['d-1', 'd-2']))
 
-    it('names in deployedFrom only the workspaces the reader can open', async () => {
+    it('names and counts deployments only from the workspaces the reader can open', async () => {
       await add(['c-prod'])
       await deployWith('c-prod')
       // d-1/d-2 are Sales's; move one workflow's deploy into Ops, which Dan can't open.
@@ -512,8 +512,10 @@ describe.each([
         .where(eq(h.schema.workflows.id, 'wf-enrich'))
       const forAma = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-ama')
       expect(forAma?.connections[0]?.deployedFrom).toEqual(['Ops'])
+      expect(forAma?.connections[0]?.deployments.count).toBe(2)
       const forDan = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-dan')
       expect(forDan?.connections[0]?.deployedFrom).toEqual([])
+      expect(forDan?.connections[0]?.deployments).toEqual({ count: 0, lastAt: null })
     })
 
     it('keeps an owned account workflows are still deployed with, naming them', async () => {
@@ -552,19 +554,6 @@ describe.each([
         blockedElsewhere: 1,
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(1)
-    })
-
-    it('counts deployments only from the workspaces the reader can open', async () => {
-      await add(['c-prod'])
-      await deployWith('c-prod')
-      await h.db
-        .update(h.schema.workflows)
-        .set({ workspaceId: 'ws-ops' })
-        .where(eq(h.schema.workflows.id, 'wf-enrich'))
-      const forAma = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-ama')
-      expect(forAma?.connections[0]?.deployments.count).toBe(2)
-      const forDan = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-dan')
-      expect(forDan?.connections[0]?.deployments).toEqual({ count: 0, lastAt: null })
     })
 
     it('removes a shared account however it is deployed: its credentials stay in the org', async () => {

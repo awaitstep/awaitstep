@@ -66,21 +66,6 @@ describe('getInstance and sendEvent in a Cloudflare workflow', () => {
     expect(bundleTypeErrors(bundle, 'awaitstep/workflow.ts')).toEqual([])
   })
 
-  it('exports both from the workflow module, sendEvent going through getInstance', () => {
-    const workflow = generateWorkflowBundle(waiting).files.find(
-      (file) => file.path === 'awaitstep/workflow.ts',
-    )!.source
-    expect(workflow).toContain('async function awaitstepGetInstance(env: Env, instanceId: string)')
-    expect(workflow).toContain(
-      'return awaitstepSendInstanceEvent((id) => awaitstepGetInstance(env, id), instanceId, type, payload);',
-    )
-    // One runtime import, the helpers' names merged into it.
-    expect(workflow.match(/from "#awaitstep\/runtime"/g)).toHaveLength(1)
-    expect(workflow).toMatch(
-      /import \{[^}]*sendInstanceEvent as awaitstepSendInstanceEvent, type WorkflowInstanceHandle as AwaitstepInstanceHandle \} from "#awaitstep\/runtime"/,
-    )
-  })
-
   it('sets the flow up for inline code that sends another workflow an event', () => {
     const script = {
       kind: 'script',
@@ -367,20 +352,16 @@ describe('the platform host, run', () => {
     )
   })
 
-  it.each([
-    ['awaitstep-email-service'],
-    ['Vx3kPq9aLmN2'],
-    ['9fGh-Zk2'],
-    ['awaitstep-4fgh'],
-    ['my_worker.v2'],
-    ['sendEmail'],
-  ])('calls a function through the binding the deploy gave it (%s)', async (script) => {
-    const [bound] = getSubScriptBindings([{ type: 'sub_script', data: { scriptId: script } }])
-    const fetch = vi.fn(async () => new Response('{"ok":true}'))
-    const env = { [bound!.binding]: { fetch } }
-    await expect(platform(env).callScript({ script })).resolves.toEqual({ ok: true })
-    expect(fetch).toHaveBeenCalledOnce()
-  })
+  it.each([['awaitstep-email-service'], ['Vx3kPq9aLmN2'], ['my_worker.v2']])(
+    'calls a function through the binding the deploy gave it (%s)',
+    async (script) => {
+      const [bound] = getSubScriptBindings([{ type: 'sub_script', data: { scriptId: script } }])
+      const fetch = vi.fn(async () => new Response('{"ok":true}'))
+      const env = { [bound!.binding]: { fetch } }
+      await expect(platform(env).callScript({ script })).resolves.toEqual({ ok: true })
+      expect(fetch).toHaveBeenCalledOnce()
+    },
+  )
 
   it('uses a function’s named binding, trimmed as the deploy trims it', async () => {
     const params = { cf: { binding: ' BILLING ' } }

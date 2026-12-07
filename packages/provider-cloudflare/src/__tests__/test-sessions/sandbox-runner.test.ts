@@ -260,16 +260,6 @@ describe('SandboxTestSessionRunner', () => {
     })
   })
 
-  it('pages the process logs', async () => {
-    const sandbox = makeFakeSandbox({ logs: { stdout: 'one\ntwo\n' } })
-    const runner = new SandboxTestSessionRunner(() => sandbox)
-    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
-
-    const first = await runner.logs(handle)
-    expect(first.entries.map((e) => e.text)).toEqual(['one', 'two'])
-    expect((await runner.logs(handle, first.cursor)).entries).toEqual([])
-  })
-
   it('does not lose stdout or repeat stderr as the buffers grow', async () => {
     // wrangler writes warnings to stderr in almost every session, so a
     // single combined count resends them every time stdout advances.

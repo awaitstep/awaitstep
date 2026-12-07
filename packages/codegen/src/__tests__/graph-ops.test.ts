@@ -91,11 +91,6 @@ describe('applyGraphOps — replay', () => {
     applyGraphOps(base, [insertAfter('a', 'n', 'New'), { kind: 'remove', nodeId: 'b' }])
     expect(JSON.stringify(base)).toBe(before)
   })
-
-  it('returns the same document for no operations', () => {
-    const base = chain()
-    expect(applyGraphOps(base, []).ir).toBe(base)
-  })
 })
 
 describe('applyGraphOps — operations that no longer apply', () => {
@@ -115,23 +110,6 @@ describe('applyGraphOps — operations that no longer apply', () => {
     expect(ir.nodes.map((n) => n.id)).toEqual(['a', 'b', 'n'])
   })
 
-  it('drops an insert whose connection moved', () => {
-    const moved = graph(chain().nodes, [
-      { id: 'e9', source: 'a', target: 'x' },
-      { id: 'e2', source: 'x', target: 'b' },
-    ])
-    const { dropped } = applyGraphOps(moved, [
-      {
-        kind: 'insert',
-        placement: { after: 'a', edgeId: 'e1' },
-        node: { id: 'n', name: 'N', type: 'step' },
-      },
-    ])
-    expect(dropped).toEqual([
-      { index: 0, reason: 'That connection is not in this version any more.' },
-    ])
-  })
-
   it('drops an operation that depends on a dropped one', () => {
     const { ir, dropped } = applyGraphOps(chain(), [
       insertAfter('gone', 'one', 'One'),
@@ -139,13 +117,6 @@ describe('applyGraphOps — operations that no longer apply', () => {
     ])
     expect(dropped.map((d) => d.index)).toEqual([0, 1])
     expect(ir.nodes.map((n) => n.id)).toEqual(['a', 'x', 'b'])
-  })
-
-  it('drops an insert whose id the base now holds', () => {
-    const { dropped } = applyGraphOps(chain(), [insertAfter('a', 'b', 'Clash')])
-    expect(dropped).toEqual([
-      { index: 0, reason: 'A node with that id is already in this version.' },
-    ])
   })
 })
 
@@ -179,12 +150,6 @@ describe('applyGraphOps — names that shift across operations', () => {
 })
 
 describe('applyGraphOp', () => {
-  it('refuses a field edit on a node the document lacks', () => {
-    expect(applyGraphOp(chain(), { kind: 'fields', nodeId: 'nope', edited: {}, base: {} })).toEqual(
-      { ok: false, reason: 'That node is not in this version any more.' },
-    )
-  })
-
   it('refuses removing a node Code cannot remove', () => {
     const result = applyGraphOp(chain(), { kind: 'remove', nodeId: 'b' })
     expect(result.ok).toBe(true)

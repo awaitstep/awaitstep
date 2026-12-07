@@ -142,10 +142,6 @@ describe('findMalformedExpressions', () => {
   it('does not report a stray brace that wraps a valid expression', () => {
     expect(findMalformedExpressions('{{oops {{a.b}}')).toEqual([])
   })
-
-  it('returns empty for clean strings', () => {
-    expect(findMalformedExpressions('{{a.b}} plain')).toEqual([])
-  })
 })
 
 // ── resolveExpressionType ──

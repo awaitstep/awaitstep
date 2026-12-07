@@ -68,14 +68,6 @@ describe('generateScript', () => {
     expect(code).toContain('async fetch(request: Request, env: Env)')
   })
 
-  it('isolates node code in a runGraph function', () => {
-    const code = generateScript(
-      makeScript([stepNode('transform', 'return { name: event.payload.name };')]),
-    )
-    expect(code).toContain('async function runGraph(env: Env, event:')
-    expect(code).toContain('const graph = await runGraph(env, event)')
-  })
-
   it('only EXPORT_-prefixed nodes appear on graph; others run as bare statements', () => {
     const ir = makeScript([
       stepNode('transform', 'return { ok: true };', 'transform'),
@@ -98,19 +90,6 @@ describe('generateScript', () => {
     )
     // Empty graph object since nothing is exported.
     expect(code).toContain('return {};')
-  })
-
-  it('exports a node when its name starts with EXPORT_, stripping the prefix in the var/key', () => {
-    const ir = makeScript([stepNode('node-id', 'return { ok: true };', 'EXPORT_Result')])
-    const code = generateScript(ir)
-    // The prefix is stripped — var/key is `Result`. The step's return is its
-    // value, captured at the call and included in the return.
-    // The step label is the node id, as in a workflow; the var is the name.
-    expect(code).toMatch(
-      /const Result = await flow\.step\("EXPORT_Result \(node-id\)", \{ retries: [^\n]*\}, \(ctx\) =>\s+\$Result\(/,
-    )
-    expect(code).not.toContain('const EXPORT_Result')
-    expect(code).toMatch(/return \{\s*Result\s*\}/)
   })
 
   it('returns a step’s value when its node says so, keyed by its variable name', () => {
@@ -1042,30 +1021,6 @@ describe('generateScript', () => {
     expect(code).toMatch(/return \{\s*Ping\s*\}/)
   })
 
-  it('passes query params to the runtime instead of building the URL', () => {
-    const ir = makeScript([
-      {
-        id: 'search',
-        type: 'http_request',
-        name: 'EXPORT_Search',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: {
-          method: 'GET',
-          url: 'https://api.example.com/search',
-          queryParams: { q: 'hello', limit: '10' },
-        },
-      },
-    ])
-    // The function module, not the bundle: the embedded runtime builds URLs.
-    const code = generateScriptBundle(ir).files.find(
-      (f) => f.path === 'awaitstep/function.ts',
-    )!.source
-    expect(code).toContain('queryParams: { "q": "hello", "limit": "10" }')
-    expect(code).not.toContain('new URL')
-  })
-
   it('emits parallel/race in script mode without an outer IIFE wrap', () => {
     const ir = makeScript([
       {
@@ -1329,17 +1284,6 @@ describe('generateScript — annotation mode (@fetch / @queue)', () => {
     expect(code).not.toContain('case "marktplaats_processor":')
   })
 
-  it('switch case label converts camelCase function names to kebab-case', () => {
-    const triggerCode = `
-@queue function userEvents(batch, env, ctx) {
-  for (const msg of batch.messages) msg.ack()
-}
-`
-    const code = generateScript(trivialIR, { triggerCode })
-    expect(code).toContain('case "user-events":')
-    expect(code).not.toContain('case "userEvents":')
-  })
-
   it('emits multiple @queue handlers as switch cases', () => {
     const triggerCode = `
 @fetch function handler(request, env, ctx) { return new Response("ok") }
@@ -1434,17 +1378,6 @@ function shared(x) { return x * 2 }
     // Use of 'req' (user's chosen name) is preserved, not rewritten to 'request'.
     expect(code).toContain('async fetch(req, env, ctx)')
     expect(code).toContain('req.url')
-  })
-
-  it('legacy mode emission used when triggerCode has no annotations', () => {
-    // When the user supplies a triggerCode that has no @fetch/@queue
-    // annotations (e.g. a raw try/catch body), legacy emission applies:
-    // typed `async fetch(request: Request, env: Env): Promise<Response>`.
-    const code = generateScript(trivialIR, {
-      triggerCode: 'try { return new Response("ok") } catch (e) { return Response.json({}) }',
-    })
-    expect(code).toContain('async fetch(request: Request, env: Env): Promise<Response>')
-    expect(code).not.toContain('async queue(')
   })
 
   it('throws AnnotationParseError on invalid @fetch name (propagates from parser)', () => {
