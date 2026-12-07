@@ -81,15 +81,6 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
   if (members.length > 0 && !isSession(c)) {
     return c.json({ error: 'An API key cannot add people to a workspace' }, 403)
   }
-  if (members.length > 0) {
-    // Everyone named must already be in the organization: the write skips
-    // anyone who is not, so the refusal has to come first — one count.
-    const userIds = members.map((m) => m.userId)
-    const check = await db.checkInOrganization(c.get('organizationId'), { userIds })
-    if (check.users !== userIds.length) {
-      return c.json({ error: 'Everyone you add must already be in the organization' }, 409)
-    }
-  }
   try {
     const workspace = await db.createWorkspace(
       {
@@ -103,8 +94,17 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
       },
       members,
     )
-    if (!workspace) return c.json({ error: SLUG_TAKEN }, 409)
-    return c.json(workspace, 201)
+    if (workspace) return c.json(workspace, 201)
+    // Nothing was written: the slug is taken, or someone named is not in the
+    // organization (counted in the insert itself). One read tells which.
+    if (members.length > 0) {
+      const userIds = members.map((m) => m.userId)
+      const check = await db.checkInOrganization(c.get('organizationId'), { userIds })
+      if (check.users !== userIds.length) {
+        return c.json({ error: 'Everyone you add must already be in the organization' }, 409)
+      }
+    }
+    return c.json({ error: SLUG_TAKEN }, 409)
   } catch (error) {
     // Two creates racing past the statement's own check meet the unique index.
     if (isUniqueViolation(error)) return c.json({ error: SLUG_TAKEN }, 409)

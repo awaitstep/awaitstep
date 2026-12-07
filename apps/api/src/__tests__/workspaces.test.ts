@@ -145,6 +145,30 @@ describe('workspace routes', () => {
       update.mockRestore()
     })
 
+    it('creates with people in one write, and reads who is missing only when it was refused', async () => {
+      const people = { members: [{ userId: 'u-fay', role: 'editor' }] }
+      const check = vi.spyOn(mockDb, 'checkInOrganization')
+      const ok = await app.request(byId('/api/workspaces'), json({ name: 'Floor', ...people }))
+      expect(ok.status).toBe(201)
+      expect(check).not.toHaveBeenCalled()
+
+      // The write itself refused: someone named is not in the organization…
+      const refused = vi.spyOn(mockDb, 'createWorkspace').mockResolvedValue(null)
+      check.mockResolvedValueOnce({ users: 0, projects: 0, workspaces: 0, role: null, name: null })
+      const outsider = await app.request(byId('/api/workspaces'), json({ name: 'Out', ...people }))
+      expect(outsider.status).toBe(409)
+      expect((await outsider.json()).error).toBe(
+        'Everyone you add must already be in the organization',
+      )
+      // …or everyone is, and it was the URL.
+      check.mockResolvedValueOnce({ users: 1, projects: 0, workspaces: 0, role: null, name: null })
+      const taken = await app.request(byId('/api/workspaces'), json({ name: 'Floor', ...people }))
+      expect(taken.status).toBe(409)
+      expect((await taken.json()).error).toMatch(/already uses that URL/)
+      refused.mockRestore()
+      check.mockRestore()
+    })
+
     it('names the real problem with a name that makes no URL, or a page’s', async () => {
       const empty = await app.request(byId('/api/workspaces'), json({ name: '!!!' }))
       expect(empty.status).toBe(422)
