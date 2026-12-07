@@ -30,6 +30,7 @@ import {
   readJsonArray,
   type Dialect,
 } from './json-array.js'
+import { atomically } from './atomic.js'
 import type { RoleFields, AccessTables } from './role-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -248,12 +249,13 @@ export class AccountAdapter {
   async markSessionConfirmed(sessionId: string, userId: string, now: Date): Promise<void> {
     const s = this.t.session
     const tf = this.t.twoFactor
-    await Promise.all([
-      this.db
+    // One unit: a confirmed session never keeps the wrong-code count that led to it.
+    await atomically(this.db, (tx) => [
+      tx
         .update(s)
         .set({ confirmedAt: now.toISOString() })
         .where(and(eq(s.id, sessionId), eq(s.userId, userId))),
-      this.db
+      tx
         .update(tf)
         .set({ failedVerificationCount: 0, lockedUntil: null })
         .where(eq(tf.userId, userId)),
