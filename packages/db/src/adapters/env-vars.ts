@@ -569,24 +569,17 @@ export class EnvVarsAdapter {
   }
 
   /**
-   * One row per name — the closest level's, chosen in the statement — for
-   * every name in `names` set at the workspace, its project or the org.
-   * Without a workspace, the project (only its variables that apply to every workspace) and the org; without a project, the
-   * org alone (a workspace named without its project is not a place and is
-   * ignored). Resolving a `{{global.env.X}}` reference is the caller's job:
-   * the form of a reference is defined in `@awaitstep/ir`.
+   * The rows a place resolves names from: the workspace's own, its project's
+   * and the organization's. A project's variable reaches the workspace only
+   * when listed (or set for every one), an organization's the project
+   * likewise; without a workspace only the project's variables that apply to
+   * every workspace count, since any of them may be where the caller lands.
    */
-  async findByNames(
-    organizationId: string,
-    names: readonly string[],
+  private resolvesAt(
+    v: AnyTable,
     projectId?: string | null,
     workspaceId?: string | null,
-  ): Promise<EnvVar[]> {
-    if (names.length === 0) return []
-    const v = aliasedTable(this.table, 'v')
-    // A project's variable reaches the workspace only when listed (or set for every one),
-    // an organization's the project likewise; without a workspace only the project's variables
-    // that apply to every workspace count, since any of them may be where the caller lands.
+  ): SQL | undefined {
     const ownProject = projectId
       ? and(
           eq(v.projectId, projectId),
@@ -602,12 +595,58 @@ export class EnvVarsAdapter {
         ? reachesProject(this.dialect, this.t, v, projectId)
         : sql`${v.allPlaces} = ${sqlTrue(this.dialect)}`,
     )
-    const place =
-      projectId && workspaceId
-        ? or(and(eq(v.projectId, projectId), eq(v.workspaceId, workspaceId)), ownProject, scope)
-        : projectId
-          ? or(ownProject, scope)
-          : scope
+    return projectId && workspaceId
+      ? or(and(eq(v.projectId, projectId), eq(v.workspaceId, workspaceId)), ownProject, scope)
+      : projectId
+        ? or(ownProject, scope)
+        : scope
+  }
+
+  /**
+   * The names of `names` that no row supplies at the place, in the order
+   * given: `findByNames`' rule for where a name resolves, answered in one
+   * statement that reads no value.
+   */
+  async missingNames(
+    organizationId: string,
+    names: readonly string[],
+    projectId?: string | null,
+    workspaceId?: string | null,
+  ): Promise<string[]> {
+    if (names.length === 0) return []
+    const v = aliasedTable(this.table, 'mv')
+    // One bound JSON list, unpacked in order: never a parameter per name.
+    const json = JSON.stringify(names)
+    const listed =
+      this.dialect === 'pg'
+        ? sql`json_array_elements_text(${json}::json) with ordinality as listed(value, key)`
+        : sql`json_each(${json}) as listed`
+    const supplied = sql`exists (select 1 from ${aliasedFrom(v)} where ${v.organizationId} = ${organizationId} and ${v.name} = listed.value and ${this.resolvesAt(v, projectId, workspaceId)})`
+    const rows: { name: string }[] = await this.db
+      .select({ name: sql<string>`listed.value` })
+      .from(listed)
+      .where(sql`not ${supplied}`)
+      .orderBy(sql`listed.key`)
+    return rows.map((row) => row.name)
+  }
+
+  /**
+   * One row per name — the closest level's, chosen in the statement — for
+   * every name in `names` set at the workspace, its project or the org.
+   * Without a workspace, the project (only its variables that apply to every workspace) and the org; without a project, the
+   * org alone (a workspace named without its project is not a place and is
+   * ignored). Resolving a `{{global.env.X}}` reference is the caller's job:
+   * the form of a reference is defined in `@awaitstep/ir`.
+   */
+  async findByNames(
+    organizationId: string,
+    names: readonly string[],
+    projectId?: string | null,
+    workspaceId?: string | null,
+  ): Promise<EnvVar[]> {
+    if (names.length === 0) return []
+    const v = aliasedTable(this.table, 'v')
+    const place = this.resolvesAt(v, projectId, workspaceId)
     const rank = this.rankOf(v)
     const ranked = this.db
       .select({

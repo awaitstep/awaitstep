@@ -1436,6 +1436,16 @@ export interface DatabaseAdapter
     projectId?: string | null,
     workspaceId?: string | null,
   ): Promise<EnvVar[]>
+  /**
+   * The names no row supplies at the place (`findEnvVarsByNames`' rule), in
+   * the order given — one statement that reads no value.
+   */
+  missingEnvVarNames(
+    organizationId: string,
+    names: readonly string[],
+    projectId?: string | null,
+    workspaceId?: string | null,
+  ): Promise<string[]>
 
   // Installed Nodes (Marketplace)
   installNode(data: {

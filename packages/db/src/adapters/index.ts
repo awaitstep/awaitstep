@@ -2441,6 +2441,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this._envVars.findByNames(organizationId, names, projectId, workspaceId)
   }
 
+  missingEnvVarNames(
+    organizationId: string,
+    names: readonly string[],
+    projectId?: string | null,
+    workspaceId?: string | null,
+  ): Promise<string[]> {
+    return this._envVars.missingNames(organizationId, names, projectId, workspaceId)
+  }
+
   // Installed Nodes (Marketplace)
   installNode(data: {
     id: string

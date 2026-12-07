@@ -94,10 +94,8 @@ export async function unresolvableEnvRefs(
   workflow: Workflow,
 ): Promise<string[]> {
   const workflowVars = await db.decodeWorkflowEnvVars(workflow)
-  const referenced = referencedNames(workflowVars)
-  const found = await db.findEnvVarsByNames(organizationId, referenced, projectId)
-  const available = new Set(found.map((envVar) => envVar.name))
-  return referenced.filter((name) => !available.has(name))
+  // Which names are missing is asked of the database: no value is read to learn it.
+  return db.missingEnvVarNames(organizationId, referencedNames(workflowVars), projectId)
 }
 
 export async function resolveAndValidateEnvVars(

@@ -2859,6 +2859,11 @@ const mockDb: DatabaseAdapter = {
     const seen = new Set<string>()
     return inPlace.filter((v) => !seen.has(v.name) && seen.add(v.name) !== null)
   },
+  async missingEnvVarNames(organizationId, names, projectId, workspaceId) {
+    const found = await mockDb.findEnvVarsByNames(organizationId, names, projectId, workspaceId)
+    const supplied = new Set(found.map((v) => v.name))
+    return names.filter((name) => !supplied.has(name))
+  },
 
   // Installed Nodes
   async installNode(data) {
