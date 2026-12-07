@@ -8,7 +8,6 @@ on:
       - 'apps/docs/**'
       - 'skills/**'
       - 'scripts/skills.mjs'
-      - 'scripts/skills.test.mjs'
 
 concurrency:
   group: docs-deploy
