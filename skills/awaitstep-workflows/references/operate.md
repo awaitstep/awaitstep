@@ -152,11 +152,12 @@ curl -sS -X PATCH "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
   -H 'Content-Type: application/json' -d '{"name":"Order follow-up v2","description":"…"}'
 ```
 
-- `workflows:write`. The worker is named by the workflow id, and recorded runs
-  keep the name they ran under. But on Cloudflare **the next deploy names the
-  Workflow after the new name**, and a Call Workflow node in another workflow
-  keeps calling the old one. Before renaming a deployed workflow, tell the user
-  this and find the callers (their `sub_workflow` nodes' `workflowName`).
+- `workflows:write`. On Cloudflare the Worker and its Workflow are named by the
+  workflow id, so a rename keeps both, and recorded runs keep the name they ran
+  under. But the next deploy **exports the workflow's class under the new
+  name**, and a Call Workflow node in another workflow still names the old
+  class. Before renaming a deployed workflow, tell the user this and find the
+  callers (their `sub_workflow` nodes' `workflowName`).
 - A rename needs no new save; the next test-session start builds with the new
   name and replaces a live session (`reused: false`).
 - Node names are separate and live in the IR.
