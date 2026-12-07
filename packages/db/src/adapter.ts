@@ -960,6 +960,8 @@ export interface DatabaseAdapter
   listLiveDeployments(workflowId: string): Promise<LiveDeploymentRow[]>
   /** The accounts Deploy offers a workflow, the chosen one flagged. */
   listDeployTargets(projectId: string, workspaceId: string | null): Promise<DeployTargetRow[]>
+  /** The provider of the account Deploy picks first there (chosen, else first listed); no credentials read. */
+  getChosenDeployProvider(projectId: string, workspaceId: string | null): Promise<string | null>
 
   // Workflow Runs
   createRun(data: CreateRunData): Promise<WorkflowRun>

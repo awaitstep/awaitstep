@@ -1896,6 +1896,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listDeployTargets(projectId: string, workspaceId: string | null): Promise<DeployTargetRow[]> {
     return this._projectConnections.deployTargets(projectId, workspaceId)
   }
+  getChosenDeployProvider(projectId: string, workspaceId: string | null): Promise<string | null> {
+    return this._projectConnections.chosenDeployProvider(projectId, workspaceId)
+  }
 
   // Runs
   createRun(data: CreateRunData): Promise<WorkflowRun> {

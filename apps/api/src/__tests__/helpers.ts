@@ -1732,6 +1732,9 @@ const mockDb: DatabaseAdapter = {
   async listDeployTargets() {
     return []
   },
+  async getChosenDeployProvider() {
+    return null
+  },
 
   // Runs
   async createRunForInstance(data) {

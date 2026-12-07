@@ -460,6 +460,39 @@ describe.each([
       expect(ops.find((t) => t.chosen)?.id).toBe('c-prod')
       expect(await h.adapter.listDeployTargets('p-202', 'ws-202')).toEqual([])
     })
+
+    it('names the provider Deploy would pick first, as the list would: chosen, else first by name', async () => {
+      await add(['c-prod', 'c-sandbox'])
+      await h.db
+        .update(h.schema.connections)
+        .set({ provider: 'other' })
+        .where(inArray(h.schema.connections.id, ['c-sandbox']))
+      const picked = async (projectId: string, workspaceId: string | null) => {
+        const provider = await h.adapter.getChosenDeployProvider(projectId, workspaceId)
+        // The same answer as reading every account and picking in JS.
+        const targets = await h.adapter.listDeployTargets(projectId, workspaceId)
+        const first = targets.find((target) => target.chosen) ?? targets[0]
+        expect(provider).toBe(first?.provider ?? null)
+        return provider
+      }
+      // The project's default (c-prod, added first).
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      await h.adapter.setWorkspaceConnection({
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        connectionId: 'c-sandbox',
+        setBy: 'u-ama',
+      })
+      // The workspace's own over the default; another workspace and no workspace keep the default.
+      expect(await picked('p-101', 'ws-sales')).toBe('other')
+      expect(await picked('p-101', 'ws-ops')).toBe('cloudflare')
+      expect(await picked('p-101', null)).toBe('cloudflare')
+      // No default: the first by name.
+      await h.db.update(h.schema.projectConnections).set({ isDefault: false })
+      await h.db.delete(h.schema.workspaceConnections)
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      expect(await picked('p-202', 'ws-202')).toBeNull()
+    })
   })
 
   describe('removing an account', () => {

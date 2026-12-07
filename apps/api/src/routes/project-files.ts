@@ -236,10 +236,13 @@ async function conversionAdapter(
 ): Promise<WorkflowProvider> {
   // The annotation model predates connections; a project with none still
   // converts through the build's default provider.
-  if (typeof db.listDeployTargets !== 'function') return resolveProvider()
-  const targets = await db.listDeployTargets(workflow.projectId, workflow.workspaceId ?? null)
-  const chosen = targets.find((target) => target.chosen) ?? targets[0]
-  return resolveProvider(chosen?.provider)
+  if (typeof db.getChosenDeployProvider !== 'function') return resolveProvider()
+  // One provider name, picked in the statement: no account's credentials are read for it.
+  const provider = await db.getChosenDeployProvider(
+    workflow.projectId,
+    workflow.workspaceId ?? null,
+  )
+  return resolveProvider(provider ?? undefined)
 }
 
 async function planConversion(
