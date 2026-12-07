@@ -18,7 +18,7 @@ import {
   TEST_USER_ID,
 } from './helpers.js'
 
-// Cancelling a deploy (plan/deploy-cancel.md): the deploy's row is written
+// Cancelling a deploy: the deploy's row is written
 // as it starts, a cancel turns it to `cancelling`, and the running deploy
 // stops before it uploads. Once the upload starts the cancel is refused.
 

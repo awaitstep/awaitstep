@@ -8,4 +8,5 @@
 **/.dev.vars*
 .turbo
 plan/
+issues/
 **/.dev-auth-secret*
