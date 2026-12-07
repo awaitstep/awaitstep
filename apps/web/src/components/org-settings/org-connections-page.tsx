@@ -8,7 +8,7 @@ import {
   useUpdateConnection,
 } from '../../data/dashboard/org-settings'
 import { useProjectOptions } from '../../data/dashboard/pickers'
-import { useFeatureOn } from '../../lib/feature-switches'
+import { useAccountConnecting } from '../connections/account-connecting'
 import type { Connection } from '../../types/dashboard/org-settings'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -36,7 +36,7 @@ interface OrgConnectionsPageProps {
 export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgConnectionsPageProps) {
   const scope = useOrgScope(org)
   const canManage = scope?.viewerCan.manageSettings.allowed === true
-  const tokensOn = useFeatureOn('connections.apiTokens')
+  const { connect, pasteTokens } = useAccountConnecting()
   const connections = useOrgAccountCards(org)
   // The picker's list is fetched when a card's project picker opens.
   const [projectsOpen, setProjectsOpen] = useState(false)
@@ -94,8 +94,8 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           connection,
           projectIds(connection).filter((id) => id !== projectId),
         ),
-      onReplaceToken: tokensOn ? () => open('token', connection) : undefined,
-      onReconnect: () => handleReconnect(connection),
+      onReplaceToken: pasteTokens ? () => open('token', connection) : undefined,
+      onReconnect: connect ? () => handleReconnect(connection) : undefined,
       onRename: () => open('rename', connection),
       onRemove: () => open('remove', connection),
     }
@@ -158,7 +158,9 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   } else if (connections.data.length === 0) {
     body = (
       <p className="rounded border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">
-        No Cloudflare account yet. Connect one to deploy workflows; you can build first.
+        {connect
+          ? 'No Cloudflare account yet. Connect one to deploy workflows; you can build first.'
+          : 'No Cloudflare account yet.'}
       </p>
     )
   } else {
@@ -189,7 +191,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
 
   return (
     <>
-      {canManage && (
+      {canManage && connect && (
         <TopBarContent>
           <Button type="button" size="sm" onClick={handleConnect}>
             <Plus aria-hidden="true" />
@@ -205,7 +207,9 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
           Credentials stay encrypted and are never shown again after you save them.
         </p>
       </PageBody>
-      {canManage && connectOpen && <AddAccountDialog org={orgInfo} onClose={handleCloseConnect} />}
+      {canManage && connect && connectOpen && (
+        <AddAccountDialog org={orgInfo} onClose={handleCloseConnect} />
+      )}
       {overlay?.kind === 'rename' && (
         <TextFieldDialog
           title={`Rename ${overlay.connection.name}`}

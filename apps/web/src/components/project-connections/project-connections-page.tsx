@@ -10,7 +10,7 @@ import {
   useSetWorkspaceConnection,
 } from '../../data/dashboard/project-connections'
 import { orgPath, type ProjectSlugs } from '../../lib/dashboard-paths'
-import { useFeatureOn } from '../../lib/feature-switches'
+import { useAccountConnecting } from '../connections/account-connecting'
 import type {
   ProjectAccount,
   ProjectWorkspaceConnection,
@@ -65,7 +65,7 @@ export function ProjectConnectionsPage({
   const setDefault = useSetDefaultConnection(slugs.org, slugs.project)
   const setWorkspace = useSetWorkspaceConnection(slugs.org, slugs.project)
   const replace = useReplaceProjectConnectionToken(slugs.org, slugs.project)
-  const tokensOn = useFeatureOn('connections.apiTokens')
+  const { connect, pasteTokens } = useAccountConnecting()
   const rename = useRenameProjectConnection(slugs.org, slugs.project)
   const remove = useRemoveProjectConnection(slugs.org, slugs.project)
   const startOAuth = useStartCloudflareOAuth()
@@ -111,14 +111,17 @@ export function ProjectConnectionsPage({
     return {
       onMakeDefault: () => setDefault.mutate(connection.id),
       onRename: () => open({ kind: 'rename', connection }),
-      onReplaceToken: tokensOn ? () => open({ kind: 'token', connection }) : undefined,
-      onReconnect: () =>
-        startOAuth.start({
-          org: slugs.org,
-          options: { project: slugs.project, connectionId: connection.id },
-        }),
+      onReplaceToken: pasteTokens ? () => open({ kind: 'token', connection }) : undefined,
+      onReconnect: connect ? () => handleReconnect(connection) : undefined,
       onRemove: () => open({ kind: 'remove', connection }),
     }
+  }
+
+  function handleReconnect(connection: ProjectAccount) {
+    startOAuth.start({
+      org: slugs.org,
+      options: { project: slugs.project, connectionId: connection.id },
+    })
   }
 
   function handleChangeWorkspace(workspace: ProjectWorkspaceConnection) {
@@ -172,7 +175,7 @@ export function ProjectConnectionsPage({
   }
 
   const onUseOrgAccount = canManage ? handleAdd : undefined
-  const onConnectNew = canManage ? handleConnectNew : undefined
+  const onConnectNew = canManage && connect ? handleConnectNew : undefined
   const onChangeWorkspace = canManage ? handleChangeWorkspace : undefined
 
   let body
