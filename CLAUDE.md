@@ -28,7 +28,7 @@ When review feedback is shared, work through **every** comment in it — in full
 - **Check for the same bug elsewhere.** A finding is a class of mistake, not one instance. Grep for the pattern across the repo and fix every copy, including ones the reviewer did not list.
 - **Note whether it is new or pre-existing.** New means this change introduced it. Pre-existing in code being touched still gets fixed; pre-existing elsewhere gets flagged, with a recommendation, rather than silently expanded into.
 - **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, `plan/decision-context.md` if a decision was reversed, `plan/qa-notes.md`'s "what broke before" list.
-- **Add a regression test** that fails without the fix. If a finding slipped through because nothing covered it, that gap is itself a finding.
+- **Add a regression test** that fails without the fix, when the bug is in business logic or a critical path (see "Testing"). If such a finding slipped through because nothing covered it, that gap is itself a finding. For anything else, fix it and say how the fix was checked.
 - **Report every comment's outcome**, including ones deliberately not fixed and why. Never report a review as handled while any comment is unaddressed or unexplained.
 
 ## Dependencies
@@ -119,11 +119,15 @@ When review feedback is shared, work through **every** comment in it — in full
 
 ## Testing
 
-- Every new module with logic must have a corresponding `.test.ts` file alongside it or in a `__tests__/` directory.
+- **Test business logic and critical paths, nothing else.** Write a test when breaking the code would lose someone's work, corrupt saved data, break a deploy or a run, let someone see or do what they shouldn't, or count a limit or a charge wrongly. That means: IR validation and migration, generated code, provider deploy logic, save, draft and pending-edit flows, runs and schedules, sign-in and session, API keys, scope and isolation, limits and billing, and the database queries that enforce access.
+- **No tests for anything else:** dev tooling and scripts (dev servers, tunnels, local helpers), build and CI glue, the marketing site, docs, loading skeletons, layout, copy, toasts, settings pages, navigation, the shell, kit components, banners, and formatters or thin wrappers with no rules of their own. Check these by running them (the command, the build, a browser) and say how in the QA notes.
+- A new module gets a test file only when it holds logic of the first kind. "Every module has a test" is not a rule here.
+- A review finding gets a regression test only when the bug is in business logic or a critical path. Otherwise fix it and say how the fix was checked.
+- When a change touches an area, delete its tests that don't meet this rule; don't update them to keep them passing.
 - Tests should be self-contained — no test should depend on another test's side effects or execution order.
 - Use descriptive test names that explain the expected behavior, not the implementation.
 - **UI tests (`.test.tsx`, DOM) only in critical areas:** save, draft and pending-edit flows (lost work); canvas and Code edits that change the saved graph or generated code; deploy; sign-in/sign-out and session; key creation; scope and isolation. Everything else (settings pages, navigation, shell, kit components, banners, layout, copy, toasts) gets no UI test. Put the logic in a plain `.ts` module and unit-test that instead.
-- A test protects behaviour someone would notice breaking. Prefer one test per behaviour with `it.each` tables over one test per input.
+- A test protects behaviour someone would notice breaking. One test per behaviour, with `it.each` tables over one test per input; never the same behaviour tested again at a second level.
 
 ## Documentation
 
