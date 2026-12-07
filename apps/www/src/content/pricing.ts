@@ -1,6 +1,6 @@
 /**
  * The pricing page's copy. Cloud prices, limits and plan names do not exist yet, so the page
- * states none (plan/www-cloud-pages.md, decision 1): Cloud says its pricing comes at launch, and
+ * states none: Cloud says its pricing comes at launch, and
  * self-hosting is free under AGPL-3.0. Every other line restates a claim the home page makes.
  */
 import { FAQ, type FaqEntry } from './home'
