@@ -86,6 +86,7 @@ async function deployed(id: string, versionId: string, connectionId: string) {
     versionNumber: Number(versionId.slice(2)),
     connectionId,
     serviceName: 'svc',
+    deployedName: 'awaitstep-wf-1',
     status: 'success',
   })
 }
@@ -122,12 +123,12 @@ describe('POST /workflows/:id/trigger records the deployed version', () => {
       versionNumber: 1,
       connectionId: 'conn-a',
       serviceName: 'awaitstep-wf-1',
-      deployedName: 'Lead-enrichment',
+      deployedName: 'awaitstep-wf-1',
       status: 'success',
     })
     await mockDb.updateWorkflow('wf-1', { name: 'Leads, renamed' })
     expect((await trigger(app, 'conn-a')).status).toBe(201)
-    expect(triggeredUnder.names).toEqual(['Lead-enrichment'])
+    expect(triggeredUnder.names).toEqual(['awaitstep-wf-1'])
   })
 
   it('records the version deployed there, not a later save', async () => {

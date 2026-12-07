@@ -214,6 +214,8 @@ async function deployed(
     serviceName: 'svc',
     serviceUrl,
     configSnapshot: settingsFor(serviceUrl),
+    // Every workflow deploy records its name there; a function has none.
+    ...(!workflowId.startsWith('fn-') && { deployedName: `awaitstep-${workflowId}` }),
     status,
   })
   // The fake stamps now; the account choice orders by when each deploy was made.
@@ -626,6 +628,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://wf.acme.com/v1',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: 'wf.acme.com/v1/*', zoneName: 'acme.com' }],
@@ -644,6 +647,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://*.acme.com',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: '*.acme.com/*', zoneName: 'acme.com' }],
