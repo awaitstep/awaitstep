@@ -1274,11 +1274,24 @@ describe.each([
       expect(await h.memberRows('u-hal')).toHaveLength(1)
 
       // Someone already in the org accepting a second invite keeps one row and gets the places.
-      await h.adapter.createInvitations([
-        invite('inv-2', 'eve@acme.test', [
-          { id: 'ip-3', projectId: 'p-101', workspaceId: 'ws-sales', role: 'admin' },
-        ]),
-      ])
+      // They joined after it was sent: an invitation is not written for a member.
+      await h.db.insert(h.schema.invitation).values({
+        id: 'inv-2',
+        organizationId: 'org-acme',
+        email: 'eve@acme.test',
+        role: 'member',
+        status: 'pending',
+        inviterId: 'u-ama',
+        expiresAt: LATER,
+        createdAt: T0,
+      })
+      await h.db.insert(h.schema.invitationPlaces).values({
+        id: 'ip-3',
+        invitationId: 'inv-2',
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        role: 'admin',
+      })
       await h.adapter.acceptInvitation({
         invitationId: 'inv-2',
         userId: 'u-eve',

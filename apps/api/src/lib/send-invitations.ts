@@ -152,7 +152,7 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
   const pending = new Set(checks.pending)
   const fresh = emails.filter((email) => !pending.has(email))
 
-  const created = fresh.map((email) => ({
+  const sent = fresh.map((email) => ({
     id: nanoid(),
     organizationId,
     email,
@@ -161,7 +161,35 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
     expiresAt: expiresFrom(now),
     places: places.map((place) => ({ id: nanoid(), ...place })),
   }))
-  await db.createInvitations(created)
+  // The checks above are judged again where each invitation is written, so
+  // an address that joined or was invited since the read gets no second one.
+  const written = new Set(
+    await db.createInvitations(sent, {
+      now: now.toISOString(),
+      pending: input.hidePending ? 'skip' : 'refuse',
+    }),
+  )
+  const created = sent.filter((invitation) => written.has(invitation.id))
+  if (created.length < sent.length) {
+    // Rare: one more read says which answer the send would have had a moment later.
+    const since = await db.invitationChecks(organizationId, {
+      projectIds: [],
+      workspaceIds: [],
+      emails,
+      now: now.toISOString(),
+    })
+    if (since.members.length > 0) {
+      return c.json(
+        { error: `${since.members[0]} is already in the organization`, field: 'emails' },
+        409,
+      )
+    }
+    if (!input.hidePending) {
+      const taken =
+        since.pending[0] ?? sent.find((invitation) => !written.has(invitation.id))!.email
+      return c.json({ error: `${taken} is already invited`, field: 'emails' }, 409)
+    }
+  }
   if (created.length > 0)
     await recordAudit(
       c,

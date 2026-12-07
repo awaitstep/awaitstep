@@ -30,8 +30,7 @@ import {
   type PaginatedResult,
   type PaginationParams,
 } from '../pagination.js'
-import { chunked } from './statement-params.js'
-import { atomically } from './atomic.js'
+import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
@@ -202,30 +201,127 @@ export class InvitationsAdapter {
   }
 
   /**
-   * Writes the invitations with their places as one unit, a few rows per
-   * insert: D1 binds at most 100 parameters per statement.
+   * Writes the invitations with their places as one unit, each only while
+   * what `invitationChecks` answered still holds, judged in its own INSERT:
+   * none is written once one of the addresses is in the organization, and
+   * an address that already has an open invitation gets no second one —
+   * with `pending: 'refuse'` that stops them all, with `'skip'` only its
+   * own. The ids written, which the caller compares with what it sent. On
+   * Postgres the unit first holds the organization's row, so two sends
+   * cannot pass each other's addresses.
    */
-  async create(invitations: CreateInvitationData[]): Promise<void> {
-    if (invitations.length === 0) return
-    const now = new Date().toISOString()
-    const rows = invitations.map((data) => ({
-      id: data.id,
-      email: data.email,
-      inviterId: data.inviterId,
-      organizationId: data.organizationId,
-      role: data.role,
-      status: 'pending',
-      expiresAt: data.expiresAt,
-      createdAt: now,
-      askedForNewAt: null,
-    }))
+  async create(
+    invitations: CreateInvitationData[],
+    options: { now?: string; pending?: 'refuse' | 'skip' } = {},
+  ): Promise<string[]> {
+    if (invitations.length === 0) return []
+    const now = options.now ?? new Date().toISOString()
+    const o = this.t.organization
+    const i = aliasedTable(this.inv, 'ni')
+    const m = aliasedTable(this.t.member, 'nm')
+    const u = aliasedTable(this.t.user, 'nu')
+    const pg = this.dialect === 'pg'
+    const organizations = [...new Set(invitations.map((data) => data.organizationId))]
+    const addresses = idList(this.dialect, [
+      ...new Set(invitations.map((data) => data.email.toLowerCase())),
+    ])
+    const ownIds = idList(
+      this.dialect,
+      invitations.map((data) => data.id),
+    )
+    const joined = (organizationId: string) =>
+      sql`exists (select 1 from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${organizationId} and lower(${u.email}) in ${addresses})`
+    const open = (organizationId: string) =>
+      and(eq(i.organizationId, organizationId), eq(i.status, 'pending'), gt(i.expiresAt, now))
+    const invited = (data: CreateInvitationData) =>
+      options.pending === 'skip'
+        ? sql`exists (select 1 from ${aliasedFrom(i)} where ${open(data.organizationId)} and lower(${i.email}) = ${data.email.toLowerCase()})`
+        : // The unit's own rows are not "already invited".
+          sql`exists (select 1 from ${aliasedFrom(i)} where ${open(data.organizationId)} and lower(${i.email}) in ${addresses} and ${i.id} not in ${ownIds})`
     const places = invitations.flatMap((data) =>
       data.places.map((place) => ({ ...place, invitationId: data.id })),
     )
-    await atomically(this.db, (tx) => [
-      ...chunked(rows, 10).map((some) => tx.insert(this.inv).values(some)),
-      ...chunked(places, 15).map((some) => tx.insert(this.placesTable).values(some)),
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      ...(pg
+        ? organizations.map((id) =>
+            tx.select({ id: o.id }).from(o).where(eq(o.id, id)).for('no key update'),
+          )
+        : []),
+      ...invitations.map((data) =>
+        tx
+          .insert(this.inv)
+          .select(
+            tx
+              .select(
+                boundFields(this.inv, {
+                  id: data.id,
+                  email: data.email,
+                  inviterId: data.inviterId,
+                  organizationId: data.organizationId,
+                  role: data.role,
+                  status: 'pending',
+                  expiresAt: data.expiresAt,
+                  createdAt: now,
+                }),
+              )
+              .from(o)
+              .where(
+                and(
+                  eq(o.id, data.organizationId),
+                  sql`not ${joined(data.organizationId)}`,
+                  sql`not ${invited(data)}`,
+                ),
+              ),
+          )
+          .returning({ id: this.inv.id }),
+      ),
+      ...(places.length > 0 ? [this.placesQuery(tx, places)] : []),
     ])
+    const first = pg ? organizations.length : 0
+    return results
+      .slice(first, first + invitations.length)
+      .flat()
+      .map((row) => row.id)
+  }
+
+  /** Every place in one statement, from a bound list: only those whose invitation was written. */
+  private placesQuery(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tx: any,
+    places: {
+      id: string
+      invitationId: string
+      projectId: string
+      workspaceId: string | null
+      role: string
+    }[],
+  ) {
+    const pg = this.dialect === 'pg'
+    const json = JSON.stringify(places)
+    const listed = pg
+      ? sql`json_array_elements(${json}::json) as listed(value)`
+      : sql`json_each(${json}) as listed`
+    // The keys are this method's own names, never input.
+    const at = (key: string) =>
+      sql.raw(pg ? `listed.value->>'${key}'` : `json_extract(listed.value, '$.${key}')`)
+    const written = aliasedTable(this.inv, 'nw')
+    return tx
+      .insert(this.placesTable)
+      .select(
+        tx
+          .select({
+            id: at('id'),
+            invitationId: at('invitationId'),
+            projectId: at('projectId'),
+            workspaceId: at('workspaceId'),
+            role: at('role'),
+          })
+          .from(listed)
+          .where(
+            sql`exists (select 1 from ${aliasedFrom(written)} where ${written.id} = ${at('invitationId')})`,
+          ),
+      )
+      .returning({ id: this.placesTable.id })
   }
 
   /** Open, unexpired invitations of the organization, newest first, with their places as the viewer may see them. */

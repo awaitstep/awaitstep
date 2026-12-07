@@ -1320,8 +1320,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<InvitationChecks> {
     return this._invitations.checks(organizationId, refs)
   }
-  createInvitations(invitations: CreateInvitationData[]): Promise<void> {
-    return this._invitations.create(invitations)
+  createInvitations(
+    invitations: CreateInvitationData[],
+    options?: { now?: string; pending?: 'refuse' | 'skip' },
+  ): Promise<string[]> {
+    return this._invitations.create(invitations, options)
   }
   listInvitations(organizationId: string, viewerId: string, now: string): Promise<InvitationRow[]> {
     return this._invitations.listByOrganization(organizationId, viewerId, now)

@@ -501,7 +501,16 @@ export interface DatabaseAdapter
       inProject?: string
     },
   ): Promise<InvitationChecks>
-  createInvitations(invitations: CreateInvitationData[]): Promise<void>
+  /**
+   * Writes the invitations with their places as one unit, and answers the
+   * ids written. None is written once an address is in the organization;
+   * an address with an open invitation stops them all (`pending: 'refuse'`,
+   * the default) or only its own (`'skip'`).
+   */
+  createInvitations(
+    invitations: CreateInvitationData[],
+    options?: { now?: string; pending?: 'refuse' | 'skip' },
+  ): Promise<string[]>
   /** Open, unexpired ones, with places in the projects the viewer can open. */
   listInvitations(organizationId: string, viewerId: string, now: string): Promise<InvitationRow[]>
   getInvitation(id: string): Promise<InvitationView | null>
