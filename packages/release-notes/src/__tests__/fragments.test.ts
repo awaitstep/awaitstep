@@ -1,9 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadReleaseNotes, parseFragment } from '../fragments.js'
+import { loadReleaseNotes, MAX_HIGHLIGHTS, parseFragment } from '../fragments.js'
 import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from '../newest.js'
-import { fragmentFiles, RELEASE_NOTES_DIR, SELF_HOST_NOTES_DIR } from '../read-fs.js'
+import {
+  fragmentFiles,
+  IMAGES_DIR,
+  imageFiles,
+  RELEASE_NOTES_DIR,
+  SELF_HOST_NOTES_DIR,
+} from '../read-fs.js'
 
 function fragment(overrides: Record<string, string> = {}, body = 'What changed.'): string {
   const fields = {
@@ -84,12 +91,61 @@ describe('parseFragment', () => {
   })
 
   it.each([
-    ['bold', 'This is **big**.'],
-    ['code', 'Use `pnpm dev`.'],
-    ['a link', 'See [the docs](https://x.dev).'],
-    ['two paragraphs', 'One.\n\nTwo.'],
-  ])('rejects Markdown in the body: %s', (_name, body) => {
-    expect(() => parseFragment('x', fragment({}, body))).toThrow('plain-text paragraph')
+    ['bold', 'This is **big**.', 'plain text'],
+    ['code', 'Use `pnpm dev`.', 'plain text'],
+    ['a link', 'See [the docs](https://x.dev).', 'plain text'],
+    ['Markdown in a highlight', 'Summary.\n\n- Use **this**', 'plain text'],
+    ['a Markdown heading', '# Heading\nthen text.', 'plain text'],
+    ['a second paragraph', 'One.\n\nTwo.', 'is not a "- " line'],
+    ['three blocks', 'One.\n\n- a\n\n- b', 'at most one list'],
+    ['a list before the paragraph', '- a\n- b', 'start the body with a paragraph'],
+  ])('rejects a body with %s', (_name, body, message) => {
+    expect(() => parseFragment('x', fragment({}, body))).toThrow(message)
+  })
+
+  it('reads the highlights after the paragraph, in order', () => {
+    const note = parseFragment('x', fragment({}, 'What changed,\nin short.\n\n- First\n-  Second '))
+    expect(note.body).toBe('What changed, in short.')
+    expect(note.highlights).toEqual(['First', 'Second'])
+  })
+
+  it('joins a highlight wrapped over several lines, and allows a leading #', () => {
+    const body = 'Summary.\n\n- A long point\n  that wraps\n- #1 on the list'
+    expect(parseFragment('x', fragment({}, body)).highlights).toEqual([
+      'A long point that wraps',
+      '#1 on the list',
+    ])
+  })
+
+  it('leaves highlights out when there are none', () => {
+    expect(parseFragment('x', fragment())).not.toHaveProperty('highlights')
+  })
+
+  it('rejects more highlights than What’s new shows', () => {
+    const list = Array.from({ length: MAX_HIGHLIGHTS + 1 }, (_, i) => `- Point ${i}`).join('\n')
+    expect(() => parseFragment('x', fragment({}, `Summary.\n\n${list}`))).toThrow(
+      `at most ${MAX_HIGHLIGHTS} highlights`,
+    )
+  })
+
+  it('reads an image with its alt text, checked against the images there are', () => {
+    const raw = fragment({ image: 'audit.webp', imageAlt: 'The audit log, filtered' })
+    expect(parseFragment('x', raw, new Set(['audit.webp'])).image).toEqual({
+      file: 'audit.webp',
+      alt: 'The audit log, filtered',
+    })
+  })
+
+  it.each([
+    ['an image without alt text', { image: 'a.webp' }, 'imageAlt is required'],
+    ['alt text without an image', { imageAlt: 'Something' }, 'imageAlt without an image'],
+    ['an image that is not there', { image: 'gone.webp', imageAlt: 'x' }, 'not in the images'],
+    ['an image path', { image: '../a.webp', imageAlt: 'x' }, 'lower-case .webp'],
+    ['an image of another type', { image: 'a.png', imageAlt: 'x' }, 'lower-case .webp'],
+  ])('rejects %s, naming the file', (_name, overrides, message) => {
+    expect(() => parseFragment('rel_bad', fragment(overrides), new Set(['a.webp']))).toThrow(
+      new RegExp(`release-notes/rel_bad\\.md: .*${message}`),
+    )
   })
 
   it('joins a body wrapped over several lines into one paragraph', () => {
@@ -163,11 +219,26 @@ describe('the release notes on disk', () => {
   it.each([
     ['release-notes/', RELEASE_NOTES_DIR],
     ['release-notes/self-host/', SELF_HOST_NOTES_DIR],
-  ])('parses every fragment in %s', (_name, dir) => {
+  ])('parses every fragment in %s, with the images it names', (_name, dir) => {
     const files = fragmentFiles(dir)
     const total = Object.keys(files).length
     expect(total).toBeGreaterThan(0)
-    expect(loadReleaseNotes(files, total)).toHaveLength(total)
+    expect(loadReleaseNotes(files, total, undefined, imageFiles())).toHaveLength(total)
+  })
+
+  it('offers only .webp screenshots, never a dotfile an editor or Finder left', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whats-new-'))
+    for (const file of ['a.webp', '.DS_Store', 'b.png']) writeFileSync(join(dir, file), '')
+    expect([...imageFiles(dir)]).toEqual(['a.webp'])
+  })
+
+  it('keeps every screenshot small and in use', () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const used = new Set(loadReleaseNotes(files, Infinity).map((n) => n.image?.file))
+    for (const file of imageFiles()) {
+      expect(used, `${file} is not named by any note`).toContain(file)
+      expect(statSync(join(IMAGES_DIR, file)).size, file).toBeLessThan(200 * 1024)
+    }
   })
 
   it('never reuses an id between the two folders', () => {

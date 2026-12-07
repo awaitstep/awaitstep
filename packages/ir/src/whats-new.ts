@@ -8,6 +8,13 @@ export interface ReleaseNoteLink {
   page: OrgPage | { settings: OrgSettingsPage }
 }
 
+/** A screenshot beside a note, a file the web app serves from `/whats-new/`. */
+export interface ReleaseNoteImage {
+  file: string
+  /** What the picture shows, for people who cannot see it. */
+  alt: string
+}
+
 /** A release note as it is written, whoever reads it. */
 export interface ReleaseNote {
   /** Never changes once shipped: what a person has seen is remembered by it. */
@@ -16,7 +23,11 @@ export interface ReleaseNote {
   /** ISO time it shipped. */
   date: string
   title: string
+  /** One plain paragraph: what changed, in a sentence or two. */
   body: string
+  /** Short points under the body, in order. */
+  highlights?: string[]
+  image?: ReleaseNoteImage
   link: ReleaseNoteLink
 }
 

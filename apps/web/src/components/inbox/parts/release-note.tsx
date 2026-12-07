@@ -32,7 +32,25 @@ export function ReleaseNote({ release }: ReleaseNoteProps) {
       <h3 id={titleId} className="text-sm font-semibold text-foreground">
         {release.title}
       </h3>
+      {release.image && (
+        <img
+          src={release.image.src}
+          alt={release.image.alt}
+          width={1600}
+          height={1000}
+          loading="lazy"
+          decoding="async"
+          className="h-auto w-full rounded-md border border-border bg-muted"
+        />
+      )}
       <p className="text-sm leading-relaxed text-muted-foreground">{release.body}</p>
+      {release.highlights && (
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-border">
+          {release.highlights.map((point, index) => (
+            <li key={`${index}-${point}`}>{point}</li>
+          ))}
+        </ul>
+      )}
       {release.link && (
         <ShellLink
           href={release.link.href}

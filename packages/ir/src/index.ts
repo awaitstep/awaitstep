@@ -403,6 +403,7 @@ export type {
   ReleaseItem,
   ReleaseList,
   ReleaseNote,
+  ReleaseNoteImage,
   ReleaseNoteLink,
   ReleaseTag,
 } from './whats-new.js'

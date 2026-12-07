@@ -29,4 +29,15 @@ describe('releaseFeed', () => {
     ])
     expect(feed.releases.map((r) => r.fresh)).toEqual([true, true, false])
   })
+
+  it('points a screenshot at the web app’s own copy, and leaves it out when there is none', () => {
+    const feed = releaseFeed('acme', {
+      lastVisit: null,
+      releases: [{ ...NOTE, image: { file: 'joins.webp', alt: 'Two joins' } }, NOTE],
+    })
+    expect(feed.releases.map((r) => r.image)).toEqual([
+      { src: '/whats-new/joins.webp', alt: 'Two joins' },
+      undefined,
+    ])
+  })
 })
