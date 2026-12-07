@@ -1,14 +1,29 @@
 ---
+# What's new is for product changes, not the commit log. Write a note only for:
+#   - a new capability people will use (tag: new; it needs a screenshot),
+#   - a change to how something they already use works (tag: improved),
+#   - a fix to a serious problem: lost work, a broken deploy or run, security,
+#     data shown to the wrong person (tag: fixed).
+# Small polish, copy, layout and minor fixes get no note. Related changes share one note.
+#
 # tag:       new | improved | fixed
 # date:      an instant with a zone, e.g. 2026-11-01T12:00:00.000Z (notes with the same date sort by file name)
 # link:      an org page (projects, resources, audit, connections, api-keys, inbox, whats-new)
 #            or settings/general, settings/members
+# image:     optional for improved/fixed, required for new: a .webp in apps/web/public/whats-new/
+#            (about 1600 px wide, under 200 KB, no real names, emails or keys in frame)
+# imageAlt:  what the picture shows, required with an image
 # The file name (without .md) is the note's id: never rename it once shipped.
 # Only the newest 20 notes are bundled. No quotes around values, no # comments after a value.
+# The body is one plain paragraph, then optionally a blank line and up to 6 "- " highlights. No Markdown.
 tag: new
 date: 2026-11-01T12:00:00.000Z
 title: Short title people would recognise
 link: projects
 linkLabel: See your projects
+image: v2-projects-workspaces.webp
+imageAlt: The projects page with two projects
 ---
-One or two plain sentences on what changed for the person using the dashboard, not the commit log. No Markdown.
+One or two plain sentences on what changed for the person using the dashboard.
+
+- A short point people would look for
