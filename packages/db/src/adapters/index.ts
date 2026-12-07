@@ -1767,6 +1767,20 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<DeployedConnection | null> {
     return this._connections.getDeployedWith(id, organizationId, workflowId)
   }
+  getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null> {
+    return this._connections.getLiveAccount(id, organizationId, workflowId)
+  }
+  getDeployedAccount(
+    id: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<Connection | null> {
+    return this._connections.getDeployedAccount(id, organizationId, workflowId)
+  }
   getLiveService(
     id: string | null,
     organizationId: string,

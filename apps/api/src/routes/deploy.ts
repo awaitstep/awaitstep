@@ -444,7 +444,7 @@ deploy.post(
 
     // Only an account the workflow went out with, as a trigger: with project-owned
     // accounts (23a) any other id in the org may be another project's (security review L1).
-    const connection = await db.getConnectionDeployedWith(connectionId, organizationId, workflow.id)
+    const connection = await db.getDeployedAccount(connectionId, organizationId, workflow.id)
     if (!connection) {
       return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
     }

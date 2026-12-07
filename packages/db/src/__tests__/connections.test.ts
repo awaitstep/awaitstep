@@ -381,6 +381,23 @@ describe.each([
       // wf-sync's only deployment with c-2 failed.
       expect(await h.adapter.getConnectionDeployedWith('c-2', 'org-acme', 'wf-sync')).toBeNull()
       expect(await h.adapter.getConnectionDeployedWith('c-1', 'org-globex', 'wf-enrich')).toBeNull()
+
+      // A key's probe and a takedown read by the same rule: the probe two fields, no credentials.
+      expect(await h.adapter.getLiveAccount('c-1', 'org-acme', 'wf-enrich')).toEqual({
+        id: 'c-1',
+        provider: 'cloudflare',
+      })
+      expect(
+        (await h.adapter.getDeployedAccount('c-1', 'org-acme', 'wf-enrich'))?.credentials,
+      ).toBe(CREDS)
+      for (const [id, org, workflow] of [
+        ['c-2', 'org-acme', 'wf-enrich'],
+        ['c-2', 'org-acme', 'wf-sync'],
+        ['c-1', 'org-globex', 'wf-enrich'],
+      ] as const) {
+        expect(await h.adapter.getLiveAccount(id, org, workflow)).toBeNull()
+        expect(await h.adapter.getDeployedAccount(id, org, workflow)).toBeNull()
+      }
     })
 
     it('names the version of the newest successful deploy on that account', async () => {
@@ -454,6 +471,7 @@ describe.each([
       })
       const newest = await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-enrich')
       expect(newest?.id).toBe('c-2')
+      expect((await h.adapter.getLiveAccount(null, 'org-acme', 'wf-enrich'))?.id).toBe('c-2')
       expect(newest?.deployedVersionId).toBe('v-enrich-1')
       // The workflow's settings on that account come with it, for the run's retention.
       expect(newest?.deploymentConfig).toBe('{"workersDev":false}')
@@ -469,6 +487,9 @@ describe.each([
       expect((await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-enrich'))?.id).toBe(
         'c-1',
       )
+      expect((await h.adapter.getLiveAccount(null, 'org-acme', 'wf-enrich'))?.id).toBe('c-1')
+      expect(await h.adapter.getLiveAccount(null, 'org-globex', 'wf-enrich')).toBeNull()
+      expect(await h.adapter.getLiveAccount(null, 'org-acme', 'wf-draft')).toBeNull()
       // Another organization, or a workflow never deployed: nothing.
       expect(await h.adapter.getConnectionDeployedWith(null, 'org-globex', 'wf-enrich')).toBeNull()
       expect(await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-draft')).toBeNull()

@@ -368,18 +368,71 @@ export class ConnectionsAdapter {
   }
 
   /**
+   * The rule every "deployed with" read shares: the organization's connection
+   * `id` names (null: the account of the workflow's newest successful deploy),
+   * only if the workflow has a successful deployment made with it. Never a
+   * same-named workflow in another project's account (security review M1, L1).
+   */
+  private deployedWith(id: string | null, organizationId: string, workflowId: string): SQL {
+    const d = aliasedTable(this.t.deployments, 'cdw')
+    return and(
+      sql`${this.table.id} = ${accountOf(this.t.deployments, id, workflowId)}`,
+      eq(this.table.organizationId, organizationId),
+      sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
+    )!
+  }
+
+  /**
+   * Which account the workflow is live on, by `deployedWith`'s rule: its id
+   * and provider, and nothing else. No credential is read, nothing is
+   * refreshed: what a key's probe of the run endpoint answers.
+   */
+  async getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null> {
+    const rows: { id: string; provider: string }[] = await this.db
+      .select({ id: this.table.id, provider: this.table.provider })
+      .from(this.table)
+      .where(this.deployedWith(id, organizationId, workflowId))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  /**
+   * The account a takedown calls the provider with, by `deployedWith`'s rule:
+   * the connection alone, credentials decrypted and renewed when due, without
+   * what a run start reads beside it.
+   */
+  async getDeployedAccount(
+    id: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<Connection | null> {
+    const rows = await this.db
+      .select()
+      .from(this.table)
+      .where(this.deployedWith(id, organizationId, workflowId))
+      .limit(1)
+    const row = (rows[0] as Connection | undefined) ?? null
+    if (!row) return null
+    row.credentials = await this.tryDecrypt(row.credentials)
+    return this.withFresh(row)
+  }
+
+  /**
    * The organization's connection, only if the workflow has a successful
-   * deployment made with it — one statement. What a trigger may start: the
-   * workflow it deployed there, never a same-named one in another project's
-   * account (security review M1). A null `id` is the account its newest
-   * successful deploy went out on.
+   * deployment made with it — one statement, with what a run start reads
+   * beside it. What a trigger may start: the workflow it deployed there,
+   * never a same-named one in another project's account (security review
+   * M1). A null `id` is the account its newest successful deploy went out on.
    */
   async getDeployedWith(
     id: string | null,
     organizationId: string,
     workflowId: string,
   ): Promise<DeployedConnection | null> {
-    const d = aliasedTable(this.t.deployments, 'cdw')
     const live = aliasedTable(this.t.deployments, 'cdv')
     const dc = aliasedTable(this.t.deploymentConfigs, 'cdwc')
     const account = accountOf(this.t.deployments, id, workflowId)
@@ -414,13 +467,7 @@ export class ConnectionsAdapter {
         >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${account} limit 1)`,
       })
       .from(this.table)
-      .where(
-        and(
-          sql`${this.table.id} = ${account}`,
-          eq(this.table.organizationId, organizationId),
-          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
-        ),
-      )
+      .where(this.deployedWith(id, organizationId, workflowId))
       .limit(1)
     const row = (rows[0] as DeployedConnection | undefined) ?? null
     if (!row) return null

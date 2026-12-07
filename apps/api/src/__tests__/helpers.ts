@@ -262,6 +262,23 @@ function envVarReach(v: EnvVar) {
   }
 }
 
+/**
+ * The rule every "deployed with" read shares: the organization's connection
+ * (`named`, else the newest live account) the workflow has a successful
+ * deployment with, and that deployment.
+ */
+function deployedWith(named: string | null, organizationId: string, workflowId: string) {
+  const id = named ?? newestLiveAccount(workflowId)
+  const connection = id ? store.connections.get(id) : undefined
+  if (!id || !connection || connection.organizationId !== organizationId) return null
+  const deployed = [...store.deployments.values()].filter(
+    (d) => d.workflowId === workflowId && d.connectionId === id && d.status === 'success',
+  )
+  // Newest last; equal timestamps keep insertion order.
+  const newest = deployed.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)
+  return newest ? { id, connection, newest } : null
+}
+
 /** As the adapter answers a variable: a secret's value is never read. */
 function shownEnvVar<T extends EnvVar>(v: T): Omit<T, 'value'> & { value: string | null } {
   return { ...v, value: v.isSecret ? null : v.value }
@@ -1430,14 +1447,9 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
-    const id = named ?? newestLiveAccount(workflowId)
-    const connection = id ? store.connections.get(id) : undefined
-    if (!id || !connection || connection.organizationId !== organizationId) return null
-    const deployed = [...store.deployments.values()].filter(
-      (d) => d.workflowId === workflowId && d.connectionId === id && d.status === 'success',
-    )
-    // Newest last; equal timestamps keep insertion order.
-    const newest = deployed.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)
+    const found = deployedWith(named, organizationId, workflowId)
+    if (!found) return null
+    const { id, connection, newest } = found
     return newest
       ? {
           ...connection,
@@ -1450,6 +1462,13 @@ const mockDb: DatabaseAdapter = {
           deployedTrigger: liveTriggerOf(newest.versionId),
         }
       : null
+  },
+  async getLiveAccount(named, organizationId, workflowId) {
+    const found = deployedWith(named, organizationId, workflowId)
+    return found ? { id: found.connection.id, provider: found.connection.provider } : null
+  },
+  async getDeployedAccount(id, organizationId, workflowId) {
+    return deployedWith(id, organizationId, workflowId)?.connection ?? null
   },
   async getConnectionForProject(id, organizationId) {
     const connection = store.connections.get(id)

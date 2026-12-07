@@ -839,6 +839,24 @@ export interface DatabaseAdapter
     organizationId: string,
     workflowId: string,
   ): Promise<DeployedConnection | null>
+  /**
+   * Which account the workflow is live on, by the same rule: its id and
+   * provider only. No credential is read.
+   */
+  getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null>
+  /**
+   * The connection a takedown calls the provider with, by the same rule:
+   * credentials decrypted, without what a run start reads beside it.
+   */
+  getDeployedAccount(
+    id: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<Connection | null>
   listConnectionsByOrganization(
     organizationId: string,
     pagination?: PaginationParams,

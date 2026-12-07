@@ -90,9 +90,10 @@ externalRun.get('/:workflowId', async (c) => {
   const key = c.get('apiKey')
   if (!workflow || !key) return c.json({ error: 'Not found' }, 404)
   const organizationId = c.get('organizationId')
+  // Where it is live, and nothing else: a probe reads no credentials.
   const connection = await c
     .get('db')
-    .getConnectionDeployedWith(c.req.query('account') || null, organizationId, workflow.id)
+    .getLiveAccount(c.req.query('account') || null, organizationId, workflow.id)
   return c.json({
     workflowId: workflow.id,
     kind: workflow.kind === 'script' ? 'script' : 'workflow',

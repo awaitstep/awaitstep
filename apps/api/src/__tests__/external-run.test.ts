@@ -1078,6 +1078,12 @@ describe('POST /api/run/:workflowId', () => {
     it('says what it is, whose, and the account it is live on, starting nothing', async () => {
       await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
       await deployed('wf-1', 'conn-b', '2026-11-02T00:00:00.000Z')
+      // A probe answers where it is live without reading any account's credentials.
+      const credentialReads = [
+        vi.spyOn(mockDb, 'getConnectionDeployedWith'),
+        vi.spyOn(mockDb, 'getDeployedAccount'),
+        vi.spyOn(mockDb, 'getProviderConnectionById'),
+      ]
       const res = await ask('wf-1', PROJECT_KEY)
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({
@@ -1093,6 +1099,7 @@ describe('POST /api/run/:workflowId', () => {
       })
       expect(provider.triggered).toEqual([])
       expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
     })
 
     it('says when a key that may run may not read runs', async () => {
