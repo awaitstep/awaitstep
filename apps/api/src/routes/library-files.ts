@@ -214,7 +214,10 @@ function capError(
   size: number,
 ): string | null {
   const others = files.filter((f) => f.path !== path)
-  if (others.length >= MAX_PROJECT_FILES) return `Maximum ${MAX_PROJECT_FILES} files`
+  // The count stops a new file only: a stored one is replaced where it is.
+  if (others.length === files.length && files.length >= MAX_PROJECT_FILES) {
+    return `Maximum ${MAX_PROJECT_FILES} files`
+  }
   const total = others.reduce((sum, f) => sum + f.size, 0) + size
   if (total > MAX_PROJECT_TOTAL_BYTES) return `Files would exceed ${MAX_PROJECT_TOTAL_BYTES} bytes`
   return null

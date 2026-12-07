@@ -129,6 +129,20 @@ describe.each([
       expect(Object.keys(await sources())).toEqual(['a.ts', 'b.ts', 'c.ts'])
     })
 
+    it('still replaces a file of an item that is already past the count', async () => {
+      // A restore writes a version's files without the cap, so an item can sit above it.
+      await h.adapter.restoreLibraryVersion({
+        item: { itemId: 'lib', projectId: 'p-101', workspaceId: 'ws-sales' },
+        expectedSeq: 0,
+        files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => file(path, 'x')),
+        imports: [],
+        convention: CONVENTION,
+      })
+      expect(await write('a.ts', 'yy')).toMatchObject({ size: 2 })
+      expect(await write('a.ts', 'zzz', { mode: { replace: '*' } })).toMatchObject({ size: 3 })
+      expect(await write('e.ts', 'x')).toBeNull()
+    })
+
     it('refuses bytes past the total, counting the replaced file once', async () => {
       expect(await write('a.ts', 'x'.repeat(60))).not.toBeNull()
       expect(await write('b.ts', 'x'.repeat(41))).toBeNull()

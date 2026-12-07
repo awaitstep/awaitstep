@@ -89,8 +89,9 @@ export class LibraryFileWritesAdapter {
     const published = aliasedTable(this.t.libraryVersions, 'lfp')
     // The file's own row is left out of both counts: replacing it frees what it held.
     const elsewhere = sql`${others.itemId} = ${file.itemId} and ${others.path} <> ${file.path}`
+    // The count stops a new file only: a stored one is replaced where it is.
+    const room = sql`((select count(*) from ${aliasedFrom(others)} where ${elsewhere}) < ${limits.maxFiles} or exists (select 1 from ${aliasedFrom(others)} where ${others.itemId} = ${file.itemId} and ${others.path} = ${file.path}))`
     const allowed = and(
-      sql`(select count(*) from ${aliasedFrom(others)} where ${elsewhere}) < ${limits.maxFiles}`,
       sql`(select coalesce(sum(${others.size}), 0) from ${aliasedFrom(others)} where ${elsewhere}) + ${file.size} <= ${limits.maxTotalBytes}`,
       ...(write.versionFolder
         ? [
@@ -126,7 +127,7 @@ export class LibraryFileWritesAdapter {
       tx
         .select(boundFields(f, row))
         .from(i)
-        .where(and(eq(i.id, file.itemId), allowed)),
+        .where(and(eq(i.id, file.itemId), room, allowed)),
     )
     const target = [f.itemId, f.path]
     return (
