@@ -19,7 +19,7 @@ import { readBuildModules } from './build-modules.js'
 import { DeployCancelledError, runToEnd, throwIfCancelled } from './run-to-end.js'
 import { DEFAULT_WORKER_PACKAGE_NAME, buildWorkerPackageJson } from './package-manifest.js'
 import { generateWranglerConfig } from '../wrangler-config.js'
-import { workerName, workflowClassName, sanitizedWorkflowName } from '../naming.js'
+import { workerName, workflowClassName } from '../naming.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
 import { prepareHostDeploy } from '../dev-workspace.js'
 import { deployedWorkerUrl } from './worker-url.js'
@@ -84,7 +84,7 @@ async function stage(
     kind: options.kind,
     workerName: name,
     className,
-    workflowName: sanitizedWorkflowName(options.workflowName),
+    workflowName: options.workflowName,
     main: `./${entryPath}`,
     vars: options.vars,
     bindings: options.bindings,

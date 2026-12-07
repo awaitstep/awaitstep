@@ -15,7 +15,7 @@ import { cloudflareWranglerOverrides } from './codegen/provider-profile.js'
 import { getSubScriptBindings } from './codegen/generators/sub-script.js'
 import { getSubWorkflowBindings } from './codegen/generators/sub-workflow.js'
 import { generateWranglerConfig } from './wrangler-config.js'
-import { workerName, workflowClassName, sanitizedWorkflowName } from './naming.js'
+import { workerName, workflowClassName, cloudflareWorkflowName } from './naming.js'
 import { buildWorkerPackageJson, hasDependencies } from './deploy/package-manifest.js'
 import { assertBundleContained, buildContainedBundle } from './bundle-containment.js'
 import { runToEnd } from './deploy/run-to-end.js'
@@ -114,7 +114,7 @@ export async function buildDevWorkspaceFiles(
         ? {}
         : {
             className,
-            workflowName: sanitizedWorkflowName(options.workflowName),
+            workflowName: cloudflareWorkflowName(options.workflowId),
           }),
       main: `./${testEntry ? TEST_ENTRY_PATH : compiled.entry}`,
       vars: options.vars,

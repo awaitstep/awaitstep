@@ -70,6 +70,12 @@ export interface DeployOptions {
    */
   kind?: 'workflow' | 'script'
   workflowId: string
+  /**
+   * The finished Cloudflare workflow name written into wrangler.json — for an
+   * AwaitStep workflow its id-based name (`awaitstep-<id>`), already computed
+   * by the caller. It is not the display name, so it must not be sanitized or
+   * used to derive a class name here.
+   */
   workflowName: string
   className?: string
   accountId: string

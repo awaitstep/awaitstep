@@ -103,7 +103,13 @@ export type {
 export { createBuiltinGeneratorRegistry, builtinGenerators } from './codegen/generator-registry.js'
 export { appliedStepSettings } from '@awaitstep/codegen'
 export type { AppliedStepSettings } from '@awaitstep/codegen'
-export { workerName, workflowClassName, sanitizedWorkflowName } from './naming.js'
+export {
+  workerName,
+  workflowClassName,
+  sanitizedWorkflowName,
+  cloudflareWorkflowName,
+  isAwaitstepWorkerName,
+} from './naming.js'
 export {
   generateWranglerConfig,
   WRANGLER_BASE_CONFIG,

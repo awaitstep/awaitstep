@@ -303,7 +303,7 @@ describe('generateWranglerConfig', () => {
       subWorkflowBindings: [
         {
           binding: 'ORDER_FULFILLMENT',
-          name: 'Order-Fulfillment',
+          name: 'awaitstep-abc123',
           className: 'OrderFulfillment',
           scriptName: 'awaitstep-abc123',
         },
@@ -319,7 +319,7 @@ describe('generateWranglerConfig', () => {
     })
     expect(parsed.workflows[1]).toEqual({
       binding: 'ORDER_FULFILLMENT',
-      name: 'Order-Fulfillment',
+      name: 'awaitstep-abc123',
       class_name: 'OrderFulfillment',
       script_name: 'awaitstep-abc123',
     })
@@ -385,7 +385,7 @@ describe('generateWranglerConfig', () => {
         subWorkflowBindings: [
           {
             binding: 'ONBOARDING_WORKFLOW',
-            name: 'Onboarding-Workflow',
+            name: 'awaitstep-onboarding',
             className: 'OnboardingWorkflow',
             scriptName: 'awaitstep-onboarding',
           },
@@ -396,7 +396,7 @@ describe('generateWranglerConfig', () => {
       expect(parsed.workflows).toEqual([
         {
           binding: 'ONBOARDING_WORKFLOW',
-          name: 'Onboarding-Workflow',
+          name: 'awaitstep-onboarding',
           class_name: 'OnboardingWorkflow',
           script_name: 'awaitstep-onboarding',
         },

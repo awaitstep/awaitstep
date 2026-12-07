@@ -161,7 +161,8 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     // An end stands: the provider is not asked, and whatever was pressed is not written over it.
     if (TERMINAL.has(target.status)) return c.json({ error: RUN_ENDED }, 409)
     const controlled = await controlOnProvider(adapter, action, {
-      workflowName: target.deployedName ?? workflow.name,
+      // Recorded with every successful deploy; a run only exists after one.
+      workflowName: target.deployedName!,
       instanceId: target.instanceId,
       config: {
         provider: connection.provider,

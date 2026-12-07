@@ -1,5 +1,6 @@
 import type { WorkflowNode } from '@awaitstep/ir'
 import { derivedStepLabel, type GenerateMode, type GenerationContext } from '@awaitstep/codegen'
+import { isAwaitstepWorkerName } from '../../naming.js'
 
 /**
  * @deprecated The builtin set now uses the provider-neutral generator in
@@ -111,7 +112,10 @@ export function getSubWorkflowBindings(
     seen.add(binding)
     bindings.push({
       binding,
-      name: classNameToKebab(className),
+      // An AwaitStep target's Cloudflare workflow is named after its Worker
+      // (`awaitstep-<id>`), so the binding points at that id-based name; a
+      // workflow outside AwaitStep keeps the class-derived kebab name.
+      name: isAwaitstepWorkerName(scriptName) ? scriptName : classNameToKebab(className),
       className,
       scriptName,
     })

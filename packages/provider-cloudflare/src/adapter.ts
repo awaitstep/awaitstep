@@ -64,7 +64,7 @@ import {
   startLocalDev,
   stopLocalDev,
 } from './local-dev.js'
-import { workerName, sanitizedWorkflowName } from './naming.js'
+import { workerName, sanitizedWorkflowName, cloudflareWorkflowName } from './naming.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
@@ -787,7 +787,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       {
         kind,
         workflowId: opts.workflowId,
-        workflowName: opts.workflowName,
+        workflowName: cloudflareWorkflowName(opts.workflowId),
         className: generatedClassName,
         accountId,
         apiToken,
@@ -828,10 +828,13 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return {
       success: true,
       deploymentId: result.workerName,
-      // The workflow's name as this deploy gave it: the deployers name the Workflow
-      // `sanitizedWorkflowName(name)`, and every lookup applies that same rule once, so
-      // the raw name is stored (sanitizing twice isn't stable). A function has no Workflow.
-      ...(kind === 'workflow' && { deployedName: opts.workflowName }),
+      // The workflow's Cloudflare name as this deploy gave it: the id-based
+      // `awaitstep-<id>`, the same rule as its Worker. Every later lookup
+      // (start, events, status, pause/resume/terminate) applies
+      // `sanitizedWorkflowName` once to this stored name, which leaves it
+      // unchanged, so a rename never changes what a run is found under.
+      // A function has no Workflow.
+      ...(kind === 'workflow' && { deployedName: cloudflareWorkflowName(opts.workflowId) }),
       url: result.workerUrl,
       dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
     }

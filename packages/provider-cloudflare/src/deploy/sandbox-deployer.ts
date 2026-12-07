@@ -19,7 +19,7 @@ import {
   hasDependencies,
 } from './package-manifest.js'
 import { generateWranglerConfig } from '../wrangler-config.js'
-import { workerName, sanitizedWorkflowName, workflowClassName } from '../naming.js'
+import { workerName, workflowClassName } from '../naming.js'
 import { deployedWorkerUrl } from './worker-url.js'
 import { posix } from 'node:path'
 
@@ -174,7 +174,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
       kind: options.kind,
       workerName: name,
       className,
-      workflowName: sanitizedWorkflowName(options.workflowName),
+      workflowName: options.workflowName,
       main: `./${entryPath}`,
       vars: options.vars,
       bindings: options.bindings,
