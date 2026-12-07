@@ -678,28 +678,7 @@ describe('Cloudflare OAuth routes', () => {
       return new Response(null, { status: 200 })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const connection = {
-      id: 'pc-oauth',
-      organizationId: TEST_ORG_ID,
-      createdBy: TEST_USER_ID,
-      provider: 'cloudflare',
-      name: 'Acme',
-      credentials: JSON.stringify({
-        authKind: 'oauth',
-        accountId: 'acct-1',
-        apiToken: 'at',
-        refreshToken: 'rt',
-      }),
-      projectId: TEST_PROJECT_ID,
-      allProjects: true,
-      tokenStatus: 'active',
-      tokenExpiresAt: null,
-      tokenCheckedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-    vi.spyOn(mockDb, 'getProjectOwnedConnection').mockResolvedValue(connection)
-    vi.spyOn(mockDb, 'removeProjectConnection').mockResolvedValue({
+    const removal = {
       owned: true,
       name: 'Acme',
       blockedBy: [],
@@ -707,6 +686,22 @@ describe('Cloudflare OAuth routes', () => {
       fixed: false,
       wasDefault: false,
       workspacesCleared: 0,
+    }
+    // The removal hands back the row it deleted: nothing is read beforehand.
+    const before = vi.spyOn(mockDb, 'getProjectOwnedConnection')
+    const remove = vi.spyOn(mockDb, 'removeProjectConnection').mockResolvedValue({
+      ...removal,
+      deleted: {
+        id: 'pc-oauth',
+        provider: 'cloudflare',
+        name: 'Acme',
+        credentials: JSON.stringify({
+          authKind: 'oauth',
+          accountId: 'acct-1',
+          apiToken: 'at',
+          refreshToken: 'rt',
+        }),
+      },
     })
 
     const res = await app.request(
@@ -714,9 +709,20 @@ describe('Cloudflare OAuth routes', () => {
       { method: 'DELETE' },
     )
     expect(res.status).toBe(200)
+    expect(before).not.toHaveBeenCalled()
     const body = new URLSearchParams(String(fetchMock.mock.calls[0]![1]?.body))
     expect(body.get('token')).toBe('rt')
     expect(body.get('token_type_hint')).toBe('refresh_token')
+    expect(JSON.stringify(await res.json())).not.toContain('rt')
+
+    // A removal that deleted nothing (blocked, or an added account taken off) withdraws nothing.
+    fetchMock.mockClear()
+    remove.mockResolvedValue({ ...removal, owned: false })
+    await app.request(
+      `/api/projects/${TEST_PROJECT_ID}/connections/pc-oauth?organizationId=${TEST_ORG_ID}`,
+      { method: 'DELETE' },
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('refuses token replacement on a project OAuth account', async () => {

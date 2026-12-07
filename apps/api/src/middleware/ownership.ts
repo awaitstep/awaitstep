@@ -116,10 +116,10 @@ export const requireConnectionAccess = createMiddleware<AppEnv>(async (c, next) 
 
   if (!connectionId) return c.json({ error: 'Not found' }, 404)
 
-  const connection = await db.getProviderConnectionById(connectionId)
-  if (!connection || connection.organizationId !== organizationId) {
-    return c.json({ error: 'Not found' }, 404)
-  }
+  // The organization rides in the WHERE and the credentials stay unread: another
+  // organization's row is never decrypted to be turned away.
+  const connection = await db.getConnectionPlace(connectionId, organizationId)
+  if (!connection) return c.json({ error: 'Not found' }, 404)
   // A project's own account is managed on its page (23a), where deleting one
   // with live workers is refused: the org routes don't reach it.
   if (connection.projectId) {

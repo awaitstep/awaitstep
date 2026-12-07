@@ -471,6 +471,7 @@ describe.each([
         connectionId: 'c-sandbox',
         setBy: 'u-ama',
       })
+      // An added account is only taken off: nothing was deleted, so nothing comes back.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-sandbox')).toEqual({
         name: 'Marketing sandbox',
         owned: false,
@@ -516,9 +517,11 @@ describe.each([
     it('deletes an owned one, and the one account left becomes the default', async () => {
       await add(['c-prod'])
       await h.adapter.createProjectConnection(owned({ makeDefault: true }))
+      // The row it deleted comes back, for its grant to be withdrawn.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-own')).toMatchObject({
         owned: true,
         wasDefault: true,
+        deleted: { id: 'c-own', provider: 'cloudflare', name: 'Checkout staging' },
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(0)
       const listed = await h.adapter.listProjectConnections('p-101', 'org-acme')

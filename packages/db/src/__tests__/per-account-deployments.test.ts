@@ -141,7 +141,7 @@ describe.each([
   describe('one rule for live, everywhere', () => {
     it('counts a deploy on a deleted account as live nowhere, in the lists as on the page', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
-      await h.adapter.deleteConnection('c-a')
+      await h.adapter.deleteConnection('c-a', 'org-acme')
       expect(await h.adapter.listLiveDeployments('wf-enrich')).toEqual([])
       const { data } = await h.adapter.listWorkflowsWithStatus('p-101')
       expect(data.find((w) => w.id === 'wf-enrich')).toMatchObject({

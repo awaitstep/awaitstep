@@ -6,7 +6,7 @@ import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
   Workflow,
-  Connection,
+  ConnectionPlace,
   WorkspaceChip,
   LibraryItemAccess,
 } from '@awaitstep/db'
@@ -199,7 +199,8 @@ export interface AppEnv {
     policy: AppPolicy
     /** The caller's role where the library item lives; null for a project item when they hold no project role. */
     libraryRole: WorkspaceRole | null
-    connection: Connection | undefined
+    /** Where the route's connection sits: its credentials are read by the handler that needs them. */
+    connection: ConnectionPlace | undefined
     /** The Cloudflare OAuth client, when this deployment has one. */
     cloudflareOAuth: CloudflareOAuthRuntime | undefined
     requestId: string

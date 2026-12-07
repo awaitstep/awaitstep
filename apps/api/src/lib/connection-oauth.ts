@@ -9,8 +9,8 @@ import { createLogger } from './logger.js'
 const log = createLogger('connection-oauth')
 
 /**
- * Withdraws an OAuth connection's Cloudflare grant before its row goes. Best
- * effort: a refusal is logged and the delete still happens. An API-token
+ * Withdraws the Cloudflare grant of an OAuth connection whose row was just
+ * deleted. Best effort: a refusal is logged. An API-token
  * connection has nothing to revoke, and another provider's connection is not
  * Cloudflare's to revoke.
  */

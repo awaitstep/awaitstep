@@ -206,6 +206,58 @@ describe.each([
       expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
     })
 
+    it('reads where one sits for its own organization only, and never its credentials', async () => {
+      await h.adapter.createConnection(write())
+      const place = await h.adapter.getConnectionPlace('c-1', 'org-acme')
+      expect(place).toEqual({
+        id: 'c-1',
+        provider: 'cloudflare',
+        name: 'Acme production',
+        projectId: null,
+      })
+      expect(await h.adapter.getConnectionPlace('c-1', 'org-globex')).toBeNull()
+      expect(await h.adapter.getProviderConnectionById('c-1', 'org-globex')).toBeNull()
+    })
+
+    it('leaves a connection of a provider the caller excepts as it is', async () => {
+      await h.adapter.createConnection(write())
+      expect(
+        await h.adapter.updateConnection('c-1', {
+          organizationId: 'org-acme',
+          name: 'Renamed',
+          exceptProviders: ['cloudflare'],
+        }),
+      ).toBeNull()
+      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
+      expect(
+        await h.adapter.updateConnection('c-1', {
+          organizationId: 'org-acme',
+          name: 'Renamed',
+          exceptProviders: ['managed'],
+        }),
+      ).toMatchObject({ name: 'Renamed' })
+    })
+
+    it('deletes only one of the organization’s own, never a project’s account', async () => {
+      await h.adapter.createConnection(write())
+      await h.adapter.createProjectConnection({
+        id: 'c-own',
+        projectId: 'p-101',
+        organizationId: 'org-acme',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name: 'Own',
+        credentials: CREDS,
+        makeDefault: true,
+      })
+      expect(await h.adapter.deleteConnection('c-own', 'org-acme')).toBeNull()
+      expect(await h.adapter.deleteConnection('c-1', 'org-globex')).toBeNull()
+      expect(await h.count('connections')).toBe(2)
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toMatchObject({ id: 'c-1' })
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toBeNull()
+      expect(await h.count('connections', "id = 'c-own'")).toBe(1)
+    })
+
     it('links no project to another organization’s connection', async () => {
       await h.adapter.createConnection(write({ allProjects: false, projectIds: ['p-101'] }))
       expect(
@@ -1218,13 +1270,15 @@ describe.each([
         'connection.token_expiring:c11:2026-11-05T12:00:00.000Z:7d',
       ])
 
-      // A delete takes them with the row.
+      // A delete that finds no row of this organization takes nothing back.
       expect(
-        await h.adapter.deleteConnection('c11', {
-          organizationId: 'org-acme',
-          prefixes: warnings('c11'),
-        }),
-      ).toBe(true)
+        await h.adapter.deleteConnection('c11', 'org-globex', { clearNotices: warnings('c11') }),
+      ).toBeNull()
+      expect(await inbox('u-ben')).toHaveLength(1)
+      // A delete takes them with the row, and hands back what the row held.
+      expect(
+        await h.adapter.deleteConnection('c11', 'org-acme', { clearNotices: warnings('c11') }),
+      ).toEqual({ id: 'c11', provider: 'cloudflare', name: 'Acme production', credentials: CREDS })
       expect(await inbox('u-ben')).toEqual([])
       expect(await h.count('connections', "id = 'c11'")).toBe(0)
     })
@@ -1512,23 +1566,24 @@ describe('refreshing a connection on read', () => {
       refreshConnection: refresh,
     })
 
-    const read = await adapter.getProviderConnectionById('c-refresh')
+    const read = (await adapter.getConnectionForProject('c-refresh', 'org-acme', 'p-101'))!
+      .connection
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(read!.credentials)).toMatchObject({
+    expect(JSON.parse(read.credentials)).toMatchObject({
       apiToken: 'new-access',
       refreshToken: 'new-refresh',
     })
-    expect(read!.tokenExpiresAt).toBe(freshAt)
+    expect(read.tokenExpiresAt).toBe(freshAt)
 
     // The next read (a plain adapter) sees what the refresh wrote.
     const persisted = await h.adapter.getProviderConnectionById('c-refresh')
     // The read hands on the row's new moment: a write "only if unchanged" since it lands.
-    expect(read!.updatedAt).toBe(persisted!.updatedAt)
+    expect(read.updatedAt).toBe(persisted!.updatedAt)
     expect(
       await h.adapter.updateConnection('c-refresh', {
         organizationId: 'org-acme',
         name: 'Renamed',
-        expectedUpdatedAt: read!.updatedAt,
+        expectedUpdatedAt: read.updatedAt,
       }),
     ).toMatchObject({ name: 'Renamed' })
     expect(JSON.parse(persisted!.credentials)).toMatchObject({
@@ -1581,8 +1636,41 @@ describe('refreshing a connection on read', () => {
       dialect: 'sqlite',
       refreshConnection: refresh,
     })
-    const read = await adapter.getProviderConnectionById('c-plain')
+    const read = await adapter.getConnectionForProject('c-plain', 'org-acme', 'p-101')
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(read!.credentials).toBe(CREDS)
+    expect(read!.connection.credentials).toBe(CREDS)
+  })
+
+  it('never refreshes for a read that manages the connection itself', async () => {
+    const h = await sqliteHarness()
+    await seed(h)
+    await h.adapter.createConnection(write({ id: 'c-plain' }))
+    await h.adapter.createProjectConnection({
+      id: 'c-own',
+      projectId: 'p-101',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      name: 'Own',
+      credentials: CREDS,
+      makeDefault: true,
+    })
+    const refresh = vi.fn(async () => null)
+    const adapter = new DrizzleDatabaseAdapter(h.db, h.schema, {
+      dialect: 'sqlite',
+      refreshConnection: refresh,
+    })
+    // What a token replacement, a reconnect and an ownership check read.
+    expect((await adapter.getProviderConnectionById('c-plain', 'org-acme'))?.credentials).toBe(
+      CREDS,
+    )
+    expect((await adapter.getProjectOwnedConnection('c-own', 'p-101'))?.credentials).toBe(CREDS)
+    expect(await adapter.getConnectionPlace('c-own', 'org-acme')).toEqual({
+      id: 'c-own',
+      provider: 'cloudflare',
+      name: 'Own',
+      projectId: 'p-101',
+    })
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

@@ -551,8 +551,30 @@ export interface ConnectionWrite {
 }
 
 /** A change to a connection: what is given changes; a project list replaces the old one. */
+/** Where a connection sits, without its credentials: what an ownership check reads. */
+export interface ConnectionPlace {
+  id: string
+  provider: string
+  name: string
+  /** The project that owns it; null for one of the organization's. */
+  projectId: string | null
+}
+
+/**
+ * A connection that was just deleted, credentials decrypted: what the route
+ * needs to withdraw its grant at the provider. Never part of a response.
+ */
+export interface DeletedConnection {
+  id: string
+  provider: string
+  name: string
+  credentials: string
+}
+
 export interface ConnectionUpdate {
   organizationId: string
+  /** Leaves a connection of any of these providers as it is: the write finds no row. */
+  exceptProviders?: readonly string[]
   /** Only when the connection is this project's own: a project admin replacing its token. */
   ownedBy?: string
   name?: string
@@ -719,6 +741,8 @@ export interface ProjectConnectionRemoval {
   blockedElsewhere: number
   /** Kept because its provider is one the caller named as not removable. */
   fixed: boolean
+  /** The owned account's row as the removal deleted it; absent when nothing was deleted. Never sent. */
+  deleted?: DeletedConnection
 }
 
 /** What a workspace's account change found: null fields name what refused it. */

@@ -119,6 +119,8 @@ import type {
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
+  ConnectionPlace,
+  DeletedConnection,
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,
@@ -1744,6 +1746,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<ConnectionListRow | null> {
     return this._connections.create(data)
   }
+  getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null> {
+    return this._connections.getPlace(id, organizationId)
+  }
+
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null> {
     return this._connections.getById(id, organizationId)
   }
@@ -1815,8 +1821,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
   }
-  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean> {
-    return this._connections.delete(id, clearNotices)
+  deleteConnection(
+    id: string,
+    organizationId: string,
+    options?: { clearNotices?: string[] },
+  ): Promise<DeletedConnection | null> {
+    return this._connections.delete(id, organizationId, options)
   }
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null> {
     return this._connections.getOwnedByProject(id, projectId)

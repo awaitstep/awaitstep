@@ -1414,8 +1414,20 @@ const mockDb: DatabaseAdapter = {
     store.connections.set(c.id, c)
     return listedConnection(c)
   },
-  async getProviderConnectionById(id) {
-    return store.connections.get(id) ?? null
+  async getProviderConnectionById(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || (organizationId && stored.organizationId !== organizationId)) return null
+    return stored
+  },
+  async getConnectionPlace(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || stored.organizationId !== organizationId) return null
+    return {
+      id: stored.id,
+      provider: stored.provider,
+      name: stored.name,
+      projectId: stored.projectId ?? null,
+    }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
     const id = named ?? newestLiveAccount(workflowId)
@@ -1506,6 +1518,7 @@ const mockDb: DatabaseAdapter = {
     if (!c || c.organizationId !== data.organizationId) return null
     // As the real statement: the row's place and the moment it was read ride in the WHERE.
     if (data.ownedBy !== undefined && c.projectId !== data.ownedBy) return null
+    if (data.exceptProviders?.includes(c.provider)) return null
     if (data.expectedUpdatedAt !== undefined && c.updatedAt !== data.expectedUpdatedAt) return null
     const {
       projectIds: _projectIds,
@@ -1513,6 +1526,7 @@ const mockDb: DatabaseAdapter = {
       visibleTo: _visibleTo,
       expectedUpdatedAt: _expectedUpdatedAt,
       ownedBy: _ownedBy,
+      exceptProviders: _exceptProviders,
       clearNotices: _clearNotices,
       token,
       ...rest
@@ -1653,8 +1667,16 @@ const mockDb: DatabaseAdapter = {
   async listWorkspaceItems() {
     return notMocked('listWorkspaceItems')
   },
-  async deleteConnection(id) {
-    return store.connections.delete(id)
+  async deleteConnection(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || stored.organizationId !== organizationId || stored.projectId) return null
+    store.connections.delete(id)
+    return {
+      id: stored.id,
+      provider: stored.provider,
+      name: stored.name,
+      credentials: stored.credentials,
+    }
   },
   // A project's accounts run through the real database (project-connections.test.ts).
   async getProjectOwnedConnection() {

@@ -205,16 +205,19 @@ export function createConnectionRoutes() {
     if (body.credentials && featureOff(c, 'connections.apiTokens')) {
       return switchedOff(c, 'connections.apiTokens')
     }
-    if (body.credentials && authKindOf(before.credentials) === 'oauth') {
-      return c.json(
-        { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
-        400,
-      )
-    }
     if (body.credentials) {
+      // Only a new token reads what is stored: the account it is merged onto.
+      const stored = await db.getProviderConnectionById(id, organizationId)
+      if (!stored) return c.json({ error: 'Not found' }, 404)
+      if (authKindOf(stored.credentials) === 'oauth') {
+        return c.json(
+          { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
+          400,
+        )
+      }
       const pasted = pastedCredentialError(body.credentials)
       if (pasted) return c.json(pasted, 400)
-      const merged = { ...parseCredentials(before.credentials), ...body.credentials }
+      const merged = { ...parseCredentials(stored.credentials), ...body.credentials }
       // Stored credentials that can't be read (another encryption key) lose the
       // account in the merge: the provider's credential rule asks for it again.
       const invalid = credentialError(before.provider, merged)
@@ -267,20 +270,17 @@ export function createConnectionRoutes() {
     if (before && isInstanceOperated(before.provider)) {
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
-    // A deleted row must not leave AwaitStep authorized on Cloudflare.
-    if (before) await revokeConnectionGrant(c, before)
-    // A delete that found the row already gone (a concurrent one) records nothing.
-    // Its token warnings go in the delete's own unit.
+    // The delete hands back what the row held, and its token warnings go in the
+    // same unit. One that found the row already gone (a concurrent delete)
+    // records nothing and withdraws nothing.
     const id = c.req.param('id')
-    const notices = {
-      organizationId: c.get('organizationId'),
-      prefixes: noticeGroup.connectionTokens(id),
-    }
-    if (await db.deleteConnection(id, notices)) {
-      await recordAudit(c, {
-        event: 'connection.delete',
-        facts: { name: before?.name ?? c.req.param('id') },
-      })
+    const deleted = await db.deleteConnection(id, c.get('organizationId'), {
+      clearNotices: noticeGroup.connectionTokens(id),
+    })
+    if (deleted) {
+      // A deleted row must not leave AwaitStep authorized on Cloudflare.
+      await revokeConnectionGrant(c, deleted)
+      await recordAudit(c, { event: 'connection.delete', facts: { name: deleted.name } })
     }
     return c.json({ ok: true })
   })

@@ -1,5 +1,6 @@
 import { aliasedTable, and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import type {
+  DeletedConnection,
   AvailableConnectionRow,
   DeployTargetRow,
   LiveDeploymentRow,
@@ -758,10 +759,16 @@ export class ProjectConnectionsAdapter {
         .delete(pcT)
         .where(and(eq(pcT.projectId, projectId), eq(pcT.connectionId, connectionId), kept))
         .returning({ id: pcT.connectionId }),
+      // The owned row hands back what it held: its grant is withdrawn once it is gone.
       tx
         .delete(cT)
         .where(and(eq(cT.id, connectionId), eq(cT.projectId, projectId), kept))
-        .returning({ id: cT.id }),
+        .returning({
+          id: cT.id,
+          provider: cT.provider,
+          name: cT.name,
+          credentials: cT.credentials,
+        }),
       tx
         .update(pcT)
         .set({ isDefault: true })
@@ -802,7 +809,11 @@ export class ProjectConnectionsAdapter {
     const isFixed = truthy(found.fixed)
     const isBlocked = blockedBy.length > 0 || blockedElsewhere > 0
     if (!isFixed && !isBlocked && (results[2] ?? []).length === 0) return null
+    const deleted = (results[3] as DeletedConnection[] | undefined)?.[0]
     return {
+      ...(deleted && {
+        deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) },
+      }),
       fixed: isFixed,
       name: found.name,
       owned: truthy(found.owned),

@@ -37,6 +37,8 @@ export type {
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
+  ConnectionPlace,
+  DeletedConnection,
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,

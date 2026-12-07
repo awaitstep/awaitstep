@@ -79,6 +79,8 @@ import type {
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
+  ConnectionPlace,
+  DeletedConnection,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
@@ -802,7 +804,10 @@ export interface DatabaseAdapter
   createConnection(
     data: ConnectionWrite & { id: string; createdBy: string },
   ): Promise<ConnectionListRow | null>
+  /** The row as stored: credentials decrypted, never refreshed. Routes pass the organization. */
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null>
+  /** Where the organization's connection sits (provider, name, owning project), credentials unread. */
+  getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null>
   /** The organization's connection with whether it serves the project, in one read. */
   getConnectionForProject(
     id: string,
@@ -873,10 +878,16 @@ export interface DatabaseAdapter
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
   /**
-   * Whether a row went: false when it was already gone. `clearNotices` are
+   * Deletes one of the organization's own connections and hands back what it
+   * held (credentials decrypted, to withdraw its grant); null when no such row
+   * was there. `clearNotices` are group-key prefixes of its notifications,
    * deleted in the same unit once the row is gone.
    */
-  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean>
+  deleteConnection(
+    id: string,
+    organizationId: string,
+    options?: { clearNotices?: string[] },
+  ): Promise<DeletedConnection | null>
   /** The project's own account (never a shared one). */
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null>
 

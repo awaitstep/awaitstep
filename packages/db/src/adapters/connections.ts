@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  isNull,
   lt,
   ne,
   notInArray,
@@ -18,10 +19,12 @@ import type {
   ConnectionCoverage,
   ConnectionListOptions,
   ConnectionListRow,
+  ConnectionPlace,
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
+  DeletedConnection,
   DeployConfigLookup,
   DeployedConnection,
   LiveService,
@@ -35,7 +38,7 @@ import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
-import { clearNoticesQuery, type NoticesToClear } from './notice-clearing.js'
+import { clearNoticesQuery } from './notice-clearing.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -252,6 +255,11 @@ export class ConnectionsAdapter {
     return listed ?? null
   }
 
+  /**
+   * The row as stored, credentials decrypted and not refreshed: for the
+   * routes that manage the connection itself (replace its token, reconnect
+   * it), which read what is stored and never call the provider with it.
+   */
   async getById(id: string, organizationId?: string): Promise<Connection | null> {
     const conditions = [eq(this.table.id, id)]
     if (organizationId) conditions.push(eq(this.table.organizationId, organizationId))
@@ -263,7 +271,22 @@ export class ConnectionsAdapter {
     const row = rows[0] ?? null
     if (!row) return null
     row.credentials = await this.tryDecrypt(row.credentials)
-    return this.withFresh(row)
+    return row
+  }
+
+  /** Where the organization's connection sits, without reading its credentials. */
+  async getPlace(id: string, organizationId: string): Promise<ConnectionPlace | null> {
+    const rows = await this.db
+      .select({
+        id: this.table.id,
+        provider: this.table.provider,
+        name: this.table.name,
+        projectId: this.table.projectId,
+      })
+      .from(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
+      .limit(1)
+    return (rows[0] as ConnectionPlace | undefined) ?? null
   }
 
   /**
@@ -324,7 +347,7 @@ export class ConnectionsAdapter {
     return { provider: row.provider, covered: truthy(row.covered), config: row.config ?? null }
   }
 
-  /** The project's own account (never a shared one), credentials decrypted. */
+  /** The project's own account (never a shared one), as stored: credentials decrypted, not refreshed. */
   async getOwnedByProject(id: string, projectId: string): Promise<Connection | null> {
     const rows = await this.db
       .select()
@@ -334,7 +357,7 @@ export class ConnectionsAdapter {
     const row = (rows[0] as Connection | undefined) ?? null
     if (!row) return null
     row.credentials = await this.tryDecrypt(row.credentials)
-    return this.withFresh(row)
+    return row
   }
 
   /**
@@ -837,6 +860,9 @@ export class ConnectionsAdapter {
       eq(this.table.id, id),
       eq(this.table.organizationId, organizationId),
       data.ownedBy === undefined ? undefined : eq(this.table.projectId, data.ownedBy),
+      data.exceptProviders && data.exceptProviders.length > 0
+        ? notInArray(this.table.provider, [...data.exceptProviders])
+        : undefined,
       data.expectedUpdatedAt === undefined
         ? undefined
         : eq(this.table.updatedAt, data.expectedUpdatedAt),
@@ -892,25 +918,48 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * Whether a row went: false when it was already gone. `clear` takes its
-   * notifications back in the same unit, once the row is gone.
+   * Deletes one of the organization's own connections (never a project's) and
+   * hands back what it held, so its grant can be withdrawn; null when no such
+   * row was there. `clearNotices` takes its notifications back in the same
+   * unit, once the row is gone.
    */
-  async delete(id: string, clear?: NoticesToClear): Promise<boolean> {
+  async delete(
+    id: string,
+    organizationId: string,
+    options: { clearNotices?: string[] } = {},
+  ): Promise<DeletedConnection | null> {
     const gone = aliasedTable(this.table, 'cdg')
-    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
-      tx.delete(this.table).where(eq(this.table.id, id)).returning({ id: this.table.id }),
-      ...(clear && clear.prefixes.length > 0
+    const prefixes = options.clearNotices ?? []
+    const results = await atomicallyReturning<DeletedConnection>(this.db, (tx) => [
+      tx
+        .delete(this.table)
+        .where(
+          and(
+            eq(this.table.id, id),
+            eq(this.table.organizationId, organizationId),
+            isNull(this.table.projectId),
+          ),
+        )
+        .returning({
+          id: this.table.id,
+          provider: this.table.provider,
+          name: this.table.name,
+          credentials: this.table.credentials,
+        }),
+      ...(prefixes.length > 0
         ? [
             clearNoticesQuery(
               tx,
               this.t.notifications,
-              clear,
+              { organizationId, prefixes },
               sql`not exists (select 1 from ${aliasedFrom(gone)} where ${gone.id} = ${id})`,
             ),
           ]
         : []),
     ])
-    return (results[0] ?? []).length > 0
+    const deleted = (results[0] ?? [])[0]
+    if (!deleted) return null
+    return { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) }
   }
 
   /**
