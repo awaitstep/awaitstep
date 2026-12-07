@@ -232,6 +232,13 @@ describe('the release notes on disk', () => {
     expect([...imageFiles(dir)]).toEqual(['a.webp'])
   })
 
+  // What's new is for product changes: a new feature comes with a picture of it.
+  it('gives every new feature a screenshot', () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const notes = loadReleaseNotes(files, Infinity)
+    expect(notes.filter((n) => n.tag === 'new' && !n.image).map((n) => n.id)).toEqual([])
+  })
+
   it('keeps every screenshot small and in use', () => {
     const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
     const used = new Set(loadReleaseNotes(files, Infinity).map((n) => n.image?.file))
