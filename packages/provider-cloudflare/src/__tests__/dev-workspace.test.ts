@@ -96,6 +96,17 @@ describe('buildDevWorkspaceFiles', () => {
     expect(plain.map((file) => file.path)).not.toContain(TEST_LOG_PATH)
   })
 
+  it('names the Cloudflare workflow after the workflow id, as a deploy does, not its name', async () => {
+    const files = await buildDevWorkspaceFiles(bundle, options({ workflowName: 'My Flow' }))
+    const config = JSON.parse(await fileNamed(files, 'wrangler.json'))
+    expect(config.workflows[0].name).toBe('awaitstep-wf-1')
+  })
+
+  it('refuses a workflow bundle that states no class, as a deploy does', async () => {
+    const { entryClass: _entryClass, ...unclassed } = bundle
+    await expect(buildDevWorkspaceFiles(unclassed, options())).rejects.toThrow(/className/)
+  })
+
   it('names the class the generated code exports, not the workflow', async () => {
     // Guessing it from the workflow name gives a different class and the
     // binding fails to resolve.

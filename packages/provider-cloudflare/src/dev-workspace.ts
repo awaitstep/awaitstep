@@ -15,7 +15,8 @@ import { cloudflareWranglerOverrides } from './codegen/provider-profile.js'
 import { getSubScriptBindings } from './codegen/generators/sub-script.js'
 import { getSubWorkflowBindings } from './codegen/generators/sub-workflow.js'
 import { generateWranglerConfig } from './wrangler-config.js'
-import { workerName, workflowClassName, cloudflareWorkflowName } from './naming.js'
+import { workerName, cloudflareWorkflowName } from './naming.js'
+import { deployClassName } from './deploy/deployer.js'
 import { buildWorkerPackageJson, hasDependencies } from './deploy/package-manifest.js'
 import { assertBundleContained, buildContainedBundle } from './bundle-containment.js'
 import { runToEnd } from './deploy/run-to-end.js'
@@ -84,8 +85,10 @@ export async function buildDevWorkspaceFiles(
       )
   const subWorkflowBindings = ir ? getSubWorkflowBindings(ir.nodes) : []
   const subScriptBindings = ir ? getSubScriptBindings(ir.nodes) : []
-  const isScript = options.kind === 'script'
-  const className = compiled.entryClass ?? workflowClassName(options.workflowName)
+  // The class the bundle states it exported, as a deploy binds it: a workflow
+  // without one is refused here as there. A function has none.
+  const className =
+    options.kind === 'script' ? undefined : deployClassName({ className: compiled.entryClass })
   // A test session runs through its own entry: a workflow's steps reported and one instance
   // endable; a schedule's run shown, for a workflow and a function alike.
   const testEntry = Boolean(test)
@@ -98,9 +101,10 @@ export async function buildDevWorkspaceFiles(
     files.push({ path: TEST_LOG_PATH, content: TEST_LOG_SOURCE })
     files.push({
       path: TEST_ENTRY_PATH,
-      content: isScript
-        ? testScriptEntrySource(entryOptions)
-        : testEntrySource({ ...entryOptions, className }),
+      content:
+        className === undefined
+          ? testScriptEntrySource(entryOptions)
+          : testEntrySource({ ...entryOptions, className }),
     })
   }
 
@@ -110,7 +114,7 @@ export async function buildDevWorkspaceFiles(
       kind: options.kind,
       workerName: workerName(options.workflowId),
       // Scripts have no `WorkflowEntrypoint` class — omit className/workflowName.
-      ...(isScript
+      ...(className === undefined
         ? {}
         : {
             className,
