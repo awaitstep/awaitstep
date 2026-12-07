@@ -780,6 +780,19 @@ export type DeploymentListItem = Deployment &
     /** Who cancelled it; null unless it was cancelled (or once they're removed). */
     cancelledByName: string | null
   }
+
+/** The workflow's running deploy, as the deploy page shows it (`readDeploymentInFlight`). */
+export interface DeploymentInFlightRow {
+  deploymentId: string
+  status: string
+  /** The version being deployed; kept on the row once the version is deleted. */
+  version: number | null
+  /** The account it deploys to; null once the account is deleted. */
+  accountName: string | null
+  /** Who started it; null once they're removed. */
+  startedByName: string | null
+  startedAt: string | null
+}
 export type ApiKey = InferSelectModel<typeof apiKeys>
 
 /** One project a project-level key reaches, with whether that slice has been revoked. */

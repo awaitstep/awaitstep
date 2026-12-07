@@ -2,6 +2,7 @@ export type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Authored,
   Connection,
@@ -290,6 +291,7 @@ export type {
   SettleDeploymentData,
   SettledDeploymentStatus,
   StartDeploymentData,
+  StartDeploymentResult,
 } from './deployment-status.js'
 export type {
   ItemDeployAccountRow,

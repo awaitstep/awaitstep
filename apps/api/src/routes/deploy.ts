@@ -22,7 +22,7 @@ import {
 import { withFreshInstanceId } from '../lib/run-request.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
 import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/deploy-prepare.js'
-import { runDeploy } from '../lib/deploy-run.js'
+import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
 import { deployConnections } from '../lib/connection-fields.js'
 import { liveDeploymentRecords } from '../lib/live-deployments.js'
 
@@ -72,6 +72,10 @@ export const CANCEL_INTERRUPTED =
 /** The `error` of a deploy answered as cancelled. */
 export const DEPLOY_CANCELLED = 'Deploy cancelled'
 
+/** The `error` of a deploy refused because this workflow already has one running. */
+export const DEPLOY_IN_FLIGHT =
+  'This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.'
+
 export const deploy = new Hono<AppEnv>()
 
 deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) => {
@@ -95,6 +99,13 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
 
   if (isDeployError(prepared)) {
     return c.json({ error: prepared.error, details: prepared.details }, prepared.status as 400)
+  }
+
+  // One deploy at a time: the record is made first, and a running deploy (any
+  // account, however started) refuses this one before any work begins.
+  const started = await createDeployRecord(c, workflow, prepared)
+  if (started.busy) {
+    return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
 
   const { deploymentId: id, result } = await runDeploy(c, workflow, prepared)
@@ -126,6 +137,13 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
 
   if (isDeployError(prepared)) {
     return c.json({ error: prepared.error, details: prepared.details }, prepared.status as 400)
+  }
+
+  // As `/deploy`, but answered before the stream opens: the record is made
+  // first, and a running deploy refuses this one with 409, no stream started.
+  const started = await createDeployRecord(c, workflow, prepared)
+  if (started.busy) {
+    return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
 
   // Leaving the page doesn't stop the deploy: only a cancel does. The stream
