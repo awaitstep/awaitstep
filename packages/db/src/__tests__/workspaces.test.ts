@@ -640,7 +640,7 @@ describe.each([
 
     // better-sqlite3 and PGlite run one statement at a time, so this checks the
     // outcome only; the pg row lock is exercised against a real server in the
-    // Docker e2e (Shortcut Doc "QA recipe: Docker e2e from the host dist").
+    // Docker e2e (the Docker e2e recipe in the AwaitStep reference).
     it('leaves one workspace when both of a project’s two are deleted at once', async () => {
       const results = await Promise.all([
         h.adapter.deleteWorkspaceUnlessBlocked('ws-sales'),
