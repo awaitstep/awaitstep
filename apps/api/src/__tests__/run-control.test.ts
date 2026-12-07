@@ -99,7 +99,7 @@ describe('run control', () => {
       versionNumber: 1,
       connectionId: 'conn-1',
       serviceName: 'awaitstep-wf-1',
-      deployedName: 'Lead enrichment',
+      deployedName: 'awaitstep-wf-1',
       status: 'success',
     })
   })
@@ -112,7 +112,7 @@ describe('run control', () => {
       versionNumber: 1,
       connectionId: 'conn-1',
       instanceId: 'inst-1',
-      deployedName: 'Lead enrichment',
+      deployedName: 'awaitstep-wf-1',
       status: 'running',
     })
     await mockDb.updateWorkflow('wf-1', { name: 'Renamed since' })
@@ -120,13 +120,13 @@ describe('run control', () => {
       expect((await post(app, action)).status).toBe(200)
     }
     expect(controlled.calls).toEqual([
-      ['pause', 'Lead enrichment'],
-      ['resume', 'Lead enrichment'],
-      ['terminate', 'Lead enrichment'],
+      ['pause', 'awaitstep-wf-1'],
+      ['resume', 'awaitstep-wf-1'],
+      ['terminate', 'awaitstep-wf-1'],
     ])
   })
 
-  it('falls back to its deploy’s name for a run from before names were kept, not the worker’s', async () => {
+  it('falls back to its deploy’s name for a run from before runs kept the name', async () => {
     await mockDb.createRun({
       id: 'run-1',
       workflowId: 'wf-1',
@@ -137,7 +137,36 @@ describe('run control', () => {
       status: 'running',
     })
     expect((await post(app, 'pause')).status).toBe(200)
-    expect(controlled.calls).toEqual([['pause', 'Lead enrichment']])
+    expect(controlled.calls).toEqual([['pause', 'awaitstep-wf-1']])
+  })
+
+  it('refuses, without asking the provider, a run whose deploy recorded no workflow name', async () => {
+    // A dev database's deploy from before the name was recorded, and its run.
+    await mockDb.createDeployment({
+      id: 'dep-2',
+      workflowId: 'wf-1',
+      versionId: 'v-2',
+      versionNumber: 2,
+      connectionId: 'conn-1',
+      serviceName: 'awaitstep-wf-1',
+      status: 'success',
+    })
+    await mockDb.createRun({
+      id: 'run-1',
+      workflowId: 'wf-1',
+      versionId: 'v-2',
+      versionNumber: 2,
+      connectionId: 'conn-1',
+      instanceId: 'inst-1',
+      status: 'running',
+    })
+    const res = await post(app, 'pause')
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: 'This run’s deployment has no recorded workflow name, so it can’t be found there',
+    })
+    expect(controlled.calls).toEqual([])
+    expect(storedRun('run-1')!.status).toBe('running')
   })
 
   it('says a gone run can’t be paused, and records a terminate of one as asked', async () => {
@@ -316,7 +345,7 @@ describe('run control', () => {
         connectionId: 'conn-1',
         serviceName: 'awaitstep-wf-1',
         serviceUrl: 'https://awaitstep-wf-1.acme.workers.dev',
-        deployedName: 'Lead enrichment',
+        deployedName: 'awaitstep-wf-1',
         status: 'success',
       })
       seedReportKey('wf-1', 'conn-1', 'key-1')
@@ -399,7 +428,7 @@ describe('run control', () => {
         versionNumber: 3,
         connectionId: 'conn-1',
         serviceName: 'awaitstep-wf-1',
-        deployedName: 'Lead enrichment',
+        deployedName: 'awaitstep-wf-1',
         status: 'success',
       })
       expect((await post(tracked, 'pause')).status).toBe(200)
@@ -430,7 +459,7 @@ describe('run control', () => {
       connectionId: 'conn-1',
       serviceName: 'awaitstep-wf-1',
       serviceUrl: 'https://awaitstep-wf-1.acme.workers.dev',
-      deployedName: 'Lead enrichment',
+      deployedName: 'awaitstep-wf-1',
       status: 'success',
     })
     seedReportKey('wf-1', 'conn-1', 'key-1')
@@ -446,7 +475,7 @@ describe('run control', () => {
     const before = Date.now()
     expect((await post(fresh, 'terminate')).status).toBe(200)
     await Promise.all(work)
-    expect(controlled.calls).toEqual([['terminate', 'Lead enrichment']])
+    expect(controlled.calls).toEqual([['terminate', 'awaitstep-wf-1']])
     expect(storedRun('run-1')!.status).toBe('terminated')
     expect(controlledAt('run-1')).toBeGreaterThanOrEqual(before)
     expect(controlled.flushes).toEqual([

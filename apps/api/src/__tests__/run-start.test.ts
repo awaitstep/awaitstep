@@ -61,6 +61,39 @@ describe('startWorkflowRun', () => {
     })
     expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
   })
+
+  it('asks for a new deploy when the live one recorded no workflow name, recording nothing', async () => {
+    const wf = await workflow()
+    await mockDb.createConnection({
+      id: 'conn-1',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      name: 'Production',
+      credentials: JSON.stringify({ accountId: 'acct', apiToken: 'token' }),
+    })
+    // A dev database's deploy from before the name was recorded.
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'awaitstep-wf-1',
+      status: 'success',
+    })
+    const started = await startWorkflowRun(
+      deps,
+      { workflow: wf, connectionId: 'conn-1' },
+      async () => ({ params: {} }),
+    )
+    expect(started).toEqual({
+      ok: false,
+      status: 409,
+      error: 'This deployment has no recorded workflow name: deploy it again to run it',
+    })
+    expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+  })
 })
 
 describe('callFunctionRun', () => {

@@ -137,6 +137,9 @@ const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_RUN_STATUSES)
  * recorded with when the button was pressed, and the run's tracker is asked to deliver at once.
  */
 const RUN_ENDED = 'The run has already ended'
+/** A run whose deploy recorded no workflow name: only a dev database's, from before names were kept. */
+const RUN_UNNAMED =
+  'This run’s deployment has no recorded workflow name, so it can’t be found there'
 
 function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
   return async (c: Context<AppEnv>) => {
@@ -160,9 +163,11 @@ function controlRoute(action: keyof typeof CONTROLLED_STATUS) {
     }
     // An end stands: the provider is not asked, and whatever was pressed is not written over it.
     if (TERMINAL.has(target.status)) return c.json({ error: RUN_ENDED }, 409)
+    // Recorded with every successful deploy, so it is missing only for a run of a
+    // deploy older than the recorded name: refuse rather than guess the name.
+    if (!target.deployedName) return c.json({ error: RUN_UNNAMED }, 409)
     const controlled = await controlOnProvider(adapter, action, {
-      // Recorded with every successful deploy; a run only exists after one.
-      workflowName: target.deployedName!,
+      workflowName: target.deployedName,
       instanceId: target.instanceId,
       config: {
         provider: connection.provider,
