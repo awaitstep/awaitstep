@@ -43,6 +43,7 @@ describe('inbox filter', () => {
   it('narrows releases by tag', () => {
     const release = (id: string, tag: Release['tag']): Release => ({
       id,
+      kind: 'short',
       tag,
       date: '2026-10-24',
       title: id,

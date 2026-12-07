@@ -4,6 +4,7 @@ import { releaseFeed } from '../release-feed'
 
 const NOTE: ReleaseItem = {
   id: 'n',
+  kind: 'feature',
   tag: 'new',
   date: '2026-10-20T15:00:00.000Z',
   title: 'T',

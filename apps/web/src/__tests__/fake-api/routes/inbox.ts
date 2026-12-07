@@ -5,6 +5,7 @@ import type { FakeApiContext, FakeRequest, RouteTable } from '../types'
 
 const RELEASES: ReleaseNote[] = ['rel_audit', 'rel_lock'].map((id) => ({
   id,
+  kind: 'feature',
   tag: 'new',
   date: '2026-10-28T12:00:00.000Z',
   title: id,

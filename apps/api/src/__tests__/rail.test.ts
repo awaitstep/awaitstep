@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { RailMarkers, ReleaseList, ReleaseNote } from '@awaitstep/ir'
+import type { RailMarkers, ReleaseList, ReleaseNote, ReleaseNoteLink } from '@awaitstep/ir'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // The rail's one read, and what opens behind it (What's new), on a real database.
 
-const note = (id: string, page: ReleaseNote['link']['page'] = 'audit'): ReleaseNote => ({
+const note = (id: string, page: ReleaseNoteLink['page'] = 'audit'): ReleaseNote => ({
   id,
+  kind: 'feature',
   tag: 'new',
   date: '2026-11-01T12:00:00.000Z',
   title: id,
@@ -60,6 +61,21 @@ describe('the rail', () => {
   it('stores only ids of notes there are', async () => {
     expect((await read('u-ama', ['rel_a', 'made-up', '\u0000'])).status).toBe(200)
     expect((await h.adapter.getReleaseVisit('u-ama'))!.seenIds).toEqual(['rel_a'])
+  })
+
+  it('sends a short or fixes note that has no link, with its lists, and no link', async () => {
+    const { link: _link, ...bare } = note('rel_fix')
+    const fixes: ReleaseNote = {
+      ...bare,
+      kind: 'fixes',
+      tag: 'fixed',
+      sections: [{ heading: 'Fixes', items: ['Saves no longer drop a file.'] }],
+    }
+    h = createSqliteApp({ releaseNotes: [fixes] })
+    await seedAcme(h)
+    const [item] = (await opened('u-ama')).releases
+    expect(item).toEqual({ ...fixes, fresh: true })
+    expect(item).not.toHaveProperty('link')
   })
 
   it('has no dot when there are no notes', async () => {
