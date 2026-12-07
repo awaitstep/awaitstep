@@ -150,6 +150,29 @@ describe.each([
     expect(rows[0]).toMatchObject({ id: 'd-orphan', status: 'failed' })
   })
 
+  it('throws a unique violation no running deploy explains, rather than answering busy', async () => {
+    await start('d-run')
+    await h.adapter.settleDeployment('d-run', { status: 'success', serviceName: 's' })
+    // The same id again: a primary-key clash, with nothing in flight.
+    await expect(start('d-run')).rejects.toThrow()
+    expect(await inFlightIds()).toEqual([])
+  })
+
+  it('goes ahead when the deploy that refused it settled before its id was read', async () => {
+    await start('d-run')
+    // The running deploy settles between the refused insert and the read of its id.
+    const deployments = (h.adapter as unknown as { _deployments: object })._deployments as {
+      runningId: (workflowId: string) => Promise<string | null>
+    }
+    const read = deployments.runningId.bind(deployments)
+    vi.spyOn(deployments, 'runningId').mockImplementationOnce(async (workflowId) => {
+      await h.adapter.settleDeployment('d-run', { status: 'success', serviceName: 's' })
+      return read(workflowId)
+    })
+    expect(await start('d-second')).toEqual({ busy: null })
+    expect(await inFlightIds()).toEqual(['d-second'])
+  })
+
   describe('readDeploymentInFlight', () => {
     it('is null when nothing is running', async () => {
       expect(await h.adapter.readDeploymentInFlight('wf-enrich')).toBeNull()
