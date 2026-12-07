@@ -12,7 +12,7 @@
   2. only then a security review; work through its findings the same way;
   3. only then, for backend steps that add or change API endpoints, the e2e run below.
      Do not start the next agent while one is still running, and do not start the next stage while the previous stage's findings are unfixed.
-- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the Shortcut Doc "QA recipe: Docker e2e from the host dist" and the story's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
+- **Backend steps also get an e2e run on real endpoints**, after both reviews are handled and only when endpoints were added or changed. Spawn a `sonnet` subagent that builds the Docker image from the host dist, brings up the container(s) and exercises every new or changed endpoint with real HTTP calls on both dialects, following the Docker e2e recipe in the AwaitStep reference (`/new-story` says where it lives) and the story's QA notes. It reports each call's request, status and body, and any failure is fixed before the step is presented.
 - Only then present the commit summary and wait for the one commit approval.
 
 ## Subagents
@@ -27,8 +27,8 @@ When review feedback is shared, work through **every** comment in it — in full
 - **Fix the cause, not the line cited.** The comment names where the symptom surfaced; find where the mistake actually is. If the right fix is at a different layer, make it there and explain why.
 - **Check for the same bug elsewhere.** A finding is a class of mistake, not one instance. Grep for the pattern across the repo and fix every copy, including ones the reviewer did not list.
 - **Note whether it is new or pre-existing.** New means this change introduced it. Pre-existing in code being touched still gets fixed; pre-existing elsewhere gets flagged, with a recommendation, rather than silently expanded into.
-- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, the Shortcut Doc "Decision context (oss)" if a decision was reversed, the story's "what broke before" list.
-- **Add a regression test** that fails without the fix. If a finding slipped through because nothing covered it, that gap is itself a finding.
+- **Update the comments and docs the fix invalidates** — the code comment explaining the old behaviour, the decision record in the AwaitStep reference if a decision was reversed, the story's "what broke before" list.
+- **Add a regression test** that fails without the fix, when the bug is in business logic or a critical path (see "Testing"). If such a finding slipped through because nothing covered it, that gap is itself a finding. For anything else, fix it and say how the fix was checked.
 - **Report every comment's outcome**, including ones deliberately not fixed and why. Never report a review as handled while any comment is unaddressed or unexplained.
 
 ## Dependencies
@@ -119,11 +119,15 @@ When review feedback is shared, work through **every** comment in it — in full
 
 ## Testing
 
-- Every new module with logic must have a corresponding `.test.ts` file alongside it or in a `__tests__/` directory.
+- **Test business logic and critical paths, nothing else.** Write a test when breaking the code would lose someone's work, corrupt saved data, break a deploy or a run, let someone see or do what they shouldn't, or count a limit or a charge wrongly. That means: IR validation and migration, generated code, provider deploy logic, save, draft and pending-edit flows, runs and schedules, sign-in and session, API keys, scope and isolation, limits and billing, and the database queries that enforce access.
+- **No tests for anything else:** dev tooling and scripts (dev servers, tunnels, local helpers), build and CI glue, the marketing site, docs, loading skeletons, layout, copy, toasts, settings pages, navigation, the shell, kit components, banners, and formatters or thin wrappers with no rules of their own. Check these by running them (the command, the build, a browser) and say how in the QA notes.
+- A new module gets a test file only when it holds logic of the first kind. "Every module has a test" is not a rule here.
+- A review finding gets a regression test only when the bug is in business logic or a critical path. Otherwise fix it and say how the fix was checked.
+- When a change touches an area, delete its tests that don't meet this rule; don't update them to keep them passing.
 - Tests should be self-contained — no test should depend on another test's side effects or execution order.
 - Use descriptive test names that explain the expected behavior, not the implementation.
 - **UI tests (`.test.tsx`, DOM) only in critical areas:** save, draft and pending-edit flows (lost work); canvas and Code edits that change the saved graph or generated code; deploy; sign-in/sign-out and session; key creation; scope and isolation. Everything else (settings pages, navigation, shell, kit components, banners, layout, copy, toasts) gets no UI test. Put the logic in a plain `.ts` module and unit-test that instead.
-- A test protects behaviour someone would notice breaking. Prefer one test per behaviour with `it.each` tables over one test per input.
+- A test protects behaviour someone would notice breaking. One test per behaviour, with `it.each` tables over one test per input; never the same behaviour tested again at a second level.
 
 ## Documentation
 
@@ -152,7 +156,7 @@ When review feedback is shared, work through **every** comment in it — in full
   - **In Review:** when the PR opens.
   - **Done:** when the PR merges.
 - "Done when" lines are what the QA notes are written against.
-- Lasting design decisions go in the Shortcut Doc "Decision context (oss)".
+- Lasting design decisions go in the decision record in the AwaitStep reference, a private page `/new-story` points to. It names open security gaps: never make it public.
 
 ## Issues found while working
 
@@ -194,7 +198,7 @@ Agents notice problems that have nothing to do with the task at hand. Don't let 
 - Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
 - Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
 - Keep a short "what broke before" list per feature. The bugs found in review are the first things worth re-testing by hand.
-- The notes stay on the story after the merge. Remove `needs qa` once the hand check is done. Anything worth keeping beyond the story, such as a design decision or why something is the way it is, goes in the Shortcut Doc "Decision context (oss)".
+- The notes stay on the story after the merge. Remove `needs qa` once the hand check is done. Anything worth keeping beyond the story, such as a design decision or why something is the way it is, goes in the decision record in the AwaitStep reference.
 
 ## File Organization
 
