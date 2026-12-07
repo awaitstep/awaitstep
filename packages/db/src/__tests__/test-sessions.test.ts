@@ -411,7 +411,8 @@ describe('test sessions adapter', () => {
       seed(db.sqlite, { id: 's-1', createdAt: T0 })
       const found = await db.adapter.getOwnedTestSession('s-1', 'u-1', 'p-1', CUTOFFS)
       expect(found?.session.id).toBe('s-1')
-      expect(found?.workflow.name).toBe('One')
+      // The workflow is joined for the scope checks only: its row (variables included) is not read.
+      expect(Object.keys(found!).sort()).toEqual(['expiry', 'session'])
       expect(await db.adapter.getOwnedTestSession('s-1', 'u-2', 'p-1', CUTOFFS)).toBeNull()
       expect(await db.adapter.getOwnedTestSession('s-1', 'u-1', 'p-2', CUTOFFS)).toBeNull()
       expect(await db.adapter.getOwnedTestSession('missing', 'u-1', 'p-1', CUTOFFS)).toBeNull()

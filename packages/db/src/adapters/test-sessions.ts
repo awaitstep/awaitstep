@@ -197,10 +197,11 @@ export class TestSessionsAdapter {
   }
 
   /**
-   * One session plus its workflow and whether it has expired, scoped to its
-   * owner, the caller's project and — when the request is cut to one — the
-   * workflow's workspace, in the same statement: a missing row, someone
-   * else's session and a session elsewhere are all the same answer.
+   * One session and whether it has expired, scoped to its owner, the caller's
+   * project and — when the request is cut to one — the workflow's workspace,
+   * in the same statement: a missing row, someone else's session and a
+   * session elsewhere are all the same answer. The workflow is joined for
+   * those checks only: none of its columns (its variables among them) is read.
    */
   async getOwned(
     id: string,
@@ -213,7 +214,6 @@ export class TestSessionsAdapter {
     const rows = await this.db
       .select({
         session: this.table,
-        workflow: this.workflows,
         expiry: this.expiryCase(cutoffs),
       })
       .from(this.table)

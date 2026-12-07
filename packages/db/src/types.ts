@@ -103,12 +103,12 @@ export interface ReserveTestSessionLimits {
 export type TestSessionExpiry = 'idle' | 'lifetime' | 'start-timeout' | null
 
 /**
- * A session with the workflow it belongs to, resolved in one query. Access is
- * verified through the workflow's project, never a column on the session.
+ * A session its owner may reach, resolved in one query. Access is verified
+ * through the workflow's project, never a column on the session; the
+ * workflow's own columns are not read.
  */
 export interface OwnedTestSession {
   session: TestSession
-  workflow: Workflow
   expiry: TestSessionExpiry
 }
 

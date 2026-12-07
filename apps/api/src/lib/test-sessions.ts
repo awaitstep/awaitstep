@@ -411,8 +411,7 @@ export function startTestSessionReaper(deps: TestSessionDeps, intervalMs: number
 }
 
 export type ResolveTestSessionResult =
-  | { ok: true; session: TestSession; workflow: Workflow }
-  | { ok: false; status: number; error: string }
+  { ok: true; session: TestSession } | { ok: false; status: number; error: string }
 
 /**
  * Loads a live session for its owner, stopping it first if it has expired —
@@ -437,7 +436,7 @@ export async function resolveTestSession(
   )
   if (!found) return { ok: false, status: 404, error: 'Not found' }
 
-  const { session, workflow, expiry } = found
+  const { session, expiry } = found
   if (session.status === 'stopped' || session.status === 'failed') {
     return { ok: false, status: 410, error: session.error ?? 'Test session has stopped' }
   }
@@ -448,5 +447,5 @@ export async function resolveTestSession(
   if (session.status === 'starting') {
     return { ok: false, status: 409, error: 'Test session is still starting' }
   }
-  return { ok: true, session, workflow }
+  return { ok: true, session }
 }

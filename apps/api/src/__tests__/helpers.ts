@@ -2148,7 +2148,7 @@ const mockDb: DatabaseAdapter = {
     const workflow = session.workflowId ? store.workflows.get(session.workflowId) : undefined
     if (!workflow || workflow.projectId !== projectId) return null
     if (workspaceId && workflow.workspaceId !== workspaceId) return null
-    return { session, workflow, expiry: sessionExpiry(session, cutoffs) }
+    return { session, expiry: sessionExpiry(session, cutoffs) }
   },
   async getLiveTestSessionForWorkflow(workflowId, userId, cutoffs) {
     return (
