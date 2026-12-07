@@ -21,7 +21,7 @@ export const deployments = pgTable(
     serviceName: text('service_name').notNull(),
     serviceUrl: text('service_url'),
     // The provider's name for what was deployed, which its runs are found under (a Cloudflare
-    // Workflow's name). Null on rows from before it was recorded: the workflow's name stands in.
+    // Workflow's name). Null on rows from before it was recorded: runs there are refused, not guessed.
     deployedName: text('deployed_name'),
     status: text('status').notNull().default('success'),
     error: text('error'),
