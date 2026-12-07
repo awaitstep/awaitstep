@@ -15,14 +15,6 @@ interface Change extends Omit<ReleaseNote, 'image' | 'link'> {
   picture?: { src: ImageMetadata; alt: string }
 }
 
-interface ChangeMonth {
-  /** `2026-11`, for a stable id. */
-  key: string
-  /** `November 2026`. */
-  label: string
-  changes: Change[]
-}
-
 /** The screenshots the dashboard serves from `/whats-new/`, by file name. */
 const PICTURES: Record<string, ImageMetadata> = Object.fromEntries(
   Object.entries(
@@ -38,44 +30,9 @@ const PICTURES: Record<string, ImageMetadata> = Object.fromEntries(
  * the site shows. A bad fragment fails the build here as it does there.
  */
 function toChange(id: string, source: string): Change {
-  const { image, tag, date, title, body, highlights } = parseFragment(
-    id,
-    source,
-    new Set(Object.keys(PICTURES)),
-  )
+  const { image, link: _link, ...note } = parseFragment(id, source, new Set(Object.keys(PICTURES)))
   const picture = image && { src: PICTURES[image.file]!, alt: image.alt }
-  return {
-    id,
-    tag,
-    date,
-    title,
-    body,
-    ...(highlights && { highlights }),
-    ...(picture && { picture }),
-  }
-}
-
-/** Notes newest first (same instant: by id, as the dashboard sorts them), grouped by month. */
-export function groupByMonth(changes: readonly Change[]): ChangeMonth[] {
-  const sorted = [...changes].sort(
-    (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  )
-  const months = new Map<string, ChangeMonth>()
-  for (const change of sorted) {
-    const key = change.date.slice(0, 7)
-    let month = months.get(key)
-    if (!month) {
-      const label = new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-GB', {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-      month = { key, label, changes: [] }
-      months.set(key, month)
-    }
-    month.changes.push(change)
-  }
-  return [...months.values()]
+  return { ...note, ...(picture && { picture }) }
 }
 
 /** Reads the fragments a raw glob returns (`{ '<path>/<id>.md': source }`). */
@@ -100,11 +57,13 @@ export const CHANGELOG_PAGE = {
   releasesUrl: RELEASES_URL,
 }
 
-/** Every release note, newest first. */
+/** Every release note, newest first; the same instant sorts by id, as the dashboard does. */
 export const CHANGES: readonly Change[] = loadChanges(
   import.meta.glob<string>('../../../web/release-notes/*.md', {
     query: '?raw',
     import: 'default',
     eager: true,
   }),
-).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+).sort(
+  (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+)

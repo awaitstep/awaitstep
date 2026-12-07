@@ -24,7 +24,7 @@ import {
   type ReleaseNote,
 } from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
-import { newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
+import { checkReleaseNote, newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -167,7 +167,12 @@ export function createApp(deps: AppDeps) {
   const policy = appPolicyOf(extensions)
   const releaseNotes = newestReleaseNotes([
     deps.releaseNotes ?? RELEASE_NOTES,
-    ...extensions.map((extension) => extension.releaseNotes ?? []),
+    // Typed, but not checked by a parser as fragments are: check them here, at startup.
+    ...extensions.map((extension) =>
+      (extension.releaseNotes ?? []).map((note) =>
+        checkReleaseNote(note, `extension "${extension.id}"`),
+      ),
+    ),
   ])
   const features = extensions.map((extension) => extension.id)
   const informing = extensions.filter((extension) => extension.settings?.publicInfo)

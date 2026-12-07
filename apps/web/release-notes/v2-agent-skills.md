@@ -1,6 +1,7 @@
 ---
+kind: feature
 tag: new
-date: 2026-12-07T11:48:00.000Z
+date: 2026-11-20T12:00:00.000Z
 title: Build with your coding agent
 link: api-keys
 linkLabel: Create an API key

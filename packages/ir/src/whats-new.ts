@@ -15,20 +15,45 @@ export interface ReleaseNoteImage {
   alt: string
 }
 
+/**
+ * How a note is laid out, so the changelog doesn't read as one template repeated:
+ * - `launch`: a big screenshot and highlights, for a major new capability.
+ * - `feature`: a paragraph and a link, with a screenshot if it helps.
+ * - `short`: one or two sentences, no picture.
+ * - `fixes`: lists of improvements and fixes, no picture.
+ */
+export type ReleaseKind = 'launch' | 'feature' | 'short' | 'fixes'
+
+/** One point of a launch; `lead` is its bold opening, e.g. "Passkeys." */
+export interface ReleaseHighlight {
+  lead?: string
+  text: string
+}
+
+/** One list of a `fixes` note. */
+export interface ReleaseSection {
+  heading: 'Improvements' | 'Fixes'
+  items: string[]
+}
+
 /** A release note as it is written, whoever reads it. */
 export interface ReleaseNote {
   /** Never changes once shipped: what a person has seen is remembered by it. */
   id: string
+  kind: ReleaseKind
   tag: ReleaseTag
   /** ISO time it shipped. */
   date: string
   title: string
   /** One plain paragraph: what changed, in a sentence or two. */
   body: string
-  /** Short points under the body, in order. */
-  highlights?: string[]
+  /** A launch's points, in order. */
+  highlights?: ReleaseHighlight[]
+  /** A `fixes` note's lists, in order. */
+  sections?: ReleaseSection[]
   image?: ReleaseNoteImage
-  link: ReleaseNoteLink
+  /** Required on a launch or feature; a short or fixes note may go without. */
+  link?: ReleaseNoteLink
 }
 
 /** A note as What's new shows it: no link when its page is switched off, `fresh` until it is seen. */

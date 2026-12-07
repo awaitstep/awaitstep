@@ -19,7 +19,7 @@ function itemOf(
   disabled: ReadonlySet<OssFeature>,
   fresh: boolean,
 ): ReleaseItem {
-  const linked = !(link.page === 'connections' && disabled.has('connections.ui'))
+  const linked = link && !(link.page === 'connections' && disabled.has('connections.ui'))
   return { ...note, ...(linked && { link }), fresh }
 }
 

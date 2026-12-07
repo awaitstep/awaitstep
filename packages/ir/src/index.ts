@@ -400,11 +400,14 @@ export {
 } from './dashboard-pages.js'
 export type {
   RailMarkers,
+  ReleaseHighlight,
   ReleaseItem,
+  ReleaseKind,
   ReleaseList,
   ReleaseNote,
   ReleaseNoteImage,
   ReleaseNoteLink,
+  ReleaseSection,
   ReleaseTag,
 } from './whats-new.js'
 export {
