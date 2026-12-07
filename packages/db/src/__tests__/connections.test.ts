@@ -821,6 +821,8 @@ describe.each([
         // The newest deploy's version, so a call records what answered it.
         versionId: 'v-enrich-2',
         versionNumber: 2,
+        // That version has no Trigger node.
+        liveTrigger: null,
       })
       // Only a failed deploy there; another organization; another workflow.
       expect(await h.adapter.getLiveService('c-2', 'org-acme', 'wf-enrich')).toBeNull()
@@ -984,6 +986,7 @@ describe.each([
         'credentials',
         'id',
         'name',
+        'provider',
         'tokenStatus',
       ])
       expect(data[0]).toMatchObject({
