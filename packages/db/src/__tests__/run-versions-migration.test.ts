@@ -1,18 +1,9 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // A dashboard run recorded the workflow's latest saved version, not the one
 // deployed on its account. The migration points each run at the newest
@@ -20,30 +11,8 @@ import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
 // with no such deploy alone; then every run and deployment keeps its version's
 // number, which outlives the version.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 const TAG = 'fix_run_versions'
 const AT = '2026-10-20T00:00:00.000Z'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-function folderBefore(folder: string, tag: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
-    entries: { tag: string }[]
-  }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${tag}`))
-  expect(index, `migration ${tag} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const seed = (pg: boolean) => `
   INSERT INTO "user" (id, name, email, ${pg ? 'email_verified, created_at, updated_at' : '"emailVerified", "createdAt", "updatedAt"'}) VALUES
@@ -109,21 +78,17 @@ const READ_DEPLOYMENTS = 'SELECT id, version_number FROM deployments ORDER BY id
 
 describe('fixing run versions', () => {
   it('points each run at the version deployed on its account and keeps numbers, on sqlite', () => {
-    const sqlite = new Database(':memory:')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER, TAG) })
+    const { sqlite, migrateRest } = sqliteBefore(TAG)
     sqlite.exec(seed(false))
-    migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
+    migrateRest()
     expect(sqlite.prepare(READ).all()).toEqual(EXPECTED)
     expect(sqlite.prepare(READ_DEPLOYMENTS).all()).toEqual(EXPECTED_DEPLOYMENTS)
   })
 
   it('points each run at the version deployed on its account and keeps numbers, on pg', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER, TAG) })
+    const { client, migrateRest } = await pgBefore(TAG)
     await client.exec(seed(true))
-    await migratePg(db, { migrationsFolder: PG_FOLDER })
+    await migrateRest()
     expect((await client.query(READ)).rows).toEqual(EXPECTED)
     expect((await client.query(READ_DEPLOYMENTS)).rows).toEqual(EXPECTED_DEPLOYMENTS)
     await client.close()
