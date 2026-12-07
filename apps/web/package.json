@@ -7,6 +7,7 @@
   "exports": {
     "./extensions": "./src/extensions/types.ts",
     "./extensions/data": "./src/extensions/data.ts",
+    "./extensions/features": "./src/lib/feature-switches.ts",
     "./brand/cloudflare-logo": "./src/components/connections/new-account/cloudflare-logo.tsx",
     "./ui/has-content": "./src/components/ui/has-content.ts",
     "./ui/linked-row": "./src/components/ui/linked-row.ts",

@@ -23,13 +23,16 @@ export type ConnectAccountLink =
  *   org manager; the project's for a project admin, who can connect an
  *   account of the project's own there.
  * - Else nowhere (null).
+ * An instance that connects no accounts of its own has nowhere to send them.
  */
 export function connectAccountLink(
   slugs: ProjectSlugs,
   extensions: readonly WebExtension[],
   connectionsOn: boolean,
+  ownAccountsOn: boolean,
   orgManager: boolean,
 ): ConnectAccountLink | null {
+  if (!ownAccountsOn) return null
   if (findIntegrationsPage(extensions)) {
     return orgManager
       ? { kind: 'link', href: orgPath(slugs.org, 'integrations'), label: 'Integrations' }
@@ -52,9 +55,11 @@ export function useConnectAccountLink(
 ): ConnectAccountLink | null {
   const extensions = useEnabledExtensions()
   const connectionsOn = useFeatureOn('connections.ui')
+  const ownAccountsOn = useFeatureOn('connections.ownAccounts')
   const { org, project } = slugs
   return useMemo(
-    () => connectAccountLink({ org, project }, extensions, connectionsOn, orgManager),
-    [org, project, extensions, connectionsOn, orgManager],
+    () =>
+      connectAccountLink({ org, project }, extensions, connectionsOn, ownAccountsOn, orgManager),
+    [org, project, extensions, connectionsOn, ownAccountsOn, orgManager],
   )
 }

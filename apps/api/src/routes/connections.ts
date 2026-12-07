@@ -118,6 +118,7 @@ export function createConnectionRoutes() {
   // Every account connected here comes with a pasted token; OAuth connects through its own routes.
   connections.post(
     '/',
+    requireFeature('connections.ownAccounts'),
     requireFeature('connections.apiTokens'),
     zValidator('json', createConnectionSchema),
     async (c) => {
@@ -156,6 +157,7 @@ export function createConnectionRoutes() {
 
   connections.post(
     '/verify-token',
+    requireFeature('connections.ownAccounts'),
     requireFeature('connections.apiTokens'),
     zValidator(
       'json',
@@ -202,6 +204,9 @@ export function createConnectionRoutes() {
 
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
+    if (body.credentials && featureOff(c, 'connections.ownAccounts')) {
+      return switchedOff(c, 'connections.ownAccounts')
+    }
     if (body.credentials && featureOff(c, 'connections.apiTokens')) {
       return switchedOff(c, 'connections.apiTokens')
     }

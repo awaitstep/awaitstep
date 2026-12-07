@@ -4,6 +4,7 @@ import type { AppEnv } from '../types.js'
 
 /** What a request to a switched-off feature is told. Only features with routes of their own have one. */
 const SWITCHED_OFF_REASONS = {
+  'connections.ownAccounts': 'This instance doesn’t connect Cloudflare accounts of your own.',
   'connections.apiTokens':
     'This instance connects Cloudflare accounts through OAuth only. Pasted API tokens aren’t accepted.',
 } as const satisfies Partial<Record<OssFeature, string>>
