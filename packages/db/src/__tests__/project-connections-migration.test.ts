@@ -1,45 +1,16 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // Project connections (23a): every project starts with the accounts that
 // served it, so no deploy stops working — each added, the default the one its
 // latest successful deploy used, else its only one, else none — and a
 // workspace whose slug became the project's Connections page is renamed.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 const TAG = 'project_connections'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-function folderBefore(folder: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${TAG}`))
-  expect(index, `migration ${TAG} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const now = '2026-11-01T00:00:00.000Z'
 
@@ -102,13 +73,10 @@ const SELECT =
 
 describe('project connections migration (sqlite)', () => {
   it('adds every serving account and picks the default from the latest deploy', () => {
-    const sqlite = new Database(':memory:')
-    sqlite.pragma('foreign_keys = ON')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER) })
+    const { sqlite, migrateRest } = sqliteBefore(TAG, { foreignKeys: true })
     sqlite.exec(seed(true))
 
-    migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
+    migrateRest()
 
     expect(shaped(sqlite.prepare(SELECT).all() as Row[])).toEqual(EXPECTED)
     expect(sqlite.prepare("SELECT slug FROM workspaces WHERE id = 'ws-conn'").get()).toEqual({
@@ -119,12 +87,10 @@ describe('project connections migration (sqlite)', () => {
 
 describe('project connections migration (pg)', () => {
   it('adds every serving account and picks the default from the latest deploy', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER) })
+    const { client, migrateRest } = await pgBefore(TAG)
     await client.exec(seed(false))
 
-    await migratePg(db, { migrationsFolder: PG_FOLDER })
+    await migrateRest()
 
     expect(shaped((await client.query<Row>(SELECT)).rows)).toEqual(EXPECTED)
     expect((await client.query("SELECT slug FROM workspaces WHERE id = 'ws-conn'")).rows).toEqual([

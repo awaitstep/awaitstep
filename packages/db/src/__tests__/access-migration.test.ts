@@ -1,18 +1,9 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // The access migration changes rows as well as tables: a comma-joined member
 // role becomes its highest one, a second member row for the same person and
@@ -21,30 +12,7 @@ import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
 // org, so nobody loses the reach B1 gave them. It is run against a database
 // at the previous migration, seeded, and the rows checked afterwards.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 const TAG = 'access'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-/** A copy of a migrations folder with the journal cut off before `tag`. */
-function folderBefore(folder: string, tag: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
-    entries: { tag: string }[]
-  }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${tag}`))
-  expect(index, `migration ${tag} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const now = '2026-10-28T00:00:00.000Z'
 
@@ -127,13 +95,10 @@ function checkBackfill(roles: Row[], grants: Row[], placeCount: number, inviteRo
 
 describe('access migration (sqlite)', () => {
   it('normalises member roles and backfills project membership for plain members', () => {
-    const sqlite = new Database(':memory:')
-    sqlite.pragma('foreign_keys = ON')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER, TAG) })
+    const { sqlite, migrateRest } = sqliteBefore(TAG, { foreignKeys: true })
     sqlite.exec(sqliteSeed)
 
-    migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
+    migrateRest()
 
     const query = (sql: string) => sqlite.prepare(sql).all() as Row[]
     checkBackfill(
@@ -164,12 +129,10 @@ describe('access migration (sqlite)', () => {
 
 describe('access migration (pg)', () => {
   it('normalises member roles and backfills project membership for plain members', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER, TAG) })
+    const { client, migrateRest } = await pgBefore(TAG)
     await client.exec(pgSeed)
 
-    await migratePg(db, { migrationsFolder: PG_FOLDER })
+    await migrateRest()
 
     const query = async (sql: string) => (await client.query<Row>(sql)).rows
     checkBackfill(

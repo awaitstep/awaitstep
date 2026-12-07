@@ -1,44 +1,15 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // Slugs that became page URLs (a project's `/members`, `/shared`…, the org's
 // `/connections`, `/api-keys`): rows already using one are renamed, with a
 // readable suffix, or their id when that is taken, and nothing else moves.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 const TAG = 'reserved_page_slugs'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-function folderBefore(folder: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${TAG}`))
-  expect(index, `migration ${TAG} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const now = '2026-11-01T00:00:00.000Z'
 
@@ -80,13 +51,10 @@ const EXPECTED_PROJECTS = [
 
 describe('reserved page slugs migration (sqlite)', () => {
   it('renames rows that took a page’s slug, and only those', () => {
-    const sqlite = new Database(':memory:')
-    sqlite.pragma('foreign_keys = ON')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER) })
+    const { sqlite, migrateRest } = sqliteBefore(TAG, { foreignKeys: true })
     sqlite.exec(seed(true))
 
-    migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
+    migrateRest()
 
     const rows = (sql: string) =>
       (sqlite.prepare(sql).all() as { id: string; slug: string }[]).map((r) => [r.id, r.slug])
@@ -97,12 +65,10 @@ describe('reserved page slugs migration (sqlite)', () => {
 
 describe('reserved page slugs migration (pg)', () => {
   it('renames rows that took a page’s slug, and only those', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER) })
+    const { client, migrateRest } = await pgBefore(TAG)
     await client.exec(seed(false))
 
-    await migratePg(db, { migrationsFolder: PG_FOLDER })
+    await migrateRest()
 
     const rows = async (sql: string) =>
       (await client.query<{ id: string; slug: string }>(sql)).rows.map((r) => [r.id, r.slug])

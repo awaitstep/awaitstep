@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import type Database from 'better-sqlite3'
+import { sqliteBefore } from './fixtures/migration-db.js'
+import { SQLITE_FOLDER } from './fixtures/migration-folders.js'
 
 // A SQLite table rebuild (CREATE __new_x, copy, DROP x, RENAME) deletes every
 // row that cascades from x when foreign keys are on, and on D1 they always
@@ -13,7 +12,6 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 // `PRAGMA foreign_keys=OFF` does nothing. These tests apply the migrations the
 // way D1 does, and refuse a new rebuild of a table other tables cascade from.
 
-const CORE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
 const INSTANCE_FOLDER = fileURLToPath(new URL('../../drizzle/self-host/sqlite', import.meta.url))
 
 /**
@@ -32,17 +30,14 @@ interface Journal {
   entries: { tag: string }[]
 }
 
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
 function readJournal(folder: string): Journal {
   return JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8')) as Journal
 }
 
 function indexOf(tag: string): number {
-  const index = readJournal(CORE_FOLDER).entries.findIndex((entry) => entry.tag.endsWith(`_${tag}`))
+  const index = readJournal(SQLITE_FOLDER).entries.findIndex((entry) =>
+    entry.tag.endsWith(`_${tag}`),
+  )
   expect(index, `migration ${tag} is in the journal`).toBeGreaterThan(0)
   return index
 }
@@ -50,22 +45,15 @@ function indexOf(tag: string): number {
 /** A database migrated up to (not including) `tag`, by drizzle's migrator. */
 function databaseBefore(tag: string): { sqlite: Database.Database; from: number } {
   const from = indexOf(tag)
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-rebuild-'))
-  temps.push(dir)
-  cpSync(CORE_FOLDER, dir, { recursive: true })
-  const journal = readJournal(dir)
-  journal.entries = journal.entries.slice(0, from)
-  writeFileSync(join(dir, 'meta', '_journal.json'), JSON.stringify(journal))
-  const sqlite = new Database(':memory:')
-  migrate(drizzle(sqlite), { migrationsFolder: dir })
+  const { sqlite } = sqliteBefore(tag)
   sqlite.pragma('foreign_keys = ON')
   return { sqlite, from }
 }
 
 /** The rest of the core migrations, applied the way D1 applies them. */
 function applyLikeD1(sqlite: Database.Database, from: number): void {
-  for (const { tag } of readJournal(CORE_FOLDER).entries.slice(from)) {
-    const statements = readFileSync(join(CORE_FOLDER, `${tag}.sql`), 'utf8')
+  for (const { tag } of readJournal(SQLITE_FOLDER).entries.slice(from)) {
+    const statements = readFileSync(join(SQLITE_FOLDER, `${tag}.sql`), 'utf8')
       .split('--> statement-breakpoint')
       .map((statement) => statement.trim())
       .filter((statement) => statement !== '')
@@ -188,8 +176,8 @@ function cascadingDrops(
 
 describe('SQLite migrations', () => {
   it.each([
-    ['core', CORE_FOLDER, [INSTANCE_FOLDER]],
-    ['instance', INSTANCE_FOLDER, [CORE_FOLDER]],
+    ['core', SQLITE_FOLDER, [INSTANCE_FOLDER]],
+    ['instance', INSTANCE_FOLDER, [SQLITE_FOLDER]],
   ])(
     '%s: no rebuild drops a table whose children it would change, unless it keeps them',
     (_, folder, others) => {
@@ -213,7 +201,7 @@ describe('SQLite migrations', () => {
   })
 
   it('the list of handled rebuilds names only migrations that still rebuild', () => {
-    const tags = new Set(cascadingDrops(CORE_FOLDER, [INSTANCE_FOLDER]).map(({ tag }) => tag))
+    const tags = new Set(cascadingDrops(SQLITE_FOLDER, [INSTANCE_FOLDER]).map(({ tag }) => tag))
     expect(Object.keys(REBUILDS_THAT_KEEP_CHILDREN).filter((tag) => !tags.has(tag))).toEqual([])
   })
 })
