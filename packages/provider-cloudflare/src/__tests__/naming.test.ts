@@ -4,7 +4,7 @@ import {
   workflowClassName,
   cloudflareWorkflowName,
   sanitizedWorkflowName,
-  isAwaitstepWorkerName,
+  awaitstepWorkerName,
 } from '../naming.js'
 
 describe('workerName', () => {
@@ -27,25 +27,24 @@ describe('cloudflareWorkflowName', () => {
     expect(cloudflareWorkflowName('my-workflow')).toBe('awaitstep-my-workflow')
   })
 
-  it('is stable across a rename (display name is not read)', () => {
-    expect(cloudflareWorkflowName('abc123')).toBe(cloudflareWorkflowName('abc123'))
-    expect(cloudflareWorkflowName('abc123')).toBe('awaitstep-abc123')
-  })
-
   it('is left unchanged by sanitizedWorkflowName', () => {
     const name = cloudflareWorkflowName('my-workflow')
     expect(sanitizedWorkflowName(name)).toBe(name)
   })
 })
 
-describe('isAwaitstepWorkerName', () => {
+describe('awaitstepWorkerName', () => {
   it.each([
-    ['awaitstep-abc123', true],
-    ['awaitstep-', true],
-    ['vendor-payments', false],
-    ['', false],
-  ])('matches only the AwaitStep prefix for %j', (input, expected) => {
-    expect(isAwaitstepWorkerName(input)).toBe(expected)
+    ['awaitstep-abc123', 'awaitstep-abc123'],
+    ['AwaitStep-AbC_123', 'awaitstep-abc-123'],
+    ['  awaitstep-abc123 ', 'awaitstep-abc123'],
+    ['awaitstep-', null],
+    ['awaitstep----', null],
+    ['vendor-svc', null],
+    ['abc123', null],
+    ['', null],
+  ])('reads %j as %j', (input, expected) => {
+    expect(awaitstepWorkerName(input)).toBe(expected)
   })
 })
 

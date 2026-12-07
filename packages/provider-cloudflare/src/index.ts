@@ -108,7 +108,7 @@ export {
   workflowClassName,
   sanitizedWorkflowName,
   cloudflareWorkflowName,
-  isAwaitstepWorkerName,
+  awaitstepWorkerName,
 } from './naming.js'
 export {
   generateWranglerConfig,
