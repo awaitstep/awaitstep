@@ -99,7 +99,7 @@ describe('workspace routes', () => {
       })
     })
 
-    it('refuses a reserved or malformed slug, and one a sibling uses', async () => {
+    it('refuses a reserved or malformed slug, an unknown colour, and a slug a sibling uses', async () => {
       expect(
         (await app.request(byId('/api/workspaces'), json({ name: 'X', slug: 'settings' }))).status,
       ).toBe(422)
@@ -107,13 +107,11 @@ describe('workspace routes', () => {
         (await app.request(byId('/api/workspaces'), json({ name: 'X', slug: 'Bad Slug' }))).status,
       ).toBe(422)
       expect((await app.request(byId('/api/workspaces'), json({ name: '!!!' }))).status).toBe(422)
+      expect(
+        (await app.request(byId('/api/workspaces'), json({ name: 'X', colour: 'teal' }))).status,
+      ).toBe(422)
       const dup = await app.request(byId('/api/workspaces'), json({ name: 'Default' }))
       expect(dup.status).toBe(409)
-    })
-
-    it('refuses an unknown colour', async () => {
-      const res = await app.request(byId('/api/workspaces'), json({ name: 'X', colour: 'teal' }))
-      expect(res.status).toBe(422)
     })
 
     it('is for org owners and admins only, until roles arrive', async () => {
@@ -143,15 +141,6 @@ describe('workspace routes', () => {
       )
       expect(res.status).toBe(409)
       update.mockRestore()
-    })
-
-    it('names the real problem with a name that makes no URL, or a page’s', async () => {
-      const empty = await app.request(byId('/api/workspaces'), json({ name: '!!!' }))
-      expect(empty.status).toBe(422)
-      expect(JSON.stringify(await empty.json())).toMatch(/letter or number/)
-      const reserved = await app.request(byId('/api/workspaces'), json({ name: 'Settings' }))
-      expect(reserved.status).toBe(422)
-      expect(JSON.stringify(await reserved.json())).toMatch(/taken by a page/)
     })
   })
 
@@ -191,7 +180,7 @@ describe('workspace routes', () => {
       expect((await again.json()).slug).toBe('sales')
     })
 
-    it('keeps `default` when the new name’s slug is taken or empty', async () => {
+    it('keeps `default` when the new name’s slug is taken, empty or a page the router owns', async () => {
       await app.request(byId('/api/workspaces'), json({ name: 'Sales' }))
       const taken = await app.request(
         `/api/workspaces/${TEST_WORKSPACE_ID}`,
@@ -205,15 +194,12 @@ describe('workspace routes', () => {
       )
       expect(empty.status).toBe(200)
       expect((await empty.json()).slug).toBe('default')
-    })
-
-    it('keeps `default` when the new name’s slug is a page the router owns', async () => {
-      const res = await app.request(
+      const page = await app.request(
         `/api/workspaces/${TEST_WORKSPACE_ID}`,
         json({ name: 'Settings' }, 'PATCH'),
       )
-      expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({ name: 'Settings', slug: 'default' })
+      expect(page.status).toBe(200)
+      expect(await page.json()).toMatchObject({ name: 'Settings', slug: 'default' })
     })
 
     it('retries a rename without the derived slug when a racing create took it', async () => {

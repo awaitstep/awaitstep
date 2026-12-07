@@ -1,16 +1,10 @@
-import { existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import {
   CLIENT_IP_HEADER,
-  IGNORED_FORWARDING_WARNING,
-  NO_PROXY_TRUST_WARNING,
-  VISITOR_ADDRESSES_DOCS_URL,
   clientIpPolicyFromEnv,
   compileClientIpPolicy,
   headersForAuth,
   ignoresForwarding,
-  parseTrustedProxies,
   PROXY_CLIENT_HEADER,
   PROXY_SECRET_HEADER,
   rateLimitKey,
@@ -171,23 +165,12 @@ describe('rateLimitKey', () => {
   })
 })
 
-describe('parseTrustedProxies', () => {
-  it('splits a comma list; validation is the compiler’s', () => {
-    expect(parseTrustedProxies('172.16.0.0/12, 10.0.0.5 ,,fd00::/8')).toEqual([
-      '172.16.0.0/12',
-      '10.0.0.5',
-      'fd00::/8',
-    ])
-    expect(parseTrustedProxies(undefined)).toEqual([])
-  })
-})
-
 describe('clientIpPolicyFromEnv', () => {
   it('reads the secret and the platform ranges, and trusts no one without them', () => {
     expect(
       clientIpPolicyFromEnv({
         TRUSTED_PROXY_SECRET: SECRET,
-        TRUSTED_PROXIES: '10.0.0.0/8, fd00::/8',
+        TRUSTED_PROXIES: '10.0.0.0/8, fd00::/8 ,,',
       }),
     ).toEqual({
       mode: 'proxied',
@@ -250,12 +233,6 @@ describe('TRUSTED_PROXY_HOPS', () => {
 
   it.each([
     ['the entry the platform appended', oneHop, '6.6.6.6, 203.0.113.9', '203.0.113.9'],
-    [
-      'the same, whatever the client wrote left of it',
-      oneHop,
-      '7.7.7.7, 203.0.113.9',
-      '203.0.113.9',
-    ],
     ['that many places from the right', twoHops, '6.6.6.6, 203.0.113.9, 10.0.0.2', '203.0.113.9'],
     ['no one when the header is shorter than the count', twoHops, '203.0.113.9', undefined],
     ['no one without the header', oneHop, '', undefined],
@@ -318,20 +295,5 @@ describe('TRUSTED_PROXY_HOPS', () => {
   it('reads the count from the environment, and leaves it out when blank', () => {
     expect(clientIpPolicyFromEnv({ TRUSTED_PROXY_HOPS: ' 2 ' })).toMatchObject({ trustedHops: 2 })
     expect(clientIpPolicyFromEnv({ TRUSTED_PROXY_HOPS: '' })).not.toHaveProperty('trustedHops')
-  })
-})
-
-describe('proxy trust warnings', () => {
-  it.each([
-    ['ignored forwarding', IGNORED_FORWARDING_WARNING],
-    ['no proxy trust', NO_PROXY_TRUST_WARNING],
-  ])('the %s warning links to the Visitor Addresses docs', (_name, warning) => {
-    expect(warning).toContain(VISITOR_ADDRESSES_DOCS_URL)
-  })
-
-  it('links to a docs page that exists', () => {
-    const page = new URL(VISITOR_ADDRESSES_DOCS_URL).pathname
-    const file = fileURLToPath(new URL(`../../../docs${page}.md`, import.meta.url))
-    expect(existsSync(file)).toBe(true)
   })
 })

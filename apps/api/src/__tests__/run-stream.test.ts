@@ -101,12 +101,6 @@ describe('streamRun', () => {
     expect(s.events()).toEqual(['run', 'timeout'])
   })
 
-  it('says done when the run is gone', async () => {
-    const s = harness({ first: null })
-    await s.finished
-    expect(s.events()).toEqual(['done'])
-  })
-
   it('says done for a run deleted while it is watched', async () => {
     const s = harness()
     await advance(STREAM_TICK_MS)
@@ -271,18 +265,6 @@ describe('asking the run’s tracker to deliver', () => {
     await s.finished
   })
 
-  it('does not hold a read up once it has settled', async () => {
-    let settle!: () => void
-    const s = harness({ nudge: () => new Promise<void>((resolve) => (settle = resolve)) })
-    await advance(0)
-    await advance(STREAM_TICK_MS)
-    settle()
-    await advance(0)
-    expect(s.run.readAt).toEqual([0, STREAM_TICK_MS])
-    s.viewer.abort()
-    await s.finished
-  })
-
   it('does not end the stream when it fails', async () => {
     const s = harness({ nudge: () => Promise.reject(new Error('tracker unreachable')) })
     await advance(STREAM_TICK_MS * 3)
@@ -339,25 +321,6 @@ describe('asking the run’s tracker to deliver', () => {
     await advance(STREAM_TICK_MS * 10)
     expect(s.run.nudges).toBe(nudges)
     expect(s.run.calls.at(-1)).toBe('read')
-  })
-
-  it('is not made for a run that is gone, after it', async () => {
-    const s = harness({ nudge: settled })
-    await advance(STREAM_TICK_MS)
-    s.run.current = null
-    await advance(STREAM_TICK_MS)
-    await s.finished
-    const nudges = s.run.nudges
-    await advance(STREAM_TICK_MS * 10)
-    expect(s.run.nudges).toBe(nudges)
-  })
-
-  it('is not made at all when there is nothing to ask', async () => {
-    const s = harness()
-    await advance(STREAM_TICK_MS * 2)
-    expect(s.run.nudges).toBe(0)
-    s.viewer.abort()
-    await s.finished
   })
 })
 

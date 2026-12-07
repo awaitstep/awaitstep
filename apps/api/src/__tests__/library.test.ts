@@ -93,7 +93,8 @@ describe('library routes', () => {
   it('keeps the three newest versions after a fourth publish', async () => {
     const { body } = await create('u-ama', { kind: 'module', name: 'Fmt' })
     const id = body.id as string
-    for (let i = 0; i < 4; i++) expect((await publish('u-ama', id)).res.status).toBe(201)
+    for (let i = 0; i < 3; i++) expect((await publish('u-ama', id)).res.status).toBe(201)
+    expect((await publish('u-ama', id)).body).toMatchObject({ version: '1.0.3', pruned: ['1.0.0'] })
     const { versions } = await (await call('u-ama', `/library/items/${id}/versions`)).json()
     expect(versions.map((v: { version: string }) => v.version)).toEqual(['1.0.3', '1.0.2', '1.0.1'])
     expect(versions[0].publishedBy).toEqual({ id: 'u-ama', name: 'Ama Mensah' })
@@ -401,13 +402,7 @@ describe('library routes', () => {
     expect(JSON.parse(manifest.source).version).toBe('1.0.2')
   })
 
-  it('reports the pruned version and refuses deleting a published node file', async () => {
-    const mod = (await create('u-ama', { kind: 'module', name: 'Fmt' })).body
-    for (let i = 0; i < 3; i++) await publish('u-ama', mod.id as string)
-    expect((await publish('u-ama', mod.id as string)).body).toMatchObject({
-      version: '1.0.3',
-      pruned: ['1.0.0'],
-    })
+  it('refuses deleting a published node file', async () => {
     const node = (await create('u-ama', { kind: 'node', name: 'Post' })).body
     await publish('u-ama', node.id as string)
     const del = await call('u-ama', `/library/items/${node.id}/files/1.0.0/template.ts`, {

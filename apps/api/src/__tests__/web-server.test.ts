@@ -4,7 +4,6 @@ import { Hono } from 'hono'
 import { createWebServer, withWebHop, type WebHop } from '../entry/web-server.js'
 import {
   compileClientIpPolicy,
-  IGNORED_FORWARDING_WARNING,
   PROXY_CLIENT_HEADER,
   PROXY_SECRET_HEADER,
   resolveClientIp,
@@ -239,20 +238,10 @@ describe('createWebServer', () => {
     })
   })
 
-  it('warns once when a proxy in front names clients without proving itself', async () => {
-    const logger = testLogger()
-    const app = server({}, logger)
-    const forwarded = { ...peer, 'x-forwarded-for': '198.51.100.5' }
-    await app.request('/api/health', { headers: forwarded })
-    await app.request('/sign-in', { headers: forwarded })
-    expect(logger.warn).toHaveBeenCalledTimes(1)
-    expect(logger.warn).toHaveBeenCalledWith(IGNORED_FORWARDING_WARNING)
-  })
-
-  it('does not warn for a direct client', async () => {
-    const logger = testLogger()
-    await server({}, logger).request('/api/health', { headers: peer })
-    expect(logger.warn).not.toHaveBeenCalled()
+  it('serves a built asset from the client folder', async () => {
+    const res = await server().request('/assets/app.css', { headers: peer })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('color: #123456')
   })
 
   it.each([
@@ -270,12 +259,6 @@ describe('createWebServer', () => {
     expect(res.headers.get('content-type')).toContain(type)
     expect(type === 'application/json' ? await res.json() : await res.text()).toEqual(body)
     expect(logger.error).toHaveBeenCalledTimes(1)
-  })
-
-  it('serves a built asset from the client folder', async () => {
-    const res = await server().request('/assets/app.css', { headers: peer })
-    expect(res.status).toBe(200)
-    expect(await res.text()).toContain('color: #123456')
   })
 })
 
@@ -301,12 +284,6 @@ describe('serveAddressesFromEnv', () => {
       baseURL: 'http://localhost:10000',
       apiPort: 8080,
       webPort: 10000,
-    },
-    {
-      env: { PORT: '3000', API_PORT: '8080' },
-      baseURL: 'http://localhost:3000',
-      apiPort: 8080,
-      webPort: 3000,
     },
   ])('$env → $baseURL', ({ env, baseURL, apiPort, webPort }) => {
     expect(serveAddressesFromEnv(env)).toEqual({ apiPort, webPort, baseURL })

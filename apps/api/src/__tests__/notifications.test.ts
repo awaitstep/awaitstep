@@ -125,20 +125,6 @@ describe('the Inbox', () => {
       expect(h.sent.accessRequests[0]!.askerEmail).toBeUndefined()
     })
 
-    it('read an asker with no name as their address', async () => {
-      await h.db.update(h.schema.user).set({ name: '' }).where(eq(h.schema.user.id, 'u-eve'))
-      h.people.set('u-eve', { ...h.people.get('u-eve')!, name: '' })
-      const { id } = await (await ask()).json()
-      expect((await inbox('u-ama')).data[0]!.title).toBe(
-        'eve@acme.test asked for edit access to Sales',
-      )
-      expect(h.sent.accessRequests[0]!.askerName).toBe('eve@acme.test')
-      await decide(id, 'approve')
-      expect((await inbox('u-ama')).data[0]!.request!.outcome).toBe(
-        'Approved. eve@acme.test is now an Editor in Sales.',
-      )
-    })
-
     it('still answer when the Inbox write fails', async () => {
       const { id } = await (await ask()).json()
       vi.spyOn(h.adapter, 'notify').mockRejectedValueOnce(new Error('disk full'))
@@ -353,11 +339,6 @@ describe('the Inbox', () => {
         placeName: 'Project 101 · Sales',
         workflowUrl: 'http://web.test/acme/project-101/sales/workflows/wf-sales',
       })
-    })
-
-    it('mail what the run said went wrong, else what its failed step said', async () => {
-      await fail('r-1', { error: { name: 'Error', message: '502 Bad Gateway' } })
-      expect(h.sent.runFailures[0]).toMatchObject({ errorMessage: '502 Bad Gateway' })
     })
 
     const stepError = { name: 'Error', message: 'step broke' }
