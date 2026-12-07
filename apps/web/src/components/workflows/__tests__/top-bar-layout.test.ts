@@ -6,7 +6,7 @@ import { BAR_TIERS, collapsedAt } from '../top-bar-layout'
 type Tiers = Record<keyof typeof BAR_TIERS, number>
 
 // Widths measured in headless Chrome with the real bar, long names and every
-// pill showing (see "Top bar layout" in plan/qa-notes-unified-bar.md). Each row
+// pill showing. Each row
 // is the worst of the canvas and Code bars from that width on. Test run, Undo,
 // Redo, Save and ⋮ have since moved into the floating action bar, so these are
 // upper bounds for what is left (save status, View only, Deploy).

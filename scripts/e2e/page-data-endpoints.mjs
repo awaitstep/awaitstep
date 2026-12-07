@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end check for the page-data endpoints (plan/page-data-endpoints.md).
+// End-to-end check for the page-data endpoints.
 //
 // Run against a live API, once per dialect:
 //
