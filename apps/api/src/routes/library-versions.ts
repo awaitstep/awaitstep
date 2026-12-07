@@ -21,11 +21,10 @@ import type {
 import {
   checkLibraryItem,
   codeImports,
-  draftFolders,
   type LibraryCheck,
   type LibrarySourceFile,
 } from '../lib/library-check.js'
-import { usagePlace } from '../lib/library-records.js'
+import { LIBRARY_IMPORT_CONVENTION, usagePlace } from '../lib/library-records.js'
 import type { AppEnv } from '../types.js'
 
 export const libraryVersions = new Hono<AppEnv>()
@@ -100,10 +99,7 @@ libraryVersions.post('/items/:id/versions', async (c) => {
   const { item } = found
   // The version rule is judged against the latest the item lookup read, and
   // the publish lands only while that is still the latest (`expectedSeq`).
-  const [{ files, check }, kept] = await Promise.all([
-    runCheck(db, found),
-    db.listLibraryVersionImports(item.id),
-  ])
+  const { files, check } = await runCheck(db, found)
   if (!check.version.ok && check.version.code === 'lower') {
     return c.json({ error: check.version.message }, 400)
   }
@@ -132,14 +128,6 @@ libraryVersions.post('/items/:id/versions', async (c) => {
     item.kind === 'node'
       ? files.filter((f) => f.path.startsWith(`${version}/`)).map((f) => f.path)
       : []
-  // What the item uses afterwards: the working copy that stays, this version
-  // and the versions kept beside it.
-  const remaining = files.filter((f) => !removePaths.includes(f.path))
-  const usageSlugs = new Set([
-    ...codeImports(remaining, item),
-    ...check.imports,
-    ...kept.slice(0, MAX_LIBRARY_VERSIONS - 1).flatMap((v) => v.imports),
-  ])
   const outcome = await db.publishLibraryVersion(
     {
       id: nanoid(),
@@ -151,7 +139,7 @@ libraryVersions.post('/items/:id/versions', async (c) => {
       publishedBy: c.get('userId'),
       removePaths,
       rewrite,
-      usageSlugs: [...usageSlugs].sort(),
+      convention: LIBRARY_IMPORT_CONVENTION,
     },
     MAX_LIBRARY_VERSIONS,
   )
@@ -205,18 +193,16 @@ libraryVersions.post('/items/:id/versions/:version/restore', async (c) => {
   const { item } = found
   const from = c.req.param('version')
   if (!isLibraryVersion(from)) return c.json({ error: 'Version not found' }, 404)
-  const [detail, current, kept] = await Promise.all([
-    db.getLibraryVersion(item.id, from),
-    db.listLibraryFileSummaries(item.id),
-    db.listLibraryVersionImports(item.id),
-  ])
+  const detail = await db.getLibraryVersion(item.id, from)
   if (!detail || !found.latestVersion) return c.json({ error: 'Version not found' }, 404)
   const next = nextPatchVersion(found.latestVersion)
 
+  // The restored files become the whole working copy: a module's is
+  // replaced, and a node keeps nothing but its icon beside the new folder.
+  // What is there to replace is decided when the restore is written.
   let files: UpsertLibraryFileData[]
-  let removePaths: string[]
+  let icon: UpsertLibraryFileData[] = []
   if (item.kind === 'module') {
-    removePaths = current.map((f) => f.path)
     files = detail.files.map((f) =>
       fileRow(
         item.id,
@@ -225,26 +211,31 @@ libraryVersions.post('/items/:id/versions/:version/restore', async (c) => {
       ),
     )
   } else {
-    const open = new Set(draftFolders(current.map((f) => f.path)))
-    removePaths = current.filter((f) => open.has(f.path.split('/')[0]!)).map((f) => f.path)
-    const hasIcon = current.some((f) => f.path === LIBRARY_NODE_ICON_PATH)
-    files = detail.files.flatMap((f) => {
-      if (f.path === LIBRARY_NODE_ICON_PATH) {
-        return hasIcon ? [] : [fileRow(item.id, f.path, f.source)]
-      }
-      const source =
-        f.path === LIBRARY_NODE_MANIFEST ? (withVersion(f.source, next) ?? f.source) : f.source
-      return [fileRow(item.id, `${next}/${f.path}`, source)]
-    })
+    // The version's icon comes back only when the working copy has none.
+    icon = detail.files
+      .filter((f) => f.path === LIBRARY_NODE_ICON_PATH)
+      .map((f) => fileRow(item.id, f.path, f.source))
+    files = detail.files
+      .filter((f) => f.path !== LIBRARY_NODE_ICON_PATH)
+      .map((f) =>
+        fileRow(
+          item.id,
+          `${next}/${f.path}`,
+          f.path === LIBRARY_NODE_MANIFEST ? (withVersion(f.source, next) ?? f.source) : f.source,
+        ),
+      )
   }
-  // The restored files are the whole working copy's code: a module's is
-  // replaced, and a node keeps nothing but its icon beside the new folder.
-  const usageSlugs = new Set([...codeImports(files, item), ...kept.flatMap((v) => v.imports)])
-  await db.restoreLibraryVersion({
+  const restored = await db.restoreLibraryVersion({
     item: usagePlace(item),
-    removePaths,
+    // Judged against the latest the item lookup read: a publish since then moved `next`.
+    expectedSeq: found.latestSeq,
+    ...(item.kind === 'node' && { keepPath: LIBRARY_NODE_ICON_PATH, filesIfAbsent: icon }),
     files,
-    usageSlugs: [...usageSlugs].sort(),
+    imports: codeImports([...files, ...icon], item),
+    convention: LIBRARY_IMPORT_CONVENTION,
   })
+  if (!restored) {
+    return c.json({ error: 'A version was published just now. Try again' }, 409)
+  }
   return c.json({ restoredFrom: from, version: next })
 })

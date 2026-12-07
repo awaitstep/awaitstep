@@ -477,6 +477,37 @@ describe('library routes', () => {
     expect(JSON.parse(manifest.source).version).toBe('1.0.2')
   })
 
+  it('refuses a restore judged against a latest a publish has since moved, changing nothing', async () => {
+    const { body } = await create('u-ama', { kind: 'module', name: 'Fmt' })
+    const id = body.id as string
+    await publish('u-ama', id)
+    expect((await put('u-ama', id, 'lib/keep.ts', 'export const keep = 1')).status).toBe(201)
+    // Another publish lands after the restore read the item and before it writes.
+    const realVersion = h.adapter.getLibraryVersion.bind(h.adapter)
+    const publishFirst = vi
+      .spyOn(h.adapter, 'getLibraryVersion')
+      .mockImplementationOnce(async (itemId, version) => {
+        const read = await realVersion(itemId, version)
+        expect((await publish('u-ama', id)).res.status).toBe(201)
+        return read
+      })
+    const res = await call('u-ama', `/library/items/${id}/versions/1.0.0/restore`, {
+      method: 'POST',
+    })
+    publishFirst.mockRestore()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('A version was published just now. Try again')
+    expect(await paths(id)).toContain('lib/keep.ts')
+
+    // Read again, it goes through, and replaces the whole working copy.
+    const again = await call('u-ama', `/library/items/${id}/versions/1.0.0/restore`, {
+      method: 'POST',
+    })
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ restoredFrom: '1.0.0', version: '1.0.2' })
+    expect(await paths(id)).toEqual(['index.ts', 'package.json'])
+  })
+
   it('reports the pruned version and refuses deleting a published node file', async () => {
     const mod = (await create('u-ama', { kind: 'module', name: 'Fmt' })).body
     for (let i = 0; i < 3; i++) await publish('u-ama', mod.id as string)

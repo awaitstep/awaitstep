@@ -4,6 +4,7 @@ import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
 import type { LibraryTables } from './library-fields.js'
+import { holdLibraryItem } from './library-item-row.js'
 import type { LibraryUsagesAdapter } from './library-usages.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,12 +71,8 @@ export class LibraryFileWritesAdapter {
     return (results[this.dialect === 'pg' ? 1 : 0]?.length ?? 0) > 0
   }
 
-  /** Holds the item's row on Postgres; SQLite and D1 already run one write at a time. */
   private hold(tx: AnyDb, itemId: string): unknown[] {
-    if (this.dialect !== 'pg') return []
-    const i = this.t.libraryItems
-    // `no key update`: the next write to this item waits, not the inserts whose foreign key reads the row.
-    return [tx.select({ id: i.id }).from(i).where(eq(i.id, itemId)).for('no key update')]
+    return holdLibraryItem(tx, this.dialect, this.t.libraryItems, itemId)
   }
 
   /** "The file at `path` holds `hash`": the write landed. */

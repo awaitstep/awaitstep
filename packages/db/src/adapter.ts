@@ -1528,7 +1528,8 @@ export interface DatabaseAdapter
     data: PublishLibraryVersionData,
     keep: number,
   ): Promise<PublishLibraryVersionOutcome>
-  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<void>
+  /** False when a publish moved the item's latest version first: nothing was restored. */
+  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<boolean>
   /** Makes `slugs` the item's whole set of uses, resolved as a deploy resolves them. */
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void>
   /**

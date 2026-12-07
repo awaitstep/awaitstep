@@ -63,7 +63,11 @@ export class LibraryFilesAdapter {
   }
 
   private values(rows: UpsertLibraryFileData[]) {
-    const now = new Date().toISOString()
+    return this.rowsToStore(rows, new Date().toISOString())
+  }
+
+  /** The rows as stored, one per path with the last one winning. */
+  rowsToStore(rows: UpsertLibraryFileData[], now: string): LibraryFile[] {
     // One row per path, the last one winning: a path twice in one statement is an error on Postgres.
     const byPath = new Map(rows.map((data) => [`${data.itemId}\u0000${data.path}`, data]))
     return [...byPath.values()].map((data) => ({
@@ -101,7 +105,7 @@ export class LibraryFilesAdapter {
   /** Inserts that land only if the item row exists (written earlier in the same unit). */
   insertWhereItemStatements(tx: AnyDb, rows: UpsertLibraryFileData[], items: AnyDb): unknown[] {
     return this.values(rows).map((row) =>
-      insertWhereQuery(tx, this.table, row, items, eq(items.id, row.itemId)),
+      insertWhereQuery(tx, this.table, { ...row }, items, eq(items.id, row.itemId)),
     )
   }
 

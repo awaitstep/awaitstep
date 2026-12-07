@@ -2588,7 +2588,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<PublishLibraryVersionOutcome> {
     return this._libraryVersions.publish(data, keep)
   }
-  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<void> {
+  restoreLibraryVersion(data: RestoreLibraryVersionData): Promise<boolean> {
     return this._libraryVersions.restore(data)
   }
   rewriteLibraryUsages(place: LibraryConsumerPlace, slugs: string[]): Promise<void> {

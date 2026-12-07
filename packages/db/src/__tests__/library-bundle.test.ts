@@ -78,7 +78,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: [],
         rewrite: null,
-        usageSlugs: imports,
+        convention: { importPrefix: '#modules/', codeExtensions: ['ts', 'js'] },
       },
       3,
     )

@@ -186,8 +186,7 @@ export interface PublishLibraryVersionData {
   removePaths: string[]
   /** And files rewritten in it: a module's bumped package.json, conditional on its hash. */
   rewrite: { file: UpsertLibraryFileData; expectedHash: string } | null
-  /** The module slugs the working copy and every kept version import, for the usage rows. */
-  usageSlugs: string[]
+  convention: LibraryImportConvention
 }
 
 export type PublishLibraryVersionOutcome =
@@ -199,10 +198,16 @@ export type PublishLibraryVersionOutcome =
 
 export interface RestoreLibraryVersionData {
   item: LibraryConsumerPlace
-  /** Removed first: the module's whole working copy, or a node's unpublished folder. */
-  removePaths: string[]
+  /** The latest version's order the restore was judged against: a publish that moved it refuses the restore. */
+  expectedSeq: number
+  /** The one working-copy file the restore leaves in place (a node's icon); everything else is replaced. */
+  keepPath?: string
   files: UpsertLibraryFileData[]
-  usageSlugs: string[]
+  /** Written only where the path is free: a node's icon, kept when the working copy has one. */
+  filesIfAbsent?: UpsertLibraryFileData[]
+  /** The module slugs the restored code imports. */
+  imports: string[]
+  convention: LibraryImportConvention
 }
 
 export interface LibraryConsumerWorkflow {

@@ -165,7 +165,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: ['1.0.0/template.ts'],
         rewrite: null,
-        usageSlugs: [],
+        convention: CONVENTION,
       },
       3,
     )
@@ -223,7 +223,7 @@ describe.each([
           publishedBy: 'u-ama',
           removePaths: [],
           rewrite: null,
-          usageSlugs: ['fmt'],
+          convention: CONVENTION,
         },
         3,
       )

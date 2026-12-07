@@ -146,13 +146,15 @@ export class LibraryUsagesAdapter {
    * yet run. "Imports" is judged in the statement, on the rows as they are
    * when it runs — never on a list read earlier: a slug stays while any code
    * file of the working copy names its specifier, or any kept version lists
-   * it. With `among`, only those slugs are considered.
+   * it. With `among`, only those slugs are considered; with `onlyIf`, nothing
+   * goes unless it holds.
    */
   dropUnusedItemSlugsStatement(
     tx: AnyDb,
     itemId: string,
     convention: LibraryImportConvention,
     among?: string[],
+    onlyIf?: SQL,
   ): unknown {
     const u = this.t.libraryUsages
     const f = aliasedTable(this.t.libraryItemFiles, 'luf')
@@ -180,7 +182,7 @@ export class LibraryUsagesAdapter {
     return tx
       .delete(u)
       .where(
-        sql`${u.consumerItemId} = ${itemId} and ${u.slug} is not null${only} and not exists (select 1 from ${aliasedFrom(f)} where ${f.itemId} = ${itemId} and (${isCode}) and (${named})) and not exists (select 1 from ${aliasedFrom(v)} where ${v.itemId} = ${itemId} and ${u.slug} in ${listed})`,
+        sql`${u.consumerItemId} = ${itemId} and ${u.slug} is not null${only}${onlyIf ? sql` and ${onlyIf}` : sql``} and not exists (select 1 from ${aliasedFrom(f)} where ${f.itemId} = ${itemId} and (${isCode}) and (${named})) and not exists (select 1 from ${aliasedFrom(v)} where ${v.itemId} = ${itemId} and ${u.slug} in ${listed})`,
       )
       .returning({ id: u.id })
   }
