@@ -201,6 +201,7 @@ projectConnectionRoutes.post('/connections', zValidator('json', addSchema), asyn
 /** Connects a new Cloudflare account from the project, its token checked first. */
 projectConnectionRoutes.post(
   '/connections/new',
+  requireFeature('connections.ownAccounts'),
   requireFeature('connections.apiTokens'),
   zValidator('json', createSchema),
   async (c) => {
@@ -268,6 +269,9 @@ projectConnectionRoutes.patch(
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
     // A rename alone needs no token, so it stays open on an OAuth-only instance.
+    if (body.token !== undefined && featureOff(c, 'connections.ownAccounts')) {
+      return switchedOff(c, 'connections.ownAccounts')
+    }
     if (body.token !== undefined && featureOff(c, 'connections.apiTokens')) {
       return switchedOff(c, 'connections.apiTokens')
     }

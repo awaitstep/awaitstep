@@ -96,12 +96,15 @@ self-hosted instance lists `instance` (its [Instance settings](#instance-setting
 instance switches off, from a fixed set: `playground` (the API Playground),
 `connections.ui` (the dashboard's Connections pages; the connections and the
 endpoints below stay), `connections.apiTokens` (connecting with a pasted
-token, see [Connections](#connections)), `docs` (the dashboard's Docs
+token, see [Connections](#connections)), `connections.ownAccounts` (connecting
+a Cloudflare account of your own, by OAuth or pasted token, see
+[Connections](#connections)), `docs` (the dashboard's Docs
 link) and `landing` (the landing page at `/`, which then opens the dashboard,
 or sign-in when signed out). A self-hosted instance switches none
 off at startup; its owners can switch `playground`, `connections.apiTokens`,
 `docs` and `landing` off in [Instance settings](#instance-settings-self-hosted),
-and those show here too.
+and those show here too. `connections.ownAccounts` comes from the install's
+configuration, never from that page.
 
 An extension can state facts of its own, under `ext.<id>`; only those that do
 appear there. `registryUrl` is present when a node registry was chosen while
@@ -2922,6 +2925,18 @@ deploy with it**, and its **token's health** as Cloudflare last reported it.
   `PATCH /projects/:id/connections/:connectionId` with `token` answer the same
   once their body is valid and the connection found. Cloudflare is never asked.
   Renames, deletes, reads and the OAuth routes are unchanged.
+- **Instances that connect no accounts of your own.** An instance that lists
+  `connections.ownAccounts` in `GET /instance` → `disabled` connects none,
+  whatever way is asked. `POST /connections`,
+  `POST /connections/verify-token` and `POST /projects/:id/connections/new`
+  answer `403` `{ "error": "This instance doesn’t connect Cloudflare accounts of your own." }`
+  before their body is checked; `PATCH /connections/:id` with `credentials` and
+  `PATCH /projects/:id/connections/:connectionId` with `token` answer the same
+  once their body is valid and the connection found. `GET /oauth/cloudflare/status`
+  answers `{ "enabled": false }`, `POST /oauth/cloudflare/start` answers that
+  `403`, and `GET /oauth/cloudflare/callback` refuses with a `403` page before
+  reading its state. Cloudflare is never asked. Reads, renames and deletes stay,
+  so an account connected before the switch keeps working.
 - **Inbox.** Whoever can replace a token — the connection's creator and the
   organization's owners and admins — get `connection.token_expiring` a week and
   a day before it expires, and `connection.token_invalid` when a check finds it

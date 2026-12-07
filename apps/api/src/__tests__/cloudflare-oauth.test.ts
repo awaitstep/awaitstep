@@ -825,3 +825,44 @@ describe('Cloudflare OAuth return path', () => {
     }
   })
 })
+
+describe('Cloudflare OAuth with connections.ownAccounts switched off', () => {
+  let app: ReturnType<typeof createTestApp>
+
+  beforeEach(() => {
+    resetStore()
+    app = createTestApp({
+      cloudflareOAuth: CONFIG,
+      webUrl: 'http://web.test',
+      disabledFeatures: ['connections.ownAccounts'],
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reports OAuth unavailable, even with a client configured', async () => {
+    const res = await app.request('/api/oauth/cloudflare/status')
+    expect(await res.json()).toEqual({ enabled: false })
+  })
+
+  it('refuses a start with the switch reason', async () => {
+    const res = await postStart(app, `org=${TEST_ORG_SLUG}`)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({
+      error: 'This instance doesn’t connect Cloudflare accounts of your own.',
+    })
+  })
+
+  it('refuses a malformed start before validating it', async () => {
+    const res = await postStart(app, '')
+    expect(res.status).toBe(403)
+  })
+
+  it('refuses a callback before reading its state, so a pending flow lands nothing', async () => {
+    const res = await app.request('/api/oauth/cloudflare/callback?code=c&state=nope')
+    expect(res.status).toBe(403)
+    expect(await res.text()).toContain('turned off on this server')
+  })
+})
