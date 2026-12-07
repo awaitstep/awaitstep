@@ -59,6 +59,70 @@ describe.each([
     )
   })
 
+  it('lists a workflow with the columns a list shows, and nothing else of the row', async () => {
+    const { data } = await h.adapter.listWorkflowsWithStatus('p-101')
+    const sync = data.find((row) => row.id === 'wf-sync')!
+    expect(Object.keys(sync).sort()).toEqual(
+      [
+        'id',
+        'projectId',
+        'workspaceId',
+        'name',
+        'description',
+        'kind',
+        'currentVersionId',
+        'sharedBy',
+        'sharedAt',
+        'sharedByName',
+        'createdAt',
+        'updatedAt',
+        'deployedVersion',
+        'deployVersionId',
+        'deployStatus',
+        'recentRunStatuses',
+        'lastRunStatus',
+        'lastRunAt',
+      ].sort(),
+    )
+  })
+
+  it('reads a listed workflow’s live version and its number from one deploy', async () => {
+    const row = (id: string, versionId: string, versionNumber: number, createdAt: string) => ({
+      id,
+      workflowId: 'wf-sync',
+      versionId,
+      versionNumber,
+      connectionId: 'conn-list',
+      serviceName: 'crm-sync',
+      status: 'success',
+      createdAt,
+    })
+    await h.db.insert(h.schema.connections).values({
+      id: 'conn-list',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      credentials: '{}',
+      name: 'List account',
+      createdAt: '2026-10-20T00:00:00.000Z',
+      updatedAt: '2026-10-20T00:00:00.000Z',
+    })
+    await h.db.insert(h.schema.deployments).values([
+      row('d-list-old', 'v-sync-1', 4, '2026-11-01T00:00:00.000Z'),
+      row('d-list-new', 'v-sync-1', 7, '2026-11-02T00:00:00.000Z'),
+      // Newest of all, but its account is gone: live nowhere.
+      { ...row('d-list-gone', 'v-sync-1', 9, '2026-11-03T00:00:00.000Z'), connectionId: null },
+    ])
+    const { data } = await h.adapter.listWorkflowsWithStatus('p-101')
+    // One row per workflow, whatever it has deployed.
+    expect(data.filter((item) => item.id === 'wf-sync')).toHaveLength(1)
+    expect(data.find((item) => item.id === 'wf-sync')).toMatchObject({
+      deployStatus: 'success',
+      deployedVersion: 7,
+      deployVersionId: 'v-sync-1',
+    })
+  })
+
   it('reads the four columns by the workflow’s id', async () => {
     expect(await h.adapter.getWorkflowBuildColumns('wf-sync')).toEqual(BUILD_COLUMNS)
     expect(await h.adapter.getWorkflowBuildColumns('wf-enrich')).toEqual({

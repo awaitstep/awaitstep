@@ -1089,16 +1089,26 @@ const mockDb: DatabaseAdapter = {
         .filter((w) => w.projectId === projectId)
         .filter((w) => !filter?.workspaceId || w.workspaceId === filter.workspaceId)
         .filter((w) => !filter?.kind || w.kind === filter.kind)
-        .map((w) => ({
-          ...w,
-          deployStatus: null,
-          deployVersionId: null,
-          deployedVersion: null,
-          sharedByName: null,
-          lastRunStatus: null,
-          lastRunAt: null,
-          recentRunStatuses: [],
-        })),
+        // As the real list: a row's variables and code are not read for it.
+        .map(
+          ({
+            envVars: _e,
+            triggerCode: _t,
+            dependencies: _d,
+            deployConfig: _c,
+            createdBy: _b,
+            ...w
+          }) => ({
+            ...w,
+            deployStatus: null,
+            deployVersionId: null,
+            deployedVersion: null,
+            sharedByName: null,
+            lastRunStatus: null,
+            lastRunAt: null,
+            recentRunStatuses: [],
+          }),
+        ),
       nextCursor: null,
     }
   },

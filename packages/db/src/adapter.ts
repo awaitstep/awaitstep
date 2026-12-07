@@ -211,7 +211,25 @@ import type {
 } from './types.js'
 import type { PaginationParams, PaginatedResult } from './pagination.js'
 
-export interface WorkflowWithStatus extends Workflow {
+/**
+ * A workflow on a list, with its deploy and run status: the columns a list
+ * shows. Its variables, trigger code, dependencies and deploy config are not
+ * read for it.
+ */
+export interface WorkflowWithStatus extends Pick<
+  Workflow,
+  | 'id'
+  | 'projectId'
+  | 'workspaceId'
+  | 'name'
+  | 'description'
+  | 'kind'
+  | 'currentVersionId'
+  | 'sharedBy'
+  | 'sharedAt'
+  | 'createdAt'
+  | 'updatedAt'
+> {
   /** 'success' while live on any account; else the newest deploy's status, null for drafts. */
   deployStatus: string | null
   /** The newest deploy still live: its version, and its number (null when live nowhere). */

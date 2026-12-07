@@ -1423,13 +1423,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const d = this._schema.deployments as any
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const r = this._schema.workflowRuns as any
+    // The newest deploy still live on any account: found once, joined by its key.
+    const live = aliasedTable(d, 'live')
     const u = aliasedTable(this._tables.user, 'sharer')
     const m = aliasedTable(this._tables.member, 'sharer_member')
     const p = aliasedTable(this._tables.projects, 'sharer_project')
 
-    // Drizzle's sql template does not qualify column references with table names,
-    // so correlated subqueries must use sql.raw() for the outer table's columns
-    // to avoid ambiguous "id" resolving to the inner table instead of "workflows".
+    // The correlated subqueries name the outer table's columns in full, so an
+    // "id" can never resolve to the subquery's own table instead of "workflows".
     const wId = sql.raw('"workflows"."id"')
     const terminal = sql.raw(TERMINAL_RUN_STATUSES.map((s) => `'${s}'`).join(', '))
 
@@ -1453,15 +1454,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         id: w.id,
         projectId: w.projectId,
         workspaceId: w.workspaceId,
-        createdBy: w.createdBy,
         name: w.name,
         description: w.description,
         kind: w.kind,
         currentVersionId: w.currentVersionId,
-        envVars: w.envVars,
-        triggerCode: w.triggerCode,
-        dependencies: w.dependencies,
-        deployConfig: w.deployConfig,
         sharedBy: w.sharedBy,
         sharedAt: w.sharedAt,
         // The sharer's name while they are in the workflow's organization.
@@ -1473,11 +1469,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         createdAt: w.createdAt,
         updatedAt: w.updatedAt,
         // The newest live deploy's own number: it outlives a deleted version.
-        deployedVersion: sql<
-          number | null
-        >`(SELECT ${d.versionNumber} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`.as(
-          'deployed_version',
-        ),
+        deployedVersion: live.versionNumber,
         recentRunStatuses:
           sql`(SELECT ${jsonArrayOfValues(this._dialect, sql.raw('recent.status'), sql.raw('recent.created_at DESC, recent.id DESC'))} FROM (SELECT ${r.status} AS status, ${r.createdAt} AS created_at, ${r.id} AS id FROM ${r} WHERE ${r.workflowId} = ${wId} AND ${r.status} IN (${terminal}) ORDER BY ${r.createdAt} DESC, ${r.id} DESC LIMIT 10) AS recent)`.as(
             'recent_run_statuses',
@@ -1488,14 +1480,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         // cancelled deploy changed nothing, so it is skipped too).
         deployStatus: sql<
           string | null
-        >`(CASE WHEN EXISTS (SELECT 1 FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL) THEN 'success' ELSE (SELECT ${d.status} FROM ${d} WHERE ${d.workflowId} = ${wId} AND NOT (${d.status} = 'success' AND ${d.connectionId} IS NULL) AND ${settledAttempt(d)} ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1) END)`.as(
+        >`(CASE WHEN ${live.id} IS NOT NULL THEN 'success' ELSE (SELECT ${d.status} FROM ${d} WHERE ${d.workflowId} = ${wId} AND NOT (${d.status} = 'success' AND ${d.connectionId} IS NULL) AND ${settledAttempt(d)} ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1) END)`.as(
           'deploy_status',
         ),
-        deployVersionId: sql<
-          string | null
-        >`(SELECT ${d.versionId} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`.as(
-          'deploy_version_id',
-        ),
+        deployVersionId: live.versionId,
         lastRunStatus: sql<
           string | null
         >`(SELECT ${r.status} FROM ${r} WHERE ${r.workflowId} = ${wId} ORDER BY ${r.createdAt} DESC LIMIT 1)`.as(
@@ -1509,6 +1497,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
           .as('last_run_at'),
       })
       .from(w)
+      .leftJoin(
+        live,
+        sql`${live.id} = (SELECT ${d.id} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`,
+      )
       .where(and(...conditions))
       .orderBy(desc(w.createdAt), desc(w.id))
       .limit(limit + 1)
