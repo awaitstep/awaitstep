@@ -34,3 +34,24 @@ export function requireFeature(feature: GatedFeature): MiddlewareHandler<AppEnv>
     await next()
   }
 }
+
+/** The switches a pasted Cloudflare token needs, in the order their refusals win. */
+const PASTED_TOKEN_FEATURES = [
+  'connections.ownAccounts',
+  'connections.apiTokens',
+] as const satisfies readonly GatedFeature[]
+
+/** The refusal of a pasted Cloudflare token on this instance, or null when one is accepted. */
+export function pastedTokenRefusal(c: Context<AppEnv>): Response | null {
+  const off = PASTED_TOKEN_FEATURES.find((feature) => featureOff(c, feature))
+  return off ? switchedOff(c, off) : null
+}
+
+/** Refuses the route, before its body is read, when the instance accepts no pasted token. */
+export function requirePastedTokens(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const refusal = pastedTokenRefusal(c)
+    if (refusal) return refusal
+    await next()
+  }
+}
