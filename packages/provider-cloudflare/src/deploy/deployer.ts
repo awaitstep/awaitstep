@@ -62,6 +62,20 @@ export function buildSecretsBulkJson(secrets: Record<string, string> | undefined
   return { json: JSON.stringify(filtered), valid, skipped }
 }
 
+/**
+ * The class a deploy's wrangler config binds, as the caller passed it. A
+ * workflow without one is refused before any workspace or sandbox exists; a
+ * function has none.
+ */
+export function deployClassName(
+  options: Pick<DeployOptions, 'kind' | 'className'>,
+): string | undefined {
+  if (options.kind !== 'script' && !options.className) {
+    throw new Error('A workflow deploy needs the class its entry exports (className)')
+  }
+  return options.className
+}
+
 export interface DeployOptions {
   /**
    * Discriminator for the deploy artifact. `'workflow'` (default) installs a
@@ -77,6 +91,10 @@ export interface DeployOptions {
    * used to derive a class name here.
    */
   workflowName: string
+  /**
+   * The class the bundle's entry exports, which the wrangler config binds.
+   * Required for a workflow; a function has none.
+   */
   className?: string
   accountId: string
   apiToken: string

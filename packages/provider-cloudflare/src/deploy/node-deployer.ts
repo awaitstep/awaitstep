@@ -14,12 +14,17 @@ import type {
   WorkerBuild,
   WranglerDeployResult,
 } from './deployer.js'
-import { buildSecretsBulkJson, redactSensitive, SECRETS_BULK_FILENAME } from './deployer.js'
+import {
+  buildSecretsBulkJson,
+  deployClassName,
+  redactSensitive,
+  SECRETS_BULK_FILENAME,
+} from './deployer.js'
 import { readBuildModules } from './build-modules.js'
 import { DeployCancelledError, runToEnd, throwIfCancelled } from './run-to-end.js'
 import { DEFAULT_WORKER_PACKAGE_NAME, buildWorkerPackageJson } from './package-manifest.js'
 import { generateWranglerConfig } from '../wrangler-config.js'
-import { workerName, workflowClassName } from '../naming.js'
+import { workerName } from '../naming.js'
 import { wranglerCommand, wranglerEnv } from '../wrangler-exec.js'
 import { prepareHostDeploy } from '../dev-workspace.js'
 import { deployedWorkerUrl } from './worker-url.js'
@@ -59,7 +64,7 @@ async function removeWorkspace(dirs: { deployDir: string; buildDir: string }): P
 async function stage(
   bundle: GeneratedBundle,
   options: BuildOptions,
-  className: string,
+  className: string | undefined,
   dirs: { deployDir: string; buildDir: string },
   onProgress: ((stage: string, message: string) => void) | undefined,
   signal: AbortSignal | undefined,
@@ -141,8 +146,8 @@ export class NodeWranglerDeployer implements WranglerDeployer {
     control?: { signal?: AbortSignal },
   ): Promise<WorkerBuild> {
     const name = workerName(options.workflowId)
-    // Before the workspace exists: a name with no letters or digits rejects, as it always did.
-    const className = options.className ?? workflowClassName(options.workflowName)
+    // Before the workspace exists: a workflow without its entry class rejects.
+    const className = deployClassName(options)
     const dirs = workspaceDirs(this.options.workRoot ?? tmpdir())
     try {
       const staged = await stage(bundle, options, className, dirs, onProgress, control?.signal)
@@ -171,8 +176,8 @@ export class NodeWranglerDeployer implements WranglerDeployer {
     control?: DeployControl,
   ): Promise<WranglerDeployResult> {
     const name = workerName(options.workflowId)
-    // Before the workspace exists: a name with no letters or digits rejects, as it always did.
-    const className = options.className ?? workflowClassName(options.workflowName)
+    // Before the workspace exists: a workflow without its entry class rejects.
+    const className = deployClassName(options)
     const dirs = workspaceDirs(this.options.workRoot ?? tmpdir())
     const signal = control?.signal
 
