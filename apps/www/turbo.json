@@ -6,6 +6,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/release-notes/*.md",
+        "$TURBO_ROOT$/apps/web/public/whats-new/*",
         "$TURBO_ROOT$/registry/index.json",
         "$TURBO_ROOT$/registry/nodes/*/icon.svg"
       ]

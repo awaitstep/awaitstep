@@ -24,9 +24,10 @@ export interface InboxList {
 
 export type { ReleaseTag }
 
-export type Release = Omit<ReleaseItem, 'link'> & {
+export type Release = Omit<ReleaseItem, 'link' | 'image'> & {
   /** Absent when it points at a page the instance switches off. */
   link?: { label: string; href: string }
+  image?: { src: string; alt: string }
 }
 
 /** What's new: every release, and when the viewer last looked (null: never). */

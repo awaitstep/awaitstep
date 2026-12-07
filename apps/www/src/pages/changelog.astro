@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets'
 import Base from '../layouts/Base.astro'
 import '../styles/pages.css'
 import { CHANGELOG_PAGE as PAGE, CHANGES, groupByMonth, TAG_LABELS } from '../content/changelog'
@@ -32,7 +33,27 @@ const dateLabel = (iso: string) =>
                   <span class={`log__tag log__tag--${c.tag}`}>{TAG_LABELS[c.tag]}</span>
                 </p>
                 <h3 class="log__title">{c.title}</h3>
+                {c.picture && (
+                  <Image
+                    class="log__shot"
+                    src={c.picture.src}
+                    alt={c.picture.alt}
+                    widths={[640, 960, 1360].filter((w) => w <= c.picture!.src.width)}
+                    sizes="(min-width: 60rem) 60vw, 100vw"
+                    format="webp"
+                    quality={70}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
                 <p class="log__body">{c.body}</p>
+                {c.highlights && (
+                  <ul class="log__points">
+                    {c.highlights.map((point) => (
+                      <li>{point}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ol>

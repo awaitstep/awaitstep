@@ -1,6 +1,7 @@
 import type { ReleaseNote } from '@awaitstep/ir'
 
 export { newestReleaseNotes, RELEASE_NOTES_LIMIT } from './newest.js'
+export { loadReleaseNotes, MAX_HIGHLIGHTS, parseFragment } from './fragments.js'
 
 /**
  * What's new: hand-written for people using the dashboard, not the commit
