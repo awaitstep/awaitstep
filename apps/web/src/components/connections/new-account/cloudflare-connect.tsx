@@ -2,7 +2,7 @@ import { useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { Check } from 'lucide-react'
 import { CLOUDFLARE_PERMISSIONS } from '@awaitstep/provider-cloudflare/oauth-permissions'
 import { useOAuthStatus, useStartCloudflareOAuth } from '../../../data/dashboard/org-settings'
-import { useFeatureOn } from '../../../lib/feature-switches'
+import { useAccountConnecting } from '../account-connecting'
 import { Button } from '../../ui/button'
 import { FormField } from '../../ui/form-field'
 import { Input } from '../../ui/input'
@@ -20,7 +20,7 @@ const CLOUDFLARE_TOKENS_URL = 'https://dash.cloudflare.com/?to=/:account/api-tok
 export function CloudflareConnect({ formId, place, errorOn, onSubmit, onEdit }: ConnectStepProps) {
   const oauthStatus = useOAuthStatus()
   const oauthEnabled = oauthStatus.data?.enabled === true
-  const tokensOn = useFeatureOn('connections.apiTokens')
+  const tokensOn = useAccountConnecting().pasteTokens
   const startOAuth = useStartCloudflareOAuth()
   const [name, setName] = useState('')
   const [accountId, setAccountId] = useState('')
