@@ -51,6 +51,7 @@ awaitstep.db*
 
 # Plan
 plan/
+issues/
 
 # Agent skills copied into the docs site by scripts/skills.mjs
 apps/docs/public/skills/
