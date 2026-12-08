@@ -316,20 +316,10 @@ describe.each([
       expect(await h.adapter.getTakedownTarget('c-globex', 'org-acme', 'wf-enrich')).toBeNull()
     })
 
-    it('refuses a take down while the live version is locked, and allows it after unlocking', async () => {
+    it('records a take down whatever the lock: the worker is already gone when it is written', async () => {
       await deploy('d-a1', 'v-enrich-1', 'c-a', '2026-10-21T00:00:00.000Z')
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
       await lock('v-enrich-2')
-      expect(
-        await h.adapter.takeDownDeploymentsOnConnection(
-          'wf-enrich',
-          'c-a',
-          '2026-11-01T00:00:00.000Z',
-          'u-ama',
-        ),
-      ).toBe(false)
-      expect((await h.adapter.listLiveDeployments('wf-enrich')).map((l) => l.id)).toEqual(['c-a'])
-      await lock('v-enrich-2', 0)
       expect(
         await h.adapter.takeDownDeploymentsOnConnection(
           'wf-enrich',
@@ -339,12 +329,7 @@ describe.each([
         ),
       ).toBe(true)
       expect(await h.adapter.listLiveDeployments('wf-enrich')).toEqual([])
-    })
-
-    it('does not let a locked version that is no longer live block a take down', async () => {
-      await deploy('d-a1', 'v-enrich-1', 'c-a', '2026-10-21T00:00:00.000Z')
-      await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
-      await lock('v-enrich-1')
+      // Nothing left to take down there: a second write changes nothing.
       expect(
         await h.adapter.takeDownDeploymentsOnConnection(
           'wf-enrich',
@@ -352,23 +337,21 @@ describe.each([
           '2026-11-01T00:00:00.000Z',
           'u-ama',
         ),
-      ).toBe(true)
+      ).toBe(false)
     })
 
-    it('counts a deleted live version as unlocked for a take down', async () => {
+    it('reads a deleted live version as unlocked for a take down', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
       await lock('v-enrich-2')
+      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(true)
       await h.db
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
-      expect(
-        await h.adapter.takeDownDeploymentsOnConnection(
-          'wf-enrich',
-          'c-a',
-          '2026-11-01T00:00:00.000Z',
-          'u-ama',
-        ),
-      ).toBe(true)
+      expect(await h.adapter.getTakedownTarget('c-a', 'org-acme', 'wf-enrich')).toMatchObject({
+        liveVersion: 2,
+        liveLocked: false,
+      })
+      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(false)
     })
 
     it('refuses a delete while a locked version is live on any account, and deletes after unlocking', async () => {

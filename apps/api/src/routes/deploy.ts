@@ -445,7 +445,8 @@ async function startRun(
 
 /** Why Take down is refused: the version live on that account is locked. */
 function lockedTakedownRefusal(target: TakedownTarget): string {
-  return `Version ${target.liveVersion} is locked on ${target.name}. Unlock it before taking it down.`
+  const version = target.liveVersion !== null ? `Version ${target.liveVersion}` : 'The live version'
+  return `${version} is locked on ${target.name}. Unlock it before taking it down.`
 }
 
 deploy.post(
@@ -466,8 +467,20 @@ deploy.post(
     if (!target) {
       return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
     }
-    // The lock protects what is live there: taking it down would remove it anyway.
+    // The lock protects what is live there, so it is judged before anything at
+    // the provider is touched: a destroy cannot be undone.
     if (target.liveLocked) {
+      await recordAudit(c, {
+        event: 'workflow.takedown.blocked',
+        facts: {
+          name: workflow.name,
+          version: target.liveVersion ?? undefined,
+          provider: target.name,
+          reason: 'Its live version is locked',
+        },
+        projectId: workflow.projectId,
+        workspaceId: workflow.workspaceId,
+      })
       return c.json({ error: lockedTakedownRefusal(target) }, 400)
     }
 
@@ -487,21 +500,16 @@ deploy.post(
 
     // Only this account's rows, kept as its history: the workflow may still be live
     // on another. The latest saved version (`currentVersionId`) is the editor's.
-    // The write refuses too, in case a lock was set since the read above.
+    // The worker is gone now, so this records it even if a lock was set since
+    // the check above: rows saying live with nothing answering would be worse.
     const takenDown = await db.takeDownDeploymentsOnConnection(
       workflow.id,
       connectionId,
       startedAt,
       c.get('userId'),
     )
-    if (!takenDown) {
-      // Nothing changed: a lock set since the read is refused (the worker is
-      // already gone, but its rows stay live), while rows another request took
-      // down are simply already down.
-      const current = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
-      if (current?.liveLocked) return c.json({ error: lockedTakedownRefusal(current) }, 400)
-      return c.json(result, 200)
-    }
+    // Another take down already recorded these rows, and its audit row.
+    if (!takenDown) return c.json(result, 200)
 
     await recordAudit(c, {
       event: 'workflow.takedown',

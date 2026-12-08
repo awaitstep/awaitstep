@@ -1211,8 +1211,9 @@ export interface DatabaseAdapter
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows
    * stay as history, and the other accounts' are untouched. With no deploy left there, its
-   * report key goes too; its active runs there become due. Refused when the version live on
-   * that account is locked; answers whether anything was taken down.
+   * report key goes too; its active runs there become due. It records a worker already
+   * destroyed, so it never refuses: the lock is checked before the destroy
+   * (`getTakedownTarget`). Answers whether anything was taken down.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,
