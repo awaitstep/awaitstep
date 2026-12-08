@@ -151,76 +151,107 @@ describe('who owns the install', () => {
   })
 })
 
+/** What the API logged as a warning about INSTANCE_OWNER_EMAIL while `run` ran. */
+async function ownerWarnings(run: () => Promise<unknown>): Promise<string[]> {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await run()
+    return warn.mock.calls
+      .map((c) => String(c[0]?.message))
+      .filter((message) => message.includes('INSTANCE_OWNER_EMAIL'))
+  } finally {
+    warn.mockRestore()
+  }
+}
+
 describe('a mistyped INSTANCE_OWNER_EMAIL', () => {
-  it('logs a warning naming the setting when the named address never signs in', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const t = setup({ ownerEmails: ['boss@acme.test'] })
-      await t.signIn('first@acme.test')
-      expect(await t.owners()).toEqual([])
-      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
-      expect(message).toContain('INSTANCE_OWNER_EMAIL')
-      expect(message).toContain('no owner')
-    } finally {
-      warn.mockRestore()
-    }
+  it('logs a warning naming the setting when someone else signs in and no one owns the install', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const warnings = await ownerWarnings(() => t.signIn('first@acme.test'))
+    expect(await t.owners()).toEqual([])
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('no owner')
+    expect(warnings[0]).not.toContain('boss@acme.test')
   })
 
   it('logs it once, not on every sign-in', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const warnings = await ownerWarnings(async () => {
       await t.signIn('first@acme.test')
       await t.signIn('second@acme.test')
-      const count = warn.mock.calls.filter((c) =>
-        String(c[0]?.message).includes('INSTANCE_OWNER_EMAIL'),
-      ).length
-      expect(count).toBe(1)
-    } finally {
-      warn.mockRestore()
-    }
+    })
+    expect(warnings).toHaveLength(1)
   })
 
-  it('does not warn once the named address signs in', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const t = setup({ ownerEmails: ['boss@acme.test'] })
+  it('does not warn when the named address is the one signing in', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const warnings = await ownerWarnings(() => t.signIn('Boss@acme.test'))
+    expect(await t.owners()).toEqual(['boss@acme.test'])
+    expect(warnings).toEqual([])
+  })
+
+  it('does not warn when someone else signs in after the named owner', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const warnings = await ownerWarnings(async () => {
       await t.signIn('Boss@acme.test')
-      expect(await t.owners()).toEqual(['boss@acme.test'])
-      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
-      expect(message).not.toContain('INSTANCE_OWNER_EMAIL')
-    } finally {
-      warn.mockRestore()
-    }
+      await t.signIn('first@acme.test')
+    })
+    expect(warnings).toEqual([])
+  })
+
+  it('does not warn when another process made an owner since the rules were cached', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    expect((await t.rules.get()).hasOwner).toBe(false)
+    await t.h.seed.person('u-boss', 'Boss', 'boss@acme.test')
+    await t.h.makeOwner('u-boss')
+    const warnings = await ownerWarnings(() => t.signIn('first@acme.test'))
+    expect(warnings).toEqual([])
   })
 
   it('also warns for a matching address whose account is not verified', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const t = setup({ ownerEmails: ['boss@acme.test'] })
-      await t.h.seed.person('u-boss', 'Boss', 'boss@acme.test', { emailVerified: false })
-      await t.rules.access.signedIn('u-boss')
-      expect(await t.owners()).toEqual([])
-      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
-      expect(message).toContain('INSTANCE_OWNER_EMAIL')
-      expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(true)
-    } finally {
-      warn.mockRestore()
-    }
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    await t.h.seed.person('u-boss', 'Boss', 'boss@acme.test', { emailVerified: false })
+    const warnings = await ownerWarnings(() => t.rules.access.signedIn('u-boss'))
+    expect(await t.owners()).toEqual([])
+    expect(warnings).toHaveLength(1)
+    expect(await t.rules.ownerMissing()).toBe(true)
   })
 })
 
-describe('the public rules', () => {
-  it('say there is no owner yet only while INSTANCE_OWNER_EMAIL names none that signed in', async () => {
+describe('whether the install is missing its named owner', () => {
+  const ownerMissing = (t: ReturnType<typeof setup>, userId: string) =>
+    t.h.app.request('/api/ext/instance/owner-missing', t.h.as(userId))
+
+  it('is true only while INSTANCE_OWNER_EMAIL names someone who has not become owner', async () => {
     const t = setup({ ownerEmails: ['boss@acme.test'] })
-    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(true)
+    await t.h.seed.person('u-ben', 'Ben', 'ben@acme.test')
+    const before = await ownerMissing(t, 'u-ben')
+    expect(before.status).toBe(200)
+    expect(await before.json()).toEqual({ ownerMissing: true })
     await t.signIn('Boss@acme.test')
-    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(false)
+    expect(await (await ownerMissing(t, 'u-ben')).json()).toEqual({ ownerMissing: false })
   })
 
-  it('never say so without INSTANCE_OWNER_EMAIL', async () => {
+  it('is false without INSTANCE_OWNER_EMAIL, even before anyone owns the install', async () => {
     const t = setup()
-    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(false)
+    await t.h.seed.person('u-ben', 'Ben', 'ben@acme.test')
+    expect(await (await ownerMissing(t, 'u-ben')).json()).toEqual({ ownerMissing: false })
+  })
+
+  it('reads past the cache: an owner another process made counts at once', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    await t.h.seed.person('u-ben', 'Ben', 'ben@acme.test')
+    expect(await (await ownerMissing(t, 'u-ben')).json()).toEqual({ ownerMissing: true })
+    await t.h.makeOwner('u-ben')
+    expect(await (await ownerMissing(t, 'u-ben')).json()).toEqual({ ownerMissing: false })
+  })
+
+  it('is for signed-in people only, and never in the public rules', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    const anonymous = await t.h.app.request('/api/ext/instance/owner-missing')
+    expect(anonymous.status).toBe(401)
+    const info = JSON.stringify(await (await t.h.app.request('/api/instance')).json())
+    expect(info).not.toMatch(/owner/i)
   })
 })
 

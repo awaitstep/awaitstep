@@ -102,6 +102,14 @@ export interface ApiInstanceMe {
   owner: boolean
 }
 
+/**
+ * `GET /api/ext/instance/owner-missing`: whether `INSTANCE_OWNER_EMAIL` is set
+ * while no account owns the install yet. Never the address itself.
+ */
+export interface ApiInstanceOwnerMissing {
+  ownerMissing: boolean
+}
+
 /** How long an owner invite stays open. */
 export const OWNER_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -113,8 +121,6 @@ export interface InstancePublicRules {
   setupDone: boolean
   /** Whether new audit events are written: the Audit log page says so when not. */
   auditLog: boolean
-  /** `INSTANCE_OWNER_EMAIL` is set but no account owns the install yet. */
-  noOwnerYet: boolean
 }
 
 /** The public rules in a `GET /api/instance` answer's `ext.instance`, or undefined where there are none. */
@@ -127,7 +133,6 @@ export function readInstancePublicRules(info: unknown): InstancePublicRules | un
     requireSecondStep: b.requireSecondStep === true,
     setupDone: b.setupDone === true,
     auditLog: b.auditLog !== false,
-    noOwnerYet: b.noOwnerYet === true,
   }
 }
 
