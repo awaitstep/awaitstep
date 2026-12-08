@@ -37,6 +37,8 @@ If a module or custom node the workflow uses has a newer published version than 
 
 Open **More actions** on the workflow's page and choose **Lock**. It locks the newest live version, which then cannot be replaced on the account that runs it. A locked version also cannot be deployed. **Lock** is off while nothing is live. **Deploy** and **Roll back** show off with the reason, "This version is locked" or "The deployed version is locked". Choose **Unlock** to lift it.
 
+While a locked version is live, the workflow cannot be taken down from that account or deleted. **Take down** and **Delete** say which version is locked on which account, with an **Unlock** button. That button also reaches a locked version on an account that is not the newest.
+
 ## The Deployments tab
 
 The **Deployments** tab has two parts.

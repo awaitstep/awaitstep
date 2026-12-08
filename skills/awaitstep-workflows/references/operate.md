@@ -141,8 +141,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/takedown$SCOPE" -H "$AUTH" \
 
 - Needs `workflows:deploy`. One account at a time: repeat it for every
   `liveDeployments` row the user wants gone.
-- `404` means the workflow was never deployed with that connection. `500`
-  carries the provider's error; the worker is still live then.
+- `404` means the workflow was never deployed with that connection. `400`
+  means the version live there is locked: tell the user, and unlock it
+  (`PATCH /workflows/$WF/versions/$VERSION` with `{"locked": false}`) only if
+  they say so. `500` carries the provider's error; the worker is still live then.
 - The workflow, its versions and its deployment history stay.
 
 ## Rename, describe, share
@@ -175,6 +177,9 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH"
 ```
 
 - Needs `workflows:delete`. It stops every test session of the workflow.
+- `400` while a locked version is live on any account; the sessions keep
+  running then. A locked live version also refuses its take down, so ask the
+  user before unlocking it.
 - **It does not take the worker down.** A deployed workflow keeps running on its
   account. Take down each `liveDeployments` row first, unless the user says to
   leave it running.
