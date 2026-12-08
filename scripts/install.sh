@@ -185,11 +185,16 @@ read -rsp "  Google Client Secret (not shown): " GOOGLE_CLIENT_SECRET
 echo ""
 
 # .env values are written single-quoted, so Compose takes them literally ($, #
-# and spaces included). A single quote cannot be written inside one.
+# and spaces included). A single quote cannot be written inside one, and a
+# trailing backslash would escape the closing quote and swallow the next line.
 for name in INSTANCE_OWNER_EMAIL DATABASE_URL RESEND_API_KEY GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   case "${!name}" in
     *"'"*)
       echo "Error: ${name} contains a single quote ('), which .env cannot hold. Nothing was written."
+      exit 1
+      ;;
+    *"\\")
+      echo "Error: ${name} ends with a backslash (\\), which .env cannot hold. Nothing was written."
       exit 1
       ;;
   esac
