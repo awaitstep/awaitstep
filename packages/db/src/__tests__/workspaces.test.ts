@@ -675,6 +675,15 @@ describe.each([
       expect(await h.count('workflows', "id = 'wf-bad'")).toBe(0)
     })
 
+    it('never changes a workflow’s project or workspace on an edit', async () => {
+      const edit = { name: 'Renamed', projectId: 'p-202', workspaceId: 'ws-202' }
+      expect(await h.adapter.updateWorkflow('wf-enrich', edit as never)).toMatchObject({
+        name: 'Renamed',
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+      })
+    })
+
     it('lists with status, filtered by workspace and kind, with recent runs and the live version', async () => {
       const all = await h.adapter.listWorkflowsWithStatus('p-101')
       expect(all.data).toHaveLength(4)

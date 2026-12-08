@@ -560,7 +560,6 @@ export interface DatabaseAdapter
       triggerCode?: string | null
       dependencies?: string | null
       deployConfig?: string | null
-      projectId?: string
     },
   ): Promise<Workflow>
   deleteWorkflow(id: string): Promise<void>
