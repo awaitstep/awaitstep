@@ -176,8 +176,6 @@ Share a workflow or function to its project, or stop. Body `{ "shared": true }`.
 
 Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`. The deployed Worker is not removed from Cloudflare: take it down first with `POST /workflows/:workflowId/takedown`.
 
-Moving a workflow to another project (`PATCH /workflows/:id/move`) takes a session only.
-
 ---
 
 ## Functions

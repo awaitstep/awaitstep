@@ -1,7 +1,6 @@
-import { eq, desc, and, or, lt, asc, exists, sql, aliasedTable } from 'drizzle-orm'
+import { eq, desc, and, or, lt, asc } from 'drizzle-orm'
 import type { Workflow } from '../types.js'
 import { boundFields } from './insert-where.js'
-import { aliasedFrom } from './json-array.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
@@ -115,37 +114,5 @@ export class WorkflowsAdapter {
 
   async delete(id: string): Promise<void> {
     await this.db.delete(this.table).where(eq(this.table.id, id))
-  }
-
-  /**
-   * Moves the workflow to another project and into that project's oldest
-   * workspace, in one statement, leaving its share behind: a workflow left pointing at a workspace of
-   * its old project would be read, counted and cascade-deleted there. Null
-   * when the target has no workspace (every project has one) or the
-   * workflow is gone.
-   */
-  async moveToProject(id: string, targetProjectId: string): Promise<Workflow | null> {
-    const home = aliasedTable(this.workspacesTable, 'home')
-    const oldest = sql`(select ${home.id} from ${aliasedFrom(home)} where ${home.projectId} = ${targetProjectId} order by ${home.createdAt}, ${home.id} limit 1)`
-    const rows = await this.db
-      .update(this.table)
-      .set({
-        projectId: targetProjectId,
-        workspaceId: oldest,
-        // A share is to one project: it does not follow the workflow out.
-        sharedBy: null,
-        sharedAt: null,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(
-        and(
-          eq(this.table.id, id),
-          exists(
-            this.db.select({ id: home.id }).from(home).where(eq(home.projectId, targetProjectId)),
-          ),
-        ),
-      )
-      .returning()
-    return (rows[0] as Workflow | undefined) ?? null
   }
 }

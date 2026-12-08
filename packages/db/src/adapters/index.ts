@@ -1487,9 +1487,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   deleteWorkflow(id: string): Promise<void> {
     return this._workflows.delete(id)
   }
-  moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null> {
-    return this._workflows.moveToProject(id, targetProjectId)
-  }
   setWorkflowShared(
     id: string,
     workspaceId: string,

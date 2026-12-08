@@ -82,9 +82,8 @@ export async function resolveWorkflowEnvVars(
 }
 
 /**
- * The referenced names a project and its org cannot supply — what a workflow
- * moved into the project would lose. Its destination workspace is decided
- * by the move itself, so a value set only in one workspace there is not
+ * The referenced names a project and its org cannot supply. Judged at those
+ * two levels only: a value set in one of the project's workspaces is not
  * counted on.
  */
 export async function unresolvableEnvRefs(

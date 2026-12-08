@@ -14,7 +14,6 @@ import {
   reservedEnvVarIssue,
 } from '@awaitstep/ir'
 import { inheritedWorkspaceRole, workspaceCapabilities } from '@awaitstep/ir'
-import { unresolvableEnvRefs } from '../lib/env-resolve.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
 import { apiKeyLevel, apiKeyWorkspaceScopes } from '../middleware/auth.js'
@@ -353,67 +352,6 @@ workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
   }
   return c.json(shareResponse(row))
 })
-
-workflows.patch(
-  '/:id/move',
-  zValidator('json', z.object({ targetProjectId: z.string().min(1) })),
-  async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const workflow = c.get('workflow')
-    if (!workflow) return c.json({ error: 'Not found' }, 404)
-
-    // A move always crosses a project boundary, so a project- or workspace-
-    // scoped key has no legitimate move to make.
-    if (apiKeyLevel(c) === 'project' || apiKeyLevel(c) === 'workspace') {
-      return c.json(
-        { error: 'A project-scoped API key cannot move workflows between projects' },
-        403,
-      )
-    }
-
-    const { targetProjectId } = c.req.valid('json')
-
-    // The target is read with the caller's roles there: moving into a
-    // project is a project admin's act, and a hidden one is not found.
-    const target = await db.getProjectIfMember(c.get('userId'), { id: targetProjectId })
-    if (!target || target.project.organizationId !== organizationId) {
-      return c.json({ error: 'Target project not found' }, 404)
-    }
-    if (rolesOf(target).projectRole !== 'admin') {
-      return c.json({ error: 'Only project admins can move workflows into a project' }, 403)
-    }
-
-    if (targetProjectId === workflow.projectId) {
-      return c.json({ error: 'Workflow is already in this project' }, 400)
-    }
-
-    // Check for env var warnings
-    // What the destination cannot supply, judged the way a deploy judges it:
-    // one query, both project and org scope, no page limit. Listing the
-    // first 100 project variables per reference missed org-level ones and
-    // warned about variables that resolve perfectly well.
-    const warnings = await unresolvableEnvRefs(db, organizationId, targetProjectId, workflow)
-
-    // Into the target's oldest workspace in the same statement: a workflow
-    // left in a workspace of its old project would be read and deleted there.
-    const updated = await db.moveWorkflowToProject(workflow.id, targetProjectId)
-    if (!updated) return c.json({ error: 'Not found' }, 404)
-    // Moving decides who can open and deploy it: recorded where it came from.
-    await recordAudit(c, {
-      event: 'workflow.move',
-      facts: { name: workflow.name, place: target.project.name },
-      projectId: workflow.projectId,
-      workspaceId: workflow.workspaceId,
-    })
-
-    return c.json({
-      workflow: workflowRecord(updated),
-      warnings:
-        warnings.length > 0 ? `Missing env vars in target project: ${warnings.join(', ')}` : null,
-    })
-  },
-)
 
 workflows.delete('/:id', async (c) => {
   const db = c.get('db')

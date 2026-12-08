@@ -86,7 +86,3 @@ Secret values are encrypted with AES-256-GCM before they are stored in AwaitStep
 :::danger
 Never hard-code secret values in a step's code. Use a variable. Code in your step files is stored with the workflow and its versions.
 :::
-
-## Moving workflows between projects
-
-The move happens first. If the workflow has variables that link to a project or organization variable (<code v-pre>{{global.env.NAME}}</code>) that the target project and its organization do not have, the response carries a warning that lists them. Variables that hold their own value are not checked.

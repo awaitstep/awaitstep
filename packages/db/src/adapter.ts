@@ -564,8 +564,6 @@ export interface DatabaseAdapter
     },
   ): Promise<Workflow>
   deleteWorkflow(id: string): Promise<void>
-  /** Into the target project's oldest workspace, in one statement; null when nothing moved. */
-  moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null>
   /**
    * Shares it to its project or stops, while it is still in `workspaceId` (the
    * one the caller was judged on); sharing again keeps the first sharer. Null

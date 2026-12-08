@@ -112,7 +112,7 @@ export function MoveWorkflowsDialog({
         ) : (
           <FormField
             label="Move to"
-            hint={`Lists workspaces in ${projectName}. To move to another project, do it from the workflow.`}
+            hint={`Lists workspaces in ${projectName}.`}
             error={move.error?.message}
           >
             <Select

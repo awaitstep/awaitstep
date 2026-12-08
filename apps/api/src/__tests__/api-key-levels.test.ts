@@ -174,29 +174,6 @@ describe('project keys never manage organization resources', () => {
     }
   })
 
-  it('cannot move a workflow into another project: a move is a person’s', async () => {
-    await mockDb.createWorkflow({
-      id: 'wf-1',
-      projectId: TEST_PROJECT_ID,
-      createdBy: TEST_USER_ID,
-      name: 'Movable',
-    })
-    const res = await app.request(
-      '/api/workflows/wf-1/move',
-      asKey({ method: 'PATCH', body: JSON.stringify({ targetProjectId: OTHER_PROJECT_ID }) }),
-    )
-    expect(res.status).toBe(403)
-    expect((await mockDb.getWorkflowById('wf-1'))?.projectId).toBe(TEST_PROJECT_ID)
-
-    const session = await app.request(`/api/workflows/wf-1/move?projectId=${TEST_PROJECT_ID}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetProjectId: OTHER_PROJECT_ID }),
-    })
-    expect(session.status).toBe(200)
-    expect((await mockDb.getWorkflowById('wf-1'))?.projectId).toBe(OTHER_PROJECT_ID)
-  })
-
   it('sessions still manage org resources', async () => {
     const [url, init] = asSession('/api/connections/conn-1', {
       method: 'PATCH',

@@ -111,7 +111,6 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:id/full',
   '/workflows/:id/summary',
   '/workflows/:workflowId/page/*',
-  '/workflows/:id/move',
   '/workflows/:id/share',
   '/workflows/:workflowId/versions/*',
   '/workflows/:workflowId/source/*',
@@ -366,7 +365,6 @@ export function createRouter(
   // creator. The ownership read above set the role.
   for (const path of [
     '/workflows/:id',
-    '/workflows/:id/move',
     '/workflows/:workflowId/versions',
     // `/versions/:versionId` also matches `/versions/commit`, which is an edit too.
     '/workflows/:workflowId/versions/:versionId',
@@ -552,8 +550,6 @@ export function createRouter(
   router.post('/workflows', key('workflows', 'write'))
   router.patch('/workflows/:id', key('workflows', 'write'))
   router.put('/workflows/:id/share', key('workflows', 'write'))
-  // A move crosses projects: never a key's (the handler says so for the old clients too).
-  router.patch('/workflows/:id/move', requireSessionAuth)
   router.post('/workflows/:workflowId/versions', key('workflows', 'write'))
   router.post('/workflows/:workflowId/versions/commit', key('workflows', 'write'))
   router.patch('/workflows/:workflowId/versions/:versionId', key('workflows', 'write'))
