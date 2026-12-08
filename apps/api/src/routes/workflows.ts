@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import type { WorkflowVersion } from '@awaitstep/db'
@@ -353,15 +353,29 @@ workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
   return c.json(shareResponse(row))
 })
 
+/** Why Delete is refused; the dashboard names each locked version. */
+const DELETE_LOCKED = 'A live version is locked. Unlock it before deleting.'
+
+/** A refused delete leaves a row in the audit log, as a blocked project or workspace delete does. */
+async function refuseLockedDelete(c: Context<AppEnv>, workflowId: string) {
+  const workflow = c.get('workflow')
+  await recordAudit(c, {
+    event: 'workflow.delete.blocked',
+    facts: { name: workflow?.name ?? workflowId, reason: 'A live version is locked' },
+    projectId: workflow?.projectId ?? c.get('projectId'),
+    workspaceId: workflow?.workspaceId ?? c.get('workspaceId'),
+  })
+  return c.json({ error: DELETE_LOCKED }, 400)
+}
+
 workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
 
-  // Read first so the refusal the caller sees leaves the sessions running. The
-  // conditional delete below repeats the check in its own statement, closing the race.
-  if (await db.hasLockedLiveVersion(workflowId)) {
-    return c.json({ error: 'A live version is locked. Unlock it before deleting.' }, 400)
-  }
+  // Read first so a refusal leaves the test sessions running. The conditional
+  // delete below repeats the check in its own statement, so a lock set in
+  // between still refuses the delete; only then have the sessions been stopped.
+  if (await db.hasLockedLiveVersion(workflowId)) return refuseLockedDelete(c, workflowId)
 
   // Every session for this workflow, not just the caller's: a colleague's
   // container would otherwise keep running with no route left to stop it —
@@ -377,9 +391,7 @@ workflows.delete('/:id', async (c) => {
   }
 
   const outcome = await db.deleteWorkflow(workflowId)
-  if (outcome === 'locked') {
-    return c.json({ error: 'A live version is locked. Unlock it before deleting.' }, 400)
-  }
+  if (outcome === 'locked') return refuseLockedDelete(c, workflowId)
   // Another delete won; there is nothing left to report as deleted.
   if (outcome === 'missing') return c.json({ error: 'Not found' }, 404)
   const workflow = c.get('workflow')

@@ -73,6 +73,33 @@ describe('renderAuditEvent', () => {
     ).toBe('Blocked: Sales is locked')
   })
 
+  it('says a locked live version stopped a workflow delete or take down', () => {
+    expect(
+      renderAuditEvent('workflow.delete.blocked', {
+        name: 'Lead enrichment',
+        reason: 'A live version is locked',
+      }),
+    ).toEqual({
+      kind: 'danger',
+      action: 'tried to delete the workflow',
+      target: 'Lead enrichment',
+      detail: 'Blocked: A live version is locked',
+    })
+    expect(
+      renderAuditEvent('workflow.takedown.blocked', {
+        name: 'Lead enrichment',
+        version: 3,
+        provider: 'Production',
+        reason: 'Its live version is locked',
+      }),
+    ).toEqual({
+      kind: 'danger',
+      action: 'tried to take down',
+      target: 'Lead enrichment v3',
+      detail: 'Production · Blocked: Its live version is locked',
+    })
+  })
+
   // The person's own account events read "… their account" whatever the name.
   const ACCOUNT_EVENTS: readonly AuditEventCode[] = [
     'account.method_connect',

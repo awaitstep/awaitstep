@@ -13,8 +13,9 @@ import {
   TEST_USER_ID,
 } from './helpers.js'
 
-// A locked live version protects what is live: take down and delete are refused
-// in the route and in the write, and a refused delete leaves test sessions alone.
+// A locked live version protects what is live: take down is refused before the
+// worker is touched, delete in the route and in its statement, and a refused
+// delete leaves test sessions alone. Each refusal is in the audit log.
 
 const validIR = {
   metadata: {
@@ -39,6 +40,8 @@ const validIR = {
 }
 
 const destroyed: string[] = []
+/** Runs while the provider destroys the worker: what can happen meanwhile. */
+let duringDestroy: (() => Promise<void>) | null = null
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderResolver>()
@@ -49,9 +52,10 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
       return new Proxy(adapter, {
         get(target, property, receiver) {
           if (property === 'destroy') {
-            return (name: string) => {
+            return async (name: string) => {
               destroyed.push(name)
-              return Promise.resolve({ success: true })
+              await duringDestroy?.()
+              return { success: true }
             }
           }
           const value = Reflect.get(target, property, receiver)
@@ -72,6 +76,7 @@ describe('a locked live version', () => {
     resetStore()
     vi.restoreAllMocks()
     destroyed.length = 0
+    duringDestroy = null
     runner = new FakeTestSessionRunner()
     app = createTestApp({ testSessionRunner: runner })
     await mockDb.createWorkflow({
@@ -125,7 +130,27 @@ describe('a locked live version', () => {
     expect(destroyed).toEqual([])
     const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
     expect(data.map((d) => [d.id, d.status])).toEqual([['dep-1', 'success']])
-    expect(recordedAuditEvents()).toEqual([])
+    expect(recordedAuditEvents()).toEqual([
+      expect.objectContaining({
+        event: 'workflow.takedown.blocked',
+        action: 'tried to take down',
+        target: 'Lead enrichment v1',
+        detail: expect.stringMatching(/^Production · Blocked: Its live version is locked/),
+      }),
+    ])
+  })
+
+  it('records a take down whose worker is gone even if a lock was set meanwhile', async () => {
+    await mockDb.updateVersion('v-1', { locked: 0 })
+    duringDestroy = async () => {
+      await mockDb.updateVersion('v-1', { locked: 1 })
+    }
+    const res = await postTakedown('conn-1')
+    expect(res.status).toBe(200)
+    expect(destroyed).toHaveLength(1)
+    const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
+    expect(data.map((d) => [d.id, d.status])).toEqual([['dep-1', 'taken_down']])
+    expect(recordedAuditEvents().map((e) => e.event)).toEqual(['workflow.takedown'])
   })
 
   it('still takes another account down while one account is locked', async () => {
@@ -183,13 +208,31 @@ describe('a locked live version', () => {
     expect(runner.stopped).toEqual([])
     expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
     expect(await mockDb.getWorkflowVersionById('v-1')).not.toBeNull()
-    expect(recordedAuditEvents()).toEqual([])
+    expect(recordedAuditEvents()).toEqual([
+      expect.objectContaining({
+        event: 'workflow.delete.blocked',
+        action: 'tried to delete the workflow',
+        target: 'Lead enrichment',
+        detail: expect.stringMatching(/^Blocked: A live version is locked/),
+      }),
+    ])
 
     await mockDb.updateVersion('v-1', { locked: 0 })
     const deleted = await app.request(url(''), { method: 'DELETE' })
     expect(deleted.status).toBe(200)
     expect(runner.stopped).toEqual([session.id])
     expect(await mockDb.getWorkflowById('wf-1')).toBeNull()
+  })
+
+  it('still refuses the delete when a lock lands after the first check', async () => {
+    vi.spyOn(mockDb, 'hasLockedLiveVersion').mockResolvedValueOnce(false)
+    const res = await app.request(url(''), { method: 'DELETE' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      error: 'A live version is locked. Unlock it before deleting.',
+    })
+    expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
+    expect(recordedAuditEvents().map((e) => e.event)).toEqual(['workflow.delete.blocked'])
   })
 
   it('answers 404 when another delete already removed it', async () => {

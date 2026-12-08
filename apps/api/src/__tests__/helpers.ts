@@ -2324,8 +2324,6 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async takeDownDeploymentsOnConnection(workflowId, connectionId, before, takenDownBy) {
-    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
-    if (live?.versionId && store.versions.get(live.versionId)?.locked === 1) return false
     let changed = false
     for (const d of store.deployments.values()) {
       if (
