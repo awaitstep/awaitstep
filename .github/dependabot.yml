@@ -29,3 +29,15 @@ updates:
     # silences alerts for not-yet-patched CVEs in code we don't run.
     ignore:
       - dependency-name: "next"
+
+  # The workflows pin actions to commits, with the release in a comment. Dependabot reads those
+  # pins and moves the commit and the comment together. One PR a week for all of them: the
+  # alternative is a PR per action per week, and they are reviewed as a set anyway.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
