@@ -17,7 +17,9 @@ on:
 # The Cloudflare token is not workflow-level. It can change the whole account (Workers, D1,
 # Hyperdrive), so it is set on the steps that run wrangler and on no others: installing and
 # building run third-party package code, and a token in the job's environment would be readable
-# there.
+# there. This keeps the token out of those steps' environment; it does not isolate them. They
+# share the runner with the wrangler steps, so code they run can still change what those steps
+# run (node_modules, $GITHUB_ENV, the wrangler configs).
 
 # ──────────────────────────────────────────────────────────────────
 # Configuration — set these in GitHub repo Settings

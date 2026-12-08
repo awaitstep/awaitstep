@@ -81,7 +81,7 @@ Create a token from the **Edit Cloudflare Workers** template, scoped to your acc
 
 The deploy also ships the Sandbox container. If wrangler stops at the container step with a permission error, add the Containers permission it names to the token.
 
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page. Inside the workflow, the token reaches only the steps that run wrangler; installing dependencies and building the Workers happen without it.
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page. Inside the workflow, only the steps that run wrangler have the token in their environment; installing dependencies and building the Workers run without it.
 
 ### Secrets
 
