@@ -62,7 +62,7 @@ These answers are for API keys; a session gets the router's own `404`.
 | Image uploads           | 10 req/min per user |
 | Serving images          | 600 req/min per IP  |
 
-¹ Projects, workspaces, members, invitations, access requests, connections, variables, Library items, sharing, starting and calling runs (`/trigger`, `/call`, `/run/:id`, run again), cancel and takedown. Creating, editing and deleting workflows, versions and files fall under the global limit only.
+¹ Projects, workspaces, members, invitations, access requests, connections, variables, Library items, sharing, starting and calling runs (`/trigger`, `/call`, `/run/:id`, run again), cancel, takedown and deleting a workflow. Creating and editing workflows, and versions and files, fall under the global limit only.
 
 Request bodies are capped at **1 MB** across all API routes. A larger one is
 rejected with `413` and `{ "error": "Request body exceeds 1048576 bytes" }`
@@ -310,7 +310,7 @@ Delete a workflow.
 
 Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
 while a locked version is live on any of the workflow's accounts. Its test sessions
-keep running.
+keep running, and the refusal is recorded in the audit log as `workflow.delete.blocked`.
 
 ---
 
@@ -2638,7 +2638,8 @@ deployment with: any other answers `404`
 `{ "error": "This workflow isn’t deployed with that connection" }`.
 
 Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
-when the version live on that connection is locked. Other connections are unaffected.
+when the version live on that connection is locked, before the worker is touched. Other
+connections are unaffected. The refusal is recorded in the audit log as `workflow.takedown.blocked`.
 
 ---
 
@@ -3873,14 +3874,14 @@ address cut to its `/24` (IPv4, `81.2.69.x`) or `/48` (IPv6) — the full
 address is never stored. `scope` names the place as it is now
 (`"Deleted project"` once it is gone); `colour` is set for workspace events.
 
-| Kind     | Events                                                                                                                                                                                                                                                                                                                                        |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.takedown`, `version.delete`, `account.delete` (in each organization the person was in, just before)          |
-| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                    |
-| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave` |
-| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                |
-| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                  |
-| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                 |
+| Kind     | Events                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.delete.blocked`, `workflow.takedown`, `workflow.takedown.blocked`, `version.delete`, `account.delete` (in each organization the person was in, just before) |
+| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                                   |
+| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave`                                                |
+| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                                                               |
+| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                                                                 |
+| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                                                                |
 
 Not recorded: creating or editing projects, workspaces and workflows, file
 and graph edits, runs, test sessions, reads, and refused requests.
