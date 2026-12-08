@@ -1310,7 +1310,19 @@ until they resolve. A read does attempt the resolution and reports what it
 could not satisfy as an `env` diagnostic — names only, never values — so
 the problem is visible before the deploy finds it.
 
-**Permission:** `workflows:read`
+**Permission:** `workflows:read` and `library:read`
+
+The answer carries Library code the workflow uses: the modules it imports under
+`modules/<slug>/` and the custom-node code written into its step files. The
+whole read needs both cells, including for a workflow with no saved version. A
+workspace key reaches only its own workspace's Library items: when the
+version uses a module or custom node from the project, the read is refused
+with `403` naming how many project items it uses, rather than answered with
+their code left out — the code cannot be removed, because a custom node's
+template is generated into the workflow's own files. A project item counts
+even when none of its code would ship (unpublished, or failing to build), and
+the refusal comes before any Library diagnostic or generation error, since
+those describe the item too.
 
 | Param        | In    | Required | Description                           |
 | ------------ | ----- | -------- | ------------------------------------- |
