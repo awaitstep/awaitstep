@@ -9,6 +9,7 @@ Instance settings are the rules for everyone on a self-hosted install: who can s
 ## Who owns the install
 
 - Addresses in `INSTANCE_OWNER_EMAIL` (comma-separated) become owners when they sign in with that address verified. Set it before the first sign-in on any install a stranger could reach.
+- While it's set and no account owns the install, the dashboard says the install has no owner (without the address), and the API logs a warning when someone signs in (once per run). Check the address, then sign in with it again.
 - Without it, the first account to sign in becomes the owner. That holds until the first-run setup below is done; after that, a lost owner can only be restored through `INSTANCE_OWNER_EMAIL`.
 - Owners can add more owners on the **Owners** tab.
 

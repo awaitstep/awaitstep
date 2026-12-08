@@ -21,6 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/awaitstep/awaitstep/main/scripts/in
 
 The script creates no folder: it writes `.env`, `Caddyfile` and `docker-compose.yml` into the folder you run it from, so make one first, as above. It asks for:
 
+- the owner's email address: that account owns the install;
 - the public URL, such as `http://localhost:8080` or `https://workflows.example.com`;
 - whether Caddy should manage SSL (for a domain only), or the port (for `localhost` or an IP address);
 - a Postgres URL, or nothing for SQLite;
@@ -39,7 +40,7 @@ Open the URL and sign in. A self-hosted install signs people in with:
 - **Google**: requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 
 :::info
-There is no password sign-in. At least one method must be set up before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in). The first account to sign in owns the install.
+There is no password sign-in. At least one method must be set up before you can sign in. To try AwaitStep with none of them, see [Sign in](../installation/docker-compose#sign-in). Sign in with the owner's email address you gave the script to own the install.
 :::
 
 ## 2. Create an organization and a project
