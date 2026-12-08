@@ -81,24 +81,6 @@ export async function resolveWorkflowEnvVars(
   return resolved
 }
 
-/**
- * The referenced names a project and its org cannot supply. Judged at those
- * two levels only: a value set in one of the project's workspaces is not
- * counted on.
- */
-export async function unresolvableEnvRefs(
-  db: DatabaseAdapter,
-  organizationId: string,
-  projectId: string,
-  workflow: Workflow,
-): Promise<string[]> {
-  const workflowVars = await db.decodeWorkflowEnvVars(workflow)
-  const referenced = referencedNames(workflowVars)
-  const found = await db.findEnvVarsByNames(organizationId, referenced, projectId)
-  const available = new Set(found.map((envVar) => envVar.name))
-  return referenced.filter((name) => !available.has(name))
-}
-
 export async function resolveAndValidateEnvVars(
   db: DatabaseAdapter,
   place: WorkflowPlace,
