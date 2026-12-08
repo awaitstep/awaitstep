@@ -63,6 +63,7 @@ export interface ConnectionTables {
   deploymentConfigs: AnyTable
   workflowRuns: AnyTable
   workflowVersions: AnyTable
+  workflows: AnyTable
   runReportKeys: AnyTable
   member: AnyTable
   user: AnyTable
@@ -413,12 +414,7 @@ export class ConnectionsAdapter {
         ...getTableColumns(this.table),
         liveVersion: sql<number | null>`(${newestDeploy(live.versionNumber)})`,
         // The one rule for live and locked, shared with take down and delete.
-        liveLocked: lockedLiveVersion(
-          this.t.deployments,
-          this.t.workflowVersions,
-          workflowId,
-          connectionId,
-        ),
+        liveLocked: lockedLiveVersion(this.t, workflowId, connectionId),
       })
       .from(this.table)
       .where(
