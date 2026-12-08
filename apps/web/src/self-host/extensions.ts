@@ -6,6 +6,7 @@ import { InstanceFeaturesPage } from './components/instance-features-page'
 import { InstanceGeneralPage } from './components/instance-general-page'
 import { InstanceOwnersPage } from './components/instance-owners-page'
 import { InstanceSetupStep } from './components/instance-setup-step'
+import { OwnerMissingNotice } from './components/owner-missing-notice'
 import { INSTANCE_EXTENSION_ID } from './extension-id'
 import { instanceData, readInstanceSession } from './rules'
 
@@ -38,6 +39,7 @@ const instance: WebExtension = {
     'welcome.setup': InstanceSetupStep,
     'auth.refusals': SIGN_IN_REFUSALS,
     'audit.notice': AuditRecordingOff,
+    'app.notice': OwnerMissingNotice,
   },
 }
 

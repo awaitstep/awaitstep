@@ -55,7 +55,7 @@ It ends by printing the address and the follow-up commands with your prefix. To 
 
 ## Deploy from GitHub Actions
 
-`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. The Monday promotion deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running the promotion by hand deploys even when the variable is unset.
+`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. A promotion — on its Monday schedule or run by hand — deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running Deploy to Cloudflare Workers directly deploys regardless of the switch.
 
 The workflow:
 

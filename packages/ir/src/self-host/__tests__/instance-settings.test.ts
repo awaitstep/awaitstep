@@ -189,3 +189,13 @@ describe('readInstancePublicRules auditLog', () => {
     expect(readInstancePublicRules(body)?.auditLog).toBe(auditLog)
   })
 })
+
+describe('readInstancePublicRules noOwnerYet', () => {
+  it.each([
+    [{ signups: 'open' }, false],
+    [{ signups: 'open', noOwnerYet: true }, true],
+    [{ signups: 'open', noOwnerYet: false }, false],
+  ])('%j → %s', (body, noOwnerYet) => {
+    expect(readInstancePublicRules(body)?.noOwnerYet).toBe(noOwnerYet)
+  })
+})

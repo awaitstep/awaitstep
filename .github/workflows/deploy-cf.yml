@@ -76,7 +76,7 @@ env:
 #     CF_PLACEMENT_MODE             `smart` runs the Worker near its database.
 #
 #   Optional — deploy control:
-#     CF_DEPLOY_ENABLED             "true" to enable auto-deploy on push
+#     CF_DEPLOY_ENABLED             "true" lets a release promotion deploy
 #
 #   Optional — naming:
 #     CF_API_WORKER_NAME            API worker name (default: awaitstep-api)
@@ -108,7 +108,12 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    # Deploy when the switch is on, or when someone runs this workflow directly
+    # (a `workflow_dispatch` picks a target, so `inputs.target` is set). A
+    # promotion (`workflow_call`) passes no target, so it deploys only when the
+    # switch is on — `github.event_name` can't tell the two apart, because a
+    # manual promotion propagates its own `workflow_dispatch`.
+    if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || inputs.target != '' }}
     steps:
       - uses: actions/checkout@v4
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { handleOAuthUserInfo } from 'better-auth/oauth2'
@@ -148,6 +148,79 @@ describe('who owns the install', () => {
     expect(res.status).toBe(409)
     expect(JSON.stringify(await res.json())).toContain(LAST_INSTANCE_OWNER)
     expect(await t.accounts()).toEqual(['first@acme.test'])
+  })
+})
+
+describe('a mistyped INSTANCE_OWNER_EMAIL', () => {
+  it('logs a warning naming the setting when the named address never signs in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const t = setup({ ownerEmails: ['boss@acme.test'] })
+      await t.signIn('first@acme.test')
+      expect(await t.owners()).toEqual([])
+      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
+      expect(message).toContain('INSTANCE_OWNER_EMAIL')
+      expect(message).toContain('no owner')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('logs it once, not on every sign-in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const t = setup({ ownerEmails: ['boss@acme.test'] })
+      await t.signIn('first@acme.test')
+      await t.signIn('second@acme.test')
+      const count = warn.mock.calls.filter((c) =>
+        String(c[0]?.message).includes('INSTANCE_OWNER_EMAIL'),
+      ).length
+      expect(count).toBe(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('does not warn once the named address signs in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const t = setup({ ownerEmails: ['boss@acme.test'] })
+      await t.signIn('Boss@acme.test')
+      expect(await t.owners()).toEqual(['boss@acme.test'])
+      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
+      expect(message).not.toContain('INSTANCE_OWNER_EMAIL')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('also warns for a matching address whose account is not verified', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const t = setup({ ownerEmails: ['boss@acme.test'] })
+      await t.h.seed.person('u-boss', 'Boss', 'boss@acme.test', { emailVerified: false })
+      await t.rules.access.signedIn('u-boss')
+      expect(await t.owners()).toEqual([])
+      const message = warn.mock.calls.map((c) => c[0]?.message).join('\n')
+      expect(message).toContain('INSTANCE_OWNER_EMAIL')
+      expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(true)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('the public rules', () => {
+  it('say there is no owner yet only while INSTANCE_OWNER_EMAIL names none that signed in', async () => {
+    const t = setup({ ownerEmails: ['boss@acme.test'] })
+    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(true)
+    await t.signIn('Boss@acme.test')
+    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(false)
+  })
+
+  it('never say so without INSTANCE_OWNER_EMAIL', async () => {
+    const t = setup()
+    expect((await t.rules.settings.publicInfo!()).noOwnerYet).toBe(false)
   })
 })
 
