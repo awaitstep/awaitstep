@@ -94,6 +94,9 @@ export function createInstanceRules(
   let cached: { rules: InstanceRulesRow; at: number } | null = null
   // Once true it stays true: the last owner can't be removed or deleted.
   let ownerKnown = false
+  // Warned once that no account matched INSTANCE_OWNER_EMAIL: the same typo is
+  // one clear line, not one per sign-in.
+  let warnedNoOwner = false
   const withSecondStep = new Map<string, number>()
   // The switches as of the rules last read, kept while the saved list is the same one.
   let switches: { from: readonly string[]; applied: SelfHostSwitch[] } | null = null
@@ -147,6 +150,13 @@ export function createInstanceRules(
           if (await store.grantOwnerByEmail(userId, ownerEmails)) {
             cached = null
             await joined(userId, 'Named in INSTANCE_OWNER_EMAIL')
+          } else if (!warnedNoOwner && !(await get()).hasOwner) {
+            // A grant that found no match (or only an unverified one) while no
+            // one owns the install: the named address is wrong, so say so.
+            warnedNoOwner = true
+            log.warn(
+              'INSTANCE_OWNER_EMAIL is set, but no matching account has become owner yet, so this install has no owner. Fix the address (or sign in with it) and sign in again.',
+            )
           }
           return
         }
@@ -234,6 +244,9 @@ export function createInstanceRules(
         requireSecondStep: rules.requireSecondStep,
         setupDone: rules.setupAt !== null,
         auditLog: rules.auditLog,
+        // A named owner nobody has claimed yet: the dashboard says so, without
+        // the address (it never leaves the API).
+        noOwnerYet: ownerEmails.length > 0 && !rules.hasOwner,
       }
     },
   }

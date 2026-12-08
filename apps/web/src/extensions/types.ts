@@ -239,6 +239,11 @@ export interface WebExtensionSlots {
   'auth.challenge'?: ComponentType<SignInChallengeProps>
   /** Above the audit log's list: a notice of the extension's own (recording off, say). */
   'audit.notice'?: ComponentType
+  /**
+   * Above the dashboard's page content, in the frame's main column: a notice
+   * of the extension's own (an install with no owner yet, say).
+   */
+  'app.notice'?: ComponentType
 
   /** Workspace side panel, after the built-in pages: links to `workspace` pages. */
   'workspace.nav'?: ExtensionNavLink[]
