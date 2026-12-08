@@ -107,7 +107,7 @@ With the middleware above, Traefik adds `X-AwaitStep-Proxy` with your `TRUSTED_P
 **Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
 
 ::: info If the audit log still shows a `172.` address
-The proof did not reach AwaitStep, and the log says which: a line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ (or the label's `${TRUSTED_PROXY_SECRET}` was empty), while a line about forwarding headers being ignored means the middleware is not attached at all. To see what Traefik attached:
+The proof did not reach AwaitStep, and the log says which: a line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ, while a line about forwarding headers being ignored means no proof arrived: the middleware is not attached, or its label sends an empty value. To see what Traefik attached:
 
 ```bash
 docker inspect <container> --format '{{json .Config.Labels}}' | grep awaitstep-proxy
@@ -127,7 +127,7 @@ With Cloudflare's proxy in front (the orange cloud), Traefik's peer is a Cloudfl
 **1. Only Cloudflare can reach the server.** Either:
 
 - use a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points at Coolify's Traefik — the same address the domain used before, so Traefik and its middleware stay in the path — and keep ports 80 and 443 closed to the public in the server's firewall. cloudflared dials out, so nothing has to listen publicly; or
-- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain to authenticate that hop.
+- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Those ranges are shared by every Cloudflare account, so add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain, and have Traefik require that client certificate: turning it on in Cloudflare alone checks nothing.
 
 A client that reaches Traefik directly can send `CF-Connecting-IP` itself, and Traefik passes it on — which is why Cloudflare has to be the only way in.
 
