@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
-import { resolveWorkflowEnvVars, unresolvableEnvRefs } from '../lib/env-resolve.js'
+import { resolveWorkflowEnvVars } from '../lib/env-resolve.js'
 
 // A workflow's `{{global.env.X}}` references resolve against its place —
 // its workspace, then its project, then the organization (B4) — through
@@ -88,14 +88,5 @@ describe('resolving a workflow’s variables at its place', () => {
     await set(SALES, 'REGION', 'apac')
     const resolved = (await (await read()).json()) as { diagnostics?: { source: string }[] }
     expect(resolved.diagnostics?.filter((d) => d.source === 'env') ?? []).toEqual([])
-  })
-
-  it('judges a target project by that project and the org, never a workspace there', async () => {
-    await set(SALES, 'REGION', 'apac')
-    const sales = (await h.adapter.getWorkflowById('wf-sales'))!
-    // Project 202 cannot supply REGION: the org does not set it, nor does the project.
-    expect(await unresolvableEnvRefs(h.adapter, 'org-acme', 'p-202', sales)).toEqual(['REGION'])
-    await set(ORG, 'REGION', 'eu')
-    expect(await unresolvableEnvRefs(h.adapter, 'org-acme', 'p-202', sales)).toEqual([])
   })
 })

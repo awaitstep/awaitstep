@@ -166,8 +166,6 @@ curl -sS -X PATCH "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
 - `PUT /workflows/$WF/share` with `{"shared": true}` (or `false`) lists the
   workflow in the project's shared library for its other workspaces, and
   answers `{ "sharing": … }`. `409` means it moved meanwhile.
-- Moving a workflow to another project is a person's action in the dashboard;
-  a key is refused.
 
 ## Delete
 

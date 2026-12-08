@@ -80,8 +80,6 @@ describe.each([
     it('changes nothing once the workflow has left the workspace the caller was judged on', async () => {
       await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'])
       expect(await h.adapter.setWorkflowShared('wf-enrich', 'ws-sales', 'u-ama', true)).toBeNull()
-      // A workflow created in another project: the stale workspace id names nothing of it.
-      expect(await h.adapter.setWorkflowShared('wf-202', 'ws-sales', 'u-ama', true)).toBeNull()
       expect(await h.count('workflows', 'shared_at is not null')).toBe(0)
     })
 
