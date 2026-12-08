@@ -94,6 +94,7 @@ import type {
   Connection,
   DeployConfigLookup,
   DeployedConnection,
+  TakedownTarget,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -522,7 +523,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     this._workspaces = new WorkspacesAdapter(db, tables, this._dialect)
     this._workspaceRuns = new WorkspaceRunsAdapter(db, tables, this._dialect)
-    this._workflows = new WorkflowsAdapter(db, schema.workflows, schema.workspaces)
+    this._workflows = new WorkflowsAdapter(
+      db,
+      schema.workflows,
+      schema.workspaces,
+      schema.deployments,
+      schema.workflowVersions,
+    )
     this._shared = new SharedWorkflowsAdapter(db, tables, this._dialect)
     this._audit = new AuditAdapter(
       db,
@@ -1174,7 +1181,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
     return this._itemPage.liveAccounts(workflowId)
   }
-  getItemRemoval(workflowId: string): Promise<{ versions: number; runs: number } | null> {
+  getItemRemoval(
+    workflowId: string,
+  ): Promise<{ versions: number; runs: number; lockedLive: number } | null> {
     return this._itemPage.removal(workflowId)
   }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {
@@ -1483,7 +1492,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<Workflow> {
     return this._workflows.update(id, data)
   }
-  deleteWorkflow(id: string): Promise<void> {
+  deleteWorkflow(id: string): Promise<'deleted' | 'locked' | 'missing'> {
     return this._workflows.delete(id)
   }
   setWorkflowShared(
@@ -1727,6 +1736,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
   ): Promise<DeployedConnection | null> {
     return this._connections.getDeployedWith(id, organizationId, workflowId)
+  }
+  getTakedownTarget(
+    connectionId: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<TakedownTarget | null> {
+    return this._connections.getTakedownTarget(connectionId, organizationId, workflowId)
   }
   getLiveService(
     id: string | null,
@@ -2168,6 +2184,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null> {
     return this._deployments.readInFlight(workflowId)
   }
+  hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+    return this._workflows.hasLockedLiveVersion(workflowId)
+  }
   async isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = this._schema.deployments as any
@@ -2248,7 +2267,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this._deployments.takeDownOnConnection(workflowId, connectionId, before, takenDownBy)
   }
 

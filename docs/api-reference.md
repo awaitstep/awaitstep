@@ -308,6 +308,10 @@ Delete a workflow.
 | ----- | ---- | -------- | ----------- |
 | `id`  | path | yes      | Workflow ID |
 
+Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
+while a locked version is live on any of the workflow's accounts. Its test sessions
+keep running.
+
 ---
 
 ## Scripts
@@ -2632,6 +2636,9 @@ and its saved versions, stay as they are.
 As a trigger, the connection must be one the workflow has a successful
 deployment with: any other answers `404`
 `{ "error": "This workflow isn’t deployed with that connection" }`.
+
+Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
+when the version live on that connection is locked. Other connections are unaffected.
 
 ---
 

@@ -370,7 +370,7 @@ export class ItemPageAdapter extends ItemReads {
     return rows[0] ?? null
   }
 
-  /** Take down's choices: what is live on each account, newest first. */
+  /** Take down's choices: what is live on each account, newest first, and its lock. */
   async liveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
     const list = jsonArrayOf(
       this.dialect,
@@ -379,6 +379,7 @@ export class ItemPageAdapter extends ItemReads {
         account: LIVE.account,
         version: LIVE.version,
         deployedAt: isoText(this.dialect, LIVE.createdAt),
+        locked: this.flag(LIVE_LOCKED),
       },
       NEWEST_LIVE,
     )
@@ -392,13 +393,19 @@ export class ItemPageAdapter extends ItemReads {
     return readJsonArray<ItemLiveAccountRow>(rows[0]?.live)
   }
 
-  /** What Delete takes with it. */
-  async removal(workflowId: string): Promise<{ versions: number; runs: number } | null> {
+  /** What Delete takes with it, and how many accounts run a locked version. */
+  async removal(
+    workflowId: string,
+  ): Promise<{ versions: number; runs: number; lockedLive: number } | null> {
     const { wf, p } = this.item()
     const rows = await this.db
+      .with(this.live(workflowId))
       .select({
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
+        lockedLive: sql<number>`(select count(*) ${FROM_LIVE} where ${LIVE_LOCKED})`.mapWith(
+          Number,
+        ),
       })
       .from(wf)
       .innerJoin(p, eq(p.id, wf.projectId))

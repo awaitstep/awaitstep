@@ -167,6 +167,8 @@ export interface ItemLiveAccount {
   account: string
   version: number | null
   deployedAt: string
+  /** Its live version is locked: Take down is refused there. */
+  locked: boolean
 }
 
 /** What names an item above its page, and the workspace it is in. */
@@ -286,4 +288,6 @@ export interface ItemCodeChanges {
 export interface ItemRemoval {
   versions: number
   runs: number
+  /** Accounts whose live version is locked: Delete is refused while any is. */
+  lockedLive: number
 }
