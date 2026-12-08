@@ -43,9 +43,11 @@ import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
   compileClientIpPolicy,
+  hasMismatchedProof,
   headersForAuth,
   IGNORED_FORWARDING_WARNING,
   ignoresForwarding,
+  MISMATCHED_PROOF_WARNING,
   resolveClientIp,
   type ClientIpPolicy,
 } from './lib/client-ip.js'
@@ -196,10 +198,18 @@ export function createApp(deps: AppDeps) {
     deps.clientIpPolicy ?? { mode: 'proxied', proxySecrets: [], trustedProxies: [] },
   )
   let warnedIgnoredForwarding = false
+  let warnedMismatchedProof = false
   app.use('*', async (c, next) => {
     const peer = deps.connectionAddress?.(c)
     c.set('clientIp', resolveClientIp(c.req, peer, clientIpPolicy))
-    if (!warnedIgnoredForwarding && ignoresForwarding(c.req, peer, clientIpPolicy)) {
+    // A proof that matches nothing is the more specific story: the proxy was
+    // told a different secret. Don't also call that a proxy with no proof.
+    if (hasMismatchedProof(c.req, clientIpPolicy)) {
+      if (!warnedMismatchedProof) {
+        warnedMismatchedProof = true
+        log.warn(MISMATCHED_PROOF_WARNING)
+      }
+    } else if (!warnedIgnoredForwarding && ignoresForwarding(c.req, peer, clientIpPolicy)) {
       warnedIgnoredForwarding = true
       log.warn(IGNORED_FORWARDING_WARNING)
     }
