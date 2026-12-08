@@ -106,7 +106,51 @@ With the middleware above, Traefik adds `X-AwaitStep-Proxy` with your `TRUSTED_P
 
 **Check:** sign in from a phone on mobile data, then open **Audit log** in the organization sidebar. The sign-in should show your phone's public address, not a `10.` or `172.` address. Then check that a visitor can't pick their own address, with the six requests in [Visitor Addresses](../visitor-addresses#check-that-visitors-can-t-pick-their-own-address). The sixth must be refused.
 
-Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address. That includes Coolify behind Cloudflare's proxy: there, every visitor shares Cloudflare's edge addresses in the limits, and the steps in [Visitor Addresses → Behind Cloudflare](../visitor-addresses#behind-cloudflare) are for Caddy, not Traefik.
+::: info If the audit log still shows a `172.` address
+The proof did not reach AwaitStep, and the log says which: a line about `X-AwaitStep-Proxy` matching no `TRUSTED_PROXY_SECRET` means the two values differ (or the label's `${TRUSTED_PROXY_SECRET}` was empty), while a line about forwarding headers being ignored means the middleware is not attached at all. To see what Traefik attached:
+
+```bash
+docker inspect <container> --format '{{json .Config.Labels}}' | grep awaitstep-proxy
+```
+
+A label ending in `=` sends no header. Older Coolify versions did not attach `traefik.http.middlewares.*` labels; update Coolify.
+:::
+
+Leave Traefik's `forwardedHeaders.insecure` and `forwardedHeaders.trustedIPs` off for this setup. With either on, Traefik keeps an `X-Real-IP` the visitor sent, and visitors pick their own address.
+
+That `X-Real-IP` is the address Traefik saw. Behind Cloudflare's proxy it is a Cloudflare server, not the visitor; the section below fixes that.
+
+## Behind Cloudflare
+
+With Cloudflare's proxy in front (the orange cloud), Traefik's peer is a Cloudflare server, so `X-Real-IP` holds that address and every visitor shares its limits. Cloudflare puts the visitor's address in `CF-Connecting-IP`, which it sets on every request to your domain, and Traefik passes it on unchanged.
+
+**1. Only Cloudflare can reach the server.** Either:
+
+- use a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points at Coolify's Traefik — the same address the domain used before, so Traefik and its middleware stay in the path — and keep ports 80 and 443 closed to the public in the server's firewall. cloudflared dials out, so nothing has to listen publicly; or
+- keep Cloudflare's proxy (the orange cloud), set its SSL mode to **Full (strict)**, and allow ports 80 and 443 only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) in the server's firewall. Add [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain to authenticate that hop.
+
+A client that reaches Traefik directly can send `CF-Connecting-IP` itself, and Traefik passes it on — which is why Cloudflare has to be the only way in.
+
+**2. AwaitStep reads that header.** Keep the middleware and `TRUSTED_PROXY_SECRET` from steps 1 and 3 — the header is only read from a request Traefik proved — and add the header's name to the compose file's `environment:` block:
+
+```yaml
+environment:
+  TRUSTED_CLIENT_IP_HEADER: CF-Connecting-IP
+```
+
+Then redeploy. Do not set `TRUSTED_PROXY_HOPS`: another container on Coolify's network can then reach `awaitstep:3000` and name any address.
+
+**Check:**
+
+1. Sign in from a phone on mobile data, then open **Audit log**. The sign-in shows your public address, not a `172.` address and not a Cloudflare one (`162.159.` or `2a06:98c0:`).
+2. From your machine, try the origin directly, around Cloudflare, with a made-up header:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' --resolve workflows.example.com:443:<server-ip> \
+     -H 'CF-Connecting-IP: 198.51.100.7' https://workflows.example.com/api/health
+   ```
+
+   It must not connect: the origin's ports are closed to the public, and only Cloudflare reaches it. An answer means the origin is reachable directly, and a visitor there can name any address.
 
 ## Upgrades and backups
 
