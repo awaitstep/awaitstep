@@ -336,49 +336,6 @@ describe('createWebServer', () => {
   })
 })
 
-describe('createWebServer warnings', () => {
-  function withFrontProxy(logger = testLogger()) {
-    const api = fakeApi()
-    return {
-      logger,
-      server: createWebServer({
-        apiFetch: (request, env) => api.fetch(request, env),
-        ssrFetch: echoSsr,
-        staticRoot,
-        peerAddress: (c) => c.req.header(peerHeader),
-        hop: hop(true),
-        logger,
-      }),
-    }
-  }
-
-  const wrongProof = {
-    [peerHeader]: '172.18.0.2',
-    [PROXY_SECRET_HEADER]: 'b'.repeat(64),
-    'x-real-ip': '198.51.100.9',
-  }
-
-  it('says a wrong proxy secret once, and keys the request on its connection', async () => {
-    const { logger, server: instance } = withFrontProxy()
-    const first = await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
-    expect(await first.json()).toMatchObject({ client: '172.18.0.2' })
-    await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
-    expect(logger.warn).toHaveBeenCalledTimes(1)
-    expect(logger.warn.mock.calls[0]![0]).toContain('matches no TRUSTED_PROXY_SECRET')
-  })
-
-  it('names a missing proof separately from a wrong one', async () => {
-    const { logger, server: instance } = withFrontProxy()
-    await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
-    await instance.request('/api/echo', {
-      method: 'POST',
-      headers: { [peerHeader]: '172.18.0.2', 'x-real-ip': '198.51.100.9' },
-    })
-    expect(logger.warn).toHaveBeenCalledTimes(2)
-    expect(logger.warn.mock.calls[1]![0]).toContain('without proving it came from a trusted proxy')
-  })
-})
-
 describe('serveAddressesFromEnv', () => {
   it.each([
     { env: {}, baseURL: 'http://localhost:3000', apiPort: 8080, webPort: 3000 },

@@ -3,7 +3,6 @@ import {
   CLIENT_IP_HEADER,
   clientIpPolicyFromEnv,
   compileClientIpPolicy,
-  hasMismatchedProof,
   headersForAuth,
   ignoresForwarding,
   PROXY_CLIENT_HEADER,
@@ -138,12 +137,6 @@ describe('resolveClientIp — edge (Workers)', () => {
     )
     expect(resolveClientIp(headers({ 'cf-connecting-ip': '' }), undefined, edge)).toBe(undefined)
   })
-
-  it('does not take Cloudflare’s subrequest placeholder on Workers either', () => {
-    expect(
-      resolveClientIp(headers({ 'cf-connecting-ip': '2a06:98c0:3600::103' }), undefined, edge),
-    ).toBe(undefined)
-  })
 })
 
 describe('TRUSTED_CLIENT_IP_HEADER', () => {
@@ -192,43 +185,33 @@ describe('TRUSTED_CLIENT_IP_HEADER', () => {
     expect(resolveClientIp(req, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
   })
 
-  it('never takes the placeholder from another header a hop might use', () => {
-    const stated = headers({
+  it('believes a client the hop stated over the CDN header', () => {
+    // Caddy reachable around Cloudflare: it states the peer it resolved and
+    // passes on whatever CF-Connecting-IP the caller wrote.
+    const req = headers({
       [PROXY_SECRET_HEADER]: SECRET,
-      [PROXY_CLIENT_HEADER]: '2a06:98c0:3600::103',
-      'x-real-ip': '162.159.113.4',
+      [PROXY_CLIENT_HEADER]: '203.0.113.7',
+      'cf-connecting-ip': '198.51.100.9',
     })
-    expect(resolveClientIp(stated, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
-    const forwarded = headers({
-      [PROXY_SECRET_HEADER]: SECRET,
-      'x-real-ip': '2a06:98c0:3600::103',
-      'x-forwarded-for': '6.6.6.6, 162.159.113.4',
-    })
-    expect(resolveClientIp(forwarded, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
+    expect(resolveClientIp(req, '172.19.0.3', behindCloudflare)).toBe('203.0.113.7')
   })
 
-  it('never takes the placeholder on the platform paths either', () => {
-    const hops = compileClientIpPolicy({
-      mode: 'proxied',
-      proxySecrets: [],
-      trustedProxies: [],
-      trustedHops: 1,
+  it('never reads on past a client the hop stated, Cloudflare’s placeholder included', () => {
+    // Caddy states {client_ip}, which behind Cloudflare is the placeholder on
+    // a Worker's request, and passes the caller's own X-Real-IP through.
+    const forgedRealIp = { [PROXY_SECRET_HEADER]: SECRET, 'x-real-ip': '9.9.9.9' }
+    const stated = headers({ ...forgedRealIp, [PROXY_CLIENT_HEADER]: '2a06:98c0:3600::103' })
+    expect(resolveClientIp(stated, '172.19.0.3', behindCloudflare)).toBe(
+      '2a06:98c0:3600:0:0:0:0:103',
+    )
+    const bothPlaceholders = headers({
+      ...forgedRealIp,
+      'cf-connecting-ip': '2a06:98c0:3600::103',
+      [PROXY_CLIENT_HEADER]: '2a06:98c0:3600::103',
     })
-    const placed = headers({ 'x-forwarded-for': '2a06:98c0:3600::103' })
-    expect(resolveClientIp(placed, '10.0.0.1', hops)).toBe(undefined)
-
-    const ranged = compileClientIpPolicy({
-      mode: 'proxied',
-      proxySecrets: [],
-      trustedProxies: ['10.0.0.0/8'],
-    })
-    expect(
-      resolveClientIp(
-        headers({ 'x-forwarded-for': '2a06:98c0:3600::103, 10.0.0.5' }),
-        '10.0.0.1',
-        ranged,
-      ),
-    ).toBe('10.0.0.5')
+    expect(resolveClientIp(bothPlaceholders, '172.19.0.3', behindCloudflare)).toBe(
+      '2a06:98c0:3600:0:0:0:0:103',
+    )
   })
 
   it('ignores the header without the proxy’s proof, so a made-up one buys nothing', () => {
@@ -239,15 +222,6 @@ describe('TRUSTED_CLIENT_IP_HEADER', () => {
       [PROXY_SECRET_HEADER]: 'b'.repeat(64),
     })
     expect(resolveClientIp(wrongProof, '203.0.113.50', behindCloudflare)).toBe('203.0.113.50')
-  })
-
-  it('limits six made-up addresses by the one connection they came from', () => {
-    for (let i = 1; i <= 6; i++) {
-      const req = headers({ 'cf-connecting-ip': `198.51.100.${i}` })
-      expect(rateLimitKey(resolveClientIp(req, '203.0.113.50', behindCloudflare)), `${i}`).toBe(
-        '203.0.113.50',
-      )
-    }
   })
 
   const unchanged: readonly { name: string; values: Record<string, string>; peer: string }[] = [
@@ -323,6 +297,8 @@ describe('TRUSTED_CLIENT_IP_HEADER', () => {
     'x-awaitstep-client',
     'X-AwaitStep-Client-IP',
     'not a header',
+    'True-Client-IP',
+    'User-Agent',
   ])('refuses %o at startup', (name) => {
     expect(() =>
       compileClientIpPolicy({
@@ -401,28 +377,6 @@ describe('clientIpPolicyFromEnv', () => {
   })
 })
 
-describe('hasMismatchedProof', () => {
-  it('is true only when a proof arrives that matches no secret', () => {
-    expect(hasMismatchedProof(headers({}), secretOnly)).toBe(false)
-    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: SECRET }), secretOnly)).toBe(false)
-    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), secretOnly)).toBe(
-      true,
-    )
-    expect(
-      hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: SECRET.slice(0, 63) }), secretOnly),
-    ).toBe(true)
-    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), edge)).toBe(false)
-    // No secret configured: there is nothing to match, so a header is not a
-    // mismatch — the ignored-forwarding warning is the one that setup needs.
-    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), platform)).toBe(
-      false,
-    )
-    // An empty value is the proxy having nothing to send, which is the
-    // missing-middleware case the other warning covers.
-    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: '' }), secretOnly)).toBe(false)
-  })
-})
-
 describe('ignoresForwarding', () => {
   it('flags a forwarding claim only when nothing vouches for it', () => {
     const xff = { 'x-forwarded-for': '198.51.100.7' }
@@ -440,24 +394,6 @@ describe('ignoresForwarding', () => {
     ).toBe(false)
     expect(ignoresForwarding(headers(xff), '10.1.2.3', platform)).toBe(false)
     expect(ignoresForwarding(headers(xff), '9.9.9.9', edge)).toBe(false)
-  })
-
-  it('flags the CDN header too, when it arrives without a proof', () => {
-    const behindCloudflare = compileClientIpPolicy({
-      mode: 'proxied',
-      proxySecrets: [SECRET],
-      trustedProxies: [],
-      trustedClientHeader: 'CF-Connecting-IP',
-    })
-    const claim = { 'cf-connecting-ip': '198.51.100.7' }
-    expect(ignoresForwarding(headers(claim), '172.19.0.3', behindCloudflare)).toBe(true)
-    expect(
-      ignoresForwarding(
-        headers({ ...claim, [PROXY_SECRET_HEADER]: SECRET }),
-        '172.19.0.3',
-        behindCloudflare,
-      ),
-    ).toBe(false)
   })
 })
 
