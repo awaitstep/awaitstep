@@ -479,6 +479,7 @@ describe.each([
       {
         accountId: 'c-two',
         account: 'Second',
+        versionId: 'v-enrich-1',
         version: 1,
         deployedAt: '2026-10-25T00:00:00.000Z',
         locked: false,
@@ -486,6 +487,7 @@ describe.each([
       {
         accountId: 'c-seed',
         account: 'Seed account',
+        versionId: 'v-enrich-2',
         version: 2,
         deployedAt: '2026-10-22T00:00:00.000Z',
         locked: true,
@@ -493,15 +495,21 @@ describe.each([
     ])
   })
 
-  it('counts what Delete takes with it, and the accounts running a locked version', async () => {
-    await h.db
-      .update(h.schema.workflowVersions)
-      .set({ locked: 1 })
-      .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+  it('counts what Delete takes with it, and names the accounts running a locked version', async () => {
     expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({
       versions: 2,
       runs: 3,
-      lockedLive: 1,
+      lockedLive: [],
+    })
+    await account('c-two', 'Second')
+    await deploy({ id: 'd-two', connectionId: 'c-two' })
+    await lock('v-enrich-2')
+    expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({
+      versions: 2,
+      runs: 3,
+      lockedLive: [
+        { accountId: 'c-seed', account: 'Seed account', versionId: 'v-enrich-2', version: 2 },
+      ],
     })
   })
 })

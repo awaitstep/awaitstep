@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ItemHead, ItemRemoval } from '@awaitstep/ir'
 import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
-import { deleteBlockedReason } from '../../lib/workflows/delete-choice'
+import { deleteLocks } from '../../lib/workflows/delete-choice'
 import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
 import type { useWorkflowActions } from '../dashboard/use-workflow-actions'
@@ -14,6 +14,7 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Bone } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
 import { FailureLine } from './failure-line'
+import { LockedLiveBanner } from './locked-live-banner'
 
 type Actions = ReturnType<typeof useWorkflowActions>
 
@@ -96,11 +97,16 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
             options={options}
           />
         )}
-        {lockedReason && <p className="text-sm text-status-warning">{lockedReason}</p>}
-        <p className="text-sm text-muted-foreground">
-          The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
-          finish. You can deploy it again any time.
-        </p>
+        {target && lockedReason ? (
+          <LockedLiveBanner workflowId={item.id} versionId={target.versionId}>
+            {lockedReason}
+          </LockedLiveBanner>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
+            finish. You can deploy it again any time.
+          </p>
+        )}
         <FailureLine error={query.error} general="Couldn’t read where it’s live" />
         <FailureLine error={takedown.error} general="Couldn’t take it down" />
       </div>
@@ -131,7 +137,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
   // Counted as of opening; without it the line says less, and Delete still works.
   const removal = useQuery(queries.itemPage.removal(item.id))
   const word = item.kind === 'script' ? 'function' : 'workflow'
-  const blockedReason = deleteBlockedReason(removal.data)
+  const locks = deleteLocks(removal.data)
 
   function handleConfirm() {
     remove.mutate()
@@ -162,7 +168,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             variant="destructive"
             onClick={handleConfirm}
             loading={remove.isPending || remove.isSuccess}
-            disabled={blockedReason !== null}
+            disabled={locks.length > 0}
           >
             Delete {word}
           </Button>
@@ -171,7 +177,11 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{deleteLine(item.kind, removal.data)}</p>
-        {blockedReason && <p className="text-sm text-status-warning">{blockedReason}</p>}
+        {locks.map((l) => (
+          <LockedLiveBanner key={l.accountId} workflowId={item.id} versionId={l.versionId}>
+            {l.reason}
+          </LockedLiveBanner>
+        ))}
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>

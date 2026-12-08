@@ -6,6 +6,7 @@ function live(accountId: string, overrides: Partial<ItemLiveAccount> = {}): Item
   return {
     accountId,
     account: `Account ${accountId}`,
+    versionId: `v-${accountId}`,
     version: 1,
     deployedAt: '2026-10-21T00:00:00.000Z',
     locked: false,
@@ -50,5 +51,12 @@ describe('takeDownChoice', () => {
     expect(choice.target).toBe(free)
     expect(choice.lockedReason).toBeNull()
     expect(takeDownChoice([locked, free], 'a').lockedReason).toContain('Production')
+  })
+
+  it('names the version as the API does when its number is not known', () => {
+    const locked = live('a', { account: 'Production', version: null, locked: true })
+    expect(takeDownChoice([locked], 'a').lockedReason).toBe(
+      'The live version is locked on Production. Unlock it before taking it down.',
+    )
   })
 })

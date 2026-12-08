@@ -11,6 +11,7 @@ import type {
   ItemRunGraphRow,
   ItemHeadRow,
   ItemLiveAccountRow,
+  ItemRemovalRow,
   ItemOverviewRow,
   ItemRunTargetRow,
   ItemRunsPage,
@@ -1181,9 +1182,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
     return this._itemPage.liveAccounts(workflowId)
   }
-  getItemRemoval(
-    workflowId: string,
-  ): Promise<{ versions: number; runs: number; lockedLive: number } | null> {
+  getItemRemoval(workflowId: string): Promise<ItemRemovalRow | null> {
     return this._itemPage.removal(workflowId)
   }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {

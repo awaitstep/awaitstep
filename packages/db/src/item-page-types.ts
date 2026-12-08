@@ -112,9 +112,26 @@ export interface ItemDeploymentDetailRow {
 export interface ItemLiveAccountRow {
   accountId: string
   account: string
+  /** Null once the version is deleted; a deleted version is never locked. */
+  versionId: string | null
   version: number | null
   deployedAt: string
   locked: boolean
+}
+
+/** An account whose live version is locked, so Delete is refused. */
+export interface ItemLockedLiveRow {
+  accountId: string
+  account: string
+  versionId: string
+  version: number
+}
+
+/** What Delete takes with it, and the locked live versions refusing it. */
+export interface ItemRemovalRow {
+  versions: number
+  runs: number
+  lockedLive: ItemLockedLiveRow[]
 }
 
 /** Deploy's head and summary: what goes out, and what it replaces on each account. */
@@ -245,8 +262,6 @@ export interface ItemPageReads {
   ): Promise<ItemDeploymentDetailRow | null>
   /** What is live on each account, newest first. */
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]>
-  /** What deleting it takes with it, and how many accounts run a locked version. */
-  getItemRemoval(
-    workflowId: string,
-  ): Promise<{ versions: number; runs: number; lockedLive: number } | null>
+  /** What deleting it takes with it, and the locked live versions that refuse it. */
+  getItemRemoval(workflowId: string): Promise<ItemRemovalRow | null>
 }
