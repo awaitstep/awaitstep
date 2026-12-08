@@ -308,6 +308,8 @@ export type {
   ItemRunGraphRow,
   ItemHeadRow,
   ItemLiveAccountRow,
+  ItemLockedLiveRow,
+  ItemRemovalRow,
   ItemLiveDeploymentFields,
   ItemOverviewRow,
   ItemPageReads,

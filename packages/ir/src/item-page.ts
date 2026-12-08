@@ -165,6 +165,8 @@ export interface ItemDeploymentDetail {
 export interface ItemLiveAccount {
   accountId: string
   account: string
+  /** The version live there, to unlock it; null once that version is deleted. */
+  versionId: string | null
   version: number | null
   deployedAt: string
   /** Its live version is locked: Take down is refused there. */
@@ -289,5 +291,13 @@ export interface ItemRemoval {
   versions: number
   runs: number
   /** Accounts whose live version is locked: Delete is refused while any is. */
-  lockedLive: number
+  lockedLive: ItemLockedLive[]
+}
+
+/** An account whose live version is locked, and that version, to unlock it. */
+export interface ItemLockedLive {
+  accountId: string
+  account: string
+  versionId: string
+  version: number
 }

@@ -4,8 +4,9 @@ import { useApi } from '../../contexts/api-client-context'
 import { itemPageKey } from '../../lib/workflows/item-page-cache'
 
 /**
- * Locks or unlocks the newest live version: while it's locked, no other version
- * replaces it on the accounts it runs on. The same lock the Versions list always had.
+ * Locks or unlocks a live version (the ⋯ menu's is the newest): while it's locked,
+ * no other version replaces it on the accounts it runs on, and it is neither taken
+ * down nor deleted. The same lock the Versions list always had.
  */
 export function useLockDeployed(workflowId: string, versionId: string | undefined) {
   const api = useApi()

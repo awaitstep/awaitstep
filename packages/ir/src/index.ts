@@ -556,6 +556,7 @@ export type {
   ItemOverview,
   ItemPlace,
   ItemRemoval,
+  ItemLockedLive,
   ItemRunHour,
   ItemRunListRow,
   ItemRunRow,

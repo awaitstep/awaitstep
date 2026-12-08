@@ -1,4 +1,5 @@
 import type { ItemLiveAccount } from '@awaitstep/ir'
+import { lockedVersionName } from './locked-version'
 
 export interface TakeDownChoice {
   /** The account it stops on; undefined once that one is no longer live. */
@@ -20,7 +21,7 @@ export function takeDownChoice(
   const target = live.find((l) => l.accountId === choice)
   const lost = choice !== null && !target
   const lockedReason = target?.locked
-    ? `Version ${target.version} is locked on ${target.account}. Unlock it before taking it down.`
+    ? `${lockedVersionName(target.version)} is locked on ${target.account}. Unlock it before taking it down.`
     : null
   return { target, choosing: live.length > 1 || (lost && live.length > 0), lockedReason }
 }
