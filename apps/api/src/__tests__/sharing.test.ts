@@ -253,7 +253,7 @@ describe('workflow sharing', () => {
       await share('u-ama', 'wf-sales', true)
     })
 
-    it('keeps the share within the project and drops it when the workflow leaves', async () => {
+    it('keeps the share when the workflow moves to another workspace in the project', async () => {
       const within = await h.app.request(
         '/api/workspaces/ws-sales/move-workflows',
         h.as('u-ama', h.json({ workflowIds: ['wf-sales'], targetWorkspaceId: 'ws-ops' })),
@@ -261,14 +261,6 @@ describe('workflow sharing', () => {
       expect(within.status).toBe(200)
       const shared = await read('u-ama', '/projects/p-101/shared')
       expect(shared.body.data[0]).toMatchObject({ id: 'wf-sales', from: { slug: 'ops' } })
-
-      const out = await h.app.request(
-        '/api/workflows/wf-sales/move?projectId=p-101',
-        h.as('u-ama', h.json({ targetProjectId: 'p-202' }, 'PATCH')),
-      )
-      expect(out.status).toBe(200)
-      expect((await h.adapter.getWorkflowById('wf-sales'))!.sharedAt).toBeNull()
-      expect((await read('u-ama', '/projects/p-101/shared')).body.data).toEqual([])
     })
   })
 })

@@ -675,15 +675,6 @@ describe.each([
       expect(await h.count('workflows', "id = 'wf-bad'")).toBe(0)
     })
 
-    it('moves a workflow to another project and into that project’s oldest workspace', async () => {
-      const moved = await h.adapter.moveWorkflowToProject('wf-enrich', 'p-202')
-      expect(moved).toMatchObject({ id: 'wf-enrich', projectId: 'p-202', workspaceId: 'ws-202' })
-      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
-      // Its runs now count against the new workspace, not the old one.
-      expect((await h.adapter.getWorkspaceGeneral('ws-202'))!.workflows).toBe(2)
-      expect(await h.adapter.moveWorkflowToProject('nope', 'p-202')).toBeNull()
-    })
-
     it('lists with status, filtered by workspace and kind, with recent runs and the live version', async () => {
       const all = await h.adapter.listWorkflowsWithStatus('p-101')
       expect(all.data).toHaveLength(4)

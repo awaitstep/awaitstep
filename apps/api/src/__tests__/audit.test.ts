@@ -294,7 +294,7 @@ describe('audit log', () => {
       })
     })
 
-    it('records workflow moves, between workspaces and between projects', async () => {
+    it('records workflow moves between workspaces', async () => {
       await h.seed.workflow('wf-two', 'p-101', 'ws-sales', 'Second')
       expect(
         (
@@ -304,19 +304,8 @@ describe('audit log', () => {
           })
         ).status,
       ).toBe(200)
-      expect(
-        (
-          await send(
-            'u-ama',
-            '/workflows/wf-ops/move?projectId=p-101',
-            { targetProjectId: 'p-202' },
-            'PATCH',
-          )
-        ).status,
-      ).toBe(200)
       expect((await events()).map((e) => [e.event, e.target, e.detail, e.scope.name])).toEqual(
         expect.arrayContaining([
-          ['workflow.move', 'In ops', 'To Project 202 · Dashboard', 'Project 101 · Ops'],
           ['workflow.move', 'In sales', 'To Ops · Dashboard', 'Project 101 · Sales'],
           ['workflow.move', 'Second', 'To Ops · Dashboard', 'Project 101 · Sales'],
         ]),

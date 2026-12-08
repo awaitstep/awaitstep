@@ -1040,21 +1040,6 @@ const mockDb: DatabaseAdapter = {
   async deleteWorkflow(id) {
     store.workflows.delete(id)
   },
-  async moveWorkflowToProject(id, targetProjectId) {
-    const wf = store.workflows.get(id)
-    const home = workspacesOf(targetProjectId)[0]
-    if (!wf || !home) return null
-    const moved = {
-      ...wf,
-      projectId: targetProjectId,
-      workspaceId: home.id,
-      sharedBy: null,
-      sharedAt: null,
-      updatedAt: now(),
-    }
-    store.workflows.set(id, moved)
-    return moved
-  },
   // The audit log runs through the real database in audit.test.ts; the fake
   // keeps what was written so a route test can look.
   async insertAuditEvents(rows) {

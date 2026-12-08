@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { createTestApp, resetStore, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
+import {
+  createTestApp,
+  resetStore,
+  TEST_ORG_ID,
+  TEST_USER_ID,
+  TEST_PROJECT_ID,
+  mockDb,
+} from './helpers.js'
 
 function url(path: string) {
   return `${path}${path.includes('?') ? '&' : '?'}projectId=${TEST_PROJECT_ID}`
@@ -235,10 +242,11 @@ describe('workflows in projects and workspaces', () => {
     app = createTestApp()
   })
 
-  it('moves a workflow to another project and into that project’s oldest workspace', async () => {
+  it('has no route that moves a workflow to another project', async () => {
+    // A signed-in admin of both projects still cannot move it: the route is gone.
     await mockDb.createProject({
       id: 'p-other',
-      organizationId: 'test-org-1',
+      organizationId: TEST_ORG_ID,
       name: 'Other',
       slug: 'other',
       defaultWorkspaceId: 'ws-other',
@@ -247,21 +255,22 @@ describe('workflows in projects and workspaces', () => {
       await app.request(url('/api/workflows'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Mover' }),
+        body: JSON.stringify({ name: 'Stays put' }),
       })
     ).json()
+    const before = (await mockDb.getWorkflowById(created.id))!
 
     const res = await app.request(url(`/api/workflows/${created.id}/move`), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ targetProjectId: 'p-other' }),
     })
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.workflow).toMatchObject({ projectId: 'p-other', workspaceId: 'ws-other' })
-    // Nothing of it is left in the old project's workspace.
-    const old = await (await app.request(url('/api/workflows'))).json()
-    expect(old.data.map((w: { id: string }) => w.id)).not.toContain(created.id)
+
+    expect(res.status).toBe(404)
+    expect(await mockDb.getWorkflowById(created.id)).toMatchObject({
+      projectId: before.projectId,
+      workspaceId: before.workspaceId,
+    })
   })
 
   it('keeps env vars off the list and masks them — by flag or SECRET_ name — on the read', async () => {

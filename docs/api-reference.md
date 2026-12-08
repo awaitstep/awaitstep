@@ -267,29 +267,6 @@ Update a workflow's name, description, environment variables, trigger code, depe
 
 To avoid overwriting someone else's change, also send `envVarsBase`: the `envVars` string exactly as you last read it. If the stored variables are different now, the call answers `409` and saves nothing.
 
-### `PATCH /workflows/:id/move`
-
-The workflow lands in the target project's oldest workspace. A share to
-the old project does not follow it: it arrives unshared.
-
-Move a workflow to another project within the same organization. Returns
-`warnings` naming any `{{global.env.X}}` reference the destination cannot
-satisfy — checked across both project and organization scope, the same way
-a deploy resolves them.
-
-**Permission:** session only — a move crosses project boundaries, so any API
-key answers `403`.
-
-| Param | In   | Required | Description |
-| ----- | ---- | -------- | ----------- |
-| `id`  | path | yes      | Workflow ID |
-
-```json
-{
-  "targetProjectId": "project-id"
-}
-```
-
 ### `PUT /workflows/:id/share`
 
 Share a workflow or function to its project, or stop. A shared item is

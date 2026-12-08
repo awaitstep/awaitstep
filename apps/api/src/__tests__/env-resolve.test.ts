@@ -90,7 +90,7 @@ describe('resolving a workflow’s variables at its place', () => {
     expect(resolved.diagnostics?.filter((d) => d.source === 'env') ?? []).toEqual([])
   })
 
-  it('judges a move into another project by that project and the org, never a workspace there', async () => {
+  it('judges a target project by that project and the org, never a workspace there', async () => {
     await set(SALES, 'REGION', 'apac')
     const sales = (await h.adapter.getWorkflowById('wf-sales'))!
     // Project 202 cannot supply REGION: the org does not set it, nor does the project.
