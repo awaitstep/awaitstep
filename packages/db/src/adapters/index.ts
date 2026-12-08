@@ -1479,7 +1479,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       triggerCode?: string | null
       dependencies?: string | null
       deployConfig?: string | null
-      projectId?: string
     },
   ): Promise<Workflow> {
     return this._workflows.update(id, data)

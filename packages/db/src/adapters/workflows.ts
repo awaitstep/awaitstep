@@ -99,13 +99,31 @@ export class WorkflowsAdapter {
       triggerCode?: string | null
       dependencies?: string | null
       deployConfig?: string | null
-      projectId?: string
     },
   ): Promise<Workflow> {
-    const now = new Date().toISOString()
+    // Named columns, never a spread: a workflow's project and workspace are
+    // set where it is created or moved between workspaces, never by an edit.
+    const {
+      name,
+      description,
+      currentVersionId,
+      envVars,
+      triggerCode,
+      dependencies,
+      deployConfig,
+    } = data
     await this.db
       .update(this.table)
-      .set({ ...data, updatedAt: now })
+      .set({
+        name,
+        description,
+        currentVersionId,
+        envVars,
+        triggerCode,
+        dependencies,
+        deployConfig,
+        updatedAt: new Date().toISOString(),
+      })
       .where(eq(this.table.id, id))
     const updated = await this.getById(id)
     if (!updated) throw new Error(`Workflow ${id} not found`)
