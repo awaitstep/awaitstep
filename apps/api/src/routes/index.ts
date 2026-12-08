@@ -525,7 +525,6 @@ export function createRouter(
     '/workflows/:workflowId/summary',
     '/workflows/:workflowId/versions',
     '/workflows/:workflowId/versions/:versionId',
-    '/workflows/:workflowId/source',
     '/workflows/:workflowId/project',
     '/workflows/:workflowId/project/convert-handlers',
     '/workflows/:workflowId/files/*',
@@ -536,8 +535,10 @@ export function createRouter(
   ]) {
     router.get(path, key('workflows', 'read'))
   }
-  // A workflow's custom nodes and modules are Library code: a key needs to read both.
+  // A workflow's source, custom nodes and modules carry Library code: a key
+  // needs to read both.
   for (const path of [
+    '/workflows/:workflowId/source',
     '/workflows/:workflowId/custom-nodes',
     '/workflows/:workflowId/custom-nodes/templates',
     '/workflows/:workflowId/source/modules',
