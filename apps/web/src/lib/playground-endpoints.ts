@@ -343,7 +343,7 @@ export const endpoints: EndpointDef[] = [
     method: 'GET',
     path: '/api/workflows/:workflowId/source',
     label: 'Get deployable source',
-    permission: 'workflows:read',
+    permission: 'workflows:read, library:read',
     params: [
       { name: 'workflowId', in: 'path', required: true },
       { name: 'versionId', in: 'query', required: false },

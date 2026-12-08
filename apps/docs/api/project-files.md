@@ -34,6 +34,9 @@ a cell of the `workflows` resource — on a project key or a workspace key
 
 So a key that only reads can still answer "is this workflow healthy?" — but
 creating a file needs `workflows:write`, and running one `workflows:run`.
+Reading the generated bundle (`GET /source`) needs `library:read` as well,
+because it carries the Library code the workflow uses; a workspace key is
+refused when the version uses a module or custom node from the project.
 A workspace key sees only its own workspace's workflows; one elsewhere in
 the project is `404`.
 
@@ -297,7 +300,8 @@ project, which is everything above — put the code there and import it with
 
 The whole generated bundle is readable at any time through
 `GET /workflows/:id/source`, project files folded in, which is what the code
-workspace shows.
+workspace shows. It needs `library:read` as well as `workflows:read` (see
+[Permissions](#permissions)).
 
 ## A complete pass
 

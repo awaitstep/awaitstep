@@ -239,7 +239,7 @@ These endpoints read what a workflow generates and manage the files you write. T
 
 | Endpoint                                                                                    | Scope                               | Purpose                                                                                   |
 | ------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| <span class="api-method get">GET</span> `/workflows/:workflowId/source`                     | `workflows:read`                    | The generated source for a version, read-only. `?versionId=` picks one                    |
+| <span class="api-method get">GET</span> `/workflows/:workflowId/source`                     | `workflows:read` and `library:read` | The generated source for a version, read-only. `?versionId=` picks one                    |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/source/modules`             | `workflows:read` and `library:read` | The library modules named in `?slugs=` (up to 100), as the next deploy would resolve them |
 | <span class="api-method post">POST</span> `/workflows/:workflowId/source/check`             | `workflows:read`                    | Everything `GET /source` finds, without the source. Read-only, takes candidate files      |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/project`                    | `workflows:read`                    | The project's files, conventions and limits                                               |
@@ -250,6 +250,8 @@ These endpoints read what a workflow generates and manage the files you write. T
 | <span class="api-method post">POST</span> `/workflows/:workflowId/project/convert-handlers` | `workflows:write`                   | Convert the legacy `handlers.ts`                                                          |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/custom-nodes`               | `workflows:read` and `library:read` | The library custom nodes the workflow can place                                           |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/custom-nodes/templates`     | `workflows:read` and `library:read` | Templates of the custom nodes named in `?types=` (up to 100)                              |
+
+`GET /source` carries the Library code the workflow uses, so a workspace key is refused with `403` when the version uses a module or custom node from the project.
 
 ---
 
