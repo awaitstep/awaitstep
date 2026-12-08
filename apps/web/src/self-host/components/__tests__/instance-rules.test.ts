@@ -8,7 +8,6 @@ const rules: InstancePublicRules = {
   requireSecondStep: false,
   setupDone: true,
   auditLog: true,
-  noOwnerYet: false,
 }
 
 describe('instanceSession', () => {

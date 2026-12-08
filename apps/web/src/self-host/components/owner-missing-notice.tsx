@@ -1,17 +1,17 @@
 import { Banner } from '../../components/ui/banner'
-import { useInstanceSession } from '../rules'
+import { useInstanceOwnerMissing } from '../data'
 
 /**
  * Above the dashboard while `INSTANCE_OWNER_EMAIL` names no account that has
- * become owner yet: the signed-in person is told the install has no owner,
- * without showing the configured address.
+ * become owner yet. It names the setting, never the configured address.
  */
 export function OwnerMissingNotice() {
-  const noOwnerYet = useInstanceSession()?.rules.noOwnerYet === true
-  if (!noOwnerYet) return null
+  const { data } = useInstanceOwnerMissing()
+  if (data?.ownerMissing !== true) return null
   return (
     <Banner tone="warn">
-      This install has no owner yet — INSTANCE_OWNER_EMAIL doesn't match your account.
+      This install has no owner yet. The account named in INSTANCE_OWNER_EMAIL becomes owner when it
+      signs in with a verified address.
     </Banner>
   )
 }

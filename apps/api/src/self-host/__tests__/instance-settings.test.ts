@@ -113,7 +113,6 @@ describe('the General tab', () => {
           requireSecondStep: false,
           setupDone: true,
           auditLog: true,
-          noOwnerYet: false,
         },
       },
     })

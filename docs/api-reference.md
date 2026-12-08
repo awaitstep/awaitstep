@@ -3995,7 +3995,7 @@ The rules of a self-hosted install, for its **instance owners**: the oldest
 account on the install (or the addresses in `INSTANCE_OWNER_EMAIL`), and
 anyone an owner adds. They are the `instance` extension's routes, under
 `/ext/instance`, with a session. No `?org=`. Anyone else gets `403`
-`{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me`);
+`{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me` and `GET /ext/instance/owner-missing`);
 a hosted instance has none of these routes (`404`). The four writes
 ask to [confirm it's you](#your-account) first and allow 30 a minute.
 
@@ -4007,6 +4007,10 @@ written even with `auditLog` off.
 #### `GET /ext/instance/me`
 
 Any signed-in person, before a required second step too: `{ "owner": true }` when they own the install.
+
+#### `GET /ext/instance/owner-missing`
+
+Any signed-in person: `{ "ownerMissing": true }` while `INSTANCE_OWNER_EMAIL` is set and no account owns the install yet. It never includes the address.
 
 #### `GET /ext/instance/settings`
 
