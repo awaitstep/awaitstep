@@ -188,6 +188,16 @@ export type DeployedConnection = Connection & {
   deployedTrigger: string | null
 }
 
+/**
+ * A connection a take down can act on, and the version its newest successful
+ * deploy there carries: its number (null with no live deploy), and whether
+ * that version is locked.
+ */
+export type TakedownTarget = Connection & {
+  liveVersion: number | null
+  liveLocked: boolean
+}
+
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
   id: string

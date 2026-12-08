@@ -5,6 +5,8 @@ export interface TakeDownChoice {
   target: ItemLiveAccount | undefined
   /** More than one to pick from, or the picked one is gone. */
   choosing: boolean
+  /** Why Take down is disabled: the chosen account's live version is locked. */
+  lockedReason: string | null
 }
 
 /**
@@ -17,5 +19,8 @@ export function takeDownChoice(
 ): TakeDownChoice {
   const target = live.find((l) => l.accountId === choice)
   const lost = choice !== null && !target
-  return { target, choosing: live.length > 1 || (lost && live.length > 0) }
+  const lockedReason = target?.locked
+    ? `Version ${target.version} is locked on ${target.account}. Unlock it before taking it down.`
+    : null
+  return { target, choosing: live.length > 1 || (lost && live.length > 0), lockedReason }
 }

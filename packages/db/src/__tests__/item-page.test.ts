@@ -468,26 +468,40 @@ describe.each([
     })
   })
 
-  it('lists what Take down can stop, newest first', async () => {
+  it('lists what Take down can stop, newest first, and whether each is locked', async () => {
     await account('c-two', 'Second')
     await deploy({ id: 'd-two', connectionId: 'c-two' })
+    await h.db
+      .update(h.schema.workflowVersions)
+      .set({ locked: 1 })
+      .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
     expect(await h.adapter.listItemLiveAccounts('wf-enrich')).toEqual([
       {
         accountId: 'c-two',
         account: 'Second',
         version: 1,
         deployedAt: '2026-10-25T00:00:00.000Z',
+        locked: false,
       },
       {
         accountId: 'c-seed',
         account: 'Seed account',
         version: 2,
         deployedAt: '2026-10-22T00:00:00.000Z',
+        locked: true,
       },
     ])
   })
 
-  it('counts what Delete takes with it', async () => {
-    expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({ versions: 2, runs: 3 })
+  it('counts what Delete takes with it, and the accounts running a locked version', async () => {
+    await h.db
+      .update(h.schema.workflowVersions)
+      .set({ locked: 1 })
+      .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
+    expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({
+      versions: 2,
+      runs: 3,
+      lockedLive: 1,
+    })
   })
 })

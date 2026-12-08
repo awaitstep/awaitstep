@@ -114,6 +114,7 @@ export interface ItemLiveAccountRow {
   account: string
   version: number | null
   deployedAt: string
+  locked: boolean
 }
 
 /** Deploy's head and summary: what goes out, and what it replaces on each account. */
@@ -244,6 +245,8 @@ export interface ItemPageReads {
   ): Promise<ItemDeploymentDetailRow | null>
   /** What is live on each account, newest first. */
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]>
-  /** What deleting it takes with it. */
-  getItemRemoval(workflowId: string): Promise<{ versions: number; runs: number } | null>
+  /** What deleting it takes with it, and how many accounts run a locked version. */
+  getItemRemoval(
+    workflowId: string,
+  ): Promise<{ versions: number; runs: number; lockedLive: number } | null>
 }

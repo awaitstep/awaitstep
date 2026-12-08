@@ -1038,7 +1038,13 @@ const mockDb: DatabaseAdapter = {
     return updated
   },
   async deleteWorkflow(id) {
+    if (!store.workflows.has(id)) return 'missing'
+    const live = liveByAccount(id)
+    if (live.some((d) => d.versionId && store.versions.get(d.versionId)?.locked === 1)) {
+      return 'locked'
+    }
     store.workflows.delete(id)
+    return 'deleted'
   },
   // The audit log runs through the real database in audit.test.ts; the fake
   // keeps what was written so a route test can look.
@@ -1302,6 +1308,18 @@ const mockDb: DatabaseAdapter = {
   },
   async getProviderConnectionById(id) {
     return store.connections.get(id) ?? null
+  },
+  async getTakedownTarget(connectionId, organizationId, workflowId) {
+    const connection = store.connections.get(connectionId)
+    if (!connection || connection.organizationId !== organizationId) return null
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
+    if (!live) return null
+    const version = live.versionId ? store.versions.get(live.versionId) : undefined
+    return {
+      ...connection,
+      liveVersion: live.versionNumber,
+      liveLocked: version?.locked === 1,
+    }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
     const id = named ?? newestLiveAccount(workflowId)
@@ -2268,6 +2286,11 @@ const mockDb: DatabaseAdapter = {
     if (!live?.versionId) return false
     return store.versions.get(live.versionId)?.locked === 1
   },
+  async hasLockedLiveVersion(workflowId) {
+    return liveByAccount(workflowId).some(
+      (d) => !!d.versionId && store.versions.get(d.versionId)?.locked === 1,
+    )
+  },
   async listDeploymentsByWorkflow(workflowId) {
     return {
       data: [...store.deployments.values()]
@@ -2301,6 +2324,9 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async takeDownDeploymentsOnConnection(workflowId, connectionId, before, takenDownBy) {
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
+    if (live?.versionId && store.versions.get(live.versionId)?.locked === 1) return false
+    let changed = false
     for (const d of store.deployments.values()) {
       if (
         d.workflowId === workflowId &&
@@ -2311,8 +2337,10 @@ const mockDb: DatabaseAdapter = {
         d.status = 'taken_down'
         d.takenDownAt = now()
         d.takenDownBy = takenDownBy
+        changed = true
       }
     }
+    return changed
   },
 
   // API Keys — mirrors the adapter (B3): create validates the project

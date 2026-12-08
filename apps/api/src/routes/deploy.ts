@@ -5,7 +5,7 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { DeployResult, DeployConfigResponse } from '@awaitstep/codegen'
-import type { Workflow } from '@awaitstep/db'
+import type { Workflow, TakedownTarget } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { recordAudit } from '../lib/audit.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
@@ -443,6 +443,11 @@ async function startRun(
   return c.json(runDetailRecord(started.run), 201)
 }
 
+/** Why Take down is refused: the version live on that account is locked. */
+function lockedTakedownRefusal(target: TakedownTarget): string {
+  return `Version ${target.liveVersion} is locked on ${target.name}. Unlock it before taking it down.`
+}
+
 deploy.post(
   '/:workflowId/takedown',
   zValidator('json', z.object({ connectionId: z.string().min(1) })),
@@ -456,43 +461,58 @@ deploy.post(
 
     // Only an account the workflow went out with, as a trigger: with project-owned
     // accounts (23a) any other id in the org may be another project's (security review L1).
-    const connection = await db.getConnectionDeployedWith(connectionId, organizationId, workflow.id)
-    if (!connection) {
+    // It also names the version live there and whether that one is locked.
+    const target = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
+    if (!target) {
       return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
+    }
+    // The lock protects what is live there: taking it down would remove it anyway.
+    if (target.liveLocked) {
+      return c.json({ error: lockedTakedownRefusal(target) }, 400)
     }
 
     // Rows written after this (a deploy finishing meanwhile) describe a live worker.
     const startedAt = new Date().toISOString()
-    const creds = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
-    const adapter = resolveProvider(connection.provider, {
+    const creds = JSON.parse(target.credentials) as { accountId: string; apiToken: string }
+    const adapter = resolveProvider(target.provider, {
       templateResolver: c.get('nodeRegistry')?.templateResolver,
     })
     const name = adapter.deploymentName?.(workflow.id) ?? workflow.id
     const result = await adapter.destroy(name, {
-      provider: connection.provider,
+      provider: target.provider,
       credentials: creds,
     })
 
-    if (result.success) {
-      // Only this account's rows, kept as its history: the workflow may still be live
-      // on another. The latest saved version (`currentVersionId`) is the editor's.
-      await db.takeDownDeploymentsOnConnection(
-        workflow.id,
-        connectionId,
-        startedAt,
-        c.get('userId'),
-      )
-      await recordAudit(c, {
-        event: 'workflow.takedown',
-        facts: {
-          name: workflow.name,
-          provider: connection.name,
-        },
-        projectId: workflow.projectId,
-        workspaceId: workflow.workspaceId,
-      })
+    if (!result.success) return c.json(result, 500)
+
+    // Only this account's rows, kept as its history: the workflow may still be live
+    // on another. The latest saved version (`currentVersionId`) is the editor's.
+    // The write refuses too, in case a lock was set since the read above.
+    const takenDown = await db.takeDownDeploymentsOnConnection(
+      workflow.id,
+      connectionId,
+      startedAt,
+      c.get('userId'),
+    )
+    if (!takenDown) {
+      // Nothing changed: a lock set since the read is refused (the worker is
+      // already gone, but its rows stay live), while rows another request took
+      // down are simply already down.
+      const current = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
+      if (current?.liveLocked) return c.json({ error: lockedTakedownRefusal(current) }, 400)
+      return c.json(result, 200)
     }
 
-    return c.json(result, result.success ? 200 : 500)
+    await recordAudit(c, {
+      event: 'workflow.takedown',
+      facts: {
+        name: workflow.name,
+        provider: target.name,
+      },
+      projectId: workflow.projectId,
+      workspaceId: workflow.workspaceId,
+    })
+
+    return c.json(result, 200)
   },
 )

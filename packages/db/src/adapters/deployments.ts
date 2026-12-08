@@ -30,8 +30,9 @@ import {
   type StartDeploymentResult,
 } from '../deployment-status.js'
 import { isUniqueViolation } from '../db-errors.js'
-import { atomically } from './atomic.js'
+import { atomically, atomicallyReturning } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
+import { lockedLiveVersion } from './live-lock.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
@@ -465,17 +466,20 @@ export class DeploymentsAdapter {
   /**
    * Marks the workflow's successful deployments on one account, made before
    * `before`, as taken down — by whom and when. The rows stay as its history.
+   * Refuses when the version live on that account is locked, in the same
+   * `WHERE`, so a lock set after the caller looked is still caught; answers
+   * whether anything changed.
    */
   async takeDownOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const k = this.reportKeys
     const t = this.table
     const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, connectionId))
-    await atomically(this.db, (tx) => [
+    const [updated] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       tx
         .update(this.table)
         .set({ status: 'taken_down', takenDownAt: new Date().toISOString(), takenDownBy })
@@ -485,8 +489,10 @@ export class DeploymentsAdapter {
             eq(this.table.connectionId, connectionId),
             eq(this.table.status, 'success'),
             lte(this.table.createdAt, before),
+            sql`not (${lockedLiveVersion(this.table, this.versions, workflowId, connectionId)})`,
           ),
-        ),
+        )
+        .returning({ id: this.table.id }),
       // Nothing left there may report any more.
       tx
         .delete(k)
@@ -497,8 +503,10 @@ export class DeploymentsAdapter {
             lte(k.createdAt, before),
             notExists(held),
           ),
-        ),
+        )
+        .returning({ workflowId: k.workflowId }),
     ])
+    return updated.length > 0
   }
 }
 

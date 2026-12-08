@@ -8,6 +8,7 @@ export type {
   Connection,
   DeployConfigLookup,
   DeployedConnection,
+  TakedownTarget,
   LiveService,
   RunControlTarget,
   RunTrackerTarget,

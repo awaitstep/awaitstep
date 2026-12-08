@@ -357,6 +357,12 @@ workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
 
+  // Read first so the refusal the caller sees leaves the sessions running. The
+  // conditional delete below repeats the check in its own statement, closing the race.
+  if (await db.hasLockedLiveVersion(workflowId)) {
+    return c.json({ error: 'A live version is locked. Unlock it before deleting.' }, 400)
+  }
+
   // Every session for this workflow, not just the caller's: a colleague's
   // container would otherwise keep running with no route left to stop it —
   // their session answers 404 once the workflow is gone, while still
@@ -370,7 +376,12 @@ workflows.delete('/:id', async (c) => {
     )
   }
 
-  await db.deleteWorkflow(workflowId)
+  const outcome = await db.deleteWorkflow(workflowId)
+  if (outcome === 'locked') {
+    return c.json({ error: 'A live version is locked. Unlock it before deleting.' }, 400)
+  }
+  // Another delete won; there is nothing left to report as deleted.
+  if (outcome === 'missing') return c.json({ error: 'Not found' }, 404)
   const workflow = c.get('workflow')
   await recordAudit(c, {
     event: 'workflow.delete',

@@ -1,6 +1,7 @@
-import { eq, desc, and, or, lt, asc } from 'drizzle-orm'
+import { eq, desc, and, or, lt, asc, sql } from 'drizzle-orm'
 import type { Workflow } from '../types.js'
 import { boundFields } from './insert-where.js'
+import { lockedLiveVersion } from './live-lock.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
@@ -12,6 +13,8 @@ export class WorkflowsAdapter {
     private db: AnyTable,
     private table: AnyTable,
     private workspacesTable: AnyTable,
+    private deploymentsTable: AnyTable,
+    private versionsTable: AnyTable,
   ) {}
 
   /**
@@ -130,7 +133,40 @@ export class WorkflowsAdapter {
     return updated
   }
 
-  async delete(id: string): Promise<void> {
-    await this.db.delete(this.table).where(eq(this.table.id, id))
+  /**
+   * Deletes the workflow unless a locked version is live on one of its
+   * accounts — decided in the statement, not on a row read before it. Answers
+   * which way it went; `missing` when another delete got there first.
+   */
+  async delete(id: string): Promise<'deleted' | 'locked' | 'missing'> {
+    const rows = await this.db
+      .delete(this.table)
+      .where(
+        and(
+          eq(this.table.id, id),
+          sql`not (${lockedLiveVersion(this.deploymentsTable, this.versionsTable, id)})`,
+        ),
+      )
+      .returning({ id: this.table.id })
+    if (rows.length > 0) return 'deleted'
+    const still = await this.db
+      .select({ id: this.table.id })
+      .from(this.table)
+      .where(eq(this.table.id, id))
+      .limit(1)
+    return still.length > 0 ? 'locked' : 'missing'
+  }
+
+  /** A locked version is live on any of its accounts. */
+  async hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({
+        locked: lockedLiveVersion(this.deploymentsTable, this.versionsTable, workflowId),
+      })
+      .from(this.table)
+      .where(eq(this.table.id, workflowId))
+      .limit(1)
+    const locked = rows[0]?.locked
+    return locked === true || locked === 1
   }
 }
