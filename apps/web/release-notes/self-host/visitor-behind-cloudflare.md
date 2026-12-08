@@ -1,7 +1,7 @@
 ---
 kind: short
 tag: fixed
-date: 2026-12-08T13:00:00.000Z
+date: 2026-12-08T14:39:20.000Z
 title: See the visitor behind Cloudflare
 ---
 
