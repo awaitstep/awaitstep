@@ -19,6 +19,10 @@
  *   `TRUSTED_PROXY_HOPS`: the client is the entry that many places from the
  *   right of `X-Forwarded-For`, whoever connected.
  *   Everyone else is keyed on their own connection.
+ *
+ * A proxy that cannot work out the client itself — Coolify's Traefik, behind
+ * a CDN — forwards the CDN's own header untouched;
+ * `TRUSTED_CLIENT_IP_HEADER` names it, and a proven hop's copy is read first.
  */
 export type ClientIpPolicy =
   | { mode: 'edge'; header: string }
@@ -28,6 +32,11 @@ export type ClientIpPolicy =
       trustedProxies: readonly string[]
       /** `TRUSTED_PROXY_HOPS`: how many proxies append to `X-Forwarded-For`. */
       trustedHops?: number
+      /**
+       * `TRUSTED_CLIENT_IP_HEADER`: a header the trusted hop forwards from the
+       * CDN, read as the client before the headers the hop writes itself.
+       */
+      trustedClientHeader?: string
       /**
        * This machine's own addresses (loopback is always included). A
        * connection from one of them is code on this host, such as a test
@@ -53,6 +62,26 @@ export const MAX_TRUSTED_HOPS = 10
 /** Shortest `TRUSTED_PROXY_SECRET` accepted — guessable secrets are no proof. */
 export const MIN_PROXY_SECRET_LENGTH = 32
 
+/**
+ * Headers a proven hop writes itself, or that only AwaitStep writes, so none
+ * of them names a client a hop forwards from a CDN.
+ */
+const NOT_CLIENT_HEADERS = ['x-forwarded-for', 'x-real-ip', 'forwarded']
+const AWAITSTEP_HEADER_PREFIX = 'x-awaitstep-'
+
+/** RFC 7230's header-name characters, which are also a lowercased name's. */
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+
+/** Why `TRUSTED_CLIENT_IP_HEADER` cannot name this header, or null when it can. */
+function clientHeaderProblem(name: string): string | null {
+  if (!HEADER_NAME.test(name)) return 'it is not a header name'
+  if (NOT_CLIENT_HEADERS.includes(name)) {
+    return 'a proven hop already writes it, so it cannot also be the CDN’s'
+  }
+  if (name.startsWith(AWAITSTEP_HEADER_PREFIX)) return 'AwaitStep writes it'
+  return null
+}
+
 interface HeaderSource {
   header: (name: string) => string | undefined
 }
@@ -74,6 +103,8 @@ export type CompiledClientIpPolicy =
       networks: readonly Network[]
       /** 0 when `TRUSTED_PROXY_HOPS` is unset. */
       hops: number
+      /** Lowercased; absent when `TRUSTED_CLIENT_IP_HEADER` is unset. */
+      trustedClientHeader?: string
       /** Loopback and `hostAddresses`: peers the hop count never applies to. */
       host: readonly Network[]
     }
@@ -218,22 +249,55 @@ export function compileClientIpPolicy(policy: ClientIpPolicy): CompiledClientIpP
     const network = parseNetwork(address)
     return network ? [network] : []
   })
-  return { mode: 'proxied', proxySecrets: policy.proxySecrets, networks, hops: hops ?? 0, host }
+  const trustedClientHeader = policy.trustedClientHeader?.trim().toLowerCase() || undefined
+  if (trustedClientHeader) {
+    const problem = clientHeaderProblem(trustedClientHeader)
+    if (problem) {
+      throw new Error(
+        `TRUSTED_CLIENT_IP_HEADER="${trustedClientHeader}" cannot name the client: ${problem}. Set it to the header your proxy forwards from the CDN, such as CF-Connecting-IP`,
+      )
+    }
+  }
+  return {
+    mode: 'proxied',
+    proxySecrets: policy.proxySecrets,
+    networks,
+    hops: hops ?? 0,
+    host,
+    ...(trustedClientHeader && { trustedClientHeader }),
+  }
+}
+
+/**
+ * Cloudflare sets `CF-Connecting-IP` to this address on a Worker's subrequest
+ * to a host outside its zones, so it names Cloudflare, never a visitor.
+ */
+const CLOUDFLARE_SUBREQUEST_PLACEHOLDER = '2a06:98c0:3600:0:0:0:0:103'
+
+function isCloudflareSubrequestPlaceholder(ip: Parsed | null): boolean {
+  return !!ip && format(ip) === CLOUDFLARE_SUBREQUEST_PLACEHOLDER
+}
+
+/** The first of these that names a visitor rather than that placeholder. */
+function visitorAddress(...addresses: (Parsed | null)[]): Parsed | null {
+  return addresses.find((ip) => !!ip && !isCloudflareSubrequestPlaceholder(ip)) ?? null
 }
 
 /**
  * The client's address under `policy`, or undefined when nothing names one.
  *
- * `proxied`: a request carrying a valid proxy secret is a trusted hop, and
- * its `X-AwaitStep-Client` is the client. Otherwise, a TCP peer inside a
- * `TRUSTED_PROXIES` range forwarded the request, so `X-Forwarded-For` is
- * read from the right — each proxy appends the address it saw — skipping
- * trusted hops; the first untrusted entry is the client. With
- * `TRUSTED_PROXY_HOPS`, the client is the entry that many places from the
- * right, and a shorter header names no one: the entries left of it are the
- * client's own words. A connection from this host itself skips the count:
- * workflow code runs here and could write any header. Anyone else is the
- * client themselves.
+ * `proxied`: a request carrying a valid proxy secret is a trusted hop. With
+ * `TRUSTED_CLIENT_IP_HEADER` set, the client is the CDN header the hop
+ * forwarded; otherwise it is what the hop stated in `X-AwaitStep-Client`, or
+ * the headers the hop wrote itself. A request without a proof is a TCP peer
+ * inside a `TRUSTED_PROXIES` range, which forwarded the request, so
+ * `X-Forwarded-For` is read from the right — each proxy appends the address
+ * it saw — skipping trusted hops; the first untrusted entry is the client.
+ * With `TRUSTED_PROXY_HOPS`, the client is the entry that many places from
+ * the right, and a shorter header names no one: the entries left of it are
+ * the client's own words. A connection from this host itself skips the
+ * count: workflow code runs here and could write any header. Anyone else is
+ * the client themselves.
  */
 export function resolveClientIp(
   req: HeaderSource,
@@ -241,12 +305,20 @@ export function resolveClientIp(
   policy: CompiledClientIpPolicy,
 ): string | undefined {
   if (policy.mode === 'edge') {
-    const ip = parse(req.header(policy.header))
+    const ip = visitorAddress(parse(req.header(policy.header)))
     return ip ? format(ip) : undefined
   }
 
   const proof = req.header(PROXY_SECRET_HEADER)
   if (proof && policy.proxySecrets.some((secret) => sameSecret(proof, secret))) {
+    // A proxy that cannot work out the client itself — Traefik behind a CDN —
+    // forwards the CDN's own header untouched, while X-Real-IP holds what
+    // connected (the CDN's edge). The proof above is what makes its copy
+    // believable; without one it is a claim like any other and is ignored.
+    const forwarded = visitorAddress(
+      policy.trustedClientHeader ? parse(req.header(policy.trustedClientHeader)) : null,
+    )
+    if (forwarded) return format(forwarded)
     // The proof is what matters; where the address rides depends on what the
     // proxy can write. Some (Traefik's static header middleware) can add the
     // secret but not a computed header, and set X-Real-IP / X-Forwarded-For
@@ -257,23 +329,27 @@ export function resolveClientIp(
     const stated = req.header(PROXY_CLIENT_HEADER)
     if (stated) {
       const named = parse(stated)
-      return named ? format(named) : undefined
+      if (!named) return undefined
+      // Cloudflare's placeholder names Cloudflare, not a visitor: take what
+      // the hop wrote instead, as for the CDN header above.
+      if (!isCloudflareSubrequestPlaceholder(named)) return format(named)
     }
     const lastForwarded = (req.header('x-forwarded-for') ?? '').split(',').pop()
-    const named = parse(req.header('x-real-ip')) ?? parse(lastForwarded)
+    const named = visitorAddress(parse(req.header('x-real-ip')), parse(lastForwarded))
     return named ? format(named) : undefined
   }
 
   if (policy.hops > 0 && !fromThisHost(peer, policy)) {
     const chain = forwardedChain(req)
-    const named = parse(chain[chain.length - policy.hops])
+    const named = visitorAddress(parse(chain[chain.length - policy.hops]))
     return named ? format(named) : undefined
   }
 
   const peerIp = parse(peer)
   if (!peerIp) return undefined
   const trusted = (ip: Parsed) => policy.networks.some((network) => inNetwork(network, ip))
-  if (!trusted(peerIp)) return format(peerIp)
+  if (!trusted(peerIp))
+    return isCloudflareSubrequestPlaceholder(peerIp) ? undefined : format(peerIp)
 
   const chain = forwardedChain(req)
   let nearest = peerIp
@@ -281,6 +357,8 @@ export function resolveClientIp(
     const hop = parse(chain[i])
     // A trusted proxy wrote garbage: nothing further left can be believed.
     if (!hop) return format(nearest)
+    // Nor can the placeholder: it is Cloudflare speaking, not a client.
+    if (isCloudflareSubrequestPlaceholder(hop)) return format(nearest)
     if (!trusted(hop)) return format(hop)
     nearest = hop
   }
@@ -328,19 +406,21 @@ export function parseTrustedHops(value: string | undefined): number | undefined 
 }
 
 /**
- * The Node entries' policy, from `TRUSTED_PROXY_SECRET`, `TRUSTED_PROXIES`
- * and `TRUSTED_PROXY_HOPS`.
+ * The Node entries' policy, from `TRUSTED_PROXY_SECRET`, `TRUSTED_PROXIES`,
+ * `TRUSTED_PROXY_HOPS` and `TRUSTED_CLIENT_IP_HEADER`.
  */
 export function clientIpPolicyFromEnv(
   env: Record<string, string | undefined>,
 ): ProxiedClientIpPolicy {
   const secret = env['TRUSTED_PROXY_SECRET']
   const trustedHops = parseTrustedHops(env['TRUSTED_PROXY_HOPS'])
+  const trustedClientHeader = env['TRUSTED_CLIENT_IP_HEADER']?.trim()
   return {
     mode: 'proxied',
     proxySecrets: secret ? [secret] : [],
     trustedProxies: parseTrustedProxies(env['TRUSTED_PROXIES']),
     ...(trustedHops !== undefined && { trustedHops }),
+    ...(trustedClientHeader && { trustedClientHeader }),
   }
 }
 
@@ -351,8 +431,33 @@ export const VISITOR_ADDRESSES_DOCS_URL =
 /** Logged once per process when `ignoresForwarding` first holds. */
 export const IGNORED_FORWARDING_WARNING = `A request named its client in X-Forwarded-For / X-Real-IP without proving it came from a trusted proxy, so the header was ignored. If AwaitStep runs behind a reverse proxy, set TRUSTED_PROXY_SECRET and have the proxy send it (on Railway or Render, set TRUSTED_PROXY_HOPS=1) — until then every user shares the proxy’s rate limits. See ${VISITOR_ADDRESSES_DOCS_URL}`
 
+/**
+ * Logged once per process when `hasMismatchedProof` first holds: the proxy
+ * sent a proof, but not this instance's secret. Different from the warning
+ * above, which means no proof arrived at all — often a proxy that was never
+ * told to send one.
+ */
+export const MISMATCHED_PROOF_WARNING = `A request carried X-AwaitStep-Proxy, but its value matches no TRUSTED_PROXY_SECRET: the proxy and AwaitStep hold different secrets, so the proxy was not believed. Give both the same value, and make sure the proxy sends it filled in. See ${VISITOR_ADDRESSES_DOCS_URL}`
+
 /** Logged at Node startup when no proxy trust setting is configured. */
 export const NO_PROXY_TRUST_WARNING = `TRUSTED_PROXY_SECRET is not set: X-Forwarded-For is ignored and every client is keyed on its own connection. Behind a reverse proxy that means every user shares the proxy’s address and rate limits — set TRUSTED_PROXY_SECRET and have the proxy send it, or on Railway and Render set TRUSTED_PROXY_HOPS=1. See ${VISITOR_ADDRESSES_DOCS_URL}`
+
+/** Logged at Node startup when the CDN header is set but nothing can prove the proxy. */
+export const CLIENT_HEADER_WITHOUT_PROOF_WARNING = `TRUSTED_CLIENT_IP_HEADER is set, but TRUSTED_PROXY_SECRET is not: the header is only read from a request the proxy proved, so it is ignored and every visitor is still keyed on the proxy’s address. Set TRUSTED_PROXY_SECRET and have the proxy send it. See ${VISITOR_ADDRESSES_DOCS_URL}`
+
+/**
+ * True when a request carries a proof that matches no `TRUSTED_PROXY_SECRET`
+ * — the proxy was given a different secret, or sends a stale one. A missing
+ * proof is a proxy that was never told to send one; this says the two sides
+ * disagree, which is why the log names it separately. With no secret
+ * configured there is nothing to match, so a header is not a mismatch: the
+ * ignored-forwarding warning is the one that setup needs.
+ */
+export function hasMismatchedProof(req: HeaderSource, policy: CompiledClientIpPolicy): boolean {
+  if (policy.mode === 'edge' || policy.proxySecrets.length === 0) return false
+  const proof = req.header(PROXY_SECRET_HEADER)
+  return !!proof && !policy.proxySecrets.some((secret) => sameSecret(proof, secret))
+}
 
 /**
  * True when a request names a client in a forwarding header that `policy`
@@ -368,7 +473,11 @@ export function ignoresForwarding(
   policy: CompiledClientIpPolicy,
 ): boolean {
   if (policy.mode === 'edge') return false
-  if (!req.header('x-forwarded-for') && !req.header('x-real-ip')) return false
+  const claimsClient =
+    req.header('x-forwarded-for') ||
+    req.header('x-real-ip') ||
+    (policy.trustedClientHeader ? req.header(policy.trustedClientHeader) : undefined)
+  if (!claimsClient) return false
   const proof = req.header(PROXY_SECRET_HEADER)
   if (proof && policy.proxySecrets.some((secret) => sameSecret(proof, secret))) return false
   if (policy.hops > 0 && !fromThisHost(peer, policy)) return false

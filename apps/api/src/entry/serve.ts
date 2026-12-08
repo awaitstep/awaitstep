@@ -20,6 +20,7 @@ import { createLogger } from '../lib/logger.js'
 import { imageStoreFromEnv } from '../lib/image-store-env.js'
 import { discardOwnerImages } from '../lib/images.js'
 import {
+  CLIENT_HEADER_WITHOUT_PROOF_WARNING,
   clientIpPolicyFromEnv,
   compileClientIpPolicy,
   NO_PROXY_TRUST_WARNING,
@@ -202,7 +203,11 @@ async function start() {
       (list ?? []).map((entry) => entry.address),
     ),
   }
-  if (
+  if (externalProxy.trustedClientHeader && externalProxy.proxySecrets.length === 0) {
+    // The setting without the proof does nothing: the header is only believed
+    // from a proven hop. Say so rather than leaving a dead setting in .env.
+    logger.warn(CLIENT_HEADER_WITHOUT_PROOF_WARNING)
+  } else if (
     externalProxy.proxySecrets.length === 0 &&
     externalProxy.trustedProxies.length === 0 &&
     externalProxy.trustedHops === undefined

@@ -136,6 +136,80 @@ describe('withWebHop behind a platform proxy (TRUSTED_PROXY_HOPS=1)', () => {
   })
 })
 
+describe('withWebHop with TRUSTED_CLIENT_IP_HEADER set', () => {
+  const cdnHop: WebHop = {
+    secret: HOP_SECRET,
+    policy: compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [FRONT_SECRET],
+      trustedProxies: [],
+      trustedClientHeader: 'CF-Connecting-IP',
+    }),
+  }
+  const apiWithCdn = compileClientIpPolicy({
+    mode: 'proxied',
+    proxySecrets: [HOP_SECRET],
+    trustedProxies: [],
+    trustedClientHeader: 'CF-Connecting-IP',
+  })
+  const asApi = (out: Request) =>
+    resolveClientIp(
+      { header: (name) => out.headers.get(name) ?? undefined },
+      '127.0.0.1',
+      apiWithCdn,
+    )
+
+  it('hands on the client the CDN header names when the proxy proves itself', () => {
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: {
+        [PROXY_SECRET_HEADER]: FRONT_SECRET,
+        'cf-connecting-ip': '198.51.100.7',
+        'x-real-ip': '162.159.113.4',
+      },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '172.19.0.3',
+      cdnHop,
+    )
+    expect(asApi(out)).toBe('198.51.100.7')
+  })
+
+  it('drops a CDN header the client wrote itself, so the API cannot read it', () => {
+    // The regression: the hop's proof is valid, and the API would have taken
+    // the client's own copy of the header before the address this hop stated.
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: { 'cf-connecting-ip': '198.51.100.9' },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '203.0.113.7',
+      cdnHop,
+    )
+    expect(out.headers.get('cf-connecting-ip')).toBe(null)
+    expect(asApi(out)).toBe('203.0.113.7')
+  })
+
+  it('falls back to the address the proxy saw on Cloudflare’s placeholder', () => {
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: {
+        [PROXY_SECRET_HEADER]: FRONT_SECRET,
+        'cf-connecting-ip': '2a06:98c0:3600::103',
+        'x-real-ip': '162.159.113.4',
+      },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '172.19.0.3',
+      cdnHop,
+    )
+    expect(asApi(out)).toBe('162.159.113.4')
+  })
+})
+
 /** A stand-in API: echoes what reached it, and streams on /api/stream. */
 function fakeApi() {
   const api = new Hono()
@@ -259,6 +333,49 @@ describe('createWebServer', () => {
     expect(res.headers.get('content-type')).toContain(type)
     expect(type === 'application/json' ? await res.json() : await res.text()).toEqual(body)
     expect(logger.error).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createWebServer warnings', () => {
+  function withFrontProxy(logger = testLogger()) {
+    const api = fakeApi()
+    return {
+      logger,
+      server: createWebServer({
+        apiFetch: (request, env) => api.fetch(request, env),
+        ssrFetch: echoSsr,
+        staticRoot,
+        peerAddress: (c) => c.req.header(peerHeader),
+        hop: hop(true),
+        logger,
+      }),
+    }
+  }
+
+  const wrongProof = {
+    [peerHeader]: '172.18.0.2',
+    [PROXY_SECRET_HEADER]: 'b'.repeat(64),
+    'x-real-ip': '198.51.100.9',
+  }
+
+  it('says a wrong proxy secret once, and keys the request on its connection', async () => {
+    const { logger, server: instance } = withFrontProxy()
+    const first = await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
+    expect(await first.json()).toMatchObject({ client: '172.18.0.2' })
+    await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn.mock.calls[0]![0]).toContain('matches no TRUSTED_PROXY_SECRET')
+  })
+
+  it('names a missing proof separately from a wrong one', async () => {
+    const { logger, server: instance } = withFrontProxy()
+    await instance.request('/api/echo', { method: 'POST', headers: wrongProof })
+    await instance.request('/api/echo', {
+      method: 'POST',
+      headers: { [peerHeader]: '172.18.0.2', 'x-real-ip': '198.51.100.9' },
+    })
+    expect(logger.warn).toHaveBeenCalledTimes(2)
+    expect(logger.warn.mock.calls[1]![0]).toContain('without proving it came from a trusted proxy')
   })
 })
 

@@ -3,6 +3,7 @@ import {
   CLIENT_IP_HEADER,
   clientIpPolicyFromEnv,
   compileClientIpPolicy,
+  hasMismatchedProof,
   headersForAuth,
   ignoresForwarding,
   PROXY_CLIENT_HEADER,
@@ -137,6 +138,212 @@ describe('resolveClientIp — edge (Workers)', () => {
     )
     expect(resolveClientIp(headers({ 'cf-connecting-ip': '' }), undefined, edge)).toBe(undefined)
   })
+
+  it('does not take Cloudflare’s subrequest placeholder on Workers either', () => {
+    expect(
+      resolveClientIp(headers({ 'cf-connecting-ip': '2a06:98c0:3600::103' }), undefined, edge),
+    ).toBe(undefined)
+  })
+})
+
+describe('TRUSTED_CLIENT_IP_HEADER', () => {
+  const behindCloudflare = compileClientIpPolicy({
+    mode: 'proxied',
+    proxySecrets: [SECRET],
+    trustedProxies: [],
+    trustedClientHeader: 'CF-Connecting-IP',
+  })
+
+  it('takes the visitor from the CDN header a proven hop forwards', () => {
+    const req = headers({ [PROXY_SECRET_HEADER]: SECRET, 'cf-connecting-ip': '198.51.100.7' })
+    expect(resolveClientIp(req, '172.19.0.3', behindCloudflare)).toBe('198.51.100.7')
+  })
+
+  it('prefers it over the headers the proxy writes itself', () => {
+    // Coolify's Traefik sets X-Real-IP to the Cloudflare edge it came from,
+    // and empties the X-AwaitStep-Client a client sent.
+    const req = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      'cf-connecting-ip': '198.51.100.7',
+      'x-real-ip': '162.159.113.4',
+      'x-forwarded-for': '162.159.113.4',
+      [PROXY_CLIENT_HEADER]: '',
+    })
+    expect(resolveClientIp(req, '172.19.0.3', behindCloudflare)).toBe('198.51.100.7')
+  })
+
+  it('falls back to what the proxy wrote when the CDN header is absent or unreadable', () => {
+    const stated = headers({ [PROXY_SECRET_HEADER]: SECRET, [PROXY_CLIENT_HEADER]: '198.51.100.6' })
+    expect(resolveClientIp(stated, '172.19.0.3', behindCloudflare)).toBe('198.51.100.6')
+    const unreadable = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      'cf-connecting-ip': 'nonsense',
+      'x-real-ip': '162.159.113.4',
+    })
+    expect(resolveClientIp(unreadable, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
+  })
+
+  it('never takes Cloudflare’s subrequest placeholder as a visitor', () => {
+    const req = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      'cf-connecting-ip': '2a06:98c0:3600::103',
+      'x-real-ip': '162.159.113.4',
+    })
+    expect(resolveClientIp(req, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
+  })
+
+  it('never takes the placeholder from another header a hop might use', () => {
+    const stated = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      [PROXY_CLIENT_HEADER]: '2a06:98c0:3600::103',
+      'x-real-ip': '162.159.113.4',
+    })
+    expect(resolveClientIp(stated, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
+    const forwarded = headers({
+      [PROXY_SECRET_HEADER]: SECRET,
+      'x-real-ip': '2a06:98c0:3600::103',
+      'x-forwarded-for': '6.6.6.6, 162.159.113.4',
+    })
+    expect(resolveClientIp(forwarded, '172.19.0.3', behindCloudflare)).toBe('162.159.113.4')
+  })
+
+  it('never takes the placeholder on the platform paths either', () => {
+    const hops = compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [],
+      trustedProxies: [],
+      trustedHops: 1,
+    })
+    const placed = headers({ 'x-forwarded-for': '2a06:98c0:3600::103' })
+    expect(resolveClientIp(placed, '10.0.0.1', hops)).toBe(undefined)
+
+    const ranged = compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [],
+      trustedProxies: ['10.0.0.0/8'],
+    })
+    expect(
+      resolveClientIp(
+        headers({ 'x-forwarded-for': '2a06:98c0:3600::103, 10.0.0.5' }),
+        '10.0.0.1',
+        ranged,
+      ),
+    ).toBe('10.0.0.5')
+  })
+
+  it('ignores the header without the proxy’s proof, so a made-up one buys nothing', () => {
+    const forged = headers({ 'cf-connecting-ip': '198.51.100.7' })
+    expect(resolveClientIp(forged, '203.0.113.50', behindCloudflare)).toBe('203.0.113.50')
+    const wrongProof = headers({
+      'cf-connecting-ip': '198.51.100.7',
+      [PROXY_SECRET_HEADER]: 'b'.repeat(64),
+    })
+    expect(resolveClientIp(wrongProof, '203.0.113.50', behindCloudflare)).toBe('203.0.113.50')
+  })
+
+  it('limits six made-up addresses by the one connection they came from', () => {
+    for (let i = 1; i <= 6; i++) {
+      const req = headers({ 'cf-connecting-ip': `198.51.100.${i}` })
+      expect(rateLimitKey(resolveClientIp(req, '203.0.113.50', behindCloudflare)), `${i}`).toBe(
+        '203.0.113.50',
+      )
+    }
+  })
+
+  const unchanged: readonly { name: string; values: Record<string, string>; peer: string }[] = [
+    {
+      name: 'a proven hop naming the client',
+      values: { [PROXY_SECRET_HEADER]: SECRET, [PROXY_CLIENT_HEADER]: '198.51.100.7' },
+      peer: '172.19.0.3',
+    },
+    {
+      name: 'a proven hop that wrote X-Real-IP itself',
+      values: { [PROXY_SECRET_HEADER]: SECRET, 'x-real-ip': '198.51.100.8' },
+      peer: '172.19.0.3',
+    },
+    {
+      name: 'a balancer in TRUSTED_PROXIES',
+      values: { 'x-forwarded-for': '6.6.6.6, 198.51.100.9' },
+      peer: '10.1.2.3',
+    },
+    { name: 'a direct client', values: { 'x-forwarded-for': '6.6.6.6' }, peer: '203.0.113.50' },
+    {
+      name: 'workflow code on this host',
+      values: { 'x-forwarded-for': '6.6.6.6' },
+      peer: '127.0.0.1',
+    },
+  ]
+  it.each(unchanged)('leaves $name alone while the CDN header is not sent', ({ values, peer }) => {
+    const base = {
+      mode: 'proxied' as const,
+      proxySecrets: [SECRET],
+      trustedProxies: ['10.0.0.0/8'],
+    }
+    const off = compileClientIpPolicy(base)
+    const on = compileClientIpPolicy({ ...base, trustedClientHeader: 'CF-Connecting-IP' })
+    expect(resolveClientIp(headers(values), peer, on)).toBe(
+      resolveClientIp(headers(values), peer, off),
+    )
+  })
+
+  it('leaves TRUSTED_PROXY_HOPS alone', () => {
+    const hops = (trustedClientHeader?: string) =>
+      compileClientIpPolicy({
+        mode: 'proxied',
+        proxySecrets: [],
+        trustedProxies: [],
+        trustedHops: 1,
+        ...(trustedClientHeader && { trustedClientHeader }),
+      })
+    const req = headers({
+      'cf-connecting-ip': '198.51.100.7',
+      'x-forwarded-for': '6.6.6.6, 198.51.100.9',
+    })
+    expect(resolveClientIp(req, '10.0.0.1', hops('CF-Connecting-IP'))).toBe(
+      resolveClientIp(req, '10.0.0.1', hops()),
+    )
+  })
+
+  it('lowercases the name it reads', () => {
+    // A source that matches names exactly: only a lowercased name finds it.
+    const lowerOnly = {
+      header: (name: string) => {
+        if (name === 'cf-connecting-ip') return '198.51.100.7'
+        if (name === PROXY_SECRET_HEADER) return SECRET
+        return undefined
+      },
+    }
+    expect(resolveClientIp(lowerOnly, '172.19.0.3', behindCloudflare)).toBe('198.51.100.7')
+  })
+
+  it.each([
+    'x-forwarded-for',
+    'X-Real-IP',
+    'Forwarded',
+    'x-awaitstep-client',
+    'X-AwaitStep-Client-IP',
+    'not a header',
+  ])('refuses %o at startup', (name) => {
+    expect(() =>
+      compileClientIpPolicy({
+        mode: 'proxied',
+        proxySecrets: [],
+        trustedProxies: [],
+        trustedClientHeader: name,
+      }),
+    ).toThrow(/TRUSTED_CLIENT_IP_HEADER/)
+  })
+
+  it('takes a blank setting as unset', () => {
+    expect(
+      compileClientIpPolicy({
+        mode: 'proxied',
+        proxySecrets: [],
+        trustedProxies: [],
+        trustedClientHeader: '  ',
+      }),
+    ).not.toHaveProperty('trustedClientHeader')
+  })
 })
 
 describe('compileClientIpPolicy', () => {
@@ -183,6 +390,37 @@ describe('clientIpPolicyFromEnv', () => {
       trustedProxies: [],
     })
   })
+
+  it('reads the CDN header name, and leaves it out when blank', () => {
+    expect(clientIpPolicyFromEnv({ TRUSTED_CLIENT_IP_HEADER: ' CF-Connecting-IP ' })).toMatchObject(
+      { trustedClientHeader: 'CF-Connecting-IP' },
+    )
+    expect(clientIpPolicyFromEnv({ TRUSTED_CLIENT_IP_HEADER: '' })).not.toHaveProperty(
+      'trustedClientHeader',
+    )
+  })
+})
+
+describe('hasMismatchedProof', () => {
+  it('is true only when a proof arrives that matches no secret', () => {
+    expect(hasMismatchedProof(headers({}), secretOnly)).toBe(false)
+    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: SECRET }), secretOnly)).toBe(false)
+    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), secretOnly)).toBe(
+      true,
+    )
+    expect(
+      hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: SECRET.slice(0, 63) }), secretOnly),
+    ).toBe(true)
+    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), edge)).toBe(false)
+    // No secret configured: there is nothing to match, so a header is not a
+    // mismatch — the ignored-forwarding warning is the one that setup needs.
+    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: 'b'.repeat(64) }), platform)).toBe(
+      false,
+    )
+    // An empty value is the proxy having nothing to send, which is the
+    // missing-middleware case the other warning covers.
+    expect(hasMismatchedProof(headers({ [PROXY_SECRET_HEADER]: '' }), secretOnly)).toBe(false)
+  })
 })
 
 describe('ignoresForwarding', () => {
@@ -202,6 +440,24 @@ describe('ignoresForwarding', () => {
     ).toBe(false)
     expect(ignoresForwarding(headers(xff), '10.1.2.3', platform)).toBe(false)
     expect(ignoresForwarding(headers(xff), '9.9.9.9', edge)).toBe(false)
+  })
+
+  it('flags the CDN header too, when it arrives without a proof', () => {
+    const behindCloudflare = compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [SECRET],
+      trustedProxies: [],
+      trustedClientHeader: 'CF-Connecting-IP',
+    })
+    const claim = { 'cf-connecting-ip': '198.51.100.7' }
+    expect(ignoresForwarding(headers(claim), '172.19.0.3', behindCloudflare)).toBe(true)
+    expect(
+      ignoresForwarding(
+        headers({ ...claim, [PROXY_SECRET_HEADER]: SECRET }),
+        '172.19.0.3',
+        behindCloudflare,
+      ),
+    ).toBe(false)
   })
 })
 
