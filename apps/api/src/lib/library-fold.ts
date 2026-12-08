@@ -57,6 +57,15 @@ export interface LibraryFold {
   moduleSlugs: string[]
   /** The modules folded in, by slug. */
   modules: BundledLibraryModule[]
+  /**
+   * How many reached items belong to the project rather than the workflow's
+   * workspace: every one the bundle resolved, folded or not. A workspace key
+   * cannot read those, so the source read refuses instead of answering with
+   * code built from them. Items that ship no code (unpublished, clashing,
+   * failing to build) count too: the diagnostics and errors about them
+   * describe project Library items the key cannot see either.
+   */
+  projectItemCount: number
   diagnostics: SourceDiagnostic[]
 }
 
@@ -104,12 +113,14 @@ export async function foldLibrary(
     paths: [],
     moduleSlugs: [],
     modules: [],
+    projectItemCount: 0,
     diagnostics: [],
   }
   if (roots.slugs.length === 0 && roots.nodeItemIds.length === 0) return none
 
   const bundle = await db.resolveLibraryBundle({ ...place, ...roots }, BUNDLE_LIMITS)
   const { items } = bundle
+  const projectItemCount = items.filter((item) => item.workspaceId === null).length
   const diagnostics: SourceDiagnostic[] = []
   const report = (message: string, extra: { nodeId?: string; path?: string } = {}) =>
     diagnostics.push({ source: 'library', message, ...extra })
@@ -117,7 +128,7 @@ export async function foldLibrary(
   const overLimit = limitMessage(bundle)
   if (overLimit) {
     report(overLimit)
-    return { ...none, diagnostics }
+    return { ...none, projectItemCount, diagnostics }
   }
 
   const byId = new Map(items.map((item) => [item.id, item]))
@@ -209,6 +220,7 @@ export async function foldLibrary(
     paths: folded.map((file) => file.path),
     moduleSlugs: modules.map((module) => module.slug),
     modules,
+    projectItemCount,
     diagnostics,
   }
 }

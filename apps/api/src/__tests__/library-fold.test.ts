@@ -22,14 +22,31 @@ const ir = {
 
 describe('folding the Library', () => {
   it('says only that the closure ran over the cap, since which items were cut is arbitrary', async () => {
+    const projectItem = {
+      id: 'p1',
+      kind: 'module' as const,
+      slug: 'm',
+      name: 'M',
+      workspaceId: null,
+      version: null,
+      files: [],
+      imports: [],
+      importers: [null],
+    }
     const db = {
-      resolveLibraryBundle: async () => ({ items: [], truncated: true, oversize: false }),
+      resolveLibraryBundle: async () => ({
+        items: [projectItem],
+        truncated: true,
+        oversize: false,
+      }),
     } as unknown as DatabaseAdapter
     const fold = await foldLibrary(db, { projectId: 'p', workspaceId: 'w' }, ir)
     expect(fold.diagnostics.map((d) => d.message)).toEqual([
       'This workflow reaches more than 100 library items',
     ])
     expect(fold.ir).toBe(ir)
+    // The count survives the limit: a workspace key is still refused.
+    expect(fold.projectItemCount).toBe(1)
   })
 
   it('folds nothing and says why when the library code it reaches is over the size limit', async () => {
