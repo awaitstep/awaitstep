@@ -235,6 +235,14 @@ describe('a locked live version', () => {
     expect(recordedAuditEvents().map((e) => e.event)).toEqual(['workflow.delete.blocked'])
   })
 
+  it('limits refused deletes, so they cannot flood the audit log', async () => {
+    for (let i = 0; i < 30; i++) {
+      expect((await app.request(url(''), { method: 'DELETE' })).status).toBe(400)
+    }
+    expect((await app.request(url(''), { method: 'DELETE' })).status).toBe(429)
+    expect(recordedAuditEvents()).toHaveLength(30)
+  })
+
   it('answers 404 when another delete already removed it', async () => {
     await mockDb.updateVersion('v-1', { locked: 0 })
     vi.spyOn(mockDb, 'deleteWorkflow').mockResolvedValueOnce('missing')

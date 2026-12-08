@@ -726,6 +726,8 @@ export function createRouter(
   router.put('/workspaces/:id/lock', writeLimit)
   router.post('/workspaces/:id/move-workflows', writeLimit)
   router.put('/workflows/:id/share', writeLimit)
+  // A refused delete writes an audit row, like a project's or a workspace's.
+  router.delete('/workflows/:id', writeLimit)
   router.post('/env-vars', writeLimit)
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)
