@@ -58,6 +58,7 @@ import type {
   DeployConfigLookup,
   DeployedConnection,
   TakedownTarget,
+  WorkflowDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -564,7 +565,7 @@ export interface DatabaseAdapter
     },
   ): Promise<Workflow>
   /** Deletes it unless a locked version is live on one of its accounts; `missing` when it is gone. */
-  deleteWorkflow(id: string): Promise<'deleted' | 'locked' | 'missing'>
+  deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome>
   /**
    * Shares it to its project or stops, while it is still in `workspaceId` (the
    * one the caller was judged on); sharing again keeps the first sharer. Null

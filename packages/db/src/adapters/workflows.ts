@@ -1,7 +1,8 @@
 import { eq, desc, and, or, lt, asc, sql } from 'drizzle-orm'
-import type { Workflow } from '../types.js'
+import type { Workflow, WorkflowDeleteOutcome } from '../types.js'
 import { boundFields } from './insert-where.js'
-import { lockedLiveVersion } from './live-lock.js'
+import { truthy } from './item-reads.js'
+import { lockedLiveVersion, type LiveLockTables } from './live-lock.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
@@ -13,8 +14,8 @@ export class WorkflowsAdapter {
     private db: AnyTable,
     private table: AnyTable,
     private workspacesTable: AnyTable,
-    private deploymentsTable: AnyTable,
-    private versionsTable: AnyTable,
+    /** What the live-lock rule reads (`workflows` is this adapter's own table). */
+    private lockTables: LiveLockTables,
   ) {}
 
   /**
@@ -138,15 +139,10 @@ export class WorkflowsAdapter {
    * accounts — decided in the statement, not on a row read before it. Answers
    * which way it went; `missing` when another delete got there first.
    */
-  async delete(id: string): Promise<'deleted' | 'locked' | 'missing'> {
+  async delete(id: string): Promise<WorkflowDeleteOutcome> {
     const rows = await this.db
       .delete(this.table)
-      .where(
-        and(
-          eq(this.table.id, id),
-          sql`not (${lockedLiveVersion(this.deploymentsTable, this.versionsTable, id)})`,
-        ),
-      )
+      .where(and(eq(this.table.id, id), sql`not (${lockedLiveVersion(this.lockTables, id)})`))
       .returning({ id: this.table.id })
     if (rows.length > 0) return 'deleted'
     const still = await this.db
@@ -158,15 +154,24 @@ export class WorkflowsAdapter {
   }
 
   /** A locked version is live on any of its accounts. */
-  async hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+  hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+    return this.readLiveLock(workflowId)
+  }
+
+  /** The version live on that account (its newest successful deploy) is locked. */
+  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
+    return this.readLiveLock(workflowId, connectionId)
+  }
+
+  /** The shared rule, read on its own: one statement, false for a workflow that is gone. */
+  private async readLiveLock(workflowId: string, connectionId?: string): Promise<boolean> {
     const rows = await this.db
       .select({
-        locked: lockedLiveVersion(this.deploymentsTable, this.versionsTable, workflowId),
+        locked: lockedLiveVersion(this.lockTables, workflowId, connectionId),
       })
       .from(this.table)
       .where(eq(this.table.id, workflowId))
       .limit(1)
-    const locked = rows[0]?.locked
-    return locked === true || locked === 1
+    return truthy(rows[0]?.locked)
   }
 }

@@ -198,6 +198,9 @@ export type TakedownTarget = Connection & {
   liveLocked: boolean
 }
 
+/** How a workflow delete went: done, refused by a locked live version, or already gone. */
+export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'missing'
+
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
   id: string

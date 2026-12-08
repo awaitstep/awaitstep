@@ -96,6 +96,7 @@ import type {
   DeployConfigLookup,
   DeployedConnection,
   TakedownTarget,
+  WorkflowDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -524,13 +525,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     this._workspaces = new WorkspacesAdapter(db, tables, this._dialect)
     this._workspaceRuns = new WorkspaceRunsAdapter(db, tables, this._dialect)
-    this._workflows = new WorkflowsAdapter(
-      db,
-      schema.workflows,
-      schema.workspaces,
-      schema.deployments,
-      schema.workflowVersions,
-    )
+    this._workflows = new WorkflowsAdapter(db, schema.workflows, schema.workspaces, {
+      deployments: schema.deployments,
+      workflowVersions: schema.workflowVersions,
+      connections: schema.connections,
+      workflows: schema.workflows,
+      projects: schema.projects,
+    })
     this._shared = new SharedWorkflowsAdapter(db, tables, this._dialect)
     this._audit = new AuditAdapter(
       db,
@@ -577,6 +578,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         deploymentConfigs: schema.deploymentConfigs,
         workflowRuns: schema.workflowRuns,
         workflowVersions: schema.workflowVersions,
+        workflows: schema.workflows,
         runReportKeys: schema.runReportKeys,
         member: schema.member,
         user: schema.user,
@@ -1491,7 +1493,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<Workflow> {
     return this._workflows.update(id, data)
   }
-  deleteWorkflow(id: string): Promise<'deleted' | 'locked' | 'missing'> {
+  deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome> {
     return this._workflows.delete(id)
   }
   setWorkflowShared(
@@ -2186,26 +2188,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   hasLockedLiveVersion(workflowId: string): Promise<boolean> {
     return this._workflows.hasLockedLiveVersion(workflowId)
   }
-  async isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d = this._schema.deployments as any
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const v = this._schema.workflowVersions as any
-    // The account's live row first, then its version: a deleted version is unlocked.
-    const rows = await this._db
-      .select({ locked: v.locked })
-      .from(d)
-      .leftJoin(v, eq(d.versionId, v.id))
-      .where(
-        and(
-          eq(d.workflowId, workflowId),
-          eq(d.connectionId, connectionId),
-          eq(d.status, 'success'),
-        ),
-      )
-      .orderBy(desc(d.createdAt), desc(d.id))
-      .limit(1)
-    return rows[0]?.locked === 1
+  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
+    return this._workflows.isLiveVersionLocked(workflowId, connectionId)
   }
   listDeploymentsByWorkflow(
     workflowId: string,

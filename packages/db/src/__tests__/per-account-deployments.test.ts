@@ -418,6 +418,24 @@ describe.each([
       expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
     })
 
+    it('counts only accounts in the workflow’s organization, as the item’s page does', async () => {
+      // A deploy left on another organization's account, as a moved project leaves it.
+      await h.adapter.createConnection({
+        id: 'c-globex',
+        organizationId: 'org-globex',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name: 'Globex prod',
+        credentials: '{}',
+      })
+      await deploy('d-g', 'v-enrich-1', 'c-globex', '2026-10-21T00:00:00.000Z')
+      await lock('v-enrich-1')
+      expect(await h.adapter.getItemRemoval('wf-enrich')).toMatchObject({ lockedLive: [] })
+      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-globex')).toBe(false)
+      expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
+      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
+    })
+
     it('answers missing when another delete already removed it', async () => {
       expect(await h.adapter.deleteWorkflow('wf-gone')).toBe('missing')
     })
