@@ -157,7 +157,9 @@ export function DashboardFrame({
       </TopBar>
       <PhoneActionsSlotTarget />
       {notices.length > 0 && (
-        <div className="page-width flex flex-col gap-2 px-6 pt-4 md:px-8">
+        // A notice with nothing to say renders nothing: `empty:hidden` keeps
+        // its padding from showing on every page.
+        <div className="page-width flex flex-col gap-2 px-6 pt-4 empty:hidden md:px-8">
           {notices.map(({ id, Notice }) => (
             <Notice key={id} />
           ))}
