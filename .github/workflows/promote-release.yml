@@ -106,6 +106,8 @@ jobs:
     with:
       version: ${{ needs.promote.outputs.version }}
 
+  # Called with no `target`: deploy-cf.yml reads a set target as someone running
+  # it directly, which deploys with CF_DEPLOY_ENABLED off. Keep it unset here.
   cf-deploy:
     needs: promote
     if: ${{ needs.promote.outputs.skipped == 'false' }}
