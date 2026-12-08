@@ -11,6 +11,7 @@ const infiniteDefaults = {
 
 /** How often the Deploy page reads a running deploy, to re-enable Deploy once it settles. */
 const DEPLOY_IN_FLIGHT_REFRESH_MS = 3_000
+const DEFAULT_DEPLOY_REFRESH_MS = 10_000
 
 /** The query options for `client`'s calls; a workflow's pages get theirs from `useQueries`. */
 export function createQueries(client: ApiClient) {
@@ -155,7 +156,8 @@ export function createQueries(client: ApiClient) {
             return inFlight
           },
           // Poll only while a deploy is running; a settled one re-enables Deploy.
-          refetchInterval: (query) => (query.state.data ? DEPLOY_IN_FLIGHT_REFRESH_MS : false),
+          refetchInterval: (query) =>
+            query.state.data ? DEPLOY_IN_FLIGHT_REFRESH_MS : DEFAULT_DEPLOY_REFRESH_MS,
           retry: false,
         }),
       runTargets: (workflowId: string) =>
