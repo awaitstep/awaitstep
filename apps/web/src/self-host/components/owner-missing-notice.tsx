@@ -10,8 +10,8 @@ export function OwnerMissingNotice() {
   if (data?.ownerMissing !== true) return null
   return (
     <Banner tone="warn">
-      This install has no owner yet. The account named in INSTANCE_OWNER_EMAIL becomes owner when it
-      signs in with a verified address.
+      This instance is pending ownership. Sign in with the email address assign to
+      INSTANCE_OWNER_EMAIL to complete ownership.
     </Banner>
   )
 }

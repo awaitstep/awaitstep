@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Rocket } from 'lucide-react'
 import type { ItemDeployInFlight } from '@awaitstep/ir'
 import { timeAgo } from '../../lib/time'
 import { Button, buttonVariants } from '../ui/button'
@@ -42,7 +41,7 @@ export function DeployRunningCard({
   const when = running.startedAt ? timeAgo(running.startedAt) : 'just now'
 
   return (
-    <OverviewCard title="A deploy is running" caption="One deploy of a workflow at a time">
+    <OverviewCard title={label} caption="A deployment is running...">
       <div className="flex flex-col gap-3 px-5 py-4">
         <Row label="Version">
           {running.version !== null ? `v${running.version}` : 'This version'}
@@ -53,9 +52,8 @@ export function DeployRunningCard({
         </Row>
       </div>
       <div className="flex flex-col gap-2.5 border-t border-border bg-muted/20 px-5 py-4">
-        <Button type="button" size="lg" disabled>
-          <Rocket aria-hidden="true" />
-          {label}
+        <Button type="button" size="lg" loading>
+          Please wait...
         </Button>
         <RouterShellLink
           href={deploymentsHref}
