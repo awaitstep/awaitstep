@@ -14,9 +14,10 @@ on:
           - api
           - web
 
-env:
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+# The Cloudflare token is not workflow-level. It can change the whole account (Workers, D1,
+# Hyperdrive), so it is set on the steps that run wrangler and on no others: installing and
+# building run third-party package code, and a token in the job's environment would be readable
+# there.
 
 # ──────────────────────────────────────────────────────────────────
 # Configuration — set these in GitHub repo Settings
@@ -108,6 +109,10 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Nothing here writes to the repository. A promotion calls this workflow with
+    # `secrets: inherit` from a job that has `contents: write`; this narrows it back.
+    permissions:
+      contents: read
     # Deploy when the switch is on, or when someone runs this workflow directly
     # (a `workflow_dispatch` picks a target, so `inputs.target` is set). A
     # promotion (`workflow_call`) passes no target, so it deploys only when the
@@ -115,11 +120,16 @@ jobs:
     # manual promotion propagates its own `workflow_dispatch`.
     if: ${{ vars.CF_DEPLOY_ENABLED == 'true' || inputs.target != '' }}
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to commits (the release in the comment): a moved tag cannot change
+      # what runs with the Cloudflare token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes; don't leave the token in .git/config for the build to read.
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -206,6 +216,8 @@ jobs:
         if: (inputs.target == 'all' || inputs.target == 'api' || inputs.target == '') && vars.CF_HYPERDRIVE_ID != ''
         working-directory: apps/api
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HYPERDRIVE_ID: ${{ vars.CF_HYPERDRIVE_ID }}
         run: pnpm exec wrangler hyperdrive get "$HYPERDRIVE_ID" | node ../../scripts/check-hyperdrive-caching.mjs
 
@@ -249,13 +261,21 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true; fi
 
-      - name: Build and deploy API Worker
+      # Built without the token, on its own: the build runs the workspace's tooling and whatever
+      # a dependency ships, and the token is only needed to deploy the result.
+      - name: Build the API Worker
+        if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
+        working-directory: apps/api
+        run: pnpm build
+
+      - name: Migrate D1 and deploy the API Worker
         if: inputs.target == 'all' || inputs.target == 'api' || inputs.target == ''
         working-directory: apps/api
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           USES_D1: ${{ vars.CF_HYPERDRIVE_ID == '' }}
         run: |
-          pnpm build
           if [ "$USES_D1" = "true" ]; then
             pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.json
             pnpm exec wrangler d1 migrations apply INSTANCE_DB --remote --config wrangler.json
@@ -268,6 +288,8 @@ jobs:
         shell: bash
         # Values come in through env, never pasted into the script (see the validate step).
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           API_WORKER_NAME: ${{ vars.CF_API_WORKER_NAME || 'awaitstep-api' }}
           CORS_ORIGIN: ${{ vars.CF_CORS_ORIGIN || vars.CF_PUBLIC_URL }}
           TOKEN_ENCRYPTION_KEY: ${{ secrets.CF_TOKEN_ENCRYPTION_KEY }}
@@ -330,9 +352,18 @@ jobs:
             set_secret "$name"
           done
 
-      - name: Build and deploy Web Worker
+      # Same split as the API Worker: the build runs without the token, the deploy gets it.
+      - name: Build the Web Worker
         if: inputs.target == 'all' || inputs.target == 'web' || inputs.target == ''
         working-directory: apps/web
-        run: |
-          BUILD_TARGET=cf pnpm build
-          pnpm exec wrangler deploy --config dist/server/wrangler.json
+        env:
+          BUILD_TARGET: cf
+        run: pnpm build
+
+      - name: Deploy the Web Worker
+        if: inputs.target == 'all' || inputs.target == 'web' || inputs.target == ''
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config dist/server/wrangler.json
