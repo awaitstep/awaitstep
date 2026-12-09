@@ -11,6 +11,7 @@ import { sharedDeployGroupKey } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import type { DeployContext } from './deploy-prepare.js'
 import { auditActor, recordAudit } from './audit.js'
+import { mayBeSameAccount } from './connection-fields.js'
 import { notify } from './notify.js'
 import { createLogger } from './logger.js'
 
@@ -64,6 +65,43 @@ export async function createDeployRecord(
 }
 
 /**
+ * A deploy that failed once its upload had begun may have left its Worker on the account: uploaded, then
+ * refused at a later step (a domain already in use, a trigger). With no deploy of the workflow live on
+ * that account, nothing here could take that Worker down, so it is deleted now. Live on that account,
+ * through this connection or another that names it, the Worker there is an earlier deploy's and not this
+ * one's to delete: a take down reaches it. Live on another account only, it holds nothing back: a take
+ * down there would never reach this one. Answers the result, saying so when the Worker could not be
+ * removed.
+ */
+async function removeWhatAFailedUploadLeft(
+  c: Context<AppEnv>,
+  workflow: Workflow,
+  prepared: DeployContext,
+  result: DeployResult,
+): Promise<DeployResult> {
+  const { adapter, providerConfig } = prepared
+  const name = adapter.deploymentName?.(workflow.id) ?? workflow.id
+  try {
+    // The Worker goes by the workflow's id on whichever account, so the account decides, not the connection.
+    const live = await c.get('db').listCredentialsWhereDeployed(workflow.id)
+    if (live.some((stored) => mayBeSameAccount(stored, providerConfig.credentials))) return result
+    const removed = await adapter.destroy(name, {
+      provider: providerConfig.provider,
+      credentials: providerConfig.credentials,
+      options: { kind: workflow.kind },
+    })
+    if (removed.success) return result
+    log.error(`Could not remove what failed deploy ${prepared.deploymentId} left: ${removed.error}`)
+  } catch (err) {
+    log.error(`Could not remove what failed deploy ${prepared.deploymentId} left`, err)
+  }
+  return {
+    ...result,
+    error: `${result.error ?? 'Deploy failed'} The Worker "${name}" may still be on the account: deploy again, or delete it in Cloudflare.`,
+  }
+}
+
+/**
  * Runs an already-recorded deploy end to end: deploys it while watching its
  * row for a cancel, and settles the row with how it ended. A cancel asked for
  * before the upload aborts the provider's work; the upload itself is never
@@ -88,6 +126,7 @@ export async function runDeploy(
   await hooks.onStarted?.(deploymentId).catch(() => {})
 
   let result: DeployResult
+  let uploadBegan = false
   try {
     result = await adapter.deploy(bundle, providerConfig, {
       deploymentId,
@@ -97,7 +136,10 @@ export async function runDeploy(
       signal: controller.signal,
       // The race with a cancel is settled in this one conditional update: it
       // fails when the row already says `cancelling`.
-      beforeUpload: () => db.markDeploymentUploading(deploymentId),
+      beforeUpload: async () => {
+        uploadBegan = await db.markDeploymentUploading(deploymentId)
+        return uploadBegan
+      },
     })
   } catch (err) {
     // Adapter contract is to return DeployResult; an uncaught exception is
@@ -117,15 +159,23 @@ export async function runDeploy(
     : result.success
       ? 'success'
       : 'failed'
-  try {
-    await db.settleDeployment(deploymentId, {
+  const settle = (error: string | undefined) =>
+    db.settleDeployment(deploymentId, {
       status,
       serviceName: result.deploymentId || '',
       serviceUrl: result.url,
       deployedName: result.deployedName,
-      error: result.error,
+      error,
       reports: prepared.reports,
     })
+  try {
+    await settle(result.error)
+    // After the row is settled: while it is on its way, it counts as deployed itself.
+    if (status === 'failed' && uploadBegan) {
+      const said = result.error
+      result = await removeWhatAFailedUploadLeft(c, workflow, prepared, result)
+      if (result.error !== said) await settle(result.error)
+    }
   } catch (err) {
     // The deploy happened (or didn't) whatever the row says: the caller still
     // gets the result. An unsettled row reads as interrupted once it is stale.
