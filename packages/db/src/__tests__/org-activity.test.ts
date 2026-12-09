@@ -47,7 +47,7 @@ function run(id: string, workflowId: string, status: string, createdAt: string) 
 }
 
 async function activity(h: Harness, organizationId: string, viewerId: string) {
-  const summary = await h.adapter.orgHomeSummary(organizationId, viewerId)
+  const summary = await h.adapter.orgHomeSummary({ id: organizationId }, viewerId)
   return summary!.activity
 }
 
@@ -171,7 +171,7 @@ describe.each([
       .values(run('r-stray', 'wf-stray', 'errored', '2026-10-28T11:00:00.000Z'))
     const ids = (await activity(h, 'org-acme', 'u-dee')).map((r) => r.id)
     expect(ids).not.toContain('failed:r-stray')
-    const summary = await h.adapter.orgHomeSummary('org-acme', 'u-dee')
+    const summary = await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-dee')
     expect(summary!.failing.first?.workflow.name).not.toBe('Stray')
     // Ama sees it under the workspace's own project.
     const ama = await activity(h, 'org-acme', 'u-ama')

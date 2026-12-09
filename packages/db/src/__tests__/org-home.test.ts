@@ -131,7 +131,21 @@ describe.each([
   })
 
   it('counts the projects the viewer opens for the tile', async () => {
-    expect(await h.adapter.orgHomeSummary('org-acme', 'u-ama')).toMatchObject({ projects: 2 })
-    expect(await h.adapter.orgHomeSummary('org-acme', 'u-eve')).toMatchObject({ projects: 1 })
+    expect(await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-ama')).toMatchObject({
+      projects: 2,
+    })
+    expect(await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-eve')).toMatchObject({
+      projects: 1,
+    })
+  })
+
+  it('answers the home summary by the organization’s slug, and only to its members', async () => {
+    expect(await h.adapter.orgHomeSummary({ slug: 'acme' }, 'u-ama')).toEqual(
+      await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-ama'),
+    )
+    // Another organization's owner is not a member here; nor is there such an organization.
+    expect(await h.adapter.orgHomeSummary({ slug: 'acme' }, 'u-cleo')).toBeNull()
+    expect(await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-cleo')).toBeNull()
+    expect(await h.adapter.orgHomeSummary({ slug: 'nope' }, 'u-ama')).toBeNull()
   })
 })

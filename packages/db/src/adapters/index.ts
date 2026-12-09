@@ -998,8 +998,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]> {
     return this._workspaceRuns.listFailing(organizationId, viewerId)
   }
-  orgHomeSummary(organizationId: string, viewerId: string): Promise<OrgHomeSummary | null> {
-    return this._summaries.orgHome(organizationId, viewerId)
+  orgHomeSummary(
+    ref: { id: string } | { slug: string },
+    viewerId: string,
+  ): Promise<OrgHomeSummary | null> {
+    return this._summaries.orgHome(ref, viewerId)
   }
   projectSummary(
     organizationId: string,

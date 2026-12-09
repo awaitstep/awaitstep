@@ -785,8 +785,15 @@ export interface DatabaseAdapter
   clearNotifications(organizationId: string, groupKey: string): Promise<void>
   /** Warns live keys' creators before expiry, once per threshold, in one statement; rows written. */
   notifyExpiringKeys(check: ExpiringKeysCheck): Promise<number>
-  /** The org home's Failing now: a count and the first row, in one statement. */
-  orgHomeSummary(organizationId: string, viewerId: string): Promise<OrgHomeSummary | null>
+  /**
+   * The org home's Failing now: a count and the first row, in one statement.
+   * The organization is named by id or slug; null when there is none or the
+   * viewer is not a member of it.
+   */
+  orgHomeSummary(
+    ref: { id: string } | { slug: string },
+    viewerId: string,
+  ): Promise<OrgHomeSummary | null>
   /** The workspaces page's Project-wide cards, in one statement. */
   projectSummary(
     organizationId: string,
