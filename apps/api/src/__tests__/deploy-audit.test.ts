@@ -226,6 +226,69 @@ describe('deploys in the audit log', () => {
     expect(recordedAuditEvents()).toEqual([])
   })
 
+  // Uploaded, then refused at a later step: the Worker was on the account, and with no deploy live
+  // nothing here could take it down.
+  describe('a deploy that failed after its upload began', () => {
+    const failAfterUpload = async () => {
+      outcome.success = false
+      outcome.uploads = true
+      const res = await post(app, '/deploy', { connectionId: 'conn-1' })
+      return (await res.json()) as { error: string }
+    }
+
+    it('deletes the Worker it may have left, when no deploy of the workflow is live', async () => {
+      expect((await failAfterUpload()).error).toBe('boom')
+      expect(destroyed).toEqual(['awaitstep-wf-1'])
+    })
+
+    it('says the Worker may still be there when it could not be deleted, and keeps that with the deploy', async () => {
+      outcome.destroys = false
+      const said =
+        'boom The Worker "awaitstep-wf-1" may still be on the account: deploy again, or delete it in Cloudflare.'
+      expect((await failAfterUpload()).error).toBe(said)
+      const rows = (await mockDb.listDeploymentsByWorkflow('wf-1')).data
+      expect(rows.map((d) => [d.status, d.error])).toEqual([['failed', said]])
+    })
+
+    it('leaves the Worker of a deploy that is live: a take down reaches that one', async () => {
+      expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(200)
+      await failAfterUpload()
+      expect(destroyed).toEqual([])
+    })
+
+    const another = (id: string, accountId: string) =>
+      mockDb.createConnection({
+        id,
+        organizationId: TEST_ORG_ID,
+        createdBy: TEST_USER_ID,
+        provider: 'cloudflare',
+        name: id,
+        credentials: JSON.stringify({ accountId, apiToken: 'token' }),
+      })
+
+    // Live on another account only: no take down there reaches this one, and none here has a deploy to act on.
+    it('deletes the Worker it left on this account when the workflow is live on another', async () => {
+      await another('conn-2', 'acct-2')
+      expect((await post(app, '/deploy', { connectionId: 'conn-2' })).status).toBe(200)
+      await failAfterUpload()
+      expect(destroyed).toEqual(['awaitstep-wf-1'])
+    })
+
+    // The Worker goes by the workflow's id on the account: another connection's live deploy there is it.
+    it('leaves a Worker another connection to the same account has live', async () => {
+      await another('conn-2', 'acct')
+      expect((await post(app, '/deploy', { connectionId: 'conn-2' })).status).toBe(200)
+      await failAfterUpload()
+      expect(destroyed).toEqual([])
+    })
+
+    it('deletes nothing when the deploy failed before its upload', async () => {
+      outcome.success = false
+      await post(app, '/deploy', { connectionId: 'conn-1' })
+      expect(destroyed).toEqual([])
+    })
+  })
+
   it('records a takedown that succeeded', async () => {
     // Takedown goes only through an account the workflow went out with.
     await mockDb.createDeployment({
