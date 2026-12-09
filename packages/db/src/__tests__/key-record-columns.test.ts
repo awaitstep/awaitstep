@@ -105,6 +105,25 @@ describe.each([
     expect(Object.keys(auth ?? {})).not.toContain('scopes')
   })
 
+  it('notes a key’s use once a window, however many requests arrive in it', async () => {
+    await mint('k-org', { level: 'organization' })
+    const used = async () => (await h.adapter.getApiKeyAuthByHash('hash-k-org'))!.lastUsedAt
+    expect(await used()).toBeNull()
+    const window = '2026-12-09T10:00:00.000Z'
+    await h.adapter.updateApiKeyLastUsed('k-org', '2026-12-09T10:05:00.000Z', window)
+    expect(await used()).toBe('2026-12-09T10:05:00.000Z')
+    // Noted inside the window: a second request writes nothing.
+    await h.adapter.updateApiKeyLastUsed('k-org', '2026-12-09T10:06:00.000Z', window)
+    expect(await used()).toBe('2026-12-09T10:05:00.000Z')
+    // The window has moved past it.
+    await h.adapter.updateApiKeyLastUsed(
+      'k-org',
+      '2026-12-09T10:11:00.000Z',
+      '2026-12-09T10:06:00.000Z',
+    )
+    expect(await used()).toBe('2026-12-09T10:11:00.000Z')
+  })
+
   it('answers a revoke with the key’s record and its hash, nothing else', async () => {
     await mint('k-org', { level: 'organization' })
     await mint('k-two', { level: 'project', projectIds: ['p-101', 'p-202'] })

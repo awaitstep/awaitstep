@@ -1474,7 +1474,11 @@ export interface DatabaseAdapter
     now: string,
     fullReach?: boolean,
   ): Promise<ApiKeyScopedRows>
-  updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void>
+  /**
+   * Notes a use of the key, unless one is already noted at or after
+   * `unlessSince`: a key in steady use is written once a window, not once a request.
+   */
+  updateApiKeyLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void>
   /** The whole-key kill-switch, from the key's home; null when no such live key there. */
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null>
   /** Per-consumer revoke: one place drops its own slice; the last to go stamps the key dead. Null when no live slice. */

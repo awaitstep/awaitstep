@@ -368,6 +368,7 @@ export class ApiKeysAdapter {
           level: k.level,
           permissions: k.permissions,
           expiresAt: k.expiresAt,
+          lastUsedAt: k.lastUsedAt,
           organizationId: k.organizationId,
           createdBy: k.createdBy,
           parentKeyId: k.parentKeyId,
@@ -626,8 +627,13 @@ export class ApiKeysAdapter {
     return this.split(rows)
   }
 
-  async updateLastUsed(id: string, lastUsedAt: string): Promise<void> {
-    await this.db.update(this.table).set({ lastUsedAt }).where(eq(this.table.id, id))
+  async updateLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void> {
+    const k = this.table
+    // The window is judged here too: requests that read the same old time write once between them.
+    await this.db
+      .update(k)
+      .set({ lastUsedAt })
+      .where(and(eq(k.id, id), or(isNull(k.lastUsedAt), lt(k.lastUsedAt, unlessSince))))
   }
 
   // ---- revoke -------------------------------------------------------------

@@ -2359,8 +2359,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<ApiKeyScopedRows> {
     return this._apiKeys.listByWorkspace(workspaceId, now, fullReach)
   }
-  updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void> {
-    return this._apiKeys.updateLastUsed(id, lastUsedAt)
+  updateApiKeyLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void> {
+    return this._apiKeys.updateLastUsed(id, lastUsedAt, unlessSince)
   }
   revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revoke(id, target)

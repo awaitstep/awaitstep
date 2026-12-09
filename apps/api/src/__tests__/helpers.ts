@@ -2765,6 +2765,7 @@ const mockDb: DatabaseAdapter = {
       level: key.level,
       permissions: key.permissions,
       expiresAt: key.expiresAt,
+      lastUsedAt: key.lastUsedAt,
       organizationId: key.organizationId,
       createdBy: key.createdBy,
       parentKeyId: key.parentKeyId,
@@ -2862,9 +2863,11 @@ const mockDb: DatabaseAdapter = {
     )
     return { own: own.map(toKeyListItem), reaching: reaching.map(toKeyListItem) }
   },
-  async updateApiKeyLastUsed(id, lastUsedAt) {
+  async updateApiKeyLastUsed(id, lastUsedAt, unlessSince) {
     const k = store.apiKeys.get(id)
-    if (k) store.apiKeys.set(id, { ...k, lastUsedAt })
+    if (k && (k.lastUsedAt === null || k.lastUsedAt < unlessSince)) {
+      store.apiKeys.set(id, { ...k, lastUsedAt })
+    }
   },
   async revokeApiKey(id, target) {
     const k = store.apiKeys.get(id)
