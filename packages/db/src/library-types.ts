@@ -88,6 +88,50 @@ export interface LibraryFile {
 
 export type LibraryFileSummary = Omit<LibraryFile, 'source'>
 
+/** How module imports are written and which files hold code: the caller's conventions, which this package does not know. */
+export interface LibraryImportConvention {
+  /** What a module import starts with: `#modules/`. */
+  importPrefix: string
+  /** The extensions of the files whose imports count, lower-case and without the dot. */
+  codeExtensions: readonly string[]
+}
+
+/** What a write to a code file changes in what its item imports. */
+export interface LibraryImportChange extends LibraryImportConvention {
+  /** Slugs the file now imports that may have no usage row yet. */
+  added: string[]
+  /**
+   * Slugs the file stopped importing: each goes only if nothing else of the
+   * item imports it. Null when the caller cannot know (a write not pinned to
+   * the content it read may land on a file someone changed since): every
+   * usage row of the item is then judged, on what is stored after the write.
+   */
+  removed: string[] | null
+}
+
+/** A write to a library item's working copy (`writeLibraryFile`). */
+export interface LibraryFileWrite {
+  file: UpsertLibraryFileData
+  /** `create`: only where the path is free. `put`: create or replace. `replace`: only a stored file, with that hash (`'*'`: any). */
+  mode: 'create' | 'put' | { replace: string }
+  /** The item's caps, checked in the write itself with this file counted in. */
+  limits: { maxFiles: number; maxTotalBytes: number }
+  /** A node's version folder the path sits in: nothing is written once that version is published. */
+  versionFolder?: string
+  /** For a code file whose imports changed: the usage rows follow in the same unit. */
+  imports?: LibraryImportChange
+}
+
+/** A delete from a library item's working copy (`deleteLibraryFile`). */
+export interface LibraryFileRemoval {
+  itemId: string
+  path: string
+  /** Only while the file still has this hash. */
+  expectedHash?: string
+  /** For a code file: the usage rows nothing imports any longer go in the same unit. */
+  imports?: LibraryImportConvention
+}
+
 export interface UpsertLibraryFileData {
   id: string
   itemId: string
@@ -104,15 +148,6 @@ export interface LibraryVersionFile {
   source: string
   hash: string
   size: number
-}
-
-/** A published file's metadata, read out of the version row without its source. */
-export interface LibraryVersionFileSummary {
-  version: string
-  path: string
-  hash: string
-  size: number
-  publishedAt: string
 }
 
 export interface LibraryVersionListItem {
@@ -147,8 +182,7 @@ export interface PublishLibraryVersionData {
   removePaths: string[]
   /** And files rewritten in it: a module's bumped package.json, conditional on its hash. */
   rewrite: { file: UpsertLibraryFileData; expectedHash: string } | null
-  /** The module slugs the working copy and every kept version import, for the usage rows. */
-  usageSlugs: string[]
+  convention: LibraryImportConvention
 }
 
 export type PublishLibraryVersionOutcome =
@@ -160,10 +194,16 @@ export type PublishLibraryVersionOutcome =
 
 export interface RestoreLibraryVersionData {
   item: LibraryConsumerPlace
-  /** Removed first: the module's whole working copy, or a node's unpublished folder. */
-  removePaths: string[]
+  /** The latest version's order the restore was judged against: a publish that moved it refuses the restore. */
+  expectedSeq: number
+  /** The one working-copy file the restore leaves in place (a node's icon); everything else is replaced. */
+  keepPath?: string
   files: UpsertLibraryFileData[]
-  usageSlugs: string[]
+  /** Written only where the path is free: a node's icon, kept when the working copy has one. */
+  filesIfAbsent?: UpsertLibraryFileData[]
+  /** The module slugs the restored code imports. */
+  imports: string[]
+  convention: LibraryImportConvention
 }
 
 export interface LibraryConsumerWorkflow {
@@ -216,7 +256,6 @@ export interface LibrarySummaryRow {
   description: string
   owner: LibraryOwner
   latestVersion: string | null
-  publishedAt: string | null
   usedBy: number
   /** The later of the item's own change and its newest file write. */
   updatedAt: string
@@ -265,6 +304,22 @@ export interface LibraryOwnerScope {
   workspaceId: string | null
 }
 
+/**
+ * A file in an item's tree as its page lists it. A published one is
+ * read-only, sits under its version's folder (`1.0.0/template.ts`) and
+ * carries when the version was published as `updatedAt`.
+ */
+export interface LibraryTreeFile {
+  path: string
+  hash: string
+  size: number
+  updatedAt: string
+  readOnly: boolean
+}
+
+/** The same file as the explorer draws it. */
+export type LibraryExplorerFile = Pick<LibraryTreeFile, 'path' | 'hash' | 'readOnly'>
+
 /** An item in its owner's tree: the Library IDE's explorer row with its files. */
 export interface LibraryOwnerTreeItem {
   id: string
@@ -274,9 +329,8 @@ export interface LibraryOwnerTreeItem {
   latestVersion: string | null
   /** When it was last saved: the item's own change or its newest file write, as ISO text. */
   savedAt: string
-  files: LibraryFileSummary[]
-  /** A node's published files (all but the icon); empty for a module. */
-  published: LibraryVersionFileSummary[]
+  /** The working copy, then a node's published files (all but the icon), read-only. */
+  files: LibraryExplorerFile[]
 }
 
 /** One owner's items with their trees, and (for a workspace) the project's modules it may import. */

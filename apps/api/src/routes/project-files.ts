@@ -1,3 +1,4 @@
+import { wideWorkflow, workflowRowOf } from '../lib/workflow-row.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -27,10 +28,10 @@ import {
 } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
-  Workflow,
   WorkflowFile,
   WorkflowFileSummary,
   WorkflowVersion,
+  WorkflowScope,
 } from '@awaitstep/db'
 import { etag, requestedHash, retiredByDelete, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
@@ -64,6 +65,19 @@ const CONVENTIONS = {
 
 export const projectFiles = new Hono<AppEnv>()
 
+/** Why a file of `size` at `path` does not fit beside `files`, if it does not. */
+function capError(files: WorkflowFileSummary[], path: string, size: number): string | null {
+  const others = files.filter((f) => f.path !== path)
+  // The count stops a new file only: a stored one is replaced where it is.
+  if (others.length === files.length && files.length >= MAX_PROJECT_FILES) {
+    return `Maximum ${MAX_PROJECT_FILES} project files`
+  }
+  const total = others.reduce((sum, f) => sum + f.size, 0) + size
+  return total > MAX_PROJECT_TOTAL_BYTES
+    ? `Project files would exceed ${MAX_PROJECT_TOTAL_BYTES} bytes`
+    : null
+}
+
 function summarize(file: WorkflowFileSummary) {
   return { path: file.path, hash: file.hash, size: file.size, updatedAt: file.updatedAt }
 }
@@ -73,9 +87,12 @@ function summarize(file: WorkflowFileSummary) {
  * once per request and passed on: the source mode and the legacy
  * trigger-code lookup are both questions about this same row.
  */
-function currentVersion(db: DatabaseAdapter, workflow: Workflow): Promise<WorkflowVersion | null> {
+function currentVersion(
+  db: DatabaseAdapter,
+  workflow: WorkflowScope,
+): Promise<WorkflowVersion | null> {
   if (!workflow.currentVersionId) return Promise.resolve(null)
-  return db.getWorkflowVersionById(workflow.currentVersionId)
+  return db.getWorkflowVersion(workflow.id, workflow.currentVersionId)
 }
 
 /**
@@ -149,10 +166,13 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
   // One listing answers the count and total-size caps and the collision
   // check; the version row is what the handler write rules are judged
   // against.
-  const [existing, version] = await Promise.all([
+  // The workflow's trigger-code setting is one of those rules' inputs: read beside them.
+  const [existing, version, row] = await Promise.all([
     db.listWorkflowFileSummaries(workflow.id),
     currentVersion(db, workflow),
+    wideWorkflow(c),
   ])
+  if (!row) return c.json({ error: 'Not found' }, 404)
 
   const current = existing.find((f) => f.path === path) ?? null
   const collision = findProjectPathCollision(
@@ -166,41 +186,46 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
   // one write is just the smallest change set.
   const writeErrors = await projectWriteRuleErrors({
     db,
-    workflow,
+    workflow: row,
     version,
     existing,
     changes: [{ path, source }],
   })
   if (writeErrors[0]) return c.json({ error: writeErrors[0].message }, 422)
-  if (!current && existing.length >= MAX_PROJECT_FILES) {
-    return c.json({ error: `Maximum ${MAX_PROJECT_FILES} project files` }, 422)
-  }
-  const total = existing.reduce((sum, f) => sum + (f.path === path ? 0 : f.size), 0) + size
-  if (total > MAX_PROJECT_TOTAL_BYTES) {
-    return c.json({ error: `Project files would exceed ${MAX_PROJECT_TOTAL_BYTES} bytes` }, 422)
-  }
+  const overCap = capError(existing, path, size)
+  if (overCap) return c.json({ error: overCap }, 422)
 
-  const row = {
-    id: nanoid(),
-    workflowId: workflow.id,
-    path,
-    source,
-    hash: contentHash(source),
-    size,
-  }
-  const saved = mustCreate
-    ? await db.createWorkflowFile(row)
-    : expected === null
-      ? await db.upsertWorkflowFile(row)
-      : await db.updateWorkflowFileIfMatches(row, expected)
+  // The caps were judged above on a list read before the write, for the
+  // message; the write carries them itself, so two writers cannot pass them
+  // together.
+  const saved = await db.writeWorkflowFile({
+    file: { id: nanoid(), workflowId: workflow.id, path, source, hash: contentHash(source), size },
+    mode: mustCreate ? 'create' : expected === null ? 'put' : { replace: expected },
+    limits: { maxFiles: MAX_PROJECT_FILES, maxTotalBytes: MAX_PROJECT_TOTAL_BYTES },
+  })
   if (!saved) {
-    const latest = await db.getWorkflowFile(workflow.id, path)
-    const error = mustCreate
-      ? 'File already exists'
-      : latest
-        ? 'File changed since it was read'
-        : 'File does not exist'
-    return c.json({ error, currentHash: latest?.hash ?? null }, 409)
+    // One look at what is stored now says which rule refused it.
+    const now = await db.listWorkflowFileSummaries(workflow.id)
+    const latest = now.find((f) => f.path === path) ?? null
+    const unmet = mustCreate
+      ? latest
+        ? 'File already exists'
+        : null
+      : expected === null
+        ? null
+        : !latest
+          ? 'File does not exist'
+          : expected !== '*' && latest.hash !== expected
+            ? 'File changed since it was read'
+            : null
+    if (unmet) return c.json({ error: unmet, currentHash: latest?.hash ?? null }, 409)
+    const capped = capError(now, path, size)
+    if (capped) return c.json({ error: capped }, 422)
+    // Whatever refused it is gone again: the caller reads and retries.
+    return c.json(
+      { error: 'File changed since it was read', currentHash: latest?.hash ?? null },
+      409,
+    )
   }
   c.header('ETag', etag(saved.hash))
   return c.json(summarize(saved), current ? 200 : 201)
@@ -214,20 +239,24 @@ projectFiles.put('/:workflowId/files/:path{.+}', zValidator('json', putFileSchem
 /** The workflow's chosen deploy provider, else the only provider this build knows. */
 async function conversionAdapter(
   db: DatabaseAdapter,
-  workflow: Workflow,
+  workflow: WorkflowScope,
 ): Promise<WorkflowProvider> {
   // The annotation model predates connections; a project with none still
   // converts through the build's default provider.
-  if (typeof db.listDeployTargets !== 'function') return resolveProvider()
-  const targets = await db.listDeployTargets(workflow.projectId, workflow.workspaceId ?? null)
-  const chosen = targets.find((target) => target.chosen) ?? targets[0]
-  return resolveProvider(chosen?.provider)
+  if (typeof db.getChosenDeployProvider !== 'function') return resolveProvider()
+  // One provider name, picked in the statement: no account's credentials are read for it.
+  const provider = await db.getChosenDeployProvider(
+    workflow.projectId,
+    workflow.workspaceId ?? null,
+  )
+  return resolveProvider(provider ?? undefined)
 }
 
 async function planConversion(
   db: DatabaseAdapter,
-  adapter: WorkflowProvider,
-  workflow: Workflow,
+  /** The provider lookup, in flight: read beside the plan's own reads. */
+  provider: Promise<WorkflowProvider>,
+  workflow: WorkflowScope,
   /**
    * The current version row, as a promise so this still runs in parallel
    * with the caller's other reads. Awaited only on the path that needs it —
@@ -243,18 +272,24 @@ async function planConversion(
       conversion: HandlerConversionResult
     }
 > {
+  // The files, and the trigger-code setting a project without handlers.ts converts from.
+  const [adapter, existing, row] = await Promise.all([
+    provider,
+    db.listWorkflowFiles(workflow.id),
+    workflowRowOf(db, workflow),
+  ])
   const convert = adapter.convertHandlers?.bind(adapter)
   if (!convert) {
     return { error: `The ${adapter.name} provider has no annotation model to convert`, status: 501 }
   }
-  const existing = await db.listWorkflowFiles(workflow.id)
+  if (!row) return { error: 'Not found', status: 404 }
   if (hasHandlerModules(projectHandlerModules(existing))) {
     return { error: 'The project already uses handler modules', status: 409 }
   }
   const stored = existing.find((f) => f.path === PROJECT_HANDLERS_PATH) ?? null
   const legacy = stored
     ? ({ source: stored.source, origin: 'file' } as const)
-    : await legacyTriggerCode(db, workflow, version ? await version : undefined)
+    : await legacyTriggerCode(db, row, version ? await version : undefined)
   if (!legacy) {
     return { error: 'Nothing to convert: no handlers.ts and no trigger code', status: 404 }
   }
@@ -288,7 +323,7 @@ projectFiles.get('/:workflowId/project/convert-handlers', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const plan = await planConversion(db, await conversionAdapter(db, workflow), workflow)
+  const plan = await planConversion(db, conversionAdapter(db, workflow), workflow)
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   return c.json({
     source: plan.origin,
@@ -298,14 +333,12 @@ projectFiles.get('/:workflowId/project/convert-handlers', async (c) => {
 })
 
 /**
- * The conversion itself, in one request so a project is never left half
- * converted. The adapter has no transactions, so the order is chosen for
- * what a failure leaves behind: the deployment configs go first because
- * folding the same declarations twice changes nothing, so a later failure
- * costs only a retry; then every module in one statement; then the
- * annotation file, conditionally on the hash the plan read (and on
- * `If-Match` when given) — and if it moved meanwhile the modules are
- * withdrawn again, so the project never holds both models.
+ * The conversion itself, in one request and one unit, so a project is never
+ * left half converted: the deployment configs the declarations fold into,
+ * every module, and the removal of the annotation file are written
+ * together, each only while the file still holds the hash the plan read
+ * (which is the `If-Match` hash when one is given). If it moved meanwhile
+ * nothing is written, so the project never holds both models.
  *
  * The legacy trigger-code setting is left alone: versions saved before the
  * conversion still deploy from it, while the current version uses the
@@ -316,15 +349,15 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const adapter = await conversionAdapter(db, workflow)
-
   // One read of the version row: the legacy trigger-code lookup inside the
   // plan is what needs it, and handing the promise over keeps it in flight
-  // beside the deployment-config read.
+  // beside the provider lookup and the deployment-config read.
+  const providerRead = conversionAdapter(db, workflow)
   const versionRead = currentVersion(db, workflow)
-  const [plan, deploymentConfigs] = await Promise.all([
-    planConversion(db, adapter, workflow, versionRead),
+  const [plan, deploymentConfigs, adapter] = await Promise.all([
+    planConversion(db, providerRead, workflow, versionRead),
     db.listDeploymentConfigsByWorkflow(workflow.id),
+    providerRead,
   ])
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   const { stored, conversion } = plan
@@ -338,49 +371,36 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
   }
 
   const apply = adapter.applyHandlerDeclarations?.bind(adapter)
-  const updates = apply
+  const configs = apply
     ? deploymentConfigs.flatMap((row) => {
         const current = parseStoredConfig(row.config)
         const next = apply(current, conversion.declarations)
-        return next === current
-          ? []
-          : [
-              db.upsertDeploymentConfig({
-                id: row.id,
-                workflowId: row.workflowId,
-                connectionId: row.connectionId,
-                provider: row.provider,
-                config: JSON.stringify(next),
-                ...(row.updatedBy && { updatedBy: row.updatedBy }),
-              }),
-            ]
+        return next === current ? [] : [{ id: row.id, config: JSON.stringify(next) }]
       })
     : []
-  await Promise.all(updates)
 
-  const rows = toWorkflowFileRows(workflow.id, conversion.files)
-  const files = await db.upsertWorkflowFiles(rows)
-  if (stored) {
-    const removed = await db.deleteWorkflowFile(workflow.id, PROJECT_HANDLERS_PATH, stored.hash)
-    if (!removed) {
-      await Promise.all(rows.map((row) => db.deleteWorkflowFile(workflow.id, row.path)))
-      const latest = await db.getWorkflowFile(workflow.id, PROJECT_HANDLERS_PATH)
-      return c.json(
-        {
-          error:
-            'handlers.ts changed during the conversion — nothing was converted; read it again and retry',
-          currentHash: latest?.hash ?? null,
-        },
-        409,
-      )
-    }
+  const files = await db.convertWorkflowHandlers({
+    workflowId: workflow.id,
+    ...(stored && { replaces: { path: PROJECT_HANDLERS_PATH, hash: stored.hash } }),
+    files: toWorkflowFileRows(workflow.id, conversion.files),
+    configs,
+  })
+  if (!files) {
+    return c.json(
+      {
+        error:
+          'handlers.ts changed during the conversion — nothing was converted; read it again and retry',
+        currentHash: await db.getWorkflowFileHash(workflow.id, PROJECT_HANDLERS_PATH),
+      },
+      409,
+    )
   }
 
   return c.json({
     source: plan.origin,
     files: files.map(summarize),
     declarations: conversion.declarations,
-    deploymentConfigUpdated: updates.length > 0,
+    deploymentConfigUpdated: configs.length > 0,
   })
 })
 
@@ -408,22 +428,19 @@ projectFiles.delete('/:workflowId/files/:path{.+}', async (c) => {
     return c.json({ error: `Invalid project file path "${path}": ${pathError}` }, 422)
   }
   const expected = requestedHash(c.req.header('If-Match'))
-  // The hash rides in the DELETE's own WHERE clause; only a miss needs a
-  // second look to tell "gone" from "changed".
-  const removed = await db.deleteWorkflowFile(
-    workflow.id,
+  // The hash rides in the DELETE's own WHERE clause, and the setting the
+  // file stood in for is cleared in the same unit. Only a miss needs a
+  // second look, at the hash alone, to tell "gone" from "changed".
+  const retire = retiredByDelete(path)
+  const removed = await db.deleteWorkflowFile({
+    workflowId: workflow.id,
     path,
-    expected !== null && expected !== '*' ? expected : undefined,
-  )
-  if (removed) {
-    // A follow-up write, not a lookup: it only applies once the conditional
-    // delete has succeeded.
-    const legacy = retiredByDelete(path)
-    if (legacy) await db.updateWorkflow(workflow.id, legacy)
-    return c.body(null, 204)
-  }
+    ...(expected !== null && expected !== '*' && { expectedHash: expected }),
+    ...(retire && { retire }),
+  })
+  if (removed) return c.body(null, 204)
 
-  const current = await db.getWorkflowFile(workflow.id, path)
-  if (!current) return c.json({ error: 'File not found' }, 404)
-  return c.json({ error: 'File changed since it was read', currentHash: current.hash }, 409)
+  const currentHash = await db.getWorkflowFileHash(workflow.id, path)
+  if (currentHash === null) return c.json({ error: 'File not found' }, 404)
+  return c.json({ error: 'File changed since it was read', currentHash }, 409)
 })

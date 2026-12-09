@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -85,6 +85,54 @@ describe('/api/invitations', () => {
       places: [{ projectId: 'p-g', workspaceId: null, role: 'member' }],
     })
     expect(elsewhere.status).toBe(404)
+  })
+
+  it('invites an address once when two sends pass the check together, and nobody who joined meanwhile', async () => {
+    const pendingFor = (email: string) =>
+      h.db
+        .select({ id: h.schema.invitation.id })
+        .from(h.schema.invitation)
+        .where(eq(h.schema.invitation.email, email))
+    // Another admin's send lands after this one's check and before its write.
+    const realChecks = h.adapter.invitationChecks.bind(h.adapter)
+    const raced = vi
+      .spyOn(h.adapter, 'invitationChecks')
+      .mockImplementationOnce(async (organizationId, refs) => {
+        const read = await realChecks(organizationId, refs)
+        expect(
+          (await send({ emails: ['hal@example.test'], role: 'member', places: [] }, 'u-ben'))
+            .status,
+        ).toBe(201)
+        return read
+      })
+    const second = await send(twoPlaces)
+    raced.mockRestore()
+    expect(second.status).toBe(409)
+    expect(await second.json()).toMatchObject({
+      error: 'hal@example.test is already invited',
+      field: 'emails',
+    })
+    // Nothing of the refused send was written or mailed: not its other address either.
+    expect(await pendingFor('hal@example.test')).toHaveLength(1)
+    expect(await pendingFor('new@example.test')).toHaveLength(0)
+    expect(h.sent.invitations.map((mail) => mail.to)).toEqual(['hal@example.test'])
+
+    // The address joins between the check and the write.
+    const joins = vi
+      .spyOn(h.adapter, 'invitationChecks')
+      .mockImplementationOnce(async (organizationId, refs) => {
+        const read = await realChecks(organizationId, refs)
+        await h.db
+          .update(h.schema.user)
+          .set({ email: 'new@example.test' })
+          .where(eq(h.schema.user.id, 'u-fay'))
+        return read
+      })
+    const joined = await send({ emails: ['new@example.test'], role: 'member', places: [] })
+    joins.mockRestore()
+    expect(joined.status).toBe(409)
+    expect((await joined.json()).error).toBe('new@example.test is already in the organization')
+    expect(await pendingFor('new@example.test')).toHaveLength(0)
   })
 
   it('refuses a place named twice, or a workspace place a project-wide one already covers', async () => {
@@ -279,6 +327,9 @@ describe('/api/invitations', () => {
       )
       expect(resend.status).toBe(200)
       expect(h.sent.invitations).toHaveLength(3)
+      // The email again, with the words the first one had.
+      const { expiresAt: _first, ...words } = h.sent.invitations[0]!
+      expect(h.sent.invitations[2]).toMatchObject(words)
       expect(
         (await (await h.app.request(`/api/invitations/${id}`, h.as('u-hal'))).json()).state,
       ).toBe('open')

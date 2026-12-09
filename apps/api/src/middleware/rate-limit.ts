@@ -77,6 +77,17 @@ export function createBudget(config: { windowMs: number; max: number }) {
       bucket.used += cost
       return true
     },
+    /**
+     * Returns `cost` to the window it was spent from at `spentAt`: for a spend
+     * that turned out to send nothing it should count. A window opened since
+     * is left alone.
+     */
+    giveBack(key: string, cost: number, spentAt: number, now = Date.now()): void {
+      const bucket = buckets.get(key)
+      if (!bucket || bucket.resetAt <= now) return
+      if (bucket.resetAt - config.windowMs > spentAt) return
+      bucket.used = Math.max(0, bucket.used - cost)
+    },
   }
 }
 

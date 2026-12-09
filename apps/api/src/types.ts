@@ -6,7 +6,8 @@ import type { OssFeature, ReleaseNote } from '@awaitstep/ir'
 import type {
   DatabaseAdapter,
   Workflow,
-  Connection,
+  WorkflowScope,
+  ConnectionPlace,
   WorkspaceChip,
   LibraryItemAccess,
 } from '@awaitstep/db'
@@ -186,7 +187,10 @@ export interface AppEnv {
       twoFactorEnabled?: boolean | null
     } | null
     session: { id: string; userId: string; expiresAt: Date; createdAt?: Date | string } | null
-    workflow: Workflow | undefined
+    /** The route's workflow, without its variables, trigger code, dependencies or legacy deploy config. */
+    workflow: WorkflowScope | undefined
+    /** The whole row, once a handler asked for it (`wideWorkflow`): never set by a middleware. */
+    workflowRow: Workflow | undefined
     /** Set by requireLibraryItemAccess: the item, its owner and the caller's rows there. */
     libraryItem: LibraryItemAccess | undefined
     /** What's new, newest first: the app's notes and the extensions'. */
@@ -199,7 +203,8 @@ export interface AppEnv {
     policy: AppPolicy
     /** The caller's role where the library item lives; null for a project item when they hold no project role. */
     libraryRole: WorkspaceRole | null
-    connection: Connection | undefined
+    /** Where the route's connection sits: its credentials are read by the handler that needs them. */
+    connection: ConnectionPlace | undefined
     /** The Cloudflare OAuth client, when this deployment has one. */
     cloudflareOAuth: CloudflareOAuthRuntime | undefined
     requestId: string

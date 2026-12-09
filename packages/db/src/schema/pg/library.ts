@@ -37,7 +37,8 @@ export const libraryItems = pgTable(
       .default(sql`now()`),
   },
   (table) => [
-    index('idx_library_items_project').on(table.projectId),
+    // A deleted workspace takes its items with it (the foreign key's cascade): found here.
+    index('idx_library_items_workspace').on(table.workspaceId),
     // One slug per kind per owner; a project item's owner is the project ('').
     uniqueIndex('idx_library_items_slug').on(
       table.projectId,

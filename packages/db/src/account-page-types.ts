@@ -1,7 +1,7 @@
 import type { PaginatedResult, PaginationParams } from './pagination.js'
 import type { ProjectConnectionRow, ProjectWorkspaceConnectionRow } from './types.js'
 
-/** A project's account as its Connections page draws it; credentials decrypted. */
+/** A project's account as its Connections page draws it; its credentials are not read. */
 export type ProjectAccountRow = Omit<ProjectConnectionRow, 'addedAt'>
 
 /** Over every account of the project, with the first page only. */

@@ -1,3 +1,4 @@
+import { wideWorkflow } from '../lib/workflow-row.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
@@ -39,7 +40,7 @@ import {
   withLegacyTriggerCode,
   type VersionSaveResult,
 } from '../lib/version-save.js'
-import { recordWorkflowLibraryUses } from '../lib/library-fold.js'
+import { workflowLibraryUses } from '../lib/library-fold.js'
 import { recordAudit, type AuditRecord } from '../lib/audit.js'
 import type { AppEnv } from '../types.js'
 import { versionDetailRecord, versionPageRecord } from '../lib/list-records.js'
@@ -48,6 +49,7 @@ const log = createLogger('versions')
 
 /** The newest versions can't be deleted: a bad deploy always has something to roll back to. */
 const KEPT_VERSIONS = 3
+const CHANGED_WHILE_DELETING = 'The version changed while it was being deleted. Try again.'
 
 // `ir` is validated by migrateArtifact + validateArtifact in the handler —
 // a second zod parse here would strip keys before migration runs and double
@@ -136,10 +138,8 @@ versions.get('/:workflowId/versions', zValidator('query', paginationQuerySchema)
 
 versions.get('/:workflowId/versions/:versionId', async (c) => {
   const db = c.get('db')
-  const version = await db.getWorkflowVersionById(c.req.param('versionId'))
-  if (!version || version.workflowId !== c.req.param('workflowId')) {
-    return c.json({ error: 'Not found' }, 404)
-  }
+  const version = await db.getWorkflowVersion(c.req.param('workflowId'), c.req.param('versionId'))
+  if (!version) return c.json({ error: 'Not found' }, 404)
   return c.json(versionDetailRecord(version))
 })
 
@@ -164,16 +164,19 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
     return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
   }
 
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
+  if (!c.get('workflow')) return c.json({ error: 'Workflow not found' }, 404)
   // Everything the save is judged against, in one round: the files decide
-  // the seeds below, the version and deployment decide how it is written.
+  // the seeds below, the version and deployment decide how it is written,
+  // and the workflow's own columns (a trigger-code setting still in use) are
+  // read here, by the one handler that judges them.
   // What it calls out of its reach is said with the save, not refused: a
   // deploy, a test session and a local run refuse it.
-  const [reads, unreachable] = await Promise.all([
+  const [reads, unreachable, workflow] = await Promise.all([
     readForSave(db, workflowId),
     unreachableCalls(db, workflowId, c.get('organizationId'), savedIr),
+    wideWorkflow(c),
   ])
+  if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
   const storedFiles = reads.files
 
   // A file snapshot or legacy trigger-code / dependencies block is honoured
@@ -351,7 +354,7 @@ versions.post(
  * as a save; no precondition, since the graph is whatever the version holds.
  */
 versions.post('/:workflowId/versions/commit', async (c) => {
-  const workflow = c.get('workflow')
+  const workflow = await wideWorkflow(c)
   if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
   const result = await commitProjectFiles(c.get('db'), {
     workflowId: workflow.id,
@@ -371,13 +374,10 @@ versions.patch(
     const versionId = c.req.param('versionId')
     const { locked } = c.req.valid('json')
 
-    const version = await db.getWorkflowVersionById(versionId)
-    if (!version || version.workflowId !== workflowId) {
-      return c.json({ error: 'Not found' }, 404)
-    }
-
-    await db.updateVersion(versionId, { locked: locked ? 1 : 0 })
-    const updated = await db.getWorkflowVersionById(versionId)
+    // One statement: the workflow rides in its WHERE, so another workflow's
+    // version reads as missing, and the answer is the row as written.
+    const updated = await db.setVersionLocked(versionId, workflowId, locked)
+    if (!updated) return c.json({ error: 'Not found' }, 404)
     return c.json(updated)
   },
 )
@@ -387,45 +387,37 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
   const workflowId = c.req.param('workflowId')
   const versionId = c.req.param('versionId')
 
-  const targetVersion = await db.getWorkflowVersionById(versionId)
-  if (!targetVersion || targetVersion.workflowId !== workflowId) {
-    return c.json({ error: 'Not found' }, 404)
-  }
+  // The version, and beside it the workflow's trigger-code setting its uses are judged with.
+  const [targetVersion, workflow] = await Promise.all([
+    db.getWorkflowVersion(workflowId, versionId),
+    wideWorkflow(c),
+  ])
+  if (!targetVersion) return c.json({ error: 'Not found' }, 404)
 
   // Revert reproduces the target's IR as a new version. The project-file
   // table follows the snapshot, so the current version deploys the reverted
   // files rather than whatever was live.
   // The reverted graph is judged as a save is: what it calls out of reach is said.
   const revertedDoc = storedDocument(targetVersion.ir)
-  const [newVersion, unreachable] = await Promise.all([
-    db.createVersion({
-      id: nanoid(),
+  // The new version, the pointer, the file table and the uses are one unit:
+  // a failed write never leaves the files reverted under a version that is not.
+  const [saved, unreachable] = await Promise.all([
+    db.saveVersion({
       workflowId,
-      ir: targetVersion.ir,
-      createdBy: c.get('userId'),
+      write: { as: 'new', id: nanoid(), ir: targetVersion.ir, createdBy: c.get('userId') },
+      files: toWorkflowFileRows(workflowId, snapshotFilesOf(targetVersion.ir)),
+      // The reverted document is current now: its uses replace the ones the
+      // version it replaced recorded, or the delete guard would judge the wrong code.
+      ...(revertedDoc && {
+        uses: workflowLibraryUses(withLegacyTriggerCode(revertedDoc, workflow?.triggerCode)),
+      }),
     }),
     revertedDoc
       ? unreachableCalls(db, workflowId, c.get('organizationId'), revertedDoc)
       : Promise.resolve([]),
-    db.replaceWorkflowFiles(
-      workflowId,
-      toWorkflowFileRows(workflowId, snapshotFilesOf(targetVersion.ir)),
-    ),
   ])
-
-  // The reverted document is current now: its uses replace the ones the
-  // version it replaced recorded, or the delete guard would judge the wrong code.
-  const reverted = revertedDoc
-  await Promise.all([
-    db.advanceCurrentVersion(workflowId, newVersion),
-    reverted
-      ? recordWorkflowLibraryUses(
-          db,
-          workflowId,
-          withLegacyTriggerCode(reverted, c.get('workflow')?.triggerCode),
-        )
-      : undefined,
-  ])
+  // A new row is always written, or the unit failed whole.
+  const newVersion = saved.version!
   const audited = workflowAudit(c, workflowId)
   await recordAudit(c, {
     event: 'version.revert',
@@ -448,28 +440,32 @@ versions.delete('/:workflowId/versions/:versionId', async (c) => {
   const workflowId = c.req.param('workflowId')
   const versionId = c.req.param('versionId')
 
-  const version = await db.getVersionDeleteCheck(versionId, workflowId)
-  if (!version) return c.json({ error: 'Not found' }, 404)
-  if (version.locked) {
-    return c.json({ error: 'Version is locked — unlock it before deleting' }, 400)
+  // The rules ride in the DELETE itself; which one held it is read only when nothing went.
+  const deleted = await db.deleteVersionIfAllowed(versionId, workflowId, KEPT_VERSIONS)
+  if (deleted === null) {
+    const version = await db.getVersionDeleteCheck(versionId, workflowId)
+    if (!version) return c.json({ error: 'Not found' }, 404)
+    if (version.locked) {
+      return c.json({ error: 'Version is locked — unlock it before deleting' }, 400)
+    }
+    if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
+    if (version.newerVersions < KEPT_VERSIONS) {
+      return c.json(
+        {
+          error: `Keep the ${KEPT_VERSIONS} newest versions: they are what a bad deploy rolls back to`,
+        },
+        400,
+      )
+    }
+    if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
+    // Whatever held it let go between the two statements.
+    return c.json({ error: CHANGED_WHILE_DELETING }, 409)
   }
-  if (version.isCurrent) return c.json({ error: 'Cannot delete the active version' }, 400)
-  if (version.newerVersions < KEPT_VERSIONS) {
-    return c.json(
-      {
-        error: `Keep the ${KEPT_VERSIONS} newest versions: they are what a bad deploy rolls back to`,
-      },
-      400,
-    )
-  }
-  if (version.isLive) return c.json({ error: 'Cannot delete a deployed version' }, 400)
-
-  await db.deleteVersion(versionId)
   const audited = workflowAudit(c, workflowId)
   await recordAudit(c, {
     event: 'version.delete',
     ...audited,
-    facts: { ...audited.facts, version: version.version },
+    facts: { ...audited.facts, version: deleted },
   })
   return c.json({ ok: true })
 })

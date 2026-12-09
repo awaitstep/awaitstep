@@ -338,14 +338,24 @@ describe.each([
   })
 
   it('reads where a project move left the project with both organizations’ names', async () => {
-    expect(await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex')).toEqual({
+    expect(
+      await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex', 'u-ama'),
+    ).toEqual({
       organizationId: 'org-acme',
       lockedAt: null,
       updatedAt: expect.any(String),
       fromName: 'Acme',
       toName: 'Globex',
+      // A member of the target, not one who runs it: what refuses the move, read with the rest.
+      moverTargetRole: 'member',
       stillDeployed: 0,
     })
+    expect(
+      await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex', 'u-cleo'),
+    ).toMatchObject({ moverTargetRole: 'owner' })
+    expect(
+      await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex', 'u-ben'),
+    ).toMatchObject({ moverTargetRole: null })
     // The stamp a move answers is the one the outcome reads back; a second,
     // concurrent move of the same project answers another.
     await h.db.update(h.schema.member).set({ role: 'admin' }).where(eq(h.schema.member.id, 'm-3'))
@@ -362,10 +372,12 @@ describe.each([
       'org-globex',
       'u-ama',
     )
-    const after = await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex')
+    const after = await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex', 'u-ama')
     expect(after).toMatchObject({ organizationId: 'org-globex', updatedAt: movedAt })
     expect(again).not.toBe(movedAt)
-    expect(await h.adapter.getProjectMoveOutcome('p-nope', 'org-acme', 'org-globex')).toBeNull()
+    expect(
+      await h.adapter.getProjectMoveOutcome('p-nope', 'org-acme', 'org-globex', 'u-ama'),
+    ).toBeNull()
   })
 })
 

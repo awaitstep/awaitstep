@@ -229,6 +229,24 @@ describe.each([
       expect(orgs.map((o) => o.projectCount)).toEqual([0])
     })
 
+    it('reads a workspace’s roster only as far as its reader is sent it', async () => {
+      const sales = async (people?: 'none' | 'named' | 'addressed') =>
+        (await h.adapter.listWorkspacesByProject('p-101', 'u-eve', people)).find(
+          (w) => w.slug === 'sales',
+        )!
+      const everyone = (await sales()).members
+      expect(everyone.length).toBeGreaterThan(1)
+      expect(everyone.every((person) => typeof person.email === 'string')).toBe(true)
+      // The same people, but no address except the reader's own.
+      const named = (await sales('named')).members
+      expect(named.map((person) => person.id)).toEqual(everyone.map((person) => person.id))
+      expect(named.filter((person) => person.email !== null).map((person) => person.id)).toEqual([
+        'u-eve',
+      ])
+      // A key is sent no roster, so none is read.
+      expect((await sales('none')).members).toEqual([])
+    })
+
     it('lists each org with the caller’s own grants and the health of what they can open', async () => {
       const run = (id: string, workflowId: string, status: string, createdAt: string) => ({
         id,
@@ -359,6 +377,76 @@ describe.each([
       ).toMatchObject({ named: { slug: 'sales' }, projectGrant: 'member', workspaceGrant: null })
     })
 
+    it('holds a project key’s workflow read to the key’s projects and the slug it named', async () => {
+      const read = (heldTo: { projectIds: string[]; slug?: string }) =>
+        h.adapter.getWorkflowInProject('u-dan', 'wf-ops', { id: 'p-101' }, undefined, heldTo)
+      expect(await read({ projectIds: ['p-202', 'p-101'] })).toMatchObject({
+        workflow: { id: 'wf-ops' },
+        project: { id: 'p-101' },
+      })
+      expect(await read({ projectIds: ['p-101'], slug: 'project-101' })).not.toBeNull()
+      // Outside the key's set, a key that reaches nothing, a slug that is another project's.
+      expect(await read({ projectIds: ['p-202'] })).toBeNull()
+      expect(await read({ projectIds: [] })).toBeNull()
+      expect(await read({ projectIds: ['p-101', 'p-202'], slug: 'project-202' })).toBeNull()
+    })
+
+    it('finds a workspace key’s workflow only when it and the workspace addressed are the key’s and open to its creator', async () => {
+      const both = ['ws-sales', 'ws-ops']
+      const read = (userId: string, workflowId: string, ids: string[], named: object) =>
+        h.adapter.getWorkflowForWorkspaceKey(
+          userId,
+          workflowId,
+          ids,
+          named as { id: string } | { slug: string },
+        )
+      // The workspace addressed need not be the workflow's own: the roles are the workflow's.
+      expect(await read('u-dan', 'wf-ops', both, { slug: 'sales' })).toMatchObject({
+        workflow: { id: 'wf-ops' },
+        project: { id: 'p-101', organizationId: 'org-acme' },
+        named: { id: 'ws-sales', slug: 'sales' },
+        projectGrant: 'member',
+        workspaceGrant: null,
+      })
+      expect(await read('u-dan', 'wf-ops', both, { id: 'ws-ops' })).toMatchObject({
+        named: { id: 'ws-ops' },
+      })
+      // The workflow's workspace is not the key's; the workspace addressed is not the key's.
+      expect(await read('u-dan', 'wf-ops', ['ws-sales'], { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', ['ws-ops'], { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', ['ws-ops'], { slug: 'sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', [], { id: 'ws-ops' })).toBeNull()
+      // Another project's workspace, though the key (wrongly) lists it; a slug that is not there.
+      expect(await read('u-dan', 'wf-ops', [...both, 'ws-202'], { id: 'ws-202' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', both, { slug: 'nope' })).toBeNull()
+      // The creator cannot open the workflow's workspace, or the one addressed.
+      expect(await read('u-eve', 'wf-ops', both, { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-eve', 'wf-sales', both, { id: 'ws-ops' })).toBeNull()
+      expect(await read('u-eve', 'wf-sales', both, { slug: 'sales' })).toMatchObject({
+        workspaceGrant: 'viewer',
+      })
+      // Someone outside the organization.
+      expect(await read('u-cleo', 'wf-sales', both, { id: 'ws-sales' })).toBeNull()
+    })
+
+    it('finds the workspace a workspace key names by slug only among the key’s own', async () => {
+      const read = (userId: string, among: string[], slug = 'sales') =>
+        h.adapter.getWorkspaceIfMember(userId, { slug, among })
+      expect(await read('u-dan', ['ws-ops', 'ws-sales'])).toMatchObject({
+        workspaceId: 'ws-sales',
+        projectId: 'p-101',
+        organizationId: 'org-acme',
+        projectGrant: 'member',
+      })
+      expect(await read('u-dan', ['ws-ops'])).toBeNull()
+      expect(await read('u-dan', [])).toBeNull()
+      // `default` is a slug in two projects: only the key's own workspace answers.
+      expect(await read('u-ama', ['ws-202'], 'default')).toMatchObject({ workspaceId: 'ws-202' })
+      // One its creator cannot open, and someone outside the organization.
+      expect(await read('u-eve', ['ws-ops', 'ws-sales'], 'ops')).toBeNull()
+      expect(await read('u-cleo', ['ws-sales'])).toBeNull()
+    })
+
     it('lists only workflows, runs and deployments in workspaces the viewer can open', async () => {
       const eve = await h.adapter.listWorkflowsWithStatus('p-101', undefined, {
         visibleTo: 'u-eve',
@@ -386,10 +474,6 @@ describe.each([
       expect(
         (await h.adapter.listRecentRunsByProject('p-101', undefined, 'u-gus')).data,
       ).toHaveLength(1)
-      expect(await h.adapter.listFailingWorkflows('org-acme', 'u-eve')).toEqual([])
-      expect(
-        (await h.adapter.listFailingWorkflows('org-acme', 'u-gus')).map((f) => f.workflow.id),
-      ).toEqual(['wf-ops'])
     })
   })
 
@@ -559,9 +643,9 @@ describe.each([
 
     it('never leaves the organization without an owner', async () => {
       expect(await h.adapter.setOrgRole('org-acme', 'u-ama', 'admin')).toBe(false)
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true }),
+      ).toBeNull()
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
       expect(await h.adapter.setOrgRole('org-acme', 'u-ben', 'owner')).toBe(true)
       expect(await h.adapter.setOrgRole('org-acme', 'u-ama', 'admin')).toBe(true)
@@ -634,20 +718,21 @@ describe.each([
       const demote = { orgRole: 'admin', projects: [], workspaces: [] }
       await h.adapter.saveAccess('org-acme', 'u-ama', demote, 'u-dan', { callerIsOwner: false })
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: false })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: false }),
+      ).toBeNull()
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
       await h.adapter.saveAccess('org-acme', 'u-ama', demote, 'u-ben', { callerIsOwner: true })
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('admin')
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        true,
+      // The removal names who went and from where: the audit row needs no read of its own.
+      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toEqual(
+        { personName: 'Ama Mensah', organizationName: 'Acme' },
       )
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBeNull()
       // Already gone: nothing removed this time.
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true }),
+      ).toBeNull()
     })
 
     it('cancels the invitations someone sent when they stop running the organization', async () => {
@@ -781,13 +866,19 @@ describe.each([
     it('adds someone to the whole project once, never an org admin or an outsider', async () => {
       const add = (userId: string, projectId = 'p-101') =>
         h.adapter.addProjectMember({ projectId, userId, role: 'member', createdBy: 'u-ama' })
-      expect(await add('u-fay')).toMatchObject({
+      // The write answers where, who and the role with the person's name: not the row's bookkeeping.
+      expect(await add('u-fay')).toEqual({
         projectId: 'p-101',
         userId: 'u-fay',
         role: 'member',
-        createdBy: 'u-ama',
         personName: 'Fay Lund',
       })
+      expect(
+        await h.count(
+          'project_members',
+          "project_id = 'p-101' AND user_id = 'u-fay' AND created_by = 'u-ama'",
+        ),
+      ).toBe(1)
       // Already holds a project grant.
       expect(await add('u-fay')).toBeNull()
       expect(await add('u-dan')).toBeNull()
@@ -971,13 +1062,23 @@ describe.each([
       expect(await h.count('project_members', "project_id = 'p-ama'")).toBe(0)
     })
 
-    it('writes a workspace and its first members as one unit, skipping people outside the org', async () => {
+    it('writes a workspace and its first members as one unit, and nothing once someone is outside the org', async () => {
+      // Cleo is not in Acme: neither the workspace nor Fay's row is written.
+      expect(
+        await h.adapter.createWorkspace(
+          { id: 'ws-out', projectId: 'p-101', name: 'Out', slug: 'out', createdBy: 'u-ama' },
+          [
+            { userId: 'u-fay', role: 'editor' },
+            { userId: 'u-cleo', role: 'editor' },
+          ],
+        ),
+      ).toBeNull()
+      expect(await h.count('workspaces', "id = 'ws-out'")).toBe(0)
+      expect(await h.count('workspace_members', "workspace_id = 'ws-out'")).toBe(0)
+
       const created = await h.adapter.createWorkspace(
         { id: 'ws-new', projectId: 'p-101', name: 'New', slug: 'new', createdBy: 'u-ama' },
-        [
-          { userId: 'u-fay', role: 'editor' },
-          { userId: 'u-cleo', role: 'editor' },
-        ],
+        [{ userId: 'u-fay', role: 'editor' }],
       )
       expect(created!.slug).toBe('new')
       expect(await h.count('workspace_members', "workspace_id = 'ws-new'")).toBe(1)
@@ -1001,17 +1102,13 @@ describe.each([
           "workspace_id = 'ws-floor' AND user_id = 'u-gus' AND role = 'admin'",
         ),
       ).toBe(1)
-      // A taken slug fails the unit on the unique index; nothing of it is written.
-      const error = await h.adapter
-        .createWorkspace(
+      // A taken slug: the check is in the insert, and nothing of the unit is written.
+      expect(
+        await h.adapter.createWorkspace(
           { id: 'ws-dup', projectId: 'p-101', name: 'Sales', slug: 'sales', createdBy: 'u-ama' },
           [{ userId: 'u-fay', role: 'editor' }],
-        )
-        .then(
-          () => null,
-          (e: unknown) => e,
-        )
-      expect(isUniqueViolation(error)).toBe(true)
+        ),
+      ).toBeNull()
       expect(await h.count('workspace_members', "workspace_id = 'ws-dup'")).toBe(0)
     })
 
@@ -1117,6 +1214,7 @@ describe.each([
         workspaces: 0,
         members: ['dan@acme.test'],
         pending: ['hal@example.test'],
+        wording: null,
       })
       // An expired one is not pending.
       expect(
@@ -1126,7 +1224,50 @@ describe.each([
           emails: ['hal@example.test'],
           now: '2026-12-01T00:00:00.000Z',
         }),
-      ).toEqual({ projects: 0, workspaces: 0, members: [], pending: [] })
+      ).toEqual({ projects: 0, workspaces: 0, members: [], pending: [], wording: null })
+    })
+
+    it('reads an email’s words with the checks and with a resend, as the stored invitation has them', async () => {
+      const places = [
+        { id: 'ip-1', projectId: 'p-202', workspaceId: null, role: 'member' },
+        { id: 'ip-2', projectId: 'p-101', workspaceId: 'ws-sales', role: 'editor' },
+        { id: 'ip-3', projectId: 'p-101', workspaceId: 'ws-ops', role: 'viewer' },
+      ]
+      const checked = await h.adapter.invitationChecks('org-acme', {
+        projectIds: ['p-101', 'p-202'],
+        workspaceIds: ['ws-sales', 'ws-ops'],
+        emails: ['hal@example.test'],
+        now: NOW,
+        wording: { inviterId: 'u-ama', places },
+      })
+      await h.adapter.createInvitations([invite('inv-1', 'hal@example.test', places)])
+      const stored = (await h.adapter.getInvitation('inv-1'))!
+      expect(stored.places).toHaveLength(3)
+      const words = {
+        orgName: stored.org.name,
+        inviterName: stored.inviter.name,
+        firstPlace: stored.places[0],
+      }
+      expect(words).toMatchObject({ orgName: 'Acme', inviterName: 'Ama Mensah' })
+      expect(checked.wording).toEqual(words)
+
+      // An org-wide invite opens no place.
+      const orgWide = await h.adapter.invitationChecks('org-acme', {
+        projectIds: [],
+        workspaceIds: [],
+        emails: [],
+        now: NOW,
+        wording: { inviterId: 'u-ama', places: [] },
+      })
+      expect(orgWide.wording).toEqual({ ...words, firstPlace: null })
+
+      // A resend holds the invitation to its organization and answers the same words.
+      expect(await h.adapter.resendInvitation('inv-1', 'org-globex', LATER, LATER)).toBeNull()
+      expect(await h.adapter.resendInvitation('inv-1', 'org-acme', LATER, LATER)).toEqual({
+        email: 'hal@example.test',
+        role: 'member',
+        ...words,
+      })
     })
 
     it('counts only the named project’s workspaces for an invite sent from a project', async () => {
@@ -1216,11 +1357,24 @@ describe.each([
       expect(await h.memberRows('u-hal')).toHaveLength(1)
 
       // Someone already in the org accepting a second invite keeps one row and gets the places.
-      await h.adapter.createInvitations([
-        invite('inv-2', 'eve@acme.test', [
-          { id: 'ip-3', projectId: 'p-101', workspaceId: 'ws-sales', role: 'admin' },
-        ]),
-      ])
+      // They joined after it was sent: an invitation is not written for a member.
+      await h.db.insert(h.schema.invitation).values({
+        id: 'inv-2',
+        organizationId: 'org-acme',
+        email: 'eve@acme.test',
+        role: 'member',
+        status: 'pending',
+        inviterId: 'u-ama',
+        expiresAt: LATER,
+        createdAt: T0,
+      })
+      await h.db.insert(h.schema.invitationPlaces).values({
+        id: 'ip-3',
+        invitationId: 'inv-2',
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        role: 'admin',
+      })
       await h.adapter.acceptInvitation({
         invitationId: 'inv-2',
         userId: 'u-eve',
@@ -1312,20 +1466,21 @@ describe.each([
       expect(
         await h.adapter.resendInvitation(
           'inv-1',
+          'org-acme',
           '2026-11-11T00:00:00.000Z',
           '2026-11-04T11:00:00.000Z',
         ),
-      ).toBe(false)
-      expect(await h.adapter.resendInvitation('inv-1', '2026-11-11T00:00:00.000Z', LATER)).toBe(
-        true,
-      )
+      ).toBeNull()
+      expect(
+        await h.adapter.resendInvitation('inv-1', 'org-acme', '2026-11-11T00:00:00.000Z', LATER),
+      ).toMatchObject({ email: 'hal@example.test', firstPlace: null })
       const after = (await h.adapter.getInvitation('inv-1'))!.invitation
       expect(after.expiresAt).toBe('2026-11-11T00:00:00.000Z')
       expect(after.askedForNewAt).toBeNull()
       expect(await h.adapter.cancelInvitation('inv-1', 'org-globex')).toBeNull()
       expect(await h.adapter.cancelInvitation('inv-1', 'org-acme')).toEqual(expect.any(String))
       expect(await h.adapter.cancelInvitation('inv-1', 'org-acme')).toBeNull()
-      expect(await h.adapter.resendInvitation('inv-1', LATER, LATER)).toBe(false)
+      expect(await h.adapter.resendInvitation('inv-1', 'org-acme', LATER, LATER)).toBeNull()
       // A declined one can be cancelled too: it stops waiting for an undo.
       await h.adapter.createInvitations([invite('inv-2', 'new@example.test', [])])
       expect(await h.adapter.setInvitationStatus('inv-2', 'pending', 'rejected')).toBe(true)
@@ -1382,18 +1537,19 @@ describe.each([
         userId: 'u-eve',
         now: NOW,
       })
-      expect(created).toMatchObject({
+      expect(created).toEqual({
         created: true,
         request: {
           id: 'req-1',
+          workspaceId: 'ws-sales',
           from: { id: 'u-eve', name: 'Eve Park' },
           to: { id: 'u-ama', name: 'Ama Mensah' },
           status: 'pending',
+          createdAt: NOW,
         },
       })
-      expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toMatchObject({
-        id: 'req-1',
-      })
+      // The insert's own answer is the row as a later read gives it.
+      expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toEqual(created?.request)
       expect(await h.adapter.getOwnAccessRequest('ws-ops', 'u-eve')).toBeNull()
       // Cleo alone runs Globex: nobody else can be asked.
       expect(
@@ -1485,12 +1641,13 @@ describe.each([
       expect(await h.adapter.getWorkspaceIfMember('u-eve', { id: 'ws-sales' })).toMatchObject({
         workspaceGrant: 'editor',
       })
-      expect(
-        (await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request,
-      ).toMatchObject({
+      // Deciding reads only whose request it is and whether it is still open.
+      expect((await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request).toEqual({
+        id: 'req-1',
         status: 'approved',
-        decidedBy: 'u-ama',
+        userId: 'u-eve',
       })
+      expect(await h.count('access_requests', "id = 'req-1' AND decided_by = 'u-ama'")).toBe(1)
       expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toBeNull()
       expect(await h.adapter.getAccessRequestForDecision('nope', 'u-ama')).toBeNull()
     })
@@ -1625,8 +1782,7 @@ describe.each([
           workspaceIds: ['ws-sales', 'ws-ops'],
         }),
       ).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-ops')).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-mix')).toBeNull()
+      expect(await h.count('api_keys', "id IN ('k-ops', 'k-mix')")).toBe(0)
     })
 
     it('lists a workspace’s own keys and the live keys reaching it, and counts keys per workspace the viewer can open', async () => {
@@ -1670,6 +1826,13 @@ describe.each([
       expect(
         (await h.adapter.countApiKeysByWorkspace('p-101', 'u-eve')).map((c) => c.workspace.slug),
       ).toEqual(['sales'])
+      // The pills count the same live keys: a workspace's own and the project's that reach it,
+      // and the project's own; the expired one nowhere, another project's workspace none.
+      expect((await h.adapter.workspaceSettingsCounts('ws-sales', NOW))?.keys).toBe(2)
+      expect((await h.adapter.workspaceSettingsCounts('ws-ops', NOW))?.keys).toBe(2)
+      expect((await h.adapter.workspaceSettingsCounts('ws-202', NOW))?.keys).toBe(0)
+      expect((await h.adapter.projectSummary('org-acme', 'p-101', NOW))?.projectKeys).toBe(1)
+      expect((await h.adapter.projectSummary('org-acme', 'p-202', NOW))?.projectKeys).toBe(0)
     })
 
     it('revokes a key only at its own level’s place', async () => {
@@ -1726,7 +1889,7 @@ describe.each([
         workspaceIds: ['ws-202'],
       })
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-202')).toBe(false)
-      expect(await h.adapter.getApiKeyById('k-202')).not.toBeNull()
+      expect(await h.count('api_keys', "id = 'k-202'")).toBe(1)
       // One statement, its answer from the rows it removed: a workspace that
       // never existed is not "deleted".
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-nowhere')).toBe(false)

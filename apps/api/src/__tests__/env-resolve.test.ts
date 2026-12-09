@@ -46,13 +46,15 @@ describe('resolving a workflow’s variables at its place', () => {
   beforeEach(async () => {
     h = createSqliteApp()
     await seedAcme(h)
-    await h.adapter.setWorkflowEnvVars('wf-sales', [
-      { name: 'REGION', value: '{{global.env.REGION}}', isSecret: false },
-      { name: 'PLAIN', value: 'literal', isSecret: false },
-    ])
-    await h.adapter.setWorkflowEnvVars('wf-ops', [
-      { name: 'REGION', value: '{{global.env.REGION}}', isSecret: false },
-    ])
+    await h.adapter.updateWorkflow('wf-sales', {
+      envVarList: [
+        { name: 'REGION', value: '{{global.env.REGION}}', isSecret: false },
+        { name: 'PLAIN', value: 'literal', isSecret: false },
+      ],
+    })
+    await h.adapter.updateWorkflow('wf-ops', {
+      envVarList: [{ name: 'REGION', value: '{{global.env.REGION}}', isSecret: false }],
+    })
   })
 
   it('takes the closest level’s value: the workspace’s, then the project’s, then the org’s', async () => {

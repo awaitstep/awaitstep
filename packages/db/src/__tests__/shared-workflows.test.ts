@@ -78,7 +78,7 @@ describe.each([
     })
 
     it('changes nothing once the workflow has left the workspace the caller was judged on', async () => {
-      await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'])
+      await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'], 'u-ama')
       expect(await h.adapter.setWorkflowShared('wf-enrich', 'ws-sales', 'u-ama', true)).toBeNull()
       expect(await h.count('workflows', 'shared_at is not null')).toBe(0)
     })
@@ -222,9 +222,9 @@ describe.each([
     })
 
     it('keeps the share when the workflow moves to another workspace in the project', async () => {
-      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'])).toEqual(
-        [{ id: 'wf-enrich', name: 'Lead enrichment' }],
-      )
+      expect(
+        await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'], 'u-ama'),
+      ).toEqual([{ id: 'wf-enrich', name: 'Lead enrichment', movedTo: 'Ops' }])
       const page = await h.adapter.listSharedWorkflows({ ...ACME, viewer: 'u-ama' })
       expect(page.data.map((r) => [r.id, r.from.slug])).toEqual([['wf-enrich', 'ops']])
     })

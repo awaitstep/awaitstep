@@ -54,6 +54,17 @@ describe.each([
     })
   }
 
+  /** The lock a deploy to that account reads, beside the account itself. */
+  async function liveLocked(workflowId: string, connectionId: string, organizationId = 'org-acme') {
+    const found = await h.adapter.getConnectionForDeploy(
+      connectionId,
+      organizationId,
+      'p-101',
+      workflowId,
+    )
+    return found?.liveLocked
+  }
+
   async function versions(...numbers: number[]) {
     await h.db.insert(h.schema.workflowVersions).values(
       numbers.map((n) => ({
@@ -133,8 +144,64 @@ describe.each([
         .update(h.schema.workflowVersions)
         .set({ locked: 1 })
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(true)
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-b')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(false)
+    })
+
+    it('reads a deploy’s account with its lock and the settings saved for it, in one statement', async () => {
+      await deploy('d-a1', 'v-enrich-1', 'c-a', '2026-10-21T00:00:00.000Z')
+      await h.adapter.upsertDeploymentConfig({
+        id: 'dc-a',
+        workflowId: 'wf-enrich',
+        connectionId: 'c-a',
+        provider: 'cloudflare',
+        config: '{"workersDev":true}',
+      })
+      const read = (workflowId: string, connectionId: string) =>
+        h.adapter.getConnectionForDeploy(connectionId, 'org-acme', 'p-101', workflowId)
+      expect(await read('wf-enrich', 'c-a')).toMatchObject({
+        connection: { id: 'c-a', credentials: '{}' },
+        liveLocked: false,
+        storedConfig: '{"workersDev":true}',
+      })
+      // Settings are one workflow's on one account: neither another account nor another workflow reads them.
+      expect((await read('wf-enrich', 'c-b'))?.storedConfig).toBeNull()
+      expect((await read('wf-sync', 'c-a'))?.storedConfig).toBeNull()
+      // Another organization's account is not found, whatever is deployed on it.
+      expect(
+        await h.adapter.getConnectionForDeploy('c-a', 'org-globex', 'p-g', 'wf-enrich'),
+      ).toBeNull()
+    })
+  })
+
+  describe('settings saved over what was read', () => {
+    it('are stored only while what was read is still what is stored', async () => {
+      const save = (config: string, replaces?: string | null) =>
+        h.adapter.upsertDeploymentConfig({
+          id: `dc-${config}`,
+          workflowId: 'wf-enrich',
+          connectionId: 'c-a',
+          provider: 'cloudflare',
+          config,
+          replaces,
+        })
+      const stored = async () =>
+        (await h.adapter.getDeploymentConfig('wf-enrich', 'c-a'))?.config ?? null
+      // Nothing was read and nothing is there: written.
+      expect(await save('{"a":1}', null)).toBe(true)
+      // Nothing was read, but another save got there first.
+      expect(await save('{"b":2}', null)).toBe(false)
+      expect(await stored()).toBe('{"a":1}')
+      // Merged over settings that are no longer the stored ones.
+      expect(await save('{"c":3}', '{"old":0}')).toBe(false)
+      expect(await stored()).toBe('{"a":1}')
+      // Merged over the stored ones.
+      expect(await save('{"a":1,"c":3}', '{"a":1}')).toBe(true)
+      expect(await stored()).toBe('{"a":1,"c":3}')
+      // A write that read nothing to hold to stores whatever is there.
+      expect(await save('{"d":4}')).toBe(true)
+      expect(await stored()).toBe('{"d":4}')
+      expect(await h.count('deployment_configs')).toBe(1)
     })
   })
 
@@ -164,7 +231,7 @@ describe.each([
       await h.db
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-3'))
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(false)
     })
 
     it('names each deployment’s account in the list', async () => {
@@ -203,11 +270,25 @@ describe.each([
         'u-ama',
       )
       const { data } = await h.adapter.listDeploymentsByWorkflow('wf-enrich')
-      expect(data.map((d) => [d.id, d.status, d.version, d.connectionId, d.takenDownBy])).toEqual([
-        ['d-b2', 'success', 2, 'c-b', null],
-        ['d-a2', 'taken_down', 2, 'c-a', 'u-ama'],
-        ['d-a1', 'taken_down', 1, 'c-a', 'u-ama'],
+      expect(data.map((d) => [d.id, d.status, d.version, d.connectionId])).toEqual([
+        ['d-b2', 'success', 2, 'c-b'],
+        ['d-a2', 'taken_down', 2, 'c-a'],
+        ['d-a1', 'taken_down', 1, 'c-a'],
       ])
+      // Who took them down stays on the rows; the list does not carry people's ids.
+      const stored = await h.db
+        .select({ id: h.schema.deployments.id, takenDownBy: h.schema.deployments.takenDownBy })
+        .from(h.schema.deployments)
+        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
+      expect(
+        Object.fromEntries(
+          stored.map((d: { id: string; takenDownBy: string | null }) => [d.id, d.takenDownBy]),
+        ),
+      ).toEqual({
+        'd-b2': null,
+        'd-a2': 'u-ama',
+        'd-a1': 'u-ama',
+      })
       expect(data.find((d) => d.id === 'd-a2')?.takenDownAt).toEqual(expect.any(String))
       expect((await h.adapter.listLiveDeployments('wf-enrich')).map((l) => l.id)).toEqual(['c-b'])
       // A trigger can no longer name A.
@@ -344,7 +425,7 @@ describe.each([
     it('reads a deleted live version as unlocked for a take down', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
       await lock('v-enrich-2')
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
       await h.db
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
@@ -352,7 +433,7 @@ describe.each([
         liveVersion: 2,
         liveLocked: false,
       })
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(false)
     })
 
     it('refuses a delete while a locked version is live on any account, and deletes after unlocking', async () => {
@@ -438,7 +519,7 @@ describe.each([
       await deploy('d-g', 'v-enrich-1', 'c-globex', '2026-10-21T00:00:00.000Z')
       await lock('v-enrich-1')
       expect(await h.adapter.getItemRemoval('wf-enrich')).toMatchObject({ lockedLive: [] })
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-globex')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-globex', 'org-globex')).toBe(false)
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
       expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
     })

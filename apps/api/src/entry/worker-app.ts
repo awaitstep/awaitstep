@@ -40,7 +40,7 @@ import {
   type OwnRunDelivery,
 } from '../lib/run-reports.js'
 import {
-  settleRun,
+  settleRuns,
   tellFunctionsFailed,
   type FailedCall,
   type RecordedRun,
@@ -401,9 +401,8 @@ export async function settleRecordedRuns(
 ): Promise<Array<string | null>> {
   const database = await backgroundDatabase(env)
   const emails = backgroundEmails(env)
-  return database.run(() =>
-    Promise.all(runs.map((run) => settleRun(database.db, run, emails).catch(() => null))),
-  )
+  // A read that fails answers null for every run: each is worth handing over again.
+  return database.run(() => settleRuns(database.db, runs, emails).catch(() => runs.map(() => null)))
 }
 
 /**

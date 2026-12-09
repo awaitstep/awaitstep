@@ -116,26 +116,6 @@ export async function clearNotice(
 }
 
 /**
- * Takes back a connection's token warnings once they no longer hold — its
- * token replaced, or the connection gone — so they stop waiting on anyone.
- * A failure is logged only.
- */
-export async function clearConnectionNotices(
-  db: DatabaseAdapter,
-  organizationId: string,
-  connectionId: string,
-): Promise<void> {
-  try {
-    await db.clearNotificationsByPrefix(organizationId, noticeGroup.connectionTokens(connectionId))
-  } catch (err) {
-    log.error('Failed to clear connection notifications', {
-      connectionId,
-      error: err instanceof Error ? err.message : String(err),
-    })
-  }
-}
-
-/**
  * How many notification emails one person gets an hour, across every
  * workflow and request: past it, the Inbox alone tells them. Per process (an
  * isolate on Workers), as the invitation email budget: a brake on floods,

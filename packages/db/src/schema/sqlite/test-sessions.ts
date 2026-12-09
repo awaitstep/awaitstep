@@ -60,12 +60,13 @@ export const testSessions = sqliteTable(
     schedulesUntil: integer('schedules_until'),
   },
   (table) => [
-    index('idx_test_sessions_workflow_id').on(table.workflowId),
     index('idx_test_sessions_user_status').on(table.userId, table.status),
     index('idx_test_sessions_status_last_used').on(table.status, table.lastUsedAt),
     // The per-project quota counts a window of a workflow's sessions on
     // every start; without this it reads every session the project ever had.
     index('idx_test_sessions_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version clears itself off its sessions (the foreign key's set null).
+    index('idx_test_sessions_version').on(table.versionId),
     uniqueIndex('idx_test_sessions_live_slot')
       .on(table.userId, table.slot)
       .where(sql`${table.status} in ('starting', 'running')`),

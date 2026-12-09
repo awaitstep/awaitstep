@@ -5,8 +5,8 @@ import type {
   DatabaseAdapter,
   DeployedConnection,
   RunTrigger,
-  Workflow,
   WorkflowRun,
+  WorkflowScope,
 } from '@awaitstep/db'
 import type { InputProblem } from '@awaitstep/ir'
 import type { AppEmails, AppEnv } from '../types.js'
@@ -102,7 +102,7 @@ export type RunStartOutcome =
 /** Everything a start reads about where the workflow is live, once. */
 export interface LiveWorkflow {
   deps: RunStartDeps
-  workflow: Workflow
+  workflow: WorkflowScope
   connection: DeployedConnection
   adapter: WorkflowProvider
   /** What the provider calls the workflow there: runs are started under it. */
@@ -112,15 +112,18 @@ export interface LiveWorkflow {
   runUrl: string | null
 }
 
-/** The run, recorded on the instance it started, with how it was started and its payload. */
-export async function recordRun(
+/**
+ * The run, recorded on the instance it started, with how it was started and
+ * its payload. One its workflow reported first is taken over by the same
+ * statement. Null when a started run is already recorded on that instance:
+ * nothing is written, since the workflow keeps one run per instance.
+ */
+export function recordRun(
   live: LiveWorkflow,
   instanceId: string,
   payload: RunPayload,
-): Promise<WorkflowRun> {
-  const data = runOnInstance(live, instanceId, payload)
-  // The workflow may have reported it before the provider's answer got here.
-  return (await live.deps.db.createRunForInstance(data)) ?? live.deps.db.createRun(data)
+): Promise<WorkflowRun | null> {
+  return live.deps.db.createRunForInstance(runOnInstance(live, instanceId, payload))
 }
 
 /** A run on that instance, as it is recorded. */
@@ -177,7 +180,7 @@ export type CallAnswer = Exclude<FunctionCallResult, { kind: 'refused' }>
 
 /** Where a call was made: the workflow and what is live on that account. */
 export interface CallPlace {
-  workflow: Workflow
+  workflow: WorkflowScope
   versionId: string | null
   versionNumber: number | null
   connectionId: string
@@ -220,7 +223,7 @@ export async function recordCall(
 /** Only on a failure: where the function lives, for the Inbox and the email. */
 async function tellCallFailed(
   deps: RunStartDeps,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   run: WorkflowRun,
 ): Promise<void> {
   const target = await deps.db.getWorkflowFailurePlace(workflow.id, deps.organizationId)

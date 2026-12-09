@@ -16,6 +16,12 @@ const log = createLogger('auth')
 export type AcceptedAuth = 'both' | 'sessions' | 'keys'
 
 export const KEYS_NOT_ACCEPTED = 'API keys are not accepted here'
+
+/**
+ * How far behind a key's "last used" may run. Every keyed request used to
+ * write it; a key in steady use now writes once in this long.
+ */
+export const KEY_USE_NOTED_EVERY_MS = 5 * 60_000
 export const KEY_REQUIRED = 'Use an API key'
 
 export function createAuthMiddleware(
@@ -109,13 +115,21 @@ export function createAuthMiddleware(
         expiresAt: apiKey.expiresAt,
       })
 
-      if (!options.recheck) {
-        db.updateApiKeyLastUsed(apiKey.id, new Date().toISOString()).catch((err) => {
-          log.error('Failed to update API key lastUsedAt', {
-            apiKeyId: apiKey.id,
-            ...errorForLog(err),
+      // A use is noted once a window, not once a request: the time just read
+      // says whether this request owes the write at all.
+      const now = Date.now()
+      const noted = new Date(now - KEY_USE_NOTED_EVERY_MS).toISOString()
+      if (!options.recheck && (apiKey.lastUsedAt === null || apiKey.lastUsedAt < noted)) {
+        const write = db
+          .updateApiKeyLastUsed(apiKey.id, new Date(now).toISOString(), noted)
+          .catch((err) => {
+            log.error('Failed to update API key lastUsedAt', {
+              apiKeyId: apiKey.id,
+              ...errorForLog(err),
+            })
           })
-        })
+        // Held past the response where the runtime would otherwise cut it off (a Worker).
+        c.get('runInBackground')?.(write)
       }
 
       return next()

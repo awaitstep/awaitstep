@@ -5,7 +5,7 @@ import {
   STALE_DEPLOY_MS,
   type SettledDeploymentStatus,
   type StartDeploymentResult,
-  type Workflow,
+  type WorkflowScope,
 } from '@awaitstep/db'
 import { sharedDeployGroupKey } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
@@ -43,7 +43,7 @@ export interface DeployRunHooks {
  */
 export async function createDeployRecord(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   prepared: DeployContext,
 ): Promise<StartDeploymentResult> {
   const db = c.get('db')
@@ -75,7 +75,7 @@ export async function createDeployRecord(
  */
 async function removeWhatAFailedUploadLeft(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: Pick<WorkflowScope, 'id' | 'kind'>,
   prepared: DeployContext,
   result: DeployResult,
 ): Promise<DeployResult> {
@@ -110,12 +110,12 @@ async function removeWhatAFailedUploadLeft(
  */
 export async function runDeploy(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   prepared: DeployContext,
   hooks: DeployRunHooks = {},
 ): Promise<{ deploymentId: string; result: DeployResult }> {
   const db = c.get('db')
-  const { adapter, bundle, providerConfig, connectionId } = prepared
+  const { adapter, bundle, providerConfig } = prepared
   const { configSnapshot } = deploymentConfigSnapshots(prepared)
   const { deploymentId } = prepared
 
@@ -167,6 +167,15 @@ export async function runDeploy(
       deployedName: result.deployedName,
       error,
       reports: prepared.reports,
+      // The settings it went out with, stored with the success itself.
+      ...(status === 'success' && {
+        remember: {
+          id: nanoid(),
+          provider: prepared.connectionProvider,
+          config: configSnapshot,
+          updatedBy: c.get('userId'),
+        },
+      }),
     })
   try {
     await settle(result.error)
@@ -183,14 +192,6 @@ export async function runDeploy(
   }
 
   if (status === 'success') {
-    await db.upsertDeploymentConfig({
-      id: nanoid(),
-      workflowId: workflow.id,
-      connectionId,
-      provider: prepared.connectionProvider,
-      config: configSnapshot,
-      updatedBy: c.get('userId'),
-    })
     await recordAudit(c, {
       event: 'workflow.deploy',
       facts: {
@@ -272,7 +273,7 @@ function watchForCancel(
  */
 async function tellSharedDeploy(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   version: number,
 ): Promise<void> {
   if (!workflow.sharedAt || !workflow.workspaceId) return

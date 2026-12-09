@@ -38,10 +38,8 @@ scope.get('/orgs/switcher', async (c) => {
 
 /** The org home's Failing now: a count and the first row, not the whole list. */
 scope.get('/orgs/:slug/home-summary', async (c) => {
-  const db = c.get('db')
-  const org = await db.getOrganizationIfMember(c.get('userId'), { slug: c.req.param('slug') })
-  if (!org) return c.json({ error: 'Not found' }, 404)
-  const summary = await db.orgHomeSummary(org.id, c.get('userId'))
+  // Membership rides in the summary's own statement: not a member reads as not found.
+  const summary = await c.get('db').orgHomeSummary({ slug: c.req.param('slug') }, c.get('userId'))
   if (!summary) return c.json({ error: 'Not found' }, 404)
   return c.json(summary)
 })

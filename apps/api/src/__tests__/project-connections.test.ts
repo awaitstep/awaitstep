@@ -9,6 +9,7 @@ import {
   type ProjectConnectionSummary,
 } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -279,6 +280,26 @@ describe('project connections on the API', () => {
       )
       expect(shared.status).toBe(404)
       expect((await shared.json()).error).toBe(PROJECT_CONNECTION_REASONS.ownedOnly)
+    })
+
+    it('refuses a new token once the account was written since its credentials were read', async () => {
+      const { id } = await (await connectOwn()).json()
+      const read = h.adapter.getProjectOwnedConnection.bind(h.adapter)
+      // A reconnect lands while this request checks its token with Cloudflare.
+      vi.spyOn(h.adapter, 'getProjectOwnedConnection').mockImplementationOnce(async (...args) => {
+        const stored = await read(...args)
+        await h.db.update(h.schema.connections).set({ updatedAt: '2030-01-01T00:00:00.000Z' })
+        return stored
+      })
+      const replaced = await send(
+        'u-fay',
+        `/projects/p-101/connections/${id}`,
+        { token: 'own-tok-2' },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(409)
+      expect((await replaced.json()).error).toBe(CHANGED_MEANWHILE)
+      expect((await read(id, 'p-101'))!.credentials).toContain('"own-tok"')
     })
   })
 
@@ -561,9 +582,28 @@ describe('project connections on the API', () => {
         { connectionId: prod, config: {} },
       )
       expect(preview.status).toBe(403)
+      const refusedSave = await send(
+        'u-ama',
+        `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`,
+        { config: {} },
+        'PUT',
+      )
+      expect(refusedSave.status).toBe(403)
 
       await add([prod])
       expect(await deployWith()).not.toEqual({ error: CONNECTION_NOT_SERVING, status: 403 })
+      // Reading, saving and previewing the settings never read the account's credentials.
+      const credentialReads = [
+        vi.spyOn(h.adapter, 'getConnectionForDeploy'),
+        vi.spyOn(h.adapter, 'getProviderConnectionById'),
+        vi.spyOn(h.adapter, 'getDeploymentConfig'),
+      ]
+      const drawn = await send(
+        'u-ama',
+        '/workflows/wf-sales/deploy-config-preview?projectId=p-101',
+        { connectionId: prod, config: {} },
+      )
+      expect(drawn.status).toBe(200)
       const fresh = await call('u-ama', `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`)
       expect(fresh.status).toBe(200)
       // Nothing stored yet: the settings start at the provider's defaults, sent alongside.
@@ -602,6 +642,57 @@ describe('project connections on the API', () => {
       })
       // The defaults stay the provider's, whatever is stored.
       expect(rereadBody.defaults).not.toHaveProperty('routes')
+      for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+    })
+
+    it('keeps both parts when two settings saves land at once, and refuses one that keeps losing', async () => {
+      await add([prod])
+      const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`
+      const mapping = { config: { bindings: { KV_USERS: { kind: 'kv', resourceId: 'ns-1' } } } }
+      const read = h.adapter.getDeployConfigFor.bind(h.adapter)
+      let others = 0
+      // Another save lands between this one's read and its write.
+      const raced = async (...args: Parameters<typeof read>) => {
+        const found = await read(...args)
+        others += 1
+        await h.adapter.upsertDeploymentConfig({
+          id: `dc-other-${others}`,
+          workflowId: 'wf-sales',
+          connectionId: prod,
+          provider: 'cloudflare',
+          config: JSON.stringify({
+            routes: [{ pattern: `${others}.example.com/*`, zoneName: 'example.com' }],
+          }),
+        })
+        return found
+      }
+      const reads = vi.spyOn(h.adapter, 'getDeployConfigFor')
+      reads.mockImplementationOnce(raced)
+      const both = await send('u-ama', path, mapping, 'PUT')
+      expect(both.status).toBe(200)
+      // Read again, and merged over what the other save stored.
+      expect(
+        JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config),
+      ).toMatchObject({
+        routes: [{ pattern: '1.example.com/*', zoneName: 'example.com' }],
+        bindings: mapping.config.bindings,
+      })
+
+      reads.mockImplementation(raced)
+      const lost = await send(
+        'u-ama',
+        path,
+        { config: { bindings: { KV_LOST: { kind: 'kv', resourceId: 'ns-2' } } } },
+        'PUT',
+      )
+      expect(lost.status).toBe(409)
+      expect(((await lost.json()) as { error: string }).error).toBe(CHANGED_MEANWHILE)
+      // Nothing of the refused save was written over the last one that landed.
+      const left = JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config)
+      expect(left.routes).toEqual([{ pattern: '4.example.com/*', zoneName: 'example.com' }])
+      expect(left.bindings ?? {}).not.toHaveProperty('KV_LOST')
+      vi.restoreAllMocks()
     })
   })
 })

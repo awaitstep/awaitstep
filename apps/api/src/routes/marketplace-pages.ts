@@ -17,7 +17,8 @@ const PAGE = 24
 
 /** The filter bar: Show counts, categories with theirs, and a chosen registry. */
 orgMarketplacePages.get('/marketplace/filters', async (c) => {
-  const read = await readCatalog(c)
+  // Counts and categories only: nobody's usage is shown, so none is counted.
+  const read = await readCatalog(c, { usage: false })
   if ('error' in read) return c.json({ error: read.error }, read.status)
   const filters: MarketplaceFilters = marketplaceFilters(read.catalog, read.chosenRegistry)
   return c.json(filters)

@@ -12,6 +12,7 @@ export interface ProjectAccountTables extends ReachTables {
   workflows: AnyTable
   deployments: AnyTable
   user: AnyTable
+  notifications: AnyTable
 }
 
 /** What a project's account reads share: which are its own, its default, a workspace's. */

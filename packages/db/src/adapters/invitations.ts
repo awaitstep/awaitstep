@@ -22,6 +22,7 @@ import type {
   InvitationRow,
   InvitationView,
   PendingInvitationRow,
+  ResentInvitation,
 } from '../types.js'
 import {
   clampLimit,
@@ -30,15 +31,18 @@ import {
   type PaginatedResult,
   type PaginationParams,
 } from '../pagination.js'
-import { chunked } from './statement-params.js'
-import { atomically } from './atomic.js'
+import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
   idList,
+  fieldOf,
   jsonArrayOf,
   jsonArrayOfValues,
+  jsonObjectOf,
+  listedRows,
   readJsonArray,
+  readJsonObject,
   type Dialect,
 } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
@@ -49,20 +53,21 @@ export interface InvitationTables extends OverviewTables {
   invitationPlaces: unknown
 }
 
-type PendingRow = Omit<InvitationRow, 'role' | 'inviter' | 'places'> & {
-  role: string | null
-  inviterId: string
-  inviterName: string
-  places: unknown
+/** A listed invitation as its statement answers it: shaped there, but for its places' JSON. */
+type PendingRow = Omit<InvitationRow, 'places'> & { places: unknown }
+
+/**
+ * How an invitation's places are ordered, the same on every dialect: by
+ * project, the project itself before its workspaces (a NULL workspace name
+ * sorts first on sqlite and last on Postgres when left to the engine), then
+ * by workspace name.
+ */
+function placeOrder(p: { name: unknown }, w: { id: unknown; name: unknown }): SQL {
+  return sql`${p.name}, case when ${w.id} is null then 0 else 1 end, ${w.name}`
 }
 
-function invitationRow({ inviterId, inviterName, ...row }: PendingRow): InvitationRow {
-  return {
-    ...row,
-    role: row.role ?? 'member',
-    inviter: { id: inviterId, name: inviterName },
-    places: readJsonArray<InvitationPlaceRow>(row.places),
-  }
+function invitationRow(row: PendingRow): InvitationRow {
+  return { ...row, places: readJsonArray<InvitationPlaceRow>(row.places) }
 }
 
 /**
@@ -114,7 +119,7 @@ export class InvitationsAdapter {
         workspaceSlug: w.slug,
         role: ip.role,
       },
-      sql`${p.name}, ${w.name}`,
+      placeOrder(p, w),
     )
     const place = { organizationId: p.organizationId, projectId: p.id }
     const visible = viewerId
@@ -124,9 +129,40 @@ export class InvitationsAdapter {
   }
 
   /**
+   * The first of some places as an invitation's email names it: the same
+   * names and the same order (project, then workspace) as `places`. `from`
+   * is where the places are read from, `at` its columns.
+   */
+  private firstPlace(
+    from: SQL,
+    at: { projectId: SQL | unknown; workspaceId: SQL | unknown; role: SQL | unknown },
+    where?: SQL,
+  ): SQL {
+    const p = aliasedTable(this.t.projects, 'fpp')
+    const w = aliasedTable(this.t.workspaces, 'fpw')
+    const place = jsonObjectOf(this.dialect, {
+      projectId: p.id,
+      projectName: p.name,
+      projectSlug: p.slug,
+      workspaceId: w.id,
+      workspaceName: w.name,
+      workspaceSlug: w.slug,
+      role: at.role,
+    })
+    const only = where ? sql` where ${where}` : sql``
+    return sql`(select ${place} from ${from} inner join ${aliasedFrom(p)} on ${p.id} = ${at.projectId} left join ${aliasedFrom(w)} on ${w.id} = ${at.workspaceId}${only} order by ${placeOrder(p, w)} limit 1)`
+  }
+
+  /** A list of places as one bound JSON parameter, read as rows: `listed`, and its fields by key. */
+  private listedPlaces(places: object[]): { listed: SQL; at: (key: string) => SQL } {
+    return listedRows(this.dialect, places)
+  }
+
+  /**
    * One read before inviting: how many of the places' projects and
    * workspaces are the organization's, and which of the addresses are
-   * already in it or already invited — in one statement.
+   * already in it or already invited — in one statement, which also reads
+   * the words the emails will share when the caller names the sender.
    */
   async checks(
     organizationId: string,
@@ -137,6 +173,10 @@ export class InvitationsAdapter {
       now: string
       /** Counts only the workspaces of this project: an invite sent from a project or workspace. */
       inProject?: string
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks> {
     const o = this.t.organization
@@ -181,51 +221,167 @@ export class InvitationsAdapter {
     const pending = lowered.length
       ? sql`(select ${jsonArrayOfValues(this.dialect, sql.raw('ci.email'))} from (${pendingEmails}) as ci)`
       : empty
+    const sender = aliasedTable(this.t.user, 'cs')
+    const sent = this.listedPlaces(refs.wording?.places ?? [])
     const rows = await this.db
       .select({
         projects: projects.mapWith(Number),
         workspaces: workspaces.mapWith(Number),
         members,
         pending,
+        orgName: o.name,
+        inviterName: refs.wording
+          ? fieldOf(
+              sql<
+                string | null
+              >`(select ${sender.name} from ${aliasedFrom(sender)} where ${sender.id} = ${refs.wording.inviterId})`,
+            )
+          : sql<string | null>`null`,
+        firstPlace: refs.wording?.places.length
+          ? fieldOf(
+              this.firstPlace(sent.listed, {
+                projectId: sent.at('projectId'),
+                workspaceId: sent.at('workspaceId'),
+                role: sent.at('role'),
+              }),
+            )
+          : sql`null`,
       })
       .from(o)
       .where(eq(o.id, organizationId))
       .limit(1)
     const row = rows[0]
-    if (!row) return { projects: 0, workspaces: 0, members: [], pending: [] }
+    if (!row) return { projects: 0, workspaces: 0, members: [], pending: [], wording: null }
     return {
       projects: row.projects,
       workspaces: row.workspaces,
       members: readJsonArray<string>(row.members),
       pending: readJsonArray<string>(row.pending),
+      wording: refs.wording
+        ? {
+            orgName: row.orgName,
+            inviterName: row.inviterName ?? '',
+            firstPlace: readJsonObject<InvitationPlaceRow>(row.firstPlace),
+          }
+        : null,
     }
   }
 
   /**
-   * Writes the invitations with their places as one unit, a few rows per
-   * insert: D1 binds at most 100 parameters per statement.
+   * Writes the invitations with their places as one unit, each only while
+   * what `invitationChecks` answered still holds, judged in its own INSERT:
+   * none is written once one of the addresses is in the organization, and
+   * an address that already has an open invitation gets no second one —
+   * with `pending: 'refuse'` that stops them all, with `'skip'` only its
+   * own. The ids written, which the caller compares with what it sent. On
+   * Postgres the unit first holds the organization's row, so two sends
+   * cannot pass each other's addresses.
    */
-  async create(invitations: CreateInvitationData[]): Promise<void> {
-    if (invitations.length === 0) return
-    const now = new Date().toISOString()
-    const rows = invitations.map((data) => ({
-      id: data.id,
-      email: data.email,
-      inviterId: data.inviterId,
-      organizationId: data.organizationId,
-      role: data.role,
-      status: 'pending',
-      expiresAt: data.expiresAt,
-      createdAt: now,
-      askedForNewAt: null,
-    }))
+  async create(
+    invitations: CreateInvitationData[],
+    options: { now?: string; pending?: 'refuse' | 'skip' } = {},
+  ): Promise<string[]> {
+    if (invitations.length === 0) return []
+    const now = options.now ?? new Date().toISOString()
+    const o = this.t.organization
+    const i = aliasedTable(this.inv, 'ni')
+    const m = aliasedTable(this.t.member, 'nm')
+    const u = aliasedTable(this.t.user, 'nu')
+    const pg = this.dialect === 'pg'
+    const organizations = [...new Set(invitations.map((data) => data.organizationId))]
+    const addresses = idList(this.dialect, [
+      ...new Set(invitations.map((data) => data.email.toLowerCase())),
+    ])
+    const ownIds = idList(
+      this.dialect,
+      invitations.map((data) => data.id),
+    )
+    const joined = (organizationId: string) =>
+      sql`exists (select 1 from ${aliasedFrom(m)} inner join ${aliasedFrom(u)} on ${u.id} = ${m.userId} where ${m.organizationId} = ${organizationId} and lower(${u.email}) in ${addresses})`
+    const open = (organizationId: string) =>
+      and(eq(i.organizationId, organizationId), eq(i.status, 'pending'), gt(i.expiresAt, now))
+    const invited = (data: CreateInvitationData) =>
+      options.pending === 'skip'
+        ? sql`exists (select 1 from ${aliasedFrom(i)} where ${open(data.organizationId)} and lower(${i.email}) = ${data.email.toLowerCase()})`
+        : // The unit's own rows are not "already invited".
+          sql`exists (select 1 from ${aliasedFrom(i)} where ${open(data.organizationId)} and lower(${i.email}) in ${addresses} and ${i.id} not in ${ownIds})`
     const places = invitations.flatMap((data) =>
       data.places.map((place) => ({ ...place, invitationId: data.id })),
     )
-    await atomically(this.db, (tx) => [
-      ...chunked(rows, 10).map((some) => tx.insert(this.inv).values(some)),
-      ...chunked(places, 15).map((some) => tx.insert(this.placesTable).values(some)),
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      ...(pg
+        ? organizations.map((id) =>
+            tx.select({ id: o.id }).from(o).where(eq(o.id, id)).for('no key update'),
+          )
+        : []),
+      ...invitations.map((data) =>
+        tx
+          .insert(this.inv)
+          .select(
+            tx
+              .select(
+                boundFields(this.inv, {
+                  id: data.id,
+                  email: data.email,
+                  inviterId: data.inviterId,
+                  organizationId: data.organizationId,
+                  role: data.role,
+                  status: 'pending',
+                  expiresAt: data.expiresAt,
+                  createdAt: now,
+                }),
+              )
+              .from(o)
+              .where(
+                and(
+                  eq(o.id, data.organizationId),
+                  sql`not ${joined(data.organizationId)}`,
+                  sql`not ${invited(data)}`,
+                ),
+              ),
+          )
+          .returning({ id: this.inv.id }),
+      ),
+      ...(places.length > 0 ? [this.placesQuery(tx, places)] : []),
     ])
+    const first = pg ? organizations.length : 0
+    return results
+      .slice(first, first + invitations.length)
+      .flat()
+      .map((row) => row.id)
+  }
+
+  /** Every place in one statement, from a bound list: only those whose invitation was written. */
+  private placesQuery(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tx: any,
+    places: {
+      id: string
+      invitationId: string
+      projectId: string
+      workspaceId: string | null
+      role: string
+    }[],
+  ) {
+    const { listed, at } = this.listedPlaces(places)
+    const written = aliasedTable(this.inv, 'nw')
+    return tx
+      .insert(this.placesTable)
+      .select(
+        tx
+          .select({
+            id: at('id'),
+            invitationId: at('invitationId'),
+            projectId: at('projectId'),
+            workspaceId: at('workspaceId'),
+            role: at('role'),
+          })
+          .from(listed)
+          .where(
+            sql`exists (select 1 from ${aliasedFrom(written)} where ${written.id} = ${at('invitationId')})`,
+          ),
+      )
+      .returning({ id: this.placesTable.id })
   }
 
   /** Open, unexpired invitations of the organization, newest first, with their places as the viewer may see them. */
@@ -284,13 +440,12 @@ export class InvitationsAdapter {
       fields: {
         id: i.id,
         email: i.email,
-        role: i.role,
-        status: i.status,
+        // An invitation written without a role is a Member's.
+        role: sql<string>`coalesce(${i.role}, 'member')`,
         expiresAt: i.expiresAt,
         createdAt: i.createdAt,
         askedForNewAt: i.askedForNewAt,
-        inviterId: u.id,
-        inviterName: u.name,
+        inviter: { id: u.id, name: u.name },
         places: this.places(i.id, viewerId),
       },
       pending: and(
@@ -481,24 +636,63 @@ export class InvitationsAdapter {
   }
 
   /**
-   * A fresh week for an open invitation; clears "asked for a new one".
-   * False when not pending, or when it was sent more recently than the
-   * caller allows: `unlessExpiresAfter` is the expiry a send at the floor
-   * would have, so a row expiring later than that was sent after it.
+   * A fresh week for an open invitation of the organization; clears "asked
+   * for a new one". The write answers what its email reads, so nothing is
+   * read before or after it. Null when it is not the organization's, not
+   * pending, or was sent more recently than the caller allows:
+   * `unlessExpiresAfter` is the expiry a send at the floor would have, so a
+   * row expiring later than that was sent after it.
    */
-  async resend(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean> {
+  async resend(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null> {
+    const o = aliasedTable(this.t.organization, 'ro')
+    const u = aliasedTable(this.t.user, 'ru')
+    const sent = aliasedTable(this.inv, 'rs')
+    const ip = aliasedTable(this.placesTable, 'rip')
+    // Every name is found from the bound ids: a RETURNING list renders the row's own columns bare.
     const rows = await this.db
       .update(this.inv)
       .set({ expiresAt, askedForNewAt: null })
       .where(
         and(
           eq(this.inv.id, id),
+          eq(this.inv.organizationId, organizationId),
           eq(this.inv.status, 'pending'),
           lte(this.inv.expiresAt, unlessExpiresAfter),
         ),
       )
-      .returning({ id: this.inv.id })
-    return rows.length > 0
+      .returning({
+        email: this.inv.email,
+        role: this.inv.role,
+        orgName: fieldOf(
+          sql<string>`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`,
+        ),
+        inviterName: fieldOf(
+          sql<
+            string | null
+          >`(select ${u.name} from ${aliasedFrom(sent)} inner join ${aliasedFrom(u)} on ${u.id} = ${sent.inviterId} where ${sent.id} = ${id})`,
+        ),
+        firstPlace: fieldOf(
+          this.firstPlace(
+            aliasedFrom(ip),
+            { projectId: ip.projectId, workspaceId: ip.workspaceId, role: ip.role },
+            sql`${ip.invitationId} = ${id}`,
+          ),
+        ),
+      })
+    const row = rows[0]
+    if (!row) return null
+    return {
+      email: row.email,
+      role: row.role,
+      orgName: row.orgName,
+      inviterName: row.inviterName ?? '',
+      firstPlace: readJsonObject<InvitationPlaceRow>(row.firstPlace),
+    }
   }
 
   /** Records that the person asked for a new invite, once. False when they already had. */
@@ -521,7 +715,7 @@ export class InvitationsAdapter {
         id: i.id,
         org: { slug: o.slug, name: o.name, logo: o.logo },
         inviterName: u.name,
-        role: i.role,
+        role: sql<string>`coalesce(${i.role}, 'member')`,
         expiresAt: i.expiresAt,
         places: this.places(i.id),
       })
@@ -536,12 +730,9 @@ export class InvitationsAdapter {
         ),
       )
       .orderBy(sql`${i.createdAt} desc`, asc(i.id))
-    return rows.map(
-      (row: Omit<PendingInvitationRow, 'places'> & { role: string | null; places: unknown }) => ({
-        ...row,
-        role: row.role ?? 'member',
-        places: readJsonArray<InvitationPlaceRow>(row.places),
-      }),
-    )
+    return rows.map((row: Omit<PendingInvitationRow, 'places'> & { places: unknown }) => ({
+      ...row,
+      places: readJsonArray<InvitationPlaceRow>(row.places),
+    }))
   }
 }

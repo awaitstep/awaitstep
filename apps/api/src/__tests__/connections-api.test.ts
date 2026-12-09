@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { presetPermissions, STILL_DEPLOYED_REASONS, type ConnectionSummary } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
 import { recheckConnectionTokens } from '../lib/connection-token.js'
+import { deriveConnectionFacts } from '../lib/connection-facts-pass.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
@@ -134,6 +137,69 @@ describe('connections on the API', () => {
       answer = { status: 'down' }
       expect((await connect()).status).toBe(502)
       expect(await list()).toEqual([])
+    })
+
+    it('refuses a new token once the account was written since its credentials were read', async () => {
+      const { id } = await connected()
+      const read = h.adapter.getProviderConnectionById.bind(h.adapter)
+      const reconnected = JSON.stringify({ accountId: ACCOUNT, refreshToken: 'grant-2' })
+      // A reconnect lands while this request checks its token with Cloudflare.
+      vi.spyOn(h.adapter, 'getProviderConnectionById').mockImplementationOnce(async (...args) => {
+        const stored = await read(...args)
+        await h.adapter.updateConnection(id, {
+          organizationId: 'org-acme',
+          credentials: reconnected,
+          facts: { accountSuffix: ACCOUNT.slice(-4), authKind: 'oauth', canDeploy: true },
+          expectedUpdatedAt: stored!.updatedAt,
+        })
+        await h.db
+          .update(h.schema.connections)
+          .set({ updatedAt: '2030-01-01T00:00:00.000Z' })
+          .where(eq(h.schema.connections.id, id))
+        return stored
+      })
+      const replaced = await send(
+        'u-ama',
+        `/connections/${id}?org=acme`,
+        { credentials: { apiToken: 'tok-2' } },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(409)
+      expect((await replaced.json()).error).toBe(CHANGED_MEANWHILE)
+      // The grant stored meanwhile is still there to be withdrawn.
+      expect((await read(id))!.credentials).toBe(reconnected)
+    })
+
+    it('derives what the lists show for accounts stored before it was kept beside them', async () => {
+      const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+      const row = { organizationId: 'org-acme', createdBy: 'u-ama', provider: 'cloudflare', ...at }
+      await h.db.insert(h.schema.connections).values([
+        // Encrypted under a key this instance no longer has: nothing can be derived from it.
+        { ...row, id: 'c-0-unreadable', name: 'Unreadable', credentials: 'not-json' },
+        {
+          ...row,
+          id: 'c-1-grant',
+          name: 'Grant',
+          credentials: JSON.stringify({
+            accountId: ACCOUNT,
+            authKind: 'oauth',
+            apiToken: 'access',
+            scopes: 'account-settings.read',
+          }),
+        },
+      ])
+      const shown = async (id: string) => (await list()).find((row) => row.id === id)
+      expect(await shown('c-1-grant')).toMatchObject({ accountSuffix: null, authKind: 'api-token' })
+
+      expect(await deriveConnectionFacts(h.adapter)).toBe(1)
+      expect(await shown('c-1-grant')).toMatchObject({
+        accountSuffix: ACCOUNT.slice(-4),
+        authKind: 'oauth',
+        canDeploy: false,
+      })
+      // Left for a later tick, shown as it always was, and never in the way of the rows after it.
+      expect(await shown('c-0-unreadable')).toMatchObject({ accountSuffix: null })
+      expect(await deriveConnectionFacts(h.adapter)).toBe(0)
     })
 
     it('allows ten token replacements a minute per person, as creates', async () => {
@@ -311,6 +377,60 @@ describe('connections on the API', () => {
   })
 
   describe('edit', () => {
+    it('turns away another organization’s connection without reading its credentials', async () => {
+      await h.adapter.createConnection({
+        id: 'c-globex',
+        organizationId: 'org-globex',
+        createdBy: 'u-cleo',
+        provider: 'cloudflare',
+        name: 'Globex production',
+        credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'globex-token' }),
+      })
+      // Every read that decrypts (and, for an OAuth grant, refreshes) a connection.
+      const decrypting = [
+        vi.spyOn(h.adapter, 'getProviderConnectionById'),
+        vi.spyOn(h.adapter, 'getConnectionForDeploy'),
+        vi.spyOn(h.adapter, 'getProjectOwnedConnection'),
+      ]
+      // Ama owns Acme and is only a member of Globex.
+      const renamed = await send(
+        'u-ama',
+        '/connections/c-globex?org=acme',
+        { name: 'Mine' },
+        'PATCH',
+      )
+      expect(renamed.status).toBe(404)
+      const replaced = await send(
+        'u-ama',
+        '/connections/c-globex?org=acme',
+        { credentials: { apiToken: 'tok-2' } },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(404)
+      const deleted = await call('u-ama', '/connections/c-globex?org=acme', { method: 'DELETE' })
+      expect(deleted.status).toBe(404)
+      for (const read of decrypting) expect(read).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+      expect(await h.adapter.getProviderConnectionById('c-globex')).toMatchObject({
+        name: 'Globex production',
+        credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'globex-token' }),
+      })
+    })
+
+    it('reads the stored credentials only to replace the token', async () => {
+      const { id } = await connected()
+      const read = vi.spyOn(h.adapter, 'getProviderConnectionById')
+      expect(
+        (await send('u-ama', `/connections/${id}?org=acme`, { name: 'Renamed' }, 'PATCH')).status,
+      ).toBe(200)
+      expect(
+        (await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })).status,
+      ).toBe(200)
+      expect(read).not.toHaveBeenCalled()
+      read.mockRestore()
+      expect(await h.adapter.getProviderConnectionById(id)).toBeNull()
+    })
+
     it('replaces the token, keeps the account, and re-checks', async () => {
       const { id } = await connected()
       answer = { status: 'active', expiresOn: '2027-01-01T00:00:00Z', accounts: ACME }

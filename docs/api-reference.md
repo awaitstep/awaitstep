@@ -539,6 +539,9 @@ Update a project.
 }
 ```
 
+Answers the project as saved: `{ id, organizationId, slug, name, description,
+createdAt, updatedAt }`.
+
 ### `DELETE /projects/:id`
 
 Delete a project with its workspaces and workflows. Refused with `409` and
@@ -721,6 +724,10 @@ on rename.
   "colour": "amber"
 }
 ```
+
+Answers the workspace as saved, in the shape of `GET /workspaces/:id`:
+`{ id, projectId, slug, name, description, colour, createdBy, createdAt,
+updatedAt }`.
 
 ### `DELETE /workspaces/:id`
 
@@ -1275,6 +1282,10 @@ live on an account can't be replaced there.
   "locked": true
 }
 ```
+
+Response: the version as written, without its IR:
+`{ id, workflowId, version, locked, createdAt }`, where `locked` is `1` or `0`.
+A version that is not this workflow's answers `404`.
 
 ### `POST /workflows/:workflowId/versions/:versionId/revert`
 
@@ -2034,7 +2045,7 @@ Copies a version's code into the working copy as the next patch after the latest
 - **Module:** the whole working copy is replaced, and `package.json` carries the new version.
 - **Node:** a new unpublished folder is created. Any open one is replaced, and `node.json` carries the new version.
 
-Returns `{ restoredFrom, version }`.
+Returns `{ restoredFrom, version }`. `409` when another version was published while the restore ran: nothing changed, so send it again.
 
 ### `GET /library/items/:id/icon`
 
@@ -2099,18 +2110,23 @@ Library sources asking for one package at different ranges, or disagreeing with 
 
 ### `GET /deployments`
 
-List all deployments across all workflows for the authenticated user.
+List the deployments of every workflow in the project you can open, newest first
+(a workspace-scoped call lists that workspace's). Each row has the fields of
+`GET /workflows/:workflowId/deployments` below.
 
 **Permission:** `runs:read`
 
 ### `GET /workflows/:workflowId/deployments`
 
-List deployments for a specific workflow, newest first. Each has `createdBy`
-(the user who deployed it) and `createdByName`, `null` on deployments made
-before authors were kept, plus `version` and `versionLocked` (`1` when locked):
-the deployed version's number (kept after that version is deleted) and its lock (`null` then). Deployed with an API key, the user is the key's creator.
-`status` is `success`, `failed` or `taken_down` (with `takenDownAt` and `takenDownBy`, the
-user who took it down); what is live on an account is its newest `success` row.
+List deployments for a specific workflow, newest first. Each has `id`,
+`workflowId`, `versionId`, `connectionId`, `serviceName`, `status`, `error`,
+`createdAt`, and `createdByName` (who deployed it; `null` on deployments made
+before authors were kept, or once that person left), plus `version` and
+`versionLocked` (`1` when locked): the deployed version's number (kept after
+that version is deleted) and its lock (`null` then). Deployed with an API key,
+the person named is the key's creator.
+`status` is `success`, `failed` or `taken_down` (with `takenDownAt`); what is
+live on an account is its newest `success` row.
 A deploy is listed from the moment it starts: `deploying` while it prepares,
 `cancelling` once a cancel was asked for, `uploading` once its build is going to
 the provider, and `cancelled` when it was stopped before the upload
@@ -2245,7 +2261,9 @@ server). The worker's URL itself is never in a response.
 
 Update deployment settings. The request is merged over the stored settings, and
 `bindings` is merged separately, so a mapping save does not wipe routes, cron
-triggers or other mappings.
+triggers or other mappings. Two saves at once both land: one that finds the
+stored settings changed under it merges again over the new ones. If that keeps
+happening, nothing is written and the answer is `409`: retry.
 
 **Permission:** `workflows:deploy`
 
@@ -3162,8 +3180,10 @@ Credentials that name another `accountId` are refused with `409` and nothing
 changed while a workflow or function is still deployed with the connection
 ("1 workflow or function on this account is still deployed. Take it down first,
 before it is pointed at another account."): a take down deletes the Worker on
-the account the connection names. A new token for the same account is always
-accepted.
+the account the connection names. A new token for the same account is
+accepted, unless the connection was written while the token was being checked
+(a reconnect, say): `409` "Something changed meanwhile. Reload and try again",
+and nothing changed.
 
 ### `DELETE /connections/:id`
 
@@ -3321,7 +3341,8 @@ Rename an account the project owns (`{ "name" }`), or replace its token
 alone touches no credentials. An `accountId` without a `token`, or a body with
 neither `name` nor `token`, answers `422`. A shared account answers `404` — it's
 changed on the organization's page. Another `accountId` while a workflow is still
-deployed with the account answers `409`, as on `PATCH /connections/:id`.
+deployed with the account answers `409`, as on `PATCH /connections/:id`, and so
+does a token for an account that was written while the token was being checked.
 Answers `{ "id", "name", "tokenStatus", "tokenExpiresAt" }`.
 
 **Permission:** `connections:write` — project admins
@@ -3833,6 +3854,10 @@ Only the organization's owners and admins change its installed nodes (a key acts
 
 `version` is optional — defaults to the latest available version.
 
+Answers `201` with the install as `GET /marketplace/installed` lists it:
+`{ id, nodeId, version, installedBy, installedAt, updatedAt }`. The node's
+bundle is not part of the answer.
+
 ### `POST /marketplace/uninstall`
 
 Uninstall a previously installed node.
@@ -3863,6 +3888,8 @@ Only the organization's owners and admins change its installed nodes (a key acts
 ```
 
 `version` is optional — defaults to the latest available version.
+
+Answers the install with its new `version`, in the same shape as an install.
 
 ---
 
@@ -3950,7 +3977,7 @@ API key**: keys never manage keys.
 
 ### `GET /api-keys`
 
-The keys of one level, addressed by its slugs. `?org=` lists the organization's own keys **and its multi-project keys** (a project-level key that reaches more than one project lives at the org), paged as `data`/`nextCursor`. `?org=&project=` lists the project's `own` keys (the single-project keys that live there) and the keys `reaching` it (multi-project keys with a live slice there, and the org's keys), with `workspaceCounts` (live keys per workspace the caller can open). `?org=&project=&workspace=` lists the workspace's `own` keys and the keys `reaching` it. Revoked keys never return. Each key carries `level`, `permissions` (the grid), `keyPrefix` and `keySuffix`, `createdBy` and `createdByName`, `expiresAt`, `lastUsedAt`, and its scope set: `projects` (a project-level key) or `workspaces` (a workspace-level key) — each entry the place and its own `revokedAt`, so a page shows which slices are live.
+The keys of one level, addressed by its slugs. `?org=` lists the organization's own keys **and its multi-project keys** (a project-level key that reaches more than one project lives at the org), paged as `data`/`nextCursor`. `?org=&project=` lists the project's `own` keys (the single-project keys that live there) and the keys `reaching` it (multi-project keys with a live slice there, and the org's keys), with `workspaceCounts` (live keys per workspace the caller can open). `?org=&project=&workspace=` lists the workspace's `own` keys and the keys `reaching` it. Revoked keys never return. Each key carries `level`, `permissions` (the grid), `keyPrefix` and `keySuffix`, `createdBy` and `createdByName`, `expiresAt`, `lastUsedAt` (noted once every five minutes while the key is in use, so it can run that far behind), and its scope set: `projects` (a project-level key) or `workspaces` (a workspace-level key) — each entry the place and its own `revokedAt`, so a page shows which slices are live.
 
 | Param    | In    | Required | Description                         |
 | -------- | ----- | -------- | ----------------------------------- |
@@ -3966,6 +3993,8 @@ The key reaches a **set** of scopes, sized by where it is minted:
 - `level: "organization"` at `?org=` — the whole organization.
 - `level: "project"` — at `?org=&project=` the addressed project alone; at `?org=` a set named by `projectIds` (one, or several), all of that organization.
 - `level: "workspace"` — at `&workspace=` the addressed workspace alone; at `?org=&project=` a set named by `workspaceIds` (one, or several), all of that project.
+
+A set names at most 100 projects or workspaces (`422` past that).
 
 All-or-nothing: if any scope is outside the organization, or one the caller cannot open, the whole mint answers `403` — no partial key. The answer is the key as `GET` lists it — `level`, `permissions`, `keyPrefix`/`keySuffix`, `createdBy`/`createdByName`, and its `projects` or `workspaces` scope set — plus the secret, once, as `key`.
 

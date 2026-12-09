@@ -1,12 +1,10 @@
 import {
   eq,
   desc,
-  max,
   and,
   or,
   lt,
   gt,
-  gte,
   notExists,
   sql,
   aliasedTable,
@@ -15,7 +13,7 @@ import {
 import type {
   CreateVersionData,
   LatestVersionForSave,
-  UpdateVersionData,
+  VersionLockRecord,
   VersionDeleteCheck,
   WorkflowVersion,
   WorkflowVersionListItem,
@@ -23,6 +21,7 @@ import type {
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { aliasedFrom } from './json-array.js'
+import { isUniqueViolation } from '../db-errors.js'
 import { liveOnItsAccount } from './live-deployment.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,9 +41,9 @@ export class VersionsAdapter {
     private deployments: AnyTable,
   ) {}
 
-  async create(data: CreateVersionData): Promise<WorkflowVersion> {
-    const now = new Date().toISOString()
-    const row = {
+  /** A new version's row, all but its number. */
+  newRow(data: CreateVersionData, now: string): Omit<WorkflowVersion, 'version'> {
+    return {
       id: data.id,
       workflowId: data.workflowId,
       ir: data.ir,
@@ -64,32 +63,46 @@ export class VersionsAdapter {
       createdBy: data.createdBy ?? null,
       createdAt: now,
     }
-    if (data.version !== undefined) {
-      const explicit = { ...row, version: data.version }
-      await this.db.insert(this.table).values(explicit)
-      return explicit
-    }
-    // Assign MAX(version)+1 in the INSERT itself. SQLite serializes writers
-    // so this is fully atomic; Postgres can still collide under concurrency
-    // (two INSERTs reading the same MAX), so the unique-index loser retries.
-    const versionExpr = sql`(SELECT COALESCE(MAX(${sql.raw('version')}), 0) + 1 FROM ${this.table} WHERE ${sql.raw('workflow_id')} = ${data.workflowId})`
+  }
+
+  /**
+   * The INSERT of a new version, not yet run; it answers the row's number.
+   * Without a number it takes MAX(version)+1 in the INSERT itself. SQLite
+   * serializes writers so that is fully atomic; Postgres can still collide
+   * under concurrency (two INSERTs reading the same MAX), and the unique
+   * index's loser tries again.
+   */
+  insertQuery(tx: AnyTable, data: CreateVersionData, now: string): AnyTable {
+    const version =
+      data.version ??
+      sql`(SELECT COALESCE(MAX(${sql.raw('version')}), 0) + 1 FROM ${this.table} WHERE ${sql.raw('workflow_id')} = ${data.workflowId})`
+    return tx
+      .insert(this.table)
+      .values({ ...this.newRow(data, now), version })
+      .returning({ version: this.table.version })
+  }
+
+  async create(data: CreateVersionData): Promise<WorkflowVersion> {
     for (let attempt = 0; ; attempt++) {
+      const now = new Date().toISOString()
       try {
-        const inserted = await this.db
-          .insert(this.table)
-          .values({ ...row, version: versionExpr })
-          .returning({ version: this.table.version })
-        return { ...row, version: inserted[0]!.version }
+        const inserted = await this.insertQuery(this.db, data, now)
+        return { ...this.newRow(data, now), version: inserted[0]!.version }
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        if (attempt < 2 && /unique/i.test(message)) continue
+        // An explicit number that is taken is the caller's lost race to read.
+        if (data.version === undefined && attempt < 2 && isUniqueViolation(err)) continue
         throw err
       }
     }
   }
 
-  async getById(id: string): Promise<WorkflowVersion | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
+  /** The workflow's version: another workflow's is not found, by the read itself. */
+  async getForWorkflow(workflowId: string, id: string): Promise<WorkflowVersion | null> {
+    const rows = await this.db
+      .select()
+      .from(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.workflowId, workflowId)))
+      .limit(1)
     return rows[0] ?? null
   }
 
@@ -129,65 +142,65 @@ export class VersionsAdapter {
   }
 
   /**
-   * Conditional save-over for optimistic concurrency, as
-   * `WorkflowFilesAdapter.updateIfMatches`: the `ir` the caller read and the
-   * "still the newest version" test both ride in the UPDATE's WHERE, so the
-   * lost writer changes nothing instead of racing. `ir` is text on both
-   * dialects and the comparison runs once, on the primary-key hit. The
-   * subquery sees what the statement's snapshot sees: a version inserted in
-   * the same instant on Postgres is the one race this does not settle.
+   * The conditional save-over of a draft, not yet run. What the caller read
+   * rides in the UPDATE's WHERE, so the lost writer changes nothing instead
+   * of racing: the row still holds the text read, is still the workflow's
+   * newest version, and has still never gone out on any account (a version
+   * that went out is kept as it shipped, and the save starts the next one).
+   * `ir` is text on both dialects and the comparison runs once, on the
+   * primary-key hit. It answers the row's lock and time as saved.
    */
-  async updateIfIrMatches(
-    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version'>,
-    expectedIr: string,
-    patch: UpdateVersionData,
-  ): Promise<WorkflowVersion | null> {
-    const newer = this.db
-      .select({ id: this.table.id })
-      .from(this.table)
+  saveOverQuery(
+    tx: AnyTable,
+    latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version' | 'ir'>,
+    patch: { ir: string; createdBy: string; createdAt: string },
+  ): AnyTable {
+    const t = this.table
+    const d = aliasedTable(this.deployments, 'sod')
+    const newer = tx
+      .select({ id: t.id })
+      .from(t)
+      .where(and(eq(t.workflowId, latest.workflowId), gt(t.version, latest.version)))
+    // Named columns, never the caller's object: a save writes these three.
+    const written = { ir: patch.ir, createdBy: patch.createdBy, createdAt: patch.createdAt }
+    return tx
+      .update(t)
+      .set(written)
       .where(
-        and(eq(this.table.workflowId, latest.workflowId), gt(this.table.version, latest.version)),
+        and(
+          eq(t.id, latest.id),
+          eq(t.ir, latest.ir),
+          notExists(newer),
+          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${latest.workflowId} and ${d.versionId} = ${latest.id} and ${d.status} in ('success', 'taken_down'))`,
+        ),
       )
-    const rows = await this.db
-      .update(this.table)
-      .set(patch)
-      .where(and(eq(this.table.id, latest.id), eq(this.table.ir, expectedIr), notExists(newer)))
-      .returning()
-    return rows[0] ?? null
+      .returning({ locked: t.locked, createdAt: t.createdAt })
   }
 
   /**
-   * `workflows.current_version_id` follows the highest version number. The
-   * "not already higher" test is a correlated subquery in the UPDATE, so a
-   * creator whose pointer write lands after a later creator's leaves it alone.
+   * The UPDATE that points the workflow at version `versionId`, not yet run.
+   * `workflows.current_version_id` follows the highest version number: the
+   * "not already at or past it" test is a correlated subquery in the UPDATE,
+   * so a creator whose pointer write lands after a later creator's leaves it
+   * alone.
    */
-  async advanceCurrent(
-    workflowId: string,
-    version: Pick<WorkflowVersion, 'id' | 'version'>,
-  ): Promise<boolean> {
-    const alreadyAhead = this.db
-      .select({ id: this.table.id })
-      .from(this.table)
+  advanceCurrentQuery(tx: AnyTable, workflowId: string, versionId: string, now: string): AnyTable {
+    const t = this.table
+    const mine = aliasedTable(t, 'acm')
+    const alreadyAhead = tx
+      .select({ id: t.id })
+      .from(t)
       .where(
         and(
-          eq(this.table.id, this.workflows.currentVersionId),
-          gte(this.table.version, version.version),
+          eq(t.id, this.workflows.currentVersionId),
+          sql`${t.version} >= (select ${mine.version} from ${aliasedFrom(mine)} where ${mine.id} = ${versionId})`,
         ),
       )
-    const rows = await this.db
+    return tx
       .update(this.workflows)
-      .set({ currentVersionId: version.id, updatedAt: new Date().toISOString() })
+      .set({ currentVersionId: versionId, updatedAt: now })
       .where(and(eq(this.workflows.id, workflowId), notExists(alreadyAhead)))
       .returning({ id: this.workflows.id })
-    return rows.length > 0
-  }
-
-  async getMaxVersionNumber(workflowId: string): Promise<number> {
-    const rows = await this.db
-      .select({ max: max(this.table.version) })
-      .from(this.table)
-      .where(eq(this.table.workflowId, workflowId))
-    return rows[0]?.max ?? 0
   }
 
   async listByWorkflow(
@@ -223,8 +236,29 @@ export class VersionsAdapter {
     return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
-  async update(id: string, data: UpdateVersionData): Promise<void> {
-    await this.db.update(this.table).set(data).where(eq(this.table.id, id))
+  /**
+   * Locks or unlocks a version and answers it as written, in one statement.
+   * The workflow rides in the WHERE, so another workflow's version is not
+   * touched and reads as missing: null.
+   */
+  async setLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null> {
+    const t = this.table
+    const rows: VersionLockRecord[] = await this.db
+      .update(t)
+      .set({ locked: locked ? 1 : 0 })
+      .where(and(eq(t.id, versionId), eq(t.workflowId, workflowId)))
+      .returning({
+        id: t.id,
+        workflowId: t.workflowId,
+        version: t.version,
+        locked: t.locked,
+        createdAt: t.createdAt,
+      })
+    return rows[0] ?? null
   }
 
   /**
@@ -238,15 +272,13 @@ export class VersionsAdapter {
     const w = this.workflows
     const d = aliasedTable(this.deployments, 'dcd')
     const newer = aliasedTable(this.deployments, 'dcn')
-    // Select-list columns go unqualified: the outer version is named outright.
-    const outerVersion = sql.raw('"workflow_versions"."version"')
     const rows = await this.db
       .select({
         version: t.version,
         locked: t.locked,
         newerVersions: sql<
           number | string
-        >`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${outerVersion})`,
+        >`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION})`,
         isCurrent: sql<unknown>`exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
         isLive: sql<unknown>`exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
       })
@@ -264,7 +296,39 @@ export class VersionsAdapter {
     }
   }
 
-  async delete(id: string): Promise<void> {
-    await this.db.delete(this.table).where(eq(this.table.id, id))
+  /**
+   * Deletes the workflow's version while every rule still lets it go: it is
+   * not locked, not the workflow's current version, not live on any account,
+   * and at least `keep` versions are newer. The rules ride in the DELETE, so
+   * a lock, a deploy or a revert landing beside it cannot slip a protected
+   * version out. Answers the deleted version's number; null when nothing was
+   * deleted (`deleteCheck` then says which rule held it, or that it is gone).
+   */
+  async deleteIfAllowed(
+    versionId: string,
+    workflowId: string,
+    keep: number,
+  ): Promise<number | null> {
+    const t = this.table
+    const w = this.workflows
+    const d = aliasedTable(this.deployments, 'did')
+    const newer = aliasedTable(this.deployments, 'din')
+    const rows = await this.db
+      .delete(t)
+      .where(
+        and(
+          eq(t.id, versionId),
+          eq(t.workflowId, workflowId),
+          eq(t.locked, 0),
+          sql`not exists (select 1 from ${w} where ${w.id} = ${workflowId} and ${w.currentVersionId} = ${versionId})`,
+          sql`(select count(*) from ${t} newer where newer.workflow_id = ${workflowId} and newer.version > ${OUTER_VERSION}) >= ${keep}`,
+          sql`not exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${workflowId} and ${d.versionId} = ${versionId} and ${liveOnItsAccount(d, newer)})`,
+        ),
+      )
+      .returning({ version: t.version })
+    return rows[0]?.version ?? null
   }
 }
+
+/** The outer statement's version number, named outright so a subquery over the same table reads the outer row. */
+const OUTER_VERSION = sql.raw('"workflow_versions"."version"')

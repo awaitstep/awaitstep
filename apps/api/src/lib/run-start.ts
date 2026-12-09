@@ -8,7 +8,7 @@ import {
   type ProviderConfig,
   type WorkflowProvider,
 } from '@awaitstep/codegen'
-import type { DeployedConnection, Workflow, WorkflowRun } from '@awaitstep/db'
+import type { DeployedConnection, WorkflowRun, WorkflowScope } from '@awaitstep/db'
 import { inputSourceOf, validateInputs, type WorkflowTrigger } from '@awaitstep/ir'
 import { NOT_JSON, triggerRequestOf } from './trigger-request.js'
 import { resolveProvider } from './provider-resolver.js'
@@ -49,7 +49,7 @@ const log = createLogger('run-start')
 // account, and how it is recorded is decided here.
 
 export interface RunTarget {
-  workflow: Workflow
+  workflow: WorkflowScope
   /** The account to run on; null for the one its newest live deploy went out on. */
   connectionId: string | null
 }
@@ -135,7 +135,7 @@ function liveTrigger(json: string | null): WorkflowTrigger | null {
 
 function liveWorkflow(
   deps: RunStartDeps,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   connection: DeployedConnection,
   deployedName: string,
 ): LiveWorkflow {
@@ -235,7 +235,11 @@ async function startDirectly(
     log.error(`Provider refused to start a run (workflow ${workflow.id})`, err)
     return { ok: false, status: 502, error: triggerFailure(label, err) }
   }
-  return { ok: true, outcome: 'started', run: await recordRun(live, instanceId, payload) }
+  const run = await recordRun(live, instanceId, payload)
+  // The provider took an id a recorded run already has (its own copy of that
+  // instance is gone): the caller hears what a provider that still had it says.
+  if (!run) return { ok: false, status: 409, error: new InstanceExistsError(instanceId).message }
+  return { ok: true, outcome: 'started', run }
 }
 
 export const STALE_URL =

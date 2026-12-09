@@ -47,6 +47,49 @@ describe.each([
       ])
     })
 
+    it('the project’s deployments list shows each row as the workflow’s own list does', async () => {
+      await deleteVersion('v-enrich-1')
+      const own = await h.adapter.listDeploymentsByWorkflow('wf-enrich')
+      const project = await h.adapter.listRecentDeploymentsByProject('p-101')
+      expect(project.data.filter((d) => d.workflowId === 'wf-enrich')).toEqual(own.data)
+      expect(Object.keys(project.data[0]!).sort()).toEqual([
+        'cancelledByName',
+        'connectionId',
+        'connectionName',
+        'createdAt',
+        'createdByName',
+        'error',
+        'id',
+        'serviceName',
+        'startedAt',
+        'status',
+        'takenDownAt',
+        'version',
+        'versionId',
+        'versionLocked',
+        'workflowId',
+      ])
+      expect(project.data.map((d) => [d.id, d.version])).toEqual([
+        ['d-3', 1],
+        ['d-2', 2],
+        ['d-1', 1],
+      ])
+    })
+
+    it('the project’s deployments list keeps to the workspaces its reader can open', async () => {
+      const all = await h.adapter.listRecentDeploymentsByProject('p-101', undefined, 'u-ama')
+      expect(all.data.map((d) => d.id)).toEqual(['d-3', 'd-2', 'd-1'])
+      const none = await h.adapter.listRecentDeploymentsByProject('p-101', undefined, 'u-cleo')
+      expect(none.data).toEqual([])
+      const ops = await h.adapter.listRecentDeploymentsByProject(
+        'p-101',
+        undefined,
+        'u-ama',
+        'ws-ops',
+      )
+      expect(ops.data).toEqual([])
+    })
+
     it('the workflow list still names the deployed number', async () => {
       await h.adapter.createConnection({
         id: 'c-1',
@@ -126,6 +169,34 @@ describe.each([
       expect(await check('v-enrich-2')).toMatchObject({ newerVersions: 3, isLive: true })
       expect(await check('v-enrich-3')).toMatchObject({ newerVersions: 2, isLive: false })
       expect(await check('v-enrich-5')).toMatchObject({ newerVersions: 0, isCurrent: true })
+    })
+
+    it('deletes a version only while every rule lets it go, in the delete itself', async () => {
+      const remove = (id: string, workflow = 'wf-enrich') =>
+        h.adapter.deleteVersionIfAllowed(id, workflow, 3)
+      // Live on the account, too new to drop, and the current one: each stays.
+      expect(await remove('v-enrich-2')).toBeNull()
+      expect(await remove('v-enrich-3')).toBeNull()
+      expect(await remove('v-enrich-5')).toBeNull()
+      // Another workflow's version is not this one's to delete.
+      expect(await remove('v-enrich-1', 'wf-sync')).toBeNull()
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ locked: 1 })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
+      expect(await remove('v-enrich-1')).toBeNull()
+      expect(await h.count('workflow_versions', "workflow_id = 'wf-enrich'")).toBe(5)
+
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ locked: 0 })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
+      if (h.queries) h.queries.length = 0
+      expect(await remove('v-enrich-1')).toBe(1)
+      if (h.queries) expect(h.queries).toHaveLength(1)
+      expect(await h.count('workflow_versions', "id = 'v-enrich-1'")).toBe(0)
+      // Gone: a second delete finds nothing.
+      expect(await remove('v-enrich-1')).toBeNull()
     })
 
     it('sees a lock, and answers null for another workflow’s version', async () => {

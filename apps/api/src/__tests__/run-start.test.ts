@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Workflow } from '@awaitstep/db'
 import { callBody, callFunctionRun, startWorkflowRun, type RunStartDeps } from '../lib/run-start.js'
-import { mockDb, resetStore, TEST_ORG_ID, TEST_PROJECT_ID, TEST_USER_ID } from './helpers.js'
+import {
+  mockDb,
+  recordedRuns,
+  resetStore,
+  TEST_ORG_ID,
+  TEST_PROJECT_ID,
+  TEST_USER_ID,
+} from './helpers.js'
 
 // The shared start/call module: what it refuses before anything leaves the
 // machine. Starting and calling for real are covered through the routes
@@ -59,7 +66,7 @@ describe('startWorkflowRun', () => {
       status: 404,
       error: 'This workflow isn’t live on any account',
     })
-    expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+    expect(recordedRuns('wf-1')).toEqual([])
   })
 
   it('asks for a new deploy when the live one recorded no workflow name, recording nothing', async () => {
@@ -92,7 +99,7 @@ describe('startWorkflowRun', () => {
       status: 409,
       error: 'This deployment has no recorded workflow name: deploy it again to run it',
     })
-    expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+    expect(recordedRuns('wf-1')).toEqual([])
   })
 })
 
@@ -109,7 +116,7 @@ describe('callFunctionRun', () => {
       status: 404,
       error: 'This function isn’t live on any account',
     })
-    expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
+    expect(recordedRuns('fn-1')).toEqual([])
   })
 })
 

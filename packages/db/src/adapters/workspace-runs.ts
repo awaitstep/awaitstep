@@ -1,18 +1,10 @@
-import { and, desc, eq, gte, inArray, lt, or, sql, aliasedTable, type SQL } from 'drizzle-orm'
-import type {
-  FailingWorkflow,
-  RunHour,
-  WorkspaceRunFilter,
-  WorkspaceRunPage,
-  WorkspaceRunRow,
-} from '../types.js'
+import { and, desc, eq, gte, lt, or, sql, aliasedTable, type SQL } from 'drizzle-orm'
+import type { RunHour, WorkspaceRunFilter, WorkspaceRunPage, WorkspaceRunRow } from '../types.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
-import { aliasedFrom, readJsonArray, type Dialect } from './json-array.js'
+import { readJsonArray, type Dialect } from './json-array.js'
 import { FAILED_RUN_STATUSES, OverviewFields, type OverviewTables } from './overview-fields.js'
-import { RoleFields } from './role-fields.js'
 
 const FAILED_LIST = sql.raw(FAILED_RUN_STATUSES.map((s) => `'${s}'`).join(', '))
-const FAILING_NOW_LIMIT = 50
 
 /** A page row joined to the counts row; the run columns are null on the counts-only row. */
 type MatchingRow = WorkspaceRunRow & {
@@ -27,7 +19,7 @@ function likePattern(term: string): string {
   return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 }
 
-/** The runs a workspace's Runs page and the org home's "Failing now" read. */
+/** The runs a workspace's Runs page reads. */
 export class WorkspaceRunsAdapter {
   constructor(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,11 +67,7 @@ export class WorkspaceRunsAdapter {
           workflowId: r.workflowId,
           versionId: r.versionId,
           versionNumber: r.versionNumber,
-          connectionId: r.connectionId,
-          instanceId: r.instanceId,
           status: r.status,
-          output: r.output,
-          error: r.error,
           createdAt: r.createdAt,
           updatedAt: r.updatedAt,
           workflowName: wf.name,
@@ -146,11 +134,7 @@ export class WorkspaceRunsAdapter {
         workflowId: page.workflowId,
         versionId: page.versionId,
         versionNumber: page.versionNumber,
-        connectionId: page.connectionId,
-        instanceId: page.instanceId,
         status: page.status,
-        output: page.output,
-        error: page.error,
         createdAt: page.createdAt,
         updatedAt: page.updatedAt,
         workflowName: page.workflowName,
@@ -177,39 +161,5 @@ export class WorkspaceRunsAdapter {
       counts: { ...totals, running: totals.all - totals.succeeded - totals.failed },
       ...(filter.workflowId && !filter.cursor && { byHour: readJsonArray<RunHour>(first?.byHour) }),
     }
-  }
-
-  /**
-   * Workflows whose latest run failed, across the organization's workspaces
-   * the viewer can open, most recent failure first.
-   */
-  async listFailing(organizationId: string, viewerId: string): Promise<FailingWorkflow[]> {
-    const roles = new RoleFields(this.t)
-    const wf = aliasedTable(this.t.workflows, 'fw')
-    const w = aliasedTable(this.t.workspaces, 'fs')
-    const p = aliasedTable(this.t.projects, 'fp')
-    const r = aliasedTable(this.t.workflowRuns, 'fr')
-    const latest = aliasedTable(this.t.workflowRuns, 'latest')
-    const latestRunId = sql`(select ${latest.id} from ${aliasedFrom(latest)} where ${latest.workflowId} = ${wf.id} order by ${latest.createdAt} desc limit 1)`
-    return this.db
-      .select({
-        workflow: { id: wf.id, name: wf.name, kind: wf.kind },
-        project: { slug: p.slug, name: p.name },
-        workspace: { slug: w.slug, name: w.name, colour: w.colour },
-        run: r,
-      })
-      .from(wf)
-      .innerJoin(w, eq(w.id, wf.workspaceId))
-      .innerJoin(p, eq(p.id, wf.projectId))
-      .innerJoin(r, eq(r.id, latestRunId))
-      .where(
-        and(
-          eq(p.organizationId, organizationId),
-          inArray(r.status, [...FAILED_RUN_STATUSES]),
-          sql`${roles.workspaceRoleOf(viewerId, { organizationId: p.organizationId, projectId: p.id, workspaceId: w.id })} is not null`,
-        ),
-      )
-      .orderBy(desc(r.createdAt), desc(r.id))
-      .limit(FAILING_NOW_LIMIT)
   }
 }

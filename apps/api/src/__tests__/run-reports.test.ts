@@ -11,6 +11,7 @@ import { takeOwnDeliveries, type OwnRunDelivery } from '../lib/run-reports.js'
 import {
   createTestApp,
   mockDb,
+  recordedRuns,
   resetStore,
   sentNotifications,
   TEST_ORG_ID,
@@ -144,8 +145,7 @@ describe('POST /api/run-reports', () => {
     })
   }
   const delivery = (more: Partial<RunDelivery> = {}) => runDelivery(now, more)
-  const run = async () =>
-    (await mockDb.listRunsByWorkflow('wf-1', { limit: 10 }).then((page) => page.data))[0]
+  const run = async () => recordedRuns('wf-1')[0]
 
   it('takes a delivery under its token’s own workflow, account and version, and says how far', async () => {
     const record = vi.spyOn(mockDb, 'recordRunDelivery')
@@ -317,8 +317,7 @@ describe('deliveries from the app’s own runtime', () => {
     takeOwnDeliveries({ db: mockDb, emails: undefined }, deliveries, now)
   const started = () =>
     mockDb.createRun({ id: 'run-1', workflowId: 'wf-1', versionId: 'v-1', versionNumber: 1, connectionId: 'conn-own', instanceId: 'order-42', status: 'queued', trigger: 'api' }) // prettier-ignore
-  const run = async () =>
-    (await mockDb.listRunsByWorkflow('wf-1', { limit: 10 }).then((page) => page.data))[0]
+  const run = async () => recordedRuns('wf-1')[0]
 
   beforeEach(async () => {
     resetStore()
@@ -350,7 +349,7 @@ describe('deliveries from the app’s own runtime', () => {
       expect.objectContaining({ ...of, key: null, instanceId: 'order-42' }),
     )
     expect(await run()).toMatchObject({ id: 'run-1', instanceId: 'order-42', status: 'running' })
-    expect((await mockDb.listRunsByWorkflow('wf-1', { limit: 10 })).data).toHaveLength(1)
+    expect(recordedRuns('wf-1')).toHaveLength(1)
   })
 
   it('answers null for one that could not be written now, and still takes the rest', async () => {

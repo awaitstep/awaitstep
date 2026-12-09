@@ -14,8 +14,8 @@ import {
   type KeyLevel,
 } from '@awaitstep/ir'
 import type {
-  ApiKey,
   ApiKeyListItem,
+  ApiKeyRecord,
   ApiKeyScopeTarget,
   ApiKeyTarget,
   CreateApiKeyData,
@@ -45,9 +45,9 @@ const createApiKeySchema = z.object({
   /** The grid: `{ "<resource>": ["<action>", …] }`, cells the level offers. */
   permissions: z.record(z.string(), z.array(z.string())),
   /** A project-level key's projects — several only when created at the organization. */
-  projectIds: z.array(z.string().min(1)).optional(),
+  projectIds: z.array(z.string().min(1)).max(100).optional(),
   /** A workspace-level key's workspaces — several only when created at the project. */
-  workspaceIds: z.array(z.string().min(1)).optional(),
+  workspaceIds: z.array(z.string().min(1)).max(100).optional(),
   // A key minted already expired would answer 401 to its first call.
   expiresAt: z
     .string()
@@ -69,7 +69,7 @@ function targetOf(c: Context<AppEnv>, level: KeyLevel): ApiKeyTarget {
  * and its scope set. The secret's last four characters go only to someone who
  * can manage keys at the addressed level; everyone else sees the prefix.
  */
-function keyRecord(key: ApiKey | ApiKeyListItem, { withSuffix }: { withSuffix: boolean }) {
+function keyRecord(key: ApiKeyRecord | ApiKeyListItem, { withSuffix }: { withSuffix: boolean }) {
   return {
     id: key.id,
     level: key.level,

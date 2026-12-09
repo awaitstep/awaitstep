@@ -130,6 +130,66 @@ describe.each([
     expect(await row('d-run')).toMatchObject({ status: 'deploying' })
   })
 
+  it('stores the settings a deploy went out with in the success itself, and only then', async () => {
+    const remember = (config: string) => ({
+      id: `dc-${config}`,
+      provider: 'cloudflare',
+      config,
+      updatedBy: 'u-ben',
+    })
+    const stored = () => h.adapter.getDeploymentConfig('wf-enrich', 'c-a')
+
+    await start('d-failed')
+    await h.adapter.settleDeployment('d-failed', {
+      status: 'failed',
+      error: 'boom',
+      remember: remember('{"n":0}'),
+    })
+    expect(await stored()).toBeNull()
+
+    await start('d-first')
+    await h.adapter.settleDeployment('d-first', {
+      status: 'success',
+      serviceName: 's',
+      reports: true,
+      remember: remember('{"n":1}'),
+    })
+    expect(await stored()).toMatchObject({
+      id: 'dc-{"n":1}',
+      workflowId: 'wf-enrich',
+      connectionId: 'c-a',
+      provider: 'cloudflare',
+      config: '{"n":1}',
+      updatedBy: 'u-ben',
+    })
+
+    // The next one writes over the pair's row, which keeps its id.
+    await start('d-second')
+    await h.adapter.settleDeployment('d-second', {
+      status: 'success',
+      serviceName: 's',
+      remember: { ...remember('{"n":2}'), updatedBy: undefined },
+    })
+    expect(await stored()).toMatchObject({ id: 'dc-{"n":1}', config: '{"n":2}', updatedBy: null })
+    expect(await h.count('deployment_configs')).toBe(1)
+  })
+
+  it('settles a deploy whose account was deleted on the way, with no settings to keep', async () => {
+    await start('d-run')
+    await h.db
+      .update(h.schema.deployments)
+      .set({ connectionId: null })
+      .where(eq(h.schema.deployments.id, 'd-run'))
+    await h.adapter.settleDeployment('d-run', {
+      status: 'success',
+      serviceName: 's',
+      reports: true,
+      remember: { id: 'dc-1', provider: 'cloudflare', config: '{}' },
+    })
+    expect(await row('d-run')).toMatchObject({ status: 'success' })
+    expect(await h.count('deployment_configs')).toBe(0)
+  })
+
   it('settles with what the provider named it, at the moment it settled', async () => {
     await start('d-run')
     const before = (await row('d-run'))!

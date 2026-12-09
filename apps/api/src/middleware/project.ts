@@ -73,6 +73,53 @@ export function sessionProjectRef(c: Context<AppEnv>): ProjectRef | null {
   return org && project ? { org, slug: project } : null
 }
 
+const SEVERAL_PROJECTS = 'This API key reaches several projects; name one with ?projectId'
+const SEVERAL_WORKSPACES = 'This API key reaches several workspaces; name one with ?workspaceId'
+
+/** Why a key's request names no place it can be resolved in. */
+export interface KeyAddressRefusal {
+  error: string
+  status: 400 | 403 | 404
+}
+
+/**
+ * The project a project-level key addresses: one of the projects it reaches,
+ * named by id or by slug, or the only one it reaches. `slug` is the slug it
+ * named beside an id, which the project found must also carry. An
+ * organization-level key does no project work.
+ */
+export function keyProjectRef(
+  c: Context<AppEnv>,
+): { ref: ProjectRef; slug?: string } | KeyAddressRefusal {
+  if (apiKeyLevel(c) === 'organization') return { error: ORG_KEY_ON_PROJECT, status: 403 }
+  // An empty parameter is no parameter, as the routers' choosers read it.
+  const slug = c.req.query('project') || undefined
+  const id = c.req.query('projectId') || undefined
+  if (id) return { ref: { id }, slug }
+  if (slug) {
+    const org = c.req.query('org')
+    return org ? { ref: { org, slug }, slug } : { error: MISSING_PROJECT, status: 400 }
+  }
+  const sole = apiKeySoleProject(c)
+  return sole ? { ref: { id: sole } } : { error: SEVERAL_PROJECTS, status: 400 }
+}
+
+/**
+ * The workspace a workspace-level key addresses: by slug (found among the
+ * key's own), by id, or the only one it reaches. One outside the key's set is
+ * not found, exactly as one its creator cannot open.
+ */
+export function keyWorkspaceRef(
+  c: Context<AppEnv>,
+): { ref: WorkspaceInProjectRef } | KeyAddressRefusal {
+  const named = workspaceParam(c)
+  if (named && 'slug' in named) return { ref: named }
+  const id = named?.id ?? apiKeySoleWorkspace(c) ?? undefined
+  if (!id) return { error: SEVERAL_WORKSPACES, status: 400 }
+  if (!apiKeyWorkspaceScopes(c).includes(id)) return { error: 'Not found', status: 404 }
+  return { ref: { id } }
+}
+
 export const requireOrganization = organizationContext({ optional: false })
 
 /** A session may omit the organization and get no organization context. */
@@ -88,42 +135,14 @@ export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
   // A workspace-level key addresses one of its workspaces; its project comes
   // off that workspace, so it is resolved by the workspace, not a project ref.
   if (!isSession(c) && level === 'workspace') {
-    const named = workspaceParam(c)
-    const scopes = apiKeyWorkspaceScopes(c)
-    // Named by slug: resolve it within the key's project (any of its scope
-    // workspaces names that project), then hold the result to the key's set —
-    // a workspace outside it is not found, exactly as one its creator cannot open.
-    if (named && 'slug' in named) {
-      const anchor = scopes[0]
-        ? await db.getWorkspaceIfMember(c.get('userId'), { id: scopes[0] })
-        : null
-      const found = anchor
-        ? await db.getProjectIfMember(c.get('userId'), { id: anchor.projectId }, named)
-        : null
-      const resolvedId = found?.workspace?.id
-      if (!found || !resolvedId || !scopes.includes(resolvedId)) {
-        return c.json({ error: 'Not found' }, 404)
-      }
-      c.set('workspaceId', resolvedId)
-      c.set('workspace', found.workspace!)
-      c.set('workspaceName', found.workspace!.name)
-      c.set('projectId', found.project.id)
-      c.set('organizationId', found.project.organizationId)
-      c.set('projectName', found.project.name)
-      applyGrantRows(c, found, true)
-      return next()
-    }
-    const workspaceId = named && 'id' in named ? named.id : (apiKeySoleWorkspace(c) ?? undefined)
-    if (!workspaceId) {
-      return c.json(
-        { error: 'This API key reaches several workspaces; name one with ?workspaceId' },
-        400,
-      )
-    }
-    if (!scopes.includes(workspaceId)) {
-      return c.json({ error: 'Not found' }, 404)
-    }
-    const found = await db.getWorkspaceIfMember(c.get('userId'), { id: workspaceId })
+    const named = keyWorkspaceRef(c)
+    if ('error' in named) return c.json({ error: named.error }, named.status)
+    // Named by slug, it is found among the key's own workspaces, in the one
+    // statement that reads its project and the creator's rows there.
+    const found = await db.getWorkspaceIfMember(
+      c.get('userId'),
+      'slug' in named.ref ? { slug: named.ref.slug, among: apiKeyWorkspaceScopes(c) } : named.ref,
+    )
     if (!found) return c.json({ error: 'Not found' }, 404)
     c.set('workspaceId', found.workspaceId)
     c.set('projectId', found.projectId)
@@ -135,33 +154,15 @@ export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
   }
 
   const workspace = workspaceParam(c)
-  // An empty parameter is no parameter, as the routers' choosers read it.
-  const namedSlug = c.req.query('project') || undefined
+  let namedSlug: string | undefined
   let ref: ProjectRef
   if (!isSession(c)) {
     // An organization-level key does no project work; org management and
     // project work never share a key.
-    if (level === 'organization') return c.json({ error: ORG_KEY_ON_PROJECT }, 403)
-    // A project-level key addresses one of the projects it reaches, named by
-    // id or slug, or — when it reaches exactly one — defaulting to it.
-    const namedId = c.req.query('projectId') || undefined
-    if (namedId) ref = { id: namedId }
-    else if (namedSlug) {
-      const org = c.req.query('org')
-      if (!org) {
-        return c.json({ error: MISSING_PROJECT }, 400)
-      }
-      ref = { org, slug: namedSlug }
-    } else {
-      const sole = apiKeySoleProject(c)
-      if (!sole) {
-        return c.json(
-          { error: 'This API key reaches several projects; name one with ?projectId' },
-          400,
-        )
-      }
-      ref = { id: sole }
-    }
+    const named = keyProjectRef(c)
+    if ('error' in named) return c.json({ error: named.error }, named.status)
+    ref = named.ref
+    namedSlug = named.slug
   } else {
     const named = sessionProjectRef(c)
     if (!named) return c.json({ error: MISSING_PROJECT }, 400)
@@ -171,7 +172,7 @@ export const requireProject = createMiddleware<AppEnv>(async (c, next) => {
   const found = await db.getProjectIfMember(c.get('userId'), ref, workspace)
   if (
     !found ||
-    (!isSession(c) && namedSlug !== undefined && found.project.slug !== namedSlug) ||
+    (namedSlug !== undefined && found.project.slug !== namedSlug) ||
     // A project outside the key's set is not found, as one its creator cannot open.
     (level === 'project' && !apiKeyProjectScopes(c).includes(found.project.id))
   ) {

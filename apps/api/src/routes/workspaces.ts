@@ -57,8 +57,12 @@ export const workspaces = new Hono<AppEnv>()
 const SLUG_TAKEN = 'Another workspace in this project already uses that URL'
 
 workspaces.get('/', async (c) => {
-  const rows = await c.get('db').listWorkspacesByProject(c.get('projectId'), c.get('userId'))
   const audience = isSession(c) ? forSession(c.get('userId'), c.get('orgRole')) : FOR_KEY
+  // The roster is read only for a reader who is sent it, with the addresses they may see.
+  const people = !audience.withMembers ? 'none' : audience.withEmails ? 'addressed' : 'named'
+  const rows = await c
+    .get('db')
+    .listWorkspacesByProject(c.get('projectId'), c.get('userId'), people)
   return c.json({ data: rows.map((row) => workspaceRecord(row, audience)) })
 })
 
@@ -87,15 +91,6 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
   if (members.length > 0 && !isSession(c)) {
     return c.json({ error: 'An API key cannot add people to a workspace' }, 403)
   }
-  if (members.length > 0) {
-    // Everyone named must already be in the organization: the write skips
-    // anyone who is not, so the refusal has to come first — one count.
-    const userIds = members.map((m) => m.userId)
-    const check = await db.checkInOrganization(c.get('organizationId'), { userIds })
-    if (check.users !== userIds.length) {
-      return c.json({ error: 'Everyone you add must already be in the organization' }, 409)
-    }
-  }
   try {
     const workspace = await db.createWorkspace(
       {
@@ -109,8 +104,17 @@ workspaces.post('/', zValidator('json', createWorkspaceSchema), async (c) => {
       },
       members,
     )
-    if (!workspace) return c.json({ error: SLUG_TAKEN }, 409)
-    return c.json(workspace, 201)
+    if (workspace) return c.json(workspace, 201)
+    // Nothing was written: the slug is taken, or someone named is not in the
+    // organization (counted in the insert itself). One read tells which.
+    if (members.length > 0) {
+      const userIds = members.map((m) => m.userId)
+      const check = await db.checkInOrganization(c.get('organizationId'), { userIds })
+      if (check.users !== userIds.length) {
+        return c.json({ error: 'Everyone you add must already be in the organization' }, 409)
+      }
+    }
+    return c.json({ error: SLUG_TAKEN }, 409)
   } catch (error) {
     // Two creates racing past the statement's own check meet the unique index.
     if (isUniqueViolation(error)) return c.json({ error: SLUG_TAKEN }, 409)
@@ -273,27 +277,38 @@ workspaces.post('/:id/move-workflows', zValidator('json', moveWorkflowsSchema), 
   if (targetWorkspaceId === workspaceId) {
     return c.json({ error: 'The workflows are already in this workspace' }, 400)
   }
-  // The same read requireWorkspace made for the source, for the target: one
-  // the caller cannot open is not found, and moving workflows into one is
-  // building there. The update checks the pair again, so a target gone
-  // meanwhile moves nothing.
-  const target = await db.getWorkspaceIfMember(c.get('userId'), { id: targetWorkspaceId })
-  if (!target || target.projectId !== c.get('projectId')) {
-    return c.json({ error: 'Target workspace not found' }, 404)
+  // One statement moves them and checks the target itself: that it is this
+  // project's, and that the caller may build there (moving workflows into a
+  // workspace is building in it). Nothing is read first.
+  const userId = c.get('userId')
+  const moved = await db.moveWorkflowsToWorkspace(
+    workspaceId,
+    targetWorkspaceId,
+    workflowIds,
+    userId,
+  )
+  if (moved.length === 0) {
+    // Nothing moved. Only now is the target read, to say why: one the caller
+    // cannot open is not found, one they cannot build in is refused, and
+    // otherwise none of the ids is in this workspace.
+    const target = await db.getWorkspaceIfMember(userId, { id: targetWorkspaceId })
+    if (!target || target.projectId !== c.get('projectId')) {
+      return c.json({ error: 'Target workspace not found' }, 404)
+    }
+    const can = workspaceCapabilities(rolesOf(target).workspaceRole!, {
+      ownLock: false,
+      lockedByProject: null,
+      isLastWorkspace: false,
+      sharedInUse: false,
+    }).edit
+    if (!can.allowed) return c.json({ error: can.reason }, 403)
+    return c.json({ moved: [] })
   }
-  const can = workspaceCapabilities(rolesOf(target).workspaceRole!, {
-    ownLock: false,
-    lockedByProject: null,
-    isLastWorkspace: false,
-    sharedInUse: false,
-  }).edit
-  if (!can.allowed) return c.json({ error: can.reason }, 403)
-  const moved = await db.moveWorkflowsToWorkspace(workspaceId, targetWorkspaceId, workflowIds)
   await recordAudit(
     c,
     ...moved.map((workflow) => ({
       event: 'workflow.move' as const,
-      facts: { name: workflow.name, place: target.workspaceName },
+      facts: { name: workflow.name, place: workflow.movedTo },
       projectId: c.get('projectId'),
       workspaceId,
     })),

@@ -1,4 +1,5 @@
 import { eq, and, or, gt, asc, desc, sql, aliasedTable, inArray, type SQL } from 'drizzle-orm'
+import { aliasedFrom } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import type {
   ExpiringTestSession,
@@ -68,17 +69,15 @@ export class TestSessionsAdapter {
   ) {}
 
   /**
-   * The workflows the user may still edit where they sit: starting a session
-   * takes that, so driving one does too. Losing the role, or the workspace,
-   * cuts a live session off at its next request. No column of the outer row
-   * is named inside, so an UPDATE's unqualified columns can't be captured.
+   * The session's workflow is one the user may still edit where it sits:
+   * starting a session takes that, so driving one does too. Losing the role,
+   * or the workspace, cuts a live session off at its next request. Asked of
+   * the session's own workflow (its column named with its table, so nothing
+   * inside can capture it), never of every workflow there is.
    */
-  private editableBy(userId: string) {
+  private stillEditableBy(userId: string): SQL {
     const wf = aliasedTable(this.workflows, 'tsw')
-    return this.db
-      .select({ id: wf.id })
-      .from(wf)
-      .where(this.roles.workflowEditable(userId, wf.workspaceId))
+    return sql`exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${this.table.workflowId} and ${this.roles.workflowEditable(userId, wf.workspaceId)})`
   }
 
   // A session that may still own a container: what the concurrency cap counts
@@ -197,10 +196,11 @@ export class TestSessionsAdapter {
   }
 
   /**
-   * One session plus its workflow and whether it has expired, scoped to its
-   * owner, the caller's project and — when the request is cut to one — the
-   * workflow's workspace, in the same statement: a missing row, someone
-   * else's session and a session elsewhere are all the same answer.
+   * One session and whether it has expired, scoped to its owner, the caller's
+   * project and — when the request is cut to one — the workflow's workspace,
+   * in the same statement: a missing row, someone else's session and a
+   * session elsewhere are all the same answer. The workflow is joined for
+   * those checks only: none of its columns (its variables among them) is read.
    */
   async getOwned(
     id: string,
@@ -213,7 +213,6 @@ export class TestSessionsAdapter {
     const rows = await this.db
       .select({
         session: this.table,
-        workflow: this.workflows,
         expiry: this.expiryCase(cutoffs),
       })
       .from(this.table)
@@ -301,6 +300,47 @@ export class TestSessionsAdapter {
   }
 
   /**
+   * A use of a live session, held to its owner, the caller's project (and
+   * workspace, when the request is cut to one) and their right to edit
+   * there: bumps the idle clock and answers the session, in one statement.
+   * Null when it is not theirs here, not running, or expired — `getOwned`
+   * then says which.
+   */
+  async use(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null> {
+    const wf = aliasedTable(this.workflows, 'tuw')
+    const editableHere = this.db
+      .select({ id: wf.id })
+      .from(wf)
+      .where(
+        and(
+          eq(wf.projectId, projectId),
+          workspaceId ? eq(wf.workspaceId, workspaceId) : undefined,
+          this.roles.workflowEditable(userId, wf.workspaceId),
+        ),
+      )
+    const rows = await this.db
+      .update(this.table)
+      .set({ lastUsedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(this.table.id, id),
+          eq(this.table.userId, userId),
+          eq(this.table.status, 'running'),
+          this.live(cutoffs),
+          inArray(this.table.workflowId, editableHere),
+        ),
+      )
+      .returning()
+    return rows[0] ?? null
+  }
+
+  /**
    * Bumps the idle clock. Refused once a session is expired, so polling can
    * never keep a dead session alive — the caller treats false as "gone".
    */
@@ -314,7 +354,7 @@ export class TestSessionsAdapter {
           eq(this.table.userId, userId),
           eq(this.table.status, 'running'),
           this.live(cutoffs),
-          inArray(this.table.workflowId, this.editableBy(userId)),
+          this.stillEditableBy(userId),
         ),
       )
       .returning({ id: this.table.id })
@@ -341,7 +381,7 @@ export class TestSessionsAdapter {
           eq(this.table.userId, userId),
           eq(this.table.status, 'running'),
           this.live(cutoffs),
-          inArray(this.table.workflowId, this.editableBy(userId)),
+          this.stillEditableBy(userId),
         ),
       )
       .returning()

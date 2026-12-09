@@ -55,7 +55,12 @@ describe.each([
       true,
     ],
     ['deleting its project', () => h.adapter.deleteProject('p-101', 'org-acme'), false, true],
-    ['deleting its account', () => h.adapter.deleteConnection('c-seed'), { stillDeployed: 1 }, 'deleted'], // prettier-ignore
+    [
+      'deleting its account',
+      () => h.adapter.deleteConnection('c-seed', 'org-acme'),
+      { stillDeployed: 1 },
+      { deleted: expect.objectContaining({ id: 'c-seed' }) },
+    ],
     ['moving its project to another organization', move, 'org-acme', 'org-globex'],
   ] as const
 
@@ -98,9 +103,9 @@ describe.each([
     expect(await h.adapter.getWorkspaceLocks('ws-ops')).toMatchObject({ stillDeployed: 0 })
     expect(await h.adapter.getProjectLocks('p-101', 'org-acme')).toMatchObject({ stillDeployed: 1 })
     expect(await h.adapter.getProjectLocks('p-202', 'org-acme')).toMatchObject({ stillDeployed: 0 })
-    expect(await h.adapter.getProjectMoveOutcome('p-101', 'org-acme', 'org-globex')).toMatchObject({
-      stillDeployed: 1,
-    })
+    expect(
+      await h.adapter.getProjectMoveOutcome('p-101', 'org-acme', 'org-globex', 'u-ama'),
+    ).toMatchObject({ stillDeployed: 1 })
   })
 
   // A deploy that is uploading ends live whatever is deleted under it; one a stopped server left is not.
@@ -141,8 +146,12 @@ describe.each([
       .update(h.schema.deployments)
       .set({ connectionId: null })
       .where(eq(h.schema.deployments.id, 'd-2'))
-    expect(await h.adapter.deleteConnection('c-seed')).toBe('deleted')
-    expect(await h.adapter.deleteConnection('c-seed')).toBe('missing')
+    // Another organization is told nothing of it: neither that it is there nor what runs on it.
+    expect(await h.adapter.deleteConnection('c-seed', 'org-globex')).toBe('missing')
+    expect(await h.adapter.deleteConnection('c-seed', 'org-acme')).toMatchObject({
+      deleted: { id: 'c-seed' },
+    })
+    expect(await h.adapter.deleteConnection('c-seed', 'org-acme')).toBe('missing')
     expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-sales')).toBe(true)
   })
 })

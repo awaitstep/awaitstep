@@ -2,6 +2,8 @@ import { aliasedTable, eq, sql, type SQL } from 'drizzle-orm'
 import type {
   LibraryConsumerPlace,
   LibraryConsumers,
+  LibraryImportChange,
+  LibraryImportConvention,
   LibraryResolvedModule,
   LibraryUsages,
   LibraryUses,
@@ -25,6 +27,9 @@ import { chunked, rowsPerInsert } from './statement-params.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = any
+
+/** What can follow a module's slug in an import specifier: a closing quote, or a subpath's slash. */
+const SPECIFIER_ENDS = ["'", '"', '`', '/']
 
 /**
  * Who uses which library item. A consumer's rows are the slugs its code
@@ -88,67 +93,188 @@ export class LibraryUsagesAdapter {
     return statements
   }
 
+  /**
+   * What a write to one of the item's code files does to its usage rows, not
+   * yet run: rows for the slugs the file now imports (only if `landed`, the
+   * write's own check, holds), and — when it stopped importing some — the
+   * removal of those nothing of the item imports any longer.
+   */
+  fileImportStatements(
+    tx: AnyDb,
+    itemId: string,
+    change: LibraryImportChange,
+    now: string,
+    landed: SQL,
+  ): unknown[] {
+    const u = this.t.libraryUsages
+    const statements: unknown[] = []
+    const added = [...new Set(change.added)]
+    if (added.length > 0) {
+      const listed =
+        this.dialect === 'pg'
+          ? sql`json_array_elements_text(${JSON.stringify(added)}::json) as listed(value)`
+          : sql`json_each(${JSON.stringify(added)}) as listed`
+      const fields = {
+        ...boundFields(u, {
+          id: null,
+          workflowId: null,
+          consumerItemId: itemId,
+          slug: null,
+          nodeId: null,
+          createdAt: now,
+        }),
+        // One row per slug, so the id is the pair: two writers never store it twice.
+        id: sql`${itemId} || ':' || listed.value`,
+        slug: sql`listed.value`,
+      }
+      statements.push(
+        tx
+          .insert(u)
+          .select(tx.select(fields).from(listed).where(landed))
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    if (change.removed === null) {
+      statements.push(this.dropUnusedItemSlugsStatement(tx, itemId, change))
+    } else if (change.removed.length > 0) {
+      statements.push(this.dropUnusedItemSlugsStatement(tx, itemId, change, change.removed))
+    }
+    return statements
+  }
+
+  /**
+   * Removes the item's usage rows that nothing of it imports any longer, not
+   * yet run. "Imports" is judged in the statement, on the rows as they are
+   * when it runs — never on a list read earlier: a slug stays while any code
+   * file of the working copy names its specifier, or any kept version lists
+   * it. With `among`, only those slugs are considered; with `onlyIf`, nothing
+   * goes unless it holds.
+   */
+  dropUnusedItemSlugsStatement(
+    tx: AnyDb,
+    itemId: string,
+    convention: LibraryImportConvention,
+    among?: string[],
+    onlyIf?: SQL,
+  ): unknown {
+    const u = this.t.libraryUsages
+    const f = aliasedTable(this.t.libraryItemFiles, 'luf')
+    const v = aliasedTable(this.t.libraryVersions, 'luv')
+    const specifier = sql`${convention.importPrefix} || ${u.slug}`
+    // A specifier ends at its closing quote or at a subpath's slash, so a
+    // longer slug that starts the same way is never taken for this one.
+    const named = sql.join(
+      SPECIFIER_ENDS.map((end) =>
+        this.dialect === 'pg'
+          ? sql`strpos(${f.source}, ${specifier} || ${end}) > 0`
+          : sql`instr(${f.source}, ${specifier} || ${end}) > 0`,
+      ),
+      sql` or `,
+    )
+    const isCode = sql.join(
+      convention.codeExtensions.map((extension) => sql`lower(${f.path}) like ${`%.${extension}`}`),
+      sql` or `,
+    )
+    const listed =
+      this.dialect === 'pg'
+        ? sql`(select json_array_elements_text(${v.imports}::json))`
+        : sql`(select value from json_each(${v.imports}))`
+    const only = among ? sql` and ${u.slug} in ${idList(this.dialect, [...new Set(among)])}` : sql``
+    return tx
+      .delete(u)
+      .where(
+        sql`${u.consumerItemId} = ${itemId} and ${u.slug} is not null${only}${onlyIf ? sql` and ${onlyIf}` : sql``} and not exists (select 1 from ${aliasedFrom(f)} where ${f.itemId} = ${itemId} and (${isCode}) and (${named})) and not exists (select 1 from ${aliasedFrom(v)} where ${v.itemId} = ${itemId} and ${u.slug} in ${listed})`,
+      )
+      .returning({ id: u.id })
+  }
+
   async rewrite(place: LibraryConsumerPlace, slugs: string[]): Promise<void> {
     await atomically(this.db, (tx) => this.rewriteStatements(tx, place, slugs))
   }
 
   /**
-   * Makes `uses` the workflow's whole set of rows. Two saves racing on pg
-   * (READ COMMITTED) can each miss the other's fresh rows in their delete,
-   * so an insert meeting an existing row skips it rather than failing a
-   * save whose version is already written. Module slugs are stored
-   * as written (resolved when read); a custom node only when it is in the
-   * workflow's reach — its own workspace's or its project's own — so an IR
-   * naming some other item cannot make that item look used and block its delete.
+   * The statements that make `uses` the workflow's whole set of rows, not
+   * yet run; a save runs them in the unit that writes the version they
+   * describe. With `onlyIf` (the save's check that its version is still the
+   * one it means) nothing changes unless it holds, so a save that lost its
+   * race leaves the rows to the save that won. Module slugs are stored as
+   * written (resolved when read), all in one statement from one bound list;
+   * a custom node only when it is in the workflow's reach — its own
+   * workspace's or its project's own — so an IR naming some other item
+   * cannot make that item look used and block its delete. A row already
+   * there is skipped rather than failing the save.
    */
-  async rewriteWorkflow(uses: WorkflowLibraryUses): Promise<void> {
+  rewriteWorkflowStatements(
+    tx: AnyDb,
+    uses: WorkflowLibraryUses,
+    now: string,
+    onlyIf?: SQL,
+  ): unknown[] {
     const u = this.t.libraryUsages
-    const now = new Date().toISOString()
-    await atomically(this.db, (tx) => {
-      const statements: unknown[] = [
-        tx.delete(u).where(eq(u.workflowId, uses.workflowId)).returning({ id: u.id }),
-      ]
-      const slugRows = [...new Set(uses.slugs)].map((slug) => ({
-        id: `${uses.workflowId}:${slug}`,
-        workflowId: uses.workflowId,
-        consumerItemId: null,
-        slug,
-        nodeId: null,
-        createdAt: now,
-      }))
-      for (const some of chunked(slugRows, rowsPerInsert(u))) {
-        statements.push(tx.insert(u).values(some).onConflictDoNothing().returning({ id: u.id }))
+    const guarded = onlyIf ? sql` and ${onlyIf}` : sql``
+    const statements: unknown[] = [
+      tx
+        .delete(u)
+        .where(sql`${u.workflowId} = ${uses.workflowId}${guarded}`)
+        .returning({ id: u.id }),
+    ]
+    const blank = {
+      id: null,
+      workflowId: uses.workflowId,
+      consumerItemId: null,
+      slug: null,
+      nodeId: null,
+      createdAt: now,
+    }
+    const slugs = [...new Set(uses.slugs)]
+    if (slugs.length > 0) {
+      // One row per slug, so the id is the pair: a rewrite never races itself into duplicates.
+      const listed =
+        this.dialect === 'pg'
+          ? sql`json_array_elements_text(${JSON.stringify(slugs)}::json) as listed(value)`
+          : sql`json_each(${JSON.stringify(slugs)}) as listed`
+      const fields = {
+        ...boundFields(u, blank),
+        id: sql`${uses.workflowId} || ':' || listed.value`,
+        slug: sql`listed.value`,
       }
-      // Every placed node in one INSERT … SELECT: only items in the workflow's
-      // reach (its own workspace's or its project's own, read from the
-      // workflow row in the same statement) get a row.
-      if (uses.nodeItemIds.length > 0) {
-        const n = this.t.libraryItems
-        const wf = aliasedTable(this.t.workflows, 'lww')
-        const fields = {
-          ...boundFields(u, {
-            id: null,
-            workflowId: uses.workflowId,
-            consumerItemId: null,
-            slug: null,
-            nodeId: null,
-            createdAt: now,
-          }),
-          // A slug has no ':', so a node's id can never meet a slug row's.
-          id: sql`${uses.workflowId} || ':node:' || ${n.id}`,
-          nodeId: sql`${n.id}`,
-        }
-        const inReach = sql`${n.id} in ${idList(this.dialect, [...new Set(uses.nodeItemIds)])} and ${n.kind} = 'node' and exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${uses.workflowId} and ${wf.projectId} = ${n.projectId} and coalesce(${n.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), ''))`
-        statements.push(
-          tx
-            .insert(u)
-            .select(tx.select(fields).from(n).where(inReach))
-            .onConflictDoNothing()
-            .returning({ id: u.id }),
-        )
+      statements.push(
+        tx
+          .insert(u)
+          // Always a WHERE: without one SQLite reads the upsert's ON as a join's.
+          .select(
+            tx
+              .select(fields)
+              .from(listed)
+              .where(onlyIf ?? sql`true`),
+          )
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    // Every placed node in one INSERT … SELECT: only items in the workflow's
+    // reach (its own workspace's or its project's own, read from the
+    // workflow row in the same statement) get a row.
+    if (uses.nodeItemIds.length > 0) {
+      const n = this.t.libraryItems
+      const wf = aliasedTable(this.t.workflows, 'lww')
+      const fields = {
+        ...boundFields(u, blank),
+        // A slug has no ':', so a node's id can never meet a slug row's.
+        id: sql`${uses.workflowId} || ':node:' || ${n.id}`,
+        nodeId: sql`${n.id}`,
       }
-      return statements
-    })
+      const inReach = sql`${n.id} in ${idList(this.dialect, [...new Set(uses.nodeItemIds)])} and ${n.kind} = 'node' and exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${uses.workflowId} and ${wf.projectId} = ${n.projectId} and coalesce(${n.workspaceId}, '') in (coalesce(${wf.workspaceId}, ''), ''))${guarded}`
+      statements.push(
+        tx
+          .insert(u)
+          .select(tx.select(fields).from(n).where(inReach))
+          .onConflictDoNothing()
+          .returning({ id: u.id }),
+      )
+    }
+    return statements
   }
 
   /**

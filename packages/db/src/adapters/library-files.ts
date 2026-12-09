@@ -63,7 +63,11 @@ export class LibraryFilesAdapter {
   }
 
   private values(rows: UpsertLibraryFileData[]) {
-    const now = new Date().toISOString()
+    return this.rowsToStore(rows, new Date().toISOString())
+  }
+
+  /** The rows as stored, one per path with the last one winning. */
+  rowsToStore(rows: UpsertLibraryFileData[], now: string): LibraryFile[] {
     // One row per path, the last one winning: a path twice in one statement is an error on Postgres.
     const byPath = new Map(rows.map((data) => [`${data.itemId}\u0000${data.path}`, data]))
     return [...byPath.values()].map((data) => ({
@@ -101,7 +105,7 @@ export class LibraryFilesAdapter {
   /** Inserts that land only if the item row exists (written earlier in the same unit). */
   insertWhereItemStatements(tx: AnyDb, rows: UpsertLibraryFileData[], items: AnyDb): unknown[] {
     return this.values(rows).map((row) =>
-      insertWhereQuery(tx, this.table, row, items, eq(items.id, row.itemId)),
+      insertWhereQuery(tx, this.table, { ...row }, items, eq(items.id, row.itemId)),
     )
   }
 
@@ -131,52 +135,7 @@ export class LibraryFilesAdapter {
     )
   }
 
-  async upsert(data: UpsertLibraryFileData): Promise<LibraryFile> {
-    const [row] = await this.db
-      .insert(this.table)
-      .values(this.values([data]))
-      .onConflictDoUpdate({
-        target: [this.table.itemId, this.table.path],
-        set: {
-          source: sql`excluded.source`,
-          hash: sql`excluded.hash`,
-          size: sql`excluded.size`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-      })
-      .returning(this.fileFields())
-    return row
-  }
-
-  /** Insert only; null when the path was already taken. */
-  async createIfAbsent(data: UpsertLibraryFileData): Promise<LibraryFile | null> {
-    const rows = await this.db
-      .insert(this.table)
-      .values(this.values([data]))
-      .onConflictDoNothing({ target: [this.table.itemId, this.table.path] })
-      .returning(this.fileFields())
-    return rows[0] ?? null
-  }
-
-  /** Replace only when the stored hash is `expectedHash` (`'*'`: only when it exists). */
-  async updateIfMatches(
-    data: UpsertLibraryFileData,
-    expectedHash: string,
-  ): Promise<LibraryFile | null> {
-    const rows = await this.db
-      .update(this.table)
-      .set({
-        source: data.source,
-        hash: data.hash,
-        size: data.size,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(this.matching(data.itemId, data.path, expectedHash))
-      .returning(this.fileFields())
-    return rows[0] ?? null
-  }
-
-  /** As `updateIfMatches`, not yet run: for a unit. */
+  /** Replace only when the stored hash is `expectedHash` (`'*'`: only when it exists), not yet run: for a unit. */
   updateIfMatchesStatement(tx: AnyDb, data: UpsertLibraryFileData, expectedHash: string): unknown {
     return tx
       .update(this.table)
@@ -198,14 +157,5 @@ export class LibraryFilesAdapter {
         ? [eq(this.table.hash, expectedHash)]
         : []),
     )
-  }
-
-  /** True when a row was removed; with `expectedHash` only if it still matches. */
-  async delete(itemId: string, path: string, expectedHash?: string): Promise<boolean> {
-    const rows = await this.db
-      .delete(this.table)
-      .where(this.matching(itemId, path, expectedHash))
-      .returning({ id: this.table.id })
-    return rows.length > 0
   }
 }

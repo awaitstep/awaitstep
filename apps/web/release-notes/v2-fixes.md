@@ -16,6 +16,8 @@ A locked live version now blocks take down and delete, API keys no longer read L
 - Loops stop at 10,000 iterations, steps retry at most 100 times, and a chain of workflows calling one another stops 5 deep.
 - A deploy warns when a queue handler sends to the queue it reads from.
 - Removing a queue handler and deploying again detaches the worker from that queue, and the deploy says so.
+- A save lands whole or not at all: the version, its files and its Library uses are written together, so a failure partway leaves nothing half saved.
+- Two people saving a workflow’s variables at once no longer overwrite each other; the second is told they changed.
 
 ### Fixes
 

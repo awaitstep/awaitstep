@@ -1,13 +1,14 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import type { WorkflowVersion } from '@awaitstep/db'
+import type { WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
   NPM_PACKAGE_NAME_PATTERN,
   NPM_VERSION_RANGE_PATTERN,
   MAX_WORKFLOW_DEPENDENCIES,
+  PROJECT_HANDLERS_DIR,
   PROJECT_HANDLERS_PATH,
   hasHandlerModules,
   projectHandlerModules,
@@ -18,6 +19,7 @@ import {
   STILL_DEPLOYED_REASONS,
   workspaceCapabilities,
 } from '@awaitstep/ir'
+import { wideWorkflow } from '../lib/workflow-row.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
 import { apiKeyLevel, apiKeyWorkspaceScopes } from '../middleware/auth.js'
@@ -156,7 +158,8 @@ workflows.get('/', zValidator('query', listQuerySchema), async (c) => {
 })
 
 workflows.get('/:id', async (c) => {
-  const workflow = c.get('workflow')
+  // The whole record, variables and trigger code included: read here, not by every request's scope.
+  const workflow = await wideWorkflow(c)
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   return c.json(workflowRecord(workflow))
 })
@@ -172,34 +175,35 @@ workflows.get('/:id/summary', async (c) => {
 
 workflows.get('/:id/full', async (c) => {
   const db = c.get('db')
-  const workflow = c.get('workflow')
-  if (!workflow) return c.json({ error: 'Not found' }, 404)
+  const scope = c.get('workflow')
+  if (!scope) return c.json({ error: 'Not found' }, 404)
 
   const versionId = c.req.query('version')
 
-  const [liveDeployments, versionsResult, latest, projectFiles, handlersFile, requested] =
+  // The record's own columns (variables, trigger code) are read beside the rest.
+  const [workflow, liveDeployments, versionsResult, latest, handlerPaths, handlersFile, requested] =
     await Promise.all([
-      db.listLiveDeployments(workflow.id),
-      db.listVersionsByWorkflow(workflow.id, { limit: 100 }),
-      versionId ? null : db.getLatestVersion(workflow.id),
-      db.listWorkflowFileSummaries(workflow.id),
-      db.getWorkflowFile(workflow.id, PROJECT_HANDLERS_PATH),
-      versionId ? db.getWorkflowVersionById(versionId) : null,
+      wideWorkflow(c),
+      db.listLiveDeployments(scope.id),
+      db.listVersionsByWorkflow(scope.id, { limit: 100 }),
+      versionId ? null : db.getLatestVersion(scope.id),
+      db.listWorkflowFilePathsUnder(scope.id, PROJECT_HANDLERS_DIR),
+      db.getWorkflowFile(scope.id, PROJECT_HANDLERS_PATH),
+      versionId ? db.getWorkflowVersion(scope.id, versionId) : null,
     ])
+  if (!workflow) return c.json({ error: 'Not found' }, 404)
   const versions = versionsResult.data
 
   // The current version is the highest-numbered one — the row a save builds
   // on — so the graph hash handed out here is the one `POST /versions` checks.
-  let version: WorkflowVersion | null = latest
-  if (versionId) {
-    version = requested?.workflowId === workflow.id ? requested : null
-  }
+  // An asked version is read held to this workflow: another's is not found.
+  const version: WorkflowVersion | null = versionId ? requested : latest
 
   // A project handlers.ts is the live trigger code: the canvas hydrates it
   // (and its bindings panel reads it) in place of the legacy column. With
   // handler modules the trigger code is not consulted at all, and the
   // canvas learns which queues the project consumes from the file names.
-  const handlers = projectHandlerModules(projectFiles)
+  const handlers = projectHandlerModules(handlerPaths)
   const triggerCode = hasHandlerModules(handlers)
     ? null
     : (handlersFile?.source ?? workflow.triggerCode)
@@ -282,8 +286,12 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
     dependencies?: string
     deployConfig?: string
   } = { ...rest }
+  let envVarList: WorkflowEnvVar[] | undefined
+  // The variables as this request read them: the UPDATE only writes while they are still stored.
+  let guard: { storedEnvVars: string | null } | undefined
   if (envVars !== undefined) {
-    const current = c.get('workflow')
+    // Only a change to the variables reads the stored ones it is judged against.
+    const current = await wideWorkflow(c)
     if (!current) return c.json({ error: 'Not found' }, 404)
     if (
       envVarsBase !== undefined &&
@@ -312,14 +320,14 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
         400,
       )
     }
-    const merged = envVars.map((v) => {
+    envVarList = envVars.map((v) => {
       if (v.value === SECRET_MASK) {
         const prev = existingByName.get(v.name)
         if (prev) return { name: v.name, value: prev.value, isSecret: true }
       }
       return { name: v.name, value: v.value, isSecret: v.isSecret ?? false }
     })
-    await db.setWorkflowEnvVars(workflowId, merged)
+    if (envVarsBase !== undefined) guard = { storedEnvVars: current.envVars ?? null }
   }
   if (triggerCode !== undefined) {
     dbData.triggerCode = triggerCode
@@ -330,7 +338,15 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
   if (deployConfig !== undefined) {
     dbData.deployConfig = JSON.stringify(deployConfig)
   }
-  const updated = await db.updateWorkflow(workflowId, dbData)
+  // One statement for every field, the variables with the rest, so a save is whole or not at all.
+  const updated = await db.updateWorkflow(
+    workflowId,
+    { ...dbData, ...(envVarList && { envVarList }) },
+    guard,
+  )
+  if (!updated) {
+    return guard ? c.json({ error: CHANGED_MEANWHILE }, 409) : c.json({ error: 'Not found' }, 404)
+  }
   return c.json(workflowRecord(updated))
 })
 
@@ -391,20 +407,21 @@ workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
 
-  // Read first so a refusal leaves the test sessions running. The conditional
-  // delete below repeats both checks in its own statement, so a lock set or a
-  // deploy started in between still refuses the delete; only then have the
-  // sessions been stopped.
-  const block = await db.getWorkflowDeleteBlock(workflowId)
-  if (block === 'locked') return refuseLockedDelete(c, workflowId)
-  if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
-
-  // Every session for this workflow, not just the caller's: a colleague's
-  // container would otherwise keep running with no route left to stop it —
-  // their session answers 404 once the workflow is gone, while still
-  // holding their concurrency slot.
+  // With test sessions to stop, read first so a refusal leaves them running.
+  // The conditional delete below repeats both checks in its own statement, so
+  // a lock set or a deploy started in between still refuses the delete; only
+  // then have the sessions been stopped. With none to stop, the delete's own
+  // answer is the only read.
   const runner = c.get('testSessionRunner')
   if (runner) {
+    const block = await db.getWorkflowDeleteBlock(workflowId)
+    if (block === 'locked') return refuseLockedDelete(c, workflowId)
+    if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
+
+    // Every session for this workflow, not just the caller's: a colleague's
+    // container would otherwise keep running with no route left to stop it —
+    // their session answers 404 once the workflow is gone, while still
+    // holding their concurrency slot.
     await stopWorkflowTestSessions(
       { db, runner, limits: c.get('testSessionLimits') },
       workflowId,

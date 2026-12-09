@@ -325,8 +325,9 @@ describe.each([
     it('never shows another workspace’s rows, and names what a project value replaces', async () => {
       await h.adapter.createEnvVar(variable(P101, 'LOG_LEVEL', 'debug'))
       const ops = await h.adapter.listResolvedVariablesForWorkspace('org-acme', 'p-101', 'ws-ops')
+      // A secret's value is never read for a listing: null, which the API masks.
       expect(ops.map((v) => [v.name, v.value, v.source.level, v.overrides, v.isSecret])).toEqual([
-        ['TOKEN', 'hidden', 'workspace', null, true],
+        ['TOKEN', null, 'workspace', null, true],
         ['API_URL', 'https://101.test', 'project', null, false],
         ['LOG_LEVEL', 'debug', 'project', 'organization', false],
         ['REGION', 'eu', 'organization', null, false],
@@ -571,6 +572,13 @@ describe.each([
       expect(
         await h.adapter.updateEnvVarWithReach(id, P101, { isSecret: false }, ['ws-ops']),
       ).toEqual({ failure: 'missing' })
+      // A variable that is not there, or is another place's, is missing before its list is judged.
+      expect(await h.adapter.updateEnvVarWithReach('nope', P101, { value: 'x' }, ['nope'])).toEqual(
+        { failure: 'missing' },
+      )
+      expect(await h.adapter.updateEnvVarWithReach(id, ORG, { value: 'x' }, ['p-101'])).toEqual({
+        failure: 'missing',
+      })
       expect(await read('TOKEN', 'p-101', 'ws-ops')).toHaveLength(0)
     })
 

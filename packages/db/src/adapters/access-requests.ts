@@ -1,8 +1,8 @@
-import { and, eq, sql, aliasedTable } from 'drizzle-orm'
-import type { AccessRequest, AccessRequestDecision, AccessRequestRow } from '../types.js'
+import { and, eq, sql, aliasedTable, type SQL } from 'drizzle-orm'
+import type { AccessRequestDecision, AccessRequestRow } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
-import { aliasedFrom } from './json-array.js'
+import { aliasedFrom, fieldOf } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import type { Dialect } from './json-array.js'
 
@@ -43,7 +43,6 @@ export class AccessRequestsAdapter {
         from: { id: from.id, name: from.name },
         to: { id: to.id, name: to.name },
         status: r.status,
-        alreadyEditing: r.alreadyEditing,
         createdAt: r.createdAt,
       })
       .from(r)
@@ -69,7 +68,9 @@ export class AccessRequestsAdapter {
    * insert, and the index behind it makes two asks at once one request.
    * Addressed to the workspace's first admin by name (org owners and
    * admins, project admins, workspace admins) other than the asker, chosen
-   * in the insert. Null when there is no one to ask and nothing open.
+   * in the insert, which also answers the request it wrote: the open one is
+   * read only when nothing was written. Null when there is no one to ask and
+   * nothing open.
    */
   async create(data: {
     id: string
@@ -106,9 +107,35 @@ export class AccessRequestsAdapter {
           .innerJoin(p, eq(p.id, w.projectId))
           .where(and(eq(w.id, data.workspaceId), sql`${addressee} is not null`, noneOpen)),
       )
-      .returning({ id: this.table.id })
-    const request = await this.getOwnPending(data.workspaceId, data.userId)
-    return request ? { request, created: inserted.length > 0 } : null
+      .returning({
+        id: this.table.id,
+        workspaceId: this.table.workspaceId,
+        fromName: this.nameOf('from_user', sql`${data.userId}`),
+        toId: this.table.toUserId,
+        toName: this.nameOf('to_user', sql`${this.table.toUserId}`),
+        status: this.table.status,
+        createdAt: this.table.createdAt,
+      })
+    const written = inserted[0]
+    if (written) {
+      const { fromName, toId, toName, ...request } = written
+      return {
+        request: {
+          ...request,
+          from: { id: data.userId, name: fromName },
+          to: { id: toId, name: toName },
+        },
+        created: true,
+      }
+    }
+    const existing = await this.getOwnPending(data.workspaceId, data.userId)
+    return existing ? { request: existing, created: false } : null
+  }
+
+  /** A person's name, read beside the row a write returns. */
+  private nameOf(alias: string, userId: SQL): SQL<string> {
+    const u = aliasedTable(this.t.user, alias)
+    return fieldOf(sql<string>`(select ${u.name} from ${aliasedFrom(u)} where ${u.id} = ${userId})`)
   }
 
   /**
@@ -124,7 +151,8 @@ export class AccessRequestsAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        request: r,
+        // What deciding reads of the request: whose it is and whether it is still open.
+        request: { id: r.id, status: r.status, userId: r.userId },
         workspace: { id: w.id, name: w.name, projectId: p.id, organizationId: p.organizationId },
         asker: {
           name: u.name,
@@ -147,7 +175,7 @@ export class AccessRequestsAdapter {
     const row = rows[0]
     if (!row) return null
     return {
-      request: row.request as AccessRequest,
+      request: row.request,
       workspace: row.workspace,
       asker: row.asker,
       decider: row.decider,

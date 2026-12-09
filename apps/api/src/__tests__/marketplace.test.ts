@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { RegistryBundleError, type RemoteNodeRegistry } from '../lib/remote-node-registry.js'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
 import {
@@ -113,6 +113,15 @@ describe('marketplace', () => {
       const body = await res.json()
       expect(body.nodeId).toBe('test_node')
       expect(body.version).toBe('1.0.0')
+      // The install, never the bundle it was built from.
+      expect(Object.keys(body).sort()).toEqual([
+        'id',
+        'installedAt',
+        'installedBy',
+        'nodeId',
+        'updatedAt',
+        'version',
+      ])
     })
 
     it('returns 409 when already installed', async () => {
@@ -155,7 +164,7 @@ describe('marketplace', () => {
       })
       // The hashes stay in the log.
       expect(JSON.stringify(body)).not.toContain('sha256')
-      expect(await mockDb.getInstalledNode(TEST_ORG_ID, 'test_node')).toBeNull()
+      expect(await mockDb.getInstalledNodeVersion(TEST_ORG_ID, 'test_node')).toBeNull()
     })
 
     it('answers 502 when the registry’s index can’t be reached', async () => {
@@ -344,6 +353,26 @@ describe('marketplace', () => {
       await post('/install', { nodeId: 'nonexistent' })
       expect(recordedAuditEvents()).toEqual([])
     })
+
+    it('answers a write another request beat it to, and records nothing for it', async () => {
+      // Installed elsewhere while this request fetched the bundle: the insert writes nothing.
+      const install = vi.spyOn(mockDb, 'installNode').mockResolvedValueOnce(null)
+      const raced = await post('/install', { nodeId: 'test_node' })
+      expect(raced.status).toBe(409)
+      expect(await raced.json()).toEqual({ error: 'Node already installed' })
+      install.mockRestore()
+
+      expect((await post('/install', { nodeId: 'test_node', version: '1.0.0' })).status).toBe(201)
+      // Uninstalled elsewhere while this request fetched the newer bundle.
+      const version = vi.spyOn(mockDb, 'getInstalledNodeVersion').mockResolvedValueOnce('0.9.0')
+      const update = vi.spyOn(mockDb, 'updateInstalledNodeBundle').mockResolvedValueOnce(null)
+      const gone = await post('/update', { nodeId: 'test_node' })
+      expect(gone.status).toBe(404)
+      expect(await gone.json()).toEqual({ error: 'Node not installed' })
+      update.mockRestore()
+      version.mockRestore()
+      expect(recordedAuditEvents().map((e) => e.event)).toEqual(['node.install'])
+    })
   })
 
   describe('who changes the installed nodes', () => {
@@ -362,7 +391,7 @@ describe('marketplace', () => {
         expect(res.status, path).toBe(403)
         expect(await res.json()).toEqual({ error: 'Only org owners and admins can do this' })
       }
-      expect(await mockDb.getInstalledNode(TEST_ORG_ID, 'test_node')).not.toBeNull()
+      expect(await mockDb.getInstalledNodeVersion(TEST_ORG_ID, 'test_node')).not.toBeNull()
       // Reading stays open to members.
       expect((await app.request(url(''))).status).toBe(200)
     })

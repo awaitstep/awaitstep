@@ -29,17 +29,15 @@ const MIGRATIONS = join(import.meta.dirname, '../../drizzle/sqlite')
 // constraints exercised here (the partial unique index, the `set null` on
 // workflow deletion) are exactly what a hand-written copy leaves out.
 function applyTestSessionsMigration(sqlite: Database.Database): void {
-  // Every migration that mentions the table, in order: the one that creates
-  // it and the ones that alter it later.
-  const files = readdirSync(MIGRATIONS)
-    .filter((name) => /test_sessions/.test(readMigration(name)))
+  // Every statement that mentions the table, in order: the one that creates
+  // it and the ones that alter or index it later. A migration may touch other
+  // tables too, which this database does not have.
+  const statements = readdirSync(MIGRATIONS)
     .sort()
-  if (files.length === 0) throw new Error('No migration creates test_sessions')
-  for (const file of files) {
-    for (const statement of readMigration(file).split('--> statement-breakpoint')) {
-      if (statement.trim()) sqlite.exec(statement)
-    }
-  }
+    .flatMap((name) => readMigration(name).split('--> statement-breakpoint'))
+    .filter((statement) => /test_sessions/.test(statement))
+  if (statements.length === 0) throw new Error('No migration creates test_sessions')
+  for (const statement of statements) sqlite.exec(statement)
 }
 
 function readMigration(name: string): string {
@@ -396,7 +394,8 @@ describe('test sessions adapter', () => {
       seed(db.sqlite, { id: 's-1', createdAt: T0 })
       const found = await db.adapter.getOwnedTestSession('s-1', 'u-1', 'p-1', CUTOFFS)
       expect(found?.session.id).toBe('s-1')
-      expect(found?.workflow.name).toBe('One')
+      // The workflow is joined for the scope checks only: its row (variables included) is not read.
+      expect(Object.keys(found!).sort()).toEqual(['expiry', 'session'])
       expect(await db.adapter.getOwnedTestSession('s-1', 'u-2', 'p-1', CUTOFFS)).toBeNull()
       expect(await db.adapter.getOwnedTestSession('s-1', 'u-1', 'p-2', CUTOFFS)).toBeNull()
       expect(await db.adapter.getOwnedTestSession('missing', 'u-1', 'p-1', CUTOFFS)).toBeNull()
@@ -532,6 +531,32 @@ describe('test sessions adapter', () => {
       expect(await db.adapter.touchTestSession('live', 'u-2', CUTOFFS)).toBe(false)
     })
 
+    it('a use keeps a running session alive and answers it, only to its owner in its own project', async () => {
+      seed(db.sqlite, LIVE)
+      const used = await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS)
+      expect(used).toMatchObject({ id: 'live', status: 'running' })
+      expect(used!.lastUsedAt > LIVE.lastUsedAt).toBe(true)
+      // Held to the workspace when the request is cut to one.
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS, 'ws-1')).not.toBeNull()
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS, 'ws-nope')).toBeNull()
+      // Another project, someone else, a session that is not there: nothing is touched.
+      const before = (await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS))!
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-2', CUTOFFS)).toBeNull()
+      expect(await db.adapter.useTestSession('live', 'u-2', 'p-1', CUTOFFS)).toBeNull()
+      expect(await db.adapter.useTestSession('missing', 'u-1', 'p-1', CUTOFFS)).toBeNull()
+      expect(
+        (await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS))!.session.lastUsedAt,
+      ).toBe(before.session.lastUsedAt)
+
+      // An expired session is never kept alive by being used.
+      seed(db.sqlite, {
+        id: 'idle',
+        createdAt: '2026-10-19T11:30:00.000Z',
+        lastUsedAt: '2026-10-19T11:40:00.000Z',
+      })
+      expect(await db.adapter.useTestSession('idle', 'u-1', 'p-1', CUTOFFS)).toBeNull()
+    })
+
     it('lets exactly one writer stop a session, from either live state', async () => {
       await db.adapter.reserveTestSession(reservation(), limits())
       expect(await db.adapter.markTestSessionStopped('s-1', 'failed', { error: 'boom' })).toBe(true)
@@ -593,6 +618,7 @@ describe('test sessions adapter', () => {
         .run(T0)
       expect(await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS)).toBeNull()
       expect(await db.adapter.touchTestSession('live', 'u-1', CUTOFFS)).toBe(false)
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS)).toBeNull()
       const toStop = await db.adapter.getOwnedTestSession(
         'live',
         'u-1',

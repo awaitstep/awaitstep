@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import type { FunctionCallResponse } from '@awaitstep/codegen'
-import type { Workflow } from '@awaitstep/db'
+import type { WorkflowScope } from '@awaitstep/db'
 import { z } from 'zod'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
@@ -41,7 +41,7 @@ functionCall.post('/:workflowId/call', zValidator('json', callSchema), async (c)
 /** Calls `workflow` on `connectionId` and answers as the dashboard reads it. */
 export async function callFunction(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   connectionId: string,
   readBody: () => Promise<CallBody | null>,
 ) {

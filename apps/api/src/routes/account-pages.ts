@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import type { DefaultAccount, ProjectAccountsPage } from '@awaitstep/ir'
 import { addableAccount, orgAccountCard, projectAccount } from '../lib/account-records.js'
-import { accountSuffixOf } from '../lib/connection-fields.js'
 import { namePaginationQuerySchema, paginationQuerySchema } from '../lib/pagination.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
@@ -76,7 +75,7 @@ projectAccountPages.get('/:id/page/default-account', async (c) => {
     account: row.default && {
       id: row.default.id,
       name: row.default.name,
-      accountSuffix: accountSuffixOf(row.default.credentials),
+      accountSuffix: row.default.accountSuffix,
     },
   }
   return c.json(answer)

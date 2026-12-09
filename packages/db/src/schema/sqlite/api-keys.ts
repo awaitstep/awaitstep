@@ -47,7 +47,6 @@ export const apiKeys = sqliteTable(
   (table) => [
     index('idx_api_keys_organization_id').on(table.organizationId),
     index('idx_api_keys_parent_key_id').on(table.parentKeyId),
-    index('idx_api_keys_key_hash').on(table.keyHash),
   ],
 )
 

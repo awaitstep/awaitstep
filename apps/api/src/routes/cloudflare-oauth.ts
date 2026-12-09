@@ -11,6 +11,7 @@ import {
   type CloudflareOAuthTokens,
   revokeToken,
 } from '@awaitstep/provider-cloudflare'
+import type { Connection } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import {
   CLOUDFLARE_OAUTH_PROVIDER,
@@ -21,8 +22,8 @@ import { zValidator } from '../lib/validation.js'
 import { createLogger } from '../lib/logger.js'
 import { recordAudit } from '../lib/audit.js'
 import { parseCredentials } from '../lib/connection-token.js'
-import { clearConnectionNotices } from '../lib/notify.js'
-import { authKindOf, MANAGED_CONNECTION } from '../lib/connection-fields.js'
+import { noticeGroup } from '../lib/notify.js'
+import { authKindOf, MANAGED_CONNECTION, storable } from '../lib/connection-fields.js'
 import { featureOff, requireFeature } from '../lib/feature-switches.js'
 import { isInstanceOperated } from '../lib/provider-registry.js'
 import { DEFAULT_OAUTH_RETURN_PATH, oauthReturnUrl } from '../lib/oauth-return-path.js'
@@ -125,6 +126,42 @@ export function createCloudflareOAuthRoutes(options: Options) {
         error: error instanceof Error ? error.message : String(error),
       })
     })
+  }
+
+  /**
+   * Writes a fresh grant onto the connection the sign-in began from, only
+   * while it is still the row read just now: one that is gone, is another
+   * account's, or changed meanwhile (its token replaced, another reconnect)
+   * takes nothing, so the grant revoked afterwards is the one this replaced.
+   * The old token's warnings go in the same unit.
+   */
+  const reconnect = async (
+    c: Context<AppEnv>,
+    entry: PendingAuthorization,
+    before: Connection | null,
+    accountId: string,
+    grant: { credentials: { refreshToken?: string }; checkedAt: string; ownedBy?: string },
+  ) => {
+    if (!before || before.organizationId !== entry.orgId) {
+      throw new Error('The connection is no longer there')
+    }
+    const stored = parseCredentials(before.credentials).accountId
+    if (stored && stored !== accountId) {
+      throw new Error('A different Cloudflare account was authorized')
+    }
+    const updated = await c.get('db').updateConnection(before.id, {
+      organizationId: entry.orgId,
+      ...(grant.ownedBy && { ownedBy: grant.ownedBy }),
+      ...storable(before.provider, grant.credentials),
+      // The row carries no expiry: the access token's hour is in the credentials
+      // and renewed on read; putting it on the row would fire the expiry notice.
+      token: { status: 'active', expiresAt: null, checkedAt: grant.checkedAt },
+      expectedUpdatedAt: before.updatedAt,
+      clearNotices: noticeGroup.connectionTokens(before.id),
+    })
+    if (!updated) throw new Error('The connection changed while signing in')
+    await revokePrevious(before, grant.credentials.refreshToken)
+    return updated
   }
 
   // A grant exchanged but not stored is withdrawn at once: otherwise the
@@ -430,35 +467,51 @@ export function createCloudflareOAuthRoutes(options: Options) {
           // to tell whether a deploy scope is missing.
           scopes: tokens.scope || options.config.scopes.join(' '),
         }
+        // Whether the grant reached a row: one that did not is withdrawn below.
+        let stored = false
         try {
           if (entry.projectId) {
-            let connectionId = entry.connectionId
-            let createdHere = false
-            if (connectionId) {
-              const before = await c.get('db').getProviderConnectionById(connectionId)
-              if (
-                before &&
-                parseCredentials(before.credentials).accountId &&
-                parseCredentials(before.credentials).accountId !== account.id
-              ) {
-                throw new Error('A different Cloudflare account was authorized')
-              }
-              const updated = await c.get('db').updateConnection(connectionId, {
-                organizationId: entry.orgId,
-                credentials: JSON.stringify(credentials),
-                // The row carries no expiry: the access token's hour is in the credentials
-                // and renewed on read; putting it on the row would fire the expiry notice.
-                token: { status: 'active', expiresAt: null, checkedAt },
+            if (entry.connectionId) {
+              // The project's own account, read again in its place: the row
+              // the sign-in began from may be gone or replaced since.
+              const before = await c
+                .get('db')
+                .getProjectOwnedConnection(entry.connectionId, entry.projectId)
+              const updated = await reconnect(c, entry, before, account.id, {
+                credentials,
+                checkedAt,
+                ownedBy: entry.projectId,
               })
-              if (!updated) throw new Error('The connection is no longer there')
-              await revokePrevious(before, credentials.refreshToken)
+              stored = true
               await recordAudit(c, {
                 event: 'connection.update',
                 facts: { name: updated.name, change: 'Reconnected with OAuth' },
                 projectId: entry.projectId,
               })
-              await clearConnectionNotices(c.get('db'), entry.orgId, connectionId)
+              if (entry.workspaceId) {
+                const change = await c.get('db').setWorkspaceConnection({
+                  projectId: entry.projectId,
+                  workspaceId: entry.workspaceId,
+                  connectionId: entry.connectionId,
+                  setBy: entry.userId,
+                })
+                if (change.connectionName === null) {
+                  throw new Error('The workspace did not take the connection')
+                }
+                if (change.changed) {
+                  await recordAudit(c, {
+                    event: 'workspace_connection.set',
+                    facts: {
+                      name: change.workspaceName ?? 'Workspace',
+                      change: `Deploys to ${change.connectionName}`,
+                    },
+                    projectId: entry.projectId,
+                  })
+                }
+              }
             } else {
+              // The account and, from Workspace Settings, the workspace's pick
+              // of it are one unit: either both are saved or neither is.
               const created = await c.get('db').createProjectConnection({
                 id: nanoid(),
                 projectId: entry.projectId,
@@ -466,43 +519,36 @@ export function createCloudflareOAuthRoutes(options: Options) {
                 createdBy: entry.userId,
                 provider: CLOUDFLARE_OAUTH_PROVIDER,
                 name: account.name,
-                credentials: JSON.stringify(credentials),
+                ...storable(CLOUDFLARE_OAUTH_PROVIDER, credentials),
                 // The row carries no expiry: the access token's hour is in the credentials
                 // and renewed on read; putting it on the row would fire the expiry notice.
                 token: { status: 'active', expiresAt: null, checkedAt },
                 // A workspace-scoped connect makes the account that
                 // workspace's default; it does not change the project's.
                 makeDefault: !entry.workspaceId,
+                ...(entry.workspaceId && {
+                  forWorkspace: { workspaceId: entry.workspaceId, setBy: entry.userId },
+                }),
               })
-              if (!created) throw new Error('The project did not take the connection')
-              connectionId = created.id
-              createdHere = true
+              if (!created) {
+                throw new Error(
+                  entry.workspaceId
+                    ? 'The project or the workspace did not take the connection'
+                    : 'The project did not take the connection',
+                )
+              }
+              stored = true
               await recordAudit(c, {
                 event: 'project_connection.create',
                 facts: { name: account.name, summary: 'This project only' },
                 projectId: entry.projectId,
               })
-            }
-            if (entry.workspaceId && connectionId) {
-              const change = await c.get('db').setWorkspaceConnection({
-                projectId: entry.projectId,
-                workspaceId: entry.workspaceId,
-                connectionId,
-                setBy: entry.userId,
-              })
-              if (change.connectionName === null) {
-                // Don't leave an account the toast says was never saved.
-                if (createdHere && connectionId) {
-                  await c.get('db').removeProjectConnection(entry.projectId, connectionId)
-                }
-                throw new Error('The workspace did not take the connection')
-              }
-              if (change.changed) {
+              if (entry.workspaceId) {
                 await recordAudit(c, {
                   event: 'workspace_connection.set',
                   facts: {
-                    name: change.workspaceName ?? 'Workspace',
-                    change: `Deploys to ${change.connectionName}`,
+                    name: created.workspaceName ?? 'Workspace',
+                    change: `Deploys to ${account.name}`,
                   },
                   projectId: entry.projectId,
                 })
@@ -510,36 +556,30 @@ export function createCloudflareOAuthRoutes(options: Options) {
             }
             connected = true
           } else if (entry.connectionId) {
-            const before = await c.get('db').getProviderConnectionById(entry.connectionId)
-            if (
-              before &&
-              parseCredentials(before.credentials).accountId &&
-              parseCredentials(before.credentials).accountId !== account.id
-            ) {
-              throw new Error('A different Cloudflare account was authorized')
-            }
-            const updated = await c.get('db').updateConnection(entry.connectionId, {
-              organizationId: entry.orgId,
-              credentials: JSON.stringify(credentials),
-              // The row carries no expiry: the access token's hour is in the credentials
-              // and renewed on read; putting it on the row would fire the expiry notice.
-              token: { status: 'active', expiresAt: null, checkedAt },
-            })
-            if (!updated) throw new Error('The connection is no longer there')
-            await revokePrevious(before, credentials.refreshToken)
+            const before = await c
+              .get('db')
+              .getProviderConnectionById(entry.connectionId, entry.orgId)
+            // An organization account: never a project's own, whatever the id now names.
+            const updated = await reconnect(
+              c,
+              entry,
+              before?.projectId === null ? before : null,
+              account.id,
+              { credentials, checkedAt },
+            )
+            stored = true
             connected = true
             await recordAudit(c, {
               event: 'connection.update',
               facts: { name: updated.name, change: 'Reconnected with OAuth' },
             })
-            await clearConnectionNotices(c.get('db'), entry.orgId, entry.connectionId)
           } else {
             const created = await c.get('db').createConnection({
               id: nanoid(),
               organizationId: entry.orgId,
               createdBy: entry.userId,
               provider: CLOUDFLARE_OAUTH_PROVIDER,
-              credentials: JSON.stringify(credentials),
+              ...storable(CLOUDFLARE_OAUTH_PROVIDER, credentials),
               name: account.name,
               allProjects: true,
               projectIds: [],
@@ -549,6 +589,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
               visibleTo: { userId: entry.userId },
             })
             if (!created) throw new Error('The organization did not take the connection')
+            stored = true
             connected = true
             await recordAudit(c, {
               event: 'connection.create',
@@ -561,6 +602,8 @@ export function createCloudflareOAuthRoutes(options: Options) {
             account: account.name,
             error: error instanceof Error ? error.message : String(error),
           })
+          // Nothing holds the grant: it must not stay authorized at Cloudflare.
+          if (!stored) await revokeIssued(tokens)
           return c.redirect(
             resultUrl(entry.orgSlug, { oauth: 'error', reason: 'save' }, entry.projectSlug),
             302,

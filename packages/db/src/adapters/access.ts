@@ -2,7 +2,6 @@ import {
   and,
   asc,
   eq,
-  getTableColumns,
   inArray,
   isNull,
   ne,
@@ -23,6 +22,7 @@ import type {
   ProjectGrantData,
   ProjectGrantRows,
   ProjectMemberRow,
+  RemovedMember,
   WorkspaceChip,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -43,7 +43,6 @@ import {
 } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { memberPlaces, namedTo, projectGrants, readMemberPlaces } from './org-people.js'
-import { readPeople } from './people.js'
 import { stillDeployed } from './still-deployed.js'
 
 const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
@@ -430,18 +429,27 @@ export class AccessAdapter {
    * row of theirs in it, and cancels the invitations they sent, as one unit
    * — unless they are its only owner, or an owner and the caller is not,
    * when nothing changes (the checks are in the statement; the other
-   * statements are conditional on the member row being gone). Answers
-   * whether this call removed the member row: false when it was refused or
-   * the row was already gone (`orgRoleOf` afterwards says which).
+   * statements are conditional on the member row being gone). Answers who
+   * this call removed and from where, read by the delete itself: null when
+   * it was refused or the row was already gone (`orgRoleOf` afterwards says
+   * which).
    */
-  async removeMember(organizationId: string, userId: string, caller: Caller): Promise<boolean> {
+  async removeMember(
+    organizationId: string,
+    userId: string,
+    caller: Caller,
+  ): Promise<RemovedMember | null> {
     const m = this.t.member
     const pm = this.t.projectMembers
     const wm = this.t.workspaceMembers
     const inv = this.t.invitation as typeof m
     const still = aliasedTable(this.t.member, 'still')
     const gone = sql`not exists (select 1 from ${aliasedFrom(still)} where ${still.organizationId} = ${organizationId} and ${still.userId} = ${userId})`
-    const [removed] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+    const o = aliasedTable(this.t.organization, 'left_org')
+    const organizationName = sql<
+      string | null
+    >`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`
+    const [removed] = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .delete(m)
         .where(
@@ -452,7 +460,7 @@ export class AccessAdapter {
             sql`(${m.role} <> 'owner' or ${this.anotherOwner(organizationId, userId)})`,
           ),
         )
-        .returning({ id: m.id }),
+        .returning({ personName: this.personLabel(userId), organizationName }),
       tx
         .update(inv)
         .set({ status: 'canceled' })
@@ -486,7 +494,7 @@ export class AccessAdapter {
         )
         .returning({ userId: wm.userId }),
     ])
-    return (removed?.length ?? 0) > 0
+    return (removed as RemovedMember[] | undefined)?.[0] ?? null
   }
 
   /** Everyone who can open the workspace, with the rows their role comes from, by name. */
@@ -500,7 +508,7 @@ export class AccessAdapter {
       .where(eq(w.id, workspaceId))
       .limit(1)
     const row = rows[0]
-    return row ? readPeople<WorkspacePersonRow>(row.people, this.dialect) : []
+    return row ? readJsonArray<WorkspacePersonRow>(row.people) : []
   }
 
   /**
@@ -602,7 +610,7 @@ export class AccessAdapter {
             ),
           ),
       )
-      .returning({ ...getTableColumns(wm), personName: this.personLabel(data.userId) })
+      .returning({ ...this.workspaceGrantColumns(), personName: this.personLabel(data.userId) })
     return (rows[0] as NamedWorkspaceMember | undefined) ?? null
   }
 
@@ -641,7 +649,12 @@ export class AccessAdapter {
             ),
           ),
       )
-      .returning({ ...getTableColumns(pm), personName: this.personLabel(data.userId) })
+      .returning({
+        projectId: pm.projectId,
+        userId: pm.userId,
+        role: pm.role,
+        personName: this.personLabel(data.userId),
+      })
     return (rows[0] as NamedProjectMember | undefined) ?? null
   }
 
@@ -695,7 +708,7 @@ export class AccessAdapter {
           ),
       )
       .returning({
-        ...getTableColumns(wm),
+        ...this.workspaceGrantColumns(),
         personName: this.personLabel(data.userId),
         // fieldOf: a single-table returning would leave the outer `wm.workspaceId` bare.
         workspaceName: fieldOf(
@@ -773,8 +786,14 @@ export class AccessAdapter {
             match === 'changing' ? ne(wm.role, role) : eq(wm.role, role),
           ),
         )
-        .returning({ ...getTableColumns(wm), personName: this.personLabel(userId) }),
+        .returning({ ...this.workspaceGrantColumns(), personName: this.personLabel(userId) }),
     )
+  }
+
+  /** A workspace grant as its write answers it: where, who and the role, not the row's bookkeeping. */
+  private workspaceGrantColumns() {
+    const wm = this.t.workspaceMembers
+    return { workspaceId: wm.workspaceId, userId: wm.userId, role: wm.role }
   }
 
   /** The removed grant with the person's name; null when there was none. */

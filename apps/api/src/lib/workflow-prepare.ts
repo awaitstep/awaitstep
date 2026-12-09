@@ -40,9 +40,10 @@ import {
 import type {
   DatabaseAdapter,
   DeploymentLibraryVersion,
-  Workflow,
+  WorkflowScope,
   WorkflowVersion,
 } from '@awaitstep/db'
+import { workflowRowOf } from './workflow-row.js'
 import type { AppNodeRegistry } from './node-registry.js'
 import { createMergedNodeRegistry } from './node-registry.js'
 import { providerRunsAs, resolveProvider, validateNodesForProvider } from './provider-resolver.js'
@@ -152,7 +153,12 @@ export interface WorkflowPrepareError {
 
 export interface WorkflowPrepareInput {
   db: DatabaseAdapter
-  workflow: Workflow
+  /**
+   * The request's workflow. The columns its scope leaves unread (variables,
+   * trigger code, dependencies) are read here, beside the version; a caller
+   * that already holds the whole row passes that and nothing is read twice.
+   */
+  workflow: WorkflowScope
   organizationId: string
   projectId: string
   nodeRegistry?: AppNodeRegistry
@@ -214,23 +220,27 @@ export interface WorkflowPrepareInput {
 export async function prepareWorkflow(
   input: WorkflowPrepareInput,
 ): Promise<WorkflowContext | WorkflowPrepareError> {
-  const { db, workflow, organizationId } = input
+  const { db, organizationId } = input
+  const scope = input.workflow
   const mode: PrepareMode = input.mode ?? 'deploy'
   const lenient = mode === 'read'
   const diagnostics: PrepareDiagnostic[] = []
   const checked: DiagnosticSource[] = []
 
-  const versionId = input.version?.id ?? input.versionId ?? workflow.currentVersionId
+  const versionId = input.version?.id ?? input.versionId ?? scope.currentVersionId
   if (!versionId) return { error: NO_VERSION_MESSAGE, status: 400 }
 
   // Only the current version reads the live project-file table; older
   // versions deploy their snapshot, so their rows are never fetched.
-  const isCurrentVersion = versionId === workflow.currentVersionId
-  const [version, loadedFiles] = await Promise.all([
-    input.version ?? db.getWorkflowVersionById(versionId),
-    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
+  const isCurrentVersion = versionId === scope.currentVersionId
+  const [version, loadedFiles, workflow] = await Promise.all([
+    input.version ?? db.getWorkflowVersion(scope.id, versionId),
+    input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(scope.id) : [],
+    workflowRowOf(db, scope),
   ])
   let projectFiles = input.projectFiles ?? loadedFiles
+  // Deleted since the request's scope was read.
+  if (!workflow) return { error: 'Workflow not found', status: 404 }
   if (!version || version.workflowId !== workflow.id) {
     return { error: 'Version not found', status: 404 }
   }
@@ -280,19 +290,29 @@ export async function prepareWorkflow(
   // fold the snapshot they were saved with.
   ir = foldProjectHandlers(foldProjectFiles(ir, projectFiles, { useSnapshot: !isCurrentVersion }))
 
-  // Installed marketplace nodes and the Library are read together: neither
-  // depends on the other. The Library folds the latest published version of
-  // every module and custom node the workflow reaches; the workflow's own
-  // files stay what is validated against the project-file rules.
+  // Installed marketplace nodes, the Library and what the workflow's calls
+  // reach are read together: none depends on another (the Library adds
+  // files, never nodes, and a call is a node). The Library folds the latest
+  // published version of every module and custom node the workflow reaches;
+  // the workflow's own files stay what is validated against the project-file
+  // rules. The reach is judged further down, after the Library's and the
+  // names' findings, so the order of refusals is as it was.
   const ownIr = ir
   const nodeTypesInIR = new Set(ir.nodes.map((n) => n.type))
   const missingFromBuiltin = [...nodeTypesInIR].filter(
     (t) => !t.startsWith(CUSTOM_NODE_TYPE_PREFIX) && !input.nodeRegistry?.registry.get(t),
   )
-  const [installedNodes, libraryFold] = await Promise.all([
+  const [installedNodes, libraryFold, outOfReach] = await Promise.all([
     // Only the installed nodes this workflow uses, named in the statement.
     db.listInstalledNodeBundles(organizationId, missingFromBuiltin),
     foldLibrary(db, { projectId: workflow.projectId, workspaceId: workflow.workspaceId }, ir),
+    unreachableCalls(
+      db,
+      workflow.id,
+      organizationId,
+      ownIr,
+      input.provider ? { provider: input.provider, connectionId: input.connectionId } : undefined,
+    ),
   ])
   checked.push('library')
   if (input.refuseProjectLibrary && libraryFold.projectItemCount > 0) {
@@ -360,15 +380,11 @@ export async function prepareWorkflow(
   }
 
   // What it calls must be within its reach: a save only warned of it.
-  const unreachable: PrepareDiagnostic[] = (
-    await unreachableCalls(
-      db,
-      workflow.id,
-      organizationId,
-      ir,
-      input.provider ? { provider: input.provider, connectionId: input.connectionId } : undefined,
-    )
-  ).map(({ nodeId, message }) => ({ source: 'ir', message, nodeId }))
+  const unreachable: PrepareDiagnostic[] = outOfReach.map(({ nodeId, message }) => ({
+    source: 'ir',
+    message,
+    nodeId,
+  }))
   if (unreachable.length > 0) {
     if (!lenient) {
       const [first, ...rest] = unreachable

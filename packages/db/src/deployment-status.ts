@@ -72,6 +72,12 @@ export interface SettleDeploymentData {
   error?: string
   /** Its code reports its runs: with `success` its key (its id) becomes the workflow's only one there. */
   reports?: boolean
+  /**
+   * The settings it went out with, stored as the workflow's settings for
+   * that account with the `success` itself. `id` is used only when the pair
+   * has no row yet.
+   */
+  remember?: { id: string; provider: string; config: string; updatedBy?: string }
 }
 
 /** What starting a deploy found: the running deploy's id when one is in flight. */

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { workflows } from './workflows.js'
 
 export const workflowVersions = sqliteTable(
@@ -28,8 +28,5 @@ export const workflowVersions = sqliteTable(
     createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
   },
-  (table) => [
-    uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version),
-    index('idx_workflow_versions_workflow_id').on(table.workflowId),
-  ],
+  (table) => [uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version)],
 )

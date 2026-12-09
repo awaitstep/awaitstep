@@ -3,12 +3,14 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  ApiKeyRecord,
   ApiKeyProjectScope,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
   ApiKeyWorkspaceScope,
   CreateApiKeyData,
+  RevokedApiKey,
   WorkspaceChip,
   WorkspaceKeyCount,
 } from '../types.js'
@@ -25,6 +27,7 @@ import {
 } from './json-array.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
+import { boundFields } from './insert-where.js'
 import { KeyFields, type ApiKeyTables } from './key-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -48,14 +51,16 @@ interface WorkspaceScopeRow {
   revokedAt: string | null
 }
 interface ListedRow {
-  key: ApiKey
+  key: ApiKeyRecord
   createdByName: string | null
   projectScopes: unknown
   workspaceScopes: unknown
-  // The TRUE scope counts (restriction can truncate the sets above, so the
-  // own/reaching split reads these, never the possibly-narrowed scope arrays).
-  projectCount: number
-  workspaceCount: number
+  /**
+   * Whether the key lives at the place listed (1) or only reaches it (0): the
+   * statement's own home rule, never read off the scope sets above, which a
+   * restriction may have narrowed. Absent where a list has no such split.
+   */
+  own?: number
 }
 
 /**
@@ -84,6 +89,17 @@ interface ScopeRestriction {
  * read off the TOTAL number of scope rows (revoked included), which a revoke
  * never changes, so a key never migrates pages as consumers drop out.
  */
+/** What a scoped key's creation needs beside its row. */
+interface KeyScope {
+  /** A project that exists whenever the scope is valid: the row the key's INSERT selects from. */
+  anchorProjectId: string
+  /** "The creator opens every scope in the set", as a condition. */
+  allOpen: SQL
+  /** The scope rows' INSERT, running only once the key is `minted`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's handle and pending insert
+  rows: (tx: any, minted: SQL) => any
+}
+
 export class ApiKeysAdapter {
   private table: AnyTable
   private keys: KeyFields
@@ -193,9 +209,10 @@ export class ApiKeysAdapter {
   /**
    * Mints a key with its whole scope set. An organization key is written as
    * is. A project/workspace key is minted only if its creator can open EVERY
-   * scope in the set (all-or-nothing); the key row and all its scope rows are
-   * written as one unit. Null when the creator fails the authorization — the
-   * request-time scope middleware re-checks each place per request.
+   * scope in the set (all-or-nothing), checked in the key's own INSERT; the
+   * key row and all its scope rows are written as one unit. Null when the
+   * creator fails the authorization — the request-time scope middleware
+   * re-checks each place per request.
    */
   async create(data: CreateApiKeyData): Promise<ApiKey | null> {
     const row: ApiKey = {
@@ -221,91 +238,108 @@ export class ApiKeysAdapter {
       return row
     }
 
-    const authorized =
-      data.level === 'project'
-        ? await this.creatorOpensAllProjects(data.createdBy, data.organizationId, data.projectIds)
-        : await this.creatorOpensAllWorkspaces(
-            data.createdBy,
-            data.organizationId,
-            data.projectId,
-            data.workspaceIds,
-          )
-    if (!authorized) return null
-
-    const scopeTable = data.level === 'project' ? this.t.apiKeyProjects : this.t.apiKeyWorkspaces
-    const scopeRows =
-      data.level === 'project'
-        ? data.projectIds.map((projectId) => ({ keyId: data.id, projectId, revokedAt: null }))
-        : data.workspaceIds.map((workspaceId) => ({ keyId: data.id, workspaceId, revokedAt: null }))
-
-    await atomicallyReturning(this.db, (tx) => [
-      tx.insert(this.table).values(row).returning(),
-      tx.insert(scopeTable).values(scopeRows).returning(),
+    // The "creator opens every scope" check rides in the key's own INSERT,
+    // and the scope rows are written only if the key was: nothing lost
+    // between a check and a write can mint a key.
+    const scope = data.level === 'project' ? this.projectScope(data) : this.workspaceScope(data)
+    if (!scope) return null
+    const p = this.t.projects
+    const k = aliasedTable(this.table, 'akm')
+    const minted = sql`exists (select 1 from ${aliasedFrom(k)} where ${k.id} = ${data.id})`
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      tx
+        .insert(this.table)
+        .select(
+          tx
+            .select(boundFields(this.table, { ...row }))
+            .from(p)
+            .where(and(eq(p.id, scope.anchorProjectId), scope.allOpen)),
+        )
+        .returning({ id: this.table.id }),
+      scope.rows(tx, minted),
     ])
-    return row
+    return (results[0]?.length ?? 0) > 0 ? row : null
   }
 
-  /** Whether `who` can open every one of `projectIds`, all in `organizationId`. */
-  private async creatorOpensAllProjects(
-    who: string,
-    organizationId: string,
-    projectIds: string[],
-  ): Promise<boolean> {
-    const want = new Set(projectIds).size
-    if (want === 0) return false
-    const p = this.t.projects
+  /** A project key's scope: "its creator opens every project, all in the organization", and the rows. */
+  private projectScope(data: Extract<CreateApiKeyData, { level: 'project' }>): KeyScope | null {
+    const ids = [...new Set(data.projectIds)]
+    if (ids.length === 0) return null
+    const p = aliasedTable(this.t.projects, 'akp')
     const open = this.roles
-      ? this.roles.projectVisible(who, { organizationId: p.organizationId, projectId: p.id })
+      ? this.roles.projectVisible(data.createdBy, {
+          organizationId: p.organizationId,
+          projectId: p.id,
+        })
       : undefined
-    const rows = await this.db
-      .select({ c: sql<number>`count(*)`.mapWith(Number) })
-      .from(p)
-      .where(
-        and(
-          sql`${p.id} in ${idList(this.dialect, projectIds)}`,
-          eq(p.organizationId, organizationId),
-          open,
-        ),
-      )
-    return (rows[0]?.c ?? 0) === want
+    const listed = sql`${p.id} in ${idList(this.dialect, ids)}`
+    const a = this.t.apiKeyProjects
+    return {
+      anchorProjectId: ids[0]!,
+      allOpen: sql`(select count(*) from ${aliasedFrom(p)} where ${and(listed, eq(p.organizationId, data.organizationId), open)}) = ${ids.length}`,
+      rows: (tx, minted) =>
+        tx
+          .insert(a)
+          .select(
+            tx
+              .select({ keyId: sql`${data.id}`, projectId: p.id, revokedAt: sql`null` })
+              .from(p)
+              .where(and(listed, minted)),
+          )
+          .returning({ keyId: a.keyId }),
+    }
   }
 
-  /** Whether `who` can open every one of `workspaceIds`, all in `projectId`, whose org is `organizationId`. */
-  private async creatorOpensAllWorkspaces(
-    who: string,
-    organizationId: string,
-    projectId: string,
-    workspaceIds: string[],
-  ): Promise<boolean> {
-    const want = new Set(workspaceIds).size
-    if (want === 0 || !this.t.workspaces) return false
-    const w = this.t.workspaces
-    const p = this.t.projects
+  /** A workspace key's scope: "its creator has a role in every workspace, all in the project", and the rows. */
+  private workspaceScope(data: Extract<CreateApiKeyData, { level: 'workspace' }>): KeyScope | null {
+    const ids = [...new Set(data.workspaceIds)]
+    if (ids.length === 0 || !this.t.workspaces) return null
+    const w = aliasedTable(this.t.workspaces, 'akw')
+    const p = aliasedTable(this.t.projects, 'akp')
     const open = this.roles
-      ? sql`${this.roles.workspaceRoleOf(who, {
+      ? sql`${this.roles.workspaceRoleOf(data.createdBy, {
           organizationId: p.organizationId,
           projectId: p.id,
           workspaceId: w.id,
         })} is not null`
       : undefined
-    const rows = await this.db
-      .select({ c: sql<number>`count(*)`.mapWith(Number) })
-      .from(w)
-      .innerJoin(p, eq(p.id, w.projectId))
-      .where(
-        and(
-          sql`${w.id} in ${idList(this.dialect, workspaceIds)}`,
-          eq(w.projectId, projectId),
-          eq(p.organizationId, organizationId),
-          open,
-        ),
-      )
-    return (rows[0]?.c ?? 0) === want
+    const listed = sql`${w.id} in ${idList(this.dialect, ids)}`
+    const a = this.t.apiKeyWorkspaces
+    return {
+      anchorProjectId: data.projectId,
+      allOpen: sql`(select count(*) from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} where ${and(listed, eq(w.projectId, data.projectId), eq(p.organizationId, data.organizationId), open)}) = ${ids.length}`,
+      rows: (tx, minted) =>
+        tx
+          .insert(a)
+          .select(
+            tx
+              .select({ keyId: sql`${data.id}`, workspaceId: w.id, revokedAt: sql`null` })
+              .from(w)
+              .where(and(listed, minted)),
+          )
+          .returning({ keyId: a.keyId }),
+    }
   }
 
-  async getById(id: string): Promise<ApiKey | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
-    return rows[0] ?? null
+  /** The columns a key's record shows: what every list and answer selects, never the whole row. */
+  private recordColumns(k: AnyTable) {
+    return {
+      id: k.id,
+      level: k.level,
+      name: k.name,
+      keyPrefix: k.keyPrefix,
+      keySuffix: k.keySuffix,
+      permissions: k.permissions,
+      expiresAt: k.expiresAt,
+      lastUsedAt: k.lastUsedAt,
+      revokedAt: k.revokedAt,
+      createdAt: k.createdAt,
+    }
+  }
+
+  /** A revoke's answer: the record, and the hash a cache of keys forgets it by. */
+  private revokedColumns(k: AnyTable) {
+    return { ...this.recordColumns(k), keyHash: k.keyHash }
   }
 
   // ---- request-time auth --------------------------------------------------
@@ -316,8 +350,7 @@ export class ApiKeysAdapter {
    * minted it is still live, and the key's LIVE scope set (the project or
    * workspace ids it still reaches). The addressed place is matched against
    * that set by the scope middleware, which also resolves the creator's
-   * standing on the place; a key with no member table reads as a member, the
-   * same posture as isOrgMember.
+   * standing on the place; a key with no member table reads as a member.
    */
   async getAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     const k = this.table
@@ -326,7 +359,20 @@ export class ApiKeysAdapter {
 
     let query = this.db
       .select({
-        key: k,
+        // What a request is judged by. The hash is the caller's own; the rest of the row is not read.
+        key: {
+          id: k.id,
+          name: k.name,
+          keyPrefix: k.keyPrefix,
+          keySuffix: k.keySuffix,
+          level: k.level,
+          permissions: k.permissions,
+          expiresAt: k.expiresAt,
+          lastUsedAt: k.lastUsedAt,
+          organizationId: k.organizationId,
+          createdBy: k.createdBy,
+          parentKeyId: k.parentKeyId,
+        },
         parentId: parent.id,
         parentRevokedAt: parent.revokedAt,
         parentExpiresAt: parent.expiresAt,
@@ -365,25 +411,26 @@ export class ApiKeysAdapter {
 
   // ---- listing ------------------------------------------------------------
 
-  private listedSelect(restrict?: ScopeRestriction) {
+  private listedSelect(restrict?: ScopeRestriction, isOwn?: SQL) {
     const k = this.table
     const u = this.t.user ? aliasedTable(this.t.user, 'creator') : null
     return {
-      key: k,
+      key: this.recordColumns(k),
       createdByName: u ? u.name : sql<string | null>`null`,
       // fieldOf: without the creator join the statement is single-table, and
       // drizzle would leave `k.id` bare inside these subqueries.
       projectScopes: fieldOf(this.projectScopeSetJson(k.id, restrict?.projectId)),
       workspaceScopes: fieldOf(this.workspaceScopeSetJson(k.id, restrict?.workspaceId)),
-      projectCount: fieldOf(this.keys.totalProjectCount(k.id)),
-      workspaceCount: fieldOf(this.keys.totalWorkspaceCount(k.id)),
+      ...(isOwn && {
+        own: fieldOf(sql<number>`case when ${isOwn} then 1 else 0 end`.mapWith(Number)),
+      }),
     }
   }
 
-  private listedFrom(restrict?: ScopeRestriction) {
+  private listedFrom(restrict?: ScopeRestriction, isOwn?: SQL) {
     const k = this.table
     const u = this.t.user ? aliasedTable(this.t.user, 'creator') : null
-    let q = this.db.select(this.listedSelect(restrict)).from(k)
+    let q = this.db.select(this.listedSelect(restrict, isOwn)).from(k)
     if (u) q = q.leftJoin(u, eq(u.id, k.createdBy))
     return q
   }
@@ -480,7 +527,7 @@ export class ApiKeysAdapter {
     const isReaching = and(this.keys.reachingProject(k, projectId), unexpired)
     // A non-admin consumer sees only this project's slice of a reaching bundle.
     const restrict = fullReach ? undefined : { projectId }
-    const rows: ListedRow[] = await this.listedFrom(restrict)
+    const rows: ListedRow[] = await this.listedFrom(restrict, isOwn)
       .where(
         and(
           eq(k.organizationId, organizationId),
@@ -490,17 +537,16 @@ export class ApiKeysAdapter {
         ),
       )
       .orderBy(desc(k.createdAt), desc(k.id))
-    const items = rows.map(this.item)
     // Own = this project's single-project keys and its workspace keys; reaching
-    // = the multi-project bundles. Read the TRUE counts, not the scope arrays,
-    // which restriction may have narrowed to the one slice shown here.
-    const ownSet = new Set(
-      rows.filter((r) => r.key.level === 'workspace' || r.projectCount === 1).map((r) => r.key.id),
-    )
-    return {
-      own: items.filter((i) => ownSet.has(i.id)),
-      reaching: items.filter((i) => !ownSet.has(i.id)),
-    }
+    // = the multi-project bundles: which, the statement says of each row.
+    return this.split(rows)
+  }
+
+  /** The listed rows as the page's two lists, by the flag their statement set. */
+  private split(rows: ListedRow[]): ApiKeyScopedRows {
+    const scoped: ApiKeyScopedRows = { own: [], reaching: [] }
+    for (const row of rows) (row.own ? scoped.own : scoped.reaching).push(this.item(row))
+    return scoped
   }
 
   /**
@@ -573,26 +619,28 @@ export class ApiKeysAdapter {
     // A non-admin consumer sees only this workspace's slice of a reaching
     // workspace bundle, and only this project's slice of a reaching project key.
     const restrict = fullReach ? undefined : { projectId: projectOf, workspaceId }
-    const rows: ListedRow[] = await this.listedFrom(restrict)
-      .where(and(isNull(k.revokedAt), or(isOwn, reachesAsWorkspace, reachesAsProject)))
+    const rows: ListedRow[] = await this.listedFrom(restrict, isOwn)
+      .where(
+        and(
+          isNull(k.revokedAt),
+          // Reached through their scope rows here, not by passing over every key there is.
+          this.keys.scopedTo(k, { workspaceId, projectId: projectOf }),
+          or(isOwn, reachesAsWorkspace, reachesAsProject),
+        ),
+      )
       .orderBy(desc(k.createdAt), desc(k.id))
     // Own = this workspace's sole-workspace keys; reaching = the multi-workspace
-    // bundles and the inherited project keys. Read the TRUE count, not the scope
-    // array, which restriction may have narrowed to the one slice shown here.
-    const ownSet = new Set(
-      rows
-        .filter((r) => r.key.level === 'workspace' && r.workspaceCount === 1)
-        .map((r) => r.key.id),
-    )
-    const items = rows.map(this.item)
-    return {
-      own: items.filter((i) => ownSet.has(i.id)),
-      reaching: items.filter((i) => !ownSet.has(i.id)),
-    }
+    // bundles and the inherited project keys: which, the statement says of each row.
+    return this.split(rows)
   }
 
-  async updateLastUsed(id: string, lastUsedAt: string): Promise<void> {
-    await this.db.update(this.table).set({ lastUsedAt }).where(eq(this.table.id, id))
+  async updateLastUsed(id: string, lastUsedAt: string, unlessSince: string): Promise<void> {
+    const k = this.table
+    // The window is judged here too: requests that read the same old time write once between them.
+    await this.db
+      .update(k)
+      .set({ lastUsedAt })
+      .where(and(eq(k.id, id), or(isNull(k.lastUsedAt), lt(k.lastUsedAt, unlessSince))))
   }
 
   // ---- revoke -------------------------------------------------------------
@@ -605,7 +653,7 @@ export class ApiKeysAdapter {
    * project admin cannot kill a key homed at the organization. Null when no
    * such live key.
    */
-  async revoke(id: string, target: ApiKeyTarget): Promise<ApiKey | null> {
+  async revoke(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     const k = this.table
     const at =
       target.level === 'organization'
@@ -617,17 +665,18 @@ export class ApiKeysAdapter {
       .update(k)
       .set({ revokedAt: new Date().toISOString() })
       .where(and(eq(k.id, id), isNull(k.revokedAt), at))
-      .returning()
+      .returning(this.revokedColumns(k))
     return rows[0] ?? null
   }
 
   /**
    * One consumer revoking its own slice of a shared key: stamp that one scope
    * row, and if it was the key's last live scope, stamp the key dead too —
-   * both as one unit. Null when the key had no live slice for that place.
+   * both as one unit, which also answers the key as it stands: nothing is
+   * read after it. Null when the key had no live slice for that place.
    * Authorization (the caller manages that place) is the route's business.
    */
-  async revokeScope(target: ApiKeyScopeTarget): Promise<ApiKey | null> {
+  async revokeScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {
     const now = new Date().toISOString()
     const k = this.table
     const scopeTable = target.level === 'project' ? this.t.apiKeyProjects : this.t.apiKeyWorkspaces
@@ -638,7 +687,11 @@ export class ApiKeysAdapter {
         ? sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyProjects, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
         : sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyWorkspaces, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
 
-    const [sliceRows] = await atomicallyReturning<{ keyId: string }>(this.db, (tx) => [
+    // The slice this call stamped: the key's statement runs only behind it.
+    const stamped = aliasedTable(scopeTable, 'rs')
+    const stampedPlace = target.level === 'project' ? stamped.projectId : stamped.workspaceId
+    const sliceRevoked = sql`exists (select 1 from ${aliasedFrom(stamped)} where ${stamped.keyId} = ${k.id} and ${stampedPlace} = ${placeId} and ${stamped.revokedAt} = ${now})`
+    const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .update(scopeTable)
         .set({ revokedAt: now })
@@ -650,13 +703,17 @@ export class ApiKeysAdapter {
           ),
         )
         .returning({ keyId: scopeTable.keyId }),
+      // Dead only if that was its last live scope; either way the row answers the call.
       tx
         .update(k)
-        .set({ revokedAt: now })
-        .where(and(eq(k.id, target.keyId), isNull(k.revokedAt), sql`not ${live}`))
-        .returning({ id: k.id }),
+        .set({
+          revokedAt: sql`case when ${k.revokedAt} is null and not ${live} then ${now} else ${k.revokedAt} end`,
+        })
+        .where(and(eq(k.id, target.keyId), sliceRevoked))
+        .returning(this.revokedColumns(k)),
     ])
+    const [sliceRows, keyRows] = results as [{ keyId: string }[], RevokedApiKey[]]
     if (!sliceRows || sliceRows.length === 0) return null
-    return this.getById(target.keyId)
+    return keyRows?.[0] ?? null
   }
 }

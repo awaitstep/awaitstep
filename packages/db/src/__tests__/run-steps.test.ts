@@ -18,17 +18,17 @@ function createTestDb() {
     INSERT INTO workspaces VALUES ('ws-1', 'p-1', 'Sales', 'sales');
     CREATE TABLE connections (id text PRIMARY KEY, organization_id text NOT NULL, created_by text, provider text NOT NULL, name text NOT NULL, credentials text NOT NULL, all_projects integer, token_status text NOT NULL DEFAULT 'unchecked', token_expires_at text, token_checked_at text, project_id text, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE workflows (id text PRIMARY KEY, project_id text NOT NULL, workspace_id text, name text NOT NULL, kind text NOT NULL DEFAULT 'workflow', description text, trigger_code text, current_version_id text, created_by text, created_at text NOT NULL, updated_at text NOT NULL, position integer, archived_at text, deleted_at text);
-    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, generation integer NOT NULL DEFAULT 0, instance_at integer NOT NULL DEFAULT 0, run_rev integer NOT NULL DEFAULT 0, status_at integer NOT NULL DEFAULT 0, control_at integer NOT NULL DEFAULT 0, steps_rev integer NOT NULL DEFAULT 0, heard_at integer, started_at text, ended_at text, ended_by text, created_at text NOT NULL, updated_at text NOT NULL);
+    CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, generation integer NOT NULL DEFAULT 0, instance_at integer NOT NULL DEFAULT 0, run_rev integer NOT NULL DEFAULT 0, status_at integer NOT NULL DEFAULT 0, control_at integer NOT NULL DEFAULT 0, steps_rev integer NOT NULL DEFAULT 0, steps_said integer, step_names_said integer, step_outputs_said integer, step_details_said integer, heard_at integer, started_at text, ended_at text, ended_by text, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE deployments (id text PRIMARY KEY, workflow_id text NOT NULL, version_id text, version_number integer, connection_id text, service_name text NOT NULL, service_url text, deployed_name text, status text NOT NULL, error text, created_at text NOT NULL, config_snapshot text);
     CREATE TABLE workflow_run_steps (
-      id text PRIMARY KEY, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+      id text NOT NULL, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
       node_id text, step_name text NOT NULL, kind text NOT NULL, step_index integer NOT NULL DEFAULT 1,
       status text NOT NULL, attempt_count integer NOT NULL DEFAULT 1, error text,
       started_at text, ended_at text, output text, output_truncated integer NOT NULL DEFAULT 0, attempts text,
       wait_until text, rev integer NOT NULL DEFAULT 0,
-      created_at text NOT NULL, updated_at text NOT NULL
+      created_at text NOT NULL, updated_at text NOT NULL,
+      PRIMARY KEY (run_id, step_name, kind, step_index)
     );
-    CREATE UNIQUE INDEX idx_workflow_run_steps_identity ON workflow_run_steps (run_id, step_name, kind, step_index);
   `)
   // Bound parameters per statement, to hold every write under D1's cap of 100.
   const params: number[] = []
@@ -124,30 +124,40 @@ describe('RunStepsAdapter', () => {
   })
 })
 
-describe('getRunOutcome', () => {
+describe('getRunOutcomes', () => {
   it('answers how a run came out with its workflow’s kind, name and place, only for its workflow and organization', async () => {
     const { adapter, sqlite } = createTestDb()
     seedRun(sqlite, 'run-1', 'errored')
     sqlite.exec(`UPDATE workflow_runs SET error = '{"name":"E","message":"m"}' WHERE id = 'run-1'`)
-    expect(await adapter.getRunOutcome('run-1', 'wf-1', 'org-1')).toEqual({
-      status: 'errored',
-      error: '{"name":"E","message":"m"}',
-      workflowKind: 'workflow',
-      workflowName: 'My Flow',
-      place: {
-        organizationId: 'org-1',
-        orgSlug: 'acme',
-        projectId: 'p-1',
-        projectSlug: 'project-101',
-        projectName: 'Project 101',
-        workspaceId: 'ws-1',
-        workspaceSlug: 'sales',
-        workspaceName: 'Sales',
+    const ref = { runId: 'run-1', workflowId: 'wf-1', organizationId: 'org-1' }
+    expect(
+      await adapter.getRunOutcomes([
+        ref,
+        { ...ref, workflowId: 'other-wf' },
+        { ...ref, runId: 'run-none' },
+        { ...ref, organizationId: 'org-other' },
+      ]),
+    ).toEqual([
+      {
+        status: 'errored',
+        error: '{"name":"E","message":"m"}',
+        workflowKind: 'workflow',
+        workflowName: 'My Flow',
+        place: {
+          organizationId: 'org-1',
+          orgSlug: 'acme',
+          projectId: 'p-1',
+          projectSlug: 'project-101',
+          projectName: 'Project 101',
+          workspaceId: 'ws-1',
+          workspaceSlug: 'sales',
+          workspaceName: 'Sales',
+        },
       },
-    })
-    expect(await adapter.getRunOutcome('run-1', 'other-wf', 'org-1')).toBeNull()
-    expect(await adapter.getRunOutcome('run-none', 'wf-1', 'org-1')).toBeNull()
-    expect(await adapter.getRunOutcome('run-1', 'wf-1', 'org-other')).toBeNull()
+      null,
+      null,
+      null,
+    ])
   })
 })
 

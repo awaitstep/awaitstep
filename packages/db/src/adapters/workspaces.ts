@@ -1,19 +1,21 @@
 import { and, asc, eq, isNull, ne, notExists, sql, aliasedTable, type SQL } from 'drizzle-orm'
 import type {
+  MovedWorkflow,
   CreateWorkspaceData,
   LockRow,
   WorkspaceLocks,
   UpdateWorkspaceData,
   Workspace,
+  WorkspaceRecordRow,
   WorkspaceGrant,
   WorkspaceOverview,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
 } from '../types.js'
-import { atomically } from './atomic.js'
-import { boundFields, insertWhere } from './insert-where.js'
-import { aliasedFrom, idList, type Dialect } from './json-array.js'
+import { atomicallyReturning } from './atomic.js'
+import { boundFields, insertWhereQuery } from './insert-where.js'
+import { aliasedFrom, fieldOf, idList, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
-import { readPeople } from './people.js'
 import { lockReturning, lockState, lockValues, writeChanging } from './projects.js'
 import { holdingProjectRow } from './project-row.js'
 import { stillDeployed, stillDeployedCount } from './still-deployed.js'
@@ -42,6 +44,7 @@ export class WorkspacesAdapter {
   async listByProject(
     projectId: string,
     userId: string,
+    people: WorkspacePeopleRead = 'addressed',
     now = new Date(),
   ): Promise<WorkspaceOverview[]> {
     const p = aliasedTable(this.t.projects, 'p')
@@ -62,7 +65,14 @@ export class WorkspacesAdapter {
         projectName: p.name,
         projectLockedAt: p.lockedAt,
         siblings: this.fields.workspaceCount(p.id),
-        members: this.fields.workspacePeople(w.id, p.id, p.organizationId),
+        // The roster is a list per workspace with a session read per person:
+        // built only for a reader who is sent it, with the addresses they may see.
+        members:
+          people === 'none'
+            ? sql`null`
+            : this.fields.workspacePeople(w.id, p.id, p.organizationId, {
+                ...(people === 'named' && { emailOnlyOf: userId }),
+              }),
         orgRole,
         projectGrant: pm.role,
         workspaceGrant: wm.role,
@@ -104,7 +114,7 @@ export class WorkspacesAdapter {
         projectName: row.projectName,
         projectLockedAt: row.projectLockedAt,
         siblings: row.siblings,
-        members: readPeople<WorkspacePersonRow>(row.members, this.dialect),
+        members: readJsonArray<WorkspacePersonRow>(row.members),
         viewer: {
           orgRole: row.orgRole,
           projectGrant: row.projectGrant,
@@ -120,10 +130,9 @@ export class WorkspacesAdapter {
    * both get it. The project's existence was established by the caller.
    *
    * With `members` ("Who can get in → choose people"), the workspace and
-   * their rows are one unit; a taken slug then surfaces as the unique
-   * index's violation, which the route answers like the null here. Each
-   * member row is joined to the organization, so someone outside it (checked
-   * by the caller first) is skipped rather than written.
+   * their rows are one unit, and the workspace is written only while every
+   * one of them is in the project's organization: null then too, with
+   * nothing written, and the caller reads once to tell which it was.
    */
   async create(
     data: CreateWorkspaceData,
@@ -144,17 +153,49 @@ export class WorkspacesAdapter {
       updatedAt: now,
     }
     const p = this.t.projects
-    if (members.length > 0) {
-      const wm = this.t.workspaceMembers
-      const m = aliasedTable(this.t.member, 'cm')
-      const mp = aliasedTable(this.t.projects, 'cmp')
-      const roles = this.fields.roles
-      await atomically(this.db, (tx) => [
-        tx.insert(this.t.workspaces).values(row),
-        // Each person's row joins them to the organization, and is written
-        // only when it counts above what the project already gives them.
-        ...members.map((member) =>
-          tx.insert(wm).select(
+    const taken = aliasedTable(this.t.workspaces, 'taken')
+    const m = aliasedTable(this.t.member, 'cm')
+    const mp = aliasedTable(this.t.projects, 'cmp')
+    // Everyone named is in the project's organization, counted in the insert itself.
+    const everyoneBelongs =
+      members.length > 0
+        ? sql`(select count(*) from ${aliasedFrom(m)} inner join ${aliasedFrom(mp)} on ${mp.organizationId} = ${m.organizationId} where ${mp.id} = ${data.projectId} and ${m.userId} in ${idList(
+            this.dialect,
+            members.map((member) => member.userId),
+          )}) = ${new Set(members.map((member) => member.userId)).size}`
+        : undefined
+    const insert = (tx: AnyDb) =>
+      insertWhereQuery(
+        tx,
+        this.t.workspaces,
+        { ...row },
+        p,
+        and(
+          eq(p.id, data.projectId),
+          notExists(
+            tx
+              .select({ id: taken.id })
+              .from(taken)
+              .where(and(eq(taken.projectId, data.projectId), eq(taken.slug, data.slug))),
+          ),
+          everyoneBelongs,
+        )!,
+      )
+    if (members.length === 0) {
+      const inserted: unknown[] = await insert(this.db)
+      return inserted.length > 0 ? row : null
+    }
+    const wm = this.t.workspaceMembers
+    const created = aliasedTable(this.t.workspaces, 'cw')
+    const roles = this.fields.roles
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      insert(tx),
+      // Each person's row is written only once the workspace was, and only
+      // when it counts above what the project already gives them.
+      ...members.map((member) =>
+        tx
+          .insert(wm)
+          .select(
             tx
               .select(
                 boundFields(wm, {
@@ -171,37 +212,37 @@ export class WorkspacesAdapter {
                 and(
                   eq(mp.id, data.projectId),
                   eq(m.userId, member.userId),
+                  sql`exists (select 1 from ${aliasedFrom(created)} where ${created.id} = ${data.id})`,
                   sql`${roles.rank(member.role)} > ${roles.rank(roles.inheritedWorkspaceRole(m.role, roles.projectGrantOf(member.userId, mp.id)))}`,
                 ),
               ),
-          ),
-        ),
-      ])
-      return row
-    }
-    const taken = aliasedTable(this.t.workspaces, 'taken')
-    const inserted = await insertWhere<Workspace>(
-      this.db,
-      this.t.workspaces,
-      row,
-      p,
-      and(
-        eq(p.id, data.projectId),
-        notExists(
-          this.db
-            .select({ id: taken.id })
-            .from(taken)
-            .where(and(eq(taken.projectId, data.projectId), eq(taken.slug, data.slug))),
-        ),
-      )!,
-    )
-    return inserted ? row : null
+          )
+          .returning({ id: wm.userId }),
+      ),
+    ])
+    return (results[0]?.length ?? 0) > 0 ? row : null
   }
 
-  async getById(id: string): Promise<Workspace | null> {
+  async getById(id: string): Promise<WorkspaceRecordRow | null> {
     const w = this.t.workspaces
-    const rows = await this.db.select().from(w).where(eq(w.id, id)).limit(1)
+    const rows = await this.db.select(this.recordColumns()).from(w).where(eq(w.id, id)).limit(1)
     return rows[0] ?? null
+  }
+
+  /** A workspace as its own endpoints answer it: each column by name, and no lock columns. */
+  private recordColumns() {
+    const w = this.t.workspaces
+    return {
+      id: w.id,
+      projectId: w.projectId,
+      name: w.name,
+      slug: w.slug,
+      description: w.description,
+      colour: w.colour,
+      createdBy: w.createdBy,
+      createdAt: w.createdAt,
+      updatedAt: w.updatedAt,
+    }
   }
 
   /**
@@ -209,10 +250,15 @@ export class WorkspacesAdapter {
    * A `slugFromName` replaces the slug only while it is still `default` and no
    * sibling has it; otherwise the slug stays and the rename goes through.
    */
-  async update(id: string, data: UpdateWorkspaceData): Promise<Workspace | null> {
-    const { slugFromName, ...given } = data
-    const fields: Omit<UpdateWorkspaceData, 'slugFromName' | 'slug'> & { slug?: string | SQL } =
-      given
+  async update(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null> {
+    // Named columns, never the caller's object: an edit sets these four and no others.
+    const { slugFromName, name, description, colour } = data
+    const fields: Omit<UpdateWorkspaceData, 'slugFromName' | 'slug'> & { slug?: string | SQL } = {
+      name,
+      description,
+      colour,
+      slug: data.slug,
+    }
     const w = this.t.workspaces
     const taken = aliasedTable(this.t.workspaces, 'taken')
     const fromName = aliasedTable(this.t.workspaces, 'from_name')
@@ -241,7 +287,7 @@ export class WorkspacesAdapter {
       .update(w)
       .set({ ...fields, updatedAt: new Date().toISOString() })
       .where(and(...conditions))
-      .returning()
+      .returning(this.recordColumns())
     return rows[0] ?? null
   }
 
@@ -365,20 +411,24 @@ export class WorkspacesAdapter {
 
   /**
    * Moves `workflowIds` from one workspace to another in the same project.
-   * The target's project is checked by the statement, so a target elsewhere
-   * moves nothing. Returns the ids that moved.
+   * The statement carries its own checks, so nothing is read before it: the
+   * target is the source's project's, and `movedBy` may edit there (Editor or
+   * Admin). A target elsewhere, or one they cannot build in, moves nothing.
+   * Answers what moved, each with the target's name.
    */
   async moveWorkflows(
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]> {
+    movedBy: string,
+  ): Promise<MovedWorkflow[]> {
     if (workflowIds.length === 0) return []
     const wf = this.t.workflows
     const source = aliasedTable(this.t.workspaces, 'source')
     const target = aliasedTable(this.t.workspaces, 'target')
+    const named = aliasedTable(this.t.workspaces, 'moved_to')
     const sameProject = sql`exists (select 1 from ${aliasedFrom(source)} inner join ${aliasedFrom(target)} on ${target.projectId} = ${source.projectId} where ${source.id} = ${fromWorkspaceId} and ${target.id} = ${toWorkspaceId})`
-    const rows = await this.db
+    const rows: MovedWorkflow[] = await this.db
       .update(wf)
       .set({ workspaceId: toWorkspaceId, updatedAt: new Date().toISOString() })
       .where(
@@ -387,9 +437,17 @@ export class WorkspacesAdapter {
           sql`${wf.id} in ${idList(this.dialect, workflowIds)}`,
           eq(wf.workspaceId, fromWorkspaceId),
           sameProject,
+          this.fields.roles.workflowEditable(movedBy, toWorkspaceId),
         ),
       )
-      .returning({ id: wf.id, name: wf.name })
+      .returning({
+        id: wf.id,
+        name: wf.name,
+        // fieldOf: a RETURNING of one table would strip the subquery's qualifiers.
+        movedTo: fieldOf(
+          sql<string>`(select ${named.name} from ${aliasedFrom(named)} where ${named.id} = ${toWorkspaceId})`,
+        ),
+      })
     return rows
   }
 }

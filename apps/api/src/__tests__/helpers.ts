@@ -3,6 +3,7 @@ import type {
   Workflow,
   WorkflowVersion,
   Connection,
+  ConnectionFacts,
   ConnectionListRow,
   WorkflowRun,
   WorkflowRunStep,
@@ -12,17 +13,22 @@ import type {
   TestSessionExpiry,
   ApiKey,
   ApiKeyListItem,
+  ApiKeyRecord,
+  RevokedApiKey,
   Deployment,
+  DeploymentListItem,
   DeploymentConfig,
   EnvVar,
   VariablePlace,
   Project,
   InstalledNode,
+  InstalledNodeRow,
   Workspace,
   WorkspaceChip,
   WorkspaceOverview,
   ProjectOverview,
   WorkspaceRunRow,
+  RunListRow,
   AuditEventInsert,
   PersonAuditInsert,
   NotificationInsert,
@@ -42,6 +48,8 @@ import type {
 } from '@awaitstep/codegen'
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
+import { rolesOf } from '../lib/scope-records.js'
+import { isCallRun } from '@awaitstep/ir'
 
 const store = {
   workflows: new Map<string, Workflow>(),
@@ -91,8 +99,23 @@ const keyWorkspaceProject = (keyId: string): string | null => {
   const first = totalKeyWorkspaces(keyId)[0]
   return first ? (store.workspaces.get(first.workspaceId)?.projectId ?? null) : null
 }
+// As the adapter's reads: a key's record never carries its hash, its
+// organization, the key that minted it or who did.
+const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
+  id: k.id,
+  level: k.level,
+  name: k.name,
+  keyPrefix: k.keyPrefix,
+  keySuffix: k.keySuffix,
+  permissions: k.permissions,
+  expiresAt: k.expiresAt,
+  lastUsedAt: k.lastUsedAt,
+  revokedAt: k.revokedAt,
+  createdAt: k.createdAt,
+})
+const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({ ...keyRecordOf(k), keyHash: k.keyHash })
 const toKeyListItem = (k: ApiKey): ApiKeyListItem => ({
-  ...k,
+  ...keyRecordOf(k),
   createdByName: null,
   projects: store.apiKeyProjects
     .filter((r) => r.keyId === k.id)
@@ -261,6 +284,28 @@ function envVarReach(v: EnvVar) {
   }
 }
 
+/**
+ * The rule every "deployed with" read shares: the organization's connection
+ * (`named`, else the newest live account) the workflow has a successful
+ * deployment with, and that deployment.
+ */
+function deployedWith(named: string | null, organizationId: string, workflowId: string) {
+  const id = named ?? newestLiveAccount(workflowId)
+  const connection = id ? store.connections.get(id) : undefined
+  if (!id || !connection || connection.organizationId !== organizationId) return null
+  const deployed = [...store.deployments.values()].filter(
+    (d) => d.workflowId === workflowId && d.connectionId === id && d.status === 'success',
+  )
+  // Newest last; equal timestamps keep insertion order.
+  const newest = deployed.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)
+  return newest ? { id, connection, newest } : null
+}
+
+/** As the adapter answers a variable: a secret's value is never read. */
+function shownEnvVar<T extends EnvVar>(v: T): Omit<T, 'value'> & { value: string | null } {
+  return { ...v, value: v.isSecret ? null : v.value }
+}
+
 function envVarLevel(v: EnvVar): 'organization' | 'project' | 'workspace' {
   if (v.workspaceId) return 'workspace'
   return v.projectId ? 'project' : 'organization'
@@ -375,6 +420,28 @@ function newerFirst(a: Deployment, b: Deployment): number {
   return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
 }
 
+/** A deployment as either list returns it: the listed columns, with its version and account named. */
+function listedDeployment(d: Deployment): DeploymentListItem {
+  const v = d.versionId ? store.versions.get(d.versionId) : undefined
+  return {
+    id: d.id,
+    workflowId: d.workflowId,
+    versionId: d.versionId,
+    connectionId: d.connectionId,
+    serviceName: d.serviceName,
+    status: d.status,
+    error: d.error,
+    createdAt: d.createdAt,
+    startedAt: d.startedAt,
+    takenDownAt: d.takenDownAt,
+    connectionName: d.connectionId ? (store.connections.get(d.connectionId)?.name ?? null) : null,
+    createdByName: null,
+    cancelledByName: null,
+    version: v?.version ?? d.versionNumber,
+    versionLocked: v?.locked ?? null,
+  }
+}
+
 /**
  * As the adapter's live-per-account rule (`liveOnItsAccount`): each account's
  * newest successful deploy of the workflow, newest first, then by account id.
@@ -487,8 +554,45 @@ export function seedReportKey(workflowId: string, connectionId: string, key: str
   store.reportKeys.set(`${workflowId}:${connectionId}`, key)
 }
 
+/** A workflow's deployments as the store holds them, newest first, for tests to look at after a call. */
+export function storedDeployments(workflowId: string): Deployment[] {
+  return [...store.deployments.values()].filter((d) => d.workflowId === workflowId).sort(newerFirst)
+}
+
+/** Changes a stored connection behind the app's back, as a concurrent write would. */
+export function patchStoredConnection(id: string, patch: Partial<Connection>): void {
+  const stored = store.connections.get(id)
+  if (stored) store.connections.set(id, { ...stored, ...patch })
+}
+
+/** Takes a version out of the store behind the app's back, as its delete does. */
+export function removeStoredVersion(id: string): void {
+  store.versions.delete(id)
+  // The real foreign keys set null: the rows keep their number.
+  for (const d of store.deployments.values()) if (d.versionId === id) d.versionId = null
+  for (const r of store.runs.values()) if (r.versionId === id) r.versionId = null
+}
+
 export function storedRun(id: string): WorkflowRun | null {
   return store.runs.get(id) ?? null
+}
+
+/** A stored version as it stands, for a test's assertions: the adapter reads one only through its workflow. */
+export function storedVersion(id: string): WorkflowVersion | null {
+  return store.versions.get(id) ?? null
+}
+
+/**
+ * Rewrites a stored version in place, for a test's setup: no adapter method
+ * does this, a save and a lock each write their own columns.
+ */
+export function patchStoredVersion(
+  id: string,
+  patch: Partial<Pick<WorkflowVersion, 'ir' | 'locked' | 'createdAt' | 'createdBy'>>,
+): void {
+  const version = store.versions.get(id)
+  if (!version) throw new Error(`No stored version ${id}`)
+  store.versions.set(id, { ...version, ...patch })
 }
 
 /** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
@@ -515,11 +619,50 @@ function liveTriggerOf(versionId: string | null): string | null {
   return trigger === undefined ? null : JSON.stringify(trigger)
 }
 
+/** What an installed bundle calls its node, as the real delete reads it from the stored JSON. */
+function bundleNodeName(bundle: string): string | null {
+  try {
+    const name = (JSON.parse(bundle) as { definition?: { name?: unknown } }).definition?.name
+    return typeof name === 'string' ? name : null
+  } catch {
+    return null
+  }
+}
+
+/** An install as its list and its writes answer it: never the bundle. */
+function installedRow(node: InstalledNode): InstalledNodeRow {
+  const { bundle: _bundle, organizationId: _organization, ...row } = node
+  return row
+}
+
+/** A project or workspace as its own endpoints answer it: no lock columns. */
+function withoutLock<T extends { lockedBy: string | null; lockedAt: string | null }>(
+  row: T,
+): Omit<T, 'lockedBy' | 'lockedAt'> {
+  const { lockedBy: _by, lockedAt: _at, ...record } = row
+  return record
+}
+
+/** A run as the lists answer it: no input, output or error. */
+function runListRow(run: WorkflowRun): RunListRow {
+  return {
+    id: run.id,
+    workflowId: run.workflowId,
+    versionId: run.versionId,
+    versionNumber: run.versionNumber,
+    status: run.status,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+  }
+}
+
+/** A workflow's recorded runs, whole: what a test reads to see what was written. */
+export function recordedRuns(workflowId: string): WorkflowRun[] {
+  return [...store.runs.values()].filter((run) => run.workflowId === workflowId)
+}
+
 const mockDb: DatabaseAdapter = {
   // Membership
-  async isOrgMember(userId, organizationId) {
-    return memberOfTestOrg(userId) && organizationId === TEST_ORG_ID
-  },
   async getOrganizationIfMember(userId, ref) {
     if (!memberOfTestOrg(userId) || !isTestOrg(ref)) return null
     return { id: TEST_ORG_ID, slug: TEST_ORG_SLUG, name: 'Test Org', role: testOrgRole }
@@ -541,19 +684,24 @@ const mockDb: DatabaseAdapter = {
       if (!found) return null
       chip = { id: found.id, slug: found.slug, name: found.name, colour: found.colour }
     }
-    return { project, workspace: chip, ...testGrantRows() }
+    const { id, organizationId, name, slug } = project
+    return { project: { id, organizationId, name, slug }, workspace: chip, ...testGrantRows() }
   },
   async getWorkspaceIfMember(userId, ref) {
     if (!memberOfTestOrg(userId)) return null
     const w =
       'id' in ref
         ? store.workspaces.get(ref.id)
-        : [...store.workspaces.values()].find(
-            (x) =>
-              ref.org === TEST_ORG_SLUG &&
-              store.projects.get(x.projectId)?.slug === ref.project &&
-              x.slug === ref.workspace,
-          )
+        : 'among' in ref
+          ? [...store.workspaces.values()].find(
+              (x) => x.slug === ref.slug && ref.among.includes(x.id),
+            )
+          : [...store.workspaces.values()].find(
+              (x) =>
+                ref.org === TEST_ORG_SLUG &&
+                store.projects.get(x.projectId)?.slug === ref.project &&
+                x.slug === ref.workspace,
+            )
     if (!w) return null
     const project = store.projects.get(w.projectId)
     if (!project || project.organizationId !== TEST_ORG_ID) return null
@@ -567,16 +715,29 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async getWorkflowForUser(userId, workflowId) {
-    const workflow = store.workflows.get(workflowId)
-    if (!workflow || !memberOfTestOrg(userId)) return null
-    const project = store.projects.get(workflow.projectId)
+    const stored = store.workflows.get(workflowId)
+    if (!stored || !memberOfTestOrg(userId)) return null
+    const project = store.projects.get(stored.projectId)
     if (!project || project.organizationId !== TEST_ORG_ID) return null
+    // As the real read: the scope leaves the variables and build columns out.
+    const { envVars: _e, triggerCode: _t, dependencies: _d, deployConfig: _c, ...workflow } = stored
     return { workflow, organizationId: project.organizationId, ...testGrantRows() }
   },
-  async getWorkflowInProject(userId, workflowId, ref, workspace) {
+  async getWorkflowInProject(userId, workflowId, ref, workspace, heldTo) {
     const found = await this.getWorkflowForUser(userId, workflowId)
     const scope = await this.getProjectIfMember(userId, ref, workspace)
     if (!found || !scope || found.workflow.projectId !== scope.project.id) return null
+    // A project key's hold: one of its projects, with the slug it named beside an id.
+    if (heldTo && !heldTo.projectIds.includes(scope.project.id)) return null
+    if (heldTo?.slug !== undefined && scope.project.slug !== heldTo.slug) return null
+    const { id, organizationId, name } = scope.project
+    return { ...found, project: { id, organizationId, name }, named: scope.workspace }
+  },
+  async getWorkflowForWorkspaceKey(userId, workflowId, workspaceIds, named) {
+    const found = await this.getWorkflowForUser(userId, workflowId)
+    if (!found || !workspaceIds.includes(found.workflow.workspaceId)) return null
+    const scope = await this.getProjectIfMember(userId, { id: found.workflow.projectId }, named)
+    if (!scope?.workspace || !workspaceIds.includes(scope.workspace.id)) return null
     const { id, organizationId, name } = scope.project
     return { ...found, project: { id, organizationId, name }, named: scope.workspace }
   },
@@ -714,8 +875,10 @@ const mockDb: DatabaseAdapter = {
   async listWorkspacesByProject(projectId, _userId) {
     return workspacesOf(projectId).map(workspaceOverview)
   },
-  async createWorkspace(data, _members) {
+  async createWorkspace(data, members) {
     if (workspacesOf(data.projectId).some((w) => w.slug === data.slug)) return null
+    // As the real insert: nothing is written unless everyone named is in the organization.
+    if ((members ?? []).some((m) => !memberOfTestOrg(m.userId))) return null
     const w: Workspace = {
       id: data.id,
       projectId: data.projectId,
@@ -733,7 +896,8 @@ const mockDb: DatabaseAdapter = {
     return w
   },
   async getWorkspaceById(id) {
-    return store.workspaces.get(id) ?? null
+    const w = store.workspaces.get(id)
+    return w ? withoutLock(w) : null
   },
   async updateWorkspace(id, data) {
     const w = store.workspaces.get(id)
@@ -754,7 +918,7 @@ const mockDb: DatabaseAdapter = {
         : {}
     const updated = { ...w, ...fields, ...fromName, updatedAt: now() }
     store.workspaces.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteWorkspaceUnlessBlocked(id) {
     const w = store.workspaces.get(id)
@@ -766,16 +930,21 @@ const mockDb: DatabaseAdapter = {
       if (wf.workspaceId === id) store.workflows.delete(wfId)
     return true
   },
-  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds) {
+  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds, movedBy) {
     const from = store.workspaces.get(fromWorkspaceId)
     const to = store.workspaces.get(toWorkspaceId)
     if (!from || !to || from.projectId !== to.projectId) return []
-    const moved: { id: string; name: string }[] = []
+    // As the real statement: only someone who may edit in the target moves anything.
+    // Judged here rather than through `getWorkspaceIfMember`, which the route reads only on a miss.
+    const inTestOrg = store.projects.get(to.projectId)?.organizationId === TEST_ORG_ID
+    const role = memberOfTestOrg(movedBy) && inTestOrg && rolesOf(testGrantRows()).workspaceRole
+    if (role !== 'editor' && role !== 'admin') return []
+    const moved: { id: string; name: string; movedTo: string }[] = []
     for (const id of workflowIds) {
       const wf = store.workflows.get(id)
       if (!wf || wf.workspaceId !== fromWorkspaceId) continue
       store.workflows.set(id, { ...wf, workspaceId: toWorkspaceId, updatedAt: now() })
-      moved.push({ id, name: wf.name })
+      moved.push({ id, name: wf.name, movedTo: to.name })
     }
     return moved
   },
@@ -789,7 +958,7 @@ const mockDb: DatabaseAdapter = {
       .filter((r) => !filter.workflowId || r.workflowId === filter.workflowId)
       .map((r) => {
         const wf = store.workflows.get(r.workflowId)!
-        return { ...r, workflowName: wf.name, kind: wf.kind }
+        return { ...runListRow(r), workflowName: wf.name, kind: wf.kind }
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const counts = {
@@ -848,8 +1017,9 @@ const mockDb: DatabaseAdapter = {
   async getItemRunGraph(workflowId, runId) {
     const run = store.runs.get(runId)
     const version = run?.versionId ? store.versions.get(run.versionId) : undefined
-    const ir = run?.workflowId === workflowId && version ? version.ir : null
-    return { ir, types: [], installed: [], custom: [] }
+    // As the real read: a call has no graph to show, so none is read for it.
+    const shown = run?.workflowId === workflowId && !isCallRun(run)
+    return { ir: shown && version ? version.ir : null, types: [], installed: [], custom: [] }
   },
   async getItemNodes() {
     return { installed: [], custom: [] }
@@ -892,9 +1062,6 @@ const mockDb: DatabaseAdapter = {
   },
   async resourceCounts() {
     return { installedNodes: 0, variables: 0 }
-  },
-  async listFailingWorkflows() {
-    return []
   },
 
   // Access, invitations and requests: the sqlite harness covers these.
@@ -993,7 +1160,7 @@ const mockDb: DatabaseAdapter = {
     if (!p || p.organizationId !== organizationId) return null
     const updated = { ...p, ...data, updatedAt: now() }
     store.projects.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteProject(id, organizationId) {
     const p = store.projects.get(id)
@@ -1031,11 +1198,11 @@ const mockDb: DatabaseAdapter = {
   async getWorkflowById(id) {
     return store.workflows.get(id) ?? null
   },
-  async listWorkflowsByProject(projectId) {
-    return {
-      data: [...store.workflows.values()].filter((w) => w.projectId === projectId),
-      nextCursor: null,
-    }
+  async getWorkflowBuildColumns(id) {
+    const stored = store.workflows.get(id)
+    if (!stored) return null
+    const { envVars, triggerCode, dependencies, deployConfig } = stored
+    return { envVars, triggerCode, dependencies, deployConfig }
   },
   async listWorkflowsWithStatus(projectId, _pagination, filter) {
     return {
@@ -1043,23 +1210,40 @@ const mockDb: DatabaseAdapter = {
         .filter((w) => w.projectId === projectId)
         .filter((w) => !filter?.workspaceId || w.workspaceId === filter.workspaceId)
         .filter((w) => !filter?.kind || w.kind === filter.kind)
-        .map((w) => ({
-          ...w,
-          deployStatus: null,
-          deployVersionId: null,
-          deployedVersion: null,
-          sharedByName: null,
-          lastRunStatus: null,
-          lastRunAt: null,
-          recentRunStatuses: [],
-        })),
+        // As the real list: a row's variables and code are not read for it.
+        .map(
+          ({
+            envVars: _e,
+            triggerCode: _t,
+            dependencies: _d,
+            deployConfig: _c,
+            createdBy: _b,
+            ...w
+          }) => ({
+            ...w,
+            deployStatus: null,
+            deployVersionId: null,
+            deployedVersion: null,
+            sharedByName: null,
+            lastRunStatus: null,
+            lastRunAt: null,
+            recentRunStatuses: [],
+          }),
+        ),
       nextCursor: null,
     }
   },
-  async updateWorkflow(id, data) {
+  async updateWorkflow(id, { envVarList, ...data }, guard) {
     const wf = store.workflows.get(id)
-    if (!wf) throw new Error('Not found')
-    const updated = { ...wf, ...data, updatedAt: now() }
+    // As the real UPDATE: no row, or variables that are no longer the ones read, writes nothing.
+    if (!wf || (guard && (wf.envVars ?? null) !== guard.storedEnvVars)) return null
+    const updated = {
+      ...wf,
+      ...data,
+      // Stored as the real adapter stores them (without encryption here).
+      ...(envVarList && { envVars: JSON.stringify(envVarList) }),
+      updatedAt: now(),
+    }
     store.workflows.set(id, updated)
     return updated
   },
@@ -1145,7 +1329,6 @@ const mockDb: DatabaseAdapter = {
     return []
   },
   async clearNotifications() {},
-  async clearNotificationsByPrefix() {},
   async notifyExpiringKeys() {
     return 0
   },
@@ -1240,12 +1423,9 @@ const mockDb: DatabaseAdapter = {
     store.versions.set(v.id, v)
     return v
   },
-  async getWorkflowVersionById(id) {
-    return store.versions.get(id) ?? null
-  },
-  async getNextVersionNumber(workflowId) {
-    const versions = [...store.versions.values()].filter((v) => v.workflowId === workflowId)
-    return versions.length > 0 ? Math.max(...versions.map((v) => v.version)) + 1 : 1
+  async getWorkflowVersion(workflowId, id) {
+    const version = store.versions.get(id)
+    return version?.workflowId === workflowId ? version : null
   },
   async getLatestVersion(workflowId) {
     return (
@@ -1254,24 +1434,67 @@ const mockDb: DatabaseAdapter = {
         .sort((a, b) => b.version - a.version)[0] ?? null
     )
   },
-  async updateLatestVersionIfIrMatches(latest, expectedIr, patch) {
-    const v = store.versions.get(latest.id)
-    if (!v || v.ir !== expectedIr) return null
-    const newer = [...store.versions.values()].some(
-      (o) => o.workflowId === latest.workflowId && o.version > latest.version,
+  async saveVersion(save) {
+    // As the real unit: everything is stored, or nothing is.
+    const { write, workflowId } = save
+    const newest = (id: string) => {
+      const mine = store.versions.get(id)
+      return (
+        !!mine &&
+        ![...store.versions.values()].some(
+          (o) => o.workflowId === mine.workflowId && o.version > mine.version,
+        )
+      )
+    }
+    let version: WorkflowVersion | null = null
+    if (write.as === 'new') {
+      version = await mockDb.createVersion({ ...write, workflowId })
+      const wf = store.workflows.get(workflowId)
+      const current = wf?.currentVersionId ? store.versions.get(wf.currentVersionId) : undefined
+      if (wf && !(current && current.version >= version.version)) {
+        store.workflows.set(workflowId, { ...wf, currentVersionId: version.id, updatedAt: now() })
+      }
+    } else {
+      const stored = store.versions.get(write.latest.id)
+      if (!stored || stored.ir !== write.latest.ir || !newest(stored.id)) {
+        return { version: null, filesWritten: 0 }
+      }
+      if (write.as === 'over') {
+        const wentOut = [...store.deployments.values()].some(
+          (d) => d.versionId === stored.id && (d.status === 'success' || d.status === 'taken_down'),
+        )
+        if (wentOut) return { version: null, filesWritten: 0 }
+        version = { ...stored, ir: write.ir, createdBy: write.createdBy, createdAt: now() }
+        store.versions.set(stored.id, version)
+      }
+    }
+    let filesWritten = 0
+    if (save.files) {
+      for (const [key, file] of store.files) {
+        if (file.workflowId === workflowId) store.files.delete(key)
+      }
+      filesWritten += (await mockDb.upsertWorkflowFiles(save.files)).length
+    }
+    const absent = (save.seeds ?? []).filter(
+      (data) => !store.files.has(`${data.workflowId}|${data.path}`),
     )
-    if (newer) return null
-    const saved = { ...v, ...patch }
-    store.versions.set(latest.id, saved)
-    return saved
-  },
-  async advanceCurrentVersion(workflowId, version) {
-    const wf = store.workflows.get(workflowId)
-    if (!wf) return false
-    const current = wf.currentVersionId ? store.versions.get(wf.currentVersionId) : undefined
-    if (current && current.version >= version.version) return false
-    store.workflows.set(workflowId, { ...wf, currentVersionId: version.id, updatedAt: now() })
-    return true
+    filesWritten += (await mockDb.upsertWorkflowFiles(absent)).length
+    for (const swap of save.swaps ?? []) {
+      const done = swap.file
+        ? await mockDb.writeWorkflowFile({
+            file: swap.file,
+            mode: { replace: swap.expectedHash },
+            limits: { maxFiles: Infinity, maxTotalBytes: Infinity },
+          })
+        : await mockDb.deleteWorkflowFile({
+            workflowId,
+            path: swap.path,
+            expectedHash: swap.expectedHash,
+          })
+      if (done) filesWritten++
+    }
+    if (save.uses) store.workflowLibraryUses.set(workflowId, { workflowId, ...save.uses })
+    return { version, filesWritten }
   },
   async listVersionsByWorkflow(workflowId) {
     return {
@@ -1285,10 +1508,14 @@ const mockDb: DatabaseAdapter = {
       nextCursor: null,
     }
   },
-  async updateVersion(id, data) {
-    const v = store.versions.get(id)
-    if (!v) throw new Error('Not found')
-    store.versions.set(id, { ...v, ...data })
+  async setVersionLocked(versionId, workflowId, locked) {
+    const v = store.versions.get(versionId)
+    // As the real UPDATE: another workflow's version is not touched.
+    if (!v || v.workflowId !== workflowId) return null
+    const written = { ...v, locked: locked ? 1 : 0 }
+    store.versions.set(versionId, written)
+    const { id, version, createdAt } = written
+    return { id, workflowId, version, locked: written.locked, createdAt }
   },
   async getVersionDeleteCheck(versionId, workflowId) {
     const version = store.versions.get(versionId)
@@ -1318,19 +1545,23 @@ const mockDb: DatabaseAdapter = {
       ),
     }
   },
-  async deleteVersion(id) {
-    store.versions.delete(id)
-    // The real foreign keys set null: the rows keep their number.
-    for (const d of store.deployments.values()) if (d.versionId === id) d.versionId = null
-    for (const r of store.runs.values()) if (r.versionId === id) r.versionId = null
+  async deleteVersionIfAllowed(versionId, workflowId, keep) {
+    // As the real DELETE: the rules and the delete are one step.
+    const check = await mockDb.getVersionDeleteCheck(versionId, workflowId)
+    if (!check || check.locked || check.isCurrent || check.isLive || check.newerVersions < keep) {
+      return null
+    }
+    removeStoredVersion(versionId)
+    return check.version
   },
 
   // Connections — coverage, the dashboard list and token checks run through
   // the real database (connections-api.test.ts); these keep the fake whole.
   async createConnection(data) {
-    const { projectIds: _projectIds, token, visibleTo: _visibleTo, ...row } = data
+    const { projectIds: _projectIds, token, visibleTo: _visibleTo, facts, ...row } = data
     const c: Connection = {
       ...row,
+      ...storedFacts(facts),
       projectId: null,
       allProjects: data.allProjects ?? true,
       tokenStatus: token?.status ?? 'unchecked',
@@ -1342,8 +1573,21 @@ const mockDb: DatabaseAdapter = {
     store.connections.set(c.id, c)
     return listedConnection(c)
   },
-  async getProviderConnectionById(id) {
-    return store.connections.get(id) ?? null
+  async getProviderConnectionById(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || (organizationId && stored.organizationId !== organizationId)) return null
+    return stored
+  },
+  async getConnectionPlace(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || stored.organizationId !== organizationId) return null
+    return {
+      id: stored.id,
+      provider: stored.provider,
+      name: stored.name,
+      projectId: stored.projectId ?? null,
+      updatedAt: stored.updatedAt,
+    }
   },
   async getTakedownTarget(connectionId, organizationId, workflowId) {
     const connection = store.connections.get(connectionId)
@@ -1358,14 +1602,9 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
-    const id = named ?? newestLiveAccount(workflowId)
-    const connection = id ? store.connections.get(id) : undefined
-    if (!id || !connection || connection.organizationId !== organizationId) return null
-    const deployed = [...store.deployments.values()].filter(
-      (d) => d.workflowId === workflowId && d.connectionId === id && d.status === 'success',
-    )
-    // Newest last; equal timestamps keep insertion order.
-    const newest = deployed.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)
+    const found = deployedWith(named, organizationId, workflowId)
+    if (!found) return null
+    const { id, connection, newest } = found
     return newest
       ? {
           ...connection,
@@ -1379,10 +1618,21 @@ const mockDb: DatabaseAdapter = {
         }
       : null
   },
-  async getConnectionForProject(id, organizationId) {
+  async getLiveAccount(named, organizationId, workflowId) {
+    const found = deployedWith(named, organizationId, workflowId)
+    return found ? { id: found.connection.id, provider: found.connection.provider } : null
+  },
+  async getConnectionForDeploy(id, organizationId, _projectId, workflowId) {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
-    return { connection, covered: true }
+    // As the real query: the account's live row, then its version (gone: unlocked).
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === id)
+    return {
+      connection,
+      covered: true,
+      liveLocked: !!live?.versionId && store.versions.get(live.versionId)?.locked === 1,
+      storedConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
+    }
   },
   async getLiveService(named, organizationId, workflowId) {
     const id = named ?? newestLiveAccount(workflowId)
@@ -1408,12 +1658,11 @@ const mockDb: DatabaseAdapter = {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
     const stored = store.deploymentConfigs.get(`${workflowId}|${id}`)
-    return { provider: connection.provider, covered: true, config: stored?.config ?? null }
-  },
-  async listConnectionsByOrganization(organizationId) {
     return {
-      data: [...store.connections.values()].filter((c) => c.organizationId === organizationId),
-      nextCursor: null,
+      provider: connection.provider,
+      name: connection.name,
+      covered: true,
+      config: stored?.config ?? null,
     }
   },
   async listConnections(organizationId) {
@@ -1434,7 +1683,7 @@ const mockDb: DatabaseAdapter = {
           id: c.id,
           provider: c.provider,
           name: c.name,
-          credentials: c.credentials,
+          ...factsOf(c),
           tokenStatus: c.tokenStatus,
           createdAt: c.createdAt,
         })),
@@ -1444,19 +1693,28 @@ const mockDb: DatabaseAdapter = {
   async updateConnection(id, data) {
     const c = store.connections.get(id)
     if (!c || c.organizationId !== data.organizationId) return null
+    // As the real statement: the row's place and the moment it was read ride in the WHERE.
+    if (data.ownedBy !== undefined && c.projectId !== data.ownedBy) return null
+    if (data.exceptProviders?.includes(c.provider)) return null
+    if (data.expectedUpdatedAt !== undefined && c.updatedAt !== data.expectedUpdatedAt) return null
     if (data.unlessDeployed && stillDeployedWorkflows((d) => d.connectionId === id) > 0) return null
     const {
       projectIds: _projectIds,
       organizationId: _organizationId,
       visibleTo: _visibleTo,
       expectedUpdatedAt: _expectedUpdatedAt,
+      ownedBy: _ownedBy,
+      exceptProviders: _exceptProviders,
+      clearNotices: _clearNotices,
       unlessDeployed: _unlessDeployed,
       token,
+      facts,
       ...rest
     } = data
     const updated = {
       ...c,
       ...rest,
+      ...(facts && storedFacts(facts)),
       ...(token && {
         tokenStatus: token.status,
         tokenExpiresAt: token.expiresAt,
@@ -1469,6 +1727,12 @@ const mockDb: DatabaseAdapter = {
   },
   async connectionsDueForTokenCheck() {
     return []
+  },
+  async connectionsMissingFacts() {
+    return []
+  },
+  async storeConnectionFacts() {
+    return 0
   },
   async recordConnectionTokenCheck() {
     return notMocked('recordConnectionTokenCheck')
@@ -1590,12 +1854,20 @@ const mockDb: DatabaseAdapter = {
   async listWorkspaceItems() {
     return notMocked('listWorkspaceItems')
   },
-  async deleteConnection(id) {
-    if (!store.connections.has(id)) return 'missing'
+  async deleteConnection(id, organizationId) {
+    const stored = store.connections.get(id)
+    if (!stored || stored.organizationId !== organizationId || stored.projectId) return 'missing'
     const stillDeployed = stillDeployedWorkflows((d) => d.connectionId === id)
     if (stillDeployed > 0) return { stillDeployed }
     store.connections.delete(id)
-    return 'deleted'
+    return {
+      deleted: {
+        id: stored.id,
+        provider: stored.provider,
+        name: stored.name,
+        credentials: stored.credentials,
+      },
+    }
   },
   async listCredentialsWhereDeployed(workflowId) {
     const out = new Map<string, string>()
@@ -1666,6 +1938,9 @@ const mockDb: DatabaseAdapter = {
   },
   async listDeployTargets() {
     return []
+  },
+  async getChosenDeployProvider() {
+    return null
   },
 
   // Runs
@@ -1809,19 +2084,26 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(r.id, r)
     return r
   },
-  async getRunOutcome(runId, workflowId, organizationId) {
-    const run = store.runs.get(runId)
-    const workflow = store.workflows.get(workflowId)
-    const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
-    if (!run || run.workflowId !== workflowId) return null
-    if (!workflow || project?.organizationId !== organizationId) return null
-    return {
-      status: run.status,
-      error: run.error,
-      workflowKind: workflow.kind ?? 'workflow',
-      workflowName: workflow.name,
-      place: syncPlace(workflowId),
-    }
+  async getRunOutcomes(refs) {
+    return refs.map(({ runId, workflowId, organizationId }) => {
+      const run = store.runs.get(runId)
+      const workflow = store.workflows.get(workflowId)
+      const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
+      if (!run || run.workflowId !== workflowId) return null
+      if (!workflow || project?.organizationId !== organizationId) return null
+      return {
+        status: run.status,
+        error: run.error,
+        workflowKind: workflow.kind ?? 'workflow',
+        workflowName: workflow.name,
+        place: syncPlace(workflowId),
+      }
+    })
+  },
+  async getWorkflowFailurePlaces(refs) {
+    return Promise.all(
+      refs.map((ref) => this.getWorkflowFailurePlace(ref.workflowId, ref.organizationId)),
+    )
   },
   async getWorkflowFailurePlace(workflowId, organizationId) {
     const workflow = store.workflows.get(workflowId)
@@ -1851,7 +2133,7 @@ const mockDb: DatabaseAdapter = {
     const held = run.connectionId ? store.connections.get(run.connectionId) : undefined
     const account =
       held && held.organizationId === organizationId
-        ? { name: held.name, credentials: held.credentials }
+        ? { name: held.name, accountSuffix: held.accountSuffix }
         : null
     return { ...page, account }
   },
@@ -1901,9 +2183,9 @@ const mockDb: DatabaseAdapter = {
   async listRunsByWorkflow(workflowId, _pagination, filter) {
     const failed = new Set(['errored', 'terminated'])
     return {
-      data: [...store.runs.values()].filter(
-        (r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)),
-      ),
+      data: [...store.runs.values()]
+        .filter((r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)))
+        .map(runListRow),
       nextCursor: null,
     }
   },
@@ -1919,7 +2201,7 @@ const mockDb: DatabaseAdapter = {
       [...store.workflows.values()].filter((w) => w.projectId === projectId).map((w) => w.id),
     )
     return {
-      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)),
+      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)).map(runListRow),
       nextCursor: null,
     }
   },
@@ -1954,6 +2236,12 @@ const mockDb: DatabaseAdapter = {
   async listWorkflowFileSummaries(workflowId) {
     return (await this.listWorkflowFiles(workflowId)).map(({ source: _source, ...rest }) => rest)
   },
+  async listWorkflowFilePathsUnder(workflowId, folder) {
+    return [...store.files.values()]
+      .filter((file) => file.workflowId === workflowId && file.path.startsWith(folder))
+      .map(({ path }) => ({ path }))
+      .sort((a, b) => (a.path < b.path ? -1 : 1))
+  },
   async getWorkflowFile(workflowId, path) {
     return store.files.get(`${workflowId}|${path}`) ?? null
   },
@@ -1979,43 +2267,49 @@ const mockDb: DatabaseAdapter = {
       return row
     })
   },
-  async createWorkflowFile(data) {
-    const key = `${data.workflowId}|${data.path}`
-    if (store.files.has(key)) return null
-    const [row] = await this.upsertWorkflowFiles([data])
-    return row!
+  async getWorkflowFileHash(workflowId, path) {
+    return store.files.get(`${workflowId}|${path}`)?.hash ?? null
   },
-  async createWorkflowFilesIfAbsent(rows) {
-    const absent = rows.filter((data) => !store.files.has(`${data.workflowId}|${data.path}`))
-    return this.upsertWorkflowFiles(absent)
-  },
-  async updateWorkflowFileIfMatches(data, expectedHash) {
-    const key = `${data.workflowId}|${data.path}`
-    const existing = store.files.get(key)
-    if (!existing) return null
-    if (expectedHash !== '*' && existing.hash !== expectedHash) return null
-    const row: WorkflowFile = {
-      ...existing,
-      source: data.source,
-      hash: data.hash,
-      size: data.size,
-      updatedAt: now(),
+  // The precondition and the caps the real adapter carries in the statement.
+  async writeWorkflowFile({ file, mode, limits }) {
+    const existing = store.files.get(`${file.workflowId}|${file.path}`)
+    if (!store.workflows.has(file.workflowId)) return null
+    if (mode === 'create' && existing) return null
+    if (typeof mode === 'object') {
+      if (!existing) return null
+      if (mode.replace !== '*' && existing.hash !== mode.replace) return null
     }
-    store.files.set(key, row)
-    return row
+    const others = [...store.files.values()].filter(
+      (f) => f.workflowId === file.workflowId && f.path !== file.path,
+    )
+    if (!existing && others.length >= limits.maxFiles) return null
+    if (others.reduce((sum, f) => sum + f.size, 0) + file.size > limits.maxTotalBytes) return null
+    const [{ source: _source, ...summary }] = await this.upsertWorkflowFiles([file])
+    return summary
   },
-  async replaceWorkflowFiles(workflowId, rows) {
-    for (const [key, file] of store.files) {
-      if (file.workflowId === workflowId) store.files.delete(key)
-    }
-    return this.upsertWorkflowFiles(rows)
-  },
-  async deleteWorkflowFile(workflowId, path, expectedHash) {
+  async deleteWorkflowFile({ workflowId, path, expectedHash, retire }) {
     const key = `${workflowId}|${path}`
     const existing = store.files.get(key)
     if (!existing) return false
     if (expectedHash !== undefined && existing.hash !== expectedHash) return false
+    const workflow = store.workflows.get(workflowId)
+    if (retire && workflow) store.workflows.set(workflowId, { ...workflow, ...retire })
     return store.files.delete(key)
+  },
+  async convertWorkflowHandlers({ workflowId, replaces, files, configs }) {
+    if (replaces) {
+      const key = `${workflowId}|${replaces.path}`
+      if (store.files.get(key)?.hash !== replaces.hash) return null
+      store.files.delete(key)
+    }
+    for (const { id, config } of configs) {
+      for (const [key, row] of store.deploymentConfigs) {
+        if (row.id === id && row.workflowId === workflowId) {
+          store.deploymentConfigs.set(key, { ...row, config })
+        }
+      }
+    }
+    return (await this.upsertWorkflowFiles(files)).map(({ source: _source, ...rest }) => rest)
   },
 
   // Test sessions — the caps the real adapter enforces inside its INSERT are
@@ -2083,7 +2377,7 @@ const mockDb: DatabaseAdapter = {
     const workflow = session.workflowId ? store.workflows.get(session.workflowId) : undefined
     if (!workflow || workflow.projectId !== projectId) return null
     if (workspaceId && workflow.workspaceId !== workspaceId) return null
-    return { session, workflow, expiry: sessionExpiry(session, cutoffs) }
+    return { session, expiry: sessionExpiry(session, cutoffs) }
   },
   async getLiveTestSessionForWorkflow(workflowId, userId, cutoffs) {
     return (
@@ -2103,6 +2397,18 @@ const mockDb: DatabaseAdapter = {
         (s) => sessionProject(s) === projectId && s.createdAt >= quotaWindowStart,
       ).length,
     }
+  },
+  async useTestSession(id, userId, projectId, cutoffs, workspaceId) {
+    const session = store.testSessions.get(id)
+    if (!session || session.userId !== userId) return null
+    if (store.testSessionNonEditors.has(userId)) return null
+    const workflow = session.workflowId ? store.workflows.get(session.workflowId) : undefined
+    if (!workflow || workflow.projectId !== projectId) return null
+    if (workspaceId && workflow.workspaceId !== workspaceId) return null
+    if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return null
+    const used = { ...session, lastUsedAt: now() }
+    store.testSessions.set(id, used)
+    return used
   },
   async touchTestSession(id, userId, cutoffs) {
     const session = store.testSessions.get(id)
@@ -2178,6 +2484,7 @@ const mockDb: DatabaseAdapter = {
   async upsertDeploymentConfig(data) {
     const key = `${data.workflowId}|${data.connectionId}`
     const existing = store.deploymentConfigs.get(key)
+    if (data.replaces !== undefined && (existing?.config ?? null) !== data.replaces) return false
     const row = {
       id: existing?.id ?? data.id,
       workflowId: data.workflowId,
@@ -2188,20 +2495,20 @@ const mockDb: DatabaseAdapter = {
       updatedAt: now(),
     } satisfies DeploymentConfig
     store.deploymentConfigs.set(key, row)
-    return row
+    return true
   },
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
   },
-  async hasDeploySettingList(workflowId, key) {
+  async hasDeploySettingList(workflowId, keys) {
     return [...store.deploymentConfigs.values()].some((c) => {
       if (c.workflowId !== workflowId) return false
-      const value = (JSON.parse(c.config) as Record<string, unknown>)[key]
-      return Array.isArray(value) && value.length > 0
+      const config = JSON.parse(c.config) as Record<string, unknown>
+      return keys.some((key) => {
+        const value = config[key]
+        return Array.isArray(value) && value.length > 0
+      })
     })
-  },
-  async deleteDeploymentConfig(workflowId, connectionId) {
-    store.deploymentConfigs.delete(`${workflowId}|${connectionId}`)
   },
 
   // Deployments
@@ -2296,6 +2603,13 @@ const mockDb: DatabaseAdapter = {
     if (outcome.status === 'success' && outcome.reports) {
       store.reportKeys.set(`${d.workflowId}:${d.connectionId}`, id)
     }
+    if (outcome.status === 'success' && outcome.remember && d.connectionId) {
+      await this.upsertDeploymentConfig({
+        ...outcome.remember,
+        workflowId: d.workflowId,
+        connectionId: d.connectionId,
+      })
+    }
   },
   async requestDeploymentCancel(workflowId, id, userId) {
     const d = store.deployments.get(id)
@@ -2352,12 +2666,6 @@ const mockDb: DatabaseAdapter = {
       startedAt: running.startedAt,
     }
   },
-  async isLiveVersionLocked(workflowId, connectionId) {
-    // As the real query: the account's live row, then its version (gone: unlocked).
-    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
-    if (!live?.versionId) return false
-    return store.versions.get(live.versionId)?.locked === 1
-  },
   async hasLockedLiveVersion(workflowId) {
     return liveByAccount(workflowId).some(
       (d) => !!d.versionId && store.versions.get(d.versionId)?.locked === 1,
@@ -2368,19 +2676,7 @@ const mockDb: DatabaseAdapter = {
       data: [...store.deployments.values()]
         .filter((d) => d.workflowId === workflowId)
         .sort(newerFirst)
-        .map((d) => {
-          const v = d.versionId ? store.versions.get(d.versionId) : undefined
-          return {
-            ...d,
-            connectionName: d.connectionId
-              ? (store.connections.get(d.connectionId)?.name ?? null)
-              : null,
-            createdByName: null,
-            cancelledByName: null,
-            version: v?.version ?? d.versionNumber,
-            versionLocked: v?.locked ?? null,
-          }
-        }),
+        .map(listedDeployment),
       nextCursor: null,
     }
   },
@@ -2391,7 +2687,10 @@ const mockDb: DatabaseAdapter = {
         .map((w) => w.id),
     )
     return {
-      data: [...store.deployments.values()].filter((d) => wfIds.has(d.workflowId)),
+      data: [...store.deployments.values()]
+        .filter((d) => wfIds.has(d.workflowId))
+        .sort(newerFirst)
+        .map(listedDeployment),
       nextCursor: null,
     }
   },
@@ -2464,17 +2763,25 @@ const mockDb: DatabaseAdapter = {
     }
     return key
   },
-  async getApiKeyById(id) {
-    return store.apiKeys.get(id) ?? null
-  },
   async getApiKeyAuthByHash(keyHash) {
     const key =
       [...store.apiKeys.values()].find((k) => k.keyHash === keyHash && !k.revokedAt) ?? null
     if (!key) return null
     const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
     return {
-      ...key,
-      // The same membership rule as the isOrgMember mock above.
+      // As the real read: what a request is judged by, never the hash or the rest of the row.
+      id: key.id,
+      name: key.name,
+      keyPrefix: key.keyPrefix,
+      keySuffix: key.keySuffix,
+      level: key.level,
+      permissions: key.permissions,
+      expiresAt: key.expiresAt,
+      lastUsedAt: key.lastUsedAt,
+      organizationId: key.organizationId,
+      createdBy: key.createdBy,
+      parentKeyId: key.parentKeyId,
+      // The same membership rule as the scope reads above.
       createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
       createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
       projectScopes: liveKeyProjects(key.id),
@@ -2568,9 +2875,11 @@ const mockDb: DatabaseAdapter = {
     )
     return { own: own.map(toKeyListItem), reaching: reaching.map(toKeyListItem) }
   },
-  async updateApiKeyLastUsed(id, lastUsedAt) {
+  async updateApiKeyLastUsed(id, lastUsedAt, unlessSince) {
     const k = store.apiKeys.get(id)
-    if (k) store.apiKeys.set(id, { ...k, lastUsedAt })
+    if (k && (k.lastUsedAt === null || k.lastUsedAt < unlessSince)) {
+      store.apiKeys.set(id, { ...k, lastUsedAt })
+    }
   },
   async revokeApiKey(id, target) {
     const k = store.apiKeys.get(id)
@@ -2593,7 +2902,7 @@ const mockDb: DatabaseAdapter = {
     if (!at) return null
     const revoked = { ...k, revokedAt: now() }
     store.apiKeys.set(id, revoked)
-    return revoked
+    return revokedKeyOf(revoked)
   },
   async revokeApiKeyScope(target) {
     const rows = target.level === 'project' ? store.apiKeyProjects : store.apiKeyWorkspaces
@@ -2610,7 +2919,8 @@ const mockDb: DatabaseAdapter = {
     const live = rows.filter((r) => r.keyId === target.keyId && !r.revokedAt).length
     const k = store.apiKeys.get(target.keyId)
     if (k && !k.revokedAt && live === 0) store.apiKeys.set(target.keyId, { ...k, revokedAt: now() })
-    return store.apiKeys.get(target.keyId) ?? null
+    const after = store.apiKeys.get(target.keyId)
+    return after ? revokedKeyOf(after) : null
   },
 
   // Env Vars — store-backed, mirroring the real adapter: one row per level
@@ -2643,7 +2953,7 @@ const mockDb: DatabaseAdapter = {
       if (v.name === row.name && envVarAtPlace(v, place)) throw uniqueViolation()
     }
     store.envVars.set(row.id, row)
-    return row
+    return shownEnvVar(row)
   },
   async listEnvVarsByOrganization(organizationId) {
     const rows = [...store.envVars.values()]
@@ -2651,7 +2961,7 @@ const mockDb: DatabaseAdapter = {
       data: rows
         .filter((v) => v.organizationId === organizationId && v.projectId === null)
         .map((v) => ({
-          ...v,
+          ...shownEnvVar(v),
           overriddenIn: new Set(
             rows.filter((o) => o.projectId !== null && o.name === v.name).map((o) => o.projectId),
           ).size,
@@ -2662,23 +2972,27 @@ const mockDb: DatabaseAdapter = {
   },
   async listEnvVarsByProject(organizationId, projectId) {
     return {
-      data: [...store.envVars.values()].filter(
-        (v) =>
-          v.organizationId === organizationId &&
-          v.projectId === projectId &&
-          v.workspaceId === null,
-      ),
+      data: [...store.envVars.values()]
+        .filter(
+          (v) =>
+            v.organizationId === organizationId &&
+            v.projectId === projectId &&
+            v.workspaceId === null,
+        )
+        .map(shownEnvVar),
       nextCursor: null,
     }
   },
   async listEnvVarsByWorkspace(organizationId, projectId, workspaceId) {
     return {
-      data: [...store.envVars.values()].filter(
-        (v) =>
-          v.organizationId === organizationId &&
-          v.projectId === projectId &&
-          v.workspaceId === workspaceId,
-      ),
+      data: [...store.envVars.values()]
+        .filter(
+          (v) =>
+            v.organizationId === organizationId &&
+            v.projectId === projectId &&
+            v.workspaceId === workspaceId,
+        )
+        .map(shownEnvVar),
       nextCursor: null,
     }
   },
@@ -2694,7 +3008,7 @@ const mockDb: DatabaseAdapter = {
       const level = envVarLevel(v) as 'organization' | 'project'
       const overriding = rows.filter((o) => o.workspaceId !== null && o.name === v.name)
       return {
-        ...v,
+        ...shownEnvVar(v),
         level,
         setAt: { level, id: v.projectId ?? v.organizationId, name: null },
         reach: level === 'project' ? envVarReach(v) : null,
@@ -2731,7 +3045,7 @@ const mockDb: DatabaseAdapter = {
       const below = inPlace.find((o) => o.name === v.name && envVarRank(o) > envVarRank(v))
       const overrides = below ? envVarLevel(below) : null
       return {
-        ...v,
+        ...shownEnvVar(v),
         level,
         source: { level, id: v.workspaceId ?? v.projectId ?? v.organizationId, name: null },
         overrides: overrides === 'project' || overrides === 'organization' ? overrides : null,
@@ -2751,7 +3065,7 @@ const mockDb: DatabaseAdapter = {
     }
     const updated = { ...v, ...data, updatedAt: now() }
     store.envVars.set(id, updated)
-    return updated
+    return shownEnvVar(updated)
   },
   async createEnvVarWithReach(data, placeIds) {
     const ids = [...new Set(placeIds)]
@@ -2806,10 +3120,6 @@ const mockDb: DatabaseAdapter = {
     store.envVarReach.delete(id)
     return v.name
   },
-  async getWorkflowEnvVars(workflowId) {
-    const workflow = store.workflows.get(workflowId)
-    return workflow ? mockDb.decodeWorkflowEnvVars(workflow) : []
-  },
   async decodeWorkflowEnvVars(workflow) {
     // Stored as the real adapter stores them (without encryption here).
     if (!workflow.envVars) return []
@@ -2819,10 +3129,6 @@ const mockDb: DatabaseAdapter = {
     } catch {
       return []
     }
-  },
-  async setWorkflowEnvVars(workflowId, vars) {
-    const workflow = store.workflows.get(workflowId)
-    if (workflow) store.workflows.set(workflowId, { ...workflow, envVars: JSON.stringify(vars) })
   },
   async isSecretVariableAt(id, place) {
     const v = store.envVars.get(id)
@@ -2855,11 +3161,17 @@ const mockDb: DatabaseAdapter = {
       installedAt: now(),
       updatedAt: now(),
     }
-    store.installedNodes.set(`${data.organizationId}:${data.nodeId}`, node)
-    return node
+    const key = `${data.organizationId}:${data.nodeId}`
+    if (store.installedNodes.has(key)) return null
+    store.installedNodes.set(key, node)
+    return installedRow(node)
   },
   async uninstallNode(organizationId, nodeId) {
-    store.installedNodes.delete(`${organizationId}:${nodeId}`)
+    const key = `${organizationId}:${nodeId}`
+    const node = store.installedNodes.get(key)
+    if (!node) return null
+    store.installedNodes.delete(key)
+    return { version: node.version, name: bundleNodeName(node.bundle) }
   },
   async listNodeUsage(organizationId) {
     return [...store.installedNodes.values()]
@@ -2879,7 +3191,8 @@ const mockDb: DatabaseAdapter = {
     return {
       data: [...store.installedNodes.values()]
         .filter((n) => n.organizationId === organizationId)
-        .slice(0, limit),
+        .slice(0, limit)
+        .map(installedRow),
       nextCursor: null,
     }
   },
@@ -2889,16 +3202,16 @@ const mockDb: DatabaseAdapter = {
       .filter((n) => !nodeIds || nodeIds.includes(n.nodeId))
       .map((n) => ({ bundle: n.bundle }))
   },
-  async getInstalledNode(organizationId, nodeId) {
-    return store.installedNodes.get(`${organizationId}:${nodeId}`) ?? null
+  async getInstalledNodeVersion(organizationId, nodeId) {
+    return store.installedNodes.get(`${organizationId}:${nodeId}`)?.version ?? null
   },
   async updateInstalledNodeBundle(organizationId, nodeId, data) {
     const key = `${organizationId}:${nodeId}`
     const n = store.installedNodes.get(key)
-    if (!n) throw new Error('Not found')
+    if (!n) return null
     const updated = { ...n, ...data, updatedAt: now() }
     store.installedNodes.set(key, updated)
-    return updated
+    return installedRow(updated)
   },
 
   // The Library runs on the real database (sqlite-app.ts). Here one item
@@ -2952,14 +3265,8 @@ const mockDb: DatabaseAdapter = {
   async getLibraryFile() {
     return notMocked('getLibraryFile')
   },
-  async upsertLibraryFile() {
-    return notMocked('upsertLibraryFile')
-  },
-  async createLibraryFile() {
-    return notMocked('createLibraryFile')
-  },
-  async updateLibraryFileIfMatches() {
-    return notMocked('updateLibraryFileIfMatches')
+  async writeLibraryFile() {
+    return notMocked('writeLibraryFile')
   },
   async deleteLibraryFile() {
     return notMocked('deleteLibraryFile')
@@ -3000,9 +3307,6 @@ const mockDb: DatabaseAdapter = {
   async rewriteLibraryUsages() {
     return notMocked('rewriteLibraryUsages')
   },
-  async rewriteWorkflowLibraryUsages(uses) {
-    store.workflowLibraryUses.set(uses.workflowId, uses)
-  },
   async resolveLibraryBundle() {
     return { items: [], truncated: false, oversize: false }
   },
@@ -3042,7 +3346,7 @@ const mockDb: DatabaseAdapter = {
   async clearOwnerImage() {
     return notMocked('clearOwnerImage')
   },
-  async listOwnerImages() {
+  async claimOwnerImages() {
     return []
   },
   async listUnreferencedImages() {
@@ -3062,10 +3366,36 @@ const mockDb: DatabaseAdapter = {
   async clearRemoteImages() {},
 }
 
+/** The fact columns of a stored row; a write that gave none reads as a pasted token. */
+function storedFacts(facts?: ConnectionFacts) {
+  return {
+    accountSuffix: facts?.accountSuffix ?? null,
+    authKind: facts?.authKind ?? 'api-token',
+    canDeploy: facts?.canDeploy ?? true,
+  }
+}
+
+function factsOf(c: Connection): ConnectionFacts {
+  return {
+    accountSuffix: c.accountSuffix,
+    authKind: c.authKind === 'oauth' ? 'oauth' : 'api-token',
+    canDeploy: c.canDeploy,
+  }
+}
+
 /** A stored connection as the list shows it: the fake keeps no names, projects or deployments. */
 function listedConnection(c: Connection): ConnectionListRow {
+  // As the statement answers it: no organization, creator or owning-project id.
+  const {
+    organizationId: _org,
+    createdBy: _by,
+    projectId: _project,
+    credentials: _credentials,
+    ...listed
+  } = c
   return {
-    ...c,
+    ...listed,
+    ...factsOf(c),
     createdByName: null,
     projects: [],
     hiddenProjects: 0,

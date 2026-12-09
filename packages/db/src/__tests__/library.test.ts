@@ -36,6 +36,8 @@ function item(id: string, over: Partial<CreateLibraryItemData> = {}): CreateLibr
   }
 }
 
+const CONVENTION = { importPrefix: '#modules/', codeExtensions: ['ts', 'js'] }
+
 function files(n = 1): LibraryVersionFile[] {
   return Array.from({ length: n }, (_, k) => ({
     path: `f${k}.ts`,
@@ -104,7 +106,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: [],
         rewrite: null,
-        usageSlugs: imports,
+        convention: CONVENTION,
       },
       3,
     )
@@ -231,19 +233,24 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: ['1.0.0/node.json', '1.0.0/template.ts'],
         rewrite: null,
-        usageSlugs: [],
+        convention: CONVENTION,
       },
       3,
     )
     expect(outcome.ok).toBe(true)
+    // The icon lives at the item root, so the published folders list the rest, in order, read-only.
     const tree = await h.adapter.getLibraryTree('post', 'node')
-    expect(tree.files.map((f) => f.path)).toEqual(['icon.svg'])
-    // The icon lives at the item root, so the published folders list the rest, in order.
-    expect(tree.published.map((f) => `${f.version}/${f.path}`)).toEqual([
-      '1.0.0/node.json',
-      '1.0.0/template.ts',
+    expect(tree).toEqual([
+      {
+        path: 'icon.svg',
+        hash: 'c',
+        size: 6,
+        updatedAt: expect.stringMatching(/Z$/),
+        readOnly: false,
+      },
+      { path: '1.0.0/node.json', hash: 'a', size: 2, updatedAt: expect.stringMatching(/Z$/), readOnly: true }, // prettier-ignore
+      { path: '1.0.0/template.ts', hash: 'b', size: 1, updatedAt: expect.stringMatching(/Z$/), readOnly: true }, // prettier-ignore
     ])
-    expect(tree.published[0]!.size).toBeTypeOf('number')
     expect(await h.adapter.getLibraryVersionFile('post', '1.0.0', 'template.ts')).toMatchObject({
       path: 'template.ts',
       source: 'x',
@@ -256,7 +263,30 @@ describe.each([
     // A module's versions are its history, not part of its tree.
     await create(item('m'))
     await publish('m', '1.0.0')
-    expect((await h.adapter.getLibraryTree('m', 'module')).published).toEqual([])
+    expect((await h.adapter.getLibraryTree('m', 'module')).map((f) => f.path)).toEqual(['index.ts'])
+    // The newest version's folder comes first.
+    await h.adapter.publishLibraryVersion(
+      {
+        id: 'post@2',
+        item: { itemId: 'post', projectId: 'p-101', workspaceId: 'ws-sales' },
+        version: '1.0.1',
+        expectedSeq: 1,
+        files: [{ path: 'node.json', source: '{}', hash: 'a2', size: 2 }],
+        imports: [],
+        publishedBy: 'u-ama',
+        removePaths: [],
+        rewrite: null,
+        convention: CONVENTION,
+      },
+      3,
+    )
+    expect((await h.adapter.getLibraryTree('post', 'node')).map((f) => f.path)).toEqual([
+      'icon.svg',
+      '1.0.1/node.json',
+      '1.0.0/node.json',
+      '1.0.0/template.ts',
+    ])
+    expect(await h.adapter.getLibraryTree('nope', 'node')).toEqual([])
   })
 
   it('lists one owner’s items with their trees, never another owner’s', async () => {
@@ -286,7 +316,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: ['1.0.0/node.json'],
         rewrite: null,
-        usageSlugs: [],
+        convention: CONVENTION,
       },
       3,
     )
@@ -300,12 +330,18 @@ describe.each([
     // The project's modules come along by slug only, never another workspace's.
     expect(salesTree.projectModules).toEqual([{ id: 'proj', slug: 'proj', latestVersion: null }])
     const [fmt, post] = sales
-    expect(fmt).toMatchObject({ kind: 'module', latestVersion: null, published: [] })
-    expect(fmt!.files.map((f) => f.path)).toEqual(['index.ts'])
-    expect(fmt!.files[0]).not.toHaveProperty('source')
+    // Path and hash alone: no source, and nothing the explorer does not draw.
+    expect(fmt).toMatchObject({
+      kind: 'module',
+      latestVersion: null,
+      files: [{ path: 'index.ts', hash: 'h1', readOnly: false }],
+    })
+    expect(Object.keys(fmt!.files[0]!).sort()).toEqual(['hash', 'path', 'readOnly'])
     expect(post!.latestVersion).toBe('1.0.0')
-    expect(post!.files.map((f) => f.path)).toEqual(['icon.svg'])
-    expect(post!.published.map((f) => `${f.version}/${f.path}`)).toEqual(['1.0.0/node.json'])
+    expect(post!.files).toEqual([
+      { path: 'icon.svg', hash: 'c', readOnly: false },
+      { path: '1.0.0/node.json', hash: 'a', readOnly: true },
+    ])
 
     const project = await h.adapter.getLibraryOwnerTree({ projectId: 'p-101', workspaceId: null })
     expect(project.items.map((i) => i.slug)).toEqual(['proj'])
@@ -324,11 +360,22 @@ describe.each([
     })
     await publish('fmt', '1.0.0')
     await publish('fmt', '1.0.1')
-    const sources = await h.adapter.getLibraryItemSources('fmt')
-    expect(sources.latest).toEqual({
-      version: '1.0.1',
-      files: files(2).map((f) => ({ path: f.path, source: f.source })),
+    // A module copies its working files alone: its versions are not read.
+    expect((await h.adapter.getLibraryItemSources('fmt')).latest).toBeNull()
+
+    // A node copies its latest version when no draft folder is open.
+    await create(item('pill', { kind: 'node' }))
+    expect((await h.adapter.getLibraryItemSources('pill')).latest).toBeNull()
+    await publish('pill', '1.0.0')
+    await publish('pill', '1.0.1')
+    expect(await h.adapter.getLibraryItemSources('pill')).toEqual({
+      files: [{ path: 'index.ts', source: 'export {}' }],
+      latest: {
+        version: '1.0.1',
+        files: files(2).map((f) => ({ path: f.path, source: f.source })),
+      },
     })
+    expect(await h.adapter.getLibraryItemSources('nope')).toEqual({ files: [], latest: null })
   })
 
   it('writes a bumped file before the version, and refuses when it changed since read', async () => {
@@ -342,7 +389,7 @@ describe.each([
       imports: [],
       publishedBy: null,
       removePaths: [],
-      usageSlugs: [],
+      convention: CONVENTION,
     }
     const file = { id: 'x', itemId: 'm', path: 'index.ts', source: 'bumped', hash: 'h2', size: 6 }
     expect(
@@ -504,9 +551,10 @@ describe.each([
       latestVersion: '1.0.0',
       usedBy: 0,
     })
-    expect(sales.own[0]!.publishedAt).toMatch(/Z$/)
     expect(sales.own[0]!.updatedAt).toMatch(/Z$/)
-    expect(sales.own[1]).toMatchObject({ latestVersion: null, publishedAt: null })
+    expect(sales.own[1]).toMatchObject({ latestVersion: null })
+    // A row carries no publish time: the page shows none (the version list has its own).
+    expect(sales.own[0]).not.toHaveProperty('publishedAt')
     // The project's own items, never another workspace's.
     expect(sales.fromProject.map((r) => r.id)).toEqual(['p-mod'])
     expect(sales.marketplace).toEqual([])
@@ -529,16 +577,91 @@ describe.each([
   it('restores a version into the working copy and rewrites the uses in the same unit', async () => {
     await create(item('fmt', { slug: 'fmt' }))
     await create(item('m'))
-    await h.adapter.restoreLibraryVersion({
-      item: { itemId: 'm', projectId: 'p-101', workspaceId: 'ws-sales' },
-      removePaths: ['index.ts'],
-      files: [{ id: 'r1', itemId: 'm', path: 'lib/a.ts', source: 'a', hash: 'ha', size: 1 }],
-      usageSlugs: ['fmt'],
+    await publish('m', '1.0.0')
+    const restore = (expectedSeq: number) =>
+      h.adapter.restoreLibraryVersion({
+        item: { itemId: 'm', projectId: 'p-101', workspaceId: 'ws-sales' },
+        expectedSeq,
+        files: [
+          {
+            id: 'r1',
+            itemId: 'm',
+            path: 'lib/a.ts',
+            source: "import '#modules/fmt'",
+            hash: 'ha',
+            size: 21,
+          },
+        ],
+        imports: ['fmt'],
+        convention: CONVENTION,
+      })
+    // Judged against a latest a publish has since moved: nothing changes.
+    expect(await restore(0)).toBe(false)
+    expect((await h.adapter.listLibraryFileSummaries('m')).map((f) => f.path)).toEqual(['index.ts'])
+    expect((await h.adapter.getLibraryUsages('u-ama', 'fmt')).usedBy.visible).toEqual([])
+
+    // A file created since the caller looked is replaced with the rest.
+    await h.adapter.writeLibraryFile({
+      file: {
+        id: 'late',
+        itemId: 'm',
+        path: 'late.ts',
+        source: "import '#modules/gone'",
+        hash: 'hl',
+        size: 22,
+      },
+      mode: 'put',
+      limits: { maxFiles: 100, maxTotalBytes: 1e6 },
+      imports: { ...CONVENTION, added: ['gone'], removed: [] },
     })
+    expect(await restore(1)).toBe(true)
     expect((await h.adapter.listLibraryFileSummaries('m')).map((f) => f.path)).toEqual(['lib/a.ts'])
     expect((await h.adapter.getLibraryUsages('u-ama', 'fmt')).usedBy.visible).toMatchObject([
       { id: 'm' },
     ])
+    // The replaced file's import went with it.
+    const slugs = await h.db
+      .select({ slug: h.schema.libraryUsages.slug })
+      .from(h.schema.libraryUsages)
+      .where(eq(h.schema.libraryUsages.consumerItemId, 'm'))
+    expect(slugs.map((row: { slug: string }) => row.slug)).toEqual(['fmt'])
+  })
+
+  it('keeps the one file a restore is told to keep, and adds it only when missing', async () => {
+    await create(item('n', { kind: 'node', files: [] }))
+    const icon = (source: string) => ({
+      id: `icon-${source}`,
+      itemId: 'n',
+      path: 'icon.svg',
+      source,
+      hash: `h-${source}`,
+      size: source.length,
+    })
+    const folderFile = (version: string) => ({
+      id: `t-${version}`,
+      itemId: 'n',
+      path: `${version}/template.ts`,
+      source: 'export {}',
+      hash: 'ht',
+      size: 9,
+    })
+    const restore = (version: string, iconSource: string) =>
+      h.adapter.restoreLibraryVersion({
+        item: { itemId: 'n', projectId: 'p-101', workspaceId: 'ws-sales' },
+        expectedSeq: 0,
+        keepPath: 'icon.svg',
+        files: [folderFile(version)],
+        filesIfAbsent: [icon(iconSource)],
+        imports: [],
+        convention: CONVENTION,
+      })
+    expect(await restore('1.0.1', 'from-version')).toBe(true)
+    expect(await restore('1.0.2', 'again')).toBe(true)
+    const stored = Object.fromEntries(
+      (await h.adapter.listLibraryFiles('n')).map((f) => [f.path, f.source]),
+    )
+    // The open folder was replaced; the icon the working copy had stayed.
+    expect(stored).toEqual({ '1.0.2/template.ts': 'export {}', 'icon.svg': 'from-version' })
   })
 
   it('cascades a deleted consumer’s usage rows away', async () => {
@@ -611,7 +734,7 @@ describe.each([
           publishedBy: null,
           removePaths: ['1.0.1/node.json'],
           rewrite: null,
-          usageSlugs: [],
+          convention: CONVENTION,
         },
         1,
       ),
@@ -699,7 +822,7 @@ describe.each([
         publishedBy: null,
         removePaths: [],
         rewrite: null,
-        usageSlugs: ['fmt'],
+        convention: CONVENTION,
       },
       3,
     )

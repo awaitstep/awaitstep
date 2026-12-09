@@ -13,6 +13,7 @@ import {
   mockDb,
   recordedAuditEvents,
   resetStore,
+  storedDeployments,
   TEST_ORG_ID,
   TEST_PROJECT_ID,
   TEST_USER_ID,
@@ -159,9 +160,9 @@ function sseReader(res: Response) {
   return { next, rest }
 }
 
-async function deployment(id: string) {
-  const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
-  return data.find((d) => d.id === id)
+/** The stored row: who cancelled it stays there, off the list. */
+function deployment(id: string) {
+  return storedDeployments('wf-1').find((d) => d.id === id)
 }
 
 describe('cancelling a deploy', () => {

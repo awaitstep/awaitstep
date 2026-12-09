@@ -421,6 +421,34 @@
       "when": 1796797522080,
       "tag": "0059_run_step_bounds",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796812765124,
+      "tag": "0060_lookup_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796824875753,
+      "tag": "0061_connection_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1796828013630,
+      "tag": "0062_index_upkeep",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1796843584958,
+      "tag": "0063_step_identity_key",
+      "breakpoints": true
     }
   ]
 }

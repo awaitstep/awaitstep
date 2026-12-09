@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { createRateLimiter, tooManyRequests } from '../middleware/rate-limit.js'
+import { createBudget, createRateLimiter, tooManyRequests } from '../middleware/rate-limit.js'
 import type { AppEnv } from '../types.js'
 
 describe('tooManyRequests', () => {
@@ -34,5 +34,26 @@ describe('createRateLimiter', () => {
     const refused = await app.request('/')
     expect(refused.status).toBe(429)
     expect(await refused.json()).toEqual({ error: tooManyRequests(60_000) })
+  })
+})
+
+describe('createBudget', () => {
+  // A resend of an invitation that is not there hands its unit back: a miss costs the sender nothing.
+  it('gives a spend back to its own window, and never more than was spent', () => {
+    const budget = createBudget({ windowMs: 60_000, max: 2 })
+    expect(budget.take('ama', 2, 0)).toBe(true)
+    expect(budget.take('ama', 1, 1)).toBe(false)
+    budget.giveBack('ama', 1, 0, 2)
+    expect(budget.take('ama', 1, 3)).toBe(true)
+    // Nothing to give back to someone who spent nothing, or more than was spent.
+    budget.giveBack('ben', 5, 0, 4)
+    budget.giveBack('ama', 5, 0, 4)
+    expect(budget.take('ama', 2, 5)).toBe(true)
+    expect(budget.take('ama', 1, 6)).toBe(false)
+    expect(budget.take('ben', 3, 6)).toBe(false)
+    // A spend from a window that has ended is not handed to the one opened since.
+    expect(budget.take('ama', 2, 60_001)).toBe(true)
+    budget.giveBack('ama', 1, 6, 60_002)
+    expect(budget.take('ama', 1, 60_003)).toBe(false)
   })
 })

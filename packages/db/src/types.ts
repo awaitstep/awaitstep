@@ -103,12 +103,12 @@ export interface ReserveTestSessionLimits {
 export type TestSessionExpiry = 'idle' | 'lifetime' | 'start-timeout' | null
 
 /**
- * A session with the workflow it belongs to, resolved in one query. Access is
- * verified through the workflow's project, never a column on the session.
+ * A session its owner may reach, resolved in one query. Access is verified
+ * through the workflow's project, never a column on the session; the
+ * workflow's own columns are not read.
  */
 export interface OwnedTestSession {
   session: TestSession
-  workflow: Workflow
   expiry: TestSessionExpiry
 }
 
@@ -159,14 +159,81 @@ export type WorkflowVersionListItem = Pick<
 > &
   Authored
 
-export interface UpdateVersionData {
-  ir?: string
-  locked?: number
-  /** An undeployed version saved over in place takes its new saver… */
-  createdBy?: string
-  /** …and the time: for a draft, `created_at` reads as when it was last saved. */
-  createdAt?: string
+/** One project file write, judged where it lands. */
+export interface WorkflowFileWrite {
+  file: UpsertWorkflowFileData
+  /**
+   * `create`: only where the path is free. `put`: create or replace.
+   * `replace`: only over a stored file holding that hash (`'*'`: any stored file).
+   */
+  mode: 'create' | 'put' | { replace: string }
+  /** The project's caps, checked in the write's own statement: a file over either is not written. */
+  limits: { maxFiles: number; maxTotalBytes: number }
 }
+
+export interface WorkflowFileRemoval {
+  workflowId: string
+  path: string
+  expectedHash?: string
+  /** The workflow settings the file stood in for, cleared with it. */
+  retire?: { triggerCode?: null; dependencies?: null }
+}
+
+/** A handler conversion's writes, stored together or not at all. */
+export interface HandlerConversionWrite {
+  workflowId: string
+  /** The annotation file the modules replace: everything waits on it still holding this hash. */
+  replaces?: { path: string; hash: string }
+  files: UpsertWorkflowFileData[]
+  /** The workflow's stored deploy settings the declarations were folded into, by row id. */
+  configs: { id: string; config: string }[]
+}
+
+/** A stored project file a save replaces — or, with no `file`, removes — while it still has `expectedHash`. */
+export interface WorkflowFileSwap {
+  path: string
+  expectedHash: string
+  file: UpsertWorkflowFileData | null
+}
+
+/** What a save does to the version row itself. */
+export type VersionWrite =
+  /** A new row: at `version`, or at the workflow's next number when left out. */
+  | { as: 'new'; id: string; ir: string; createdBy?: string; version?: number }
+  /** Over the draft `latest`, while it still holds the text read and never went out on any account. */
+  | { as: 'over'; latest: WorkflowVersion; ir: string; createdBy: string }
+  /** No write: `latest` already holds the text, and only what follows it catches up. */
+  | { as: 'kept'; latest: Pick<WorkflowVersion, 'id' | 'ir'> }
+
+/**
+ * One save of a workflow's version with everything that follows it, stored
+ * as one unit (`saveVersion`). What follows is written only while the
+ * version is still the one the save means.
+ */
+export interface VersionSave {
+  workflowId: string
+  write: VersionWrite
+  /** Project files created where their path is free; a stored path keeps its content. */
+  seeds?: UpsertWorkflowFileData[]
+  swaps?: WorkflowFileSwap[]
+  /** Makes these the workflow's whole file set (a revert); with a `new` write only. */
+  files?: UpsertWorkflowFileData[]
+  /** Makes these the workflow's whole set of library uses; left out, the rows stay as they are. */
+  uses?: { slugs: string[]; nodeItemIds: string[] }
+}
+
+export interface VersionSaveOutcome {
+  /** The version row as written; null when the write lost its race, and for a `kept` save. */
+  version: WorkflowVersion | null
+  /** How many project files the unit created, replaced or removed (a revert's clear-out aside). */
+  filesWritten: number
+}
+
+/** A version as a lock or unlock answers it: its lock, without its IR. */
+export type VersionLockRecord = Pick<
+  WorkflowVersion,
+  'id' | 'workflowId' | 'version' | 'locked' | 'createdAt'
+>
 export type Connection = InferSelectModel<typeof connections>
 
 /**
@@ -204,8 +271,13 @@ export type TakedownTarget = Connection & {
  */
 export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'deployed' | 'missing'
 
-/** How a connection delete went: `stillDeployed` workflows went out with it and were not taken down. */
-export type ConnectionDeleteOutcome = 'deleted' | 'missing' | { stillDeployed: number }
+/**
+ * How a connection delete went: the row as it was deleted, `missing` when no
+ * such row was there, or how many workflows are still deployed with it (it
+ * was not deleted: its credentials are the only way to take them down).
+ */
+export type ConnectionDeleteOutcome =
+  { deleted: DeletedConnection } | 'missing' | { stillDeployed: number }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -385,10 +457,10 @@ export interface RunStepsMark {
 export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> {
   /**
    * The account, while it is one of the project's or the workflow is still
-   * live on it. Its credentials, decrypted (for naming it, never sent on),
-   * only while it is one of the project's.
+   * live on it. Its account id's last characters only while it is one of the
+   * project's.
    */
-  account: { name: string; credentials: string | null } | null
+  account: { name: string; accountSuffix: string | null } | null
 }
 
 /**
@@ -475,13 +547,29 @@ export interface ConnectionTokenCheck {
 }
 
 /**
+ * What is not secret about a connection's credentials: stored beside them by
+ * every write of them, so nothing that lists accounts reads or decrypts the
+ * credentials to show it. Worked out by the caller, which knows the provider.
+ */
+export interface ConnectionFacts {
+  /** The account id's last characters; null when the credentials name none. */
+  accountSuffix: string | null
+  /** An OAuth grant renews itself; an API token is pasted and expires on its own. */
+  authKind: 'api-token' | 'oauth'
+  /** Whether the provider reads the credentials as able to deploy at all. */
+  canDeploy: boolean
+}
+
+/**
  * Called after a connection is read and its credentials decrypted, so a
  * short-lived credential (an OAuth access token) can be renewed before the
  * caller uses it. Null means nothing changed; otherwise the new credentials
- * are persisted by the adapter and used for this read.
+ * are persisted by the adapter, with their facts, and used for this read.
  */
 export interface ConnectionRefresh {
-  (connection: Connection): Promise<{ credentials: string; token?: ConnectionTokenCheck } | null>
+  (
+    connection: Connection,
+  ): Promise<{ credentials: string; facts: ConnectionFacts; token?: ConnectionTokenCheck } | null>
 }
 
 /** A new connection: what it is, and which projects it serves (every one unless narrowed). */
@@ -491,6 +579,8 @@ export interface ConnectionWrite {
   name: string
   /** Plain JSON; encrypted on the way in. */
   credentials: string
+  /** Every route gives them; a row made without (a fixture's) lists as a pasted token with no account named. */
+  facts?: ConnectionFacts
   /** Default true: serves every project, including ones created later. */
   allProjects?: boolean
   /** The organization's projects it serves when `allProjects` is false. */
@@ -501,19 +591,56 @@ export interface ConnectionWrite {
 }
 
 /** A change to a connection: what is given changes; a project list replaces the old one. */
-export interface ConnectionUpdate {
+/** Where a connection sits, without its credentials: what an ownership check reads. */
+export interface ConnectionPlace {
+  id: string
+  provider: string
+  name: string
+  /** The project that owns it; null for one of the organization's. */
+  projectId: string | null
+  /** When it was last written: what a write that read it earlier compares with. */
+  updatedAt: string
+}
+
+/**
+ * A connection that was just deleted, credentials decrypted: what the route
+ * needs to withdraw its grant at the provider. Never part of a response.
+ */
+export interface DeletedConnection {
+  id: string
+  provider: string
+  name: string
+  credentials: string
+}
+
+/**
+ * New credentials always come with their facts: a write of one without the
+ * other would leave the lists showing the account the old credentials named.
+ */
+export type ConnectionSecretChange =
+  { credentials: string; facts: ConnectionFacts } | { credentials?: undefined; facts?: undefined }
+
+export type ConnectionUpdate = ConnectionUpdateFields & ConnectionSecretChange
+
+export interface ConnectionUpdateFields {
   organizationId: string
+  /** Leaves a connection of any of these providers as it is: the write finds no row. */
+  exceptProviders?: readonly string[]
   /** Only when the connection is this project's own: a project admin replacing its token. */
   ownedBy?: string
   name?: string
-  /** Plain JSON; encrypted on the way in. */
-  credentials?: string
   allProjects?: boolean
   projectIds?: string[]
   token?: ConnectionTokenCheck
   visibleTo?: ConnectionListOptions['visibleTo']
   /** Only update the row still at this `updatedAt`: a refresh must not clobber a reconnect. */
   expectedUpdatedAt?: string
+  /**
+   * Group-key prefixes of the organization's notifications the change makes
+   * stale (a replaced token's warnings): deleted in the update's own unit,
+   * and only when the update lands.
+   */
+  clearNotices?: string[]
   /**
    * Only while no workflow is still deployed with the connection: for credentials that name another
    * account, where a takedown would look for the Worker afterwards and not find it.
@@ -532,20 +659,34 @@ export interface ConnectionListOptions {
   visibleTo?: 'all' | { userId: string } | { projectId: string } | { projectIds: string[] }
 }
 
-/** One of the organization's own accounts, credentials decrypted (the route derives from them, never sends them). */
-export interface ConnectionAccountRow {
+/** One of the organization's own accounts; its credentials are not read. */
+export interface ConnectionAccountRow extends ConnectionFacts {
   id: string
-  /** Read by the route to ask the provider about the credentials; not part of the page's row. */
   provider: string
   name: string
-  credentials: string
   tokenStatus: string
   /** The cursor's timestamp. */
   createdAt: string
 }
 
-/** A connection as the dashboard lists it (credentials decrypted; the route redacts them). */
-export interface ConnectionListRow extends Connection {
+/**
+ * A connection as its list and its writes answer it: its facts and never its
+ * credentials, and no organization or creator id, which no reader of the row uses.
+ */
+export interface ConnectionListRow
+  extends
+    ConnectionFacts,
+    Pick<
+      Connection,
+      | 'id'
+      | 'provider'
+      | 'name'
+      | 'tokenStatus'
+      | 'tokenExpiresAt'
+      | 'tokenCheckedAt'
+      | 'createdAt'
+      | 'updatedAt'
+    > {
   createdByName: string | null
   allProjects: boolean
   projects: { id: string; name: string; slug: string }[]
@@ -553,27 +694,33 @@ export interface ConnectionListRow extends Connection {
   deployments: { count: number; lastAt: string | null }
 }
 
-export interface ConnectionCoverage {
+/** An account as a deploy of one workflow reads it, in one statement. */
+export interface DeployConnection {
   connection: Connection
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
+  /** The version of the workflow live on it is locked: nothing replaces it there. */
+  liveLocked: boolean
+  /** The workflow's settings saved for it, as stored; null with none. */
+  storedConfig: string | null
 }
 
 /** Deploy's settings lookup for one account: no credentials, the stored config as saved. */
 export interface DeployConfigLookup {
   provider: string
+  /** The account's name, for the record of a settings change. */
+  name: string
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
   /** The workflow's stored deployment config on this account (JSON text), if any. */
   config: string | null
 }
 
-/** One of a project's accounts as its Connections page lists it; credentials decrypted. */
-export interface ProjectConnectionRow {
+/** One of a project's accounts as its Connections page lists it; its credentials are not read. */
+export interface ProjectConnectionRow extends ConnectionFacts {
   id: string
   provider: string
   name: string
-  credentials: string
   createdByName: string | null
   scope: 'shared' | 'project'
   tokenStatus: string
@@ -599,10 +746,10 @@ export interface ProjectConnectionsRows {
   workspaces: ProjectWorkspaceConnectionRow[]
 }
 
-/** A project's default and one workspace's account, for Settings; credentials decrypted. */
+/** A project's default and one workspace's account, for Settings; no credentials are read. */
 export interface ProjectConnectionSummaryRow {
   /** Null with none, and when a workspace was asked for (its row doesn't show the default). */
-  default: { id: string; name: string; credentials: string } | null
+  default: { id: string; name: string; accountSuffix: string | null } | null
   /** Null when no workspace was asked for, or the reader can't open the one asked for. */
   workspace: Pick<
     ProjectWorkspaceConnectionRow,
@@ -610,12 +757,12 @@ export interface ProjectConnectionSummaryRow {
   > | null
 }
 
-/** An organization account as a project's Add connection lists it; credentials decrypted. */
+/** An organization account as a project's Add connection lists it; its credentials are not read. */
 export interface AvailableConnectionRow {
   id: string
   provider: string
   name: string
-  credentials: string
+  accountSuffix: string | null
   tokenStatus: string
   tokenExpiresAt: string | null
   state: 'added' | 'available' | 'restricted'
@@ -623,11 +770,10 @@ export interface AvailableConnectionRow {
 }
 
 /** An account Deploy offers; `chosen` marks the workspace's, else the project's, default. */
-export interface DeployTargetRow {
+export interface DeployTargetRow extends ConnectionFacts {
   id: string
   provider: string
   name: string
-  credentials: string
   scope: 'shared' | 'project'
   tokenStatus: string
   tokenExpiresAt: string | null
@@ -644,8 +790,15 @@ export interface ProjectConnectionCreate {
   name: string
   /** Plain JSON; encrypted on the way in. */
   credentials: string
+  /** As `ConnectionWrite.facts`. */
+  facts?: ConnectionFacts
   token?: ConnectionTokenCheck
   makeDefault: boolean
+  /**
+   * Also points this workspace of the project at the new account, in the
+   * same unit: when the workspace isn't the project's, nothing is written.
+   */
+  forWorkspace?: { workspaceId: string; setBy: string }
 }
 
 export interface ProjectConnectionRemoval {
@@ -663,6 +816,8 @@ export interface ProjectConnectionRemoval {
   blockedElsewhere: number
   /** Kept because its provider is one the caller named as not removable. */
   fixed: boolean
+  /** The owned account's row as the removal deleted it; absent when nothing was deleted. Never sent. */
+  deleted?: DeletedConnection
 }
 
 /** What a workspace's account change found: null fields name what refused it. */
@@ -799,7 +954,20 @@ export interface LiveDeploymentRow {
   deployedByName: string | null
 }
 
-export type DeploymentListItem = Deployment &
+/** A deployment on a list: what the list shows, never its config snapshot or its people's ids. */
+export type DeploymentListItem = Pick<
+  Deployment,
+  | 'id'
+  | 'workflowId'
+  | 'versionId'
+  | 'connectionId'
+  | 'serviceName'
+  | 'status'
+  | 'error'
+  | 'createdAt'
+  | 'startedAt'
+  | 'takenDownAt'
+> &
   Authored & {
     /** The deployed version's number (kept after the version is deleted) and its lock (null then). */
     version: number | null
@@ -838,16 +1006,58 @@ export interface ApiKeyWorkspaceScope {
   revokedAt: string | null
 }
 
+/** Someone a removal took out of an organization, as its audit row names them and it. */
+export interface RemovedMember {
+  /** Their name, or their email when the name is blank. */
+  personName: string | null
+  organizationName: string | null
+}
+
 /**
- * An API key as request-time auth reads it: the row (its organization is
- * always set now), whether its creator is still a member of that
+ * A key as its pages show it: never its hash, its organization, the key that
+ * minted it or who did.
+ */
+export type ApiKeyRecord = Pick<
+  ApiKey,
+  | 'id'
+  | 'level'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'permissions'
+  | 'expiresAt'
+  | 'lastUsedAt'
+  | 'revokedAt'
+  | 'createdAt'
+>
+
+/** A key as a revoke answers it: the record, and the hash anything caching keys forgets it by. */
+export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash'>
+
+/**
+ * An API key as request-time auth reads it: what a request is judged by (its
+ * organization is always set now; the hash is the caller's own, and is not
+ * read back), whether its creator is still a member of that
  * organization, whether the key that minted it is still live, and the key's
  * LIVE scope set — the project or workspace ids it still reaches. The
  * addressed place is matched against that set; the creator's standing on the
  * place is resolved per-request by the scope middleware, so no per-scope
  * grant travels on this shape.
  */
-export type ApiKeyAuth = ApiKey & {
+export type ApiKeyAuth = Pick<
+  ApiKey,
+  | 'id'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'level'
+  | 'permissions'
+  | 'expiresAt'
+  | 'lastUsedAt'
+  | 'organizationId'
+  | 'createdBy'
+  | 'parentKeyId'
+> & {
   createdByIsMember: boolean
   /** The creator's role in the key's organization: a key acts with the standing of whoever minted it. */
   createdByRole: string | null
@@ -865,7 +1075,7 @@ export type ApiKeyAuth = ApiKey & {
  * project or workspace with its own revoked state, so a page can show which
  * slices are live and offer to revoke the ones it owns.
  */
-export type ApiKeyListItem = ApiKey & {
+export type ApiKeyListItem = ApiKeyRecord & {
   createdByName: string | null
   /** The project scope set (project-level keys); empty for the other levels. */
   projects: ApiKeyProjectScope[]
@@ -956,7 +1166,13 @@ export interface VariableReach {
 export type VariableReachInput = { all: true } | { all: false; ids: string[] }
 
 /** An org-wide variable with how many projects (the viewer can open) set their own value. */
-export type OrgEnvVar = EnvVar & { overriddenIn: number; reach: VariableReach }
+/**
+ * A variable as every read and write answers it: a secret's value is never
+ * read from the database (null). Only a deploy's resolution reads the values.
+ */
+export type ShownEnvVar = Omit<EnvVar, 'value'> & { value: string | null }
+
+export type OrgEnvVar = ShownEnvVar & { overriddenIn: number; reach: VariableReach }
 
 /** The place a resolved value comes from; `name` is null in a schema without the org table. */
 export interface VariableSource {
@@ -966,7 +1182,7 @@ export interface VariableSource {
 }
 
 /** Project settings → Variables: each name once, the project's value over the org's. */
-export type ResolvedProjectVariable = EnvVar & {
+export type ResolvedProjectVariable = ShownEnvVar & {
   level: 'organization' | 'project'
   setAt: VariableSource
   /** The workspaces the viewer can open that set their own value. */
@@ -976,7 +1192,7 @@ export type ResolvedProjectVariable = EnvVar & {
 }
 
 /** Workspace settings → Variables: each name once, the closest level winning. */
-export type ResolvedWorkspaceVariable = EnvVar & {
+export type ResolvedWorkspaceVariable = ShownEnvVar & {
   level: VariableLevel
   source: VariableSource
   /** The level whose value this one replaces, when it replaces one. */
@@ -985,6 +1201,8 @@ export type ResolvedWorkspaceVariable = EnvVar & {
 export type Project = InferSelectModel<typeof projects>
 export type Workspace = InferSelectModel<typeof workspaces>
 export type InstalledNode = InferSelectModel<typeof installedNodes>
+/** An install as its list and its writes answer it: never the bundle, which the node reads fetch. */
+export type InstalledNodeRow = Omit<InstalledNode, 'bundle' | 'organizationId'>
 export type DeploymentConfig = InferSelectModel<typeof deploymentConfigs>
 
 // Dashboard scope (B1): what `/{org}/{project}/{workspace}` names, with the
@@ -1004,6 +1222,18 @@ export type WorkspaceRef = { id: string } | { org: string; project: string; work
 
 /** A workspace within a project the caller already holds: by id or by slug. */
 export type WorkspaceInProjectRef = { id: string } | { slug: string }
+
+/** A workspace as a workspace key names it by slug: the one with that slug among the key's own. */
+export interface KeyWorkspaceRef {
+  slug: string
+  among: readonly string[]
+}
+
+/** What a project key holds a read to: its own projects, and the slug it named beside an id. */
+export interface KeyProjectHold {
+  projectIds: readonly string[]
+  slug?: string
+}
 
 export interface OrgMemberSummary {
   id: string
@@ -1220,6 +1450,8 @@ export interface ProjectMoveOutcome {
   updatedAt: string
   fromName: string | null
   toName: string | null
+  /** The mover's role in the target organization; null when they are not a member of it. */
+  moverTargetRole: string | null
   /** Its workflows still deployed: a move leaves their Workers reporting under the organization they left. */
   stillDeployed: number
 }
@@ -1329,6 +1561,13 @@ export interface UpdateWorkspaceData {
   colour?: string
 }
 
+/** A workflow that moved to another workspace, with that workspace's name. */
+export interface MovedWorkflow {
+  id: string
+  name: string
+  movedTo: string
+}
+
 export type RunResultFilter = 'succeeded' | 'failed' | 'running'
 
 export interface WorkspaceRunFilter {
@@ -1343,7 +1582,13 @@ export interface WorkspaceRunFilter {
   limit?: number
 }
 
-export interface WorkspaceRunRow extends WorkflowRun {
+/** A run as a list shows it: no input, output or error, which its own page reads. */
+export type RunListRow = Pick<
+  WorkflowRun,
+  'id' | 'workflowId' | 'versionId' | 'versionNumber' | 'status' | 'createdAt' | 'updatedAt'
+>
+
+export interface WorkspaceRunRow extends RunListRow {
   workflowName: string
   kind: 'workflow' | 'script'
 }
@@ -1432,7 +1677,8 @@ export interface WorkspacePageOverview {
   description: string | null
   /** The project's first workspace, the one it was made with. */
   firstInProject: boolean
-  counts: WorkspaceCounts
+  /** The counts its tiles draw: what is failing comes with `needsAttention`. */
+  counts: Omit<WorkspaceCounts, 'failing' | 'lastRunAt'>
   /** The last 24 hours, oldest first. */
   runsByHour: RunHour[]
   /** Everyone who can open it, by name, with the rows their role comes from. */
@@ -1545,13 +1791,6 @@ export interface ResourceCounts {
 }
 
 /** A workflow whose latest run failed, with where it lives and that run. */
-export interface FailingWorkflow {
-  workflow: { id: string; name: string; kind: 'workflow' | 'script' }
-  project: { slug: string; name: string }
-  workspace: { slug: string; name: string; colour: string }
-  run: WorkflowRun
-}
-
 // Access below the organization (B2): the membership rows one person's
 // standing comes from, and what the people pages read. The role table that
 // turns rows into roles is `resolveRoles` in @awaitstep/ir; the adapters
@@ -1569,8 +1808,13 @@ export type WorkspaceGrant = WorkspaceMember['role']
 
 /** A workspace grant as a write left it, with the person's name for the audit log (B7). */
 /** `personName`: the person's name, or their email when the name is blank (for the audit log). */
-export type NamedWorkspaceMember = WorkspaceMember & { personName: string | null }
-export type NamedProjectMember = ProjectMember & { personName: string | null }
+/** A grant as its write answers it: where, who and the role, with the person's name for the audit log. */
+export type NamedWorkspaceMember = Pick<WorkspaceMember, 'workspaceId' | 'userId' | 'role'> & {
+  personName: string | null
+}
+export type NamedProjectMember = Pick<ProjectMember, 'projectId' | 'userId' | 'role'> & {
+  personName: string | null
+}
 
 /** The rows behind one person's standing at one place; null where there is no row. */
 export interface GrantRows {
@@ -1582,7 +1826,8 @@ export interface GrantRows {
 
 /** A project the caller can open, with their rows there; `workspace` when one was asked for. */
 export interface ProjectAccess extends GrantRows {
-  project: Project
+  /** What a request's scope reads of its project: read on every project-scoped request. */
+  project: Pick<Project, 'id' | 'organizationId' | 'name' | 'slug'>
   workspace: WorkspaceChip | null
 }
 
@@ -1592,9 +1837,29 @@ export interface WorkspaceAccess extends GrantRows, WorkspaceIds {
   projectName: string
 }
 
+/**
+ * A workflow as a request holds it: what the scope checks and most handlers
+ * read. Its variables (encrypted secrets among them), trigger code,
+ * dependencies and legacy deploy config stay in the database until a handler
+ * that uses them reads them itself.
+ */
+export type WorkflowScope = Omit<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
+/**
+ * The columns a request does not hold of its workflow: read, by primary key,
+ * by the handler that builds, checks or answers with them.
+ */
+export type WorkflowBuildColumns = Pick<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
 /** A workflow the caller can open, with their rows in its workspace. */
 export interface WorkflowAccess extends GrantRows {
-  workflow: Workflow
+  workflow: WorkflowScope
   organizationId: string
 }
 
@@ -1612,11 +1877,23 @@ export interface WorkflowInProjectAccess extends WorkflowAccess {
 export interface WorkspacePersonRow extends GrantRows {
   id: string
   name: string
-  email: string
+  /** Null where the read was asked for the reader's own address only, and this is someone else. */
+  email: string | null
   image: string | null
   /** Their latest session's activity, or null. */
   lastActiveAt: string | null
 }
+
+/**
+ * How much of each workspace's roster a list reads: none of it, everyone with
+ * only the reader's own address, or everyone with their address.
+ */
+export type WorkspacePeopleRead = 'none' | 'named' | 'addressed'
+
+/** A project as its own endpoints answer it: no lock columns, which its lock endpoint answers. */
+export type ProjectRecordRow = Omit<Project, 'lockedBy' | 'lockedAt'>
+/** A workspace as its own endpoints answer it: no lock columns. */
+export type WorkspaceRecordRow = Omit<Workspace, 'lockedBy' | 'lockedAt'>
 
 /** One row of Project settings → Members: everyone who can open any of its workspaces. */
 export interface ProjectMemberRow {
@@ -1727,7 +2004,6 @@ export interface InvitationRow {
   id: string
   email: string
   role: string
-  status: string
   expiresAt: string
   createdAt: string
   askedForNewAt: string | null
@@ -1764,6 +2040,22 @@ export interface InvitationChecks {
   workspaces: number
   members: string[]
   pending: string[]
+  /** The words the invitations' emails share, when the caller named who sends them and where to. */
+  wording: InvitationWording | null
+}
+
+/** What an invitation's email says besides its own address and link. */
+export interface InvitationWording {
+  orgName: string
+  inviterName: string
+  /** The first place it opens, by project then workspace name; null for an org-wide invite. */
+  firstPlace: InvitationPlaceRow | null
+}
+
+/** An invitation given a fresh week, as its email reads. */
+export interface ResentInvitation extends InvitationWording {
+  email: string
+  role: string | null
 }
 
 /** An invitation waiting for the session's address, for /dashboard's "Waiting for you". */
@@ -1792,13 +2084,13 @@ export interface AccessRequestRow {
   from: { id: string; name: string }
   to: { id: string; name: string }
   status: AccessRequest['status']
-  alreadyEditing: boolean
   createdAt: string
 }
 
 /** A request as the person it was sent to decides it: with where it is and the asker's standing now. */
 export interface AccessRequestDecision {
-  request: AccessRequest
+  /** Whose request it is, and whether it is still open. */
+  request: Pick<AccessRequest, 'id' | 'status' | 'userId'>
   workspace: { id: string; name: string; projectId: string; organizationId: string }
   asker: GrantRows & { name: string }
   /** The rows of whoever is deciding, in the same workspace: whether they may. */

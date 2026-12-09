@@ -137,7 +137,11 @@ describe('ApiKeysAdapter', () => {
       // p-2 is another org’s project; the owner of org-1 cannot open it.
       const foreign = await db.adapter.createApiKey(projectKey('k-x', ['p-1', 'p-2']))
       expect(foreign).toBeNull()
-      expect(await db.adapter.getApiKeyById('k-x')).toBeNull()
+      expect(
+        db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE id = 'k-x'").get(),
+      ).toEqual({
+        n: 0,
+      })
       expect(await db.adapter.getApiKeyAuthByHash('hash-k-x')).toBeNull()
     })
 

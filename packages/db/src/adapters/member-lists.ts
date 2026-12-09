@@ -12,10 +12,9 @@ import {
   type PaginatedResult,
   type PaginationParams,
 } from '../pagination.js'
-import { aliasedFrom, fieldOf, readJsonArray, type Dialect } from './json-array.js'
+import { aliasedFrom, fieldOf, isoText, readJsonArray, type Dialect } from './json-array.js'
 import { memberPlaces, namedTo, projectGrants, readMemberPlaces } from './org-people.js'
 import { RoleFields, type AccessTables } from './role-fields.js'
-import { toIsoTimestamp } from '../schema/pg/iso-timestamp.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -144,7 +143,7 @@ export class MemberListsAdapter {
         lastActiveAt: fieldOf(
           sql<
             string | null
-          >`(select max(${s.updatedAt}) from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
+          >`(select ${isoText(this.dialect, sql`max(${s.updatedAt})`)} from ${aliasedFrom(s)} where ${s.userId} = ${u.id})`,
         ),
       })
       .from(w)
@@ -162,15 +161,7 @@ export class MemberListsAdapter {
       )
       .orderBy(asc(u.name), asc(u.id))
       .limit(limit + 1)
-    const people = paginateByName(rows, limit)
-    if (this.dialect !== 'pg') return people
-    return {
-      ...people,
-      data: people.data.map((row) => ({
-        ...row,
-        lastActiveAt: row.lastActiveAt ? toIsoTimestamp(row.lastActiveAt) : null,
-      })),
-    }
+    return paginateByName(rows, limit)
   }
 
   private inProject() {

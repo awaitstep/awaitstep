@@ -41,6 +41,8 @@ export interface KeyListQuery extends PaginationParams {
   now: string
   /** An organization admin reads every place a key reaches; anyone else only the one the list is for. */
   everyPlace: boolean
+  /** Whether the viewer manages keys there: only then is a secret's last characters read. */
+  withSuffix: boolean
 }
 
 /** The API keys tables; `DatabaseAdapter` has each. */

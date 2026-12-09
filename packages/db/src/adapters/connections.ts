@@ -5,6 +5,8 @@ import {
   desc,
   eq,
   getTableColumns,
+  gt,
+  isNull,
   lt,
   ne,
   notInArray,
@@ -15,14 +17,16 @@ import {
 import type {
   Connection,
   ConnectionAccountRow,
-  ConnectionCoverage,
   ConnectionDeleteOutcome,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionListRow,
+  ConnectionPlace,
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
+  DeletedConnection,
   DeployConfigLookup,
   DeployedConnection,
   LiveService,
@@ -31,12 +35,14 @@ import type {
   RunPageRow,
   ExpiringConnectionsCheck,
   TakedownTarget,
+  ConnectionFacts,
 } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { clearNoticesQuery } from './notice-clearing.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -48,6 +54,7 @@ import {
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
+import { factColumns, factFields } from './connection-facts.js'
 import { liveOnItsAccount } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
 import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
@@ -89,7 +96,11 @@ function accountOf(deployments: AnyTable, id: string | null, workflowId: string)
   return sql`(select ${n.connectionId} from ${aliasedFrom(n)} where ${n.workflowId} = ${workflowId} and ${n.status} = 'success' and ${n.connectionId} is not null order by ${n.createdAt} desc, ${n.id} desc limit 1)`
 }
 
-type ListedRow = Omit<ConnectionListRow, 'projects' | 'allProjects' | 'deployments'> & {
+type ListedRow = Omit<
+  ConnectionListRow,
+  'projects' | 'allProjects' | 'deployments' | 'canDeploy'
+> & {
+  canDeploy: unknown
   allProjects: unknown
   projects: unknown
   deploymentCount: number | string
@@ -139,9 +150,14 @@ export class ConnectionsAdapter {
     const next = await this.refresh(connection).catch(() => null)
     if (!next) return connection
     const token = next.token
+    // The row's new `updatedAt` is chosen here so the read can hand it on:
+    // a caller that then writes "only if unchanged" compares against it.
+    const refreshedAt = new Date().toISOString()
     const fresh = {
       ...connection,
+      updatedAt: refreshedAt,
       credentials: next.credentials,
+      ...factColumns(next.facts),
       ...(token && {
         tokenStatus: token.status,
         tokenExpiresAt: token.expiresAt,
@@ -149,12 +165,17 @@ export class ConnectionsAdapter {
       }),
     }
     // A failed write (a delete raced it) does not change what this read uses.
-    const persisted = await this.update(connection.id, {
-      organizationId: connection.organizationId,
-      credentials: next.credentials,
-      ...(token && { token }),
-      expectedUpdatedAt: connection.updatedAt,
-    }).catch(() => null)
+    const persisted = await this.update(
+      connection.id,
+      {
+        organizationId: connection.organizationId,
+        credentials: next.credentials,
+        facts: next.facts,
+        ...(token && { token }),
+        expectedUpdatedAt: connection.updatedAt,
+      },
+      refreshedAt,
+    ).catch(() => null)
     // A reconnect or replacement landed first; its credentials are the ones
     // that count, not the ones this refresh just minted.
     return persisted ? fresh : connection
@@ -217,6 +238,7 @@ export class ConnectionsAdapter {
       provider: data.provider,
       name: data.name,
       credentials: await this.encrypt(data.credentials),
+      ...factColumns(data.facts),
       allProjects,
       tokenStatus: data.token?.status ?? 'unchecked',
       tokenExpiresAt: data.token?.expiresAt ?? null,
@@ -248,6 +270,11 @@ export class ConnectionsAdapter {
     return listed ?? null
   }
 
+  /**
+   * The row as stored, credentials decrypted and not refreshed: for the
+   * routes that manage the connection itself (replace its token, reconnect
+   * it), which read what is stored and never call the provider with it.
+   */
   async getById(id: string, organizationId?: string): Promise<Connection | null> {
     const conditions = [eq(this.table.id, id)]
     if (organizationId) conditions.push(eq(this.table.organizationId, organizationId))
@@ -259,40 +286,78 @@ export class ConnectionsAdapter {
     const row = rows[0] ?? null
     if (!row) return null
     row.credentials = await this.tryDecrypt(row.credentials)
-    return this.withFresh(row)
+    return row
+  }
+
+  /** Where the organization's connection sits, without reading its credentials. */
+  async getPlace(id: string, organizationId: string): Promise<ConnectionPlace | null> {
+    const rows = await this.db
+      .select({
+        id: this.table.id,
+        provider: this.table.provider,
+        name: this.table.name,
+        projectId: this.table.projectId,
+        updatedAt: this.table.updatedAt,
+      })
+      .from(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
+      .limit(1)
+    return (rows[0] as ConnectionPlace | undefined) ?? null
   }
 
   /**
-   * The organization's connection with whether it is one of the project's
-   * accounts (added or owned, and still serving it) — one statement, so a
-   * deploy reads the credentials and the check together.
+   * What a deploy of the workflow reads about the organization's account —
+   * its credentials, whether it is one of the project's accounts (added or
+   * owned, and still serving it), whether the version live on it is locked,
+   * and the settings saved for it — one statement, so the deploy makes no
+   * read of its own for any of them.
    */
-  async getForProject(
+  async getForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null> {
+    workflowId: string,
+  ): Promise<DeployConnection | null> {
+    const dc = aliasedTable(this.t.deploymentConfigs, 'ddc')
     const rows = await this.db
       .select({
         connection: this.table,
         covered: fieldOf(
           sql<unknown>`${isProjectsAccount(this.dialect, this.t, this.table, projectId)}`,
         ),
+        // The one rule for live and locked, shared with take down and delete.
+        liveLocked: fieldOf(sql<unknown>`${lockedLiveVersion(this.t, workflowId, id)}`),
+        // Matched by the bound id: an outer column in a select list renders unqualified.
+        storedConfig: sql<
+          string | null
+        >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${id} limit 1)`,
       })
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .limit(1)
-    const row = rows[0] as { connection: Connection; covered: unknown } | undefined
+    const row = rows[0] as
+      | {
+          connection: Connection
+          covered: unknown
+          liveLocked: unknown
+          storedConfig: string | null
+        }
+      | undefined
     if (!row) return null
     const connection = { ...row.connection }
     connection.credentials = await this.tryDecrypt(connection.credentials)
-    return { connection: await this.withFresh(connection), covered: truthy(row.covered) }
+    return {
+      connection: await this.withFresh(connection),
+      covered: truthy(row.covered),
+      liveLocked: truthy(row.liveLocked),
+      storedConfig: row.storedConfig,
+    }
   }
 
   /**
-   * What Deploy's settings read for one account — its provider, whether it
-   * serves the project, and the workflow's stored config on it — one statement,
-   * without reading the credentials.
+   * What Deploy's settings read and write against for one account — its
+   * provider and name, whether it serves the project, and the workflow's
+   * stored config on it — one statement, without reading the credentials.
    */
   async getDeployConfigFor(
     id: string,
@@ -304,6 +369,7 @@ export class ConnectionsAdapter {
     const rows = await this.db
       .select({
         provider: this.table.provider,
+        name: this.table.name,
         covered: fieldOf(
           sql<unknown>`${isProjectsAccount(this.dialect, this.t, this.table, projectId)}`,
         ),
@@ -315,12 +381,18 @@ export class ConnectionsAdapter {
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .limit(1)
-    const row = rows[0] as { provider: string; covered: unknown; config: string | null } | undefined
+    const row = rows[0] as
+      { provider: string; name: string; covered: unknown; config: string | null } | undefined
     if (!row) return null
-    return { provider: row.provider, covered: truthy(row.covered), config: row.config ?? null }
+    return {
+      provider: row.provider,
+      name: row.name,
+      covered: truthy(row.covered),
+      config: row.config ?? null,
+    }
   }
 
-  /** The project's own account (never a shared one), credentials decrypted. */
+  /** The project's own account (never a shared one), as stored: credentials decrypted, not refreshed. */
   async getOwnedByProject(id: string, projectId: string): Promise<Connection | null> {
     const rows = await this.db
       .select()
@@ -330,22 +402,54 @@ export class ConnectionsAdapter {
     const row = (rows[0] as Connection | undefined) ?? null
     if (!row) return null
     row.credentials = await this.tryDecrypt(row.credentials)
-    return this.withFresh(row)
+    return row
+  }
+
+  /**
+   * The rule every "deployed with" read shares: the organization's connection
+   * `id` names (null: the account of the workflow's newest successful deploy),
+   * only if the workflow has a successful deployment made with it. Never a
+   * same-named workflow in another project's account (security review M1, L1).
+   */
+  private deployedWith(id: string | null, organizationId: string, workflowId: string): SQL {
+    const d = aliasedTable(this.t.deployments, 'cdw')
+    return and(
+      sql`${this.table.id} = ${accountOf(this.t.deployments, id, workflowId)}`,
+      eq(this.table.organizationId, organizationId),
+      sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
+    )!
+  }
+
+  /**
+   * Which account the workflow is live on, by `deployedWith`'s rule: its id
+   * and provider, and nothing else. No credential is read, nothing is
+   * refreshed: what a key's probe of the run endpoint answers.
+   */
+  async getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null> {
+    const rows: { id: string; provider: string }[] = await this.db
+      .select({ id: this.table.id, provider: this.table.provider })
+      .from(this.table)
+      .where(this.deployedWith(id, organizationId, workflowId))
+      .limit(1)
+    return rows[0] ?? null
   }
 
   /**
    * The organization's connection, only if the workflow has a successful
-   * deployment made with it — one statement. What a trigger may start: the
-   * workflow it deployed there, never a same-named one in another project's
-   * account (security review M1). A null `id` is the account its newest
-   * successful deploy went out on.
+   * deployment made with it — one statement, with what a run start reads
+   * beside it. What a trigger may start: the workflow it deployed there,
+   * never a same-named one in another project's account (security review
+   * M1). A null `id` is the account its newest successful deploy went out on.
    */
   async getDeployedWith(
     id: string | null,
     organizationId: string,
     workflowId: string,
   ): Promise<DeployedConnection | null> {
-    const d = aliasedTable(this.t.deployments, 'cdw')
     const live = aliasedTable(this.t.deployments, 'cdv')
     const dc = aliasedTable(this.t.deploymentConfigs, 'cdwc')
     const account = accountOf(this.t.deployments, id, workflowId)
@@ -380,13 +484,7 @@ export class ConnectionsAdapter {
         >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${account} limit 1)`,
       })
       .from(this.table)
-      .where(
-        and(
-          sql`${this.table.id} = ${account}`,
-          eq(this.table.organizationId, organizationId),
-          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
-        ),
-      )
+      .where(this.deployedWith(id, organizationId, workflowId))
       .limit(1)
     const row = (rows[0] as DeployedConnection | undefined) ?? null
     if (!row) return null
@@ -406,7 +504,6 @@ export class ConnectionsAdapter {
     organizationId: string,
     workflowId: string,
   ): Promise<TakedownTarget | null> {
-    const d = aliasedTable(this.t.deployments, 'ctd')
     const live = aliasedTable(this.t.deployments, 'ctl')
     const account = accountOf(this.t.deployments, connectionId, workflowId)
     const newestDeploy = (column: SQL | AnyTable) =>
@@ -419,13 +516,7 @@ export class ConnectionsAdapter {
         liveLocked: lockedLiveVersion(this.t, workflowId, connectionId),
       })
       .from(this.table)
-      .where(
-        and(
-          eq(this.table.id, connectionId),
-          eq(this.table.organizationId, organizationId),
-          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
-        ),
-      )
+      .where(this.deployedWith(connectionId, organizationId, workflowId))
       .limit(1)
     const row =
       (rows[0] as (Connection & { liveVersion: number | null; liveLocked: unknown }) | undefined) ??
@@ -562,8 +653,8 @@ export class ConnectionsAdapter {
   /**
    * A run of that workflow as its page opens on it — one statement. Its
    * account is named while it is one of the project's, or the workflow is
-   * still live on it (and it is the organization's); its credentials are
-   * read, for the account id's last characters, only while it is the project's.
+   * still live on it (and it is the organization's); its account id's last
+   * characters only while it is the project's. No credentials are read.
    */
   async getRunPage(
     runId: string,
@@ -593,7 +684,7 @@ export class ConnectionsAdapter {
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
         accountName: sql<string | null>`case when ${ofProject} or ${liveOn} then ${c.name} end`,
-        credentials: sql<string | null>`case when ${ofProject} then ${c.credentials} end`,
+        accountSuffix: sql<string | null>`case when ${ofProject} then ${c.accountSuffix} end`,
       })
       .from(r)
       .leftJoin(c, and(eq(c.id, r.connectionId), eq(c.organizationId, organizationId)))
@@ -601,17 +692,11 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { accountName, credentials, hasParams, ...run } = row
+    const { accountName, accountSuffix, hasParams, ...run } = row
     return {
       ...run,
       hasParams: Number(hasParams) === 1,
-      account:
-        accountName === null
-          ? null
-          : {
-              name: accountName,
-              credentials: credentials === null ? null : await this.tryDecrypt(credentials),
-            },
+      account: accountName === null ? null : { name: accountName, accountSuffix },
     }
   }
 
@@ -719,7 +804,7 @@ export class ConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         tokenStatus: c.tokenStatus,
         createdAt: c.createdAt,
       })
@@ -727,7 +812,6 @@ export class ConnectionsAdapter {
       .where(and(...conditions))
       .orderBy(desc(c.createdAt), desc(c.id))
       .limit(limit + 1)) as ConnectionAccountRow[]
-    for (const row of rows) row.credentials = await this.tryDecrypt(row.credentials)
     return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
@@ -773,11 +857,9 @@ export class ConnectionsAdapter {
     const query = tx
       .select({
         id: c.id,
-        organizationId: c.organizationId,
-        createdBy: c.createdBy,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         allProjects: c.allProjects,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
@@ -812,14 +894,14 @@ export class ConnectionsAdapter {
     return limit === undefined ? query : query.limit(limit)
   }
 
-  /** Rows as the driver returned them → the list's shape, credentials decrypted. */
+  /** Rows as the driver returned them → the list's shape. No credentials are read. */
   private async shape(rows: ListedRow[]): Promise<ConnectionListRow[]> {
     const shaped: ConnectionListRow[] = []
     for (const row of rows) {
       const { deploymentCount, lastDeployAt, ...rest } = row
       shaped.push({
         ...rest,
-        credentials: await this.tryDecrypt(row.credentials),
+        canDeploy: truthy(row.canDeploy),
         allProjects: truthy(row.allProjects),
         projects: readJsonArray<{ id: string; name: string; slug: string }>(row.projects),
         hiddenProjects: Number(row.hiddenProjects),
@@ -856,10 +938,18 @@ export class ConnectionsAdapter {
    * organization's), a project id isn't the organization's, or (with
    * `unlessDeployed`) a workflow is still deployed with it.
    */
-  async update(id: string, data: ConnectionUpdate): Promise<ConnectionListRow | null> {
-    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+  async update(
+    id: string,
+    data: ConnectionUpdate,
+    updatedAt = new Date().toISOString(),
+  ): Promise<ConnectionListRow | null> {
+    const updates: Record<string, unknown> = { updatedAt }
     if (data.name !== undefined) updates.name = data.name
-    if (data.credentials !== undefined) updates.credentials = await this.encrypt(data.credentials)
+    if (data.credentials !== undefined) {
+      updates.credentials = await this.encrypt(data.credentials)
+      // What is not secret about them goes in with them, or the lists would show the old account.
+      if (data.facts) Object.assign(updates, factColumns(data.facts))
+    }
     if (data.token) {
       updates.tokenStatus = data.token.status
       updates.tokenExpiresAt = data.token.expiresAt
@@ -875,6 +965,9 @@ export class ConnectionsAdapter {
       eq(this.table.id, id),
       eq(this.table.organizationId, organizationId),
       data.ownedBy === undefined ? undefined : eq(this.table.projectId, data.ownedBy),
+      data.exceptProviders && data.exceptProviders.length > 0
+        ? notInArray(this.table.provider, [...data.exceptProviders])
+        : undefined,
       data.expectedUpdatedAt === undefined
         ? undefined
         : eq(this.table.updatedAt, data.expectedUpdatedAt),
@@ -910,6 +1003,18 @@ export class ConnectionsAdapter {
           )
         }
       }
+      if (data.clearNotices && data.clearNotices.length > 0) {
+        const landed = aliasedTable(this.table, 'cul')
+        statements.push(
+          clearNoticesQuery(
+            tx,
+            this.t.notifications,
+            { organizationId, prefixes: data.clearNotices },
+            // Only once the update above landed: the row carries the moment it wrote.
+            sql`exists (select 1 from ${aliasedFrom(landed)} where ${landed.id} = ${id} and ${landed.updatedAt} = ${sql.param(updatedAt, this.table.updatedAt)})`,
+          ),
+        )
+      }
       statements.push(this.listQuery(tx, organizationId, { id, visibleTo: data.visibleTo }))
       return statements
     })
@@ -919,19 +1024,53 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * Deletes the account unless a workflow is still deployed with it: its
-   * credentials are the only way to take that Worker down, and a deploy's row
-   * forgets the account once it is gone — decided in the statement. Only a
-   * refusal reads why: how many workflows, or `missing` when the row was
-   * already gone.
+   * Deletes one of the organization's own connections (never a project's)
+   * unless a workflow is still deployed with it: its credentials are the only
+   * way to take that Worker down, and a deploy's row forgets the account once
+   * it is gone — decided in the statement. Hands back what the row held, so
+   * its grant can be withdrawn; `clearNotices` takes its notifications back in
+   * the same unit, once the row is gone. Only a refusal reads why: how many
+   * workflows, or `missing` when no such row was there.
    */
-  async delete(id: string): Promise<ConnectionDeleteOutcome> {
-    const gone = await this.db
-      .delete(this.table)
-      .where(and(eq(this.table.id, id), sql`not (${stillDeployed(this.t, { connectionId: id })})`))
-      .returning({ id: this.table.id })
-    if (gone.length > 0) return 'deleted'
-    const count = await this.stillDeployedCount(id)
+  async delete(
+    id: string,
+    organizationId: string,
+    options: { clearNotices?: string[] } = {},
+  ): Promise<ConnectionDeleteOutcome> {
+    const gone = aliasedTable(this.table, 'cdg')
+    const prefixes = options.clearNotices ?? []
+    const own = and(
+      eq(this.table.id, id),
+      eq(this.table.organizationId, organizationId),
+      isNull(this.table.projectId),
+    )
+    const results = await atomicallyReturning<DeletedConnection>(this.db, (tx) => [
+      tx
+        .delete(this.table)
+        .where(and(own, sql`not (${stillDeployed(this.t, { connectionId: id })})`))
+        .returning({
+          id: this.table.id,
+          provider: this.table.provider,
+          name: this.table.name,
+          credentials: this.table.credentials,
+        }),
+      ...(prefixes.length > 0
+        ? [
+            clearNoticesQuery(
+              tx,
+              this.t.notifications,
+              { organizationId, prefixes },
+              sql`not exists (select 1 from ${aliasedFrom(gone)} where ${gone.id} = ${id})`,
+            ),
+          ]
+        : []),
+    ])
+    const deleted = (results[0] ?? [])[0]
+    if (deleted) {
+      return { deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) } }
+    }
+    // Held to the same rows the delete was: another organization's connection, or a project's, is missing.
+    const count = await this.stillDeployedCount(id, organizationId)
     return count === null ? 'missing' : { stillDeployed: count }
   }
 
@@ -954,16 +1093,63 @@ export class ConnectionsAdapter {
 
   /**
    * How many workflows are still deployed with the connection; null when it is gone. Read only to say
-   * why a write that checks this in its own statement was refused.
+   * why a write that checks this in its own statement was refused. With `ownOf`, only one of that
+   * organization's own connections (never a project's) is there to be counted.
    */
-  async stillDeployedCount(id: string): Promise<number | null> {
+  async stillDeployedCount(id: string, ownOf?: string): Promise<number | null> {
     const c = aliasedTable(this.table, 'cdc')
     const rows = await this.db
       .select({ stillDeployed: stillDeployedCount(this.t, { connectionId: id }) })
       .from(c)
-      .where(eq(c.id, id))
+      .where(
+        and(
+          eq(c.id, id),
+          ownOf === undefined ? undefined : and(eq(c.organizationId, ownOf), isNull(c.projectId)),
+        ),
+      )
       .limit(1)
     return rows[0] ? Number(rows[0].stillDeployed) : null
+  }
+
+  /**
+   * Connections stored before their facts were kept beside the credentials,
+   * credentials decrypted, at most `limit` in id order (after `afterId`):
+   * what the pass that derives them reads. Found through an index that holds only such rows, so once there
+   * are none the pass reads nothing.
+   */
+  async missingFacts(
+    limit: number,
+    afterId?: string,
+  ): Promise<Pick<Connection, 'id' | 'provider' | 'credentials'>[]> {
+    const c = this.table
+    const rows = (await this.db
+      .select({ id: c.id, provider: c.provider, credentials: c.credentials })
+      .from(c)
+      .where(and(isNull(c.authKind), afterId === undefined ? undefined : gt(c.id, afterId)))
+      .orderBy(c.id)
+      .limit(limit)) as Pick<Connection, 'id' | 'provider' | 'credentials'>[]
+    for (const row of rows) row.credentials = await this.tryDecrypt(row.credentials)
+    return rows
+  }
+
+  /**
+   * Stores facts derived from rows `missingFacts` read, as one unit. A row
+   * whose credentials were written since carries its own and is left alone.
+   * Answers how many rows took theirs.
+   */
+  async storeFacts(rows: { id: string; facts: ConnectionFacts }[]): Promise<number> {
+    if (rows.length === 0) return 0
+    const c = this.table
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) =>
+      rows.map(({ id, facts }) =>
+        tx
+          .update(c)
+          .set(factColumns(facts))
+          .where(and(eq(c.id, id), isNull(c.authKind)))
+          .returning({ id: c.id }),
+      ),
+    )
+    return results.reduce((sum, written) => sum + written.length, 0)
   }
 
   /**

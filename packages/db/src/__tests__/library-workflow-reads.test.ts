@@ -71,7 +71,7 @@ describe.each([
         publishedBy: 'u-ama',
         removePaths: [],
         rewrite: null,
-        usageSlugs: [],
+        convention: { importPrefix: '#modules/', codeExtensions: ['ts', 'js'] },
       },
       3,
     )
@@ -200,6 +200,30 @@ describe.each([
         installed: [],
         custom: [],
       })
+    })
+
+    it('reads no graph for a call, which has none to show', async () => {
+      await place('v-enrich-1', 'slack', 'custom:digest')
+      const run = (id: string, instanceId: string, trigger: 'direct' | null) =>
+        h.adapter.createRun({
+          id,
+          workflowId: 'wf-enrich',
+          versionId: 'v-enrich-1',
+          versionNumber: 1,
+          connectionId: null,
+          instanceId,
+          status: 'complete',
+          trigger,
+        })
+      await run('run-call', 'call_abc', null)
+      // Started directly, it is a run whatever its id looks like; so is one whose id only resembles a call's.
+      await run('run-direct', 'call_def', 'direct')
+      await run('run-like', 'callXabc', null)
+      const graphOf = (runId: string) =>
+        h.adapter.getItemRunGraph('wf-enrich', runId, 'workspace-and-project')
+      expect(await graphOf('run-call')).toEqual({ ir: null, types: [], installed: [], custom: [] })
+      expect((await graphOf('run-direct')).types.sort()).toEqual(['custom:digest', 'slack'])
+      expect((await graphOf('run-like')).types.sort()).toEqual(['custom:digest', 'slack'])
     })
 
     it('answers everything the palette offers, of its own organization only', async () => {

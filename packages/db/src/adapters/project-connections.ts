@@ -1,5 +1,6 @@
 import { aliasedTable, and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import type {
+  DeletedConnection,
   AvailableConnectionRow,
   DeployTargetRow,
   LiveDeploymentRow,
@@ -13,6 +14,7 @@ import type {
 import type { TokenCrypto } from '../crypto.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { clearNoticesQuery, type NoticesToClear } from './notice-clearing.js'
 import {
   aliasedFrom,
   fieldOf,
@@ -30,6 +32,7 @@ import {
 import { liveOnItsAccount } from './live-deployment.js'
 import { mayBeRunning } from './still-deployed.js'
 import { servesProject } from './connection-reach.js'
+import { authKindField, factColumns, factFields } from './connection-facts.js'
 import { ProjectAccountFields, type ProjectAccountTables } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -170,7 +173,9 @@ export class ProjectConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        accountSuffix: c.accountSuffix,
+        authKind: authKindField(c),
+        canDeploy: jsonBool(this.dialect, sql`${c.canDeploy} = ${this.fields.yes()}`),
         createdByName: this.fields.creatorName(c),
         scope: this.fields.scopeOf(c),
         tokenStatus: c.tokenStatus,
@@ -217,7 +222,7 @@ export class ProjectConnectionsAdapter {
       const { deploymentCount, lastDeployAt, ...rest } = listed
       connections.push({
         ...rest,
-        credentials: await this.tryDecrypt(listed.credentials),
+        canDeploy: truthy(listed.canDeploy),
         isDefault: truthy(listed.isDefault),
         available: truthy(listed.available),
         deployments: { count: Number(deploymentCount), lastAt: lastDeployAt },
@@ -244,13 +249,13 @@ export class ProjectConnectionsAdapter {
     const dc = aliasedTable(this.t.connections, 'psdc')
     const w = aliasedTable(this.t.workspaces, 'psw')
     const fallback = this.fields.defaultOf(p)
-    // A workspace's row shows only where it deploys: its credentials aren't read.
+    // A workspace's row shows only where it deploys. Neither reads any credentials.
     const defaultAccount =
       workspaceId === null
         ? sql`(select ${jsonObjectOf(this.dialect, {
             id: dc.id,
             name: dc.name,
-            credentials: dc.credentials,
+            accountSuffix: dc.accountSuffix,
           })} from ${aliasedFrom(dc)} where ${dc.id} = ${fallback})`
         : sql`null`
     const workspace =
@@ -269,11 +274,8 @@ export class ProjectConnectionsAdapter {
       .limit(1)) as { account: unknown; workspace: unknown }[]
     const row = rows[0]
     if (!row) return null
-    const account = readJsonObject<{ id: string; name: string; credentials: string }>(row.account)
     return {
-      default: account
-        ? { ...account, credentials: await this.tryDecrypt(account.credentials) }
-        : null,
+      default: readJsonObject<NonNullable<ProjectConnectionSummaryRow['default']>>(row.account),
       workspace: readJsonObject<NonNullable<ProjectConnectionSummaryRow['workspace']>>(
         row.workspace,
       ),
@@ -306,7 +308,7 @@ export class ProjectConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        accountSuffix: c.accountSuffix,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
         state: sql<string>`(case when not ${serves} then 'restricted' when ${added} then 'added' else 'available' end)`,
@@ -318,15 +320,7 @@ export class ProjectConnectionsAdapter {
       .orderBy(c.name, c.id)) as (Omit<AvailableConnectionRow, 'restrictedTo'> & {
       restrictedTo: unknown
     })[]
-    const shaped: AvailableConnectionRow[] = []
-    for (const row of rows) {
-      shaped.push({
-        ...row,
-        credentials: await this.tryDecrypt(row.credentials),
-        restrictedTo: readJsonArray<string>(row.restrictedTo),
-      })
-    }
-    return shaped
+    return rows.map((row) => ({ ...row, restrictedTo: readJsonArray<string>(row.restrictedTo) }))
   }
 
   /**
@@ -431,12 +425,14 @@ export class ProjectConnectionsAdapter {
    * Connects a new account from the project, as one unit: always the
    * project's own ("This project only") — an account shared with the
    * organization is connected on the org's page. It is the default when
-   * asked, or when the project has none. Null when the project isn't the
-   * organization's: then nothing is written.
+   * asked, or when the project has none. With `forWorkspace`, that workspace
+   * is pointed at it in the same unit. Null when the project isn't the
+   * organization's, or the workspace isn't the project's: then nothing is
+   * written.
    */
   async create(
     input: ProjectConnectionCreate,
-  ): Promise<{ id: string; name: string; isDefault: boolean } | null> {
+  ): Promise<{ id: string; name: string; isDefault: boolean; workspaceName?: string } | null> {
     const now = new Date().toISOString()
     const cT = this.t.connections
     const pcT = this.t.projectConnections
@@ -451,6 +447,7 @@ export class ProjectConnectionsAdapter {
       provider: input.provider,
       name: input.name,
       credentials: await this.encrypt(input.credentials),
+      ...factColumns(input.facts),
       allProjects: false,
       tokenStatus: input.token?.status ?? 'unchecked',
       tokenExpiresAt: input.token?.expiresAt ?? null,
@@ -460,6 +457,13 @@ export class ProjectConnectionsAdapter {
       updatedAt: now,
     }
     const exists = sql`exists (select 1 from ${aliasedFrom(made)} where ${made.id} = ${input.id} and ${made.organizationId} = ${input.organizationId})`
+    // The workspace it is also connected for must be the project's, or nothing is written.
+    const w = aliasedTable(this.t.workspaces, 'pcw')
+    const wcT = this.t.workspaceConnections
+    const { forWorkspace } = input
+    const workspaceIsProjects = forWorkspace
+      ? sql`exists (select 1 from ${aliasedFrom(w)} where ${w.id} = ${forWorkspace.workspaceId} and ${w.projectId} = ${input.projectId})`
+      : undefined
     const isDefault = input.makeDefault
       ? yes
       : sql`(case when exists (select 1 from ${aliasedFrom(has)} where ${has.projectId} = ${input.projectId} and ${has.isDefault} = ${yes}) then ${this.dialect === 'pg' ? sql`false` : sql`0`} else ${yes} end)`
@@ -470,7 +474,13 @@ export class ProjectConnectionsAdapter {
           tx
             .select(boundFields(cT, row))
             .from(p)
-            .where(and(eq(p.id, input.projectId), eq(p.organizationId, input.organizationId))),
+            .where(
+              and(
+                eq(p.id, input.projectId),
+                eq(p.organizationId, input.organizationId),
+                workspaceIsProjects,
+              ),
+            ),
         )
         .returning({ id: cT.id }),
       ...(input.makeDefault ? [] : [this.clearDeadDefault(tx, input.projectId, exists)]),
@@ -501,10 +511,60 @@ export class ProjectConnectionsAdapter {
             .where(exists),
         )
         .returning({ id: pcT.connectionId, isDefault: pcT.isDefault }),
+      // The workspace deploys to the new account from here on, whatever it pointed at.
+      ...(forWorkspace
+        ? [
+            tx
+              .insert(wcT)
+              .select(
+                tx
+                  .select({
+                    ...boundFields(wcT, {
+                      workspaceId: '',
+                      connectionId: input.id,
+                      setBy: forWorkspace.setBy,
+                      setAt: now,
+                    }),
+                    workspaceId: w.id,
+                  })
+                  .from(w)
+                  .where(
+                    and(
+                      eq(w.id, forWorkspace.workspaceId),
+                      eq(w.projectId, input.projectId),
+                      exists,
+                    ),
+                  ),
+              )
+              .onConflictDoUpdate({
+                target: wcT.workspaceId,
+                set: {
+                  connectionId: sql`excluded.connection_id`,
+                  setBy: sql`excluded.set_by`,
+                  setAt: sql`excluded.set_at`,
+                },
+              })
+              .returning({ id: wcT.workspaceId }),
+            tx
+              .select({ name: w.name })
+              .from(w)
+              .where(and(eq(w.id, forWorkspace.workspaceId), eq(w.projectId, input.projectId)))
+              .limit(1),
+          ]
+        : []),
     ])
     if ((results[0] ?? []).length === 0) return null
-    const added = (results[results.length - 1] as { id: string; isDefault: unknown }[])[0]
-    return { id: input.id, name: input.name, isDefault: truthy(added?.isDefault) }
+    const linkAt = results.length - (forWorkspace ? 3 : 1)
+    const added = (results[linkAt] as { id: string; isDefault: unknown }[])[0]
+    const workspaceName = forWorkspace
+      ? (results[results.length - 1] as { name: string }[])[0]?.name
+      : undefined
+    return {
+      id: input.id,
+      name: input.name,
+      isDefault: truthy(added?.isDefault),
+      ...(workspaceName !== undefined && { workspaceName }),
+    }
   }
 
   /** Makes one of the project's accounts its default, as one unit. Its name, or null when it isn't one. */
@@ -631,11 +691,13 @@ export class ProjectConnectionsAdapter {
    * workflows are still deployed with is kept — deleting it would leave their
    * workers running with no credentials to take them down or run them — and
    * `blockedBy` names those workflows. Null when it wasn't one of the project's.
+   * `clearNotices` are deleted in the same unit once the account's row is gone
+   * (an owned one that was deleted; one only taken off the project keeps them).
    */
   async remove(
     projectId: string,
     connectionId: string,
-    options: { fixedProviders?: readonly string[] } = {},
+    options: { fixedProviders?: readonly string[]; clearNotices?: NoticesToClear } = {},
   ): Promise<ProjectConnectionRemoval | null> {
     const pcT = this.t.projectConnections
     const wcT = this.t.workspaceConnections
@@ -651,7 +713,8 @@ export class ProjectConnectionsAdapter {
     const projectWorkspaces = this.db.select({ id: w.id }).from(w).where(eq(w.projectId, projectId))
     // Workflows whose workers went out with this account and haven't been taken down, or are going out
     // now: a deploy still on its way ends live, with no credentials left to take it down.
-    const live = sql`from ${aliasedFrom(wf)} where exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${mayBeRunning(d)})`
+    // Found from the account's deploys, not by asking every workflow there is whether it has one.
+    const live = sql`from ${aliasedFrom(wf)} where ${wf.id} in (select ${d.workflowId} from ${aliasedFrom(d)} where ${d.connectionId} = ${connectionId} and ${mayBeRunning(d)})`
     const fixedProviders = options.fixedProviders ?? []
     // A connection of a provider the caller fixed in place: nothing below touches it.
     const fixed =
@@ -692,10 +755,16 @@ export class ProjectConnectionsAdapter {
         .delete(pcT)
         .where(and(eq(pcT.projectId, projectId), eq(pcT.connectionId, connectionId), kept))
         .returning({ id: pcT.connectionId }),
+      // The owned row hands back what it held: its grant is withdrawn once it is gone.
       tx
         .delete(cT)
         .where(and(eq(cT.id, connectionId), eq(cT.projectId, projectId), kept))
-        .returning({ id: cT.id }),
+        .returning({
+          id: cT.id,
+          provider: cT.provider,
+          name: cT.name,
+          credentials: cT.credentials,
+        }),
       tx
         .update(pcT)
         .set({ isDefault: true })
@@ -708,6 +777,17 @@ export class ProjectConnectionsAdapter {
           ),
         )
         .returning({ id: pcT.connectionId }),
+      // An owned account that was deleted above: its notifications go with it.
+      ...(options.clearNotices && options.clearNotices.prefixes.length > 0
+        ? [
+            clearNoticesQuery(
+              tx,
+              this.t.notifications,
+              options.clearNotices,
+              sql`not exists (select 1 from ${aliasedFrom(oc)} where ${oc.id} = ${connectionId})`,
+            ),
+          ]
+        : []),
     ])
     const found = (
       results[0] as {
@@ -725,7 +805,11 @@ export class ProjectConnectionsAdapter {
     const isFixed = truthy(found.fixed)
     const isBlocked = blockedBy.length > 0 || blockedElsewhere > 0
     if (!isFixed && !isBlocked && (results[2] ?? []).length === 0) return null
+    const deleted = (results[3] as DeletedConnection[] | undefined)?.[0]
     return {
+      ...(deleted && {
+        deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) },
+      }),
       fixed: isFixed,
       name: found.name,
       owned: truthy(found.owned),
@@ -785,6 +869,40 @@ export class ProjectConnectionsAdapter {
     }))
   }
 
+  /** The id of the account a workflow there deploys to: the workspace's own, else the project's default. */
+  private chosenAccountOf(p: AnyTable, workspaceId: string | null): SQL {
+    return workspaceId === null
+      ? this.fields.defaultOf(p)
+      : sql`coalesce(${this.fields.overrideOf(workspaceId, p)}, ${this.fields.defaultOf(p)})`
+  }
+
+  /**
+   * The provider of the account Deploy would pick first for a workflow there:
+   * the chosen one, else the first `deployTargets` lists. One row, no
+   * credentials. Null when the project has no usable account.
+   */
+  async chosenDeployProvider(
+    projectId: string,
+    workspaceId: string | null,
+  ): Promise<string | null> {
+    const p = aliasedTable(this.t.projects, 'pcp')
+    const pc = aliasedTable(this.t.projectConnections, 'pcpc')
+    const c = aliasedTable(this.t.connections, 'pcc')
+    const rows: { provider: string }[] = await this.db
+      .select({ provider: c.provider })
+      .from(pc)
+      .innerJoin(p, eq(p.id, pc.projectId))
+      .innerJoin(c, eq(c.id, pc.connectionId))
+      .where(and(eq(pc.projectId, projectId), this.fields.usable(c, p)))
+      .orderBy(
+        sql`(case when ${c.id} = ${this.chosenAccountOf(p, workspaceId)} then 0 else 1 end)`,
+        c.name,
+        c.id,
+      )
+      .limit(1)
+    return rows[0]?.provider ?? null
+  }
+
   /**
    * The accounts Deploy offers a workflow of the project, each flagged when
    * it is the one already chosen: the workspace's own, else the project's
@@ -794,16 +912,13 @@ export class ProjectConnectionsAdapter {
     const p = aliasedTable(this.t.projects, 'ptp')
     const pc = aliasedTable(this.t.projectConnections, 'ptpc')
     const c = aliasedTable(this.t.connections, 'ptc')
-    const chosen =
-      workspaceId === null
-        ? this.fields.defaultOf(p)
-        : sql`coalesce(${this.fields.overrideOf(workspaceId, p)}, ${this.fields.defaultOf(p)})`
+    const chosen = this.chosenAccountOf(p, workspaceId)
     const rows = (await this.db
       .select({
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         scope: sql<string>`(case when ${c.projectId} is null then 'shared' else 'project' end)`,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
@@ -814,14 +929,6 @@ export class ProjectConnectionsAdapter {
       .innerJoin(c, eq(c.id, pc.connectionId))
       .where(and(eq(pc.projectId, projectId), this.fields.usable(c, p)))
       .orderBy(c.name, c.id)) as (Omit<DeployTargetRow, 'chosen'> & { chosen: unknown })[]
-    const shaped: DeployTargetRow[] = []
-    for (const row of rows) {
-      shaped.push({
-        ...row,
-        credentials: await this.tryDecrypt(row.credentials),
-        chosen: truthy(row.chosen),
-      })
-    }
-    return shaped
+    return rows.map((row) => ({ ...row, chosen: truthy(row.chosen) }))
   }
 }

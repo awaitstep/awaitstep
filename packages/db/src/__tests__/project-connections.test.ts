@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 import { eq, inArray } from 'drizzle-orm'
-import type { ConnectionWrite, ProjectConnectionCreate } from '../types.js'
+import type { ConnectionFacts, ConnectionWrite, ProjectConnectionCreate } from '../types.js'
 import {
   type Harness,
   T0,
@@ -21,6 +21,13 @@ import {
 // name, Data serves Project 202 only.
 
 const CREDS = (suffix: string) => JSON.stringify({ accountId: suffix.repeat(32), apiToken: 'tok' })
+// What a route works out of them and stores beside them.
+const FACTS = (suffix: string, over: Partial<ConnectionFacts> = {}): ConnectionFacts => ({
+  accountSuffix: suffix.repeat(4),
+  authKind: 'api-token',
+  canDeploy: true,
+  ...over,
+})
 
 function account(id: string, over: Partial<ConnectionWrite> = {}) {
   return {
@@ -30,6 +37,7 @@ function account(id: string, over: Partial<ConnectionWrite> = {}) {
     provider: 'cloudflare',
     name: id,
     credentials: CREDS('a'),
+    facts: FACTS('a'),
     ...over,
   }
 }
@@ -43,6 +51,7 @@ function owned(over: Partial<ProjectConnectionCreate> = {}): ProjectConnectionCr
     provider: 'cloudflare',
     name: 'Checkout staging',
     credentials: CREDS('b'),
+    facts: FACTS('b', { authKind: 'oauth', canDeploy: false }),
     makeDefault: false,
     ...over,
   }
@@ -180,16 +189,55 @@ describe.each([
     it('owns it, makes it the default when the project has none, and hides it from the org list', async () => {
       const made = await h.adapter.createProjectConnection(owned())
       expect(made).toEqual({ id: 'c-own', name: 'Checkout staging', isDefault: true })
-      const conn = await h.adapter.getConnectionForProject('c-own', 'org-acme', 'p-101')
+      const conn = await h.adapter.getConnectionForDeploy('c-own', 'org-acme', 'p-101', 'wf-sync')
       expect(conn?.covered).toBe(true)
       expect(conn?.connection.projectId).toBe('p-101')
-      expect((await h.adapter.getConnectionForProject('c-own', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-own', 'org-acme', 'p-202', 'wf-sync'))?.covered,
+      ).toBe(false)
       const orgList = await h.adapter.listConnections('org-acme', { visibleTo: 'all' })
       expect(orgList.data.map((c) => c.id)).not.toContain('c-own')
       const available = await h.adapter.listAvailableProjectConnections('p-202', 'org-acme')
       expect(available.map((c) => c.id)).not.toContain('c-own')
+    })
+
+    it('points a workspace at the new account in the same unit, or writes nothing', async () => {
+      await add(['c-prod'])
+      // A workspace of another project: neither the account nor the pick is written.
+      expect(
+        await h.adapter.createProjectConnection(
+          owned({ id: 'c-out', forWorkspace: { workspaceId: 'ws-202', setBy: 'u-ama' } }),
+        ),
+      ).toBeNull()
+      expect(await h.count('connections', "id = 'c-out'")).toBe(0)
+      expect(await h.count('project_connections', "connection_id = 'c-out'")).toBe(0)
+      expect(await h.count('workspace_connections')).toBe(0)
+
+      const made = await h.adapter.createProjectConnection(
+        owned({ forWorkspace: { workspaceId: 'ws-sales', setBy: 'u-ama' } }),
+      )
+      // Not the project's default: that one stays.
+      expect(made).toEqual({
+        id: 'c-own',
+        name: 'Checkout staging',
+        isDefault: false,
+        workspaceName: 'Sales',
+      })
+      expect(
+        await h.count(
+          'workspace_connections',
+          "workspace_id = 'ws-sales' AND connection_id = 'c-own'",
+        ),
+      ).toBe(1)
+
+      // A workspace that already deployed elsewhere moves to the new account.
+      await h.adapter.createProjectConnection(
+        owned({ id: 'c-own-2', forWorkspace: { workspaceId: 'ws-sales', setBy: 'u-ben' } }),
+      )
+      expect(await h.count('workspace_connections', "workspace_id = 'ws-sales'")).toBe(1)
+      expect(
+        await h.count('workspace_connections', "connection_id = 'c-own-2' AND set_by = 'u-ben'"),
+      ).toBe(1)
     })
 
     it('takes over the default when asked, and leaves it otherwise', async () => {
@@ -231,12 +279,15 @@ describe.each([
         isDefault: true,
         available: true,
         createdByName: 'Ben Okoro',
-        credentials: CREDS('a'),
+        // What the page shows of its credentials, which are not read.
+        ...FACTS('a'),
         // d-3 failed: only the successful two count.
         deployments: { count: 2, lastAt: '2026-10-22T00:00:00.000Z' },
         deployedFrom: ['Sales'],
       })
+      expect(listed?.connections[0]).not.toHaveProperty('credentials')
       expect(listed?.connections[1]).toMatchObject({
+        ...FACTS('b', { authKind: 'oauth', canDeploy: false }),
         scope: 'project',
         isDefault: false,
         createdByName: 'Dan Ito',
@@ -280,7 +331,8 @@ describe.each([
       // An account it can't use is no default: Sales has nowhere to deploy.
       expect(listed?.workspaces.every((w) => w.source === 'none')).toBe(true)
       expect(
-        (await h.adapter.getConnectionForProject('c-sandbox', 'org-acme', 'p-101'))?.covered,
+        (await h.adapter.getConnectionForDeploy('c-sandbox', 'org-acme', 'p-101', 'wf-sync'))
+          ?.covered,
       ).toBe(false)
     })
 
@@ -298,10 +350,10 @@ describe.each([
         default: null,
         workspace: { connectionId: null, connectionName: null, source: 'none' },
       })
-      // A workspace's answer reads no account credentials: its row doesn't show the default.
+      // A workspace's row doesn't show the default; neither answer reads any credentials.
       await add(['c-prod'])
       expect((await summary('ws-sales'))?.default).toBeNull()
-      expect((await summary(null))?.default?.credentials).toBe(CREDS('a'))
+      expect((await summary(null))?.default?.accountSuffix).toBe('aaaa')
       await h.adapter.createProjectConnection(owned())
       await h.adapter.setWorkspaceConnection({
         projectId: 'p-101',
@@ -310,7 +362,7 @@ describe.each([
         setBy: 'u-ama',
       })
       expect(await summary(null)).toEqual({
-        default: { id: 'c-prod', name: 'Acme production', credentials: CREDS('a') },
+        default: { id: 'c-prod', name: 'Acme production', accountSuffix: 'aaaa' },
         workspace: null,
       })
       expect((await summary('ws-ops'))?.workspace).toEqual({
@@ -350,6 +402,8 @@ describe.each([
     it('marks each organization account added, available or restricted, naming only visible projects', async () => {
       await add(['c-prod'])
       const forAma = await h.adapter.listAvailableProjectConnections('p-101', 'org-acme', 'u-ama')
+      expect(forAma[0]).toMatchObject({ accountSuffix: 'aaaa' })
+      expect(forAma[0]).not.toHaveProperty('credentials')
       expect(forAma.map((c) => [c.id, c.state, c.restrictedTo])).toEqual([
         ['c-prod', 'added', []],
         ['c-data', 'restricted', ['Project 202']],
@@ -417,9 +471,45 @@ describe.each([
         ['c-prod', false],
         ['c-sandbox', true],
       ])
+      // What Deploy shows of each account comes with it; its credentials are not read.
+      expect(sales[0]).toMatchObject(FACTS('a'))
+      expect(sales[0]).not.toHaveProperty('credentials')
       const ops = await h.adapter.listDeployTargets('p-101', 'ws-ops')
       expect(ops.find((t) => t.chosen)?.id).toBe('c-prod')
       expect(await h.adapter.listDeployTargets('p-202', 'ws-202')).toEqual([])
+    })
+
+    it('names the provider Deploy would pick first, as the list would: chosen, else first by name', async () => {
+      await add(['c-prod', 'c-sandbox'])
+      await h.db
+        .update(h.schema.connections)
+        .set({ provider: 'other' })
+        .where(inArray(h.schema.connections.id, ['c-sandbox']))
+      const picked = async (projectId: string, workspaceId: string | null) => {
+        const provider = await h.adapter.getChosenDeployProvider(projectId, workspaceId)
+        // The same answer as reading every account and picking in JS.
+        const targets = await h.adapter.listDeployTargets(projectId, workspaceId)
+        const first = targets.find((target) => target.chosen) ?? targets[0]
+        expect(provider).toBe(first?.provider ?? null)
+        return provider
+      }
+      // The project's default (c-prod, added first).
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      await h.adapter.setWorkspaceConnection({
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        connectionId: 'c-sandbox',
+        setBy: 'u-ama',
+      })
+      // The workspace's own over the default; another workspace and no workspace keep the default.
+      expect(await picked('p-101', 'ws-sales')).toBe('other')
+      expect(await picked('p-101', 'ws-ops')).toBe('cloudflare')
+      expect(await picked('p-101', null)).toBe('cloudflare')
+      // No default: the first by name.
+      await h.db.update(h.schema.projectConnections).set({ isDefault: false })
+      await h.db.delete(h.schema.workspaceConnections)
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      expect(await picked('p-202', 'ws-202')).toBeNull()
     })
   })
 
@@ -432,6 +522,7 @@ describe.each([
         connectionId: 'c-sandbox',
         setBy: 'u-ama',
       })
+      // An added account is only taken off: nothing was deleted, so nothing comes back.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-sandbox')).toEqual({
         name: 'Marketing sandbox',
         owned: false,
@@ -477,13 +568,46 @@ describe.each([
     it('deletes an owned one, and the one account left becomes the default', async () => {
       await add(['c-prod'])
       await h.adapter.createProjectConnection(owned({ makeDefault: true }))
+      // The row it deleted comes back, for its grant to be withdrawn.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-own')).toMatchObject({
         owned: true,
         wasDefault: true,
+        deleted: { id: 'c-own', provider: 'cloudflare', name: 'Checkout staging' },
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(0)
       const listed = await h.adapter.listProjectConnections('p-101', 'org-acme')
       expect(listed?.connections.map((c) => [c.id, c.isDefault])).toEqual([['c-prod', true]])
+    })
+
+    it('takes a deleted account’s notifications with it, and keeps those of one only taken off', async () => {
+      const notice = (id: string, connectionId: string) => ({
+        id,
+        organizationId: 'org-acme',
+        userId: 'u-ama',
+        kind: 'expiry' as const,
+        event: 'connection.token_expiring',
+        groupKey: `connection.token_expiring:${connectionId}:2026-11-05`,
+        createdAt: T0,
+        updatedAt: T0,
+      })
+      await add(['c-prod', 'c-sandbox'])
+      await h.adapter.createProjectConnection(owned())
+      await h.db
+        .insert(h.schema.notifications)
+        .values([notice('n-own', 'c-own'), notice('n-shared', 'c-sandbox')])
+      const clear = (connectionId: string) => ({
+        clearNotices: {
+          organizationId: 'org-acme',
+          prefixes: [`connection.token_expiring:${connectionId}:`],
+        },
+      })
+      // A shared account leaves the project but still exists: its warnings still hold.
+      await h.adapter.removeProjectConnection('p-101', 'c-sandbox', clear('c-sandbox'))
+      expect(await h.count('notifications')).toBe(2)
+      // The project's own is deleted: nothing is left to warn about.
+      await h.adapter.removeProjectConnection('p-101', 'c-own', clear('c-own'))
+      expect(await h.count('notifications', "id = 'n-own'")).toBe(0)
+      expect(await h.count('notifications', "id = 'n-shared'")).toBe(1)
     })
 
     it('leaves no default when the default goes and more than one is left', async () => {
@@ -693,7 +817,8 @@ describe.each([
       const listed = await h.adapter.listProjectConnections('p-101', 'org-globex')
       expect(listed?.connections.map((c) => c.id)).toEqual(['c-own'])
       expect(
-        (await h.adapter.getConnectionForProject('c-own', 'org-globex', 'p-101'))?.covered,
+        (await h.adapter.getConnectionForDeploy('c-own', 'org-globex', 'p-101', 'wf-sync'))
+          ?.covered,
       ).toBe(true)
       expect(await h.count('connection_projects', "project_id = 'p-101'")).toBe(0)
     })

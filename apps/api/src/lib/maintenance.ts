@@ -2,6 +2,7 @@ import type { DatabaseAdapter } from '@awaitstep/db'
 import type { ImageStore } from '@awaitstep/storage'
 import { purgeExpiredAuditEvents } from './audit.js'
 import { createLogger } from './logger.js'
+import { deriveConnectionFacts } from './connection-facts-pass.js'
 import { recheckConnectionTokens } from './connection-token.js'
 import { databaseImageStore, sweepUnreferencedImages } from './images.js'
 import { migrateInlineImages } from './image-migration.js'
@@ -134,6 +135,7 @@ export async function runMaintenance(
         new Date(now.getTime() - RUN_NEVER_HEARD_MS).toISOString(),
         now.toISOString(),
       ),
+    'connection facts': () => deriveConnectionFacts(db),
     // The expiry warnings run after the re-check (a fresh expiry warns in the
     // same tick) but never depend on it: a failed re-check still warns.
     'token checks': async () => {

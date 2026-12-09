@@ -375,7 +375,7 @@ export interface ApiProjectSummary {
 export interface ApiWorkspaceOverview {
   description: string | null
   firstInProject: boolean
-  counts: ApiWorkspace['counts']
+  counts: Omit<ApiWorkspace['counts'], 'failing' | 'lastRunAt'>
   /** The last 24 hours' runs, oldest first. */
   runsByHour: RunHour[]
   people: Pick<ApiWorkspacePerson, 'id' | 'name' | 'email' | 'image' | 'role' | 'inherited'>[]

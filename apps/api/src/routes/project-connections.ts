@@ -11,17 +11,18 @@ import {
 import { isUniqueViolation, type ProjectConnectionsRows } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { recordAudit } from '../lib/audit.js'
-import { clearConnectionNotices } from '../lib/notify.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
+import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
-  accountSuffixOf,
   authKindOf,
-  canDeployOf,
+  canDeployNow,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   namesAnotherAccount,
   parseTokenStatus,
+  storable,
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
@@ -74,14 +75,12 @@ function projectOf(c: Context<AppEnv>) {
 
 function projectConnections(rows: ProjectConnectionsRows): ProjectConnections {
   return {
-    connections: rows.connections.map(({ credentials, tokenStatus, ...row }) => {
+    connections: rows.connections.map(({ tokenStatus, ...row }) => {
       return {
         ...row,
         ...managedMark(row.provider),
-        accountSuffix: accountSuffixOf(credentials),
         tokenStatus: parseTokenStatus(tokenStatus),
-        authKind: authKindOf(credentials),
-        canDeploy: canDeployOf(row.provider, credentials),
+        canDeploy: canDeployNow(row),
       }
     }),
     workspaces: rows.workspaces,
@@ -145,7 +144,7 @@ projectConnectionRoutes.get(
         ? {
             id: row.default.id,
             name: row.default.name,
-            accountSuffix: accountSuffixOf(row.default.credentials),
+            accountSuffix: row.default.accountSuffix,
           }
         : null,
     }
@@ -159,9 +158,8 @@ projectConnectionRoutes.get('/connections/available', async (c) => {
   const rows = await c
     .get('db')
     .listAvailableProjectConnections(projectId, organizationId, c.get('userId'))
-  const data: AvailableConnection[] = rows.map(({ credentials, tokenStatus, ...row }) => ({
+  const data: AvailableConnection[] = rows.map(({ tokenStatus, ...row }) => ({
     ...row,
-    accountSuffix: accountSuffixOf(credentials),
     tokenStatus: parseTokenStatus(tokenStatus),
   }))
   return c.json({ data })
@@ -227,7 +225,7 @@ projectConnectionRoutes.post(
         createdBy: c.get('userId'),
         provider: 'cloudflare',
         name: body.name,
-        credentials: JSON.stringify(credentials),
+        ...storable('cloudflare', credentials),
         token: check.token,
         makeDefault: body.makeDefault,
       }),
@@ -264,21 +262,25 @@ projectConnectionRoutes.patch(
     const connectionId = c.req.param('connectionId')
     const body = c.req.valid('json')
     const db = c.get('db')
-    // Before anything else, so every change to one answers the same way.
-    const target = await db.getProviderConnectionById(connectionId, organizationId)
-    if (target && isInstanceOperated(target.provider)) {
-      return c.json({ error: MANAGED_CONNECTION }, 403)
+    // A connection the instance operates answers every change the same way,
+    // before any other answer. Only a write or read that found nothing asks.
+    const managed = async () => {
+      const place = await db.getConnectionPlace(connectionId, organizationId)
+      return place !== null && isInstanceOperated(place.provider)
     }
-    // A rename alone needs no token, so it stays open on an OAuth-only instance.
-    const refusal = body.token !== undefined ? pastedTokenRefusal(c) : null
-    if (refusal) return refusal
     if (body.token === undefined) {
+      // A rename alone is one statement: ownership and the provider in its WHERE.
       const renamed = await db.updateConnection(connectionId, {
         organizationId,
         ownedBy: projectId,
+        exceptProviders: instanceOperatedProviders(),
         name: body.name,
       })
-      if (!renamed) return c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
+      if (!renamed) {
+        return (await managed())
+          ? c.json({ error: MANAGED_CONNECTION }, 403)
+          : c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
+      }
       await recordAudit(c, {
         event: 'project_connection.update',
         facts: { name: renamed.name, change: 'Renamed' },
@@ -292,6 +294,12 @@ projectConnectionRoutes.patch(
       })
     }
     const owned = await db.getProjectOwnedConnection(connectionId, projectId)
+    if (owned ? isInstanceOperated(owned.provider) : await managed()) {
+      return c.json({ error: MANAGED_CONNECTION }, 403)
+    }
+    // A rename alone needs no token, so it stays open on an OAuth-only instance.
+    const refusal = pastedTokenRefusal(c)
+    if (refusal) return refusal
     if (!owned) return c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
     if (authKindOf(owned.credentials) === 'oauth') {
       return c.json(
@@ -323,20 +331,28 @@ projectConnectionRoutes.patch(
       organizationId,
       ownedBy: projectId,
       ...(body.name !== undefined && { name: body.name }),
-      credentials: JSON.stringify(merged),
+      ...storable(owned.provider, merged),
       token: check.token,
+      // The replaced token's warnings no longer hold, and go with the write.
+      clearNotices: noticeGroup.connectionTokens(connectionId),
       // Decided in the write itself: a deploy may finish while the token is being checked.
       unlessDeployed: movesAccount,
+      // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
+      // overwrite the new grant, which nothing could then withdraw.
+      expectedUpdatedAt: owned.updatedAt,
     })
     if (!updated) {
       const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(connectionId) : 0
       if (stillDeployed) {
         return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
       }
+      const now = await db.getConnectionPlace(connectionId, organizationId)
+      if (now?.projectId === projectId && now.updatedAt !== owned.updatedAt) {
+        return c.json({ error: CHANGED_MEANWHILE }, 409)
+      }
       // Deleted (or moved) since the read above.
       return c.json(NOT_FOUND, 404)
     }
-    await clearConnectionNotices(db, organizationId, connectionId)
     await recordAudit(c, {
       event: 'project_connection.update',
       facts: {
@@ -362,15 +378,16 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
   const { projectId, organizationId } = projectOf(c)
   const connectionId = c.req.param('connectionId')
   const db = c.get('db')
-  // Read the owned row first: once removed, its credentials are gone. The
-  // grant is withdrawn only if the removal actually goes through — a blocked
-  // delete must leave the working account alone.
-  const ownedBefore = await db.getProjectOwnedConnection(connectionId, projectId)
+  // An owned account that is deleted hands back what it held, so its grant is
+  // withdrawn only when the removal went through: a blocked delete leaves the
+  // working account alone, and nothing is read when nothing is deleted.
   const found = await db.removeProjectConnection(projectId, connectionId, {
     fixedProviders: instanceOperatedProviders(),
+    // An owned account that is deleted takes its token warnings with it, in the same unit.
+    clearNotices: { organizationId, prefixes: noticeGroup.connectionTokens(connectionId) },
   })
   if (!found) return c.json(NOT_FOUND, 404)
-  const { fixed, ...removed } = found
+  const { fixed, deleted, ...removed } = found
   if (fixed) return c.json({ error: MANAGED_CONNECTION }, 403)
   if (removed.blockedBy.length > 0 || removed.blockedElsewhere > 0) {
     return c.json(
@@ -383,10 +400,7 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
       409,
     )
   }
-  if (removed.owned) {
-    if (ownedBefore) await revokeConnectionGrant(c, ownedBefore)
-    await clearConnectionNotices(db, organizationId, connectionId)
-  }
+  if (deleted) await revokeConnectionGrant(c, deleted)
   const change = [
     removed.owned ? 'Deleted: it belonged to this project' : null,
     removed.wasDefault ? 'Was the default' : null,

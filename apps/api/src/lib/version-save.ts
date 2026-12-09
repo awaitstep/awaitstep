@@ -14,9 +14,9 @@ import {
   type WorkflowVersion,
 } from '@awaitstep/db'
 import { foldProjectFiles, stripProjectOwnedRuntime } from './runtime-fold.js'
+import { toFileSwaps, triggerEntryWrites, type EntrySwap } from './trigger-entry-files.js'
 import { toWorkflowFileRows } from './project-files.js'
-import { triggerEntryWrites, type EntrySwap } from './trigger-entry-files.js'
-import { recordWorkflowLibraryUses } from './library-fold.js'
+import { workflowLibraryUses } from './library-fold.js'
 import { normalizeStepModules } from '@awaitstep/codegen'
 import { canonicalJson, graphHash } from './graph-hash.js'
 
@@ -40,8 +40,8 @@ export interface PersistVersionInput {
   baseGraphHash?: string
   /**
    * Project files this save adds to the table — an import's files, the
-   * handlers.ts / package.json a legacy runtime block implies. Written only
-   * after the version is, and never over a path stored meanwhile, so a
+   * handlers.ts / package.json a legacy runtime block implies. Written in
+   * the version's own unit, and never over a path stored meanwhile, so a
    * refused save leaves the table as it was and a writer who got to a path
    * first keeps it.
    */
@@ -140,14 +140,16 @@ function conflictWith(latest: WorkflowVersion | null): VersionSaveResult {
 
 /**
  * One attempt at the save, against what was just read. Null means the write
- * lost a race — another save landed on the row, or a newer version appeared
- * between the read and the write — and the caller reads again.
+ * lost a race — another save landed on the row, a newer version appeared, or
+ * the draft went out on an account between the read and the write — and the
+ * caller reads again.
  *
- * Order: fold → unchanged → precondition → write → seeds. Unchanged comes
- * before the precondition so a save retried after a lost response, carrying
- * the base it had, answers 200 with its own result instead of a 409; the
- * seeds come last so a refused or lost write leaves the file table as it
- * was.
+ * Order: fold → unchanged → precondition → write. Unchanged comes before the
+ * precondition so a save retried after a lost response, carrying the base it
+ * had, answers 200 with its own result instead of a 409. The version, the
+ * current-version pointer, the seeded and swapped files and the library
+ * usage rows are stored as one unit (`saveVersion`): a refused, lost or
+ * failed write leaves every table as it was.
  */
 async function trySave(
   db: DatabaseAdapter,
@@ -186,70 +188,59 @@ async function trySave(
     input.baseGraphHash === undefined ||
     (latest ? graphHash(latest.ir) : null) === input.baseGraphHash
 
-  // The version holds the seeds' content from here on; the table follows
-  // once the write is in, and a path stored meanwhile is left as it is. The
-  // workflow's library usage rows follow the saved document the same way,
-  // so Used by and the delete guard see a draft as soon as it is saved.
-  const seeded = async <T>(result: T): Promise<T> => {
-    await Promise.all([
-      seeds.length > 0 ? db.createWorkflowFilesIfAbsent(seeds) : undefined,
-      ...swaps.map((swap) =>
-        swap.source === null
-          ? db.deleteWorkflowFile(input.workflowId, swap.path, swap.expectedHash)
-          : db.updateWorkflowFileIfMatches(
-              toWorkflowFileRows(input.workflowId, [{ path: swap.path, source: swap.source }])[0]!,
-              swap.expectedHash,
-            ),
+  // What follows the version in its unit: the version holds the seeds'
+  // content, so the table gets them (a path stored meanwhile is left as it
+  // is), and the usage rows follow the saved document, so Used by and the
+  // delete guard see a draft as soon as it is saved.
+  const follows = {
+    workflowId: input.workflowId,
+    seeds,
+    swaps: toFileSwaps(input.workflowId, swaps),
+    uses: workflowLibraryUses(
+      withLegacyTriggerCode(
+        foldProjectFiles(input.ir, files, { useSnapshot: false }),
+        input.legacyTriggerCode,
       ),
-      recordWorkflowLibraryUses(
-        db,
-        input.workflowId,
-        withLegacyTriggerCode(
-          foldProjectFiles(input.ir, files, { useSnapshot: false }),
-          input.legacyTriggerCode,
-        ),
-      ),
-    ])
-    return result
+    ),
   }
 
   if (latest && irUnchanged(latest.ir, irString)) {
     // The version already holds these files; the table only catches up.
-    const unchanged = { status: 200 as const, version: latest, graphHash: graphHash(latest.ir) }
-    return baseMatches ? seeded(unchanged) : unchanged
+    if (baseMatches) await db.saveVersion({ ...follows, write: { as: 'kept', latest } })
+    return { status: 200, version: latest, graphHash: graphHash(latest.ir) }
   }
   if (!baseMatches) return conflictWith(latest)
 
   // A latest version that never went out on any account is saved over in
-  // place: it reads as saved by this person, now. The row's text and "still
-  // newest" ride in the UPDATE.
+  // place: it reads as saved by this person, now. The row's text, "still
+  // newest" and "never went out" ride in the UPDATE.
   if (latest && !everDeployed) {
-    const saved = await db.updateLatestVersionIfIrMatches(latest, latest.ir, {
-      ir: irString,
-      createdBy: input.userId,
-      createdAt: new Date().toISOString(),
+    const { version: saved } = await db.saveVersion({
+      ...follows,
+      write: { as: 'over', latest, ir: irString, createdBy: input.userId },
     })
     if (!saved) return null
-    return seeded({ status: 200, version: saved, graphHash: graphHash(saved.ir) })
+    return { status: 200, version: saved, graphHash: graphHash(saved.ir) }
   }
 
   // First version, or the latest went out on some account: a new row at the next number.
   // The explicit number makes a concurrent creator the unique index's loser.
-  let version: WorkflowVersion
   try {
-    version = await db.createVersion({
-      id: nanoid(),
-      workflowId: input.workflowId,
-      ir: irString,
-      createdBy: input.userId,
-      version: (latest?.version ?? 0) + 1,
+    const { version } = await db.saveVersion({
+      ...follows,
+      write: {
+        as: 'new',
+        id: nanoid(),
+        ir: irString,
+        createdBy: input.userId,
+        version: (latest?.version ?? 0) + 1,
+      },
     })
+    return { status: 201, version: version!, graphHash: graphHash(irString) }
   } catch (err) {
     if (isUniqueViolation(err)) return null
     throw err
   }
-  await db.advanceCurrentVersion(input.workflowId, version)
-  return seeded({ status: 201, version, graphHash: graphHash(version.ir) })
 }
 
 /** One re-read after a lost race: a files-only commit may have landed, which does not move the graph. */

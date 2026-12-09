@@ -83,21 +83,17 @@ export const envVarProjects = pgTable(
 
 // Better-auth tables
 
-export const user = pgTable(
-  'user',
-  {
-    id: text('id').primaryKey(),
-    name: text('name').notNull(),
-    email: text('email').notNull().unique(),
-    emailVerified: boolean('email_verified').notNull().default(false),
-    image: text('image'),
-    createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
-    onboardedAt: timestamp('onboarded_at', { mode: 'string' }),
-    twoFactorEnabled: boolean('two_factor_enabled').default(false),
-  },
-  (table) => [index('idx_user_email').on(table.email)],
-)
+export const user = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
+  onboardedAt: timestamp('onboarded_at', { mode: 'string' }),
+  twoFactorEnabled: boolean('two_factor_enabled').default(false),
+})
 
 export const session = pgTable(
   'session',
@@ -116,10 +112,7 @@ export const session = pgTable(
     // When this session last proved a second step (a code or a passkey); null until then.
     confirmedAt: timestamp('confirmed_at', { mode: 'string' }),
   },
-  (table) => [
-    index('idx_session_user_id').on(table.userId),
-    index('idx_session_token').on(table.token),
-  ],
+  (table) => [index('idx_session_user_id').on(table.userId)],
 )
 
 export const account = pgTable(
@@ -225,7 +218,6 @@ export const member = pgTable(
   },
   (table) => [
     index('idx_member_user_id').on(table.userId),
-    index('idx_member_org_id').on(table.organizationId),
     uniqueIndex('uq_member_org_user').on(table.organizationId, table.userId),
   ],
 )
@@ -247,7 +239,13 @@ export const invitation = pgTable(
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     askedForNewAt: timestamp('asked_for_new_at', { mode: 'string' }),
   },
-  (table) => [index('idx_invitation_org_id').on(table.organizationId)],
+  (table) => [
+    index('idx_invitation_org_id').on(table.organizationId),
+    // A deleted person takes the invitations they sent with them: found here.
+    index('idx_invitation_inviter').on(table.inviterId),
+    // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
+    index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
+  ],
 )
 
 // App tables
@@ -265,10 +263,7 @@ export const projects = pgTable(
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
-  (table) => [
-    uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug),
-    index('idx_projects_org_id').on(table.organizationId),
-  ],
+  (table) => [uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug)],
 )
 
 export const workspaces = pgTable(
@@ -288,10 +283,7 @@ export const workspaces = pgTable(
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
-  (table) => [
-    uniqueIndex('idx_workspaces_project_slug').on(table.projectId, table.slug),
-    index('idx_workspaces_project_id').on(table.projectId),
-  ],
+  (table) => [uniqueIndex('idx_workspaces_project_slug').on(table.projectId, table.slug)],
 )
 
 export const workflows = pgTable(
@@ -344,10 +336,7 @@ export const workflowVersions = pgTable(
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
   },
-  (table) => [
-    uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version),
-    index('idx_workflow_versions_workflow_id').on(table.workflowId),
-  ],
+  (table) => [uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version)],
 )
 
 export const connections = pgTable(
@@ -365,6 +354,9 @@ export const connections = pgTable(
     tokenStatus: text('token_status').notNull().default('unchecked'),
     tokenExpiresAt: timestamp('token_expires_at', { mode: 'string' }),
     tokenCheckedAt: timestamp('token_checked_at', { mode: 'string' }),
+    accountSuffix: text('account_suffix'),
+    authKind: text('auth_kind'),
+    canDeploy: boolean('can_deploy').notNull().default(true),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
@@ -374,6 +366,10 @@ export const connections = pgTable(
     index('idx_connections_created_by').on(table.createdBy),
     index('idx_connections_token_checked').on(table.tokenCheckedAt),
     index('idx_connections_project_id').on(table.projectId),
+    // Empty once every row is derived: the pass that looks for one reads nothing.
+    index('idx_connections_facts_missing')
+      .on(table.id)
+      .where(sql`${table.authKind} is null`),
   ],
 )
 
@@ -482,13 +478,16 @@ export const workflowRuns = pgTable(
   },
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version clears itself off its runs (the foreign key's set null): found here, not by
+    // reading every run there is.
+    index('idx_workflow_runs_version').on(table.versionId),
     index('idx_workflow_runs_created').on(table.createdAt),
     index('idx_workflow_runs_open')
       .on(table.createdAt)
       .where(sql`status not in ('complete', 'errored', 'terminated', 'lost')`),
     uniqueIndex('uq_workflow_runs_instance').on(
-      table.workflowId,
       table.connectionId,
+      table.workflowId,
       table.instanceId,
     ),
   ],
@@ -506,13 +505,17 @@ export const runReportKeys = pgTable(
     key: text('key').notNull(),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.workflowId, table.connectionId] })],
+  (table) => [
+    primaryKey({ columns: [table.workflowId, table.connectionId] }),
+    // A deleted account takes its report keys with it: found here.
+    index('idx_run_report_keys_connection').on(table.connectionId),
+  ],
 )
 
 export const workflowRunSteps = pgTable(
   'workflow_run_steps',
   {
-    id: text('id').primaryKey(),
+    id: text('id').notNull(),
     runId: text('run_id')
       .notNull()
       .references(() => workflowRuns.id, { onDelete: 'cascade' }),
@@ -536,13 +539,9 @@ export const workflowRunSteps = pgTable(
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
   (table) => [
-    index('idx_workflow_run_steps_run_id').on(table.runId),
-    uniqueIndex('idx_workflow_run_steps_identity').on(
-      table.runId,
-      table.stepName,
-      table.kind,
-      table.stepIndex,
-    ),
+    // A step is known by its place in its run: that is its key. Its `id` is what a page names it by, read
+    // within its run, and carries no index of its own: every step would pay a written row for one.
+    primaryKey({ columns: [table.runId, table.stepName, table.kind, table.stepIndex] }),
   ],
 )
 
@@ -558,10 +557,7 @@ export const installedNodes = pgTable(
     installedAt: timestamp('installed_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
-  (table) => [
-    uniqueIndex('idx_installed_nodes_org_node').on(table.organizationId, table.nodeId),
-    index('idx_installed_nodes_org_id').on(table.organizationId),
-  ],
+  (table) => [uniqueIndex('idx_installed_nodes_org_node').on(table.organizationId, table.nodeId)],
 )
 
 export const deployments = pgTable(
@@ -593,9 +589,20 @@ export const deployments = pgTable(
     cancelledAt: timestamp('cancelled_at', { mode: 'string' }),
   },
   (table) => [
-    index('idx_deployments_workflow_id').on(table.workflowId),
+    // One workflow's deploys, newest first: its history reads a page from the new end.
+    index('idx_deployments_workflow_created').on(table.workflowId, table.createdAt),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    // An account's deploys by state, in the order they settled: the accounts list counts them and
+    // reads the latest, and every "still deployed with this account" check looks here.
+    index('idx_deployments_connection_status').on(
+      table.connectionId,
+      table.status,
+      table.createdAt,
+    ),
+    // A deleted version clears itself off its deploys (the foreign key's set null): found by
+    // version, not by reading every deploy.
+    index('idx_deployments_version').on(table.versionId),
     uniqueIndex('uq_deployments_workflow_in_flight')
       .on(table.workflowId)
       .where(sql`status in ('deploying', 'uploading', 'cancelling')`),
@@ -622,7 +629,8 @@ export const deploymentConfigs = pgTable(
       table.workflowId,
       table.connectionId,
     ),
-    index('idx_deployment_configs_workflow_id').on(table.workflowId),
+    // A deleted account takes its settings with it: found here.
+    index('idx_deployment_configs_connection').on(table.connectionId),
   ],
 )
 
@@ -652,7 +660,6 @@ export const apiKeys = pgTable(
   (table) => [
     index('idx_api_keys_organization_id').on(table.organizationId),
     index('idx_api_keys_parent_key_id').on(table.parentKeyId),
-    index('idx_api_keys_key_hash').on(table.keyHash),
   ],
 )
 
@@ -704,10 +711,7 @@ export const workflowFiles = pgTable(
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
-  (table) => [
-    index('idx_workflow_files_workflow_id').on(table.workflowId),
-    uniqueIndex('idx_workflow_files_path').on(table.workflowId, table.path),
-  ],
+  (table) => [uniqueIndex('idx_workflow_files_path').on(table.workflowId, table.path)],
 )
 
 export const testSessions = pgTable(
@@ -737,12 +741,13 @@ export const testSessions = pgTable(
     schedulesUntil: bigint('schedules_until', { mode: 'number' }),
   },
   (table) => [
-    index('idx_test_sessions_workflow_id').on(table.workflowId),
     index('idx_test_sessions_user_status').on(table.userId, table.status),
     index('idx_test_sessions_status_last_used').on(table.status, table.lastUsedAt),
     // The per-project quota counts a window of a workflow's sessions on
     // every start; without this it reads every session the project ever had.
     index('idx_test_sessions_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version clears itself off its sessions (the foreign key's set null).
+    index('idx_test_sessions_version').on(table.versionId),
     uniqueIndex('idx_test_sessions_live_slot')
       .on(table.userId, table.slot)
       .where(sql`${table.status} in ('starting', 'running')`),
@@ -803,7 +808,12 @@ export const invitationPlaces = pgTable(
     workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     role: text('role').notNull(),
   },
-  (table) => [index('idx_invitation_places_invitation_id').on(table.invitationId)],
+  (table) => [
+    index('idx_invitation_places_invitation_id').on(table.invitationId),
+    // A deleted project or workspace takes the places invited to with it: found here.
+    index('idx_invitation_places_project').on(table.projectId),
+    index('idx_invitation_places_workspace').on(table.workspaceId),
+  ],
 )
 
 export const accessRequests = pgTable(
@@ -968,7 +978,8 @@ export const libraryItems = pgTable(
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
   (table) => [
-    index('idx_library_items_project').on(table.projectId),
+    // A deleted workspace takes its items with it (the foreign key's cascade): found here.
+    index('idx_library_items_workspace').on(table.workspaceId),
     // One slug per kind per owner; a project item's owner is the project ('').
     uniqueIndex('idx_library_items_slug').on(
       table.projectId,

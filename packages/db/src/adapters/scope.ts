@@ -1,23 +1,34 @@
-import { and, asc, eq, isNotNull, aliasedTable, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  isNotNull,
+  aliasedTable,
+  sql,
+  type Column,
+  type SQL,
+} from 'drizzle-orm'
 import type {
   GrantRows,
+  KeyProjectHold,
+  KeyWorkspaceRef,
   MemberRole,
   OrgListing,
   OrgGrants,
-  Project,
   ProjectAccess,
   ProjectRef,
   ScopeRows,
   ScopeSlugs,
-  Workflow,
   WorkflowAccess,
   WorkflowInProjectAccess,
+  WorkflowScope,
   WorkspaceAccess,
   WorkspaceIds,
   WorkspaceInProjectRef,
   WorkspaceRef,
 } from '../types.js'
-import { readJsonArray, type Dialect } from './json-array.js'
+import { idList, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 
 /**
@@ -76,7 +87,7 @@ export class ScopeAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        project: p,
+        project: { id: p.id, organizationId: p.organizationId, name: p.name, slug: p.slug },
         workspaceId: w.id,
         workspaceSlug: w.slug,
         workspaceName: w.name,
@@ -119,7 +130,7 @@ export class ScopeAdapter {
     if (!row) return null
     if (workspace !== undefined && row.workspaceId === null) return null
     return {
-      project: row.project as Project,
+      project: row.project,
       workspace:
         row.workspaceId === null
           ? null
@@ -135,8 +146,15 @@ export class ScopeAdapter {
     }
   }
 
-  /** A workspace's ids, by id or by slugs, if the caller can open it. */
-  async getWorkspaceIfMember(userId: string, ref: WorkspaceRef): Promise<WorkspaceAccess | null> {
+  /**
+   * A workspace's ids, by id or by slugs, if the caller can open it. A
+   * workspace key names one by its slug alone: it is found among the key's own
+   * workspaces (`among`), which share one project, so the slug names one.
+   */
+  async getWorkspaceIfMember(
+    userId: string,
+    ref: WorkspaceRef | KeyWorkspaceRef,
+  ): Promise<WorkspaceAccess | null> {
     const o = aliasedTable(this.t.organization, 'o')
     const me = aliasedTable(this.t.member, 'me')
     const p = aliasedTable(this.t.projects, 'p')
@@ -164,10 +182,14 @@ export class ScopeAdapter {
         and(
           'id' in ref
             ? eq(w.id, ref.id)
-            : and(eq(o.slug, ref.org), eq(p.slug, ref.project), eq(w.slug, ref.workspace)),
+            : 'among' in ref
+              ? and(eq(w.slug, ref.slug), sql`${w.id} in ${idList(this.dialect, [...ref.among])}`)
+              : and(eq(o.slug, ref.org), eq(p.slug, ref.project), eq(w.slug, ref.workspace)),
           isNotNull(this.fields.roles.workspaceRole(me.role, pm.role, wm.role)),
         ),
       )
+      // Only a key's set could hold two of one slug, were it ever to span projects: the same one each time.
+      .orderBy(asc(w.id))
       .limit(1)
     return rows[0] ?? null
   }
@@ -188,6 +210,22 @@ export class ScopeAdapter {
     return rows[0] ?? null
   }
 
+  /**
+   * The columns a request holds of its workflow: everything but the variables,
+   * the trigger code, the dependencies and the legacy deploy config.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an aliased table of either dialect
+  private workflowScope(wf: any) {
+    const {
+      envVars: _envVars,
+      triggerCode: _triggerCode,
+      dependencies: _dependencies,
+      deployConfig: _deployConfig,
+      ...scope
+    } = getTableColumns(wf) as Record<string, Column>
+    return scope
+  }
+
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
   async getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null> {
     const wf = aliasedTable(this.t.workflows, 'wf')
@@ -199,7 +237,7 @@ export class ScopeAdapter {
     const wm = aliasedTable(this.t.workspaceMembers, 'mwm')
     const rows = await this.db
       .select({
-        workflow: wf,
+        workflow: this.workflowScope(wf),
         organizationId: p.organizationId,
         orgRole: me.role,
         projectGrant: pm.role,
@@ -222,7 +260,7 @@ export class ScopeAdapter {
     const row = rows[0]
     if (!row) return null
     return {
-      workflow: row.workflow as Workflow,
+      workflow: row.workflow as WorkflowScope,
       organizationId: row.organizationId,
       orgRole: row.orgRole,
       projectGrant: row.projectGrant,
@@ -234,13 +272,49 @@ export class ScopeAdapter {
    * The workflow inside the project a request names, in one statement: what
    * {@link getProjectIfMember} and {@link getWorkflowForUser} check, together.
    * The named workspace (`nw`) is joined as the project read joins it; the
-   * roles are the caller's in the workflow's own workspace.
+   * roles are the caller's in the workflow's own workspace. A project key
+   * holds the read to its own projects (`heldTo.projectIds`) and, when it
+   * named the project by id and by slug, to a project with that slug.
    */
   async getWorkflowInProject(
     userId: string,
     workflowId: string,
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
+    heldTo?: KeyProjectHold,
+  ): Promise<WorkflowInProjectAccess | null> {
+    return this.workflowWithin(userId, workflowId, workspace, ({ o, p }) => [
+      'id' in ref ? eq(p.id, ref.id) : and(eq(o.slug, ref.org), eq(p.slug, ref.slug)),
+      heldTo ? sql`${p.id} in ${idList(this.dialect, [...heldTo.projectIds])}` : undefined,
+      heldTo?.slug === undefined ? undefined : eq(p.slug, heldTo.slug),
+    ])
+  }
+
+  /**
+   * The workflow a workspace key asks for, in one statement: the workflow and
+   * the workspace the key addresses (`named`, by id or by slug) are both among
+   * the key's workspaces and in one project, and its creator can open both.
+   * The roles are the creator's in the workflow's own workspace.
+   */
+  async getWorkflowForWorkspaceKey(
+    userId: string,
+    workflowId: string,
+    workspaceIds: readonly string[],
+    named: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null> {
+    return this.workflowWithin(userId, workflowId, named, ({ wf, nw }) => [
+      sql`${wf.workspaceId} in ${idList(this.dialect, [...workspaceIds])}`,
+      sql`${nw.id} in ${idList(this.dialect, [...workspaceIds])}`,
+    ])
+  }
+
+  /** A workflow the caller can open, with its project and a named workspace of that project; `held` adds what the request holds it to. */
+  private async workflowWithin(
+    userId: string,
+    workflowId: string,
+    workspace: WorkspaceInProjectRef | undefined,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- aliased tables of either dialect
+    held: (at: { o: any; p: any; wf: any; nw: any }) => (SQL | undefined)[],
   ): Promise<WorkflowInProjectAccess | null> {
     const wf = aliasedTable(this.t.workflows, 'wf')
     const o = aliasedTable(this.t.organization, 'o')
@@ -253,7 +327,7 @@ export class ScopeAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        workflow: wf,
+        workflow: this.workflowScope(wf),
         projectId: p.id,
         organizationId: p.organizationId,
         projectName: p.name,
@@ -293,7 +367,7 @@ export class ScopeAdapter {
       .where(
         and(
           eq(wf.id, workflowId),
-          'id' in ref ? eq(p.id, ref.id) : and(eq(o.slug, ref.org), eq(p.slug, ref.slug)),
+          ...held({ o, p, wf, nw }),
           roles.projectVisible(userId, { organizationId: o.id, projectId: p.id }),
           isNotNull(roles.workspaceRole(me.role, pm.role, wm.role)),
         ),
@@ -303,7 +377,7 @@ export class ScopeAdapter {
     if (!row) return null
     if (workspace !== undefined && row.namedId === null) return null
     return {
-      workflow: row.workflow as Workflow,
+      workflow: row.workflow as WorkflowScope,
       organizationId: row.organizationId,
       project: { id: row.projectId, organizationId: row.organizationId, name: row.projectName },
       named:

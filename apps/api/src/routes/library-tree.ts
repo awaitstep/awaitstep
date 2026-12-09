@@ -34,22 +34,7 @@ libraryTree.get('/tree', async (c) => {
       edit: libraryItemCapabilities(role).edit,
       create: libraryCreateCapability(role),
     },
-    items: tree.items.map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      slug: item.slug,
-      name: item.name,
-      latestVersion: item.latestVersion,
-      savedAt: item.savedAt,
-      files: [
-        ...item.files.map((file) => ({ path: file.path, hash: file.hash, readOnly: false })),
-        ...item.published.map((file) => ({
-          path: `${file.version}/${file.path}`,
-          hash: file.hash,
-          readOnly: true,
-        })),
-      ],
-    })),
+    items: tree.items,
     projectModules: tree.projectModules,
   })
 })

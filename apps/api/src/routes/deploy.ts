@@ -5,7 +5,7 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { DeployResult, DeployConfigResponse } from '@awaitstep/codegen'
-import type { Workflow, TakedownTarget } from '@awaitstep/db'
+import type { DeployConfigLookup, TakedownTarget, WorkflowScope } from '@awaitstep/db'
 import { projectCapabilities, UNLOCKED_PROJECT } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import { isSession } from '../middleware/auth.js'
@@ -24,6 +24,7 @@ import {
 import { withFreshInstanceId } from '../lib/run-request.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
 import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/deploy-prepare.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
 import { deployConnections } from '../lib/connection-fields.js'
 import { liveDeploymentRecords } from '../lib/live-deployments.js'
@@ -263,6 +264,9 @@ deploy.get('/:workflowId/deploy-config/:connectionId', async (c) => {
   return c.json(body)
 })
 
+/** How often a settings save reads again after another save got in first. */
+const SETTINGS_SAVE_ATTEMPTS = 3
+
 deploy.put(
   '/:workflowId/deploy-config/:connectionId',
   zValidator(
@@ -278,53 +282,64 @@ deploy.put(
     const connectionId = c.req.param('connectionId')
     const organizationId = c.get('organizationId')
 
-    const found = await db.getConnectionForProject(connectionId, organizationId, workflow.projectId)
-    if (!found) return c.json({ error: 'Connection not found' }, 404)
-    if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
-
-    const adapter = resolveProvider(connection.provider)
-    const stored = await db.getDeploymentConfig(workflow.id, connectionId)
-    let base = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-    if (stored) {
-      const raw = JSON.parse(stored.config) as Record<string, unknown>
-      delete raw.triggerCode
-      const existing = adapter.deploymentConfigSchema.safeParse(raw)
-      if (existing.success) base = existing.data as Record<string, unknown>
-    }
     const incoming = c.req.valid('json').config
-    const merged = {
-      ...base,
-      ...incoming,
-      bindings: {
-        ...((base.bindings as Record<string, unknown> | undefined) ?? {}),
-        ...((incoming.bindings as Record<string, unknown> | undefined) ?? {}),
-      },
-    }
-    const parsed = adapter.deploymentConfigSchema.safeParse(merged)
-    if (!parsed.success) {
-      return c.json({ error: 'Invalid deployment config', details: parsed.error }, 422)
-    }
+    // Read, merge, store; the store lands only while what was read is still
+    // what is there, so two saves at once can't each drop the other's part.
+    // A save that lost reads again and merges over the winner's settings.
+    let stored: { found: DeployConfigLookup; data: Record<string, unknown> } | null = null
+    for (let attempt = 0; attempt < SETTINGS_SAVE_ATTEMPTS && !stored; attempt++) {
+      // The account's provider and name, whether it serves the project and the
+      // settings already stored on it: one read, the credentials left alone.
+      const found = await db.getDeployConfigFor(
+        connectionId,
+        organizationId,
+        workflow.projectId,
+        workflow.id,
+      )
+      if (!found) return c.json({ error: 'Connection not found' }, 404)
+      if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
 
-    await db.upsertDeploymentConfig({
-      id: nanoid(),
-      workflowId: workflow.id,
-      connectionId,
-      provider: connection.provider,
-      config: JSON.stringify(parsed.data),
-      updatedBy: c.get('userId'),
-    })
+      const adapter = resolveProvider(found.provider)
+      let base = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
+      if (found.config) {
+        const raw = JSON.parse(found.config) as Record<string, unknown>
+        delete raw.triggerCode
+        const existing = adapter.deploymentConfigSchema.safeParse(raw)
+        if (existing.success) base = existing.data as Record<string, unknown>
+      }
+      const merged = {
+        ...base,
+        ...incoming,
+        bindings: {
+          ...((base.bindings as Record<string, unknown> | undefined) ?? {}),
+          ...((incoming.bindings as Record<string, unknown> | undefined) ?? {}),
+        },
+      }
+      const parsed = adapter.deploymentConfigSchema.safeParse(merged)
+      if (!parsed.success) {
+        return c.json({ error: 'Invalid deployment config', details: parsed.error }, 422)
+      }
+      const saved = await db.upsertDeploymentConfig({
+        id: nanoid(),
+        workflowId: workflow.id,
+        connectionId,
+        provider: found.provider,
+        config: JSON.stringify(parsed.data),
+        updatedBy: c.get('userId'),
+        replaces: found.config,
+      })
+      if (saved) stored = { found, data: parsed.data as Record<string, unknown> }
+    }
+    if (!stored) return c.json({ error: CHANGED_MEANWHILE }, 409)
+    const { found, data } = stored
     await recordAudit(c, {
       event: 'workflow.deploy_config',
       facts: {
         name: workflow.name,
-        provider: connection.name,
+        provider: found.name,
         bindings: Object.entries(
-          (
-            parsed.data as {
-              bindings?: Record<string, { resourceId?: string; resourceName?: string }>
-            }
-          ).bindings ?? {},
+          (data as { bindings?: Record<string, { resourceId?: string; resourceName?: string }> })
+            .bindings ?? {},
         )
           .map(([name, mapping]) => `${name}=${mapping.resourceId ?? mapping.resourceName ?? ''}`)
           .join(', '),
@@ -332,7 +347,7 @@ deploy.put(
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,
     })
-    return c.json({ config: parsed.data, provider: connection.provider })
+    return c.json({ config: data, provider: found.provider })
   },
 )
 
@@ -350,18 +365,19 @@ deploy.post(
     const body = c.req.valid('json')
     const db = c.get('db')
 
-    const found = await db.getConnectionForProject(
+    // Only the provider is needed to draw a preview: no credentials are read for it.
+    const found = await db.getDeployConfigFor(
       body.connectionId,
       organizationId,
       c.get('projectId'),
+      c.req.param('workflowId'),
     )
     if (!found) {
       return c.json({ error: 'Connection not found' }, 404)
     }
     if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
 
-    const adapter = resolveProvider(connection.provider)
+    const adapter = resolveProvider(found.provider)
     const preview = adapter.buildDeploymentConfigPreview(body.config)
     return c.json(preview)
   },
@@ -443,7 +459,7 @@ function againAsSent(body: string, contentType: string): RunPayload {
  */
 async function startRun(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   connectionId: string,
   readPayload: () => Promise<RunPayload | null>,
 ) {

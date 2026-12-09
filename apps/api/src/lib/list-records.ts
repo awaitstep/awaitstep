@@ -1,10 +1,4 @@
-import type {
-  Deployment,
-  DeploymentListItem,
-  Workflow,
-  WorkflowVersion,
-  WorkflowVersionListItem,
-} from '@awaitstep/db'
+import type { DeploymentListItem, WorkflowVersion, WorkflowVersionListItem } from '@awaitstep/db'
 
 // List rows as their pages render them. Code, IR, outputs, snapshots and the
 // rows' internal author ids stay behind; a detail page keeps what it shows.
@@ -28,9 +22,7 @@ export interface DeploymentListRecord {
   connectionName: string | null
 }
 
-export function deploymentListRecord(
-  row: Deployment & Partial<DeploymentListItem>,
-): DeploymentListRecord {
+export function deploymentListRecord(row: DeploymentListItem): DeploymentListRecord {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -42,17 +34,17 @@ export function deploymentListRecord(
     createdAt: row.createdAt,
     startedAt: row.startedAt,
     takenDownAt: row.takenDownAt,
-    createdByName: row.createdByName ?? null,
-    cancelledByName: row.cancelledByName ?? null,
-    version: row.version ?? row.versionNumber,
-    versionLocked: row.versionLocked ?? null,
-    connectionName: row.connectionName ?? null,
+    createdByName: row.createdByName,
+    cancelledByName: row.cancelledByName,
+    version: row.version,
+    versionLocked: row.versionLocked,
+    connectionName: row.connectionName,
   }
 }
 
-export function deploymentPageRecord<T extends { data: Deployment[]; nextCursor: string | null }>(
-  page: T,
-): Omit<T, 'data'> & { data: DeploymentListRecord[] } {
+export function deploymentPageRecord<
+  T extends { data: DeploymentListItem[]; nextCursor: string | null },
+>(page: T): Omit<T, 'data'> & { data: DeploymentListRecord[] } {
   return { ...page, data: page.data.map(deploymentListRecord) }
 }
 
@@ -110,7 +102,7 @@ export interface WorkflowListRecord {
   updatedAt: string
 }
 
-export function workflowListRecord(row: Workflow): WorkflowListRecord {
+export function workflowListRecord(row: WorkflowListRecord): WorkflowListRecord {
   return {
     id: row.id,
     projectId: row.projectId,

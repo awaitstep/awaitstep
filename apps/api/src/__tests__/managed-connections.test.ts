@@ -113,12 +113,15 @@ describe('connections of a provider the instance operates', () => {
     )
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: MANAGED_CONNECTION })
-    expect(remove).toHaveBeenCalledWith(TEST_PROJECT_ID, 'conn-run', {
-      fixedProviders: ['instance-run'],
-    })
+    expect(remove).toHaveBeenCalledWith(
+      TEST_PROJECT_ID,
+      'conn-run',
+      expect.objectContaining({ fixedProviders: ['instance-run'] }),
+    )
   })
 
   it('refuses a project-level rename or new token the same way, before any other answer', async () => {
+    vi.spyOn(mockDb, 'getProjectOwnedConnection').mockResolvedValue(null)
     const update = vi.spyOn(mockDb, 'updateConnection')
     for (const body of [{ name: 'x' }, { token: 'other' }]) {
       const res = await request(
@@ -130,7 +133,31 @@ describe('connections of a provider the instance operates', () => {
       expect(res.status).toBe(403)
       expect(await res.json()).toEqual({ error: MANAGED_CONNECTION })
     }
-    expect(update).not.toHaveBeenCalled()
+    // The rename is one write told to leave that provider alone; a new token writes nothing.
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith(
+      'conn-run',
+      expect.objectContaining({ name: 'x', exceptProviders: ['instance-run'] }),
+    )
+    expect((await mockDb.getProviderConnectionById('conn-run'))?.name).toBe('conn-run')
+  })
+
+  it('refuses a new token on one the project owns, before the switched-off answer', async () => {
+    vi.spyOn(mockDb, 'getProjectOwnedConnection').mockResolvedValue({
+      ...(await mockDb.getProviderConnectionById('conn-run'))!,
+      projectId: TEST_PROJECT_ID,
+    })
+    const place = vi.spyOn(mockDb, 'getConnectionPlace')
+    const res = await request(
+      app,
+      'PATCH',
+      `/api/projects/${TEST_PROJECT_ID}/connections/conn-run`,
+      { token: 'other' },
+    )
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: MANAGED_CONNECTION })
+    // The row it read names the provider: no second read.
+    expect(place).not.toHaveBeenCalled()
   })
 
   it('answers a removal without the database’s own `fixed` flag', async () => {
@@ -143,6 +170,7 @@ describe('connections of a provider the instance operates', () => {
       blockedBy: [],
       blockedElsewhere: 0,
       fixed: false,
+      deleted: { id: 'conn-own', provider: 'cloudflare', name: 'conn-own', credentials: '{}' },
     })
     const res = await request(
       app,
@@ -150,7 +178,10 @@ describe('connections of a provider the instance operates', () => {
       `/api/projects/${TEST_PROJECT_ID}/connections/conn-own`,
     )
     expect(res.status).toBe(200)
-    expect(await res.json()).not.toHaveProperty('fixed')
+    const sent = await res.json()
+    expect(sent).not.toHaveProperty('fixed')
+    // What the deleted row held is for withdrawing its grant, never for the response.
+    expect(sent).not.toHaveProperty('deleted')
   })
 
   it('marks it in the connection list, and leaves it out of the accounts', async () => {
