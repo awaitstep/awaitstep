@@ -207,7 +207,8 @@ export class RunDeliveriesAdapter {
    * is another run, known by a later creation time on the platform than the one stored: its steps go, and
    * only then (a tracker's own count of itself replaces nothing). The same instance under a new tracker (the
    * old one had expired) keeps its steps and counts their revisions from the start again. Both read the run
-   * before it is moved on, and neither matches a run no tracker has reported.
+   * before it is moved on, and neither matches a run no tracker has reported. With the steps of another
+   * instance goes what said which run it was (`anotherRunTakesOver`), in a statement after theirs.
    */
   private stepsOfEarlierTracker(tx: AnyTable, d: RunDeliveryRecord) {
     const { runs: r, steps: s } = this.t
@@ -271,7 +272,9 @@ export class RunDeliveriesAdapter {
 
   /**
    * The run, added or moved on, in one statement that also checks the key and, for a run to add, the room
-   * left this minute. Every right-hand side reads the run as it was before this delivery.
+   * left this minute. Every right-hand side reads the run as it was before this statement: as before the
+   * delivery, but for its version, start and trigger where another instance has just taken it over
+   * (`anotherRunTakesOver`), which nothing here reads of the run itself.
    */
   private runUpsert(tx: AnyTable, d: RunDeliveryRecord) {
     const { runs: r, versions: v } = this.t
