@@ -1266,6 +1266,10 @@ live on an account can't be replaced there.
 }
 ```
 
+Response: the version as written, without its IR:
+`{ id, workflowId, version, locked, createdAt }`, where `locked` is `1` or `0`.
+A version that is not this workflow's answers `404`.
+
 ### `POST /workflows/:workflowId/versions/:versionId/revert`
 
 Revert to a previous version. Creates a new version with the target version's IR and sets it as the current version.

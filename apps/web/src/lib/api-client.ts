@@ -1032,7 +1032,12 @@ export function createApiClient(scope: () => ApiScope) {
       })
     },
 
-    lockVersion(workflowId: string, versionId: string, locked: boolean): Promise<WorkflowVersion> {
+    /** Answers the version as written, without its graph. */
+    lockVersion(
+      workflowId: string,
+      versionId: string,
+      locked: boolean,
+    ): Promise<Omit<WorkflowVersion, 'ir' | 'createdByName'>> {
       return request(
         withProject(`/workflows/${pathSegment(workflowId)}/versions/${pathSegment(versionId)}`),
         {

@@ -13,6 +13,7 @@ import {
   TEST_ORG_ID,
   TEST_PROJECT_ID,
   mockDb,
+  patchStoredVersion,
 } from './helpers.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { persistVersion, readForSave } from '../lib/version-save.js'
@@ -798,7 +799,7 @@ describe('version routes', () => {
       const created = await first.json()
       expect(created.createdBy).toBe(TEST_USER_ID)
       // Undeployed, so the next save overwrites it in place: still stamped, and dated now.
-      await mockDb.updateVersion(created.id, {
+      patchStoredVersion(created.id, {
         createdBy: 'someone-else',
         createdAt: '2026-01-01T00:00:00.000Z',
       })
@@ -844,6 +845,65 @@ describe('version routes', () => {
 
       const res = await app.request(url('/api/workflows/wf-1/versions/v-1'))
       expect(res.status).toBe(404)
+    })
+  })
+
+  describe('PATCH /api/workflows/:workflowId/versions/:versionId', () => {
+    const lock = (path: string, locked: boolean) =>
+      app.request(url(path), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ locked }),
+      })
+
+    it('locks and unlocks in one write, answering the version without its graph', async () => {
+      await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', version: 1, ir: '{"test":true}' })
+      const read = vi.spyOn(mockDb, 'getWorkflowVersionById')
+
+      const res = await lock('/api/workflows/wf-1/versions/v-1', true)
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body).toEqual({
+        id: 'v-1',
+        workflowId: 'wf-1',
+        version: 1,
+        locked: 1,
+        createdAt: body.createdAt,
+      })
+      // Neither read before the write nor after it.
+      expect(read).not.toHaveBeenCalled()
+      read.mockRestore()
+      expect((await mockDb.getWorkflowVersionById('v-1'))!.ir).toBe('{"test":true}')
+
+      expect((await (await lock('/api/workflows/wf-1/versions/v-1', false)).json()).locked).toBe(0)
+    })
+
+    it('sets the lock and nothing else the body carries', async () => {
+      await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', version: 1, ir: '{"test":true}' })
+      const res = await app.request(url('/api/workflows/wf-1/versions/v-1'), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ locked: true, ir: '{"swapped":true}', version: 99 }),
+      })
+      expect(res.status).toBe(200)
+      expect(await mockDb.getWorkflowVersionById('v-1')).toMatchObject({
+        ir: '{"test":true}',
+        version: 1,
+        locked: 1,
+      })
+    })
+
+    it('is not found for another workflow’s version, which stays as it was', async () => {
+      await mockDb.createWorkflow({
+        id: 'wf-2',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'Other',
+      })
+      await mockDb.createVersion({ id: 'v-2', workflowId: 'wf-2', version: 1, ir: '{}' })
+      expect((await lock('/api/workflows/wf-1/versions/v-2', true)).status).toBe(404)
+      expect((await lock('/api/workflows/wf-1/versions/v-none', true)).status).toBe(404)
+      expect((await mockDb.getWorkflowVersionById('v-2'))!.locked).toBe(0)
     })
   })
 
@@ -1082,7 +1142,7 @@ describe('version routes', () => {
       const legacy = await legacyFirstVersion()
       const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
       const spy = beforeNextWrite(async (latest) => {
-        await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+        patchStoredVersion(latest.id, { ir: JSON.stringify(moved) })
       })
       try {
         const withDeps = { ...modifiedIR, runtime: { dependencies: { zod: '^4.0.0' } } }
@@ -1349,7 +1409,7 @@ describe('version routes', () => {
         workflowId: 'wf-1',
         ir: JSON.stringify(modifiedIR),
       })
-      await mockDb.updateVersion(v2.id, { createdAt: '2020-01-01T00:00:00.000Z' })
+      patchStoredVersion(v2.id, { createdAt: '2020-01-01T00:00:00.000Z' })
       expect((await mockDb.listVersionsByWorkflow('wf-1')).data[0]!.id).toBe(v1.id)
 
       const full = await (await app.request(url('/api/workflows/wf-1/full'))).json()
@@ -1379,7 +1439,7 @@ describe('version routes', () => {
           hash: contentHash('export const late = 1'),
           size: 21,
         })
-        await mockDb.updateVersion(latest.id, {
+        patchStoredVersion(latest.id, {
           ir: JSON.stringify({
             ...JSON.parse(latest.ir),
             runtime: { files: [{ path: 'lib/late.ts', source: 'export const late = 1' }] },
@@ -1430,7 +1490,7 @@ describe('version routes', () => {
       const created = await (await post({ ir: validIR })).json()
       const moved = { ...validIR, nodes: [{ ...validIR.nodes[0]!, name: 'Moved' }] }
       const spy = beforeNextWrite(async (latest) => {
-        await mockDb.updateVersion(latest.id, { ir: JSON.stringify(moved) })
+        patchStoredVersion(latest.id, { ir: JSON.stringify(moved) })
       })
       try {
         const res = await post({ ir: modifiedIR, baseGraphHash: created.graphHash })

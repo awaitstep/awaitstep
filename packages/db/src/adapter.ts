@@ -109,7 +109,8 @@ import type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
+  MovedWorkflow,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -418,12 +419,19 @@ export interface DatabaseAdapter
    * project is locked (the project's lock decides for every workspace in it).
    */
   setWorkspaceLock(id: string, userId: string, locked: boolean): Promise<LockRow | null>
-  /** The workflows that moved, by id and name; a target outside the source's project moves none. */
+  /**
+   * Moves workflows to another workspace of the same project, in one
+   * statement that carries its own checks: the target is the source's
+   * project's, and `movedBy` may edit there (Editor or Admin). Answers what
+   * moved, each with the target's name; none when a check fails or no id is
+   * in the source.
+   */
   moveWorkflowsToWorkspace(
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]>
+    movedBy: string,
+  ): Promise<MovedWorkflow[]>
   /** `now` places `byHour`'s 24-hour window (tests pin it). */
   listWorkspaceRuns(
     workspaceId: string,
@@ -806,7 +814,15 @@ export interface DatabaseAdapter
     workflowId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<WorkflowVersionListItem>>
-  updateVersion(id: string, data: UpdateVersionData): Promise<void>
+  /**
+   * Locks or unlocks the workflow's version in one statement and answers it
+   * as written, without its IR; null when it isn't that workflow's version.
+   */
+  setVersionLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null>
   /** The latest version and whether it ever went out on any account, in one statement. */
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */

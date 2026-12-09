@@ -229,14 +229,11 @@ export interface VersionSaveOutcome {
   filesWritten: number
 }
 
-export interface UpdateVersionData {
-  ir?: string
-  locked?: number
-  /** An undeployed version saved over in place takes its new saver… */
-  createdBy?: string
-  /** …and the time: for a draft, `created_at` reads as when it was last saved. */
-  createdAt?: string
-}
+/** A version as a lock or unlock answers it: its lock, without its IR. */
+export type VersionLockRecord = Pick<
+  WorkflowVersion,
+  'id' | 'workflowId' | 'version' | 'locked' | 'createdAt'
+>
 export type Connection = InferSelectModel<typeof connections>
 
 /**
@@ -1431,6 +1428,13 @@ export interface UpdateWorkspaceData {
   slugFromName?: string
   description?: string | null
   colour?: string
+}
+
+/** A workflow that moved to another workspace, with that workspace's name. */
+export interface MovedWorkflow {
+  id: string
+  name: string
+  movedTo: string
 }
 
 export type RunResultFilter = 'succeeded' | 'failed' | 'running'

@@ -14,7 +14,7 @@ import {
 import type {
   CreateVersionData,
   LatestVersionForSave,
-  UpdateVersionData,
+  VersionLockRecord,
   VersionDeleteCheck,
   WorkflowVersion,
   WorkflowVersionListItem,
@@ -149,7 +149,7 @@ export class VersionsAdapter {
   saveOverQuery(
     tx: AnyTable,
     latest: Pick<WorkflowVersion, 'id' | 'workflowId' | 'version' | 'ir'>,
-    patch: Required<Pick<UpdateVersionData, 'ir' | 'createdBy' | 'createdAt'>>,
+    patch: { ir: string; createdBy: string; createdAt: string },
   ): AnyTable {
     const t = this.table
     const d = aliasedTable(this.deployments, 'sod')
@@ -157,9 +157,11 @@ export class VersionsAdapter {
       .select({ id: t.id })
       .from(t)
       .where(and(eq(t.workflowId, latest.workflowId), gt(t.version, latest.version)))
+    // Named columns, never the caller's object: a save writes these three.
+    const written = { ir: patch.ir, createdBy: patch.createdBy, createdAt: patch.createdAt }
     return tx
       .update(t)
-      .set(patch)
+      .set(written)
       .where(
         and(
           eq(t.id, latest.id),
@@ -238,8 +240,29 @@ export class VersionsAdapter {
     return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
-  async update(id: string, data: UpdateVersionData): Promise<void> {
-    await this.db.update(this.table).set(data).where(eq(this.table.id, id))
+  /**
+   * Locks or unlocks a version and answers it as written, in one statement.
+   * The workflow rides in the WHERE, so another workflow's version is not
+   * touched and reads as missing: null.
+   */
+  async setLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null> {
+    const t = this.table
+    const rows: VersionLockRecord[] = await this.db
+      .update(t)
+      .set({ locked: locked ? 1 : 0 })
+      .where(and(eq(t.id, versionId), eq(t.workflowId, workflowId)))
+      .returning({
+        id: t.id,
+        workflowId: t.workflowId,
+        version: t.version,
+        locked: t.locked,
+        createdAt: t.createdAt,
+      })
+    return rows[0] ?? null
   }
 
   /**

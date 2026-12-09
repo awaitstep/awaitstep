@@ -61,7 +61,12 @@ export class WorkflowFileWritesAdapter {
         ? [
             tx
               .update(w)
-              .set({ ...retire, updatedAt: now })
+              // Named columns, never the caller's object: a removal clears these two at most.
+              .set({
+                triggerCode: retire.triggerCode,
+                dependencies: retire.dependencies,
+                updatedAt: now,
+              })
               .where(and(eq(w.id, workflowId), this.stored(workflowId, path, expectedHash)))
               .returning({ id: w.id }),
           ]

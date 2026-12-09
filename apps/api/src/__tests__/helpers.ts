@@ -43,6 +43,7 @@ import type {
 } from '@awaitstep/codegen'
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
+import { rolesOf } from '../lib/scope-records.js'
 
 const store = {
   workflows: new Map<string, Workflow>(),
@@ -537,6 +538,19 @@ export function storedRun(id: string): WorkflowRun | null {
 }
 
 /** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
+/**
+ * Rewrites a stored version in place, for a test's setup: no adapter method
+ * does this, a save and a lock each write their own columns.
+ */
+export function patchStoredVersion(
+  id: string,
+  patch: Partial<Pick<WorkflowVersion, 'ir' | 'locked' | 'createdAt' | 'createdBy'>>,
+): void {
+  const version = store.versions.get(id)
+  if (!version) throw new Error(`No stored version ${id}`)
+  store.versions.set(id, { ...version, ...patch })
+}
+
 export function setStoredRunStatus(id: string, status: string): void {
   const run = store.runs.get(id)
   if (run) store.runs.set(id, { ...run, status })
@@ -807,16 +821,21 @@ const mockDb: DatabaseAdapter = {
       if (wf.workspaceId === id) store.workflows.delete(wfId)
     return true
   },
-  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds) {
+  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds, movedBy) {
     const from = store.workspaces.get(fromWorkspaceId)
     const to = store.workspaces.get(toWorkspaceId)
     if (!from || !to || from.projectId !== to.projectId) return []
-    const moved: { id: string; name: string }[] = []
+    // As the real statement: only someone who may edit in the target moves anything.
+    // Judged here rather than through `getWorkspaceIfMember`, which the route reads only on a miss.
+    const inTestOrg = store.projects.get(to.projectId)?.organizationId === TEST_ORG_ID
+    const role = memberOfTestOrg(movedBy) && inTestOrg && rolesOf(testGrantRows()).workspaceRole
+    if (role !== 'editor' && role !== 'admin') return []
+    const moved: { id: string; name: string; movedTo: string }[] = []
     for (const id of workflowIds) {
       const wf = store.workflows.get(id)
       if (!wf || wf.workspaceId !== fromWorkspaceId) continue
       store.workflows.set(id, { ...wf, workspaceId: toWorkspaceId, updatedAt: now() })
-      moved.push({ id, name: wf.name })
+      moved.push({ id, name: wf.name, movedTo: to.name })
     }
     return moved
   },
@@ -1380,10 +1399,14 @@ const mockDb: DatabaseAdapter = {
       nextCursor: null,
     }
   },
-  async updateVersion(id, data) {
-    const v = store.versions.get(id)
-    if (!v) throw new Error('Not found')
-    store.versions.set(id, { ...v, ...data })
+  async setVersionLocked(versionId, workflowId, locked) {
+    const v = store.versions.get(versionId)
+    // As the real UPDATE: another workflow's version is not touched.
+    if (!v || v.workflowId !== workflowId) return null
+    const written = { ...v, locked: locked ? 1 : 0 }
+    store.versions.set(versionId, written)
+    const { id, version, createdAt } = written
+    return { id, workflowId, version, locked: written.locked, createdAt }
   },
   async getVersionDeleteCheck(versionId, workflowId) {
     const version = store.versions.get(versionId)

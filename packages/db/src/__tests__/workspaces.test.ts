@@ -421,20 +421,50 @@ describe.each([
     })
 
     it('moves workflows within the project only', async () => {
-      const moved = await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [
-        'wf-enrich',
-        'wf-202',
-        'nope',
-      ])
-      expect(moved).toEqual([{ id: 'wf-enrich', name: 'Lead enrichment' }])
+      const moved = await h.adapter.moveWorkflowsToWorkspace(
+        'ws-sales',
+        'ws-ops',
+        ['wf-enrich', 'wf-202', 'nope'],
+        'u-ama',
+      )
+      // Each with the name of where it went: nothing is read to say it.
+      expect(moved).toEqual([{ id: 'wf-enrich', name: 'Lead enrichment', movedTo: 'Ops' }])
       expect(await h.count('workflows', "workspace_id = 'ws-ops'")).toBe(1)
 
       // A target in another project moves nothing.
-      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-202', ['wf-sync'])).toEqual(
+      expect(
+        await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-202', ['wf-sync'], 'u-ama'),
+      ).toEqual([])
+      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
+      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [], 'u-ama')).toEqual(
         [],
       )
-      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
-      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [])).toEqual([])
+    })
+
+    it('an edit sets a workspace’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        projectId: 'p-202',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateWorkspace('ws-ops', smuggled)
+      expect(updated).toMatchObject({ id: 'ws-ops', name: 'Renamed', projectId: 'p-101' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+    })
+
+    it('an edit sets a project’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        organizationId: 'org-globex',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateProject('p-101', 'org-acme', smuggled)
+      expect(updated).toMatchObject({ id: 'p-101', name: 'Renamed', organizationId: 'org-acme' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
     })
   })
 
