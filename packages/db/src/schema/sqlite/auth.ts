@@ -1,22 +1,18 @@
 import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
-export const user = sqliteTable(
-  'user',
-  {
-    id: text('id').primaryKey(),
-    name: text('name').notNull(),
-    email: text('email').notNull().unique(),
-    emailVerified: integer('emailVerified', { mode: 'boolean' }).notNull().default(false),
-    image: text('image'),
-    createdAt: text('createdAt').notNull(),
-    updatedAt: text('updatedAt').notNull(),
-    // When the person finished (or left) the first-run screens at /welcome; null until then.
-    onboardedAt: text('onboardedAt'),
-    twoFactorEnabled: integer('twoFactorEnabled', { mode: 'boolean' }).default(false),
-  },
-  (table) => [index('idx_user_email').on(table.email)],
-)
+export const user = sqliteTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: integer('emailVerified', { mode: 'boolean' }).notNull().default(false),
+  image: text('image'),
+  createdAt: text('createdAt').notNull(),
+  updatedAt: text('updatedAt').notNull(),
+  // When the person finished (or left) the first-run screens at /welcome; null until then.
+  onboardedAt: text('onboardedAt'),
+  twoFactorEnabled: integer('twoFactorEnabled', { mode: 'boolean' }).default(false),
+})
 
 export const session = sqliteTable(
   'session',
@@ -35,10 +31,7 @@ export const session = sqliteTable(
     // When this session last proved a second step (a code or a passkey); null until then.
     confirmedAt: text('confirmedAt'),
   },
-  (table) => [
-    index('idx_session_user_id').on(table.userId),
-    index('idx_session_token').on(table.token),
-  ],
+  (table) => [index('idx_session_user_id').on(table.userId)],
 )
 
 export const account = sqliteTable(
@@ -142,7 +135,6 @@ export const member = sqliteTable(
   },
   (table) => [
     index('idx_member_user_id').on(table.userId),
-    index('idx_member_org_id').on(table.organizationId),
     // One row per person and organization: better-auth reads it as a lookup and `accept` writes it guarded, so two accepts at once cannot make two.
     uniqueIndex('uq_member_org_user').on(table.organizationId, table.userId),
   ],
@@ -168,6 +160,8 @@ export const invitation = sqliteTable(
   },
   (table) => [
     index('idx_invitation_org_id').on(table.organizationId),
+    // A deleted person takes the invitations they sent with them: found here.
+    index('idx_invitation_inviter').on(table.inviterId),
     // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
     index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
   ],

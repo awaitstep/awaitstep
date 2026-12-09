@@ -1,4 +1,4 @@
-import { sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { projects } from './projects.js'
 
 export const workspaces = sqliteTable(
@@ -20,8 +20,5 @@ export const workspaces = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [
-    uniqueIndex('idx_workspaces_project_slug').on(table.projectId, table.slug),
-    index('idx_workspaces_project_id').on(table.projectId),
-  ],
+  (table) => [uniqueIndex('idx_workspaces_project_slug').on(table.projectId, table.slug)],
 )

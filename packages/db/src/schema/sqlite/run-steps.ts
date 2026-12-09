@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { workflowRuns } from './runs.js'
 
 export const workflowRunSteps = sqliteTable(
@@ -35,7 +35,6 @@ export const workflowRunSteps = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
-    index('idx_workflow_run_steps_run_id').on(table.runId),
     uniqueIndex('idx_workflow_run_steps_identity').on(
       table.runId,
       table.stepName,

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, text, integer, uniqueIndex, index } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { workflows } from './workflows.js'
 
@@ -32,8 +32,5 @@ export const workflowVersions = pgTable(
       .notNull()
       .default(sql`now()`),
   },
-  (table) => [
-    uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version),
-    index('idx_workflow_versions_workflow_id').on(table.workflowId),
-  ],
+  (table) => [uniqueIndex('idx_workflow_version_unique').on(table.workflowId, table.version)],
 )

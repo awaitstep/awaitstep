@@ -1,4 +1,4 @@
-import { sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const projects = sqliteTable(
   'projects',
@@ -13,8 +13,5 @@ export const projects = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [
-    uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug),
-    index('idx_projects_org_id').on(table.organizationId),
-  ],
+  (table) => [uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug)],
 )
