@@ -180,11 +180,22 @@ export const AUDIT_EVENTS = {
     detail: reason,
   },
   'workflow.delete': { kind: 'danger', action: fixed('deleted the workflow') },
+  'workflow.delete.blocked': {
+    kind: 'danger',
+    action: fixed('tried to delete the workflow'),
+    detail: reason,
+  },
   'workflow.takedown': {
     kind: 'danger',
     action: fixed('took down'),
     target: versioned,
     detail: (f) => f.provider,
+  },
+  'workflow.takedown.blocked': {
+    kind: 'danger',
+    action: fixed('tried to take down'),
+    target: versioned,
+    detail: (f) => joined(f.provider, reason(f)),
   },
   'version.delete': { kind: 'danger', action: fixed('deleted a version of'), target: versioned },
 

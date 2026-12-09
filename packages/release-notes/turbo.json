@@ -3,10 +3,18 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", "../../apps/web/release-notes/**/*.md"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../apps/web/release-notes/**/*.md",
+        "../../apps/web/public/whats-new/**"
+      ]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "../../apps/web/release-notes/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../apps/web/release-notes/**",
+        "../../apps/web/public/whats-new/**"
+      ]
     }
   }
 }

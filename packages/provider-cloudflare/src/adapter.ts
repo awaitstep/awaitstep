@@ -64,7 +64,7 @@ import {
   startLocalDev,
   stopLocalDev,
 } from './local-dev.js'
-import { workerName, sanitizedWorkflowName } from './naming.js'
+import { workerName, sanitizedWorkflowName, cloudflareWorkflowName } from './naming.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
 import { checkCloudflareToken } from './token-check.js'
@@ -92,16 +92,15 @@ import {
 
 interface CloudflareOptions {
   workflowId: string
-  workflowName: string
   dependencies?: Record<string, string>
 }
 
+/** What a deploy reads from the options: the id names the Worker and its Workflow, so no display name. */
 function extractOptions(config: ProviderConfig): CloudflareOptions | null {
   const workflowId = config.options?.['workflowId'] as string | undefined
-  const workflowName = config.options?.['workflowName'] as string | undefined
-  if (!workflowId || !workflowName) return null
+  if (!workflowId) return null
   const dependencies = config.options?.['dependencies'] as Record<string, string> | undefined
-  return { workflowId, workflowName, dependencies }
+  return { workflowId, dependencies }
 }
 
 export type DeployStage =
@@ -579,11 +578,11 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const opts = extractOptions(config)
 
     if (!opts) {
-      report('FAILED', 'Missing workflowId or workflowName', 0)
+      report('FAILED', 'Missing workflowId', 0)
       return {
         success: false,
         deploymentId: '',
-        error: 'workflowId and workflowName are required in config.options',
+        error: 'workflowId is required in config.options',
       }
     }
 
@@ -787,7 +786,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       {
         kind,
         workflowId: opts.workflowId,
-        workflowName: opts.workflowName,
+        workflowName: cloudflareWorkflowName(opts.workflowId),
         className: generatedClassName,
         accountId,
         apiToken,
@@ -828,10 +827,13 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     return {
       success: true,
       deploymentId: result.workerName,
-      // The workflow's name as this deploy gave it: the deployers name the Workflow
-      // `sanitizedWorkflowName(name)`, and every lookup applies that same rule once, so
-      // the raw name is stored (sanitizing twice isn't stable). A function has no Workflow.
-      ...(kind === 'workflow' && { deployedName: opts.workflowName }),
+      // The workflow's Cloudflare name as this deploy gave it: the id-based
+      // `awaitstep-<id>`, the same rule as its Worker. Every later lookup
+      // (start, events, status, pause/resume/terminate) applies
+      // `sanitizedWorkflowName` once to this stored name, which leaves it
+      // unchanged, so a rename never changes what a run is found under.
+      // A function has no Workflow.
+      ...(kind === 'workflow' && { deployedName: cloudflareWorkflowName(opts.workflowId) }),
       url: result.workerUrl,
       dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
     }

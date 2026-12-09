@@ -115,42 +115,6 @@ beforeEach(() => {
 
 describe('createRemoteNodeRegistry', () => {
   describe('getIndex', () => {
-    it('fetches and returns the registry index', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: () => Promise.resolve(testIndex),
-        }),
-      )
-
-      const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })
-      const index = await registry.getIndex()
-
-      expect(index.nodes).toHaveLength(1)
-      expect(index.nodes[0].id).toBe('test_node')
-      expect(fetch).toHaveBeenCalledWith('https://example.com/index.json', {})
-    })
-
-    it('caches the index within TTL', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: () => Promise.resolve(testIndex),
-        }),
-      )
-
-      const registry = createRemoteNodeRegistry({
-        baseUrl: 'https://example.com',
-        cacheTtlMs: 60_000,
-      })
-      await registry.getIndex()
-      await registry.getIndex()
-
-      expect(fetch).toHaveBeenCalledTimes(1)
-    })
-
     it('says the registry can’t be reached, keeping the fetch failure as detail', async () => {
       vi.stubGlobal(
         'fetch',

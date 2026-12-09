@@ -38,37 +38,23 @@ describe('buildDefaults', () => {
 })
 
 describe('readPath', () => {
-  it('reads top-level values', () => {
-    expect(readPath({ workersDev: true }, 'workersDev', DEFAULTS)).toBe(true)
-  })
-
-  it('reads nested object values', () => {
-    expect(
-      readPath(
-        { observability: { logs: { persist: false } } },
-        'observability.logs.persist',
-        DEFAULTS,
-      ),
-    ).toBe(false)
-  })
-
-  it('expands boolean-true parents via defaults so sub-fields show canonical defaults', () => {
-    expect(readPath({ observability: true }, 'observability.logs.persist', DEFAULTS)).toBe(true)
-    expect(readPath({ observability: true }, 'observability.head_sampling_rate', DEFAULTS)).toBe(1)
-  })
-
-  it('returns undefined when parent is false', () => {
-    expect(
-      readPath({ observability: false }, 'observability.logs.persist', DEFAULTS),
-    ).toBeUndefined()
-  })
-
-  it('returns undefined when path is missing entirely', () => {
-    expect(readPath({}, 'observability.logs.persist', DEFAULTS)).toBeUndefined()
-  })
-
-  it('returns undefined for boolean intermediates lacking a defaults entry', () => {
-    expect(readPath({ unknown: true }, 'unknown.deeper', DEFAULTS)).toBeUndefined()
+  it.each([
+    [
+      'a nested object value',
+      { observability: { logs: { persist: false } } },
+      'observability.logs.persist',
+      false,
+    ],
+    [
+      'a boolean-true parent expanded through its defaults',
+      { observability: true },
+      'observability.logs.persist',
+      true,
+    ],
+    ['a boolean-false parent', { observability: false }, 'observability.logs.persist', undefined],
+    ['a boolean parent with no defaults entry', { unknown: true }, 'unknown.deeper', undefined],
+  ])('reads %s', (_name, config, path, expected) => {
+    expect(readPath(config, path, DEFAULTS)).toBe(expected)
   })
 })
 
@@ -92,31 +78,19 @@ describe('writePath', () => {
     })
   })
 
-  it('merges into an existing object parent without clobbering siblings', () => {
-    const out = writePath(
-      { observability: { logs: { enabled: true, persist: true } } },
-      'observability.logs.persist',
-      false,
-      DEFAULTS,
-    )
-    expect(out).toEqual({
-      observability: { logs: { enabled: true, persist: false } },
-    })
+  it('merges into an existing object parent without clobbering siblings or sharing references', () => {
+    const original = { observability: { logs: { enabled: true, persist: true } } }
+    const out = writePath(original, 'observability.logs.persist', false, DEFAULTS) as {
+      observability: { logs: { enabled: boolean; persist: boolean } }
+    }
+    expect(out).toEqual({ observability: { logs: { enabled: true, persist: false } } })
+    expect(out.observability.logs).not.toBe(original.observability.logs)
+    expect(original.observability.logs.persist).toBe(true)
   })
 
   it('writes through a deep path starting from an empty config', () => {
     const out = writePath({}, 'observability.logs.persist', false, DEFAULTS)
     expect(out).toEqual({ observability: { logs: { persist: false } } })
-  })
-
-  it('does not share references with the input for the modified branch', () => {
-    const original = { observability: { logs: { persist: true } } }
-    const out = writePath(original, 'observability.logs.persist', false, DEFAULTS) as {
-      observability: { logs: { persist: boolean } }
-    }
-    expect(out.observability).not.toBe(original.observability)
-    expect(out.observability.logs).not.toBe(original.observability.logs)
-    expect(original.observability.logs.persist).toBe(true)
   })
 })
 
@@ -126,23 +100,18 @@ describe('isVisible', () => {
     visibleWhen: { path: 'observability', truthy: true as const },
   }
 
-  it('shows fields with no predicate', () => {
-    expect(isVisible({ path: 'logpush' }, {}, DEFAULTS)).toBe(true)
-  })
-
-  it('shows when the gated path is boolean true', () => {
-    expect(isVisible(field, { observability: true }, DEFAULTS)).toBe(true)
-  })
-
-  it('shows when the gated path is a non-empty object', () => {
-    expect(isVisible(field, { observability: { logs: { persist: false } } }, DEFAULTS)).toBe(true)
-  })
-
-  it('hides when the gated path is boolean false', () => {
-    expect(isVisible(field, { observability: false }, DEFAULTS)).toBe(false)
-  })
-
-  it('hides when the gated path is undefined', () => {
-    expect(isVisible(field, {}, DEFAULTS)).toBe(false)
+  it.each([
+    ['has no predicate', { path: 'logpush' }, {}, true],
+    ['the gated path is boolean true', field, { observability: true }, true],
+    [
+      'the gated path is a non-empty object',
+      field,
+      { observability: { logs: { persist: false } } },
+      true,
+    ],
+    ['the gated path is boolean false', field, { observability: false }, false],
+    ['the gated path is undefined', field, {}, false],
+  ])('a field is shown or hidden when it %s', (_name, f, config, expected) => {
+    expect(isVisible(f, config, DEFAULTS)).toBe(expected)
   })
 })

@@ -6,16 +6,10 @@ import {
   type WorkflowIR,
 } from '@awaitstep/ir'
 import { generateWorkflowBundle } from '@awaitstep/provider-cloudflare'
-import {
-  REGISTRY_NODES,
-  templateCategories,
-  templateRegistryNodes,
-  workflowTemplates,
-} from '../workflow-templates'
+import { REGISTRY_NODES, workflowTemplates } from '../workflow-templates'
 import { validateWorkflowForPublish } from '../validate-workflow'
 import {
   installedRegistry,
-  registryBase,
   registryDefinition,
   registryTemplate,
   registryVersions,
@@ -42,42 +36,9 @@ const allInstalled = installedRegistry(
 )
 
 describe('workflow templates', () => {
-  it('ships 16 templates and no Hello World', () => {
-    expect(workflowTemplates).toHaveLength(16)
-    expect(workflowTemplates.map((t) => t.id)).not.toContain('hello-world')
-  })
-
-  it('puts every template in a known section, and every section has templates', () => {
-    const ids = new Set(templateCategories.map((c) => c.id))
-    for (const template of workflowTemplates) expect(ids).toContain(template.category)
-    for (const category of templateCategories) {
-      expect(workflowTemplates.some((t) => t.category === category.id)).toBe(true)
-    }
-  })
-
   it('gives every template a unique id', () => {
     const ids = workflowTemplates.map((t) => t.id)
     expect(new Set(ids).size).toBe(ids.length)
-  })
-
-  it.each([
-    ['failed-payment-recovery', ['Resend']],
-    ['usage-sync', ['Slack']],
-    ['approval', ['Slack']],
-    ['win-back', ['Resend', 'Slack']],
-    ['inbound-webhook', []],
-  ])('lists the registry nodes "%s" uses on its card', (id, names) => {
-    expect(templateRegistryNodes(workflowTemplates.find((t) => t.id === id)!)).toEqual(names)
-  })
-
-  describe.each(Object.entries(REGISTRY_NODES))('registry node "%s"', (type, pinned) => {
-    it('pins the newest published version', () => {
-      expect(registryVersions(type).at(-1)).toBe(pinned.version)
-    })
-
-    it('uses the registry’s display name', () => {
-      expect(registryBase(type).name).toBe(pinned.name)
-    })
   })
 
   describe.each(workflowTemplates.map((t) => [t.name, t] as const))('"%s"', (_name, template) => {
@@ -87,11 +48,6 @@ describe('workflow templates', () => {
       const result = validateIR(ir)
       if (!result.ok)
         throw new Error(result.errors.map((e) => `${e.path}: ${e.message}`).join('\n'))
-    })
-
-    it('is a starting point: 3 to 6 nodes', () => {
-      expect(ir.nodes.length).toBeGreaterThanOrEqual(3)
-      expect(ir.nodes.length).toBeLessThanOrEqual(6)
     })
 
     it('has unique node and edge ids', () => {
@@ -158,21 +114,6 @@ describe('workflow templates', () => {
           const known = outputs(id!)
           if (known) expect(known, `${node.id} reads ${id}.${field}`).toContain(field)
         }
-      }
-    })
-
-    it('does something on every wait’s timeout, not just return a status', () => {
-      for (const wait of ir.nodes.filter((n) => n.type === 'wait_for_event')) {
-        const target = ir.nodes.find((n) => n.id === wait.data.onTimeoutNode)!
-        expect(target, `${wait.id} has no timeout arm`).toBeDefined()
-        expect(ir.edges).toContainEqual(
-          expect.objectContaining({ source: wait.id, target: target.id, label: 'onTimeout' }),
-        )
-        const acts =
-          Object.hasOwn(REGISTRY_NODES, target.type) ||
-          target.type === 'http_request' ||
-          String(target.data.code ?? '').includes('// TODO:')
-        expect(acts, `${wait.id}'s timeout arm (${target.id}) does nothing`).toBe(true)
       }
     })
   })

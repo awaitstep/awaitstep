@@ -18,11 +18,12 @@ async function unconfirmed() {
     lockedUntil: null,
   })
   // The org's connection `c-1` exists: a missing one is a 404 before anyone is asked.
-  vi.spyOn(h.adapter, 'getProviderConnectionById').mockResolvedValue({
+  vi.spyOn(h.adapter, 'getConnectionPlace').mockResolvedValue({
     id: 'c-1',
-    organizationId: 'org-acme',
+    provider: 'cloudflare',
+    name: 'Acme production',
     projectId: null,
-  } as Awaited<ReturnType<SqliteApp['adapter']['getProviderConnectionById']>>)
+  })
   return { h, state }
 }
 

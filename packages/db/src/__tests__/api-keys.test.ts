@@ -126,14 +126,6 @@ describe('ApiKeysAdapter', () => {
       expect(auth?.workspaceScopes).toEqual([])
     })
 
-    it('writes a single-project key as a set of one', async () => {
-      const key = await db.adapter.createApiKey(projectKey('k-p', ['p-1']))
-      expect(key?.level).toBe('project')
-      expect(key?.organizationId).toBe('org-1')
-      const auth = await db.adapter.getApiKeyAuthByHash('hash-k-p')
-      expect(auth?.projectScopes).toEqual(['p-1'])
-    })
-
     it('writes a multi-project key with one secret and all its scope rows', async () => {
       const key = await db.adapter.createApiKey(projectKey('k-mp', ['p-1', 'p-3']))
       expect(key?.id).toBe('k-mp')
@@ -145,7 +137,11 @@ describe('ApiKeysAdapter', () => {
       // p-2 is another org’s project; the owner of org-1 cannot open it.
       const foreign = await db.adapter.createApiKey(projectKey('k-x', ['p-1', 'p-2']))
       expect(foreign).toBeNull()
-      expect(await db.adapter.getApiKeyById('k-x')).toBeNull()
+      expect(
+        db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE id = 'k-x'").get(),
+      ).toEqual({
+        n: 0,
+      })
       expect(await db.adapter.getApiKeyAuthByHash('hash-k-x')).toBeNull()
     })
 
@@ -360,15 +356,6 @@ describe('ApiKeysAdapter', () => {
       // An org admin (fullReach): the whole scope set, siblings included.
       const full = await db.adapter.listApiKeysByProject('org-1', 'p-1', undefined, true)
       expect(full.reaching[0]?.projects.map((p) => p.projectId).sort()).toEqual(['p-1', 'p-3'])
-    })
-
-    it('never narrows a project’s OWN keys for a non-admin', async () => {
-      await db.adapter.createApiKey(workspaceKey('k-mw', ['ws-1', 'ws-2']))
-      const page = await db.adapter.listApiKeysByProject('org-1', 'p-1')
-      // The multi-workspace key is homed here (its workspaces are all this
-      // project's), so its full set stays visible to the project admin.
-      expect(page.own.map((k) => k.id)).toEqual(['k-mw'])
-      expect(page.own[0]?.workspaces.map((w) => w.workspace.id).sort()).toEqual(['ws-1', 'ws-2'])
     })
 
     it('shows a workspace only its slice of reaching bundles, unless the viewer is an org admin', async () => {

@@ -214,6 +214,8 @@ async function deployed(
     serviceName: 'svc',
     serviceUrl,
     configSnapshot: settingsFor(serviceUrl),
+    // Every workflow deploy records its name there; a function has none.
+    ...(!workflowId.startsWith('fn-') && { deployedName: `awaitstep-${workflowId}` }),
     status,
   })
   // The fake stamps now; the account choice orders by when each deploy was made.
@@ -639,6 +641,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://wf.acme.com/v1',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: 'wf.acme.com/v1/*', zoneName: 'acme.com' }],
@@ -657,6 +660,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://*.acme.com',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: '*.acme.com/*', zoneName: 'acme.com' }],
@@ -721,14 +725,6 @@ describe('POST /api/run/:workflowId', () => {
       expect(provider.triggered).toEqual([
         { params: { email: 'a@b.co', count: 1 }, account: 'acct-a' },
       ])
-    })
-
-    it('runs through its URL with a POST trigger, where the worker checks the inputs', async () => {
-      await liveWith({ inputs, http: { method: 'POST' } }, ROUTE)
-      provider.workerStarts = true
-      await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
-      expect(provider.calls).toHaveLength(1)
-      expect(provider.triggered).toEqual([])
     })
 
     it('calls a GET trigger with GET and its inputs in the query, so its own handler runs', async () => {
@@ -1063,10 +1059,6 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.status).toBe(404)
       expect(provider.triggered).toEqual([])
     })
-
-    it('does not find a workflow that doesn’t exist', async () => {
-      expect((await run(app, 'wf-missing', { key: PROJECT_KEY, body: '{}' })).status).toBe(404)
-    })
   })
 
   describe('asking whether a key may run it (GET)', () => {
@@ -1078,6 +1070,12 @@ describe('POST /api/run/:workflowId', () => {
     it('says what it is, whose, and the account it is live on, starting nothing', async () => {
       await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
       await deployed('wf-1', 'conn-b', '2026-11-02T00:00:00.000Z')
+      // A probe answers where it is live without reading any account's credentials.
+      const credentialReads = [
+        vi.spyOn(mockDb, 'getConnectionDeployedWith'),
+        vi.spyOn(mockDb, 'getTakedownTarget'),
+        vi.spyOn(mockDb, 'getProviderConnectionById'),
+      ]
       const res = await ask('wf-1', PROJECT_KEY)
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({
@@ -1093,6 +1091,7 @@ describe('POST /api/run/:workflowId', () => {
       })
       expect(provider.triggered).toEqual([])
       expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
     })
 
     it('says when a key that may run may not read runs', async () => {

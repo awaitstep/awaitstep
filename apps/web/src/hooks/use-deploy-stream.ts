@@ -8,7 +8,7 @@ import { useApi } from '../contexts/api-client-context'
 import { pathSegment } from '../lib/api-path'
 import { isPlaceStage } from '../components/deploy/deploy-phases'
 import { useCancelDeploy } from './use-cancel-deploy'
-import { itemPageKey } from '../lib/workflows/item-page-cache'
+import { itemPageKey, itemPageKeys } from '../lib/workflows/item-page-cache'
 
 export interface DeployProgress {
   stage: string
@@ -182,11 +182,31 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
         // stream, a broken read) may have happened after the deploy started.
         if (err instanceof ApiError) {
           const msg = failureLine(err, DEPLOY_FAILED)
-          setError(msg)
-          setFailure('server')
-          setFinishedAt(Date.now())
-          setState('error')
-          actionToast.error(msg)
+          if (err.status === 409) {
+            // Another deploy is running: this one never started. There is
+            // nothing to retry here — the page's in-flight read shows the
+            // running deploy, and Deploy stays disabled until it settles.
+            actionToast.error(msg)
+            setState('idle')
+            setError(null)
+            setProgress(null)
+            setResult(null)
+            setReachedStage(null)
+            setStartedAt(null)
+            setFinishedAt(null)
+            setFailure(null)
+            setDeploymentId(null)
+            resetCancel()
+            void queryClient.invalidateQueries({
+              queryKey: itemPageKeys.deployInFlight(workflowId),
+            })
+          } else {
+            setError(msg)
+            setFailure('server')
+            setFinishedAt(Date.now())
+            setState('error')
+            actionToast.error(msg)
+          }
         } else {
           lostTrack()
         }
@@ -219,6 +239,8 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
     failure,
     startDeploy,
     retry,
+    /** The running deploy's id, once the stream named it; null until then. */
+    deploymentId,
     /** Known once the stream named it: until then there is nothing to cancel. */
     canCancel: state === 'deploying' && deploymentId !== null,
     /** The cancel request is on its way; nothing is claimed until it is accepted. */

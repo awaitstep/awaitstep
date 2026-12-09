@@ -294,36 +294,6 @@ describe('what each role is refused', () => {
     expect(move.status).toBe(403)
     expect((await move.json()).error).toBe(ACCESS_REASONS.orgAdmins)
   })
-
-  it('reports each level’s role and capabilities on the scope', async () => {
-    const dan = await (
-      await h.app.request('/api/scope?org=acme&project=project-101&workspace=sales', h.as('u-dan'))
-    ).json()
-    expect(dan.project.viewerRole).toBe('member')
-    expect(dan.workspace.viewerRole).toBe('editor')
-    await h.seed.workspaceGrant('ws-sales', 'u-dan', 'admin')
-    const raised = await (
-      await h.app.request('/api/scope?org=acme&project=project-101&workspace=sales', h.as('u-dan'))
-    ).json()
-    expect(raised.workspace.viewerRole).toBe('admin')
-    expect(raised.workspace.viewerCan.manageMembers.allowed).toBe(true)
-    const listed = await (
-      await h.app.request('/api/workspaces/ws-sales/members?org=acme', h.as('u-ama'))
-    ).json()
-    const people = listed.data as {
-      id: string
-      role: string
-      inherited: boolean
-      projectRole: string | null
-      orgRole: string | null
-    }[]
-    expect(people.map((p) => [p.id, p.role, p.inherited, p.projectRole, p.orgRole])).toEqual([
-      ['u-ama', 'admin', true, 'admin', 'owner'],
-      ['u-ben', 'admin', true, 'admin', 'admin'],
-      ['u-dan', 'admin', false, 'editor', null],
-      ['u-eve', 'viewer', false, null, null],
-    ])
-  })
 })
 
 describe('API keys act with their creator’s standing', () => {

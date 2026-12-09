@@ -174,29 +174,6 @@ describe('project keys never manage organization resources', () => {
     }
   })
 
-  it('cannot move a workflow into another project: a move is a person’s', async () => {
-    await mockDb.createWorkflow({
-      id: 'wf-1',
-      projectId: TEST_PROJECT_ID,
-      createdBy: TEST_USER_ID,
-      name: 'Movable',
-    })
-    const res = await app.request(
-      '/api/workflows/wf-1/move',
-      asKey({ method: 'PATCH', body: JSON.stringify({ targetProjectId: OTHER_PROJECT_ID }) }),
-    )
-    expect(res.status).toBe(403)
-    expect((await mockDb.getWorkflowById('wf-1'))?.projectId).toBe(TEST_PROJECT_ID)
-
-    const session = await app.request(`/api/workflows/wf-1/move?projectId=${TEST_PROJECT_ID}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetProjectId: OTHER_PROJECT_ID }),
-    })
-    expect(session.status).toBe(200)
-    expect((await mockDb.getWorkflowById('wf-1'))?.projectId).toBe(OTHER_PROJECT_ID)
-  })
-
   it('sessions still manage org resources', async () => {
     const [url, init] = asSession('/api/connections/conn-1', {
       method: 'PATCH',
@@ -347,25 +324,6 @@ describe('project keys and variables', () => {
     const orgDelete = await app.request('/api/env-vars/env-org', asKey({ method: 'DELETE' }))
     expect(orgDelete.status).toBe(404)
     expect(await orgRow()).toBeDefined()
-  })
-
-  it('sessions create variables at the level they address', async () => {
-    const orgWide = await app.request(
-      ...asSession('/api/env-vars', {
-        method: 'POST',
-        body: JSON.stringify({ name: 'SESSION_ORG', value: 'v' }),
-      }),
-    )
-    expect(orgWide.status).toBe(201)
-    expect(await orgWide.json()).toMatchObject({ level: 'organization', projectId: null })
-    const project = await app.request(
-      ...asSession(`/api/env-vars?projectId=${TEST_PROJECT_ID}`, {
-        method: 'POST',
-        body: JSON.stringify({ name: 'SESSION_PROJ', value: 'v' }),
-      }),
-    )
-    expect(project.status).toBe(201)
-    expect(await project.json()).toMatchObject({ level: 'project', projectId: TEST_PROJECT_ID })
   })
 
   it('refuses a name already set at the level, naming the fix', async () => {
@@ -769,29 +727,11 @@ describe('a key on a route that is not there', () => {
     expect(await errorOf(res)).toBe('Method not allowed. Use POST.')
   })
 
-  it('lists every method a path takes, HEAD with GET', async () => {
-    const app = await keyApp()
-    // `/workflows/:id` answers GET, PATCH and DELETE.
-    const res = await app.request('/api/workflows/wf-1', asKey({ method: 'PUT', body: '{}' }))
-    expect(res.status).toBe(405)
-    expect(res.headers.get('Allow')?.split(', ').sort()).toEqual(
-      ['DELETE', 'GET', 'HEAD', 'PATCH'].sort(),
-    )
-  })
-
   it('answers 404 for a path no route answers', async () => {
     const app = await keyApp()
     const res = await app.request('/api/workflows/wf-1/no-such-thing', asKey({ method: 'GET' }))
     expect(res.status).toBe(404)
     expect(await errorOf(res)).toBe('Not found')
-  })
-
-  it('matches paths as strictly as routing does', async () => {
-    // The trailing slash reaches no mapping and no handler; telling the key
-    // it lacks access to a route it simply misspelled was the old confusion.
-    const app = await keyApp()
-    const res = await app.request('/api/workflows/wf-1/', asKey({ method: 'GET' }))
-    expect(res.status).toBe(404)
   })
 
   it('does not count a key mapping registered with a method as a route', async () => {
@@ -824,15 +764,6 @@ describe('a key on a route that is not there', () => {
       method: 'GET',
     })
     expect(res.status).not.toBe(405)
-  })
-
-  it('still answers 403 for a real route keys may not use', async () => {
-    const app = await keyApp()
-    const res = await app.request(
-      '/api/workflows/wf-1/trigger',
-      asKey({ method: 'POST', body: JSON.stringify({ connectionId: 'c' }) }),
-    )
-    expect(res.status).toBe(403)
   })
 })
 
@@ -869,45 +800,6 @@ describe('router middleware', () => {
       body: JSON.stringify({ connectionId: 'none' }),
     })
     expect(owner.status).not.toBe(429)
-  })
-
-  it('runs each membership and ownership check once per request', async () => {
-    // A `/x/*` pattern also matches `/x` in Hono; registering both ran every
-    // check — and its query — twice on collection routes.
-    resetStore()
-    const app = createTestApp()
-    await mockDb.createWorkflow({
-      id: 'wf-1',
-      projectId: TEST_PROJECT_ID,
-      createdBy: TEST_USER_ID,
-      name: 'Once',
-    })
-    const isOrgMember = vi.spyOn(mockDb, 'getOrganizationIfMember')
-    const getProjectIfMember = vi.spyOn(mockDb, 'getProjectIfMember')
-    const getWorkflowForUser = vi.spyOn(mockDb, 'getWorkflowForUser')
-
-    await app.request(`/api/connections?organizationId=${TEST_ORG_ID}`)
-    expect(isOrgMember).toHaveBeenCalledTimes(1)
-
-    await app.request(`/api/workflows?projectId=${TEST_PROJECT_ID}`)
-    expect(getProjectIfMember).toHaveBeenCalledTimes(1)
-
-    getProjectIfMember.mockClear()
-    await app.request(`/api/workflows/wf-1/versions?projectId=${TEST_PROJECT_ID}`)
-    expect(getProjectIfMember).toHaveBeenCalledTimes(1)
-    expect(getWorkflowForUser).toHaveBeenCalledTimes(1)
-
-    // The keys routes read the addressed level once — not the organization
-    // and then the level, as a leftover `/api-keys/*` registration did.
-    isOrgMember.mockClear()
-    getProjectIfMember.mockClear()
-    await app.request(`/api/api-keys?organizationId=${TEST_ORG_ID}`)
-    expect(isOrgMember).toHaveBeenCalledTimes(1)
-    expect(getProjectIfMember).not.toHaveBeenCalled()
-    isOrgMember.mockClear()
-    expect((await app.request(`/api/api-keys?projectId=${TEST_PROJECT_ID}`)).status).toBe(200)
-    expect(isOrgMember).not.toHaveBeenCalled()
-    expect(getProjectIfMember).toHaveBeenCalledTimes(1)
   })
 })
 

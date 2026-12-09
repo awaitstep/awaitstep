@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import type {
   ApiAddInstanceOwner,
   ApiInstanceFeatures,
+  ApiInstanceOwnerMissing,
   ApiInstanceOwners,
   ApiInstanceSettings,
   InstanceSettingsChange,
@@ -22,6 +23,7 @@ const keys = {
   settings: () => ['ext', INSTANCE_EXTENSION_ID, 'settings'] as const,
   features: () => ['ext', INSTANCE_EXTENSION_ID, 'features'] as const,
   owners: () => ['ext', INSTANCE_EXTENSION_ID, 'owners'] as const,
+  ownerMissing: () => ['ext', INSTANCE_EXTENSION_ID, 'owner-missing'] as const,
 }
 
 export function useInstanceSettings() {
@@ -35,6 +37,14 @@ export function useInstanceFeatures() {
   return useQuery({
     queryKey: keys.features(),
     queryFn: () => request<ApiInstanceFeatures>(`${base}/features`),
+  })
+}
+
+/** The dashboard notice's own read: whether `INSTANCE_OWNER_EMAIL` names no owner yet. */
+export function useInstanceOwnerMissing() {
+  return useQuery({
+    queryKey: keys.ownerMissing(),
+    queryFn: () => request<ApiInstanceOwnerMissing>(`${base}/owner-missing`),
   })
 }
 

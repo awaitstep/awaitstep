@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
@@ -6,16 +5,17 @@ import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
 import { migrate as migrateD1 } from 'drizzle-orm/d1/migrator'
+import type { Logger } from 'drizzle-orm'
 import { Miniflare } from 'miniflare'
 import { createD1DrizzleDb } from '../../d1.js'
 import { DrizzleDatabaseAdapter } from '../../adapters/index.js'
 import * as sqliteSchema from '../../schema/sqlite/index.js'
 import * as pgSchema from '../../schema/pg/index.js'
+import { PG_FOLDER, SQLITE_FOLDER } from './migration-folders.js'
 
 // A database on either dialect, through the real migrations, seeded with the
 // dashboard's sample org: the suites that lean on each dialect's SQL share it.
-export const SQLITE_FOLDER = fileURLToPath(new URL('../../../drizzle/sqlite', import.meta.url))
-export const PG_FOLDER = fileURLToPath(new URL('../../../drizzle/pg', import.meta.url))
+export { PG_FOLDER, SQLITE_FOLDER }
 
 export const T0 = '2026-10-20T00:00:00.000Z'
 export const NOW = new Date('2026-10-28T12:00:00.000Z')
@@ -33,12 +33,28 @@ export interface Harness {
   queries?: string[]
 }
 
-export async function sqliteHarness(): Promise<Harness> {
+/** A harness that counts every statement it runs: SQLite and Postgres, not D1. */
+export interface CountedHarness extends Harness {
+  statements: { n: number }
+}
+
+function countingLogger(statements: { n: number }, queries?: string[]): Logger {
+  return {
+    logQuery(query) {
+      statements.n += 1
+      queries?.push(query)
+    },
+  }
+}
+
+export async function sqliteHarness(): Promise<CountedHarness> {
   const sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
-  const db = drizzleSqlite(sqlite, { schema: sqliteSchema })
+  const statements = { n: 0 }
+  const db = drizzleSqlite(sqlite, { schema: sqliteSchema, logger: countingLogger(statements) })
   migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
   return {
+    statements,
     adapter: new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' }),
     db,
     schema: sqliteSchema,
@@ -48,13 +64,15 @@ export async function sqliteHarness(): Promise<Harness> {
   }
 }
 
-export async function pgHarness(): Promise<Harness> {
+export async function pgHarness(): Promise<CountedHarness> {
   const client = new PGlite()
   const queries: string[] = []
-  const db = drizzlePg(client, { schema: pgSchema, logger: { logQuery: (q) => queries.push(q) } })
+  const statements = { n: 0 }
+  const db = drizzlePg(client, { schema: pgSchema, logger: countingLogger(statements, queries) })
   await migratePg(db, { migrationsFolder: PG_FOLDER })
   return {
     queries,
+    statements,
     adapter: new DrizzleDatabaseAdapter(db, pgSchema, { dialect: 'pg' }),
     db,
     schema: pgSchema,

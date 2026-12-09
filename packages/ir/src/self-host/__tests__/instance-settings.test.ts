@@ -84,6 +84,7 @@ describe('isSelfHostSwitch', () => {
   it('leaves out the switches an owner must not flip from the page', () => {
     expect(isSelfHostSwitch('playground')).toBe(true)
     expect(isSelfHostSwitch('connections.ui')).toBe(false)
+    expect(isSelfHostSwitch('connections.ownAccounts')).toBe(false)
     expect(isSelfHostSwitch('instance.settings')).toBe(false)
   })
 })

@@ -99,15 +99,6 @@ describe('normalizeStepModule', () => {
   })
 })
 
-describe('stepReturnsValue', () => {
-  it('counts a return in code, not one in a comment', () => {
-    expect(stepReturnsValue('return 1;')).toBe(true)
-    expect(stepReturnsValue('// return something later\nconsole.log(1);')).toBe(false)
-    expect(stepReturnsValue('/* return */ console.log(1);')).toBe(false)
-    expect(stepReturnsValue(MODULE)).toBe(true)
-  })
-})
-
 describe('stepBodyFromModule', () => {
   it('turns the module the normaliser wrote back into inline statements', () => {
     const module = normalizeStepModule(
@@ -257,6 +248,10 @@ describe('reading a module without parsing it (security review round 1)', () => 
       'fetch_user',
     )
     expect(stepReturnsValue('const s = "return";')).toBe(false)
+    expect(stepReturnsValue('return 1;')).toBe(true)
+    expect(stepReturnsValue('// return something later\nconsole.log(1);')).toBe(false)
+    expect(stepReturnsValue('/* return */ console.log(1);')).toBe(false)
+    expect(stepReturnsValue(MODULE)).toBe(true)
   })
 
   it('renames the function in the code, not a commented-out header before it', () => {

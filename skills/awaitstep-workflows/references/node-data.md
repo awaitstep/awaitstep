@@ -179,7 +179,7 @@ Function.
 {
   "type": "sub_workflow",
   "data": {
-    "workflowId": "onboarding-workflow",
+    "workflowId": "awaitstep-onboarding",
     "input": "fetch_order",
     "waitForCompletion": true,
     "timeout": "5 minutes"
@@ -188,7 +188,11 @@ Function.
 ```
 
 Calls another deployed workflow. `workflowId` is the target's AwaitStep id or
-deployed name; `workflowName` is the provider export name when it has one.
+deployed name, and `workflowName` the provider export name when it has one
+(Cloudflare: the exported workflow class). On Cloudflare `workflowId` names the
+target's Worker: `awaitstep-<id>` for an AwaitStep workflow; for one outside
+AwaitStep, the Worker that holds it, whose Cloudflare workflow must be named
+after `workflowName` in kebab case (`VendorPayments` → `Vendor-Payments`).
 `input` is a code expression for the child's params. With the default
 `waitForCompletion: true` the node's value is the child's **output**; with
 `waitForCompletion: false` (or always in a Function) it is the instance handle

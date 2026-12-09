@@ -54,8 +54,11 @@ refused and names the step.
 
 `worker.*`, `nodes/**`, `awaitstep/**` and `wrangler.*` are generated modules,
 not step sources. `GET /workflows/:id/source` returns the whole bundle with
-project files folded in; `GET /workflows/:id/source/modules` lists the modules
-(it needs `library:read` as well as `workflows:read`). Neither is writable.
+project files folded in; `GET /workflows/:id/source/modules` lists the modules.
+Both need `library:read` as well as `workflows:read`. A workspace key is
+refused when the workflow uses the project's Library items, and
+`/source/modules` resolves only its own workspace's modules. Neither is
+writable.
 
 ## Why it matters to an agent
 

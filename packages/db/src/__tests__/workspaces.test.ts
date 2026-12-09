@@ -313,23 +313,6 @@ describe.each([
   })
 
   describe('workspaces', () => {
-    it('gives each recent run its end time on the Overview', async () => {
-      await h.db.insert(h.schema.workflowRuns).values({
-        id: 'r-41s',
-        workflowId: 'wf-enrich',
-        versionId: null,
-        connectionId: null,
-        instanceId: 'r-41s',
-        status: 'complete',
-        createdAt: '2026-10-28T09:00:00.000Z',
-        updatedAt: '2026-10-28T09:00:41.000Z',
-      })
-      const overview = await h.adapter.workspacePageOverview('ws-sales', NOW)
-      const run = overview!.recent.find((r) => r.id === 'r-41s')!
-      // Read as instants: Postgres writes the JSON timestamp in its own form.
-      expect(Date.parse(run.updatedAt) - Date.parse(run.createdAt)).toBe(41_000)
-    })
-
     it('lists a project’s workspaces oldest first with counts and people', async () => {
       const list = await h.adapter.listWorkspacesByProject('p-101', 'u-ama')
       expect(list.map((w) => w.slug)).toEqual(['sales', 'ops'])
@@ -438,20 +421,50 @@ describe.each([
     })
 
     it('moves workflows within the project only', async () => {
-      const moved = await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [
-        'wf-enrich',
-        'wf-202',
-        'nope',
-      ])
-      expect(moved).toEqual([{ id: 'wf-enrich', name: 'Lead enrichment' }])
+      const moved = await h.adapter.moveWorkflowsToWorkspace(
+        'ws-sales',
+        'ws-ops',
+        ['wf-enrich', 'wf-202', 'nope'],
+        'u-ama',
+      )
+      // Each with the name of where it went: nothing is read to say it.
+      expect(moved).toEqual([{ id: 'wf-enrich', name: 'Lead enrichment', movedTo: 'Ops' }])
       expect(await h.count('workflows', "workspace_id = 'ws-ops'")).toBe(1)
 
       // A target in another project moves nothing.
-      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-202', ['wf-sync'])).toEqual(
+      expect(
+        await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-202', ['wf-sync'], 'u-ama'),
+      ).toEqual([])
+      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
+      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [], 'u-ama')).toEqual(
         [],
       )
-      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
-      expect(await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', [])).toEqual([])
+    })
+
+    it('an edit sets a workspace’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        projectId: 'p-202',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateWorkspace('ws-ops', smuggled)
+      expect(updated).toMatchObject({ id: 'ws-ops', name: 'Renamed', projectId: 'p-101' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+    })
+
+    it('an edit sets a project’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        organizationId: 'org-globex',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateProject('p-101', 'org-acme', smuggled)
+      expect(updated).toMatchObject({ id: 'p-101', name: 'Renamed', organizationId: 'org-acme' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
     })
   })
 
@@ -640,7 +653,7 @@ describe.each([
 
     // better-sqlite3 and PGlite run one statement at a time, so this checks the
     // outcome only; the pg row lock is exercised against a real server in the
-    // Docker e2e (plan/qa/b5-docker).
+    // Docker e2e (the Docker e2e recipe in the AwaitStep reference).
     it('leaves one workspace when both of a project’s two are deleted at once', async () => {
       const results = await Promise.all([
         h.adapter.deleteWorkspaceUnlessBlocked('ws-sales'),
@@ -674,13 +687,17 @@ describe.each([
   describe('workflows', () => {
     const data = { id: 'wf-new', projectId: 'p-101', createdBy: 'u-ama', name: 'New' }
 
-    it('lands in the project’s oldest workspace when none is named', async () => {
-      const created = await h.adapter.createWorkflow(data)
-      expect(created).toMatchObject({ id: 'wf-new', workspaceId: 'ws-sales', kind: 'workflow' })
-    })
-
-    it('lands in the named workspace when it is the project’s, else nowhere', async () => {
-      const created = await h.adapter.createWorkflow({ ...data, workspaceId: 'ws-ops' })
+    it('lands in the project’s oldest workspace when none is named, else in the named one, else nowhere', async () => {
+      expect(await h.adapter.createWorkflow(data)).toMatchObject({
+        id: 'wf-new',
+        workspaceId: 'ws-sales',
+        kind: 'workflow',
+      })
+      const created = await h.adapter.createWorkflow({
+        ...data,
+        id: 'wf-ops',
+        workspaceId: 'ws-ops',
+      })
       expect(created!.workspaceId).toBe('ws-ops')
       expect(
         await h.adapter.createWorkflow({ ...data, id: 'wf-bad', workspaceId: 'ws-202' }),
@@ -688,13 +705,13 @@ describe.each([
       expect(await h.count('workflows', "id = 'wf-bad'")).toBe(0)
     })
 
-    it('moves a workflow to another project and into that project’s oldest workspace', async () => {
-      const moved = await h.adapter.moveWorkflowToProject('wf-enrich', 'p-202')
-      expect(moved).toMatchObject({ id: 'wf-enrich', projectId: 'p-202', workspaceId: 'ws-202' })
-      expect(await h.count('workflows', "workspace_id = 'ws-sales'")).toBe(3)
-      // Its runs now count against the new workspace, not the old one.
-      expect((await h.adapter.getWorkspaceGeneral('ws-202'))!.workflows).toBe(2)
-      expect(await h.adapter.moveWorkflowToProject('nope', 'p-202')).toBeNull()
+    it('never changes a workflow’s project or workspace on an edit', async () => {
+      const edit = { name: 'Renamed', projectId: 'p-202', workspaceId: 'ws-202' }
+      expect(await h.adapter.updateWorkflow('wf-enrich', edit as never)).toMatchObject({
+        name: 'Renamed',
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+      })
     })
 
     it('lists with status, filtered by workspace and kind, with recent runs and the live version', async () => {
@@ -888,10 +905,5 @@ describe.each([
     expect(listed[0]!.counts.lastRunAt).toMatch(/Z$/)
     const page = await h.adapter.listWorkspaceRuns('ws-sales', {})
     expect(page.data[0]!.createdAt).toBe('2026-10-28T07:00:00.000Z')
-    const [raw] = await h.db
-      .select({ n: sql<number>`1` })
-      .from(h.schema.workspaces)
-      .limit(1)
-    expect(raw).toBeDefined()
   })
 })

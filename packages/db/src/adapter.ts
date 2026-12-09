@@ -10,6 +10,7 @@ import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
   StartDeploymentData,
+  StartDeploymentResult,
 } from './deployment-status.js'
 import type {
   CreateLibraryItemData,
@@ -52,10 +53,13 @@ import type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Connection,
   DeployConfigLookup,
   DeployedConnection,
+  TakedownTarget,
+  WorkflowDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -79,6 +83,8 @@ import type {
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
+  ConnectionPlace,
+  DeletedConnection,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
@@ -103,7 +109,8 @@ import type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
+  MovedWorkflow,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -120,6 +127,7 @@ import type {
   ReserveTestSessionLimits,
   ApiKeyAuth,
   ApiKeyListItem,
+  RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -132,6 +140,7 @@ import type {
   WorkflowPageSummary,
   WorkspacePageOverview,
   OrgEnvVar,
+  ShownEnvVar,
   ResolvedProjectVariable,
   ResolvedWorkspaceVariable,
   VariablePlace,
@@ -160,6 +169,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowBuildColumns,
   WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -207,7 +217,25 @@ import type {
 } from './types.js'
 import type { PaginationParams, PaginatedResult } from './pagination.js'
 
-export interface WorkflowWithStatus extends Workflow {
+/**
+ * A workflow on a list, with its deploy and run status: the columns a list
+ * shows. Its variables, trigger code, dependencies and deploy config are not
+ * read for it.
+ */
+export interface WorkflowWithStatus extends Pick<
+  Workflow,
+  | 'id'
+  | 'projectId'
+  | 'workspaceId'
+  | 'name'
+  | 'description'
+  | 'kind'
+  | 'currentVersionId'
+  | 'sharedBy'
+  | 'sharedAt'
+  | 'createdAt'
+  | 'updatedAt'
+> {
   /** 'success' while live on any account; else the newest deploy's status, null for drafts. */
   deployStatus: string | null
   /** The newest deploy still live: its version, and its number (null when live nowhere). */
@@ -246,7 +274,6 @@ export interface WorkflowUpdate {
   triggerCode?: string | null
   dependencies?: string | null
   deployConfig?: string | null
-  projectId?: string
 }
 
 export interface ResolvedEnvVar {
@@ -393,12 +420,19 @@ export interface DatabaseAdapter
    * project is locked (the project's lock decides for every workspace in it).
    */
   setWorkspaceLock(id: string, userId: string, locked: boolean): Promise<LockRow | null>
-  /** The workflows that moved, by id and name; a target outside the source's project moves none. */
+  /**
+   * Moves workflows to another workspace of the same project, in one
+   * statement that carries its own checks: the target is the source's
+   * project's, and `movedBy` may edit there (Editor or Admin). Answers what
+   * moved, each with the target's name; none when a check fails or no id is
+   * in the source.
+   */
   moveWorkflowsToWorkspace(
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]>
+    movedBy: string,
+  ): Promise<MovedWorkflow[]>
   /** `now` places `byHour`'s 24-hour window (tests pin it). */
   listWorkspaceRuns(
     workspaceId: string,
@@ -569,6 +603,11 @@ export interface DatabaseAdapter
     kind?: 'workflow' | 'script'
   }): Promise<Workflow | null>
   getWorkflowById(id: string): Promise<Workflow | null>
+  /**
+   * The columns a request's workflow scope leaves unread (variables, trigger
+   * code, dependencies, legacy deploy config), by primary key.
+   */
+  getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null>
   listWorkflowsByProject(
     projectId: string,
     pagination?: PaginationParams,
@@ -589,9 +628,8 @@ export interface DatabaseAdapter
     data: WorkflowUpdate,
     guard?: { storedEnvVars: string | null },
   ): Promise<Workflow | null>
-  deleteWorkflow(id: string): Promise<void>
-  /** Into the target project's oldest workspace, in one statement; null when nothing moved. */
-  moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null>
+  /** Deletes it unless a locked version is live on one of its accounts; `missing` when it is gone. */
+  deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome>
   /**
    * Shares it to its project or stops, while it is still in `workspaceId` (the
    * one the caller was judged on); sharing again keeps the first sharer. Null
@@ -777,7 +815,15 @@ export interface DatabaseAdapter
     workflowId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<WorkflowVersionListItem>>
-  updateVersion(id: string, data: UpdateVersionData): Promise<void>
+  /**
+   * Locks or unlocks the workflow's version in one statement and answers it
+   * as written, without its IR; null when it isn't that workflow's version.
+   */
+  setVersionLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null>
   /** The latest version and whether it ever went out on any account, in one statement. */
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */
@@ -801,7 +847,10 @@ export interface DatabaseAdapter
   createConnection(
     data: ConnectionWrite & { id: string; createdBy: string },
   ): Promise<ConnectionListRow | null>
+  /** The row as stored: credentials decrypted, never refreshed. Routes pass the organization. */
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null>
+  /** Where the organization's connection sits (provider, name, owning project), credentials unread. */
+  getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null>
   /** The organization's connection with whether it serves the project, in one read. */
   getConnectionForProject(
     id: string,
@@ -825,6 +874,15 @@ export interface DatabaseAdapter
     workflowId: string,
   ): Promise<LiveService | null>
   /**
+   * The org's connection, only if the workflow has a successful deployment made with it, with the
+   * version live there and its lock. A null `id` is not accepted: a take down names its account.
+   */
+  getTakedownTarget(
+    connectionId: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<TakedownTarget | null>
+  /**
    * The org's connection, only if the workflow has a successful deployment made with it. A null
    * `id` means the account of its newest successful deploy.
    */
@@ -833,6 +891,15 @@ export interface DatabaseAdapter
     organizationId: string,
     workflowId: string,
   ): Promise<DeployedConnection | null>
+  /**
+   * Which account the workflow is live on, by the same rule: its id and
+   * provider only. No credential is read.
+   */
+  getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null>
   listConnectionsByOrganization(
     organizationId: string,
     pagination?: PaginationParams,
@@ -872,10 +939,16 @@ export interface DatabaseAdapter
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
   /**
-   * Whether a row went: false when it was already gone. `clearNotices` are
+   * Deletes one of the organization's own connections and hands back what it
+   * held (credentials decrypted, to withdraw its grant); null when no such row
+   * was there. `clearNotices` are group-key prefixes of its notifications,
    * deleted in the same unit once the row is gone.
    */
-  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean>
+  deleteConnection(
+    id: string,
+    organizationId: string,
+    options?: { clearNotices?: string[] },
+  ): Promise<DeletedConnection | null>
   /** The project's own account (never a shared one). */
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null>
 
@@ -948,6 +1021,8 @@ export interface DatabaseAdapter
   listLiveDeployments(workflowId: string): Promise<LiveDeploymentRow[]>
   /** The accounts Deploy offers a workflow, the chosen one flagged. */
   listDeployTargets(projectId: string, workspaceId: string | null): Promise<DeployTargetRow[]>
+  /** The provider of the account Deploy picks first there (chosen, else first listed); no credentials read. */
+  getChosenDeployProvider(projectId: string, workspaceId: string | null): Promise<string | null>
 
   // Workflow Runs
   createRun(data: CreateRunData): Promise<WorkflowRun>
@@ -1205,9 +1280,10 @@ export interface DatabaseAdapter
   }): Promise<Deployment>
   /**
    * Records a deploy as it starts (`deploying`); settles this workflow's
-   * running rows started before `staleBefore` as interrupted.
+   * running rows started before `staleBefore` as interrupted. `busy` names the
+   * running deploy when one already holds the workflow.
    */
-  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<void>
+  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult>
   /** `deploying` → `uploading`; false when a cancel was asked for first. */
   markDeploymentUploading(id: string): Promise<boolean>
   /** Settles a deploy as `success`, `failed` or `cancelled`. */
@@ -1220,8 +1296,12 @@ export interface DatabaseAdapter
   ): Promise<CancelDeploymentAnswer>
   /** A deployment's status, or null when the row is gone. */
   readDeploymentStatus(id: string): Promise<string | null>
+  /** The workflow's running deploy (version, account, who, when); null with none in flight. */
+  readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null>
   /** The version live on that account (its newest successful deploy) is locked. */
   isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean>
+  /** A locked version is live on any of its accounts. */
+  hasLockedLiveVersion(workflowId: string): Promise<boolean>
   listDeploymentsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -1237,14 +1317,16 @@ export interface DatabaseAdapter
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows
    * stay as history, and the other accounts' are untouched. With no deploy left there, its
-   * report key goes too; its active runs there become due.
+   * report key goes too; its active runs there become due. It records a worker already
+   * destroyed, so it never refuses: the lock is checked before the destroy
+   * (`getTakedownTarget`). Answers whether anything was taken down.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void>
+  ): Promise<boolean>
 
   // Deployment Configs
   getDeploymentConfig(workflowId: string, connectionId: string): Promise<DeploymentConfig | null>
@@ -1265,7 +1347,6 @@ export interface DatabaseAdapter
   // a grid of permissions; every list is one statement at its level.
   /** Null when the creator cannot open every scope in the set (all-or-nothing). */
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null>
-  getApiKeyById(id: string): Promise<ApiKey | null>
   /**
    * The key, whether its creator is still a member of its organization,
    * whether the key that minted it is live, and the key's live scope set —
@@ -1304,9 +1385,9 @@ export interface DatabaseAdapter
   ): Promise<ApiKeyScopedRows>
   updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void>
   /** The whole-key kill-switch, from the key's home; null when no such live key there. */
-  revokeApiKey(id: string, target: ApiKeyTarget): Promise<ApiKey | null>
+  revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null>
   /** Per-consumer revoke: one place drops its own slice; the last to go stamps the key dead. Null when no live slice. */
-  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<ApiKey | null>
+  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null>
 
   // Environment Variables (B4): one row per level, pinned to its place
   /**
@@ -1324,7 +1405,7 @@ export interface DatabaseAdapter
     isSecret: boolean
     /** False when the caller lists the places next (`addEnvVarReach`); default true. */
     allPlaces?: boolean
-  }): Promise<EnvVar | null>
+  }): Promise<ShownEnvVar | null>
   /** The organization's own rows, each with how many projects `visibleTo` can open set the name themselves. */
   listEnvVarsByOrganization(
     organizationId: string,
@@ -1337,13 +1418,13 @@ export interface DatabaseAdapter
     organizationId: string,
     projectId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>>
+  ): Promise<PaginatedResult<ShownEnvVar>>
   listEnvVarsByWorkspace(
     organizationId: string,
     projectId: string,
     workspaceId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>>
+  ): Promise<PaginatedResult<ShownEnvVar>>
   /** Each name once as the project resolves it (project over org), with where it is set and the viewer's workspaces that override it. */
   listResolvedVariablesForProject(
     organizationId: string,
@@ -1366,7 +1447,7 @@ export interface DatabaseAdapter
     id: string,
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean; allPlaces?: true },
-  ): Promise<EnvVar | null>
+  ): Promise<ShownEnvVar | null>
   /**
    * Writes a project's or organization's variable that applies only to the
    * listed workspaces / projects, with its list, in one atomic batch. Places
@@ -1385,7 +1466,7 @@ export interface DatabaseAdapter
       isSecret: boolean
     },
     placeIds: string[],
-  ): Promise<{ row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }>
+  ): Promise<{ row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }>
   /**
    * `updateEnvVar`, and the listed places added to the variable's list, in one
    * atomic batch. Never narrows: a variable that applies everywhere answers
@@ -1398,7 +1479,9 @@ export interface DatabaseAdapter
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean },
     placeIds: string[],
-  ): Promise<{ row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }>
+  ): Promise<
+    { row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }
+  >
   /** Deletes the row where it is addressed — false when no row matched there. */
   /** The deleted variable's name; null when none at that place. */
   deleteEnvVar(id: string, place: VariablePlace): Promise<string | null>

@@ -643,6 +643,9 @@ export const deployments = sqliteTable(
     index('idx_deployments_workflow_id').on(table.workflowId),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    uniqueIndex('uq_deployments_workflow_in_flight')
+      .on(table.workflowId)
+      .where(sql`status in ('deploying', 'uploading', 'cancelling')`),
   ],
 )
 

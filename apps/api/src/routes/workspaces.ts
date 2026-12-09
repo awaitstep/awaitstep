@@ -263,27 +263,38 @@ workspaces.post('/:id/move-workflows', zValidator('json', moveWorkflowsSchema), 
   if (targetWorkspaceId === workspaceId) {
     return c.json({ error: 'The workflows are already in this workspace' }, 400)
   }
-  // The same read requireWorkspace made for the source, for the target: one
-  // the caller cannot open is not found, and moving workflows into one is
-  // building there. The update checks the pair again, so a target gone
-  // meanwhile moves nothing.
-  const target = await db.getWorkspaceIfMember(c.get('userId'), { id: targetWorkspaceId })
-  if (!target || target.projectId !== c.get('projectId')) {
-    return c.json({ error: 'Target workspace not found' }, 404)
+  // One statement moves them and checks the target itself: that it is this
+  // project's, and that the caller may build there (moving workflows into a
+  // workspace is building in it). Nothing is read first.
+  const userId = c.get('userId')
+  const moved = await db.moveWorkflowsToWorkspace(
+    workspaceId,
+    targetWorkspaceId,
+    workflowIds,
+    userId,
+  )
+  if (moved.length === 0) {
+    // Nothing moved. Only now is the target read, to say why: one the caller
+    // cannot open is not found, one they cannot build in is refused, and
+    // otherwise none of the ids is in this workspace.
+    const target = await db.getWorkspaceIfMember(userId, { id: targetWorkspaceId })
+    if (!target || target.projectId !== c.get('projectId')) {
+      return c.json({ error: 'Target workspace not found' }, 404)
+    }
+    const can = workspaceCapabilities(rolesOf(target).workspaceRole!, {
+      ownLock: false,
+      lockedByProject: null,
+      isLastWorkspace: false,
+      sharedInUse: false,
+    }).edit
+    if (!can.allowed) return c.json({ error: can.reason }, 403)
+    return c.json({ moved: [] })
   }
-  const can = workspaceCapabilities(rolesOf(target).workspaceRole!, {
-    ownLock: false,
-    lockedByProject: null,
-    isLastWorkspace: false,
-    sharedInUse: false,
-  }).edit
-  if (!can.allowed) return c.json({ error: can.reason }, 403)
-  const moved = await db.moveWorkflowsToWorkspace(workspaceId, targetWorkspaceId, workflowIds)
   await recordAudit(
     c,
     ...moved.map((workflow) => ({
       event: 'workflow.move' as const,
-      facts: { name: workflow.name, place: target.workspaceName },
+      facts: { name: workflow.name, place: workflow.movedTo },
       projectId: c.get('projectId'),
       workspaceId,
     })),

@@ -251,6 +251,60 @@ describe('connections on the API', () => {
   })
 
   describe('edit', () => {
+    it('turns away another organization’s connection without reading its credentials', async () => {
+      await h.adapter.createConnection({
+        id: 'c-globex',
+        organizationId: 'org-globex',
+        createdBy: 'u-cleo',
+        provider: 'cloudflare',
+        name: 'Globex production',
+        credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'globex-token' }),
+      })
+      // Every read that decrypts (and, for an OAuth grant, refreshes) a connection.
+      const decrypting = [
+        vi.spyOn(h.adapter, 'getProviderConnectionById'),
+        vi.spyOn(h.adapter, 'getConnectionForProject'),
+        vi.spyOn(h.adapter, 'getProjectOwnedConnection'),
+      ]
+      // Ama owns Acme and is only a member of Globex.
+      const renamed = await send(
+        'u-ama',
+        '/connections/c-globex?org=acme',
+        { name: 'Mine' },
+        'PATCH',
+      )
+      expect(renamed.status).toBe(404)
+      const replaced = await send(
+        'u-ama',
+        '/connections/c-globex?org=acme',
+        { credentials: { apiToken: 'tok-2' } },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(404)
+      const deleted = await call('u-ama', '/connections/c-globex?org=acme', { method: 'DELETE' })
+      expect(deleted.status).toBe(404)
+      for (const read of decrypting) expect(read).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+      expect(await h.adapter.getProviderConnectionById('c-globex')).toMatchObject({
+        name: 'Globex production',
+        credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'globex-token' }),
+      })
+    })
+
+    it('reads the stored credentials only to replace the token', async () => {
+      const { id } = await connected()
+      const read = vi.spyOn(h.adapter, 'getProviderConnectionById')
+      expect(
+        (await send('u-ama', `/connections/${id}?org=acme`, { name: 'Renamed' }, 'PATCH')).status,
+      ).toBe(200)
+      expect(
+        (await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })).status,
+      ).toBe(200)
+      expect(read).not.toHaveBeenCalled()
+      read.mockRestore()
+      expect(await h.adapter.getProviderConnectionById(id)).toBeNull()
+    })
+
     it('replaces the token, keeps the account, and re-checks', async () => {
       const { id } = await connected()
       answer = { status: 'active', expiresOn: '2027-01-01T00:00:00Z', accounts: ACME }

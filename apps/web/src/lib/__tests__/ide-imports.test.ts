@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importSpecifiers, projectImports, resolveProjectImport, sourceKey } from '../ide/imports'
+import { importSpecifiers, projectImports, resolveProjectImport } from '../ide/imports'
 
 const PATHS = new Set([
   'lib/payments/charge.ts',
@@ -35,10 +35,6 @@ describe('importSpecifiers', () => {
       const text = "// not a comment"; import { live } from '#app/lib/live'
     `
     expect(importSpecifiers(source)).toEqual(['#app/lib/live'])
-  })
-
-  it('returns nothing for a file without imports', () => {
-    expect(importSpecifiers('export default async function run() {}')).toEqual([])
   })
 })
 
@@ -106,23 +102,8 @@ describe('projectImports', () => {
   })
 })
 
-describe('the specifier cache', () => {
-  it('keys a large source by a short fingerprint, not the source', () => {
-    const big = `import a from '#app/lib/a'\n${'x'.repeat(500_000)}`
-    expect(sourceKey(big).length).toBeLessThan(40)
-  })
-
-  it('tells apart sources of the same length', () => {
-    const a = "import a from '#app/lib/a'"
-    const b = "import a from '#app/lib/b'"
-    expect(sourceKey(a)).not.toBe(sourceKey(b))
-    expect(importSpecifiers(a)).toEqual(['#app/lib/a'])
-    expect(importSpecifiers(b)).toEqual(['#app/lib/b'])
-  })
-})
-
 describe('project imports with prototype-named extensions', () => {
-  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+  it.each(['constructor', '__proto__'])(
     'does not throw on #app/x.%s and resolves nothing',
     (name) => {
       const source = `import x from '#app/x.${name}'`

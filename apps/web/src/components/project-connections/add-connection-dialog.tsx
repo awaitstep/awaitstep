@@ -20,6 +20,7 @@ import {
   type NewAccountDetails,
 } from '../connections/new-account/providers'
 import { useDisabledFeatures } from '../../lib/feature-switches'
+import { useAccountConnecting } from '../connections/account-connecting'
 
 export type AddTab = 'org' | 'new'
 
@@ -44,11 +45,14 @@ export function AddConnectionDialog({
   slugs,
   orgName,
   projectName,
-  tab,
+  tab: askedTab,
   onTabChange,
   onClose,
 }: AddConnectionDialogProps) {
   const formId = useId()
+  // An instance that connects no accounts of its own offers only the org's.
+  const { connect } = useAccountConnecting()
+  const tab = connect ? askedTab : 'org'
   const available = useAddableAccounts(slugs.org, slugs.project, tab === 'org')
   const add = useAddProjectConnections(slugs.org, slugs.project)
   const create = useCreateProjectConnection(slugs.org, slugs.project)
@@ -194,7 +198,9 @@ export function AddConnectionDialog({
         </>
       }
     >
-      <SegmentedChoice label="How to add" options={tabs} value={tab} onChange={onTabChange} />
+      {connect && (
+        <SegmentedChoice label="How to add" options={tabs} value={tab} onChange={onTabChange} />
+      )}
 
       {tab === 'org' ? (
         <form id={formId} onSubmit={handleAddFromOrg} className="flex flex-col gap-2">

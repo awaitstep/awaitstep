@@ -65,6 +65,7 @@ const bundle = toBundle({
 const baseOptions = {
   workflowId: 'my-workflow',
   workflowName: 'my-workflow',
+  className: 'MyWorkflow',
   accountId: 'abc123',
   apiToken: 'token123',
 }
@@ -273,7 +274,12 @@ describe('SandboxWranglerDeployer.build', () => {
     return Object.assign(fake, { readFile })
   }
 
-  const buildOptions = { workflowId: 'my-workflow', workflowName: 'my-workflow', vars: { A: '1' } }
+  const buildOptions = {
+    workflowId: 'my-workflow',
+    workflowName: 'my-workflow',
+    className: 'MyWorkflow',
+    vars: { A: '1' },
+  }
 
   it('builds with a dry run and returns the entry and the modules the upload attaches', async () => {
     const sandbox = buildingSandbox()
@@ -345,13 +351,40 @@ describe('SandboxWranglerDeployer.build', () => {
 })
 
 describe('SandboxWranglerDeployer workflow names', () => {
-  it('rejects a name with no letters or digits before starting a sandbox, as before', async () => {
+  it('rejects an id with no letters or digits before starting a sandbox', async () => {
     const getSandbox = vi.fn()
     const deployer = new SandboxWranglerDeployer(getSandbox)
-    const named = { ...baseOptions, workflowName: '---' }
+    const named = { ...baseOptions, workflowId: '---' }
     await expect(deployer.deploy(bundle, named)).rejects.toThrow(/alphanumeric/)
     await expect(deployer.build(bundle, named)).rejects.toThrow(/alphanumeric/)
     expect(getSandbox).not.toHaveBeenCalled()
+  })
+
+  it('rejects a workflow deploy without its entry class before starting a sandbox', async () => {
+    const getSandbox = vi.fn()
+    const deployer = new SandboxWranglerDeployer(getSandbox)
+    const { className: _className, ...unclassed } = baseOptions
+    await expect(deployer.deploy(bundle, unclassed)).rejects.toThrow(/className/)
+    await expect(deployer.build(bundle, unclassed)).rejects.toThrow(/className/)
+    expect(getSandbox).not.toHaveBeenCalled()
+  })
+
+  it('writes the id-based workflow name it is handed into the wrangler config', async () => {
+    let lastSandbox: FakeSandbox | undefined
+    const deployer = new SandboxWranglerDeployer(() => {
+      lastSandbox = makeFakeSandbox(() => ({ success: true, stdout: 'deployed' }))
+      return lastSandbox
+    })
+
+    await deployer.deploy(bundle, {
+      ...baseOptions,
+      workflowId: 'wf-a',
+      workflowName: 'awaitstep-wf-a',
+    })
+
+    const wrangler = JSON.parse(lastSandbox!.files.get('/workspace/wrangler.json')!)
+    expect(wrangler.workflows[0].name).toBe('awaitstep-wf-a')
+    expect(wrangler.name).toBe('awaitstep-wf-a')
   })
 })
 

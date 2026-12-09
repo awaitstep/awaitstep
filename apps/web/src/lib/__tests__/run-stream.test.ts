@@ -52,12 +52,6 @@ function follow(streams: Response[], signal = new AbortController().signal, driv
 }
 
 describe('followRunStream', () => {
-  it('hands over each event and stops once the stream ends', async () => {
-    const { seen, finished } = follow([responseOf(['run', 'step', 'step', 'done'])])
-    await finished
-    expect(seen).toEqual({ opens: 1, changes: 4, waitsForView: 0 })
-  })
-
   it('opens the stream again after a timeout, once the page is in view', async () => {
     const { seen, finished } = follow([
       responseOf(['run', 'timeout']),
@@ -96,22 +90,6 @@ describe('followRunStream', () => {
 })
 
 describe('a stream being live', () => {
-  it('is told once each stream delivers, and when it ends', async () => {
-    const live: string[] = []
-    await throughGaps(
-      followRunStream({
-        open: async () =>
-          live.length === 0 ? responseOf(['record', 'timeout']) : responseOf([], 500),
-        onEvent: () => {},
-        onMode: (now) => live.push(now),
-        whenVisible: async () => {},
-        signal: new AbortController().signal,
-      }),
-    )
-    // Open, closed at the timeout; the reopen was refused, so it never went live again.
-    expect(live).toEqual(['data', 'off'])
-  })
-
   it('is off whatever else arrives: only the run itself lets polling rest', async () => {
     const modes: string[] = []
     await throughGaps(

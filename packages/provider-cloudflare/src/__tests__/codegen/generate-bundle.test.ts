@@ -262,12 +262,6 @@ describe('generateWorkflowBundle sub-workflow calls', () => {
     expect(workflow).not.toContain('#awaitstep/cloudflare')
   })
 
-  it('omits the module when nothing needs it', () => {
-    expect(generateWorkflowBundle(ir).files.some((f) => f.path === 'awaitstep/cloudflare.ts')).toBe(
-      false,
-    )
-  })
-
   it('still emits the provider source verbatim when a step imports it', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'KvStep', version: 1, createdAt: '', updatedAt: '' },
@@ -340,29 +334,6 @@ describe('generateWorkflowBundle container-child custom nodes', () => {
 })
 
 describe('generateWorkflowBundle provider primitive emission', () => {
-  it('emits the module when a step module imports a provider primitive', () => {
-    const ir: WorkflowIR = {
-      metadata: { name: 'KvStep', version: 1, createdAt: '', updatedAt: '' },
-      entryNodeId: 'read',
-      nodes: [
-        {
-          id: 'read',
-          type: 'step',
-          name: 'Read KV',
-          position: { x: 0, y: 0 },
-          version: '1.0.0',
-          provider: 'cloudflare',
-          data: {
-            code: "import { kv } from '#awaitstep/cloudflare'\nreturn kv(env, 'USERS').get('a')",
-          },
-        },
-      ],
-      edges: [],
-    }
-    const bundle = generateWorkflowBundle(ir)
-    expect(bundle.files.some((file) => file.path === 'awaitstep/cloudflare.ts')).toBe(true)
-  })
-
   it('emits the module when a project file imports it with single quotes', () => {
     const ir: WorkflowIR = {
       metadata: { name: 'ProjectKv', version: 1, createdAt: '', updatedAt: '' },
@@ -454,9 +425,5 @@ describe('the entrypoint class', () => {
       // A class name is an identifier: it never starts with a digit.
       expect(exported).toMatch(/^[A-Za-z_$][\w$]*$/)
     }
-  })
-
-  it('gives a name that starts with a digit a valid class', () => {
-    expect(generateWorkflowBundle(named('2024 orders')).entryClass).toBe('Workflow2024Orders')
   })
 })

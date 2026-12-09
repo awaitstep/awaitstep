@@ -1,42 +1,14 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
-import { PG_FOLDER, SQLITE_FOLDER } from './fixtures/workspaces-db.js'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // Runs are no longer looked at on a schedule: the times kept for it go, with their indexes.
 
 const TAG = 'drop_run_checks'
 const AT = '2026-10-20T00:00:00.000Z'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-/** The migrations before the one this test is about, or through it. */
-function folderUpTo(folder: string, including: boolean): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${TAG}`))
-  expect(index, `migration ${TAG} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, including ? index + 1 : index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const seed = (pg: boolean) => `
   INSERT INTO "user" (id, name, email, ${pg ? 'email_verified, created_at, updated_at' : '"emailVerified", "createdAt", "updatedAt"'}) VALUES
@@ -61,11 +33,9 @@ const GONE = /check/
 
 describe('dropping run checks from an existing database', () => {
   it('takes their columns and indexes off runs, and leaves no end waiting to be confirmed, on sqlite', () => {
-    const sqlite = new Database(':memory:')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderUpTo(SQLITE_FOLDER, false) })
+    const { sqlite, migrateThrough } = sqliteBefore(TAG)
     sqlite.exec(seed(false) + SAID)
-    migrateSqlite(db, { migrationsFolder: folderUpTo(SQLITE_FOLDER, true) })
+    migrateThrough()
     expect(sqlite.prepare(MARKS).all()).toEqual(LEFT)
     const names = (sql: string) =>
       (sqlite.prepare(sql).all() as { name: string }[]).map((r) => r.name)
@@ -78,11 +48,9 @@ describe('dropping run checks from an existing database', () => {
   })
 
   it('takes their columns and indexes off runs, and leaves no end waiting to be confirmed, on pg', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderUpTo(PG_FOLDER, false) })
+    const { client, migrateThrough } = await pgBefore(TAG)
     await client.exec(seed(true) + SAID)
-    await migratePg(db, { migrationsFolder: folderUpTo(PG_FOLDER, true) })
+    await migrateThrough()
     expect((await client.query(MARKS)).rows).toEqual(LEFT)
     const names = async (sql: string) =>
       (await client.query<{ name: string }>(sql)).rows.map((r) => r.name)

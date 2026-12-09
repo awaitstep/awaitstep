@@ -29,3 +29,23 @@ updates:
     # silences alerts for not-yet-patched CVEs in code we don't run.
     ignore:
       - dependency-name: "next"
+
+  # The workflows pin actions to commits, with the release in a comment. Dependabot reads those
+  # pins and moves the commit and the comment together. Minor and patch bumps arrive as one PR a
+  # week. A major bump gets its own PR: the deploy workflows don't run on pull requests, so a
+  # breaking change shows up only at the next deploy, and it should not hide among patches.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # A release is proposed only once it is a week old, so a compromised release or moved tag is
+    # more likely to be caught and pulled before its commit reaches a workflow with the token.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

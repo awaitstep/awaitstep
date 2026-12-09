@@ -7,6 +7,7 @@
   "exports": {
     "./extensions": "./src/extensions/types.ts",
     "./extensions/data": "./src/extensions/data.ts",
+    "./extensions/features": "./src/lib/feature-switches.ts",
     "./brand/cloudflare-logo": "./src/components/connections/new-account/cloudflare-logo.tsx",
     "./ui/has-content": "./src/components/ui/has-content.ts",
     "./ui/linked-row": "./src/components/ui/linked-row.ts",
@@ -64,7 +65,7 @@
     "diff": "^9.0.0",
     "idb-keyval": "6.3.0",
     "lucide-react": "^1.59.0",
-    "monaco-editor": "^0.57.0",
+    "monaco-editor": "^0.58.0",
     "nanoid": "^6.0.2",
     "react": "^19.3.1",
     "react-day-picker": "10.0.2",

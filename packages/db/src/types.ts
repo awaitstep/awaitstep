@@ -103,12 +103,12 @@ export interface ReserveTestSessionLimits {
 export type TestSessionExpiry = 'idle' | 'lifetime' | 'start-timeout' | null
 
 /**
- * A session with the workflow it belongs to, resolved in one query. Access is
- * verified through the workflow's project, never a column on the session.
+ * A session its owner may reach, resolved in one query. Access is verified
+ * through the workflow's project, never a column on the session; the
+ * workflow's own columns are not read.
  */
 export interface OwnedTestSession {
   session: TestSession
-  workflow: Workflow
   expiry: TestSessionExpiry
 }
 
@@ -229,14 +229,11 @@ export interface VersionSaveOutcome {
   filesWritten: number
 }
 
-export interface UpdateVersionData {
-  ir?: string
-  locked?: number
-  /** An undeployed version saved over in place takes its new saver… */
-  createdBy?: string
-  /** …and the time: for a draft, `created_at` reads as when it was last saved. */
-  createdAt?: string
-}
+/** A version as a lock or unlock answers it: its lock, without its IR. */
+export type VersionLockRecord = Pick<
+  WorkflowVersion,
+  'id' | 'workflowId' | 'version' | 'locked' | 'createdAt'
+>
 export type Connection = InferSelectModel<typeof connections>
 
 /**
@@ -257,6 +254,19 @@ export type DeployedConnection = Connection & {
   /** The Trigger node of the version live there (JSON); null without one, or once that version is deleted. */
   deployedTrigger: string | null
 }
+
+/**
+ * A connection a take down can act on, and the version its newest successful
+ * deploy there carries: its number (null with no live deploy), and whether
+ * that version is locked.
+ */
+export type TakedownTarget = Connection & {
+  liveVersion: number | null
+  liveLocked: boolean
+}
+
+/** How a workflow delete went: done, refused by a locked live version, or already gone. */
+export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'missing'
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -551,8 +561,30 @@ export interface ConnectionWrite {
 }
 
 /** A change to a connection: what is given changes; a project list replaces the old one. */
+/** Where a connection sits, without its credentials: what an ownership check reads. */
+export interface ConnectionPlace {
+  id: string
+  provider: string
+  name: string
+  /** The project that owns it; null for one of the organization's. */
+  projectId: string | null
+}
+
+/**
+ * A connection that was just deleted, credentials decrypted: what the route
+ * needs to withdraw its grant at the provider. Never part of a response.
+ */
+export interface DeletedConnection {
+  id: string
+  provider: string
+  name: string
+  credentials: string
+}
+
 export interface ConnectionUpdate {
   organizationId: string
+  /** Leaves a connection of any of these providers as it is: the write finds no row. */
+  exceptProviders?: readonly string[]
   /** Only when the connection is this project's own: a project admin replacing its token. */
   ownedBy?: string
   name?: string
@@ -613,6 +645,8 @@ export interface ConnectionCoverage {
 /** Deploy's settings lookup for one account: no credentials, the stored config as saved. */
 export interface DeployConfigLookup {
   provider: string
+  /** The account's name, for the record of a settings change. */
+  name: string
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
   /** The workflow's stored deployment config on this account (JSON text), if any. */
@@ -719,6 +753,8 @@ export interface ProjectConnectionRemoval {
   blockedElsewhere: number
   /** Kept because its provider is one the caller named as not removable. */
   fixed: boolean
+  /** The owned account's row as the removal deleted it; absent when nothing was deleted. Never sent. */
+  deleted?: DeletedConnection
 }
 
 /** What a workspace's account change found: null fields name what refused it. */
@@ -874,6 +910,19 @@ export type DeploymentListItem = Pick<
     /** Who cancelled it; null unless it was cancelled (or once they're removed). */
     cancelledByName: string | null
   }
+
+/** The workflow's running deploy, as the deploy page shows it (`readDeploymentInFlight`). */
+export interface DeploymentInFlightRow {
+  deploymentId: string
+  status: string
+  /** The version being deployed; kept on the row once the version is deleted. */
+  version: number | null
+  /** The account it deploys to; null once the account is deleted. */
+  accountName: string | null
+  /** Who started it; null once they're removed. */
+  startedByName: string | null
+  startedAt: string | null
+}
 export type ApiKey = InferSelectModel<typeof apiKeys>
 
 /** One project a project-level key reaches, with whether that slice has been revoked. */
@@ -891,15 +940,49 @@ export interface ApiKeyWorkspaceScope {
 }
 
 /**
- * An API key as request-time auth reads it: the row (its organization is
- * always set now), whether its creator is still a member of that
+ * A key as its pages show it: never its hash, its organization, the key that
+ * minted it or who did.
+ */
+export type ApiKeyRecord = Pick<
+  ApiKey,
+  | 'id'
+  | 'level'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'permissions'
+  | 'expiresAt'
+  | 'lastUsedAt'
+  | 'revokedAt'
+  | 'createdAt'
+>
+
+/** A key as a revoke answers it: the record, and the hash anything caching keys forgets it by. */
+export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash'>
+
+/**
+ * An API key as request-time auth reads it: what a request is judged by (its
+ * organization is always set now; the hash is the caller's own, and is not
+ * read back), whether its creator is still a member of that
  * organization, whether the key that minted it is still live, and the key's
  * LIVE scope set — the project or workspace ids it still reaches. The
  * addressed place is matched against that set; the creator's standing on the
  * place is resolved per-request by the scope middleware, so no per-scope
  * grant travels on this shape.
  */
-export type ApiKeyAuth = ApiKey & {
+export type ApiKeyAuth = Pick<
+  ApiKey,
+  | 'id'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'level'
+  | 'permissions'
+  | 'expiresAt'
+  | 'organizationId'
+  | 'createdBy'
+  | 'parentKeyId'
+> & {
   createdByIsMember: boolean
   /** The creator's role in the key's organization: a key acts with the standing of whoever minted it. */
   createdByRole: string | null
@@ -917,7 +1000,7 @@ export type ApiKeyAuth = ApiKey & {
  * project or workspace with its own revoked state, so a page can show which
  * slices are live and offer to revoke the ones it owns.
  */
-export type ApiKeyListItem = ApiKey & {
+export type ApiKeyListItem = ApiKeyRecord & {
   createdByName: string | null
   /** The project scope set (project-level keys); empty for the other levels. */
   projects: ApiKeyProjectScope[]
@@ -1008,7 +1091,13 @@ export interface VariableReach {
 export type VariableReachInput = { all: true } | { all: false; ids: string[] }
 
 /** An org-wide variable with how many projects (the viewer can open) set their own value. */
-export type OrgEnvVar = EnvVar & { overriddenIn: number; reach: VariableReach }
+/**
+ * A variable as every read and write answers it: a secret's value is never
+ * read from the database (null). Only a deploy's resolution reads the values.
+ */
+export type ShownEnvVar = Omit<EnvVar, 'value'> & { value: string | null }
+
+export type OrgEnvVar = ShownEnvVar & { overriddenIn: number; reach: VariableReach }
 
 /** The place a resolved value comes from; `name` is null in a schema without the org table. */
 export interface VariableSource {
@@ -1018,7 +1107,7 @@ export interface VariableSource {
 }
 
 /** Project settings → Variables: each name once, the project's value over the org's. */
-export type ResolvedProjectVariable = EnvVar & {
+export type ResolvedProjectVariable = ShownEnvVar & {
   level: 'organization' | 'project'
   setAt: VariableSource
   /** The workspaces the viewer can open that set their own value. */
@@ -1028,7 +1117,7 @@ export type ResolvedProjectVariable = EnvVar & {
 }
 
 /** Workspace settings → Variables: each name once, the closest level winning. */
-export type ResolvedWorkspaceVariable = EnvVar & {
+export type ResolvedWorkspaceVariable = ShownEnvVar & {
   level: VariableLevel
   source: VariableSource
   /** The level whose value this one replaces, when it replaces one. */
@@ -1375,6 +1464,13 @@ export interface UpdateWorkspaceData {
   colour?: string
 }
 
+/** A workflow that moved to another workspace, with that workspace's name. */
+export interface MovedWorkflow {
+  id: string
+  name: string
+  movedTo: string
+}
+
 export type RunResultFilter = 'succeeded' | 'failed' | 'running'
 
 export interface WorkspaceRunFilter {
@@ -1638,9 +1734,29 @@ export interface WorkspaceAccess extends GrantRows, WorkspaceIds {
   projectName: string
 }
 
+/**
+ * A workflow as a request holds it: what the scope checks and most handlers
+ * read. Its variables (encrypted secrets among them), trigger code,
+ * dependencies and legacy deploy config stay in the database until a handler
+ * that uses them reads them itself.
+ */
+export type WorkflowScope = Omit<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
+/**
+ * The columns a request does not hold of its workflow: read, by primary key,
+ * by the handler that builds, checks or answers with them.
+ */
+export type WorkflowBuildColumns = Pick<
+  Workflow,
+  'envVars' | 'triggerCode' | 'dependencies' | 'deployConfig'
+>
+
 /** A workflow the caller can open, with their rows in its workspace. */
 export interface WorkflowAccess extends GrantRows {
-  workflow: Workflow
+  workflow: WorkflowScope
   organizationId: string
 }
 

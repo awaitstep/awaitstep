@@ -13,6 +13,7 @@ import { PanelItem, PanelSection } from '../shell/panel-item'
 import { RailAccountButton, RailOrgButton } from '../shell/rail-item'
 import { TopBar } from '../shell/top-bar'
 import { useEnabledExtensions } from '../../extensions/registry'
+import { appNotices } from '../../extensions/account-pages'
 import { useDisabledFeatures } from '../../lib/feature-switches'
 import type { DashboardPage } from './dashboard-page'
 import { DashboardAccountMenu } from './account-menu-container'
@@ -95,6 +96,7 @@ export function DashboardFrame({
         workspace: scope.workspace?.name,
       })
     : [{ label: scope.org.name }]
+  const notices = appNotices(extensions)
 
   return (
     <AppShell
@@ -154,6 +156,15 @@ export function DashboardFrame({
         <TopBarSlotTarget />
       </TopBar>
       <PhoneActionsSlotTarget />
+      {notices.length > 0 && (
+        // A notice with nothing to say renders nothing: `empty:hidden` keeps
+        // its padding from showing on every page.
+        <div className="page-width flex flex-col gap-2 px-6 pt-4 empty:hidden md:px-8">
+          {notices.map(({ id, Notice }) => (
+            <Notice key={id} />
+          ))}
+        </div>
+      )}
       {children}
     </AppShell>
   )

@@ -132,6 +132,7 @@ const bundle: GeneratedBundle = {
 const options = {
   workflowId: 'orders',
   workflowName: 'Orders',
+  className: 'Orders',
   accountId: 'account-1',
   apiToken: 'token-1',
   vars: { REGION: 'eu' },
@@ -166,13 +167,25 @@ describe('Node deployer edge cases', () => {
     buildFailure.error = null
   })
 
-  it('rejects a workflow name with no letters or digits before writing anything, as before', async () => {
+  it('rejects a workflow id with no letters or digits before writing anything', async () => {
     await expect(
-      new NodeWranglerDeployer().deploy(bundle, { ...options, workflowName: '---' } as never),
+      new NodeWranglerDeployer().deploy(bundle, { ...options, workflowId: '---' } as never),
     ).rejects.toThrow(/alphanumeric/)
     await expect(
-      new NodeWranglerDeployer().build(bundle, { ...options, workflowName: '---' } as never),
+      new NodeWranglerDeployer().build(bundle, { ...options, workflowId: '---' } as never),
     ).rejects.toThrow(/alphanumeric/)
+  })
+
+  it('rejects a workflow deploy without its entry class before writing anything', async () => {
+    buildDirs.length = 0
+    const { className: _className, ...unclassed } = options
+    await expect(new NodeWranglerDeployer().deploy(bundle, unclassed as never)).rejects.toThrow(
+      /className/,
+    )
+    await expect(new NodeWranglerDeployer().build(bundle, unclassed as never)).rejects.toThrow(
+      /className/,
+    )
+    expect(buildDirs).toEqual([])
   })
 
   it('gives builds started in the same millisecond their own workspaces', async () => {

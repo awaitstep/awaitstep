@@ -8,20 +8,21 @@ type AnyTable = any
  * `INSERT … SELECT … WHERE … RETURNING`, so the check and the write cannot be
  * split by a concurrent change, and cost one round trip. `condition` must
  * match at most one row (a primary-key lookup), or the row is written once
- * per match. Null when nothing matched.
+ * per match. False when nothing matched. Only the new row's id comes back:
+ * the caller already holds what it wrote.
  *
  * Every column is bound with its own encoder, so booleans and dates reach
  * each driver the way a plain insert would send them.
  */
-export async function insertWhere<T>(
+export async function insertWhere(
   db: AnyTable,
   table: AnyTable,
   row: Record<string, unknown>,
   from: AnyTable,
   condition: SQL,
-): Promise<T | null> {
-  const rows = await insertWhereQuery(db, table, row, from, condition)
-  return (rows[0] as T | undefined) ?? null
+): Promise<boolean> {
+  const rows: unknown[] = await insertWhereQuery(db, table, row, from, condition)
+  return rows.length > 0
 }
 
 /** `insertWhere`'s statement, not yet run: for a batch that must write several statements atomically. */
@@ -38,7 +39,7 @@ export function insertWhereQuery(
     .insert(table)
     .select(db.select(boundFields(table, row)).from(from).where(condition))
   // A row some concurrent writer already put there is left as it is.
-  return (options.skipExisting ? insert.onConflictDoNothing() : insert).returning()
+  return (options.skipExisting ? insert.onConflictDoNothing() : insert).returning({ id: table.id })
 }
 
 /**

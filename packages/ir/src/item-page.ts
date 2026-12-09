@@ -165,8 +165,12 @@ export interface ItemDeploymentDetail {
 export interface ItemLiveAccount {
   accountId: string
   account: string
+  /** The version live there, to unlock it; null once that version is deleted. */
+  versionId: string | null
   version: number | null
   deployedAt: string
+  /** Its live version is locked: Take down is refused there. */
+  locked: boolean
 }
 
 /** What names an item above its page, and the workspace it is in. */
@@ -203,6 +207,20 @@ export interface ItemDeploy {
 
 /** The accounts Deploy offers. */
 export type ItemDeployAccounts = Pick<DeployConnections, 'connections' | 'defaultId'>
+
+/** The workflow's running deploy, as the Deploy page shows it; null while none is in flight. */
+export interface ItemDeployInFlight {
+  deploymentId: string
+  /** `deploying`, `uploading` or `cancelling`. */
+  status: string
+  /** The version being deployed; null once the version is deleted. */
+  version: number | null
+  /** The account it deploys to; null once the account is deleted. */
+  accountName: string | null
+  /** Who started it; null once they're removed. */
+  startedByName: string | null
+  startedAt: string | null
+}
 
 /** An account a run may be started on. */
 export interface ItemRunTarget {
@@ -272,4 +290,14 @@ export interface ItemCodeChanges {
 export interface ItemRemoval {
   versions: number
   runs: number
+  /** Accounts whose live version is locked: Delete is refused while any is. */
+  lockedLive: ItemLockedLive[]
+}
+
+/** An account whose live version is locked, and that version, to unlock it. */
+export interface ItemLockedLive {
+  accountId: string
+  account: string
+  versionId: string
+  version: number
 }

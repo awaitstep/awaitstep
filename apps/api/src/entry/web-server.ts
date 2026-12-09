@@ -2,8 +2,10 @@ import { Hono, type Context } from 'hono'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import {
+  hasMismatchedProof,
   IGNORED_FORWARDING_WARNING,
   ignoresForwarding,
+  MISMATCHED_PROOF_WARNING,
   PROXY_CLIENT_HEADER,
   PROXY_SECRET_HEADER,
   resolveClientIp,
@@ -25,6 +27,11 @@ export interface WebHop {
  * proof and forwarding headers the request arrived with are dropped — only
  * this process may vouch for itself, and under its proof the API would read
  * a client's own `X-Real-IP` / `X-Forwarded-For` as the address.
+ *
+ * The CDN header `TRUSTED_CLIENT_IP_HEADER` names is dropped for the same
+ * reason: a client reaching this port can write it, and the API trusting
+ * this hop's proof would then read the client's copy instead of the address
+ * this hop resolved.
  */
 export function withWebHop(
   request: Request,
@@ -34,7 +41,11 @@ export function withWebHop(
 ): Request {
   const client = resolveClientIp({ header }, peer, hop.policy)
   const headers = new Headers(request.headers)
-  for (const name of FORWARDED_CLIENT_HEADERS) headers.delete(name)
+  const claims =
+    hop.policy.mode === 'proxied' && hop.policy.trustedClientHeader
+      ? [...FORWARDED_CLIENT_HEADERS, hop.policy.trustedClientHeader]
+      : FORWARDED_CLIENT_HEADERS
+  for (const name of claims) headers.delete(name)
   headers.set(PROXY_SECRET_HEADER, hop.secret)
   if (client) headers.set(PROXY_CLIENT_HEADER, client)
   return new Request(request, { headers })
@@ -65,13 +76,23 @@ export function createWebServer(options: WebServerOptions): Hono {
   const peerAddress = options.peerAddress ?? ((c) => getConnInfo(c).remote.address)
   const app = new Hono()
   let warnedIgnoredForwarding = false
+  let warnedMismatchedProof = false
 
   // Every request the API sees from here carries this hop's proof, so the
-  // API's own check for an unproven proxy in front can't fire: it runs here.
+  // API's own checks for a proxy in front can't fire: they run here, against
+  // the request as it arrived.
   const handOn = (c: Context): Request => {
     const header = (name: string) => c.req.header(name)
     const peer = peerAddress(c)
-    if (!warnedIgnoredForwarding && ignoresForwarding({ header }, peer, options.hop.policy)) {
+    if (hasMismatchedProof({ header }, options.hop.policy)) {
+      if (!warnedMismatchedProof) {
+        warnedMismatchedProof = true
+        options.logger.warn(MISMATCHED_PROOF_WARNING)
+      }
+    } else if (
+      !warnedIgnoredForwarding &&
+      ignoresForwarding({ header }, peer, options.hop.policy)
+    ) {
       warnedIgnoredForwarding = true
       options.logger.warn(IGNORED_FORWARDING_WARNING)
     }

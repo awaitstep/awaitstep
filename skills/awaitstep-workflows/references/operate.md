@@ -141,8 +141,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/takedown$SCOPE" -H "$AUTH" \
 
 - Needs `workflows:deploy`. One account at a time: repeat it for every
   `liveDeployments` row the user wants gone.
-- `404` means the workflow was never deployed with that connection. `500`
-  carries the provider's error; the worker is still live then.
+- `404` means the workflow was never deployed with that connection. `400`
+  means the version live there is locked: tell the user, and unlock it
+  (`PATCH /workflows/$WF/versions/$VERSION` with `{"locked": false}`) only if
+  they say so. `500` carries the provider's error; the worker is still live then.
 - The workflow, its versions and its deployment history stay.
 
 ## Rename, describe, share
@@ -152,11 +154,12 @@ curl -sS -X PATCH "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
   -H 'Content-Type: application/json' -d '{"name":"Order follow-up v2","description":"…"}'
 ```
 
-- `workflows:write`. The worker is named by the workflow id, and recorded runs
-  keep the name they ran under. But on Cloudflare **the next deploy names the
-  Workflow after the new name**, and a Call Workflow node in another workflow
-  keeps calling the old one. Before renaming a deployed workflow, tell the user
-  this and find the callers (their `sub_workflow` nodes' `workflowName`).
+- `workflows:write`. On Cloudflare the Worker and its Workflow are named by the
+  workflow id, so a rename keeps both, and recorded runs keep the name they ran
+  under. But the next deploy **exports the workflow's class under the new
+  name**, and a Call Workflow node in another workflow still names the old
+  class. Before renaming a deployed workflow, tell the user this and find the
+  callers (their `sub_workflow` nodes' `workflowName`).
 - A rename needs no new save; the next test-session start builds with the new
   name and replaces a live session (`reused: false`).
 - Node names are separate and live in the IR.
@@ -165,8 +168,6 @@ curl -sS -X PATCH "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH" \
 - `PUT /workflows/$WF/share` with `{"shared": true}` (or `false`) lists the
   workflow in the project's shared library for its other workspaces, and
   answers `{ "sharing": … }`. `409` means it moved meanwhile.
-- Moving a workflow to another project is a person's action in the dashboard;
-  a key is refused.
 
 ## Delete
 
@@ -176,6 +177,9 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/workflows/$WF$SCOPE" -H "$AUTH"
 ```
 
 - Needs `workflows:delete`. It stops every test session of the workflow.
+- `400` while a locked version is live on any account; the sessions keep
+  running then. A locked live version also refuses its take down, so ask the
+  user before unlocking it.
 - **It does not take the worker down.** A deployed workflow keeps running on its
   account. Take down each `liveDeployments` row first, unless the user says to
   leave it running.

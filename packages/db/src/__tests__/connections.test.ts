@@ -98,34 +98,24 @@ describe.each([
   })
 
   describe('which projects a connection serves', () => {
-    it('serves every project by default', async () => {
-      const created = await h.adapter.createConnection(write())
-      expect(created?.allProjects).toBe(true)
+    it.each([
+      ['by default', {}, true, true],
+      [
+        'only the listed projects when narrowed',
+        { allProjects: false, projectIds: ['p-101'] },
+        true,
+        false,
+      ],
+      ['nothing when narrowed to no project', { allProjects: false, projectIds: [] }, false, false],
+    ])('serves %s', async (_label, over, serves101, serves202) => {
+      const created = await h.adapter.createConnection(write(over))
       expect(created?.tokenStatus).toBe('unchecked')
       await addToProjects(h)
-      for (const project of ['p-101', 'p-202']) {
-        const found = await h.adapter.getConnectionForProject('c-1', 'org-acme', project)
-        expect(found?.covered).toBe(true)
-        expect(found?.connection.credentials).toBe(CREDS)
-      }
-    })
-
-    it('serves only the listed projects when narrowed', async () => {
-      await h.adapter.createConnection(write({ allProjects: false, projectIds: ['p-101'] }))
-      await addToProjects(h)
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        true,
-      )
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
-    })
-
-    it('serves nothing when narrowed to no project', async () => {
-      await h.adapter.createConnection(write({ allProjects: false, projectIds: [] }))
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        false,
-      )
+      const found101 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101')
+      const found202 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202')
+      expect(found101?.covered).toBe(serves101)
+      expect(found202?.covered).toBe(serves202)
+      if (serves101) expect(found101?.connection.credentials).toBe(CREDS)
     })
 
     it('writes nothing when a project is another organization’s', async () => {
@@ -198,22 +188,68 @@ describe.each([
       )
     })
 
-    it('updates nothing in another organization', async () => {
+    it('reads where one sits for its own organization only, and never its credentials', async () => {
       await h.adapter.createConnection(write())
-      expect(
-        await h.adapter.updateConnection('c-1', { organizationId: 'org-globex', name: 'Taken' }),
-      ).toBeNull()
-      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
+      const place = await h.adapter.getConnectionPlace('c-1', 'org-acme')
+      expect(place).toEqual({
+        id: 'c-1',
+        provider: 'cloudflare',
+        name: 'Acme production',
+        projectId: null,
+      })
+      expect(await h.adapter.getConnectionPlace('c-1', 'org-globex')).toBeNull()
+      expect(await h.adapter.getProviderConnectionById('c-1', 'org-globex')).toBeNull()
     })
 
-    it('links no project to another organization’s connection', async () => {
+    it('leaves a connection of a provider the caller excepts as it is', async () => {
+      await h.adapter.createConnection(write())
+      expect(
+        await h.adapter.updateConnection('c-1', {
+          organizationId: 'org-acme',
+          name: 'Renamed',
+          exceptProviders: ['cloudflare'],
+        }),
+      ).toBeNull()
+      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
+      expect(
+        await h.adapter.updateConnection('c-1', {
+          organizationId: 'org-acme',
+          name: 'Renamed',
+          exceptProviders: ['managed'],
+        }),
+      ).toMatchObject({ name: 'Renamed' })
+    })
+
+    it('deletes only one of the organization’s own, never a project’s account', async () => {
+      await h.adapter.createConnection(write())
+      await h.adapter.createProjectConnection({
+        id: 'c-own',
+        projectId: 'p-101',
+        organizationId: 'org-acme',
+        createdBy: 'u-ama',
+        provider: 'cloudflare',
+        name: 'Own',
+        credentials: CREDS,
+        makeDefault: true,
+      })
+      expect(await h.adapter.deleteConnection('c-own', 'org-acme')).toBeNull()
+      expect(await h.adapter.deleteConnection('c-1', 'org-globex')).toBeNull()
+      expect(await h.count('connections')).toBe(2)
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toMatchObject({ id: 'c-1' })
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toBeNull()
+      expect(await h.count('connections', "id = 'c-own'")).toBe(1)
+    })
+
+    it('changes nothing of another organization’s connection, its name or its projects', async () => {
       await h.adapter.createConnection(write({ allProjects: false, projectIds: ['p-101'] }))
       expect(
         await h.adapter.updateConnection('c-1', {
           organizationId: 'org-globex',
+          name: 'Taken',
           projectIds: ['p-g'],
         }),
       ).toBeNull()
+      expect((await h.adapter.getProviderConnectionById('c-1'))?.name).toBe('Acme production')
       expect(await h.count('connection_projects')).toBe(1)
       expect((await h.adapter.listConnections('org-acme')).data[0]).toMatchObject({
         projects: [{ id: 'p-101' }],
@@ -265,12 +301,14 @@ describe.each([
       })
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-enrich')).toEqual({
         provider: 'cloudflare',
+        name: 'Acme production',
         covered: true,
         config: '{"cronTriggers":["0 * * * *"]}',
       })
       // Another workflow has none stored; another project isn't served.
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-sync')).toEqual({
         provider: 'cloudflare',
+        name: 'Acme production',
         covered: true,
         config: null,
       })
@@ -327,15 +365,32 @@ describe.each([
       // wf-sync's only deployment with c-2 failed.
       expect(await h.adapter.getConnectionDeployedWith('c-2', 'org-acme', 'wf-sync')).toBeNull()
       expect(await h.adapter.getConnectionDeployedWith('c-1', 'org-globex', 'wf-enrich')).toBeNull()
+
+      // A key's probe and a take down read by the same rule: the probe two fields, no credentials.
+      expect(await h.adapter.getLiveAccount('c-1', 'org-acme', 'wf-enrich')).toEqual({
+        id: 'c-1',
+        provider: 'cloudflare',
+      })
+      expect((await h.adapter.getTakedownTarget('c-1', 'org-acme', 'wf-enrich'))?.credentials).toBe(
+        CREDS,
+      )
+      for (const [id, org, workflow] of [
+        ['c-2', 'org-acme', 'wf-enrich'],
+        ['c-2', 'org-acme', 'wf-sync'],
+        ['c-1', 'org-globex', 'wf-enrich'],
+      ] as const) {
+        expect(await h.adapter.getLiveAccount(id, org, workflow)).toBeNull()
+        expect(await h.adapter.getTakedownTarget(id, org, workflow)).toBeNull()
+      }
     })
 
-    it('names the version of the newest successful deploy on that account', async () => {
+    it('names the version and the name of the newest successful deploy on that account', async () => {
       await h.adapter.createConnection(write())
       await h.adapter.createConnection(write({ id: 'c-2' }))
       // d-1 (v1) and d-2 (v2) on c-1; then v1 again on c-2, and a newer failed v1 on c-1.
       await h.db
         .update(h.schema.deployments)
-        .set({ connectionId: 'c-1' })
+        .set({ connectionId: 'c-1', deployedName: 'Lead enrichment' })
         .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
       await h.db.insert(h.schema.deployments).values([
         {
@@ -361,6 +416,9 @@ describe.each([
         (await h.adapter.getConnectionDeployedWith(id, 'org-acme', 'wf-enrich'))?.deployedVersionId
       expect(await on('c-1')).toBe('v-enrich-2')
       expect(await on('c-2')).toBe('v-enrich-1')
+      expect(
+        (await h.adapter.getConnectionDeployedWith('c-1', 'org-acme', 'wf-enrich'))?.deployedName,
+      ).toBe('Lead enrichment')
     })
 
     it('without an account, answers the one its newest successful deploy went out on', async () => {
@@ -400,6 +458,7 @@ describe.each([
       })
       const newest = await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-enrich')
       expect(newest?.id).toBe('c-2')
+      expect((await h.adapter.getLiveAccount(null, 'org-acme', 'wf-enrich'))?.id).toBe('c-2')
       expect(newest?.deployedVersionId).toBe('v-enrich-1')
       // The workflow's settings on that account come with it, for the run's retention.
       expect(newest?.deploymentConfig).toBe('{"workersDev":false}')
@@ -415,6 +474,9 @@ describe.each([
       expect((await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-enrich'))?.id).toBe(
         'c-1',
       )
+      expect((await h.adapter.getLiveAccount(null, 'org-acme', 'wf-enrich'))?.id).toBe('c-1')
+      expect(await h.adapter.getLiveAccount(null, 'org-globex', 'wf-enrich')).toBeNull()
+      expect(await h.adapter.getLiveAccount(null, 'org-acme', 'wf-draft')).toBeNull()
       // Another organization, or a workflow never deployed: nothing.
       expect(await h.adapter.getConnectionDeployedWith(null, 'org-globex', 'wf-enrich')).toBeNull()
       expect(await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-draft')).toBeNull()
@@ -770,17 +832,6 @@ describe.each([
       expect(await h.adapter.getRunStateWithSteps('run-h', 'wf-sync', none)).toBeNull()
     })
 
-    it('names what is live on that account as its deploy named it', async () => {
-      await h.adapter.createConnection(write())
-      await h.db
-        .update(h.schema.deployments)
-        .set({ connectionId: 'c-1', deployedName: 'Lead enrichment' })
-        .where(eq(h.schema.deployments.workflowId, 'wf-enrich'))
-      expect(
-        (await h.adapter.getConnectionDeployedWith('c-1', 'org-acme', 'wf-enrich'))?.deployedName,
-      ).toBe('Lead enrichment')
-    })
-
     it('answers where it is live on an account: provider and newest URL, and null elsewhere', async () => {
       await h.adapter.createConnection(write())
       await h.adapter.createConnection(write({ id: 'c-2' }))
@@ -821,7 +872,7 @@ describe.each([
         // The newest deploy's version, so a call records what answered it.
         versionId: 'v-enrich-2',
         versionNumber: 2,
-        // No Trigger node went out with it.
+        // That version has no Trigger node.
         liveTrigger: null,
       })
       // Only a failed deploy there; another organization; another workflow.
@@ -1038,19 +1089,6 @@ describe.each([
   })
 
   describe('token checks', () => {
-    it('stores the check given on create', async () => {
-      const created = await h.adapter.createConnection(
-        write({
-          token: { status: 'active', expiresAt: '2026-11-05T12:00:00.000Z', checkedAt: NOW },
-        }),
-      )
-      expect(created).toMatchObject({
-        tokenStatus: 'active',
-        tokenExpiresAt: '2026-11-05T12:00:00.000Z',
-        tokenCheckedAt: NOW,
-      })
-    })
-
     it('hands out never-checked rows first, then the oldest checks, up to the limit', async () => {
       const at = (checkedAt: string | null) => ({
         token: { status: 'active' as const, expiresAt: null, checkedAt },
@@ -1218,13 +1256,15 @@ describe.each([
         'connection.token_expiring:c11:2026-11-05T12:00:00.000Z:7d',
       ])
 
-      // A delete takes them with the row.
+      // A delete that finds no row of this organization takes nothing back.
       expect(
-        await h.adapter.deleteConnection('c11', {
-          organizationId: 'org-acme',
-          prefixes: warnings('c11'),
-        }),
-      ).toBe(true)
+        await h.adapter.deleteConnection('c11', 'org-globex', { clearNotices: warnings('c11') }),
+      ).toBeNull()
+      expect(await inbox('u-ben')).toHaveLength(1)
+      // A delete takes them with the row, and hands back what the row held.
+      expect(
+        await h.adapter.deleteConnection('c11', 'org-acme', { clearNotices: warnings('c11') }),
+      ).toEqual({ id: 'c11', provider: 'cloudflare', name: 'Acme production', credentials: CREDS })
       expect(await inbox('u-ben')).toEqual([])
       expect(await h.count('connections', "id = 'c11'")).toBe(0)
     })
@@ -1512,23 +1552,24 @@ describe('refreshing a connection on read', () => {
       refreshConnection: refresh,
     })
 
-    const read = await adapter.getProviderConnectionById('c-refresh')
+    const read = (await adapter.getConnectionForProject('c-refresh', 'org-acme', 'p-101'))!
+      .connection
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(read!.credentials)).toMatchObject({
+    expect(JSON.parse(read.credentials)).toMatchObject({
       apiToken: 'new-access',
       refreshToken: 'new-refresh',
     })
-    expect(read!.tokenExpiresAt).toBe(freshAt)
+    expect(read.tokenExpiresAt).toBe(freshAt)
 
     // The next read (a plain adapter) sees what the refresh wrote.
     const persisted = await h.adapter.getProviderConnectionById('c-refresh')
     // The read hands on the row's new moment: a write "only if unchanged" since it lands.
-    expect(read!.updatedAt).toBe(persisted!.updatedAt)
+    expect(read.updatedAt).toBe(persisted!.updatedAt)
     expect(
       await h.adapter.updateConnection('c-refresh', {
         organizationId: 'org-acme',
         name: 'Renamed',
-        expectedUpdatedAt: read!.updatedAt,
+        expectedUpdatedAt: read.updatedAt,
       }),
     ).toMatchObject({ name: 'Renamed' })
     expect(JSON.parse(persisted!.credentials)).toMatchObject({
@@ -1581,8 +1622,41 @@ describe('refreshing a connection on read', () => {
       dialect: 'sqlite',
       refreshConnection: refresh,
     })
-    const read = await adapter.getProviderConnectionById('c-plain')
+    const read = await adapter.getConnectionForProject('c-plain', 'org-acme', 'p-101')
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(read!.credentials).toBe(CREDS)
+    expect(read!.connection.credentials).toBe(CREDS)
+  })
+
+  it('never refreshes for a read that manages the connection itself', async () => {
+    const h = await sqliteHarness()
+    await seed(h)
+    await h.adapter.createConnection(write({ id: 'c-plain' }))
+    await h.adapter.createProjectConnection({
+      id: 'c-own',
+      projectId: 'p-101',
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      provider: 'cloudflare',
+      name: 'Own',
+      credentials: CREDS,
+      makeDefault: true,
+    })
+    const refresh = vi.fn(async () => null)
+    const adapter = new DrizzleDatabaseAdapter(h.db, h.schema, {
+      dialect: 'sqlite',
+      refreshConnection: refresh,
+    })
+    // What a token replacement, a reconnect and an ownership check read.
+    expect((await adapter.getProviderConnectionById('c-plain', 'org-acme'))?.credentials).toBe(
+      CREDS,
+    )
+    expect((await adapter.getProjectOwnedConnection('c-own', 'p-101'))?.credentials).toBe(CREDS)
+    expect(await adapter.getConnectionPlace('c-own', 'org-acme')).toEqual({
+      id: 'c-own',
+      provider: 'cloudflare',
+      name: 'Own',
+      projectId: 'p-101',
+    })
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

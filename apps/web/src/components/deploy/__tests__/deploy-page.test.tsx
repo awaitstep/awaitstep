@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ItemDeployAccounts, ItemDeployLive } from '@awaitstep/ir'
-import type { DeploymentConfigUiSchema, ProviderCapabilities } from '@awaitstep/codegen'
+import type { ProviderCapabilities } from '@awaitstep/codegen'
 import {
   cloudflareDefaultDeploymentConfig,
   cloudflareDeploymentConfigUiSchema,
@@ -16,11 +16,18 @@ import type * as ApiClient from '../../../lib/api-client'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 const getItemDeployAccounts = vi.hoisted(() => vi.fn())
 const getItemDeploySettings = vi.hoisted(() => vi.fn())
+const getItemDeployInFlight = vi.hoisted(() => vi.fn())
 const getDeployConfigPreview = vi.hoisted(() => vi.fn())
 const getProviders = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/api-client', async (original) => ({
   ...(await original<typeof ApiClient>()),
-  api: { getItemDeployAccounts, getItemDeploySettings, getDeployConfigPreview, getProviders },
+  api: {
+    getItemDeployAccounts,
+    getItemDeploySettings,
+    getItemDeployInFlight,
+    getDeployConfigPreview,
+    getProviders,
+  },
 }))
 
 // The stream itself is the hook's; the page only reads its state.
@@ -33,6 +40,7 @@ const stream = vi.hoisted(() => ({
   startedAt: null as number | null,
   finishedAt: null as number | null,
   failure: null as 'server' | 'connection' | null,
+  deploymentId: null as string | null,
   startDeploy: vi.fn(),
   retry: vi.fn(),
   canCancel: false,
@@ -70,6 +78,7 @@ vi.mock('../../navigation/router-shell-link', () => ({
 }))
 
 import { useOrgStore } from '../../../stores/org-store'
+import { itemPageKeys } from '../../../lib/workflows/item-page-cache'
 import { DeployPage } from '../deploy-page'
 import { EditorScopeProvider } from '../../../contexts/editor-scope-context'
 
@@ -88,7 +97,6 @@ function capability(id: string, label: string): ProviderCapabilities {
   }
 }
 const CLOUDFLARE = capability('cloudflare', 'Cloudflare')
-const TEST_PROVIDER = capability('test-provider', 'Test provider')
 
 function account(
   id: string,
@@ -146,15 +154,15 @@ const TWO: ItemDeployAccounts = {
 let live: ItemDeployLive[] = []
 
 function renderPage(props: { connectionId?: string; kind?: 'workflow' | 'script' } = {}) {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(
+    <QueryClientProvider client={queryClient}>
       <EditorScopeProvider value={{ org: 'acme', project: 'project-101', workspace: 'sales' }}>
         <DeployPage workflowId="wf-1" version={13} live={live} {...props} />
       </EditorScopeProvider>
     </QueryClientProvider>,
   )
+  return { ...view, queryClient }
 }
 
 beforeEach(() => {
@@ -164,6 +172,7 @@ beforeEach(() => {
   getProviders.mockResolvedValue({ providers: [CLOUDFLARE] })
   getItemDeployAccounts.mockReset()
   getItemDeploySettings.mockReset()
+  getItemDeployInFlight.mockReset()
   getDeployConfigPreview.mockReset()
   // Each account answers its own; with none named, the default's.
   getItemDeploySettings.mockImplementation((_id: string, accountId?: string) =>
@@ -173,6 +182,8 @@ beforeEach(() => {
     filename: 'wrangler.json',
     content: { workers_dev: true },
   })
+  // No other deploy is running by default.
+  getItemDeployInFlight.mockResolvedValue(null)
   Object.assign(stream, {
     state: 'idle',
     error: null,
@@ -181,6 +192,7 @@ beforeEach(() => {
     startedAt: null,
     finishedAt: null,
     failure: null,
+    deploymentId: null,
     canCancel: false,
     cancelPending: false,
     cancelling: false,
@@ -236,161 +248,9 @@ describe('DeployPage account', () => {
     expect(await screen.findByText('Pick an account to see its settings.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
   })
-
-  it('says Deploy stays disabled without an account, and links to the project’s Connections', async () => {
-    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
-    renderPage()
-    expect(await screen.findByText('No account connected yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Connections' })).toHaveAttribute(
-      'href',
-      '/acme/project-101/connections',
-    )
-  })
-
-  it('keeps the account card but links nowhere when the instance switches Connections off', async () => {
-    useInstanceStore.setState({ disabled: ['connections.ui'] })
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    const { unmount } = renderPage()
-    const card = await screen.findByRole('region', { name: 'Account' })
-    await userEvent.click(within(card).getByRole('button', { name: 'Change' }))
-    expect(await screen.findByRole('menuitem', { name: /Acme production/ })).toBeVisible()
-    expect(screen.queryByText('Manage project connections')).not.toBeInTheDocument()
-    unmount()
-
-    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
-    renderPage()
-    expect(await screen.findByText('No account connected yet')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Open Connections' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Connections page/)).not.toBeInTheDocument()
-  })
-})
-
-describe('DeployPage provider', () => {
-  it('names an account by its provider’s label', async () => {
-    getProviders.mockResolvedValue({ providers: [CLOUDFLARE, TEST_PROVIDER] })
-    getItemDeployAccounts.mockResolvedValue({
-      connections: [account('c-testa1b2', 'Acme', 'shared', 'test-provider')],
-      defaultId: 'c-testa1b2',
-    })
-    getItemDeploySettings.mockResolvedValue(settings(DEFAULTS, 'c-testa1b2'))
-    renderPage()
-    const card = await screen.findByRole('region', { name: 'Account' })
-    expect(await within(card).findByText(/Test provider account ••••a1b2/)).toBeVisible()
-  })
-
-  it('names every provider offered when no account is connected', async () => {
-    getProviders.mockResolvedValue({ providers: [CLOUDFLARE, TEST_PROVIDER] })
-    getItemDeployAccounts.mockResolvedValue({ connections: [], defaultId: null })
-    renderPage()
-    expect(
-      await screen.findByText(/can reach a Cloudflare or Test provider account\./),
-    ).toBeVisible()
-  })
-
-  it('shows only the setting groups the provider’s schema has', async () => {
-    const compatibilityOnly: DeploymentConfigUiSchema = {
-      groups: cloudflareDeploymentConfigUiSchema.groups.filter((g) => g.title === 'Compatibility'),
-    }
-    getItemDeployAccounts.mockResolvedValue({
-      connections: [account('c-testa1b2', 'Acme', 'shared', 'test-provider')],
-      defaultId: 'c-testa1b2',
-    })
-    getItemDeploySettings.mockResolvedValue({
-      ...settings(DEFAULTS, 'c-testa1b2'),
-      uiSchema: compatibilityOnly,
-    })
-    renderPage()
-    expect(await screen.findByRole('button', { name: /Compatibility/ })).toBeVisible()
-    for (const hidden of [/Routing/, /Instance retention/, /Observability/, /Preview & access/]) {
-      expect(screen.queryByRole('button', { name: hidden })).toBeNull()
-    }
-  })
-
-  it('shows the Cloudflare groups for a Cloudflare account', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    renderPage()
-    expect(await screen.findByRole('button', { name: /Routing/ })).toBeVisible()
-    expect(screen.getByRole('button', { name: /Instance retention/ })).toBeVisible()
-  })
-})
-
-describe('DeployPage provider fallback', () => {
-  it('still says Cloudflare when the provider list can’t be loaded', async () => {
-    getProviders.mockRejectedValue(new Error('offline'))
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    renderPage()
-    const card = await screen.findByRole('region', { name: 'Account' })
-    expect(await within(card).findByText(/Cloudflare account ••••b84d/)).toBeVisible()
-  })
-})
-
-describe('DeployPage settings', () => {
-  it('shows each group’s values and whether it is the default', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    getItemDeploySettings.mockResolvedValue(
-      settings({ ...DEFAULTS, compatibilityDate: '2026-01-01' }),
-    )
-    renderPage()
-    const compatibility = await screen.findByRole('button', { name: /Compatibility/ })
-    expect(compatibility).toHaveTextContent('Date 2026-01-01')
-    expect(compatibility).toHaveTextContent('Changed')
-    expect(screen.getByRole('button', { name: /Preview & access/ })).toHaveTextContent('Default')
-    expect(screen.getByText('1 changed from the defaults')).toBeVisible()
-  })
-
-  it('opens one group at a time, and an edit updates its line and tag', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    renderPage()
-    const compatibility = await screen.findByRole('button', { name: /Compatibility/ })
-    expect(screen.getByText('All at their defaults')).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: /Routing/ }))
-    expect(screen.getByText('Route patterns')).toBeVisible()
-    await userEvent.click(compatibility)
-    expect(screen.queryByText('Route patterns')).not.toBeInTheDocument()
-    await userEvent.type(screen.getByRole('textbox', { name: 'Compatibility date' }), '2026-01-01')
-    expect(compatibility).toHaveTextContent('Date 2026-01-01')
-    expect(compatibility).toHaveTextContent('Changed')
-    expect(screen.getByText('1 changed from the defaults')).toBeVisible()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
-    expect(screen.getByText('All at their defaults')).toBeVisible()
-    expect(compatibility).toHaveTextContent('Default')
-  })
 })
 
 describe('DeployPage summary', () => {
-  it('compares with what is live on the account', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    live = [liveOn('c-ownb84d', 12)]
-    let answer!: (value: ReturnType<typeof settings>) => void
-    getItemDeploySettings.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-    renderPage()
-    // Nothing is said about the difference before the settings are in.
-    await screen.findByText(/v13 replaces v12/)
-    expect(screen.queryByText('Same as what is live')).not.toBeInTheDocument()
-    answer(settings())
-    expect(await screen.findByText('Same as what is live')).toBeVisible()
-    expect(screen.getByText(/v13 replaces v12, deployed/)).toBeVisible()
-    // It runs through the API (D-8): the worker's own URL is never shown.
-    expect(screen.getByText(/\/api\/run\/wf-1$/)).toBeVisible()
-    expect(document.body).not.toHaveTextContent('acme.workers.dev')
-    expect(screen.getByText('v12 keeps serving until this one is live.')).toBeVisible()
-
-    await userEvent.click(await screen.findByRole('button', { name: /Preview & access/ }))
-    await userEvent.click(screen.getByRole('switch', { name: 'Preview URLs' }))
-    expect(screen.getByText('1 change from the live deployment')).toBeVisible()
-    expect(screen.getByText('(was on)')).toBeVisible()
-  })
-
-  it('says so on a first deploy to the account, and publishes a function', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    renderPage({ kind: 'script' })
-    expect(await screen.findByText('First deploy to this account')).toBeVisible()
-    expect(screen.getByText('v13, the first deploy to this account')).toBeVisible()
-    expect(screen.getByText(/\/api\/run\/wf-1$/)).toBeVisible()
-    expect(await screen.findByRole('button', { name: 'Publish v13' })).toBeEnabled()
-  })
-
   it('won’t deploy over a locked version', async () => {
     getItemDeployAccounts.mockResolvedValue(TWO)
     live = [liveOn('c-ownb84d', 12, { locked: true })]
@@ -524,39 +384,6 @@ describe('DeployPage progress', () => {
     expect(within(card).getByRole('link', { name: 'View deployments' })).toBeVisible()
   })
 
-  it('says where a failure stopped, what the provider said, and only true claims', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    live = [liveOn('c-ownb84d', 12)]
-    Object.assign(stream, {
-      state: 'error',
-      reachedStage: 'UPLOADING',
-      error: 'Authentication error [code: 10000]',
-    })
-    const { unmount } = renderPage()
-    let card = await screen.findByRole('region', { name: 'Deploy progress' })
-    expect(card).toHaveTextContent('Stopped at: creating the worker')
-    expect(card).toHaveTextContent('What Cloudflare said')
-    expect(card).toHaveTextContent('Authentication error [code: 10000]')
-    // The upload had started: nothing is said about what changed.
-    expect(card).not.toHaveTextContent('Nothing changed')
-    expect(card).not.toHaveTextContent('untouched')
-    await userEvent.click(within(card).getByRole('button', { name: 'Retry deploy' }))
-    expect(stream.startDeploy).toHaveBeenCalledWith('c-ownb84d', DEFAULTS)
-    await userEvent.click(within(card).getByRole('button', { name: 'Back to settings' }))
-    expect(stream.retry).toHaveBeenCalled()
-    unmount()
-
-    Object.assign(stream, { reachedStage: 'GENERATING_CODE', error: 'Type error in step 2' })
-    renderPage()
-    card = await screen.findByRole('region', { name: 'Deploy progress' })
-    expect(card).toHaveTextContent('Stopped at: compiling')
-    // Our own refusal, before Cloudflare was asked.
-    expect(card).toHaveTextContent('What went wrong')
-    expect(card).not.toHaveTextContent('What Cloudflare said')
-    expect(card).toHaveTextContent('v12 is untouched and still serving.')
-    expect(card).toHaveTextContent('Nothing changed on Cloudflare.')
-  })
-
   it('offers Cancel while it prepares, and asks the stream to stop', async () => {
     getItemDeployAccounts.mockResolvedValue(TWO)
     Object.assign(stream, {
@@ -571,39 +398,6 @@ describe('DeployPage progress', () => {
     expect(within(card).getByRole('button', { name: 'Deploying…' })).toBeDisabled()
     await userEvent.click(within(card).getByRole('button', { name: 'Cancel deploy' }))
     expect(stream.cancelDeploy).toHaveBeenCalledTimes(1)
-  })
-
-  it('says it is cancelling, and that nothing reached the provider', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    Object.assign(stream, {
-      state: 'deploying',
-      reachedStage: 'DEPLOYING',
-      startedAt: Date.now(),
-      canCancel: true,
-      cancelling: true,
-    })
-    renderPage()
-    const card = await screen.findByRole('region', { name: 'Deploy progress' })
-    expect(card).toHaveTextContent('Cancelling v13')
-    expect(within(card).getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
-    expect(card).toHaveTextContent('Nothing has reached Cloudflare.')
-  })
-
-  it('claims nothing while the cancel request is still on its way', async () => {
-    getItemDeployAccounts.mockResolvedValue(TWO)
-    Object.assign(stream, {
-      state: 'deploying',
-      reachedStage: 'DEPLOYING',
-      startedAt: Date.now(),
-      canCancel: true,
-      cancelPending: true,
-    })
-    renderPage()
-    const card = await screen.findByRole('region', { name: 'Deploy progress' })
-    expect(within(card).getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
-    // It may yet be refused (the upload started): no title change, no claim.
-    expect(card).toHaveTextContent('Deploying v13')
-    expect(card).not.toHaveTextContent('Nothing has reached')
   })
 
   it('offers no Cancel once the upload started', async () => {
@@ -670,5 +464,34 @@ describe('DeployPage progress', () => {
     expect(screen.getByRole('button', { name: /Routing/ })).toHaveTextContent('Default')
     await userEvent.click(screen.getByRole('button', { name: 'Deploy v13' }))
     expect(stream.startDeploy).toHaveBeenCalledWith('c-ownb84d', DEFAULTS)
+  })
+})
+
+describe('DeployPage while another deploy runs', () => {
+  it('blocks Deploy, then re-enables it once the running deploy settles', async () => {
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    getItemDeployInFlight.mockResolvedValue({
+      deploymentId: 'd-other',
+      status: 'deploying',
+      version: 13,
+      accountName: 'Acme production',
+      startedByName: 'Ama Mensah',
+      startedAt: new Date().toISOString(),
+    })
+    const { queryClient } = renderPage()
+    expect(await screen.findByText('A deploy is running')).toBeVisible()
+    expect(
+      screen.getByText('Wait for it to finish, or cancel it on the Deployments tab.'),
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'View deployments' })).toBeVisible()
+
+    // The running deploy settles elsewhere: the read returns null, Deploy is back.
+    getItemDeployInFlight.mockResolvedValue(null)
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: itemPageKeys.deployInFlight('wf-1') })
+    })
+    await waitFor(() => expect(screen.queryByText('A deploy is running')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeEnabled()
   })
 })

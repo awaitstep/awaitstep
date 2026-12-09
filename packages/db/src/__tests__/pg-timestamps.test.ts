@@ -3,28 +3,23 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { fileURLToPath } from 'node:url'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
-import { migrate } from 'drizzle-orm/pglite/migrator'
+import type { PGlite } from '@electric-sql/pglite'
 import { getTableColumns, isTable, type Table } from 'drizzle-orm'
-import { DrizzleDatabaseAdapter } from '../adapters/index.js'
 import * as pgSchema from '../schema/pg/index.js'
+import { pgHarness } from './fixtures/workspaces-db.js'
 import { toIsoTimestamp } from '../schema/pg/iso-timestamp.js'
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
-const migrationsFolder = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 
 async function createPgDb() {
-  const client = new PGlite()
-  const db = drizzle(client)
-  await migrate(db, { migrationsFolder })
+  const { adapter, db } = await pgHarness()
+  const client = db.$client as PGlite
   await client.exec(`
     INSERT INTO organization (id, name, slug) VALUES ('org-1', 'One', 'one');
     INSERT INTO projects (id, organization_id, name, slug) VALUES ('p-1', 'org-1', 'One', 'one');
     INSERT INTO workspaces (id, project_id, name, slug) VALUES ('ws-1', 'p-1', 'Default', 'default');
   `)
-  return { client, adapter: new DrizzleDatabaseAdapter(db, pgSchema) }
+  return { client, adapter }
 }
 
 function keyData(id: string, overrides: { parentKeyId?: string; expiresAt?: string } = {}) {
@@ -89,7 +84,7 @@ describe('pg timestamps round-trip', () => {
 
   it('returns a stored expiry and a defaulted createdAt as UTC ISO', async () => {
     await db.adapter.createApiKey(keyData('k-1', { expiresAt: '2099-01-01T00:00:00Z' }))
-    const stored = await db.adapter.getApiKeyById('k-1')
+    const stored = (await db.adapter.listApiKeysByOrganization('org-1')).data[0]
     expect(stored?.expiresAt).toBe('2099-01-01T00:00:00.000Z')
     expect(stored?.createdAt).toMatch(ISO_UTC)
   })

@@ -5,7 +5,7 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { DeployResult, DeployConfigResponse } from '@awaitstep/codegen'
-import type { Workflow } from '@awaitstep/db'
+import type { TakedownTarget, WorkflowScope } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { recordAudit } from '../lib/audit.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
@@ -22,7 +22,7 @@ import {
 import { withFreshInstanceId } from '../lib/run-request.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
 import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/deploy-prepare.js'
-import { runDeploy } from '../lib/deploy-run.js'
+import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
 import { deployConnections } from '../lib/connection-fields.js'
 import { liveDeploymentRecords } from '../lib/live-deployments.js'
 
@@ -72,6 +72,10 @@ export const CANCEL_INTERRUPTED =
 /** The `error` of a deploy answered as cancelled. */
 export const DEPLOY_CANCELLED = 'Deploy cancelled'
 
+/** The `error` of a deploy refused because this workflow already has one running. */
+export const DEPLOY_IN_FLIGHT =
+  'This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.'
+
 export const deploy = new Hono<AppEnv>()
 
 deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) => {
@@ -95,6 +99,13 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
 
   if (isDeployError(prepared)) {
     return c.json({ error: prepared.error, details: prepared.details }, prepared.status as 400)
+  }
+
+  // One deploy at a time: the record is made first, and a running deploy (any
+  // account, however started) refuses this one before any work begins.
+  const started = await createDeployRecord(c, workflow, prepared)
+  if (started.busy) {
+    return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
 
   const { deploymentId: id, result } = await runDeploy(c, workflow, prepared)
@@ -126,6 +137,13 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
 
   if (isDeployError(prepared)) {
     return c.json({ error: prepared.error, details: prepared.details }, prepared.status as 400)
+  }
+
+  // As `/deploy`, but answered before the stream opens: the record is made
+  // first, and a running deploy refuses this one with 409, no stream started.
+  const started = await createDeployRecord(c, workflow, prepared)
+  if (started.busy) {
+    return c.json({ error: DEPLOY_IN_FLIGHT, deploymentId: started.busy.deploymentId }, 409)
   }
 
   // Leaving the page doesn't stop the deploy: only a cancel does. The stream
@@ -250,16 +268,21 @@ deploy.put(
     const connectionId = c.req.param('connectionId')
     const organizationId = c.get('organizationId')
 
-    const found = await db.getConnectionForProject(connectionId, organizationId, workflow.projectId)
+    // The account's provider and name, whether it serves the project and the
+    // settings already stored on it: one read, the credentials left alone.
+    const found = await db.getDeployConfigFor(
+      connectionId,
+      organizationId,
+      workflow.projectId,
+      workflow.id,
+    )
     if (!found) return c.json({ error: 'Connection not found' }, 404)
     if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
 
-    const adapter = resolveProvider(connection.provider)
-    const stored = await db.getDeploymentConfig(workflow.id, connectionId)
+    const adapter = resolveProvider(found.provider)
     let base = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-    if (stored) {
-      const raw = JSON.parse(stored.config) as Record<string, unknown>
+    if (found.config) {
+      const raw = JSON.parse(found.config) as Record<string, unknown>
       delete raw.triggerCode
       const existing = adapter.deploymentConfigSchema.safeParse(raw)
       if (existing.success) base = existing.data as Record<string, unknown>
@@ -282,7 +305,7 @@ deploy.put(
       id: nanoid(),
       workflowId: workflow.id,
       connectionId,
-      provider: connection.provider,
+      provider: found.provider,
       config: JSON.stringify(parsed.data),
       updatedBy: c.get('userId'),
     })
@@ -290,7 +313,7 @@ deploy.put(
       event: 'workflow.deploy_config',
       facts: {
         name: workflow.name,
-        provider: connection.name,
+        provider: found.name,
         bindings: Object.entries(
           (
             parsed.data as {
@@ -304,7 +327,7 @@ deploy.put(
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,
     })
-    return c.json({ config: parsed.data, provider: connection.provider })
+    return c.json({ config: parsed.data, provider: found.provider })
   },
 )
 
@@ -322,18 +345,19 @@ deploy.post(
     const body = c.req.valid('json')
     const db = c.get('db')
 
-    const found = await db.getConnectionForProject(
+    // Only the provider is needed to draw a preview: no credentials are read for it.
+    const found = await db.getDeployConfigFor(
       body.connectionId,
       organizationId,
       c.get('projectId'),
+      c.req.param('workflowId'),
     )
     if (!found) {
       return c.json({ error: 'Connection not found' }, 404)
     }
     if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-    const { connection } = found
 
-    const adapter = resolveProvider(connection.provider)
+    const adapter = resolveProvider(found.provider)
     const preview = adapter.buildDeploymentConfigPreview(body.config)
     return c.json(preview)
   },
@@ -415,7 +439,7 @@ function againAsSent(body: string, contentType: string): RunPayload {
  */
 async function startRun(
   c: Context<AppEnv>,
-  workflow: Workflow,
+  workflow: WorkflowScope,
   connectionId: string,
   readPayload: () => Promise<RunPayload | null>,
 ) {
@@ -423,6 +447,12 @@ async function startRun(
   if (!started.ok) return refusalResponse(c, started)
   if (started.outcome === 'event-sent') return c.json({ ok: true as const })
   return c.json(runDetailRecord(started.run), 201)
+}
+
+/** Why Take down is refused: the version live on that account is locked. */
+function lockedTakedownRefusal(target: TakedownTarget): string {
+  const version = target.liveVersion !== null ? `Version ${target.liveVersion}` : 'The live version'
+  return `${version} is locked on ${target.name}. Unlock it before taking it down.`
 }
 
 deploy.post(
@@ -438,43 +468,65 @@ deploy.post(
 
     // Only an account the workflow went out with, as a trigger: with project-owned
     // accounts (23a) any other id in the org may be another project's (security review L1).
-    const connection = await db.getConnectionDeployedWith(connectionId, organizationId, workflow.id)
-    if (!connection) {
+    // It also names the version live there and whether that one is locked.
+    const target = await db.getTakedownTarget(connectionId, organizationId, workflow.id)
+    if (!target) {
       return c.json({ error: 'This workflow isn’t deployed with that connection' }, 404)
     }
-
-    // Rows written after this (a deploy finishing meanwhile) describe a live worker.
-    const startedAt = new Date().toISOString()
-    const creds = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
-    const adapter = resolveProvider(connection.provider, {
-      templateResolver: c.get('nodeRegistry')?.templateResolver,
-    })
-    const name = adapter.deploymentName?.(workflow.id) ?? workflow.id
-    const result = await adapter.destroy(name, {
-      provider: connection.provider,
-      credentials: creds,
-    })
-
-    if (result.success) {
-      // Only this account's rows, kept as its history: the workflow may still be live
-      // on another. The latest saved version (`currentVersionId`) is the editor's.
-      await db.takeDownDeploymentsOnConnection(
-        workflow.id,
-        connectionId,
-        startedAt,
-        c.get('userId'),
-      )
+    // The lock protects what is live there, so it is judged before anything at
+    // the provider is touched: a destroy cannot be undone.
+    if (target.liveLocked) {
       await recordAudit(c, {
-        event: 'workflow.takedown',
+        event: 'workflow.takedown.blocked',
         facts: {
           name: workflow.name,
-          provider: connection.name,
+          version: target.liveVersion ?? undefined,
+          provider: target.name,
+          reason: 'Its live version is locked',
         },
         projectId: workflow.projectId,
         workspaceId: workflow.workspaceId,
       })
+      return c.json({ error: lockedTakedownRefusal(target) }, 400)
     }
 
-    return c.json(result, result.success ? 200 : 500)
+    // Rows written after this (a deploy finishing meanwhile) describe a live worker.
+    const startedAt = new Date().toISOString()
+    const creds = JSON.parse(target.credentials) as { accountId: string; apiToken: string }
+    const adapter = resolveProvider(target.provider, {
+      templateResolver: c.get('nodeRegistry')?.templateResolver,
+    })
+    const name = adapter.deploymentName?.(workflow.id) ?? workflow.id
+    const result = await adapter.destroy(name, {
+      provider: target.provider,
+      credentials: creds,
+    })
+
+    if (!result.success) return c.json(result, 500)
+
+    // Only this account's rows, kept as its history: the workflow may still be live
+    // on another. The latest saved version (`currentVersionId`) is the editor's.
+    // The worker is gone now, so this records it even if a lock was set since
+    // the check above: rows saying live with nothing answering would be worse.
+    const takenDown = await db.takeDownDeploymentsOnConnection(
+      workflow.id,
+      connectionId,
+      startedAt,
+      c.get('userId'),
+    )
+    // Another take down already recorded these rows, and its audit row.
+    if (!takenDown) return c.json(result, 200)
+
+    await recordAudit(c, {
+      event: 'workflow.takedown',
+      facts: {
+        name: workflow.name,
+        provider: target.name,
+      },
+      projectId: workflow.projectId,
+      workspaceId: workflow.workspaceId,
+    })
+
+    return c.json(result, 200)
   },
 )

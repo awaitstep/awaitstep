@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid'
 import { ENV_VAR_NAME, orgCapabilities, reservedEnvVarIssue, variableLevelOf } from '@awaitstep/ir'
 import {
   isUniqueViolation,
-  type EnvVar,
+  type ShownEnvVar,
   type VariablePlace,
   type VariableReachInput,
 } from '@awaitstep/db'
@@ -90,9 +90,13 @@ function auditPlace(place: VariablePlace): Pick<AuditRecord, 'projectId' | 'work
   }
 }
 
-/** A row as the API answers it: its level, the secret masked. */
-function record<T extends EnvVar>(row: T) {
-  return { ...row, level: variableLevelOf(row), value: row.isSecret ? SECRET_MASK : row.value }
+/** A row as the API answers it: its level, the secret masked (its value was never read). */
+function record<T extends ShownEnvVar>(row: T) {
+  return {
+    ...row,
+    level: variableLevelOf(row),
+    value: row.isSecret || row.value === null ? SECRET_MASK : row.value,
+  }
 }
 
 const NO_REACH_AT_WORKSPACE = 'A workspace’s variable applies to that workspace only'
@@ -193,7 +197,7 @@ envVars.post('/', zValidator('json', createEnvVarSchema), async (c) => {
     // author can open it. A list is written with it in one atomic batch: a
     // variable never exists without the places it was created for.
     const created = { id: nanoid(), place, createdBy: c.get('userId'), name: body.name }
-    let envVar: EnvVar | null
+    let envVar: ShownEnvVar | null
     let skipped: string[] = []
     if (reach && !reach.all) {
       const written = await db.createEnvVarWithReach(
@@ -241,7 +245,7 @@ envVars.patch('/:id', zValidator('json', updateEnvVarSchema), async (c) => {
   const { reach: askedReach, ...fields } = body
   const reach = askedReach ? reachInput(askedReach) : null
   try {
-    let updated: EnvVar | null
+    let updated: ShownEnvVar | null
     let skipped: string[] = []
     if (reach && !reach.all) {
       // The fields and the added places are one atomic batch: an edit that

@@ -3,86 +3,43 @@
  * (`apps/web/release-notes/*.md`), newest first. The site shows all of them; the dashboard bundles
  * only the newest 20. The front matter is the format `_template.md.example` there describes.
  */
+import type { ImageMetadata } from 'astro'
+import type { ReleaseNote, ReleaseTag } from '@awaitstep/ir'
+import { parseFragment } from '@awaitstep/release-notes'
 import { RELEASES_URL } from './site'
 
-type ChangeTag = 'new' | 'improved' | 'fixed'
+type ChangeTag = ReleaseTag
 
-interface Change {
-  id: string
-  tag: ChangeTag
-  /** When it shipped, as an ISO instant in UTC. */
-  date: string
-  title: string
-  body: string
+/** A note as the site shows it: its screenshot, if it has one, ready for `<Image>`. */
+interface Change extends Omit<ReleaseNote, 'image' | 'link'> {
+  picture?: { src: ImageMetadata; alt: string }
 }
 
-interface ChangeMonth {
-  /** `2026-11`, for a stable id. */
-  key: string
-  /** `November 2026`. */
-  label: string
-  changes: Change[]
-}
-
-const TAGS: ReadonlySet<string> = new Set<ChangeTag>(['new', 'improved', 'fixed'])
-
-/** Front matter, then the body; the dashboard's parser reads the same shape. */
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
-/** An instant with an explicit zone, as the dashboard requires, so every reader agrees on it. */
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+/** The screenshots the dashboard serves from `/whats-new/`, by file name. */
+const PICTURES: Record<string, ImageMetadata> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<ImageMetadata>('../../../web/public/whats-new/*.webp', {
+      import: 'default',
+      eager: true,
+    }),
+  ).map(([path, image]) => [path.split('/').at(-1)!, image]),
+)
 
 /**
- * One fragment's front matter and body, or null when it is not a well-formed release note. The
- * date is read as an instant and kept in UTC, so the month a note sits under and the day it shows
- * agree whatever zone it was written in.
+ * One fragment, read by the dashboard's own parser, so a note the dashboard accepts is the note
+ * the site shows. A bad fragment fails the build here as it does there.
  */
-function parseChange(id: string, source: string): Change | null {
-  // An editor's byte-order mark or a leading blank line must not hide the front matter.
-  const match = FRONTMATTER.exec(source.replace(/^\uFEFF/, '').trimStart())
-  if (!match) return null
-  const fields = new Map<string, string>()
-  for (const line of match[1].split(/\r?\n/)) {
-    const at = line.indexOf(':')
-    if (at > 0 && !line.trimStart().startsWith('#'))
-      fields.set(line.slice(0, at).trim(), line.slice(at + 1).trim())
-  }
-  const tag = fields.get('tag') ?? ''
-  const date = fields.get('date') ?? ''
-  const title = fields.get('title') ?? ''
-  const body = match[2].trim().replace(/\s*\r?\n\s*/g, ' ')
-  if (!TAGS.has(tag) || !ISO_INSTANT.test(date) || Number.isNaN(Date.parse(date))) return null
-  if (!title || !body) return null
-  return { id, tag: tag as ChangeTag, date: new Date(date).toISOString(), title, body }
-}
-
-/** Notes newest first (same instant: by id, as the dashboard sorts them), grouped by month. */
-export function groupByMonth(changes: readonly Change[]): ChangeMonth[] {
-  const sorted = [...changes].sort(
-    (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  )
-  const months = new Map<string, ChangeMonth>()
-  for (const change of sorted) {
-    const key = change.date.slice(0, 7)
-    let month = months.get(key)
-    if (!month) {
-      const label = new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-GB', {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-      month = { key, label, changes: [] }
-      months.set(key, month)
-    }
-    month.changes.push(change)
-  }
-  return [...months.values()]
+function toChange(id: string, source: string): Change {
+  const { image, link: _link, ...note } = parseFragment(id, source, new Set(Object.keys(PICTURES)))
+  const picture = image && { src: PICTURES[image.file]!, alt: image.alt }
+  return { ...note, ...(picture && { picture }) }
 }
 
 /** Reads the fragments a raw glob returns (`{ '<path>/<id>.md': source }`). */
 function loadChanges(files: Record<string, string>): Change[] {
-  return Object.entries(files)
-    .map(([path, source]) => parseChange(path.split('/').at(-1)!.replace(/\.md$/, ''), source))
-    .filter((c): c is Change => c !== null)
+  return Object.entries(files).map(([path, source]) =>
+    toChange(path.split('/').at(-1)!.replace(/\.md$/, ''), source),
+  )
 }
 
 export const TAG_LABELS: Record<ChangeTag, string> = {
@@ -100,11 +57,13 @@ export const CHANGELOG_PAGE = {
   releasesUrl: RELEASES_URL,
 }
 
-/** Every release note, newest first. */
+/** Every release note, newest first; the same instant sorts by id, as the dashboard does. */
 export const CHANGES: readonly Change[] = loadChanges(
   import.meta.glob<string>('../../../web/release-notes/*.md', {
     query: '?raw',
     import: 'default',
     eager: true,
   }),
-).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+).sort(
+  (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+)

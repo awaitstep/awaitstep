@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
@@ -28,7 +29,10 @@ describe.each([
     })
 
     it('picks the highest version number even when an older row was saved more recently', async () => {
-      await h.adapter.updateVersion('v-enrich-1', { createdAt: LATER })
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ createdAt: LATER })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
       const listed = await h.adapter.listVersionsByWorkflow('wf-enrich')
       expect(listed.data[0]!.id).toBe('v-enrich-1')
       expect((await h.adapter.getLatestVersion('wf-enrich'))!.id).toBe('v-enrich-2')

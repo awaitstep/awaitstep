@@ -29,6 +29,8 @@ export const itemPageKeys = {
   deployAccounts: (id: string) => [...itemPageKey(id), 'deploy-accounts'] as const,
   /** Every account's; each account's is under it. */
   deploySettings: (id: string) => [...itemPageKey(id), 'deploy-settings'] as const,
+  /** The running deploy on the Deploy page; null while none is in flight. */
+  deployInFlight: (id: string) => [...itemPageKey(id), 'deploy-in-flight'] as const,
   runTargets: (id: string) => [...itemPageKey(id), 'run-targets'] as const,
   callTargets: (id: string) => [...itemPageKey(id), 'call-targets'] as const,
   bindings: (id: string) => [...itemPageKey(id), 'bindings'] as const,

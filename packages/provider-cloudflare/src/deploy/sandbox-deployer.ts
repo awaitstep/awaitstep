@@ -12,14 +12,19 @@ import type {
 } from './deployer.js'
 import { attachedModuleType } from './module-rules.js'
 import { DeployCancelledError } from './run-to-end.js'
-import { buildSecretsBulkJson, redactSensitive, SECRETS_BULK_FILENAME } from './deployer.js'
+import {
+  buildSecretsBulkJson,
+  deployClassName,
+  redactSensitive,
+  SECRETS_BULK_FILENAME,
+} from './deployer.js'
 import {
   DEFAULT_WORKER_PACKAGE_NAME,
   buildWorkerPackageJson,
   hasDependencies,
 } from './package-manifest.js'
 import { generateWranglerConfig } from '../wrangler-config.js'
-import { workerName, sanitizedWorkflowName, workflowClassName } from '../naming.js'
+import { workerName } from '../naming.js'
 import { deployedWorkerUrl } from './worker-url.js'
 import { posix } from 'node:path'
 
@@ -139,7 +144,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     sandbox: any,
     bundle: GeneratedBundle,
     options: BuildOptions,
-    className: string,
+    className: string | undefined,
     onProgress: ((stage: string, message: string) => void) | undefined,
     signal: AbortSignal | undefined,
   ): Promise<'cancelled' | { error: string } | { entryPath: string; wranglerConfig: string }> {
@@ -174,7 +179,7 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
       kind: options.kind,
       workerName: name,
       className,
-      workflowName: sanitizedWorkflowName(options.workflowName),
+      workflowName: options.workflowName,
       main: `./${entryPath}`,
       vars: options.vars,
       bindings: options.bindings,
@@ -234,8 +239,8 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     control?: { signal?: AbortSignal },
   ): Promise<WorkerBuild> {
     const name = workerName(options.workflowId)
-    // Before the sandbox exists: a name with no letters or digits rejects, as it always did.
-    const className = options.className ?? workflowClassName(options.workflowName)
+    // Before the sandbox exists: a workflow without its entry class rejects.
+    const className = deployClassName(options)
     const signal = control?.signal
     if (signal?.aborted) throw new DeployCancelledError()
     const sandboxId = sandboxIdFor('build')
@@ -307,8 +312,8 @@ export class SandboxWranglerDeployer implements WranglerDeployer {
     control?: DeployControl,
   ): Promise<WranglerDeployResult> {
     const name = workerName(options.workflowId)
-    // Before the sandbox exists: a name with no letters or digits rejects, as it always did.
-    const className = options.className ?? workflowClassName(options.workflowName)
+    // Before the sandbox exists: a workflow without its entry class rejects.
+    const className = deployClassName(options)
     const signal = control?.signal
     const cancelled: WranglerDeployResult = { success: false, workerName: name, cancelled: true }
     if (signal?.aborted) return cancelled

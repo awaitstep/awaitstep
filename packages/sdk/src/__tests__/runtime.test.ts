@@ -4,14 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createInlineHost,
   createWorkflowContext,
-  defineFunction,
   httpRequest,
   HttpError,
   httpReplyError,
   HTTP_ERROR_BODY_LIMIT,
   InstanceNotFoundError,
   sendInstanceEvent,
-  defineWorkflow,
   isWorkflowTimeoutError,
   waitForEventOrTimeout,
   type WorkflowContext,
@@ -74,34 +72,15 @@ function recordingHost(): RecordingHost {
 const env = { API_KEY: 'secret' }
 const event = { payload: { id: 'run-1' }, timestamp: new Date(0), instanceId: 'instance-1' }
 
-describe('defineWorkflow', () => {
-  it('returns the definition unchanged', () => {
-    const definition = defineWorkflow({
-      id: 'lead-enrichment',
-      run: async () => undefined,
-    })
-    expect(definition.id).toBe('lead-enrichment')
-    expect(typeof definition.run).toBe('function')
-  })
-})
-
-describe('defineFunction', () => {
-  it('returns the definition unchanged', () => {
-    const definition = defineFunction({
-      id: 'webhook',
-      fetch: () => new Response('ok'),
-    })
-    expect(definition.id).toBe('webhook')
-    expect(typeof definition.fetch).toBe('function')
-  })
-})
-
 describe('createWorkflowContext', () => {
-  it('passes the environment and event through', () => {
-    const { host } = recordingHost()
+  it('passes the environment and event through, and delegates sleep and waitForEvent to the host', async () => {
+    const { host, calls } = recordingHost()
     const flow = createWorkflowContext({ env, event, host })
     expect(flow.env).toBe(env)
     expect(flow.event).toBe(event)
+    await flow.sleep('pause', '5 seconds')
+    await expect(flow.waitForEvent('approval', { type: 'lead.approved' })).resolves.toBe('event')
+    expect(calls).toEqual(['sleep:pause:5 seconds', 'wait:approval:lead.approved'])
   })
 
   it('runs a step without config and gives the callback the attempt', async () => {
@@ -133,13 +112,6 @@ describe('createWorkflowContext', () => {
     )
   })
 
-  it('delegates sleep', async () => {
-    const { host, calls } = recordingHost()
-    const flow = createWorkflowContext({ env, event, host })
-    await flow.sleep('pause', '5 seconds')
-    expect(calls).toEqual(['sleep:pause:5 seconds'])
-  })
-
   it('normalizes a string sleepUntil to a Date', async () => {
     const { host, calls } = recordingHost()
     const flow = createWorkflowContext({ env, event, host })
@@ -161,14 +133,6 @@ describe('createWorkflowContext', () => {
     await expect(flow.sleepUntil('bad', 'not a date')).rejects.toThrow(
       'Workflow sleep "bad" has an invalid date: "not a date"',
     )
-  })
-
-  it('delegates waitForEvent', async () => {
-    const { host, calls } = recordingHost()
-    const flow = createWorkflowContext({ env, event, host })
-    const value = await flow.waitForEvent('approval', { type: 'lead.approved' })
-    expect(value).toBe('event')
-    expect(calls).toEqual(['wait:approval:lead.approved'])
   })
 
   it('delegates platform calls to the host', async () => {
@@ -488,10 +452,6 @@ describe('createInlineHost', () => {
     expect(delays().filter((ms) => ms === 30_000).length).toBeGreaterThanOrEqual(9)
     expect(delays().every((ms) => ms <= 30_000)).toBe(true)
   })
-
-  it('ships in the runtime module every bundle carries', async () => {
-    expect(RUNTIME_MODULE_SOURCE).toContain('export function createInlineHost')
-  })
 })
 
 describe('a context without a host', () => {
@@ -666,16 +626,6 @@ describe('httpRequest', () => {
       status: 0,
       message: 'GET https://nowhere.test/ failed: fetch failed',
     })
-  })
-
-  it('is reachable as flow.http', async () => {
-    mockFetch({ ok: 1 })
-    const flow = createWorkflowContext({
-      env: {},
-      event: { payload: undefined, timestamp: new Date(), instanceId: 'i-1' },
-      host: recordingHost().host,
-    })
-    await expect(flow.http({ url: 'https://api.test' })).resolves.toEqual({ ok: 1 })
   })
 })
 

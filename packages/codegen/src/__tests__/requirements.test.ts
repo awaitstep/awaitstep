@@ -43,17 +43,7 @@ describe('providerFromAwaitstepImport', () => {
     expect(providerFromAwaitstepImport('#awaitstep/workflow')).toBeNull()
     expect(providerFromAwaitstepImport('#awaitstep/function')).toBeNull()
     expect(providerFromAwaitstepImport('zod')).toBeNull()
-  })
-})
-
-describe('providerFromAwaitstepImport', () => {
-  it('reads the provider from a provider-scoped primitive import', () => {
-    expect(providerFromAwaitstepImport('#awaitstep/cloudflare')).toBe('cloudflare')
     expect(providerFromAwaitstepImport('#awaitstep/inngest/anything')).toBe('inngest')
-  })
-
-  it('does not treat the core runtime as a provider requirement', () => {
-    expect(providerFromAwaitstepImport('#awaitstep/runtime')).toBeNull()
     expect(providerFromAwaitstepImport('#app/worker')).toBeNull()
   })
 })
@@ -185,24 +175,6 @@ describe('collectRuntimeRequirements', () => {
             version: '1.0.0',
             provider: 'cloudflare',
             data: { description: "import { kv } from '#awaitstep/cloudflare'", code: 'return 1' },
-          },
-        ],
-      }),
-    )
-    expect(requirements).toEqual([])
-  })
-
-  it('ignores the core runtime import', () => {
-    const requirements = collectRuntimeRequirements(
-      ir({
-        nodes: [
-          {
-            id: 'n1',
-            type: 'step',
-            name: 'Step',
-            version: '1.0.0',
-            provider: 'cloudflare',
-            data: { code: "import { stepArgs } from '#awaitstep/runtime'" },
           },
         ],
       }),

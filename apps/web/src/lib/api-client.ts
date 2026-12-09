@@ -6,6 +6,7 @@ import type {
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
+  ItemDeployInFlight,
   ItemDeploymentDetail,
   ItemDeployments,
   ItemCodeChanges,
@@ -745,6 +746,11 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/accounts`))
     },
 
+    /** The running deploy, or null when none is in flight. */
+    getItemDeployInFlight(id: string): Promise<ItemDeployInFlight | null> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/in-flight`))
+    },
+
     /** Null while no account is chosen. `accountId`: else the one Deploy starts on. */
     getItemDeploySettings(id: string, accountId?: string): Promise<ItemDeploySettings | null> {
       const query = accountId ? `?account=${encodeURIComponent(accountId)}` : ''
@@ -1026,7 +1032,12 @@ export function createApiClient(scope: () => ApiScope) {
       })
     },
 
-    lockVersion(workflowId: string, versionId: string, locked: boolean): Promise<WorkflowVersion> {
+    /** Answers the version as written, without its graph. */
+    lockVersion(
+      workflowId: string,
+      versionId: string,
+      locked: boolean,
+    ): Promise<Omit<WorkflowVersion, 'ir' | 'createdByName'>> {
       return request(
         withProject(`/workflows/${pathSegment(workflowId)}/versions/${pathSegment(versionId)}`),
         {

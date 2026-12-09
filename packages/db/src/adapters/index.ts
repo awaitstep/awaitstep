@@ -12,6 +12,7 @@ import type {
   ItemRunGraphRow,
   ItemHeadRow,
   ItemLiveAccountRow,
+  ItemRemovalRow,
   ItemOverviewRow,
   ItemRunTargetRow,
   ItemRunsPage,
@@ -91,10 +92,13 @@ import type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Connection,
   DeployConfigLookup,
   DeployedConnection,
+  TakedownTarget,
+  WorkflowDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -119,6 +123,8 @@ import type {
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
+  ConnectionPlace,
+  DeletedConnection,
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,
@@ -154,6 +160,7 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -167,6 +174,7 @@ import type {
   WorkspacePageOverview,
   EnvVar,
   OrgEnvVar,
+  ShownEnvVar,
   ResolvedProjectVariable,
   ResolvedWorkspaceVariable,
   VariablePlace,
@@ -204,7 +212,8 @@ import type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
+  MovedWorkflow,
   Workspace,
   WorkspaceOverview,
   WorkspaceIds,
@@ -222,6 +231,7 @@ import type {
   ProjectAccess,
   WorkspaceAccess,
   WorkflowAccess,
+  WorkflowBuildColumns,
   WorkflowInProjectAccess,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -298,6 +308,7 @@ import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
   StartDeploymentData,
+  StartDeploymentResult,
 } from '../deployment-status.js'
 import { ApiKeysAdapter } from './api-keys.js'
 import { EnvVarsAdapter } from './env-vars.js'
@@ -533,7 +544,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     )
     this._workspaces = new WorkspacesAdapter(db, tables, this._dialect)
     this._workspaceRuns = new WorkspaceRunsAdapter(db, tables, this._dialect)
-    this._workflows = new WorkflowsAdapter(db, schema.workflows, schema.workspaces)
+    this._workflows = new WorkflowsAdapter(db, schema.workflows, schema.workspaces, {
+      deployments: schema.deployments,
+      workflowVersions: schema.workflowVersions,
+      connections: schema.connections,
+      workflows: schema.workflows,
+      projects: schema.projects,
+    })
     this._shared = new SharedWorkflowsAdapter(db, tables, this._dialect)
     this._audit = new AuditAdapter(
       db,
@@ -580,6 +597,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         deploymentConfigs: schema.deploymentConfigs,
         workflowRuns: schema.workflowRuns,
         workflowVersions: schema.workflowVersions,
+        workflows: schema.workflows,
         runReportKeys: schema.runReportKeys,
         member: schema.member,
         user: schema.user,
@@ -950,8 +968,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]> {
-    return this._workspaces.moveWorkflows(fromWorkspaceId, toWorkspaceId, workflowIds)
+    movedBy: string,
+  ): Promise<MovedWorkflow[]> {
+    return this._workspaces.moveWorkflows(fromWorkspaceId, toWorkspaceId, workflowIds, movedBy)
   }
   listWorkspaceRuns(
     workspaceId: string,
@@ -1214,7 +1233,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
     return this._itemPage.liveAccounts(workflowId)
   }
-  getItemRemoval(workflowId: string): Promise<{ versions: number; runs: number } | null> {
+  getItemRemoval(workflowId: string): Promise<ItemRemovalRow | null> {
     return this._itemPage.removal(workflowId)
   }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {
@@ -1397,6 +1416,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getWorkflowById(id: string): Promise<Workflow | null> {
     return this._workflows.getById(id)
   }
+  getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
+    return this._workflows.getBuildColumns(id)
+  }
   listWorkflowsByProject(
     projectId: string,
     pagination?: PaginationParams,
@@ -1416,13 +1438,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const d = this._schema.deployments as any
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const r = this._schema.workflowRuns as any
+    // The newest deploy still live on any account: found once, joined by its key.
+    const live = aliasedTable(d, 'live')
     const u = aliasedTable(this._tables.user, 'sharer')
     const m = aliasedTable(this._tables.member, 'sharer_member')
     const p = aliasedTable(this._tables.projects, 'sharer_project')
 
-    // Drizzle's sql template does not qualify column references with table names,
-    // so correlated subqueries must use sql.raw() for the outer table's columns
-    // to avoid ambiguous "id" resolving to the inner table instead of "workflows".
+    // The correlated subqueries name the outer table's columns in full, so an
+    // "id" can never resolve to the subquery's own table instead of "workflows".
     const wId = sql.raw('"workflows"."id"')
     const terminal = sql.raw(TERMINAL_RUN_STATUSES.map((s) => `'${s}'`).join(', '))
 
@@ -1446,15 +1469,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         id: w.id,
         projectId: w.projectId,
         workspaceId: w.workspaceId,
-        createdBy: w.createdBy,
         name: w.name,
         description: w.description,
         kind: w.kind,
         currentVersionId: w.currentVersionId,
-        envVars: w.envVars,
-        triggerCode: w.triggerCode,
-        dependencies: w.dependencies,
-        deployConfig: w.deployConfig,
         sharedBy: w.sharedBy,
         sharedAt: w.sharedAt,
         // The sharer's name while they are in the workflow's organization.
@@ -1466,11 +1484,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         createdAt: w.createdAt,
         updatedAt: w.updatedAt,
         // The newest live deploy's own number: it outlives a deleted version.
-        deployedVersion: sql<
-          number | null
-        >`(SELECT ${d.versionNumber} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`.as(
-          'deployed_version',
-        ),
+        deployedVersion: live.versionNumber,
         recentRunStatuses:
           sql`(SELECT ${jsonArrayOfValues(this._dialect, sql.raw('recent.status'), sql.raw('recent.created_at DESC, recent.id DESC'))} FROM (SELECT ${r.status} AS status, ${r.createdAt} AS created_at, ${r.id} AS id FROM ${r} WHERE ${r.workflowId} = ${wId} AND ${r.status} IN (${terminal}) ORDER BY ${r.createdAt} DESC, ${r.id} DESC LIMIT 10) AS recent)`.as(
             'recent_run_statuses',
@@ -1481,14 +1495,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         // cancelled deploy changed nothing, so it is skipped too).
         deployStatus: sql<
           string | null
-        >`(CASE WHEN EXISTS (SELECT 1 FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL) THEN 'success' ELSE (SELECT ${d.status} FROM ${d} WHERE ${d.workflowId} = ${wId} AND NOT (${d.status} = 'success' AND ${d.connectionId} IS NULL) AND ${settledAttempt(d)} ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1) END)`.as(
+        >`(CASE WHEN ${live.id} IS NOT NULL THEN 'success' ELSE (SELECT ${d.status} FROM ${d} WHERE ${d.workflowId} = ${wId} AND NOT (${d.status} = 'success' AND ${d.connectionId} IS NULL) AND ${settledAttempt(d)} ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1) END)`.as(
           'deploy_status',
         ),
-        deployVersionId: sql<
-          string | null
-        >`(SELECT ${d.versionId} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`.as(
-          'deploy_version_id',
-        ),
+        deployVersionId: live.versionId,
         lastRunStatus: sql<
           string | null
         >`(SELECT ${r.status} FROM ${r} WHERE ${r.workflowId} = ${wId} ORDER BY ${r.createdAt} DESC LIMIT 1)`.as(
@@ -1502,6 +1512,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
           .as('last_run_at'),
       })
       .from(w)
+      .leftJoin(
+        live,
+        sql`${live.id} = (SELECT ${d.id} FROM ${d} WHERE ${d.workflowId} = ${wId} AND ${d.status} = 'success' AND ${d.connectionId} IS NOT NULL ORDER BY ${d.createdAt} DESC, ${d.id} DESC LIMIT 1)`,
+      )
       .where(and(...conditions))
       .orderBy(desc(w.createdAt), desc(w.id))
       .limit(limit + 1)
@@ -1521,11 +1535,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     const envVars = envVarList && { envVars: await this.storedEnvVars(envVarList) }
     return this._workflows.update(id, { ...data, ...envVars }, guard)
   }
-  deleteWorkflow(id: string): Promise<void> {
+  deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome> {
     return this._workflows.delete(id)
-  }
-  moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null> {
-    return this._workflows.moveToProject(id, targetProjectId)
   }
   setWorkflowShared(
     id: string,
@@ -1720,8 +1731,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<PaginatedResult<WorkflowVersionListItem>> {
     return this._versions.listByWorkflow(workflowId, pagination)
   }
-  updateVersion(id: string, data: UpdateVersionData): Promise<void> {
-    return this._versions.update(id, data)
+  setVersionLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null> {
+    return this._versions.setLocked(versionId, workflowId, locked)
   }
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null> {
     return this._versions.latestForSave(workflowId)
@@ -1743,6 +1758,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<ConnectionListRow | null> {
     return this._connections.create(data)
   }
+  getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null> {
+    return this._connections.getPlace(id, organizationId)
+  }
+
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null> {
     return this._connections.getById(id, organizationId)
   }
@@ -1759,6 +1778,20 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
   ): Promise<DeployedConnection | null> {
     return this._connections.getDeployedWith(id, organizationId, workflowId)
+  }
+  getLiveAccount(
+    id: string | null,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<{ id: string; provider: string } | null> {
+    return this._connections.getLiveAccount(id, organizationId, workflowId)
+  }
+  getTakedownTarget(
+    connectionId: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<TakedownTarget | null> {
+    return this._connections.getTakedownTarget(connectionId, organizationId, workflowId)
   }
   getLiveService(
     id: string | null,
@@ -1814,8 +1847,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
   }
-  deleteConnection(id: string, clearNotices?: NoticesToClear): Promise<boolean> {
-    return this._connections.delete(id, clearNotices)
+  deleteConnection(
+    id: string,
+    organizationId: string,
+    options?: { clearNotices?: string[] },
+  ): Promise<DeletedConnection | null> {
+    return this._connections.delete(id, organizationId, options)
   }
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null> {
     return this._connections.getOwnedByProject(id, projectId)
@@ -1884,6 +1921,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   listDeployTargets(projectId: string, workspaceId: string | null): Promise<DeployTargetRow[]> {
     return this._projectConnections.deployTargets(projectId, workspaceId)
+  }
+  getChosenDeployProvider(projectId: string, workspaceId: string | null): Promise<string | null> {
+    return this._projectConnections.chosenDeployProvider(projectId, workspaceId)
   }
 
   // Runs
@@ -2169,7 +2209,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }): Promise<Deployment> {
     return this._deployments.create(data)
   }
-  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<void> {
+  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult> {
     return this._deployments.start(data, staleBefore)
   }
   markDeploymentUploading(id: string): Promise<boolean> {
@@ -2188,26 +2228,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   readDeploymentStatus(id: string): Promise<string | null> {
     return this._deployments.readStatus(id)
   }
-  async isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d = this._schema.deployments as any
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const v = this._schema.workflowVersions as any
-    // The account's live row first, then its version: a deleted version is unlocked.
-    const rows = await this._db
-      .select({ locked: v.locked })
-      .from(d)
-      .leftJoin(v, eq(d.versionId, v.id))
-      .where(
-        and(
-          eq(d.workflowId, workflowId),
-          eq(d.connectionId, connectionId),
-          eq(d.status, 'success'),
-        ),
-      )
-      .orderBy(desc(d.createdAt), desc(d.id))
-      .limit(1)
-    return rows[0]?.locked === 1
+  readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null> {
+    return this._deployments.readInFlight(workflowId)
+  }
+  hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+    return this._workflows.hasLockedLiveVersion(workflowId)
+  }
+  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
+    return this._workflows.isLiveVersionLocked(workflowId, connectionId)
   }
   listDeploymentsByWorkflow(
     workflowId: string,
@@ -2235,7 +2263,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this._deployments.takeDownOnConnection(workflowId, connectionId, before, takenDownBy)
   }
 
@@ -2266,9 +2294,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   // API Keys
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null> {
     return this._apiKeys.create(data)
-  }
-  getApiKeyById(id: string): Promise<ApiKey | null> {
-    return this._apiKeys.getById(id)
   }
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     return this._apiKeys.getAuthByHash(keyHash)
@@ -2301,11 +2326,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void> {
     return this._apiKeys.updateLastUsed(id, lastUsedAt)
   }
-  revokeApiKey(id: string, target: ApiKeyTarget): Promise<ApiKey | null> {
+  revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revoke(id, target)
   }
   /** Per-consumer revoke: one project or workspace drops its own slice of a shared key. */
-  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<ApiKey | null> {
+  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revokeScope(target)
   }
 
@@ -2317,7 +2342,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     name: string
     value: string
     isSecret: boolean
-  }): Promise<EnvVar | null> {
+  }): Promise<ShownEnvVar | null> {
     return this._envVars.create(data)
   }
   listEnvVarsByOrganization(
@@ -2332,7 +2357,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     projectId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this._envVars.listByProject(organizationId, projectId, pagination)
   }
   listEnvVarsByWorkspace(
@@ -2340,7 +2365,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     projectId: string,
     workspaceId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this._envVars.listByWorkspace(organizationId, projectId, workspaceId, pagination)
   }
   listResolvedVariablesForProject(
@@ -2361,7 +2386,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean; allPlaces?: true },
-  ): Promise<EnvVar | null> {
+  ): Promise<ShownEnvVar | null> {
     return this._envVars.update(id, place, data)
   }
   createEnvVarWithReach(

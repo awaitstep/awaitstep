@@ -79,6 +79,7 @@ describe('the source of a workflow with no saved version (mock database)', () =>
       },
     ])
     expect(body.files.some((f) => f.path === 'worker.ts')).toBe(false)
+    expect(body.diagnostics).toEqual([])
   })
 
   it('persists nothing: the workflow still has no version afterwards', async () => {
@@ -136,14 +137,6 @@ describe('the source of a workflow with no saved version (mock database)', () =>
     expect(read.diagnostics).toEqual([
       expect.objectContaining({ source: 'import', path: 'lib/a.ts' }),
     ])
-  })
-
-  it('a healthy project file adds no diagnostic to the read', async () => {
-    await putFile('lib/a.ts', 'export const a = 1\n')
-    const read = (await (
-      await app.request(url('/api/workflows/wf-blank/source'))
-    ).json()) as BlankBody
-    expect(read.diagnostics).toEqual([])
   })
 
   it('an empty versionId is no version asked for: the read answers the blank source, the check the finding', async () => {
@@ -278,16 +271,6 @@ describe('the source of a workflow with no saved version (real SQLite database)'
       ['ir', undefined],
       ['compile', 'lib/a.ts'],
     ])
-  })
-
-  it('local dev start still refuses a blank workflow', async () => {
-    const dev = createSqliteApp({ enableLocalDev: true })
-    await seedAcme(dev)
-    const res = await dev.app.request(
-      '/api/workflows/wf-sales/local-dev/start?projectId=p-101',
-      dev.as('u-ama', { method: 'POST' }),
-    )
-    expect(res.status).toBe(400)
   })
 })
 

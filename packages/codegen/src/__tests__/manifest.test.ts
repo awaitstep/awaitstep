@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { contentHash as irContentHash } from '@awaitstep/ir'
-import { contentHash, resolveStepNode, stepLabelBase } from '../manifest.js'
-
-describe('contentHash', () => {
-  it('is the ir package’s hash, re-exported for the importers that found it here', () => {
-    expect(contentHash).toBe(irContentHash)
-  })
-})
+import { resolveStepNode, stepLabelBase } from '../manifest.js'
 
 describe('resolveStepNode', () => {
   const manifest = {

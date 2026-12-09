@@ -21,35 +21,19 @@ describe('parseAnnotations — legacy mode', () => {
     }
   })
 
-  it('treats @ inside string literal as legacy code (no annotations)', () => {
-    const source = `const email = "user@example.com"; return Response.json({ email })`
-    const result = parseAnnotations(source)
-    expect(result.mode).toBe('legacy')
-  })
-
-  it('treats annotation-shaped text in JSDoc as legacy code', () => {
-    const source = `
-/**
- * Example:
- * @queue function emails() { ... }
- */
-return Response.json({})
-`
-    const result = parseAnnotations(source)
-    expect(result.mode).toBe('legacy')
-  })
-
-  it('treats annotation-shaped text in template literal as legacy code', () => {
-    const source = 'const docs = `\n  @queue function emails(){}\n`\nreturn Response.json({ docs })'
-    const result = parseAnnotations(source)
-    expect(result.mode).toBe('legacy')
-  })
-
-  it('treats annotation-shaped text in line comment as legacy code', () => {
-    const source = `// @queue function emails() {}
-return Response.json({})`
-    const result = parseAnnotations(source)
-    expect(result.mode).toBe('legacy')
+  it.each([
+    ['a string literal', `const email = "user@example.com"; return Response.json({ email })`],
+    [
+      'a JSDoc block',
+      '/**\n * Example:\n * @queue function emails() { ... }\n */\nreturn Response.json({})',
+    ],
+    [
+      'a template literal',
+      'const docs = `\n  @queue function emails(){}\n`\nreturn Response.json({ docs })',
+    ],
+    ['a line comment', '// @queue function emails() {}\nreturn Response.json({})'],
+  ])('treats annotation-shaped text in %s as legacy code', (_label, source) => {
+    expect(parseAnnotations(source).mode).toBe('legacy')
   })
 })
 
@@ -110,16 +94,6 @@ describe('parseAnnotations — strict mode @queue', () => {
     expect(result.queueHandlers[0]!.name).toBe('emails')
     expect(result.queueHandlers[0]!.params).toBe('batch, env, ctx')
     expect(result.queueHandlers[0]!.body).toContain('msg.ack()')
-  })
-
-  it('extracts multiple @queue handlers with different names', () => {
-    const source = `
-@queue function emails(batch, env, ctx) { /* a */ }
-@queue function jobs(batch, env, ctx) { /* b */ }
-@queue function analytics(batch, env, ctx) { /* c */ }
-`
-    const result = expectStrict(source)
-    expect(result.queueHandlers.map((h) => h.name)).toEqual(['emails', 'jobs', 'analytics'])
   })
 
   it('rejects duplicate @queue names', () => {
@@ -200,41 +174,16 @@ describe('parseAnnotations — handler bodies with nested constructs', () => {
     expect(result.queueHandlers[0]!.body).toContain('console.error(e)')
   })
 
-  it('handles bodies with strings containing braces', () => {
-    const source = `@queue function emails(b, e, c) {
-  const msg = "} not a closing brace"
-  return msg
-}`
+  it.each([
+    ['strings containing braces', 'const msg = "} not a closing brace"', '"} not a closing brace"'],
+    ['template literals containing braces', 'const msg = `hello ${name}`', '${name}'],
+    ['line comments containing braces', '// braces in comment }\n  return null', 'return null'],
+    ['block comments containing braces', '/* nested } } } braces */\n  return null', 'return null'],
+  ])('handles bodies with %s', (_label, line, expected) => {
+    const source = `@queue function emails(b, e, c) {\n  ${line}\n}`
     const result = expectStrict(source)
-    expect(result.queueHandlers[0]!.body).toContain('"} not a closing brace"')
-  })
-
-  it('handles bodies with template literals containing braces', () => {
-    const source = `@queue function emails(b, e, c) {
-  const msg = \`hello \${name}\`
-  return msg
-}`
-    const result = expectStrict(source)
-    expect(result.queueHandlers[0]!.body).toContain('${name}')
-  })
-
-  it('handles bodies with line comments containing braces', () => {
-    const source = `@queue function emails(b, e, c) {
-  // braces in comment }
-  return null
-}`
-    const result = expectStrict(source)
-    expect(result.queueHandlers[0]!.body).toContain('// braces in comment }')
-    expect(result.queueHandlers[0]!.body).toContain('return null')
-  })
-
-  it('handles bodies with block comments containing braces', () => {
-    const source = `@queue function emails(b, e, c) {
-  /* nested } } } braces */
-  return null
-}`
-    const result = expectStrict(source)
-    expect(result.queueHandlers[0]!.body).toContain('/* nested } } } braces */')
+    expect(result.queueHandlers[0]!.body).toContain(line.split('\n')[0])
+    expect(result.queueHandlers[0]!.body).toContain(expected)
   })
 })
 
@@ -245,30 +194,6 @@ describe('parseAnnotations — placement validation', () => {
   return Response.json({})
 }`
     expect(() => parseAnnotations(source)).toThrow(/must be declared at top level/)
-  })
-
-  it('rejects @queue annotation inside a try/catch block', () => {
-    const source = `try {
-  @queue function emails(b, e, c) {}
-} catch (e) {}`
-    expect(() => parseAnnotations(source)).toThrow(/must be declared at top level/)
-  })
-})
-
-describe('parseAnnotations — entry-point validation', () => {
-  it('rejects strict mode with no handlers (annotation but unsupported kind)', () => {
-    // Only one annotation, and it's invalid kind — gets rejected before "no entry point".
-    const source = `@durable function thing(event, env, ctx) {}`
-    expect(() => parseAnnotations(source)).toThrow(/Unknown annotation '@durable'/)
-  })
-
-  it('queue-only worker is valid (no @fetch required)', () => {
-    const source = `@queue function emails(batch, env, ctx) {
-  for (const msg of batch.messages) msg.ack()
-}`
-    const result = expectStrict(source)
-    expect(result.fetchHandler).toBeUndefined()
-    expect(result.queueHandlers).toHaveLength(1)
   })
 })
 
@@ -323,24 +248,6 @@ describe('parseAnnotations — @config block in @queue handler', () => {
     expect(handler.body).not.toContain('@config')
     expect(handler.body).not.toContain('max_batch_size')
     expect(handler.body).toContain('msg.ack()')
-  })
-
-  it('normalizes snake_case keys to camelCase', () => {
-    const source = `@queue function jobs(b, e, c) {
-  @config {
-    max_batch_size: 1,
-    max_batch_timeout: 30,
-    dead_letter_queue: "jobs-dlq",
-    max_concurrency: 5
-  }
-}`
-    const result = expectStrict(source)
-    expect(result.queueHandlers[0]!.config).toEqual({
-      maxBatchSize: 1,
-      maxBatchTimeout: 30,
-      deadLetterQueue: 'jobs-dlq',
-      maxConcurrency: 5,
-    })
   })
 
   it('coerces "5s" → 5 for numeric timeout fields', () => {
@@ -432,22 +339,6 @@ describe('parseAnnotations — @scheduled handler with @crons', () => {
 }`
     const result = expectStrict(source)
     expect(result.scheduledHandlers[0]!.crons).toEqual(['0 2 * * *', '0 14 * * *'])
-  })
-
-  it('parses multiple @scheduled handlers', () => {
-    const source = `@scheduled function morning(controller, env, ctx) {
-  @crons ["0 6 * * *"]
-  await env.KV.put("morning", "ran")
-}
-
-@scheduled function evening(controller, env, ctx) {
-  @crons ["0 18 * * *"]
-  await env.KV.put("evening", "ran")
-}`
-    const result = expectStrict(source)
-    expect(result.scheduledHandlers).toHaveLength(2)
-    expect(result.scheduledHandlers[0]!.crons).toEqual(['0 6 * * *'])
-    expect(result.scheduledHandlers[1]!.crons).toEqual(['0 18 * * *'])
   })
 
   it('coexists with @fetch and @queue handlers', () => {

@@ -3,7 +3,7 @@ name: awaitstep-ide
 description: >-
   Work in AwaitStep Code (IDE) mode: project files, handler modules, package.json, #app imports, step sources, ETags and conflicts, source check, test sessions and deploy. Use when the user edits a workflow as a TypeScript project rather than on the canvas.
 license: Apache-2.0
-compatibility: Needs an AwaitStep instance and an API key with workflows:read and workflows:write (workflows:run to trigger a test session, workflows:deploy to deploy). Read GET /workflows/:id/project for the paths and limits that apply.
+compatibility: Needs an AwaitStep instance and an API key with workflows:read and workflows:write, and library:read to read the generated source (workflows:run to trigger a test session, workflows:deploy to deploy). Read GET /workflows/:id/project for the paths and limits that apply.
 ---
 
 # Working in Code (the IDE)

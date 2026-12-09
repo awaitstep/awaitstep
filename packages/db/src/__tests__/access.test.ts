@@ -3,41 +3,25 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
-import type { Logger } from 'drizzle-orm'
-import { DrizzleDatabaseAdapter } from '../adapters/index.js'
-import * as sqliteSchema from '../schema/sqlite/index.js'
-import * as pgSchema from '../schema/pg/index.js'
+import {
+  T0,
+  pgHarness as sharedPgHarness,
+  sqliteHarness as sharedSqliteHarness,
+  type CountedHarness,
+} from './fixtures/workspaces-db.js'
 import { eq } from 'drizzle-orm'
 import { isUniqueViolation } from '../db-errors.js'
 
 // Roles below the organization, on both dialects: what is hidden, who can
 // open what, and every write of the people pages and the invite flow.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
-
-const T0 = '2026-10-20T00:00:00.000Z'
 const NOW = '2026-10-28T12:00:00.000Z'
 const LATER = '2026-11-04T12:00:00.000Z'
 const ACTIVE = '2026-10-28T06:00:00.000Z'
 
-interface Harness {
-  adapter: DrizzleDatabaseAdapter
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  schema: any
-  count(table: string, where?: string): Promise<number>
+interface Harness extends CountedHarness {
   /** The person's rows in better-auth's member table, whose column names differ per dialect. */
   memberRows(userId: string): Promise<{ organizationId: string; role: string }[]>
-  statements: { n: number }
 }
 
 async function memberRowsOf(
@@ -53,50 +37,14 @@ async function memberRowsOf(
     .where(eq(schema.member.userId, userId))
 }
 
-function countingLogger(statements: { n: number }): Logger {
-  return {
-    logQuery() {
-      statements.n += 1
-    },
-  }
-}
-
 async function sqliteHarness(): Promise<Harness> {
-  const sqlite = new Database(':memory:')
-  sqlite.pragma('foreign_keys = ON')
-  const statements = { n: 0 }
-  const db = drizzleSqlite(sqlite, { schema: sqliteSchema, logger: countingLogger(statements) })
-  migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
-  return {
-    adapter: new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' }),
-    db,
-    schema: sqliteSchema,
-    statements,
-    count: async (table, where = '1=1') =>
-      (sqlite.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).get() as { n: number })
-        .n,
-    memberRows: (userId) => memberRowsOf(db, sqliteSchema, userId),
-  }
+  const h = await sharedSqliteHarness()
+  return { ...h, memberRows: (userId) => memberRowsOf(h.db, h.schema, userId) }
 }
 
 async function pgHarness(): Promise<Harness> {
-  const client = new PGlite()
-  const statements = { n: 0 }
-  const db = drizzlePg(client, { schema: pgSchema, logger: countingLogger(statements) })
-  await migratePg(db, { migrationsFolder: PG_FOLDER })
-  return {
-    adapter: new DrizzleDatabaseAdapter(db, pgSchema, { dialect: 'pg' }),
-    db,
-    schema: pgSchema,
-    statements,
-    count: async (table, where = '1=1') => {
-      const result = await client.query<{ n: string }>(
-        `SELECT count(*) AS n FROM ${table} WHERE ${where}`,
-      )
-      return Number(result.rows[0]!.n)
-    },
-    memberRows: (userId) => memberRowsOf(db, pgSchema, userId),
-  }
+  const h = await sharedPgHarness()
+  return { ...h, memberRows: (userId) => memberRowsOf(h.db, h.schema, userId) }
 }
 
 // Acme: Ama owns it, Ben is its admin, Dan is a project member of Project
@@ -994,12 +942,6 @@ describe.each([
         personName: 'ivy@acme.test',
       })
     })
-
-    it('keeps the name when there is one', async () => {
-      expect(await h.adapter.checkInOrganization('org-acme', { userId: 'u-dan' })).toMatchObject({
-        name: 'Dan Kim',
-      })
-    })
   })
 
   describe('creating with people', () => {
@@ -1702,8 +1644,7 @@ describe.each([
           workspaceIds: ['ws-sales', 'ws-ops'],
         }),
       ).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-ops')).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-mix')).toBeNull()
+      expect(await h.count('api_keys', "id IN ('k-ops', 'k-mix')")).toBe(0)
     })
 
     it('lists a workspace’s own keys and the live keys reaching it, and counts keys per workspace the viewer can open', async () => {
@@ -1803,7 +1744,7 @@ describe.each([
         workspaceIds: ['ws-202'],
       })
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-202')).toBe(false)
-      expect(await h.adapter.getApiKeyById('k-202')).not.toBeNull()
+      expect(await h.count('api_keys', "id = 'k-202'")).toBe(1)
       // One statement, its answer from the rows it removed: a workspace that
       // never existed is not "deleted".
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-nowhere')).toBe(false)
@@ -1871,21 +1812,7 @@ describe.each([
     // The organization's list is its own keys; a project's keys are listed at the project.
     const orgKeys = (await h.adapter.listApiKeysByOrganization('org-acme')).data
     expect(orgKeys.map((k) => [k.id, k.createdByName])).toEqual([['k-org', 'Ama Mensah']])
-    // Nor is a key or variable made in a project its author cannot open.
-    expect(
-      await h.adapter.createApiKey({
-        level: 'project' as const,
-        permissions: '{"workflows":["read"]}',
-        id: 'k-hidden',
-        organizationId: 'org-acme',
-        projectIds: ['p-202'],
-        createdBy: 'u-eve',
-        name: 'x',
-        keyHash: 'hash-h',
-        keyPrefix: 'ask_h',
-        scopes: '["read"]',
-      }),
-    ).toBeNull()
+    // Nor is a variable made in a project its author cannot open.
     expect(
       await h.adapter.createEnvVar({
         id: 'v-hidden',

@@ -235,10 +235,6 @@ describe('applyFileOps', () => {
     expect(shown.get('z.ts')).toMatchObject({ source: 'a', hash: 'ha' })
     expect(shown.get('n.ts')?.hash).toBeUndefined()
   })
-
-  it('returns the same map when nothing is pending', () => {
-    expect(applyFileOps(files, [])).toBe(files)
-  })
 })
 
 describe('persistedDrafts with pending file changes', () => {

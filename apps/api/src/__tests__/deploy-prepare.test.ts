@@ -5,7 +5,14 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
 import { reconcileTriggerEntries } from '../lib/trigger-entry-files.js'
 import { reportClaimsOf } from '../lib/run-report-token.js'
-import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
+import {
+  resetStore,
+  TEST_ORG_ID,
+  TEST_USER_ID,
+  TEST_PROJECT_ID,
+  mockDb,
+  patchStoredVersion,
+} from './helpers.js'
 
 /**
  * Every generate that reaches the real adapter, with the config it was given.
@@ -486,25 +493,8 @@ describe('prepareDeploy', () => {
     expect(prepared.resolvedDeploymentConfig).toMatchObject({ workersDev: true })
   })
 
-  it('reads the version row once when a version is named', async () => {
-    const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
-    const workflow = (await mockDb.getWorkflowById('wf-1'))!
-    const prepared = await prepareDeploy({
-      db: mockDb,
-      workflow,
-      organizationId: TEST_ORG_ID,
-      projectId: TEST_PROJECT_ID,
-      connectionId: 'conn-1',
-      versionId: 'v-1',
-    })
-    expect(isDeployError(prepared)).toBe(false)
-    // The lock check and the prepare are two questions about one row.
-    expect(versions).toHaveBeenCalledTimes(1)
-    versions.mockRestore()
-  })
-
   it('refuses a locked version before generating anything', async () => {
-    await mockDb.updateVersion('v-1', { locked: 1 })
+    patchStoredVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepared = await prepareDeploy({
       db: mockDb,
@@ -529,7 +519,7 @@ describe('prepareDeploy', () => {
       serviceName: 'svc',
       status: 'success',
     })
-    await mockDb.updateVersion('v-1', { locked: 1 })
+    patchStoredVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepare = (connectionId: string) =>
       prepareDeploy({
@@ -557,7 +547,7 @@ describe('prepareDeploy', () => {
       name: 'Other',
     })
     await mockDb.createVersion({ id: 'v-other', workflowId: 'wf-2', ir: JSON.stringify(validIR) })
-    await mockDb.updateVersion('v-other', { locked: 1 })
+    patchStoredVersion('v-other', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepared = await prepareDeploy({
       db: mockDb,

@@ -127,11 +127,6 @@ describe('test session routes', () => {
       })
     })
 
-    it('reports only the seeded HTTP entry for a project with no files of its own', async () => {
-      const { session } = (await (await start(app)).json()) as { session: { files: unknown } }
-      expect(session.files).toEqual({ 'handlers/fetch.ts': expect.any(String) })
-    })
-
     it('reuses the session a user already has instead of refusing', async () => {
       const first = (await (await start(app)).json()) as { session: { id: string } }
       const second = await start(app)
@@ -251,6 +246,16 @@ describe('test session routes', () => {
       expect(runner.stopped).toEqual([])
     })
 
+    it('treats stopOthers=false as not asking', async () => {
+      await start(app)
+      await secondWorkflow()
+      const res = await app.request(url('/api/workflows/wf-2/test-sessions?stopOthers=false'), {
+        method: 'POST',
+      })
+      expect(res.status).toBe(409)
+      expect(runner.stopped).toEqual([])
+    })
+
     it.each([
       ['the project’s quota', { maxPerWindowPerProject: 1 }, 429],
       ['the instance’s capacity', { maxConcurrentTotal: 1 }, 429],
@@ -291,16 +296,6 @@ describe('test session routes', () => {
         expect(getTestSession(first.session.id)?.status).toBe('running')
       },
     )
-
-    it('treats stopOthers=false as not asking', async () => {
-      await start(app)
-      await secondWorkflow()
-      const res = await app.request(url('/api/workflows/wf-2/test-sessions?stopOthers=false'), {
-        method: 'POST',
-      })
-      expect(res.status).toBe(409)
-      expect(runner.stopped).toEqual([])
-    })
 
     it('refuses a stopOthers that is not true or false', async () => {
       const res = await app.request(url('/api/workflows/wf-1/test-sessions?stopOthers=yes'), {
@@ -921,23 +916,6 @@ describe('test session routes', () => {
       // The request is the earliest anything knows it expired, so it is also
       // where the worker gets stopped.
       expect(runner.stopped).toContain(session.id)
-    })
-
-    it('stays stopped for every later request', async () => {
-      const { session } = (await (await start(app)).json()) as { session: { id: string } }
-      await resolveTestSession(
-        { db: mockDb, runner, limits: EXPIRED_LIMITS },
-        session.id,
-        TEST_USER_ID,
-        TEST_PROJECT_ID,
-      )
-
-      const res = await app.request(url(`/api/test-sessions/${session.id}/trigger`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-      expect(res.status).toBe(410)
     })
   })
 

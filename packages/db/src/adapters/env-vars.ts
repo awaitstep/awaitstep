@@ -9,6 +9,8 @@ import {
   notExists,
   sql,
   aliasedTable,
+  getTableColumns,
+  type Column,
   type SQL,
 } from 'drizzle-orm'
 import type {
@@ -16,6 +18,7 @@ import type {
   OrgEnvVar,
   ResolvedProjectVariable,
   ResolvedWorkspaceVariable,
+  ShownEnvVar,
   VariableLevel,
   VariablePlace,
   VariableReach,
@@ -208,7 +211,7 @@ export class EnvVarsAdapter {
     isSecret: boolean
     /** False when the caller lists the places next (`addReach`); default true. */
     allPlaces?: boolean
-  }): Promise<EnvVar | null> {
+  }): Promise<ShownEnvVar | null> {
     const now = new Date().toISOString()
     const { place } = data
     const row: EnvVar = {
@@ -224,14 +227,15 @@ export class EnvVarsAdapter {
       createdAt: now,
       updatedAt: now,
     }
+    const shown = { ...row, value: data.isSecret ? null : data.value }
     if (place.level === 'organization') {
       await this.db.insert(this.table).values(row)
-      return { ...row, value: data.value }
+      return shown
     }
     const p = this.t.projects
-    let inserted: EnvVar | null
+    let inserted: boolean
     if (place.level === 'project') {
-      inserted = await insertWhere<EnvVar>(
+      inserted = await insertWhere(
         this.db,
         this.table,
         row,
@@ -245,7 +249,7 @@ export class EnvVarsAdapter {
     } else {
       const w = this.t.workspaces
       const wp = aliasedTable(p, 'wp')
-      inserted = await insertWhere<EnvVar>(
+      inserted = await insertWhere(
         this.db,
         this.table,
         row,
@@ -260,7 +264,7 @@ export class EnvVarsAdapter {
         )!,
       )
     }
-    return inserted ? { ...row, value: data.value } : null
+    return inserted ? shown : null
   }
 
   /**
@@ -306,13 +310,13 @@ export class EnvVarsAdapter {
         : sql`exists (select 1 from ${aliasedFrom(ep)} where ${ep.organizationId} = ${v.organizationId} and ${this.roles.projectVisible(visibleTo, { organizationId: ep.organizationId, projectId: ep.id })} and (${v.allPlaces} = ${sqlTrue(this.dialect)} or exists (select 1 from ${aliasedFrom(epv)} where ${epv.envVarId} = ${v.id} and ${epv.projectId} = ${ep.id})))`
     const reach = this.orgReachFields(v, visibleTo)
     const rows: {
-      row: EnvVar
+      row: ShownEnvVar
       overriddenIn: number
       places: unknown
       blocked: unknown
     }[] = await this.db
       .select({
-        row: v,
+        row: this.shownColumns(v),
         overriddenIn: overriddenIn.mapWith(Number),
         places: reach.places,
         blocked: reach.blocked,
@@ -331,7 +335,7 @@ export class EnvVarsAdapter {
     const items = await Promise.all(
       rows.map(async ({ row, overriddenIn, places, blocked }) => ({
         ...row,
-        value: await this.tryDecrypt(row.value),
+        value: await this.readable(row.value),
         overriddenIn,
         reach: this.reachOf(row.allPlaces, places, blocked),
       })),
@@ -344,7 +348,7 @@ export class EnvVarsAdapter {
     organizationId: string,
     projectId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this.listOwn(
       and(
         eq(this.table.organizationId, organizationId),
@@ -360,7 +364,7 @@ export class EnvVarsAdapter {
     projectId: string,
     workspaceId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     return this.listOwn(
       and(
         eq(this.table.organizationId, organizationId),
@@ -374,16 +378,34 @@ export class EnvVarsAdapter {
   private async listOwn(
     where: SQL,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<EnvVar>> {
+  ): Promise<PaginatedResult<ShownEnvVar>> {
     const limit = clampLimit(pagination?.limit)
-    const rows: EnvVar[] = await this.db
-      .select()
+    const rows: ShownEnvVar[] = await this.db
+      .select(this.shownColumns(this.table))
       .from(this.table)
       .where(and(where, this.cursorOf(this.table, pagination)))
       .orderBy(desc(this.table.createdAt), desc(this.table.id))
       .limit(limit + 1)
-    for (const row of rows) row.value = await this.tryDecrypt(row.value)
+    for (const row of rows) row.value = await this.readable(row.value)
     return paginateResults(rows, limit, (r) => r.createdAt)
+  }
+
+  /**
+   * A variable's columns as a read answers them: a secret's value is left in
+   * the database (null), so no listing ever holds one, decrypted or not.
+   */
+  private shownColumns(v: AnyTable) {
+    return {
+      ...(getTableColumns(v) as Record<string, Column>),
+      value: sql<
+        string | null
+      >`case when ${v.isSecret} = ${sqlTrue(this.dialect)} then null else ${v.value} end`,
+    }
+  }
+
+  /** A shown value as it was stored: decrypted when the instance encrypts, null left as it is. */
+  private async readable(value: string | null): Promise<string | null> {
+    return value === null ? null : this.tryDecrypt(value)
   }
 
   /**
@@ -410,7 +432,7 @@ export class EnvVarsAdapter {
     )
     const reach = this.projectReachFields(v, visibleTo)
     const rows: {
-      row: EnvVar
+      row: ShownEnvVar
       level: VariableLevel
       setAtName: string | null
       overriddenIn: unknown
@@ -418,7 +440,7 @@ export class EnvVarsAdapter {
       blocked: unknown
     }[] = await this.db
       .select({
-        row: v,
+        row: this.shownColumns(v),
         level: this.levelOf(v),
         setAtName: this.placeNameOf(v),
         overriddenIn,
@@ -455,7 +477,7 @@ export class EnvVarsAdapter {
     return Promise.all(
       rows.map(async ({ row, level, setAtName, overriddenIn, places, blocked }) => ({
         ...row,
-        value: await this.tryDecrypt(row.value),
+        value: await this.readable(row.value),
         level: level as 'organization' | 'project',
         setAt: {
           level: level as 'organization' | 'project',
@@ -489,7 +511,7 @@ export class EnvVarsAdapter {
         workspaceId: v.workspaceId,
         createdBy: v.createdBy,
         name: v.name,
-        value: v.value,
+        value: this.shownColumns(v).value.as('value'),
         isSecret: v.isSecret,
         createdAt: v.createdAt,
         updatedAt: v.updatedAt,
@@ -519,7 +541,7 @@ export class EnvVarsAdapter {
         ),
       )
       .as('ranked')
-    const rows: (EnvVar & {
+    const rows: (ShownEnvVar & {
       level: VariableLevel
       rank: number
       sourceName: string | null
@@ -534,7 +556,7 @@ export class EnvVarsAdapter {
       rows.map(async ({ level, rank: _rank, sourceName, rn: _rn, overrides, ...row }) => ({
         ...row,
         isSecret: Boolean(row.isSecret),
-        value: await this.tryDecrypt(row.value),
+        value: await this.readable(row.value),
         level,
         source: {
           level,
@@ -544,6 +566,40 @@ export class EnvVarsAdapter {
         overrides: overrides === 'project' || overrides === 'organization' ? overrides : null,
       })),
     )
+  }
+
+  /**
+   * The rows a place resolves names from: the workspace's own, its project's
+   * and the organization's. A project's variable reaches the workspace only
+   * when listed (or set for every one), an organization's the project
+   * likewise; without a workspace only the project's variables that apply to
+   * every workspace count, since any of them may be where the caller lands.
+   */
+  private resolvesAt(
+    v: AnyTable,
+    projectId?: string | null,
+    workspaceId?: string | null,
+  ): SQL | undefined {
+    const ownProject = projectId
+      ? and(
+          eq(v.projectId, projectId),
+          isNull(v.workspaceId),
+          workspaceId
+            ? reachesWorkspace(this.dialect, this.t, v, workspaceId)
+            : sql`${v.allPlaces} = ${sqlTrue(this.dialect)}`,
+        )
+      : undefined
+    const scope = and(
+      isNull(v.projectId),
+      projectId
+        ? reachesProject(this.dialect, this.t, v, projectId)
+        : sql`${v.allPlaces} = ${sqlTrue(this.dialect)}`,
+    )
+    return projectId && workspaceId
+      ? or(and(eq(v.projectId, projectId), eq(v.workspaceId, workspaceId)), ownProject, scope)
+      : projectId
+        ? or(ownProject, scope)
+        : scope
   }
 
   /**
@@ -562,30 +618,7 @@ export class EnvVarsAdapter {
   ): Promise<EnvVar[]> {
     if (names.length === 0) return []
     const v = aliasedTable(this.table, 'v')
-    // A project's variable reaches the workspace only when listed (or set for every one),
-    // an organization's the project likewise; without a workspace only the project's variables
-    // that apply to every workspace count, since any of them may be where the caller lands.
-    const ownProject = projectId
-      ? and(
-          eq(v.projectId, projectId),
-          isNull(v.workspaceId),
-          workspaceId
-            ? reachesWorkspace(this.dialect, this.t, v, workspaceId)
-            : sql`${v.allPlaces} = ${sqlTrue(this.dialect)}`,
-        )
-      : undefined
-    const scope = and(
-      isNull(v.projectId),
-      projectId
-        ? reachesProject(this.dialect, this.t, v, projectId)
-        : sql`${v.allPlaces} = ${sqlTrue(this.dialect)}`,
-    )
-    const place =
-      projectId && workspaceId
-        ? or(and(eq(v.projectId, projectId), eq(v.workspaceId, workspaceId)), ownProject, scope)
-        : projectId
-          ? or(ownProject, scope)
-          : scope
+    const place = this.resolvesAt(v, projectId, workspaceId)
     const rank = this.rankOf(v)
     const ranked = this.db
       .select({
@@ -638,17 +671,15 @@ export class EnvVarsAdapter {
     id: string,
     place: VariablePlace,
     data: { name?: string; value?: string; isSecret?: boolean; allPlaces?: true },
-  ): Promise<EnvVar | null> {
+  ): Promise<ShownEnvVar | null> {
     const { updates, conditions } = await this.updateParts(id, place, data)
-    const rows = await this.db
+    const rows: ShownEnvVar[] = await this.db
       .update(this.table)
       .set(updates)
       .where(and(...conditions))
-      .returning()
+      .returning(this.shownColumns(this.table))
     const row = rows[0] ?? null
-    if (row && this.crypto) {
-      row.value = await this.tryDecrypt(row.value)
-    }
+    if (row) row.value = await this.readable(row.value)
     return row
   }
 
@@ -766,7 +797,9 @@ export class EnvVarsAdapter {
       isSecret: boolean
     },
     placeIds: string[],
-  ): Promise<{ row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }> {
+  ): Promise<
+    { row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'taken' }
+  > {
     const { place } = data
     if (place.level === 'workspace') return { failure: 'missing' }
     const ids = [...new Set(placeIds)]
@@ -817,7 +850,10 @@ export class EnvVarsAdapter {
     })
     const [written, reached] = results as [unknown[], { placeId: string }[]]
     if (written.length === 0) return { failure: await this.createFailure(data, place, ids) }
-    return { row: { ...row, value: data.value }, reached: reached.map((r) => r.placeId).sort() }
+    return {
+      row: { ...row, value: data.isSecret ? null : data.value },
+      reached: reached.map((r) => r.placeId).sort(),
+    }
   }
 
   /** Why a create with a list wrote nothing: told apart on this error path only. */
@@ -863,7 +899,7 @@ export class EnvVarsAdapter {
     data: { name?: string; value?: string; isSecret?: boolean },
     placeIds: string[],
   ): Promise<
-    { row: EnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }
+    { row: ShownEnvVar; reached: string[] } | { failure: 'missing' | 'unknown' | 'narrowing' }
   > {
     if (place.level === 'workspace') return { failure: 'missing' }
     const ids = [...new Set(placeIds)]
@@ -875,15 +911,15 @@ export class EnvVarsAdapter {
         .where(
           and(...conditions, eq(this.table.allPlaces, false), this.allListedBelong(place, ids)),
         )
-        .returning(),
+        .returning(this.shownColumns(this.table)),
       this.reachInsert(tx, id, place, ids, {
         requireNonSecret: data.isSecret === false && data.value === undefined,
       }),
     ])
-    const [written, reached] = results as [EnvVar[], { placeId: string }[]]
+    const [written, reached] = results as [ShownEnvVar[], { placeId: string }[]]
     const row = written[0]
     if (!row) return { failure: await this.updateFailure(id, place, ids) }
-    row.value = await this.tryDecrypt(row.value)
+    row.value = await this.readable(row.value)
     return { row, reached: reached.map((r) => r.placeId).sort() }
   }
 

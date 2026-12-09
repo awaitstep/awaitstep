@@ -1,6 +1,6 @@
 /**
- * Links and copy for the home page (plan/v2-home-positioning.md). Every claim maps to the brief's
- * claims register, a v2 release note, or the Cloud facts the plan records. The message is provider
+ * Links and copy for the home page. Every claim maps to the website facts register in the
+ * AwaitStep reference, a v2 release note, or a Cloud fact. The message is provider
  * neutral; Cloudflare is named only where it is an option today: bringing your own account to
  * Cloud, self-hosting, and the FAQ on which clouds it runs on.
  */

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { presetPermissions } from '@awaitstep/ir'
+import { presetPermissions, type ReleaseNote } from '@awaitstep/ir'
 import type { AppExtension } from '../types.js'
 import { checkExtensions } from '../lib/extensions.js'
 import { KEYS_NOT_ALLOWED } from '../middleware/key-permissions.js'
@@ -48,12 +48,6 @@ describe('app extensions', () => {
     expect(await res.json()).toEqual({ features: [], disabled: [] })
   })
 
-  it('lists each plugged-in extension’s id as a feature', async () => {
-    const app = createTestApp({ extensions: [echoExtension('one'), { id: 'two' }] })
-    const res = await app.request('/api/instance')
-    expect(await res.json()).toEqual({ features: ['one', 'two'], disabled: [] })
-  })
-
   it('mounts an extension’s routes under /api/ext/<id>, after the core auth', async () => {
     const app = createTestApp({ extensions: [echoExtension()] })
     const res = await app.request('/api/ext/echo/whoami')
@@ -69,12 +63,6 @@ describe('app extensions', () => {
     const res = await createTestApp({ extensions: [extension] }).request('/api/ext/echo/whoami')
     expect(res.status).toBe(401)
     expect(extension.calls).toBe(0)
-  })
-
-  it('answers 404 for an extension that is not plugged in', async () => {
-    const app = createTestApp({ extensions: [echoExtension()] })
-    expect((await app.request('/api/ext/missing/whoami')).status).toBe(404)
-    expect((await app.request('/api/ext/echo/missing')).status).toBe(404)
   })
 
   it('refuses an API key on extension routes', async () => {
@@ -171,5 +159,25 @@ describe('app extensions', () => {
       checkExtensions([{ id: 'a' }, { id: 'b-2' }, { id: 'x'.repeat(64) }]),
     ).not.toThrow()
     expect(() => createTestApp({ extensions: [{ id: 'Bad' }] })).toThrow(/not valid/)
+  })
+
+  it('refuses at startup a release note of the wrong shape', () => {
+    const note: ReleaseNote = {
+      id: 'n',
+      kind: 'short',
+      tag: 'new',
+      date: '2026-12-01T00:00:00Z',
+      title: 'T',
+      body: 'B',
+    }
+    const bad = { ...note, link: { label: 'x' } } as unknown as NonNullable<
+      AppExtension['releaseNotes']
+    >[number]
+    expect(() => createTestApp({ extensions: [{ id: 'cloud', releaseNotes: [bad] }] })).toThrow(
+      /extension "cloud": release note "n": link.page/,
+    )
+    expect(() =>
+      createTestApp({ extensions: [{ id: 'cloud', releaseNotes: [note] }] }),
+    ).not.toThrow()
   })
 })

@@ -3,12 +3,14 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  ApiKeyRecord,
   ApiKeyProjectScope,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
   ApiKeyWorkspaceScope,
   CreateApiKeyData,
+  RevokedApiKey,
   WorkspaceChip,
   WorkspaceKeyCount,
 } from '../types.js'
@@ -49,7 +51,7 @@ interface WorkspaceScopeRow {
   revokedAt: string | null
 }
 interface ListedRow {
-  key: ApiKey
+  key: ApiKeyRecord
   createdByName: string | null
   projectScopes: unknown
   workspaceScopes: unknown
@@ -317,9 +319,25 @@ export class ApiKeysAdapter {
     }
   }
 
-  async getById(id: string): Promise<ApiKey | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
-    return rows[0] ?? null
+  /** The columns a key's record shows: what every list and answer selects, never the whole row. */
+  private recordColumns(k: AnyTable) {
+    return {
+      id: k.id,
+      level: k.level,
+      name: k.name,
+      keyPrefix: k.keyPrefix,
+      keySuffix: k.keySuffix,
+      permissions: k.permissions,
+      expiresAt: k.expiresAt,
+      lastUsedAt: k.lastUsedAt,
+      revokedAt: k.revokedAt,
+      createdAt: k.createdAt,
+    }
+  }
+
+  /** A revoke's answer: the record, and the hash a cache of keys forgets it by. */
+  private revokedColumns(k: AnyTable) {
+    return { ...this.recordColumns(k), keyHash: k.keyHash }
   }
 
   // ---- request-time auth --------------------------------------------------
@@ -340,7 +358,19 @@ export class ApiKeysAdapter {
 
     let query = this.db
       .select({
-        key: k,
+        // What a request is judged by. The hash is the caller's own; the rest of the row is not read.
+        key: {
+          id: k.id,
+          name: k.name,
+          keyPrefix: k.keyPrefix,
+          keySuffix: k.keySuffix,
+          level: k.level,
+          permissions: k.permissions,
+          expiresAt: k.expiresAt,
+          organizationId: k.organizationId,
+          createdBy: k.createdBy,
+          parentKeyId: k.parentKeyId,
+        },
         parentId: parent.id,
         parentRevokedAt: parent.revokedAt,
         parentExpiresAt: parent.expiresAt,
@@ -383,7 +413,7 @@ export class ApiKeysAdapter {
     const k = this.table
     const u = this.t.user ? aliasedTable(this.t.user, 'creator') : null
     return {
-      key: k,
+      key: this.recordColumns(k),
       createdByName: u ? u.name : sql<string | null>`null`,
       // fieldOf: without the creator join the statement is single-table, and
       // drizzle would leave `k.id` bare inside these subqueries.
@@ -619,7 +649,7 @@ export class ApiKeysAdapter {
    * project admin cannot kill a key homed at the organization. Null when no
    * such live key.
    */
-  async revoke(id: string, target: ApiKeyTarget): Promise<ApiKey | null> {
+  async revoke(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     const k = this.table
     const at =
       target.level === 'organization'
@@ -631,17 +661,18 @@ export class ApiKeysAdapter {
       .update(k)
       .set({ revokedAt: new Date().toISOString() })
       .where(and(eq(k.id, id), isNull(k.revokedAt), at))
-      .returning()
+      .returning(this.revokedColumns(k))
     return rows[0] ?? null
   }
 
   /**
    * One consumer revoking its own slice of a shared key: stamp that one scope
    * row, and if it was the key's last live scope, stamp the key dead too —
-   * both as one unit. Null when the key had no live slice for that place.
+   * both as one unit, which also answers the key as it stands: nothing is
+   * read after it. Null when the key had no live slice for that place.
    * Authorization (the caller manages that place) is the route's business.
    */
-  async revokeScope(target: ApiKeyScopeTarget): Promise<ApiKey | null> {
+  async revokeScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {
     const now = new Date().toISOString()
     const k = this.table
     const scopeTable = target.level === 'project' ? this.t.apiKeyProjects : this.t.apiKeyWorkspaces
@@ -652,7 +683,11 @@ export class ApiKeysAdapter {
         ? sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyProjects, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
         : sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyWorkspaces, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
 
-    const [sliceRows] = await atomicallyReturning<{ keyId: string }>(this.db, (tx) => [
+    // The slice this call stamped: the key's statement runs only behind it.
+    const stamped = aliasedTable(scopeTable, 'rs')
+    const stampedPlace = target.level === 'project' ? stamped.projectId : stamped.workspaceId
+    const sliceRevoked = sql`exists (select 1 from ${aliasedFrom(stamped)} where ${stamped.keyId} = ${k.id} and ${stampedPlace} = ${placeId} and ${stamped.revokedAt} = ${now})`
+    const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .update(scopeTable)
         .set({ revokedAt: now })
@@ -664,13 +699,17 @@ export class ApiKeysAdapter {
           ),
         )
         .returning({ keyId: scopeTable.keyId }),
+      // Dead only if that was its last live scope; either way the row answers the call.
       tx
         .update(k)
-        .set({ revokedAt: now })
-        .where(and(eq(k.id, target.keyId), isNull(k.revokedAt), sql`not ${live}`))
-        .returning({ id: k.id }),
+        .set({
+          revokedAt: sql`case when ${k.revokedAt} is null and not ${live} then ${now} else ${k.revokedAt} end`,
+        })
+        .where(and(eq(k.id, target.keyId), sliceRevoked))
+        .returning(this.revokedColumns(k)),
     ])
+    const [sliceRows, keyRows] = results as [{ keyId: string }[], RevokedApiKey[]]
     if (!sliceRows || sliceRows.length === 0) return null
-    return this.getById(target.keyId)
+    return keyRows?.[0] ?? null
   }
 }

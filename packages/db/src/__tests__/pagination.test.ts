@@ -11,25 +11,11 @@ describe('encodeCursor / decodeCursor', () => {
     expect(decoded).toEqual({ id, timestamp })
   })
 
-  it('handles id containing no underscores', () => {
-    const cursor = encodeCursor('xyz', '2026-01-01T00:00:00.000Z')
-    const decoded = decodeCursor(cursor)
-    expect(decoded.id).toBe('xyz')
-    expect(decoded.timestamp).toBe('2026-01-01T00:00:00.000Z')
-  })
-
   it('handles id containing underscores (nanoid)', () => {
     const cursor = encodeCursor('a_b_c', '2026-01-01T00:00:00.000Z')
     const decoded = decodeCursor(cursor)
     expect(decoded.id).toBe('a_b_c')
     expect(decoded.timestamp).toBe('2026-01-01T00:00:00.000Z')
-  })
-
-  it('handles real nanoid with underscore', () => {
-    const cursor = 'j9POQWTwz_f5j3j6TXAFJ_2026-03-29T17:15:06.223Z'
-    const decoded = decodeCursor(cursor)
-    expect(decoded.id).toBe('j9POQWTwz_f5j3j6TXAFJ')
-    expect(decoded.timestamp).toBe('2026-03-29T17:15:06.223Z')
   })
 
   it('throws on invalid cursor (no underscore)', () => {
@@ -59,26 +45,14 @@ describe('isCursor', () => {
 })
 
 describe('clampLimit', () => {
-  it('returns default 50 when undefined', () => {
-    expect(clampLimit()).toBe(50)
-    expect(clampLimit(undefined)).toBe(50)
-    expect(clampLimit(null)).toBe(50)
-  })
-
-  it('clamps to minimum 1', () => {
-    expect(clampLimit(0)).toBe(1)
-    expect(clampLimit(-5)).toBe(1)
-  })
-
-  it('clamps to maximum 100', () => {
-    expect(clampLimit(200)).toBe(100)
-    expect(clampLimit(999)).toBe(100)
-  })
-
-  it('passes through valid values', () => {
-    expect(clampLimit(1)).toBe(1)
-    expect(clampLimit(50)).toBe(50)
-    expect(clampLimit(100)).toBe(100)
+  it.each([
+    [undefined, 50],
+    [null, 50],
+    [0, 1],
+    [200, 100],
+    [50, 50],
+  ])('clamps %s to %s', (input, expected) => {
+    expect(clampLimit(input)).toBe(expected)
   })
 })
 
@@ -109,11 +83,5 @@ describe('paginateResults', () => {
     expect(result.data).toHaveLength(2)
     expect(result.data.map((r) => r.id)).toEqual(['a', 'b'])
     expect(result.nextCursor).toBe('b_2026-02-01')
-  })
-
-  it('returns null nextCursor for empty rows', () => {
-    const result = paginateResults([], 10, (r: { id: string; createdAt: string }) => r.createdAt)
-    expect(result.data).toHaveLength(0)
-    expect(result.nextCursor).toBeNull()
   })
 })

@@ -1,12 +1,21 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadReleaseNotes, parseFragment } from '../fragments.js'
+import { MAX_HIGHLIGHTS, MAX_SECTION_ITEMS } from '../body.js'
+import { loadReleaseNotes, MAX_SHORT_LENGTH, parseFragment } from '../fragments.js'
 import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from '../newest.js'
-import { fragmentFiles, RELEASE_NOTES_DIR, SELF_HOST_NOTES_DIR } from '../read-fs.js'
+import {
+  fragmentFiles,
+  IMAGES_DIR,
+  imageFiles,
+  RELEASE_NOTES_DIR,
+  SELF_HOST_NOTES_DIR,
+} from '../read-fs.js'
 
 function fragment(overrides: Record<string, string> = {}, body = 'What changed.'): string {
   const fields = {
+    kind: 'feature',
     tag: 'new',
     date: '2026-10-30T12:00:00.000Z',
     title: 'Audit log',
@@ -22,6 +31,7 @@ describe('parseFragment', () => {
   it('reads a fragment into a note whose id is the file slug', () => {
     expect(parseFragment('rel_audit', fragment())).toEqual({
       id: 'rel_audit',
+      kind: 'feature',
       tag: 'new',
       date: '2026-10-30T12:00:00.000Z',
       title: 'Audit log',
@@ -31,7 +41,7 @@ describe('parseFragment', () => {
   })
 
   it('reads a settings link as a settings destination', () => {
-    expect(parseFragment('x', fragment({ link: 'settings/members' })).link.page).toEqual({
+    expect(parseFragment('x', fragment({ link: 'settings/members' })).link?.page).toEqual({
       settings: 'members',
     })
   })
@@ -55,6 +65,9 @@ describe('parseFragment', () => {
     ['Cloud’s Integrations page', { link: 'integrations' }, 'which only Cloud has'],
     ['an unknown settings section', { link: 'settings/billing' }, 'unknown settings section'],
     ['an empty link label', { linkLabel: '' }, 'linkLabel is required'],
+    ['an unknown kind', { kind: 'essay' }, 'kind "essay" is not one of'],
+    ['a missing kind', { kind: '' }, 'kind is required'],
+    ['a feature without a link', { link: '', linkLabel: '' }, 'a feature needs a link'],
   ])('rejects %s, naming the file', (_name, overrides, message) => {
     expect(() => parseFragment('rel_bad', fragment(overrides))).toThrow(
       new RegExp(`release-notes/rel_bad\\.md: .*${message}`),
@@ -84,12 +97,18 @@ describe('parseFragment', () => {
   })
 
   it.each([
-    ['bold', 'This is **big**.'],
-    ['code', 'Use `pnpm dev`.'],
-    ['a link', 'See [the docs](https://x.dev).'],
-    ['two paragraphs', 'One.\n\nTwo.'],
-  ])('rejects Markdown in the body: %s', (_name, body) => {
-    expect(() => parseFragment('x', fragment({}, body))).toThrow('plain-text paragraph')
+    ['bold', 'This is **big**.', 'plain text'],
+    ['code', 'Use `pnpm dev`.', 'plain text'],
+    ['a link', 'See [the docs](https://x.dev).', 'plain text'],
+    ['a Markdown heading', '# Heading\nthen text.', 'the paragraph has no headings'],
+    ['a heading inside the paragraph', 'Text\n# Heading', 'the paragraph has no headings'],
+    ['a second paragraph', 'One.\n\nTwo.', 'is not a "- " point'],
+    ['a list before the paragraph', '- a\n- b', 'start the body with a paragraph'],
+    ['points on a feature', 'Summary.\n\n- a', 'a note with points is a launch'],
+    ['a bold lead on a feature', 'Summary.\n\n- **A.** b', 'only a launch'],
+    ['an Improvements list on a feature', 'Summary.\n\n### Fixes\n- a', 'only a fixes note'],
+  ])('rejects a body with %s', (_name, body, message) => {
+    expect(() => parseFragment('x', fragment({}, body))).toThrow(message)
   })
 
   it('joins a body wrapped over several lines into one paragraph', () => {
@@ -101,6 +120,147 @@ describe('parseFragment', () => {
   it('rejects an empty body and a missing frontmatter', () => {
     expect(() => parseFragment('x', fragment({}, ''))).toThrow('body is required')
     expect(() => parseFragment('x', 'just text')).toThrow('missing frontmatter')
+  })
+})
+
+describe('the four kinds of note', () => {
+  const shot = { image: 'a.webp', imageAlt: 'The page' }
+  const images = new Set(['a.webp'])
+  const launch = (body: string, overrides: Record<string, string> = {}) =>
+    parseFragment('x', fragment({ kind: 'launch', ...shot, ...overrides }, body), images)
+
+  it('reads a launch’s points in order, with their bold leads', () => {
+    const note = launch(
+      'What changed,\nin short.\n\n- **Passkeys.** Sign in\n  with a key\n- #1 on the list',
+    )
+    expect(note.body).toBe('What changed, in short.')
+    expect(note.highlights).toEqual([
+      { lead: 'Passkeys.', text: 'Sign in with a key' },
+      { text: '#1 on the list' },
+    ])
+  })
+
+  it.each([
+    ['without a screenshot', 'S.\n\n- a\n- b', { image: '', imageAlt: '' }, 'needs a screenshot'],
+    ['with one point', 'S.\n\n- a', {}, 'at least 2'],
+    [
+      'with too many points',
+      `S.\n\n${Array.from({ length: MAX_HIGHLIGHTS + 1 }, (_, i) => `- P${i}`).join('\n')}`,
+      {},
+      `at most ${MAX_HIGHLIGHTS} points`,
+    ],
+    ['with Markdown inside a point', 'S.\n\n- Use **this**\n- b', {}, 'plain text'],
+    [
+      'with a paragraph after its points',
+      'S.\n\n- a\n- b\n\nClosing remark.',
+      {},
+      'is not a "- " point',
+    ],
+    ['with a heading inside its points', 'S.\n\n- a\n# H\n- b', {}, 'is not a heading here'],
+    ['with a malformed point', 'S.\n\n- a\n-b\n- c', {}, '"-b" is not a "- " point'],
+    ['with an empty point', 'S.\n\n- a\n-\n- c', {}, '"-" is not a "- " point'],
+    ['with an empty bold lead', 'S.\n\n- ** ** a\n- b', {}, 'a bold lead is written'],
+    [
+      'with the full stop outside the lead',
+      'S.\n\n- **Passkeys**. Sign in\n- b',
+      {},
+      'a bold lead is written',
+    ],
+  ])('rejects a launch %s', (_name, body, overrides, message) => {
+    expect(() => launch(body, overrides)).toThrow(message)
+  })
+
+  it('reads a short note with no link', () => {
+    const note = parseFragment(
+      'x',
+      fragment({ kind: 'short', link: '', linkLabel: '' }, 'Keys expire on the day you pick.'),
+    )
+    expect(note).toMatchObject({ kind: 'short', body: 'Keys expire on the day you pick.' })
+    expect(note).not.toHaveProperty('link')
+  })
+
+  it.each([
+    ['a picture', { ...shot }, 'Short.', 'has no picture'],
+    ['points', {}, 'Short.\n\n- a', 'has no points'],
+    [
+      'too much text',
+      {},
+      'x'.repeat(MAX_SHORT_LENGTH + 1),
+      `at most ${MAX_SHORT_LENGTH} characters`,
+    ],
+  ])('rejects a short note with %s', (_name, overrides, body, message) => {
+    expect(() =>
+      parseFragment('x', fragment({ kind: 'short', ...overrides }, body), images),
+    ).toThrow(message)
+  })
+
+  it('reads a fixes note’s lists under their headings', () => {
+    const body =
+      'Smaller changes this week.\n\n### Improvements\n- Faster saves\n\n### Fixes\n- A long fix\n  that wraps\n- Another'
+    const note = parseFragment(
+      'x',
+      fragment({ kind: 'fixes', tag: 'fixed', link: '', linkLabel: '' }, body),
+    )
+    expect(note.sections).toEqual([
+      { heading: 'Improvements', items: ['Faster saves'] },
+      { heading: 'Fixes', items: ['A long fix that wraps', 'Another'] },
+    ])
+    expect(note).not.toHaveProperty('highlights')
+  })
+
+  it.each([
+    ['tagged new', { tag: 'new' }, 'S.\n\n### Fixes\n- a', 'tagged improved or fixed'],
+    ['with points outside a list', {}, 'S.\n\n- a', 'under "### Improvements"'],
+    ['with an unknown heading', {}, 'S.\n\n### Misc\n- a', 'is not one of Improvements, Fixes'],
+    ['with an empty list', {}, 'S.\n\n### Fixes\n\n### Improvements\n- a', '"Fixes" has no points'],
+    [
+      'with a paragraph after its list',
+      {},
+      'S.\n\n### Fixes\n- a\n\nThanks to all.',
+      'is not a "- " point',
+    ],
+    [
+      'with a ## heading',
+      {},
+      'S.\n\n### Fixes\n- a\n## Improvements\n- b',
+      'is not a heading here',
+    ],
+    ['with a heading twice', {}, 'S.\n\n### Fixes\n- a\n### Fixes\n- b', 'appears twice'],
+    [
+      'with too many points',
+      {},
+      `S.\n\n### Fixes\n${Array.from({ length: MAX_SECTION_ITEMS + 1 }, (_, i) => `- F${i}`).join('\n')}`,
+      `more than ${MAX_SECTION_ITEMS}`,
+    ],
+  ])('rejects a fixes note %s', (_name, overrides, body, message) => {
+    expect(() =>
+      parseFragment('x', fragment({ kind: 'fixes', tag: 'fixed', ...overrides }, body)),
+    ).toThrow(message)
+  })
+
+  it('rejects a link label without a link', () => {
+    expect(() => parseFragment('x', fragment({ kind: 'short', link: '' }, 'S.'))).toThrow(
+      'linkLabel without a link',
+    )
+  })
+  it('reads an image with its alt text, checked against the images there are', () => {
+    const raw = fragment({ image: 'audit.webp', imageAlt: 'The audit log, filtered' })
+    expect(parseFragment('x', raw, new Set(['audit.webp'])).image).toEqual({
+      file: 'audit.webp',
+      alt: 'The audit log, filtered',
+    })
+  })
+
+  it.each([
+    ['an image without alt text', { image: 'a.webp' }, 'imageAlt is required'],
+    ['alt text without an image', { imageAlt: 'Something' }, 'imageAlt without an image'],
+    ['an image that is not there', { image: 'gone.webp', imageAlt: 'x' }, 'not in the images'],
+    ['an image path', { image: '../a.webp', imageAlt: 'x' }, 'lower-case .webp'],
+    ['an image of another type', { image: 'a.png', imageAlt: 'x' }, 'lower-case .webp'],
+  ])('rejects %s, naming the file', (_name, overrides, message) => {
+    expect(() => parseFragment('rel_bad', fragment(overrides), new Set(['a.webp']))).toThrow(
+      new RegExp(`release-notes/rel_bad\\.md: .*${message}`),
+    )
   })
 })
 
@@ -163,11 +323,37 @@ describe('the release notes on disk', () => {
   it.each([
     ['release-notes/', RELEASE_NOTES_DIR],
     ['release-notes/self-host/', SELF_HOST_NOTES_DIR],
-  ])('parses every fragment in %s', (_name, dir) => {
+  ])('parses every fragment in %s, with the images it names', (_name, dir) => {
     const files = fragmentFiles(dir)
     const total = Object.keys(files).length
     expect(total).toBeGreaterThan(0)
-    expect(loadReleaseNotes(files, total)).toHaveLength(total)
+    expect(loadReleaseNotes(files, total, undefined, imageFiles())).toHaveLength(total)
+  })
+
+  it('offers only .webp screenshots, never a dotfile an editor or Finder left', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'whats-new-'))
+    for (const file of ['a.webp', '.DS_Store', 'b.png']) writeFileSync(join(dir, file), '')
+    expect([...imageFiles(dir)]).toEqual(['a.webp'])
+  })
+
+  // The changelog reads as a mix, not one template repeated.
+  it('uses at least three kinds of note', () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const kinds = new Set(
+      loadReleaseNotes(files, Infinity, undefined, imageFiles()).map((n) => n.kind),
+    )
+    expect(kinds.size).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps every screenshot small and in use', () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const used = new Set(
+      loadReleaseNotes(files, Infinity, undefined, imageFiles()).map((n) => n.image?.file),
+    )
+    for (const file of imageFiles()) {
+      expect(used, `${file} is not named by any note`).toContain(file)
+      expect(statSync(join(IMAGES_DIR, file)).size, file).toBeLessThan(200 * 1024)
+    }
   })
 
   it('never reuses an id between the two folders', () => {

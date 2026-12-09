@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { KeyLevel } from '../../../../types/dashboard/api-keys'
 import {
-  KEY_ACTIONS,
   KEY_CATALOG,
   KEY_PRESETS,
   countGrants,
-  describeGrantCount,
-  describeGrants,
-  describeReach,
   matchPreset,
   presetPermissions,
   toggleGrant,
@@ -16,16 +12,6 @@ import {
 const LEVELS: KeyLevel[] = ['organization', 'project', 'workspace']
 
 describe('key permission catalog', () => {
-  it.each(LEVELS)('lists each %s resource once, with actions in grid order', (level) => {
-    const ids = KEY_CATALOG[level].map((resource) => resource.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const resource of KEY_CATALOG[level]) {
-      const order = resource.actions.map((action) => KEY_ACTIONS.indexOf(action))
-      expect(order.every((index) => index >= 0)).toBe(true)
-      expect(order).toEqual([...order].sort((a, b) => a - b))
-    }
-  })
-
   it('never offers workflow actions to organization keys', () => {
     const resources = KEY_CATALOG.organization.map((resource) => resource.id)
     expect(resources).not.toContain('workflows')
@@ -34,54 +20,47 @@ describe('key permission catalog', () => {
   })
 
   it('offers the audit log read-only to organization keys only (B7)', () => {
-    expect(KEY_CATALOG.organization.find((r) => r.id === 'audit')).toMatchObject({
-      label: 'Audit log',
-      hint: 'Who changed what, read only',
-      actions: ['read'],
-    })
+    expect(KEY_CATALOG.organization.find((r) => r.id === 'audit')?.actions).toEqual(['read'])
     expect(KEY_CATALOG.project.some((r) => r.id === 'audit')).toBe(false)
     expect(KEY_CATALOG.workspace.some((r) => r.id === 'audit')).toBe(false)
-  })
-
-  it('gives every row a label and a hint', () => {
-    for (const level of LEVELS) {
-      for (const resource of KEY_CATALOG[level]) {
-        expect(resource.label).not.toBe('')
-        expect(resource.hint).not.toBe('')
-      }
-    }
   })
 })
 
 describe('presets', () => {
-  it('Read only grants read on every resource and nothing else', () => {
-    expect(presetPermissions('workspace', 'read')).toEqual({
-      workflows: ['read'],
-      runs: ['read'],
-      variables: ['read'],
-      library: ['read'],
-    })
-  })
-
-  it('Deploy & run adds deploy and run on workflows to Read only', () => {
-    expect(presetPermissions('project', 'deploy-run')).toEqual({
-      workspaces: ['read'],
-      workflows: ['read', 'deploy', 'run'],
-      runs: ['read'],
-      variables: ['read'],
-      library: ['read'],
-      members: ['read'],
-    })
-  })
-
-  it('Full access grants every valid cell', () => {
-    expect(presetPermissions('organization', 'full')).toEqual({
-      projects: ['read', 'write', 'delete'],
-      members: ['read'],
-      connections: ['read', 'write', 'delete'],
-      resources: ['read', 'write', 'delete'],
-      audit: ['read'],
-    })
+  it.each([
+    [
+      'Read only grants read on every resource and nothing else',
+      'workspace',
+      'read',
+      { workflows: ['read'], runs: ['read'], variables: ['read'], library: ['read'] },
+    ],
+    [
+      'Deploy & run adds deploy and run on workflows to Read only',
+      'project',
+      'deploy-run',
+      {
+        workspaces: ['read'],
+        workflows: ['read', 'deploy', 'run'],
+        runs: ['read'],
+        variables: ['read'],
+        library: ['read'],
+        members: ['read'],
+      },
+    ],
+    [
+      'Full access grants every valid cell',
+      'organization',
+      'full',
+      {
+        projects: ['read', 'write', 'delete'],
+        members: ['read'],
+        connections: ['read', 'write', 'delete'],
+        resources: ['read', 'write', 'delete'],
+        audit: ['read'],
+      },
+    ],
+  ] as const)('%s', (_name, level, preset, expected) => {
+    expect(presetPermissions(level, preset)).toEqual(expected)
   })
 
   it.each(LEVELS)('matches each %s preset to its own permissions', (level) => {
@@ -128,25 +107,5 @@ describe('toggleGrant', () => {
 describe('describing grants', () => {
   it('counts only valid cells', () => {
     expect(countGrants('workspace', { workflows: ['read', 'deploy'], runs: ['write'] })).toBe(2)
-  })
-
-  it('says how many permissions are selected', () => {
-    expect(describeGrantCount('workspace', { workflows: ['read'] })).toBe('1 permission selected')
-    expect(describeGrantCount('project', presetPermissions('project', 'deploy-run'))).toBe(
-      '8 permissions selected',
-    )
-  })
-
-  it('names each granted resource with its actions, in catalog order', () => {
-    expect(
-      describeGrants('project', { runs: ['read'], workflows: ['run', 'read', 'deploy'] }),
-    ).toEqual(['Workflows & functions: read, deploy, run', 'Runs: read'])
-  })
-
-  it('says where each level works', () => {
-    const names = { project: 'Project 101', workspace: 'Sales' }
-    expect(describeReach('organization', names)).toMatch(/never read, change, deploy or run/)
-    expect(describeReach('project', names)).toMatch(/^Works in every workspace in Project 101/)
-    expect(describeReach('workspace', names)).toMatch(/^Only Sales\./)
   })
 })

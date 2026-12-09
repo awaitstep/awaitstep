@@ -460,6 +460,39 @@ describe.each([
       expect(ops.find((t) => t.chosen)?.id).toBe('c-prod')
       expect(await h.adapter.listDeployTargets('p-202', 'ws-202')).toEqual([])
     })
+
+    it('names the provider Deploy would pick first, as the list would: chosen, else first by name', async () => {
+      await add(['c-prod', 'c-sandbox'])
+      await h.db
+        .update(h.schema.connections)
+        .set({ provider: 'other' })
+        .where(inArray(h.schema.connections.id, ['c-sandbox']))
+      const picked = async (projectId: string, workspaceId: string | null) => {
+        const provider = await h.adapter.getChosenDeployProvider(projectId, workspaceId)
+        // The same answer as reading every account and picking in JS.
+        const targets = await h.adapter.listDeployTargets(projectId, workspaceId)
+        const first = targets.find((target) => target.chosen) ?? targets[0]
+        expect(provider).toBe(first?.provider ?? null)
+        return provider
+      }
+      // The project's default (c-prod, added first).
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      await h.adapter.setWorkspaceConnection({
+        projectId: 'p-101',
+        workspaceId: 'ws-sales',
+        connectionId: 'c-sandbox',
+        setBy: 'u-ama',
+      })
+      // The workspace's own over the default; another workspace and no workspace keep the default.
+      expect(await picked('p-101', 'ws-sales')).toBe('other')
+      expect(await picked('p-101', 'ws-ops')).toBe('cloudflare')
+      expect(await picked('p-101', null)).toBe('cloudflare')
+      // No default: the first by name.
+      await h.db.update(h.schema.projectConnections).set({ isDefault: false })
+      await h.db.delete(h.schema.workspaceConnections)
+      expect(await picked('p-101', 'ws-sales')).toBe('cloudflare')
+      expect(await picked('p-202', 'ws-202')).toBeNull()
+    })
   })
 
   describe('removing an account', () => {
@@ -471,6 +504,7 @@ describe.each([
         connectionId: 'c-sandbox',
         setBy: 'u-ama',
       })
+      // An added account is only taken off: nothing was deleted, so nothing comes back.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-sandbox')).toEqual({
         name: 'Marketing sandbox',
         owned: false,
@@ -516,9 +550,11 @@ describe.each([
     it('deletes an owned one, and the one account left becomes the default', async () => {
       await add(['c-prod'])
       await h.adapter.createProjectConnection(owned({ makeDefault: true }))
+      // The row it deleted comes back, for its grant to be withdrawn.
       expect(await h.adapter.removeProjectConnection('p-101', 'c-own')).toMatchObject({
         owned: true,
         wasDefault: true,
+        deleted: { id: 'c-own', provider: 'cloudflare', name: 'Checkout staging' },
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(0)
       const listed = await h.adapter.listProjectConnections('p-101', 'org-acme')
@@ -572,7 +608,7 @@ describe.each([
         .set({ connectionId })
         .where(inArray(h.schema.deployments.id, ['d-1', 'd-2']))
 
-    it('names in deployedFrom only the workspaces the reader can open', async () => {
+    it('names and counts deployments only from the workspaces the reader can open', async () => {
       await add(['c-prod'])
       await deployWith('c-prod')
       // d-1/d-2 are Sales's; move one workflow's deploy into Ops, which Dan can't open.
@@ -582,8 +618,10 @@ describe.each([
         .where(eq(h.schema.workflows.id, 'wf-enrich'))
       const forAma = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-ama')
       expect(forAma?.connections[0]?.deployedFrom).toEqual(['Ops'])
+      expect(forAma?.connections[0]?.deployments.count).toBe(2)
       const forDan = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-dan')
       expect(forDan?.connections[0]?.deployedFrom).toEqual([])
+      expect(forDan?.connections[0]?.deployments).toEqual({ count: 0, lastAt: null })
     })
 
     it('keeps an owned account workflows are still deployed with, naming them', async () => {
@@ -622,19 +660,6 @@ describe.each([
         blockedElsewhere: 1,
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(1)
-    })
-
-    it('counts deployments only from the workspaces the reader can open', async () => {
-      await add(['c-prod'])
-      await deployWith('c-prod')
-      await h.db
-        .update(h.schema.workflows)
-        .set({ workspaceId: 'ws-ops' })
-        .where(eq(h.schema.workflows.id, 'wf-enrich'))
-      const forAma = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-ama')
-      expect(forAma?.connections[0]?.deployments.count).toBe(2)
-      const forDan = await h.adapter.listProjectConnections('p-101', 'org-acme', 'u-dan')
-      expect(forDan?.connections[0]?.deployments).toEqual({ count: 0, lastAt: null })
     })
 
     it('removes a shared account however it is deployed: its credentials stay in the org', async () => {

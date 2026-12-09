@@ -1,7 +1,7 @@
 import type { ProviderConfig } from '@awaitstep/codegen'
 import type { ArtifactIR } from '@awaitstep/ir'
 import { globalEnvRefName } from '@awaitstep/ir'
-import type { DatabaseAdapter, ResolvedEnvVar, Workflow } from '@awaitstep/db'
+import type { DatabaseAdapter, ResolvedEnvVar, Workflow, WorkflowScope } from '@awaitstep/db'
 import type { AppNodeRegistry } from './node-registry.js'
 
 export function collectRequiredEnvVars(ir: ArtifactIR, nodeRegistry?: AppNodeRegistry): string[] {
@@ -27,7 +27,7 @@ export interface WorkflowPlace {
 }
 
 /** The workflow's own place, from its row. */
-export function placeOf(organizationId: string, workflow: Workflow): WorkflowPlace {
+export function placeOf(organizationId: string, workflow: WorkflowScope): WorkflowPlace {
   return { organizationId, projectId: workflow.projectId, workspaceId: workflow.workspaceId }
 }
 
@@ -79,25 +79,6 @@ export async function resolveWorkflowEnvVars(
       : { value: undefined, isSecret: wVar.isSecret }
   }
   return resolved
-}
-
-/**
- * The referenced names a project and its org cannot supply — what a workflow
- * moved into the project would lose. Its destination workspace is decided
- * by the move itself, so a value set only in one workspace there is not
- * counted on.
- */
-export async function unresolvableEnvRefs(
-  db: DatabaseAdapter,
-  organizationId: string,
-  projectId: string,
-  workflow: Workflow,
-): Promise<string[]> {
-  const workflowVars = await db.decodeWorkflowEnvVars(workflow)
-  const referenced = referencedNames(workflowVars)
-  const found = await db.findEnvVarsByNames(organizationId, referenced, projectId)
-  const available = new Set(found.map((envVar) => envVar.name))
-  return referenced.filter((name) => !available.has(name))
 }
 
 export async function resolveAndValidateEnvVars(

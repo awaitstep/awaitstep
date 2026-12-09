@@ -9,12 +9,13 @@ import {
   notExists,
   exists,
   inArray,
+  isNull,
   isNotNull,
   aliasedTable,
   sql,
   type SQL,
 } from 'drizzle-orm'
-import type { Deployment, DeploymentListItem } from '../types.js'
+import type { Deployment, DeploymentInFlightRow, DeploymentListItem } from '../types.js'
 import type { DeploymentLibraryVersion } from '../library-types.js'
 import {
   IN_FLIGHT_DEPLOYMENT_STATUSES,
@@ -25,8 +26,10 @@ import {
   type CancelDeploymentOutcome,
   type SettleDeploymentData,
   type StartDeploymentData,
+  type StartDeploymentResult,
 } from '../deployment-status.js'
-import { atomically } from './atomic.js'
+import { isUniqueViolation } from '../db-errors.js'
+import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
@@ -194,9 +197,49 @@ export class DeploymentsAdapter {
    * Records a deploy as it starts: its row in `deploying`, with the library
    * versions it bundles. In the same unit, this workflow's deploys still
    * marked running but started before `staleBefore` — left by a server that
-   * stopped mid-deploy — are settled as failed.
+   * stopped mid-deploy — are settled as failed. The partial unique index on
+   * `(workflow_id)` where the status is in flight is what makes one deploy at
+   * a time race-proof: a second insert violates it and answers `busy` with the
+   * running row's id, never a check-then-insert.
+   *
+   * The running row is read only on a conflict: the refused unit wrote
+   * nothing, so the read can't be folded into it. When that read finds no
+   * running deploy, the one that refused this start settled in between, and
+   * the start is tried once more. A unique violation that no running deploy
+   * explains (a duplicate id, a repeated library entry) is thrown as is,
+   * never answered as `busy`.
    */
-  async start(data: StartDeploymentData, staleBefore: string): Promise<void> {
+  async start(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.record(data, staleBefore)
+        return { busy: null }
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error
+        const running = await this.runningId(data.workflowId)
+        if (running) return { busy: { deploymentId: running } }
+        if (attempt >= 2) throw error
+      }
+    }
+  }
+
+  /** The id of the workflow's in-flight deploy; null when none runs. */
+  private async runningId(workflowId: string): Promise<string | null> {
+    const rows: Array<{ id: string }> = await this.db
+      .select({ id: this.table.id })
+      .from(this.table)
+      .where(
+        and(
+          eq(this.table.workflowId, workflowId),
+          inArray(this.table.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
+        ),
+      )
+      .limit(1)
+    return rows[0]?.id ?? null
+  }
+
+  /** `start`'s one unit: settles stale running rows, inserts the row, its report key and library. */
+  private async record(data: StartDeploymentData, staleBefore: string): Promise<void> {
     const now = new Date().toISOString()
     const row = {
       id: data.id,
@@ -232,7 +275,10 @@ export class DeploymentsAdapter {
           and(
             eq(this.table.workflowId, data.workflowId),
             inArray(this.table.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
-            lt(this.table.startedAt, staleBefore),
+            // A running row with no `started_at` is an orphan from before
+            // deploys were recorded as they ran: it reads as stale everywhere
+            // else, so it is settled here too (as `staleWhere` treats it).
+            or(isNull(this.table.startedAt), lt(this.table.startedAt, staleBefore)),
           ),
         ),
       tx.insert(this.table).values(row),
@@ -461,19 +507,60 @@ export class DeploymentsAdapter {
   }
 
   /**
+   * The workflow's running deploy, as the deploy page shows it: the version
+   * going out, the account, who started it and when. One statement: the
+   * connection is joined only when it belongs to the workflow's organization,
+   * and a row left running past the stale window reads as nothing (a new
+   * deploy may start). Null when no deploy is in flight.
+   */
+  async readInFlight(workflowId: string): Promise<DeploymentInFlightRow | null> {
+    const t = this.table
+    const wf = aliasedTable(this.workflows, 'difw')
+    const p = aliasedTable(this.projects, 'difp')
+    const c = aliasedTable(this.connections, 'difc')
+    const rows: DeploymentInFlightRow[] = await this.db
+      .select({
+        deploymentId: t.id,
+        status: t.status,
+        version: t.versionNumber,
+        accountName: c.name,
+        startedByName: this.user.name,
+        startedAt: t.startedAt,
+      })
+      .from(t)
+      .innerJoin(wf, eq(wf.id, t.workflowId))
+      .innerJoin(p, eq(p.id, wf.projectId))
+      .leftJoin(c, and(eq(c.id, t.connectionId), eq(c.organizationId, p.organizationId)))
+      .leftJoin(this.user, eq(this.user.id, t.createdBy))
+      .where(
+        and(
+          eq(t.workflowId, workflowId),
+          inArray(t.status, [...IN_FLIGHT_DEPLOYMENT_STATUSES]),
+          freshWhere(t, staleBefore()),
+        ),
+      )
+      .limit(1)
+    return rows[0] ?? null
+  }
+
+  /**
    * Marks the workflow's successful deployments on one account, made before
    * `before`, as taken down — by whom and when. The rows stay as its history.
+   * The worker is already destroyed when this runs, so it records that rather
+   * than refuse: a lock set meanwhile would leave the rows saying live while
+   * nothing answers. Answers whether anything changed (false when another
+   * take down got there first).
    */
   async takeDownOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const k = this.reportKeys
     const t = this.table
     const held = this.heldBy(eq(t.workflowId, workflowId), eq(t.connectionId, connectionId))
-    await atomically(this.db, (tx) => [
+    const [updated] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
       tx
         .update(this.table)
         .set({ status: 'taken_down', takenDownAt: new Date().toISOString(), takenDownBy })
@@ -484,7 +571,8 @@ export class DeploymentsAdapter {
             eq(this.table.status, 'success'),
             lte(this.table.createdAt, before),
           ),
-        ),
+        )
+        .returning({ id: this.table.id }),
       // Nothing left there may report any more.
       tx
         .delete(k)
@@ -495,8 +583,10 @@ export class DeploymentsAdapter {
             lte(k.createdAt, before),
             notExists(held),
           ),
-        ),
+        )
+        .returning({ workflowId: k.workflowId }),
     ])
+    return updated.length > 0
   }
 }
 
@@ -510,6 +600,11 @@ function staleWhere(t: AnyTable, cutoff: string) {
     IN_FLIGHT_DEPLOYMENT_STATUSES.map((s) => sql`${s}`),
     sql`, `,
   )}) and (${t.startedAt} is null or ${t.startedAt} < ${cutoff})`
+}
+
+/** A running row still within the stale window: the complement of `staleWhere`. */
+function freshWhere(t: AnyTable, cutoff: string) {
+  return sql`${t.startedAt} is not null and ${t.startedAt} >= ${cutoff}`
 }
 
 function isStale(startedAt: string | null, cutoff: string): boolean {

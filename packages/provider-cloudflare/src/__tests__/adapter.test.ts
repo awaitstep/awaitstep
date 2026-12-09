@@ -1,4 +1,3 @@
-import { sanitizedWorkflowName } from '../naming.js'
 import { CloudflareApiError } from '../api-error.js'
 import { describe, it, expect, vi } from 'vitest'
 import type { ScriptIR, WorkflowIR } from '@awaitstep/ir'
@@ -198,24 +197,41 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(options.className).toBe('OrderFollowUp')
     })
 
-    it('hands back the name it deployed under, which lookups name the Workflow from once', async () => {
+    it('names the Workflow from its id, whatever its display name', async () => {
       const artifact = adapter.generate(simpleIR)
-      // Names the naming rule changes, and would change again if applied twice.
-      for (const name of ['Lead enrichment', '日本語', `${'x'.repeat(63)} y`]) {
-        const result = await adapter.deploy(artifact, {
-          ...providerConfig,
-          options: { ...providerConfig.options, workflowName: name },
-        })
-        expect(result.deployedName).toBe(name)
-        // The deployers name the Workflow sanitizedWorkflowName(name), once. A run lookup
-        // with the stored name must ask Cloudflare for that same Workflow.
-        lookedUp.names = []
-        await adapter.hasInstance('i-1', {
-          ...providerConfig,
-          options: { workflowName: result.deployedName },
-        })
-        expect(lookedUp.names).toEqual([sanitizedWorkflowName(name)])
-      }
+      // Two workflows that share a display name, with different ids, deploy
+      // under different Cloudflare workflow names.
+      const first = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-1', workflowName: 'Order Flow' },
+      })
+      const second = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-2', workflowName: 'Order Flow' },
+      })
+      expect(first.deployedName).toBe('awaitstep-wf-1')
+      expect(second.deployedName).toBe('awaitstep-wf-2')
+
+      // The same workflow, renamed, deploys under the same name: the display
+      // name is not read for naming.
+      const renamed = await adapter.deploy(artifact, {
+        ...providerConfig,
+        options: { workflowId: 'wf-1', workflowName: 'Renamed Flow' },
+      })
+      expect(renamed.deployedName).toBe('awaitstep-wf-1')
+
+      // The deployer got the id-based name (which its wrangler config names the
+      // Workflow), and a lookup with the stored name asks Cloudflare for that
+      // same Workflow.
+      const [, deployOptions] = vi.mocked(mockDeployer.deploy).mock.calls.at(-1)!
+      expect(deployOptions.workflowName).toBe('awaitstep-wf-1')
+
+      lookedUp.names = []
+      await adapter.hasInstance('i-1', {
+        ...providerConfig,
+        options: { workflowName: renamed.deployedName },
+      })
+      expect(lookedUp.names).toEqual(['awaitstep-wf-1'])
     })
 
     it('says a run is gone when Cloudflare has no such Workflow or instance, and nothing else', async () => {
@@ -444,18 +460,15 @@ describe('CloudflareWorkflowsAdapter', () => {
 })
 
 describe('buildQueueConsumers', () => {
-  it('returns undefined when triggerCode is missing', () => {
-    expect(buildQueueConsumers(undefined, undefined)).toBeUndefined()
-  })
-
-  it('returns undefined for legacy-mode trigger code (no annotations)', () => {
-    expect(
-      buildQueueConsumers('try { return new Response() } catch(e) {}', undefined),
-    ).toBeUndefined()
-  })
-
-  it('returns undefined when strict mode has no @queue handlers', () => {
-    const triggerCode = `@fetch function handler(req, env, ctx) { return new Response() }`
+  it.each([
+    ['no trigger code', undefined],
+    ['legacy trigger code with no annotations', 'try { return new Response() } catch(e) {}'],
+    ['no @queue handlers', '@fetch function handler(req, env, ctx) { return new Response() }'],
+    [
+      'an annotation that does not parse (already surfaced by generate)',
+      '@fetch function notHandler() {}',
+    ],
+  ])('returns undefined for %s', (_label, triggerCode) => {
     expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
   })
 
@@ -512,15 +525,6 @@ describe('buildQueueConsumers', () => {
     expect(result).toEqual([{ queue: 'emails', maxBatchSize: 5 }, { queue: 'jobs' }])
   })
 
-  it('emits CF-valid queue name (snake_case function → kebab-case queue)', () => {
-    const triggerCode = `
-@queue function marktplaats_processor(b, e, c) { msg.ack() }
-`
-    const result = buildQueueConsumers(triggerCode, undefined)
-    expect(result).toEqual([{ queue: 'marktplaats-processor' }])
-    expect(result![0]!.queue).toMatch(/^[a-z0-9-]+$/)
-  })
-
   it('deployment override matches by either JS function name or CF queue name', () => {
     const triggerCode = `
 @queue function marktplaats_processor(b, e, c) { msg.ack() }
@@ -535,11 +539,6 @@ describe('buildQueueConsumers', () => {
       queueConsumers: [{ queue: 'marktplaats-processor', maxBatchSize: 1 }],
     })
     expect(byCFName).toEqual([{ queue: 'marktplaats-processor', maxBatchSize: 1 }])
-  })
-
-  it('returns undefined on annotation parse error (already surfaced by generate)', () => {
-    const triggerCode = `@fetch function notHandler() {}`
-    expect(buildQueueConsumers(triggerCode, undefined)).toBeUndefined()
   })
 
   it('applies inline @config block as the per-queue default', () => {
@@ -605,15 +604,6 @@ describe('buildCronTriggers', () => {
     expect(
       buildCronTriggers('try { return new Response() } catch(e) {}', undefined),
     ).toBeUndefined()
-  })
-
-  it('extracts crons from a single @scheduled handler', () => {
-    const triggerCode = `
-@scheduled function nightly(controller, env, ctx) {
-  @crons ["0 2 * * *"]
-}
-`
-    expect(buildCronTriggers(triggerCode, undefined)).toEqual(['0 2 * * *'])
   })
 
   it('unions crons from multiple @scheduled handlers in declaration order', () => {

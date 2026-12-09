@@ -191,6 +191,7 @@ async function deployed(ir: WorkflowIR, reportsUrl: string | null): Promise<Depl
     kind: 'workflow',
     workflowId: 'tracked-wf',
     workflowName: 'Orders',
+    className: bundle.entryClass,
     compatibilityDate: '2026-01-01',
   })
   const mf = new Miniflare({

@@ -30,7 +30,7 @@ import {
   pastedCredentialError,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
-import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
+import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
 
 const projectsFields = {
   /** Serves every project, including ones created later. */
@@ -118,7 +118,7 @@ export function createConnectionRoutes() {
   // Every account connected here comes with a pasted token; OAuth connects through its own routes.
   connections.post(
     '/',
-    requireFeature('connections.apiTokens'),
+    requirePastedTokens(),
     zValidator('json', createConnectionSchema),
     async (c) => {
       const db = c.get('db')
@@ -156,7 +156,7 @@ export function createConnectionRoutes() {
 
   connections.post(
     '/verify-token',
-    requireFeature('connections.apiTokens'),
+    requirePastedTokens(),
     zValidator(
       'json',
       z.object({
@@ -202,19 +202,21 @@ export function createConnectionRoutes() {
 
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
-    if (body.credentials && featureOff(c, 'connections.apiTokens')) {
-      return switchedOff(c, 'connections.apiTokens')
-    }
-    if (body.credentials && authKindOf(before.credentials) === 'oauth') {
-      return c.json(
-        { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
-        400,
-      )
-    }
+    const refusal = body.credentials ? pastedTokenRefusal(c) : null
+    if (refusal) return refusal
     if (body.credentials) {
+      // Only a new token reads what is stored: the account it is merged onto.
+      const stored = await db.getProviderConnectionById(id, organizationId)
+      if (!stored) return c.json({ error: 'Not found' }, 404)
+      if (authKindOf(stored.credentials) === 'oauth') {
+        return c.json(
+          { error: 'This connection uses OAuth. Reconnect it instead of replacing a token.' },
+          400,
+        )
+      }
       const pasted = pastedCredentialError(body.credentials)
       if (pasted) return c.json(pasted, 400)
-      const merged = { ...parseCredentials(before.credentials), ...body.credentials }
+      const merged = { ...parseCredentials(stored.credentials), ...body.credentials }
       // Stored credentials that can't be read (another encryption key) lose the
       // account in the merge: the provider's credential rule asks for it again.
       const invalid = credentialError(before.provider, merged)
@@ -267,20 +269,17 @@ export function createConnectionRoutes() {
     if (before && isInstanceOperated(before.provider)) {
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
-    // A deleted row must not leave AwaitStep authorized on Cloudflare.
-    if (before) await revokeConnectionGrant(c, before)
-    // A delete that found the row already gone (a concurrent one) records nothing.
-    // Its token warnings go in the delete's own unit.
+    // The delete hands back what the row held, and its token warnings go in the
+    // same unit. One that found the row already gone (a concurrent delete)
+    // records nothing and withdraws nothing.
     const id = c.req.param('id')
-    const notices = {
-      organizationId: c.get('organizationId'),
-      prefixes: noticeGroup.connectionTokens(id),
-    }
-    if (await db.deleteConnection(id, notices)) {
-      await recordAudit(c, {
-        event: 'connection.delete',
-        facts: { name: before?.name ?? c.req.param('id') },
-      })
+    const deleted = await db.deleteConnection(id, c.get('organizationId'), {
+      clearNotices: noticeGroup.connectionTokens(id),
+    })
+    if (deleted) {
+      // A deleted row must not leave AwaitStep authorized on Cloudflare.
+      await revokeConnectionGrant(c, deleted)
+      await recordAudit(c, { event: 'connection.delete', facts: { name: deleted.name } })
     }
     return c.json({ ok: true })
   })

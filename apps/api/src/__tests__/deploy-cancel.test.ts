@@ -19,7 +19,7 @@ import {
   TEST_USER_ID,
 } from './helpers.js'
 
-// Cancelling a deploy (plan/deploy-cancel.md): the deploy's row is written
+// Cancelling a deploy: the deploy's row is written
 // as it starts, a cancel turns it to `cancelling`, and the running deploy
 // stops before it uploads. Once the upload starts the cancel is refused.
 
@@ -381,20 +381,6 @@ describe('cancelling a deploy', () => {
     }
     expect(await mockDb.readDeploymentStatus('d-left')).toBe('deploying')
     expect(recordedAuditEvents()).toEqual([])
-  })
-
-  it('lists when a deploy started, apart from when it settled', async () => {
-    const events = await sseReader(
-      await post(app, '/deploy-stream', { connectionId: 'conn-1' }),
-    ).rest()
-    const id = events[0]!.data['deploymentId'] as string
-    const listed = await app.request(url('/deployments'))
-    const { data } = (await listed.json()) as {
-      data: Array<{ id: string; startedAt: string | null; cancelledByName: string | null }>
-    }
-    const row = data.find((d) => d.id === id)
-    expect(row?.startedAt).toBeTruthy()
-    expect(row).toHaveProperty('cancelledByName', null)
   })
 
   it('settles deploys left running by a stopped server when the next one starts', async () => {

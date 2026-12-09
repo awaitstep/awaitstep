@@ -1,7 +1,8 @@
-import { eq, desc, and, or, lt, asc, exists, isNull, sql, aliasedTable } from 'drizzle-orm'
-import type { Workflow } from '../types.js'
+import { eq, desc, and, or, lt, asc, isNull, sql } from 'drizzle-orm'
+import type { Workflow, WorkflowBuildColumns, WorkflowDeleteOutcome } from '../types.js'
 import { boundFields } from './insert-where.js'
-import { aliasedFrom } from './json-array.js'
+import { truthy } from './item-reads.js'
+import { lockedLiveVersion, type LiveLockTables } from './live-lock.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
@@ -13,6 +14,8 @@ export class WorkflowsAdapter {
     private db: AnyTable,
     private table: AnyTable,
     private workspacesTable: AnyTable,
+    /** What the live-lock rule reads (`workflows` is this adapter's own table). */
+    private lockTables: LiveLockTables,
   ) {}
 
   /**
@@ -66,6 +69,21 @@ export class WorkflowsAdapter {
     return rows[0] ?? null
   }
 
+  /** The workflow's variables, trigger code, dependencies and legacy deploy config: what a request's scope leaves unread. */
+  async getBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
+    const rows: WorkflowBuildColumns[] = await this.db
+      .select({
+        envVars: this.table.envVars,
+        triggerCode: this.table.triggerCode,
+        dependencies: this.table.dependencies,
+        deployConfig: this.table.deployConfig,
+      })
+      .from(this.table)
+      .where(eq(this.table.id, id))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
   async listByProject(
     projectId: string,
     pagination?: PaginationParams,
@@ -107,10 +125,20 @@ export class WorkflowsAdapter {
       triggerCode?: string | null
       dependencies?: string | null
       deployConfig?: string | null
-      projectId?: string
     },
     guard?: { storedEnvVars: string | null },
   ): Promise<Workflow | null> {
+    // Named columns, never a spread: a workflow's project and workspace are
+    // set where it is created or moved between workspaces, never by an edit.
+    const {
+      name,
+      description,
+      currentVersionId,
+      envVars,
+      triggerCode,
+      dependencies,
+      deployConfig,
+    } = data
     const unchanged = guard
       ? guard.storedEnvVars === null
         ? isNull(this.table.envVars)
@@ -118,45 +146,59 @@ export class WorkflowsAdapter {
       : undefined
     const rows = await this.db
       .update(this.table)
-      .set({ ...data, updatedAt: new Date().toISOString() })
+      .set({
+        name,
+        description,
+        currentVersionId,
+        envVars,
+        triggerCode,
+        dependencies,
+        deployConfig,
+        updatedAt: new Date().toISOString(),
+      })
       .where(and(eq(this.table.id, id), unchanged))
       .returning()
     return (rows[0] as Workflow | undefined) ?? null
   }
 
-  async delete(id: string): Promise<void> {
-    await this.db.delete(this.table).where(eq(this.table.id, id))
+  /**
+   * Deletes the workflow unless a locked version is live on one of its
+   * accounts — decided in the statement, not on a row read before it. Answers
+   * which way it went; `missing` when another delete got there first.
+   */
+  async delete(id: string): Promise<WorkflowDeleteOutcome> {
+    const rows = await this.db
+      .delete(this.table)
+      .where(and(eq(this.table.id, id), sql`not (${lockedLiveVersion(this.lockTables, id)})`))
+      .returning({ id: this.table.id })
+    if (rows.length > 0) return 'deleted'
+    const still = await this.db
+      .select({ id: this.table.id })
+      .from(this.table)
+      .where(eq(this.table.id, id))
+      .limit(1)
+    return still.length > 0 ? 'locked' : 'missing'
   }
 
-  /**
-   * Moves the workflow to another project and into that project's oldest
-   * workspace, in one statement, leaving its share behind: a workflow left pointing at a workspace of
-   * its old project would be read, counted and cascade-deleted there. Null
-   * when the target has no workspace (every project has one) or the
-   * workflow is gone.
-   */
-  async moveToProject(id: string, targetProjectId: string): Promise<Workflow | null> {
-    const home = aliasedTable(this.workspacesTable, 'home')
-    const oldest = sql`(select ${home.id} from ${aliasedFrom(home)} where ${home.projectId} = ${targetProjectId} order by ${home.createdAt}, ${home.id} limit 1)`
+  /** A locked version is live on any of its accounts. */
+  hasLockedLiveVersion(workflowId: string): Promise<boolean> {
+    return this.readLiveLock(workflowId)
+  }
+
+  /** The version live on that account (its newest successful deploy) is locked. */
+  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
+    return this.readLiveLock(workflowId, connectionId)
+  }
+
+  /** The shared rule, read on its own: one statement, false for a workflow that is gone. */
+  private async readLiveLock(workflowId: string, connectionId?: string): Promise<boolean> {
     const rows = await this.db
-      .update(this.table)
-      .set({
-        projectId: targetProjectId,
-        workspaceId: oldest,
-        // A share is to one project: it does not follow the workflow out.
-        sharedBy: null,
-        sharedAt: null,
-        updatedAt: new Date().toISOString(),
+      .select({
+        locked: lockedLiveVersion(this.lockTables, workflowId, connectionId),
       })
-      .where(
-        and(
-          eq(this.table.id, id),
-          exists(
-            this.db.select({ id: home.id }).from(home).where(eq(home.projectId, targetProjectId)),
-          ),
-        ),
-      )
-      .returning()
-    return (rows[0] as Workflow | undefined) ?? null
+      .from(this.table)
+      .where(eq(this.table.id, workflowId))
+      .limit(1)
+    return truthy(rows[0]?.locked)
   }
 }

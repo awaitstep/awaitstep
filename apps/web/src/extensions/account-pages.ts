@@ -90,6 +90,16 @@ export function auditNotices(
   })
 }
 
+/** The enabled extensions' notices above the dashboard's page content. */
+export function appNotices(
+  enabled: readonly WebExtension[],
+): { id: string; Notice: NonNullable<WebExtensionSlots['app.notice']> }[] {
+  return enabled.flatMap((extension) => {
+    const Notice = extension.slots?.['app.notice']
+    return Notice ? [{ id: extension.id, Notice }] : []
+  })
+}
+
 /** Whether any enabled extension's sign-in hook says new accounts come by invitation only. */
 export function inviteOnly(
   enabled: readonly WebExtension[],

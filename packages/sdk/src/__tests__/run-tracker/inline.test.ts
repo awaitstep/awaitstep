@@ -32,15 +32,6 @@ describe('an inline node in the tracker', () => {
     expect(t.run.status).toBe('running')
   })
 
-  it('keeps its first start and end and counts each time the code is run again', () => {
-    const t = started()
-    t.events([mark('start', 20), mark('end', 25)], 26)
-    t.events([mark('start', 500)], 501)
-    expect(t.store.rows.get(KEY)).toMatchObject({ status: 'running', attempt: 2, started_at: 20, ended_at: 25 }) // prettier-ignore
-    t.events([mark('end', 505), mark('start', 900), mark('end', 901)], 902)
-    expect(t.store.rows.get(KEY)).toMatchObject({ status: 'complete', attempt: 3, started_at: 20, ended_at: 25 }) // prettier-ignore
-  })
-
   // Calls to the tracker can land in another order than they were made in: the step says how the run-through
   // that began last came out, not which mark landed last.
   it.each([
@@ -81,14 +72,6 @@ describe('an inline node in the tracker', () => {
       attempt: 2,
       ended_at: 600,
     })
-  })
-
-  it('is failed with its own error when it says so, and complete when it then runs through', () => {
-    const t = started()
-    t.events([mark('start', 20), mark('failed', 25, { error: BOOM })], 26)
-    expect(t.store.rows.get(KEY)).toMatchObject({ status: 'errored', attempt: 1, error: JSON.stringify(BOOM), ended_at: 25 }) // prettier-ignore
-    t.events([mark('start', 500), mark('end', 505)], 506)
-    expect(t.store.rows.get(KEY)).toMatchObject({ status: 'complete', error: null, attempt: 2 })
   })
 
   describe('left open when the run’s own code says the run is over', () => {

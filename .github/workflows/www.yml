@@ -10,6 +10,8 @@ on:
     paths:
       - 'apps/www/**'
       - 'apps/web/release-notes/*.md'
+      - 'apps/web/public/whats-new/**'
+      - 'packages/release-notes/**'
       - 'registry/index.json'
       - 'registry/nodes/*/icon.svg'
       - 'packages/ir/**'

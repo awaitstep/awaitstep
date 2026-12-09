@@ -290,23 +290,15 @@ describe.each([
     expect((await reserve('a7', '2026-10-28T09:56:00.000Z')).failures).toBe(6)
   })
 
-  it('purges rows older than the cut and keeps the rest', async () => {
+  it('purges a large backlog batch by batch and keeps rows newer than the cut', async () => {
     await h.adapter.insertAuditEvents([
-      row({ id: 'old', createdAt: '2026-07-01T00:00:00.000Z' }),
-      row({ id: 'new', createdAt: '2026-10-28T00:00:00.000Z' }),
-    ])
-    expect(await h.adapter.purgeAuditEvents('2026-08-01T00:00:00.000Z')).toBe(1)
-    expect(await h.count('audit_events')).toBe(1)
-  })
-
-  it('purges a large backlog batch by batch', async () => {
-    await h.adapter.insertAuditEvents(
-      Array.from({ length: 2005 }, (_, i) =>
+      ...Array.from({ length: 2005 }, (_, i) =>
         row({ id: `old-${i}`, createdAt: '2026-07-01T00:00:00.000Z' }),
       ),
-    )
+      row({ id: 'new', createdAt: '2026-10-28T00:00:00.000Z' }),
+    ])
     expect(await h.adapter.purgeAuditEvents('2026-08-01T00:00:00.000Z')).toBe(2005)
-    expect(await h.count('audit_events')).toBe(0)
+    expect(await h.count('audit_events')).toBe(1)
   })
 
   it('outlives the project it names, and even its organization', async () => {

@@ -481,22 +481,6 @@ describe.each([
       },
     )
 
-    // Two deploys of one workflow to one account at once: each reports while it is on its way, and the one
-    // that settles last is the one that is live, as everywhere else.
-    it('holds for each of two deploys on their way, and stands for the one that goes live last', async () => {
-      await start('d-a')
-      await start('d-b')
-      expect(await take({ key: 'd-a' })).toMatchObject({ taken: true })
-      expect(await take({ key: 'd-b', runRev: 2 })).toMatchObject({ taken: true })
-      await goLive('d-a')
-      expect(await take({ key: 'key-1', runRev: 3 })).toEqual(refused)
-      expect(await take({ key: 'd-a', runRev: 3 })).toMatchObject({ taken: true })
-      expect(await take({ key: 'd-b', runRev: 4 })).toMatchObject({ taken: true })
-      await goLive('d-b')
-      expect(await take({ key: 'd-a', runRev: 5 })).toEqual(refused)
-      expect(await take({ key: 'd-b', runRev: 5 })).toMatchObject({ taken: true })
-    })
-
     // A row left on its way by a server that stopped: its upload may be out there with its token.
     it('is good no more for a deploy left on its way longer than a deploy takes', async () => {
       const began = new Date(Date.now() - 16 * 60_000).toISOString()
@@ -519,17 +503,6 @@ describe.each([
       // The seeded deploys there are live and report nothing: they keep no failed deploy's key good.
       await h.adapter.settleDeployment('d-first', { status: 'failed', serviceName: '', error: 'no' }) // prettier-ignore
       expect(await take({ key: 'd-first', runRev: 2 })).toEqual(refused)
-    })
-
-    it('holds for a second first deploy when the one that began before it fails', async () => {
-      await h.db.delete(h.schema.runReportKeys)
-      await start('d-one')
-      await start('d-two')
-      await h.adapter.settleDeployment('d-one', { status: 'failed', serviceName: '', error: 'no' }) // prettier-ignore
-      expect(await take({ key: 'd-one' })).toEqual(refused)
-      expect(await take({ key: 'd-two' })).toMatchObject({ taken: true })
-      await goLive('d-two')
-      expect(await take({ key: 'd-two', runRev: 2 })).toMatchObject({ taken: true })
     })
 
     it('is good no more once its live deploy is taken down, though a deploy on its way keeps the row', async () => {

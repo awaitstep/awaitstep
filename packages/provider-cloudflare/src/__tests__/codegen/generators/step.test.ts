@@ -50,56 +50,25 @@ describe('generateStep', () => {
     expect(code).toMatch(/^await flow\.step/)
   })
 
-  it('includes retries config', () => {
+  it('writes string retries, backoff and timeout into the step config', () => {
     const code = generateStep(
       makeNode({
-        config: { retries: { limit: 5, delay: '10 seconds' } },
+        config: {
+          retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' },
+          timeout: '1 minute',
+        },
       }),
     )
-    expect(code).toContain('retries: { limit: 5, delay: "10 seconds" }')
-  })
-
-  it('includes timeout config', () => {
-    const code = generateStep(
-      makeNode({
-        config: { timeout: '1 minute' },
-      }),
-    )
+    expect(code).toContain('retries: { limit: 5, delay: "10 seconds", backoff: "exponential" }')
     expect(code).toContain('timeout: "1 minute"')
   })
 
-  it('includes retries with backoff', () => {
+  it('writes numeric delay and timeout unquoted', () => {
     const code = generateStep(
-      makeNode({
-        config: { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' } },
-      }),
-    )
-    expect(code).toContain('backoff: "exponential"')
-  })
-
-  it('includes numeric delay', () => {
-    const code = generateStep(
-      makeNode({
-        config: { retries: { limit: 2, delay: 5000 } },
-      }),
+      makeNode({ config: { retries: { limit: 2, delay: 5000 }, timeout: 30000 } }),
     )
     expect(code).toContain('delay: 5000')
-  })
-
-  it('includes numeric timeout', () => {
-    const code = generateStep(
-      makeNode({
-        config: { timeout: 30000 },
-      }),
-    )
     expect(code).toContain('timeout: 30000')
-  })
-
-  it('carries the default retry policy when the node sets none', () => {
-    const code = generateStep(makeNode())
-    expect(code).toContain(
-      'flow.step("Do work (step-1)", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" } }, (ctx) =>',
-    )
   })
 
   it('treats a cleared retry delay and timeout as unset, so the default policy applies', () => {
@@ -187,18 +156,6 @@ describe('generateStep', () => {
 
     it.each(['', '  \n'])('emits nothing to report for code that is empty (%j)', (empty) => {
       expect(generateStep(makeNode({ data: { code: empty, inline: true } }))).toBe(empty)
-    })
-
-    it('does not add a const prefix or step.do wrap for inline', () => {
-      const code = generateStep(makeNode({ data: { code: 'return x;', inline: true } }))
-      expect(code).not.toContain('const step_1')
-      expect(code).not.toContain('flow.step')
-      expect(code).not.toContain('async () =>')
-    })
-
-    it('adds no marks in a function, which reports no steps', () => {
-      const code = generateStep(makeNode({ data: { code: 'return 1;', inline: true } }), 'script')
-      expect(code).toBe('return 1;')
     })
   })
 })

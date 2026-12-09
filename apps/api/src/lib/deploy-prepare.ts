@@ -8,7 +8,13 @@ import {
   type ArtifactIR,
   type ScheduleEntry,
 } from '@awaitstep/ir'
-import type { DatabaseAdapter, DeploymentLibraryVersion, Workflow } from '@awaitstep/db'
+import type {
+  DatabaseAdapter,
+  DeploymentLibraryVersion,
+  Workflow,
+  WorkflowScope,
+} from '@awaitstep/db'
+import { workflowRowOf } from './workflow-row.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
@@ -50,7 +56,8 @@ export interface DeployPrepareError {
 
 interface DeployPrepareInput {
   db: DatabaseAdapter
-  workflow: Workflow
+  /** The request's workflow; its legacy deploy config and build columns are read here. */
+  workflow: WorkflowScope
   organizationId: string
   projectId: string
   connectionId: string
@@ -65,10 +72,16 @@ interface DeployPrepareInput {
 export async function prepareDeploy(
   input: DeployPrepareInput,
 ): Promise<DeployContext | DeployPrepareError> {
-  const { db, workflow, organizationId, projectId, connectionId, appName } = input
+  const { db, organizationId, projectId, connectionId, appName } = input
 
   // The version live on this account is locked: nothing replaces it there.
-  if (await db.isLiveVersionLocked(workflow.id, connectionId)) {
+  // Beside that answer, the columns a request's scope leaves unread.
+  const [locked, workflow] = await Promise.all([
+    db.isLiveVersionLocked(input.workflow.id, connectionId),
+    workflowRowOf(db, input.workflow),
+  ])
+  if (!workflow) return { error: 'Workflow not found', status: 404 }
+  if (locked) {
     return {
       error: 'The version deployed on this account is locked — unlock it before deploying',
       status: 400,

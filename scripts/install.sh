@@ -43,6 +43,21 @@ fi
 echo "Configure your AwaitStep instance:"
 echo ""
 
+# Instance owner — the address that owns the install, written to
+# INSTANCE_OWNER_EMAIL. Without it the first account to sign up becomes the
+# owner, so on a public address a stranger could get there first.
+INSTANCE_OWNER_EMAIL=""
+while [ -z "${INSTANCE_OWNER_EMAIL}" ]; do
+  read -rp "Owner's email address (they become the instance owner when they sign in): " INSTANCE_OWNER_EMAIL
+  case "${INSTANCE_OWNER_EMAIL}" in
+    *"@"*) ;;
+    *)
+      echo "Enter an email address, for example you@example.com"
+      INSTANCE_OWNER_EMAIL=""
+      ;;
+  esac
+done
+
 # Public URL — what users type in their browser. It becomes BETTER_AUTH_URL,
 # and sign-in only accepts requests from exactly that origin, so it is
 # checked here rather than written as typed.
@@ -170,11 +185,16 @@ read -rsp "  Google Client Secret (not shown): " GOOGLE_CLIENT_SECRET
 echo ""
 
 # .env values are written single-quoted, so Compose takes them literally ($, #
-# and spaces included). A single quote cannot be written inside one.
-for name in DATABASE_URL RESEND_API_KEY GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+# and spaces included). A single quote cannot be written inside one, and a
+# trailing backslash would escape the closing quote and swallow the next line.
+for name in INSTANCE_OWNER_EMAIL DATABASE_URL RESEND_API_KEY GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   case "${!name}" in
     *"'"*)
       echo "Error: ${name} contains a single quote ('), which .env cannot hold. Nothing was written."
+      exit 1
+      ;;
+    *"\\")
+      echo "Error: ${name} ends with a backslash (\\), which .env cannot hold. Nothing was written."
       exit 1
       ;;
   esac
@@ -232,6 +252,7 @@ TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY}
 BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
 TRUSTED_PROXY_SECRET=${TRUSTED_PROXY_SECRET}
 BETTER_AUTH_URL=${APP_URL}
+INSTANCE_OWNER_EMAIL='${INSTANCE_OWNER_EMAIL}'
 DATABASE_URL='${DATABASE_URL}'
 RESEND_API_KEY='${RESEND_API_KEY}'
 GITHUB_CLIENT_ID='${GITHUB_CLIENT_ID}'

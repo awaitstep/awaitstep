@@ -17,6 +17,7 @@ The script creates no folder. It writes `.env`, `Caddyfile` and `docker-compose.
 
 It asks for:
 
+- the owner's email address, written to `.env` as `INSTANCE_OWNER_EMAIL`: that account owns the install;
 - the public URL people will type, such as `http://localhost:8080` or `https://workflows.example.com`;
 - for a domain, whether Caddy should manage an SSL certificate (the default is No, below);
 - for `localhost` or an IP address, the port;
@@ -33,13 +34,7 @@ What the script sets up depends on the URL and the certificate answer:
 | A domain, and **N** (the default) | Plain HTTP on port 80, trusting Cloudflare's addresses. Use it only behind Cloudflare's proxy: see [Visitor Addresses](./visitor-addresses#behind-cloudflare). |
 | `localhost` or an IP address      | Plain HTTP on the port you pick.                                                                                                                               |
 
-**Before you sign in,** add your address to `.env` as the install's owner, then run `docker compose up -d`:
-
-```bash
-INSTANCE_OWNER_EMAIL=you@example.com
-```
-
-Without it, the first account to sign in owns the install, which on a public address could be anyone. See [Instance Settings](./instance-settings#who-owns-the-install).
+Sign in with the owner's email address to own the install. Until that account signs in with the address verified, the install has no owner and the dashboard says so. To change the address, edit `INSTANCE_OWNER_EMAIL` in `.env` and run `docker compose up -d`. See [Instance Settings](./instance-settings#who-owns-the-install).
 
 **Check:** `docker compose ps` shows `healthy` in the `STATUS` column within a minute.
 

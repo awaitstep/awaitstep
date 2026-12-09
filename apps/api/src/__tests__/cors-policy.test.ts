@@ -51,12 +51,32 @@ describe('CORS policy', () => {
       },
     })
 
-  it('answers the dashboard’s preflight with its origin and credentials', async () => {
-    const res = await preflight('/api/workflows', APP, 'content-type')
-    expect(res.status).toBe(204)
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(APP)
-    expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true')
-  })
+  it.each([
+    ['the one app origin', APP, APP],
+    [
+      'each of several app origins',
+      'https://admin.example.com',
+      [APP, 'https://admin.example.com'],
+    ],
+  ])(
+    'answers the dashboard’s preflight with its origin and credentials for %s',
+    async (_, origin, allowed) => {
+      const res = await createTestApp({ corsOrigin: allowed as string | string[] }).request(
+        '/api/workflows',
+        {
+          method: 'OPTIONS',
+          headers: {
+            Origin: origin,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'content-type',
+          },
+        },
+      )
+      expect(res.status).toBe(204)
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin)
+      expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true')
+    },
+  )
 
   it('answers another origin’s preflight with * and no credentials', async () => {
     const res = await preflight('/api/workflows', OTHER, 'authorization')
@@ -160,16 +180,5 @@ describe('CORS policy', () => {
     })
     expect(res.status).toBe(401)
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
-  })
-
-  it('accepts each of several app origins', async () => {
-    const second = 'https://admin.example.com'
-    const multi = createTestApp({ corsOrigin: [APP, second] })
-    const res = await multi.request('/api/workflows', {
-      method: 'OPTIONS',
-      headers: { Origin: second, 'Access-Control-Request-Method': 'POST' },
-    })
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(second)
-    expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true')
   })
 })

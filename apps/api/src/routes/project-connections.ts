@@ -23,7 +23,7 @@ import {
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
-import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
+import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
 import type { AppEnv } from '../types.js'
 
 // A project's Cloudflare accounts (23a–23c), under `/projects/:id` (the
@@ -201,7 +201,7 @@ projectConnectionRoutes.post('/connections', zValidator('json', addSchema), asyn
 /** Connects a new Cloudflare account from the project, its token checked first. */
 projectConnectionRoutes.post(
   '/connections/new',
-  requireFeature('connections.apiTokens'),
+  requirePastedTokens(),
   zValidator('json', createSchema),
   async (c) => {
     const { projectId, organizationId } = projectOf(c)
@@ -262,22 +262,25 @@ projectConnectionRoutes.patch(
     const connectionId = c.req.param('connectionId')
     const body = c.req.valid('json')
     const db = c.get('db')
-    // Before anything else, so every change to one answers the same way.
-    const target = await db.getProviderConnectionById(connectionId, organizationId)
-    if (target && isInstanceOperated(target.provider)) {
-      return c.json({ error: MANAGED_CONNECTION }, 403)
-    }
-    // A rename alone needs no token, so it stays open on an OAuth-only instance.
-    if (body.token !== undefined && featureOff(c, 'connections.apiTokens')) {
-      return switchedOff(c, 'connections.apiTokens')
+    // A connection the instance operates answers every change the same way,
+    // before any other answer. Only a write or read that found nothing asks.
+    const managed = async () => {
+      const place = await db.getConnectionPlace(connectionId, organizationId)
+      return place !== null && isInstanceOperated(place.provider)
     }
     if (body.token === undefined) {
+      // A rename alone is one statement: ownership and the provider in its WHERE.
       const renamed = await db.updateConnection(connectionId, {
         organizationId,
         ownedBy: projectId,
+        exceptProviders: instanceOperatedProviders(),
         name: body.name,
       })
-      if (!renamed) return c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
+      if (!renamed) {
+        return (await managed())
+          ? c.json({ error: MANAGED_CONNECTION }, 403)
+          : c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
+      }
       await recordAudit(c, {
         event: 'project_connection.update',
         facts: { name: renamed.name, change: 'Renamed' },
@@ -291,6 +294,12 @@ projectConnectionRoutes.patch(
       })
     }
     const owned = await db.getProjectOwnedConnection(connectionId, projectId)
+    if (owned ? isInstanceOperated(owned.provider) : await managed()) {
+      return c.json({ error: MANAGED_CONNECTION }, 403)
+    }
+    // A rename alone needs no token, so it stays open on an OAuth-only instance.
+    const refusal = pastedTokenRefusal(c)
+    if (refusal) return refusal
     if (!owned) return c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
     if (authKindOf(owned.credentials) === 'oauth') {
       return c.json(
@@ -353,17 +362,16 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
   const { projectId, organizationId } = projectOf(c)
   const connectionId = c.req.param('connectionId')
   const db = c.get('db')
-  // Read the owned row first: once removed, its credentials are gone. The
-  // grant is withdrawn only if the removal actually goes through — a blocked
-  // delete must leave the working account alone.
-  const ownedBefore = await db.getProjectOwnedConnection(connectionId, projectId)
+  // An owned account that is deleted hands back what it held, so its grant is
+  // withdrawn only when the removal went through: a blocked delete leaves the
+  // working account alone, and nothing is read when nothing is deleted.
   const found = await db.removeProjectConnection(projectId, connectionId, {
     fixedProviders: instanceOperatedProviders(),
     // An owned account that is deleted takes its token warnings with it, in the same unit.
     clearNotices: { organizationId, prefixes: noticeGroup.connectionTokens(connectionId) },
   })
   if (!found) return c.json(NOT_FOUND, 404)
-  const { fixed, ...removed } = found
+  const { fixed, deleted, ...removed } = found
   if (fixed) return c.json({ error: MANAGED_CONNECTION }, 403)
   if (removed.blockedBy.length > 0 || removed.blockedElsewhere > 0) {
     return c.json(
@@ -376,7 +384,7 @@ projectConnectionRoutes.delete('/connections/:connectionId', async (c) => {
       409,
     )
   }
-  if (removed.owned && ownedBefore) await revokeConnectionGrant(c, ownedBefore)
+  if (deleted) await revokeConnectionGrant(c, deleted)
   const change = [
     removed.owned ? 'Deleted: it belonged to this project' : null,
     removed.wasDefault ? 'Was the default' : null,

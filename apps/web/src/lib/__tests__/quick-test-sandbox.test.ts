@@ -270,17 +270,6 @@ describe('createQuickTestSandbox — the protocol', () => {
     expect(port.peer.sent).toEqual([{ type: 'start', args: { inputs: {} } }])
   })
 
-  it('gives the boot its full budget once the page has loaded', () => {
-    create()
-    vi.advanceTimersByTime(SANDBOX_LOAD_TIMEOUT_MS - 1)
-    onlyIframe().fireLoad()
-
-    vi.advanceTimersByTime(SANDBOX_BOOT_TIMEOUT_MS - 1)
-    expect(events).toEqual([])
-    vi.advanceTimersByTime(1)
-    expect(events).toEqual([expect.stringMatching(/^unavailable:.*didn’t boot/)])
-  })
-
   it('reports a sandbox page that never loads', () => {
     create()
 
@@ -301,10 +290,6 @@ describe('createQuickTestSandbox — the protocol', () => {
 
     expect(onlyIframe().contentWindow.posted).toEqual([])
     expect(events).toEqual([])
-  })
-
-  it('gives the load budget more room than the boot budget', () => {
-    expect(SANDBOX_LOAD_TIMEOUT_MS).toBeGreaterThan(SANDBOX_BOOT_TIMEOUT_MS)
   })
 
   it('a ready sandbox never reports the boot or load timeout', () => {

@@ -1,11 +1,17 @@
 ---
+import { Image } from 'astro:assets'
 import Base from '../layouts/Base.astro'
 import '../styles/pages.css'
-import { CHANGELOG_PAGE as PAGE, CHANGES, groupByMonth, TAG_LABELS } from '../content/changelog'
+import { CHANGELOG_PAGE as PAGE, CHANGES, TAG_LABELS } from '../content/changelog'
 
-const months = groupByMonth(CHANGES)
 const dateLabel = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+const newest = CHANGES[0]?.id
 ---
 
 <Base title={PAGE.title} description={PAGE.description} crumb="Changelog" image="changelog">
@@ -17,27 +23,59 @@ const dateLabel = (iso: string) =>
     </div>
   </section>
 
-  {
-    months.map((month) => (
-      <section class="section log" aria-labelledby={`month-${month.key}`}>
-        <div class="container log__grid">
-          <h2 id={`month-${month.key}`} class="log__month">
-            {month.label}
-          </h2>
-          <ol class="log__list" role="list">
-            {month.changes.map((c) => (
-              <li class="log__item" id={c.id}>
-                <p class="log__meta">
-                  <time datetime={c.date}>{dateLabel(c.date)}</time>
-                  <span class={`log__tag log__tag--${c.tag}`}>{TAG_LABELS[c.tag]}</span>
-                </p>
-                <h3 class="log__title">{c.title}</h3>
+  <section class="section log" aria-label="Release notes">
+    <div class="container">
+      <ol class="log__list" role="list">
+        {
+          CHANGES.map((c) => (
+            <li class={`log__item log__item--${c.kind}`} id={c.id}>
+              <p class="log__meta">
+                <time datetime={c.date}>{dateLabel(c.date)}</time>
+                <span class={`log__tag log__tag--${c.tag}`}>{TAG_LABELS[c.tag]}</span>
+                {c.id === newest && <span class="log__latest">Latest</span>}
+              </p>
+              <div class="log__entry">
+                <h2 class="log__title">
+                  <a href={`#${c.id}`}>{c.title}</a>
+                </h2>
+                {c.picture && (
+                  <Image
+                    class="log__shot"
+                    src={c.picture.src}
+                    alt={c.picture.alt}
+                    widths={[640, 960, 1360].filter((w) => w <= c.picture!.src.width)}
+                    sizes="(min-width: 60rem) 48rem, 100vw"
+                    format="webp"
+                    quality={70}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
                 <p class="log__body">{c.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-    ))
-  }
+                {c.highlights && (
+                  <ul class="log__points">
+                    {c.highlights.map((point) => (
+                      <li>
+                        {point.lead && <strong>{point.lead}</strong>} {point.text}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {c.sections?.map((section) => (
+                  <div class="log__section">
+                    <h3>{section.heading}</h3>
+                    <ul class="log__points">
+                      {section.items.map((item) => (
+                        <li>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
 </Base>

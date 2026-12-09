@@ -7,7 +7,7 @@ import {
   validateProjectFiles,
 } from '@awaitstep/ir'
 import type { ProjectFile, ValidationError } from '@awaitstep/ir'
-import type { DatabaseAdapter, Workflow, WorkflowVersion } from '@awaitstep/db'
+import type { DatabaseAdapter, Workflow, WorkflowScope, WorkflowVersion } from '@awaitstep/db'
 import { type WorkflowPrepareInput } from './workflow-prepare.js'
 import { projectWriteRuleErrors } from './project-write-rules.js'
 import { workflowAfterDeletes } from './project-files.js'
@@ -49,7 +49,7 @@ export interface CandidateRefusal {
 
 /** What to judge when there are no candidates: exactly what is stored. */
 export function judgedState(
-  workflow: Workflow,
+  workflow: WorkflowScope,
   stored: readonly ProjectFile[] | undefined,
 ): JudgedState {
   return { workflow, ...(stored && { projectFiles: stored }) }
@@ -143,6 +143,11 @@ function setBytes(files: readonly ProjectFile[]): number {
  */
 export async function buildCandidateOverlay(input: {
   db: DatabaseAdapter
+  /**
+   * The whole row, never a request's scope: a deleted file retires a setting
+   * on it, and the prepare would read a scope's missing columns back from the
+   * table, stored setting and all.
+   */
   workflow: Workflow
   version: WorkflowVersion
   /** The project's stored files, already read by the caller. */

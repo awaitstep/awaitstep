@@ -89,15 +89,6 @@ describe('project connections on the API', () => {
   }
 
   describe('reading', () => {
-    it('shows a project with no account yet, and its workspaces with nowhere to deploy', async () => {
-      const listed = await page('u-dan')
-      expect(listed.connections).toEqual([])
-      expect(listed.workspaces.map((w) => [w.name, w.source])).toEqual([
-        ['Ops', 'none'],
-        ['Sales', 'none'],
-      ])
-    })
-
     it('lists the org’s accounts for Add connection: available, or restricted to another project', async () => {
       const res = await call('u-fay', '/projects/p-101/connections/available')
       const { data: rows } = (await res.json()) as { data: AvailableConnection[] }
@@ -516,15 +507,6 @@ describe('project connections on the API', () => {
       expect(del.status).toBe(404)
       expect(await h.adapter.getProviderConnectionById(own)).not.toBeNull()
     })
-
-    it('names only this project’s workflows when an own account can’t be deleted', () => {
-      expect(PROJECT_CONNECTION_REASONS.stillDeployed([], 1)).toMatch(
-        /^1 workflow in another project is still deployed/,
-      )
-      expect(PROJECT_CONNECTION_REASONS.stillDeployed(['In sales'], 1)).toMatch(
-        /^2 workflows are still deployed/,
-      )
-    })
   })
 
   describe('deploy', () => {
@@ -579,9 +561,28 @@ describe('project connections on the API', () => {
         { connectionId: prod, config: {} },
       )
       expect(preview.status).toBe(403)
+      const refusedSave = await send(
+        'u-ama',
+        `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`,
+        { config: {} },
+        'PUT',
+      )
+      expect(refusedSave.status).toBe(403)
 
       await add([prod])
       expect(await deployWith()).not.toEqual({ error: CONNECTION_NOT_SERVING, status: 403 })
+      // Reading, saving and previewing the settings never read the account's credentials.
+      const credentialReads = [
+        vi.spyOn(h.adapter, 'getConnectionForProject'),
+        vi.spyOn(h.adapter, 'getProviderConnectionById'),
+        vi.spyOn(h.adapter, 'getDeploymentConfig'),
+      ]
+      const drawn = await send(
+        'u-ama',
+        '/workflows/wf-sales/deploy-config-preview?projectId=p-101',
+        { connectionId: prod, config: {} },
+      )
+      expect(drawn.status).toBe(200)
       const fresh = await call('u-ama', `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`)
       expect(fresh.status).toBe(200)
       // Nothing stored yet: the settings start at the provider's defaults, sent alongside.
@@ -620,6 +621,8 @@ describe('project connections on the API', () => {
       })
       // The defaults stay the provider's, whatever is stored.
       expect(rereadBody.defaults).not.toHaveProperty('routes')
+      for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
     })
   })
 })

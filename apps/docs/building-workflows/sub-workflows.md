@@ -38,6 +38,12 @@ On Cloudflare the adapter derives a workflow binding from the **export name**
 (`OrderFulfillment` → `ORDER_FULFILLMENT`) unless `params.cf.binding` names it
 explicitly.
 
+**Workflow** names the target's Worker. For an AwaitStep workflow that is
+`awaitstep-<id>`, and its Cloudflare workflow has the same name, so renaming
+the target doesn't change it. For a workflow outside AwaitStep, name the Worker
+that holds it; its Cloudflare workflow must be named after the export name in
+kebab case (`VendorPayments` → `Vendor-Payments`).
+
 ## Generated code
 
 ### With `waitForCompletion: true` (default)

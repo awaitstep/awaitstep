@@ -52,6 +52,7 @@ A key carries a grid of `resource:action` cells. Ask for the smallest set:
 | ------------------------------------------------------ | ------------------------------------------------------- |
 | Read a workflow, graph, files, runs                    | `workflows:read`, `runs:read`                           |
 | Read the Library                                       | `library:read`                                          |
+| Read a workflow's generated source (`GET /source`)     | `workflows:read`, `library:read`                        |
 | Create or change workflows, Functions, files, versions | `workflows:write`                                       |
 | Create or change Library items, publish, restore       | `library:write`                                         |
 | Start a test session                                   | `workflows:write`                                       |

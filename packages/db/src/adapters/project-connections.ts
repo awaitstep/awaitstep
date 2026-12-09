@@ -1,5 +1,6 @@
 import { aliasedTable, and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import type {
+  DeletedConnection,
   AvailableConnectionRow,
   DeployTargetRow,
   LiveDeploymentRow,
@@ -758,10 +759,16 @@ export class ProjectConnectionsAdapter {
         .delete(pcT)
         .where(and(eq(pcT.projectId, projectId), eq(pcT.connectionId, connectionId), kept))
         .returning({ id: pcT.connectionId }),
+      // The owned row hands back what it held: its grant is withdrawn once it is gone.
       tx
         .delete(cT)
         .where(and(eq(cT.id, connectionId), eq(cT.projectId, projectId), kept))
-        .returning({ id: cT.id }),
+        .returning({
+          id: cT.id,
+          provider: cT.provider,
+          name: cT.name,
+          credentials: cT.credentials,
+        }),
       tx
         .update(pcT)
         .set({ isDefault: true })
@@ -802,7 +809,11 @@ export class ProjectConnectionsAdapter {
     const isFixed = truthy(found.fixed)
     const isBlocked = blockedBy.length > 0 || blockedElsewhere > 0
     if (!isFixed && !isBlocked && (results[2] ?? []).length === 0) return null
+    const deleted = (results[3] as DeletedConnection[] | undefined)?.[0]
     return {
+      ...(deleted && {
+        deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) },
+      }),
       fixed: isFixed,
       name: found.name,
       owned: truthy(found.owned),
@@ -862,6 +873,40 @@ export class ProjectConnectionsAdapter {
     }))
   }
 
+  /** The id of the account a workflow there deploys to: the workspace's own, else the project's default. */
+  private chosenAccountOf(p: AnyTable, workspaceId: string | null): SQL {
+    return workspaceId === null
+      ? this.fields.defaultOf(p)
+      : sql`coalesce(${this.fields.overrideOf(workspaceId, p)}, ${this.fields.defaultOf(p)})`
+  }
+
+  /**
+   * The provider of the account Deploy would pick first for a workflow there:
+   * the chosen one, else the first `deployTargets` lists. One row, no
+   * credentials. Null when the project has no usable account.
+   */
+  async chosenDeployProvider(
+    projectId: string,
+    workspaceId: string | null,
+  ): Promise<string | null> {
+    const p = aliasedTable(this.t.projects, 'pcp')
+    const pc = aliasedTable(this.t.projectConnections, 'pcpc')
+    const c = aliasedTable(this.t.connections, 'pcc')
+    const rows: { provider: string }[] = await this.db
+      .select({ provider: c.provider })
+      .from(pc)
+      .innerJoin(p, eq(p.id, pc.projectId))
+      .innerJoin(c, eq(c.id, pc.connectionId))
+      .where(and(eq(pc.projectId, projectId), this.fields.usable(c, p)))
+      .orderBy(
+        sql`(case when ${c.id} = ${this.chosenAccountOf(p, workspaceId)} then 0 else 1 end)`,
+        c.name,
+        c.id,
+      )
+      .limit(1)
+    return rows[0]?.provider ?? null
+  }
+
   /**
    * The accounts Deploy offers a workflow of the project, each flagged when
    * it is the one already chosen: the workspace's own, else the project's
@@ -871,10 +916,7 @@ export class ProjectConnectionsAdapter {
     const p = aliasedTable(this.t.projects, 'ptp')
     const pc = aliasedTable(this.t.projectConnections, 'ptpc')
     const c = aliasedTable(this.t.connections, 'ptc')
-    const chosen =
-      workspaceId === null
-        ? this.fields.defaultOf(p)
-        : sql`coalesce(${this.fields.overrideOf(workspaceId, p)}, ${this.fields.defaultOf(p)})`
+    const chosen = this.chosenAccountOf(p, workspaceId)
     const rows = (await this.db
       .select({
         id: c.id,

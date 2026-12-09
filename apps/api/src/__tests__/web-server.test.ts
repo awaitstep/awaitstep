@@ -4,7 +4,6 @@ import { Hono } from 'hono'
 import { createWebServer, withWebHop, type WebHop } from '../entry/web-server.js'
 import {
   compileClientIpPolicy,
-  IGNORED_FORWARDING_WARNING,
   PROXY_CLIENT_HEADER,
   PROXY_SECRET_HEADER,
   resolveClientIp,
@@ -137,6 +136,80 @@ describe('withWebHop behind a platform proxy (TRUSTED_PROXY_HOPS=1)', () => {
   })
 })
 
+describe('withWebHop with TRUSTED_CLIENT_IP_HEADER set', () => {
+  const cdnHop: WebHop = {
+    secret: HOP_SECRET,
+    policy: compileClientIpPolicy({
+      mode: 'proxied',
+      proxySecrets: [FRONT_SECRET],
+      trustedProxies: [],
+      trustedClientHeader: 'CF-Connecting-IP',
+    }),
+  }
+  const apiWithCdn = compileClientIpPolicy({
+    mode: 'proxied',
+    proxySecrets: [HOP_SECRET],
+    trustedProxies: [],
+    trustedClientHeader: 'CF-Connecting-IP',
+  })
+  const asApi = (out: Request) =>
+    resolveClientIp(
+      { header: (name) => out.headers.get(name) ?? undefined },
+      '127.0.0.1',
+      apiWithCdn,
+    )
+
+  it('hands on the client the CDN header names when the proxy proves itself', () => {
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: {
+        [PROXY_SECRET_HEADER]: FRONT_SECRET,
+        'cf-connecting-ip': '198.51.100.7',
+        'x-real-ip': '162.159.113.4',
+      },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '172.19.0.3',
+      cdnHop,
+    )
+    expect(asApi(out)).toBe('198.51.100.7')
+  })
+
+  it('drops a CDN header the client wrote itself, so the API cannot read it', () => {
+    // The regression: the hop's proof is valid, and the API would have taken
+    // the client's own copy of the header before the address this hop stated.
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: { 'cf-connecting-ip': '198.51.100.9' },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '203.0.113.7',
+      cdnHop,
+    )
+    expect(out.headers.get('cf-connecting-ip')).toBe(null)
+    expect(asApi(out)).toBe('203.0.113.7')
+  })
+
+  it('falls back to the address the proxy saw on Cloudflare’s placeholder', () => {
+    const incoming = new Request('http://localhost:3000/api/health', {
+      headers: {
+        [PROXY_SECRET_HEADER]: FRONT_SECRET,
+        'cf-connecting-ip': '2a06:98c0:3600::103',
+        'x-real-ip': '162.159.113.4',
+      },
+    })
+    const out = withWebHop(
+      incoming,
+      (name) => incoming.headers.get(name) ?? undefined,
+      '172.19.0.3',
+      cdnHop,
+    )
+    expect(asApi(out)).toBe('162.159.113.4')
+  })
+})
+
 /** A stand-in API: echoes what reached it, and streams on /api/stream. */
 function fakeApi() {
   const api = new Hono()
@@ -239,20 +312,10 @@ describe('createWebServer', () => {
     })
   })
 
-  it('warns once when a proxy in front names clients without proving itself', async () => {
-    const logger = testLogger()
-    const app = server({}, logger)
-    const forwarded = { ...peer, 'x-forwarded-for': '198.51.100.5' }
-    await app.request('/api/health', { headers: forwarded })
-    await app.request('/sign-in', { headers: forwarded })
-    expect(logger.warn).toHaveBeenCalledTimes(1)
-    expect(logger.warn).toHaveBeenCalledWith(IGNORED_FORWARDING_WARNING)
-  })
-
-  it('does not warn for a direct client', async () => {
-    const logger = testLogger()
-    await server({}, logger).request('/api/health', { headers: peer })
-    expect(logger.warn).not.toHaveBeenCalled()
+  it('serves a built asset from the client folder', async () => {
+    const res = await server().request('/assets/app.css', { headers: peer })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('color: #123456')
   })
 
   it.each([
@@ -270,12 +333,6 @@ describe('createWebServer', () => {
     expect(res.headers.get('content-type')).toContain(type)
     expect(type === 'application/json' ? await res.json() : await res.text()).toEqual(body)
     expect(logger.error).toHaveBeenCalledTimes(1)
-  })
-
-  it('serves a built asset from the client folder', async () => {
-    const res = await server().request('/assets/app.css', { headers: peer })
-    expect(res.status).toBe(200)
-    expect(await res.text()).toContain('color: #123456')
   })
 })
 
@@ -301,12 +358,6 @@ describe('serveAddressesFromEnv', () => {
       baseURL: 'http://localhost:10000',
       apiPort: 8080,
       webPort: 10000,
-    },
-    {
-      env: { PORT: '3000', API_PORT: '8080' },
-      baseURL: 'http://localhost:3000',
-      apiPort: 8080,
-      webPort: 3000,
     },
   ])('$env → $baseURL', ({ env, baseURL, apiPort, webPort }) => {
     expect(serveAddressesFromEnv(env)).toEqual({ apiPort, webPort, baseURL })

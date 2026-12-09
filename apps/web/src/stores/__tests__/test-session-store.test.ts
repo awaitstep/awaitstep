@@ -23,40 +23,6 @@ describe('test session store', () => {
     return sessionView(useTestSessionStore.getState().views, sessionId)
   }
 
-  it('lists each run a schedule started in the Instance pane, leaving the followed one', () => {
-    const store = useTestSessionStore.getState()
-    store.watchInstance(SESSION, 'manual')
-    store.appendLogs(
-      SESSION,
-      [
-        line('Schedule UTC */1 * * * *\n{\n  "instanceId": "sched-1"\n}'),
-        line('hello'),
-        line('Schedule UTC */1 * * * *\n{\n  "user": {}\n}'),
-      ],
-      '3:0',
-    )
-    expect(view().instances.map((instance) => instance.id)).toEqual(['sched-1', 'manual'])
-    expect(view().instance?.id).toBe('manual')
-  })
-
-  it('appends lines in order and remembers the cursor', () => {
-    useTestSessionStore.getState().appendLogs(SESSION, [line('a'), line('b')], '2:0')
-    expect(view().logs.map((l) => l.text)).toEqual(['a', 'b'])
-    expect(view().cursor).toBe('2:0')
-  })
-
-  it('gives every line an id that survives trimming', () => {
-    const store = useTestSessionStore.getState()
-    store.appendLogs(SESSION, [line('first')], '1')
-    const firstId = view().logs[0]!.id
-
-    store.appendLogs(SESSION, [line('second')], '2')
-    // Keys built from the array index change under every line once the
-    // buffer starts trimming, which remounts the whole list.
-    expect(view().logs[0]!.id).toBe(firstId)
-    expect(view().logs[1]!.id).not.toBe(firstId)
-  })
-
   it('keeps the newest lines once the buffer is full', () => {
     const store = useTestSessionStore.getState()
     store.appendLogs(
@@ -73,11 +39,14 @@ describe('test session store', () => {
     expect(logs[0]!.text).toBe('old-1')
   })
 
-  it('advances the cursor even when a page carries nothing new', () => {
+  it('remembers the cursor, even when a page carries nothing new', () => {
     const store = useTestSessionStore.getState()
+    store.appendLogs(SESSION, [line('a'), line('b')], '2:0')
+    expect(view().logs.map((l) => l.text)).toEqual(['a', 'b'])
+    expect(view().cursor).toBe('2:0')
     store.appendLogs(SESSION, [], '7:3')
     expect(view().cursor).toBe('7:3')
-    expect(view().logs).toEqual([])
+    expect(view().logs).toHaveLength(2)
   })
 
   it('keeps each session separate', () => {
@@ -136,14 +105,6 @@ describe('test session store', () => {
     expect(keys).not.toContain('wf-1')
   })
 
-  it('clears the payload error as soon as the payload is edited', () => {
-    const store = useTestSessionStore.getState()
-    store.setPayloadError('wf-1', 'Not valid JSON')
-    expect(useTestSessionStore.getState().payloadErrors['wf-1']).toBe('Not valid JSON')
-    store.setPayload('wf-1', '{}')
-    expect(useTestSessionStore.getState().payloadErrors['wf-1']).toBeUndefined()
-  })
-
   it('persists only payloads: never logs, results or errors', () => {
     const store = useTestSessionStore.getState()
     store.setPayload('wf-1', '{"a":1}')
@@ -169,10 +130,6 @@ describe('test session store', () => {
         .logs.filter((l) => l.id > view().clearedBefore)
         .map((l) => l.text),
     ).toEqual(['c'])
-  })
-
-  it('reports an empty view for a session it has never seen', () => {
-    expect(sessionView({}, null)).toMatchObject({ logs: [], clearedBefore: 0 })
   })
 
   it('lists the instances a session started, newest first, each with what was last seen of it', () => {

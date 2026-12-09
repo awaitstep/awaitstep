@@ -505,19 +505,3 @@ describe('removeNode — which arms count as emptied', () => {
     ])
   })
 })
-
-describe('nodeReaders — by name or by id', () => {
-  it('marks a read by variable name, and not one by id', () => {
-    const ir = graph(
-      [
-        node('p', 'say hello', 'custom:hello'),
-        node('n', 'Notify', 'custom:notify', { a: '{{say_hello.x}}', b: '{{p.x}}' }),
-      ],
-      [],
-    )
-    expect(nodeReaders(ir, 'p').map((r) => [r.text, r.byName])).toEqual([
-      ['{{say_hello.x}}', true],
-      ['{{p.x}}', false],
-    ])
-  })
-})

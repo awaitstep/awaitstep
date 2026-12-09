@@ -14,8 +14,8 @@ import {
   type KeyLevel,
 } from '@awaitstep/ir'
 import type {
-  ApiKey,
   ApiKeyListItem,
+  ApiKeyRecord,
   ApiKeyScopeTarget,
   ApiKeyTarget,
   CreateApiKeyData,
@@ -69,7 +69,7 @@ function targetOf(c: Context<AppEnv>, level: KeyLevel): ApiKeyTarget {
  * and its scope set. The secret's last four characters go only to someone who
  * can manage keys at the addressed level; everyone else sees the prefix.
  */
-function keyRecord(key: ApiKey | ApiKeyListItem, { withSuffix }: { withSuffix: boolean }) {
+function keyRecord(key: ApiKeyRecord | ApiKeyListItem, { withSuffix }: { withSuffix: boolean }) {
   return {
     id: key.id,
     level: key.level,
