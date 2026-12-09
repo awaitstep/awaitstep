@@ -510,7 +510,7 @@ export const runReportKeys = sqliteTable(
 export const workflowRunSteps = sqliteTable(
   'workflow_run_steps',
   {
-    id: text('id').primaryKey(),
+    id: text('id').notNull(),
     runId: text('run_id')
       .notNull()
       .references(() => workflowRuns.id, { onDelete: 'cascade' }),
@@ -534,12 +534,9 @@ export const workflowRunSteps = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
-    uniqueIndex('idx_workflow_run_steps_identity').on(
-      table.runId,
-      table.stepName,
-      table.kind,
-      table.stepIndex,
-    ),
+    // A step is known by its place in its run: that is its key. Its `id` is what a page names it by, read
+    // within its run, and carries no index of its own: every step would pay a written row for one.
+    primaryKey({ columns: [table.runId, table.stepName, table.kind, table.stepIndex] }),
   ],
 )
 

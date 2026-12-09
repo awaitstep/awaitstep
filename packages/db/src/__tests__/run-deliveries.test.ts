@@ -582,6 +582,16 @@ describe.each([
       expect(await everything()).toBe(before)
     })
 
+    it('gives another instance under the same id its own version and start, as a deploy’s own delivery does', async () => {
+      await h.adapter.createRun({ id: 'r-api', workflowId: 'wf-enrich', versionId: 'v-enrich-1', versionNumber: 1, connectionId: 'c-seed', instanceId: 'order-42', status: 'queued', trigger: 'api', params: '{"a":1}', contentType: 'text/plain' }) // prettier-ignore
+      await own({ runRev: 9, status: 'complete', endedBy: 'workflow', endedAt: AT })
+      expect(await runOf()).toMatchObject({ versionNumber: 1, trigger: 'api', params: '{"a":1}' })
+      await own({ at: LATER, generation: T + 1000, instanceAt: T + 900, runRev: 1, status: 'running', startedAt: LATER }) // prettier-ignore
+      const run = (await runOf())!
+      expect(run).toMatchObject({ id: 'r-api', versionId: 'v-enrich-2', versionNumber: 2, trigger: 'direct', params: null, contentType: null }) // prettier-ignore
+      expect(new Date(run.createdAt as string).toISOString()).toBe(LATER)
+    })
+
     it('is still taken for a run of a deploy that has been replaced since, which a key of that deploy is not', async () => {
       await startHere()
       await h.adapter.startDeployment(

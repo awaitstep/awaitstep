@@ -1,12 +1,12 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, text, integer, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, primaryKey } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { workflowRuns } from './runs.js'
 
 export const workflowRunSteps = pgTable(
   'workflow_run_steps',
   {
-    id: text('id').primaryKey(),
+    id: text('id').notNull(),
     runId: text('run_id')
       .notNull()
       .references(() => workflowRuns.id, { onDelete: 'cascade' }),
@@ -41,11 +41,8 @@ export const workflowRunSteps = pgTable(
       .default(sql`now()`),
   },
   (table) => [
-    uniqueIndex('idx_workflow_run_steps_identity').on(
-      table.runId,
-      table.stepName,
-      table.kind,
-      table.stepIndex,
-    ),
+    // A step is known by its place in its run: that is its key. Its `id` is what a page names it by, read
+    // within its run, and carries no index of its own: every step would pay a written row for one.
+    primaryKey({ columns: [table.runId, table.stepName, table.kind, table.stepIndex] }),
   ],
 )
