@@ -793,7 +793,7 @@ export const endpoints: EndpointDef[] = [
     permission: 'workflows:deploy',
     params: [{ name: 'workflowId', in: 'path', required: true }],
     hasBody: true,
-    bodyExample: JSON.stringify({ connectionId: '' }, null, 2),
+    bodyExample: JSON.stringify({ connectionId: '', forget: false }, null, 2),
   },
   // Runs
   {

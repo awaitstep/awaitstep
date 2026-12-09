@@ -6,7 +6,9 @@ import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import type { DeployResult, DeployConfigResponse } from '@awaitstep/codegen'
 import type { Workflow, TakedownTarget } from '@awaitstep/db'
+import { projectCapabilities, UNLOCKED_PROJECT } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
+import { isSession } from '../middleware/auth.js'
 import { recordAudit } from '../lib/audit.js'
 import { deploymentPageRecord } from '../lib/list-records.js'
 import { runDetailRecord } from '../lib/run-records.js'
@@ -451,14 +453,23 @@ function lockedTakedownRefusal(target: TakedownTarget): string {
 
 deploy.post(
   '/:workflowId/takedown',
-  zValidator('json', z.object({ connectionId: z.string().min(1) })),
+  zValidator('json', z.object({ connectionId: z.string().min(1), forget: z.boolean().optional() })),
   async (c) => {
     const db = c.get('db')
     const organizationId = c.get('organizationId')
     const workflow = c.get('workflow')
     if (!workflow) return c.json({ error: 'Not found' }, 404)
 
-    const { connectionId } = c.req.valid('json')
+    const { connectionId, forget } = c.req.valid('json')
+    // Recording a deploy as down with its Worker left running is the project's admins' to decide, and
+    // never a key's: it lifts what holds back every delete above the workflow.
+    if (forget) {
+      const can = isSession(c)
+        ? projectCapabilities(c.get('projectRole'), UNLOCKED_PROJECT, c.get('orgRole'))
+            .manageSettings
+        : { allowed: false, reason: 'Only a person can remove a deployment without taking it down' }
+      if (!can.allowed) return c.json({ error: can.reason ?? 'Forbidden' }, 403)
+    }
 
     // Only an account the workflow went out with, as a trigger: with project-owned
     // accounts (23a) any other id in the org may be another project's (security review L1).
@@ -494,9 +505,15 @@ deploy.post(
     const result = await adapter.destroy(name, {
       provider: target.provider,
       credentials: creds,
+      options: { kind: workflow.kind },
     })
 
-    if (!result.success) return c.json(result, 500)
+    // The account may never answer again (closed, or its token gone for good), and what is recorded as
+    // live there holds back every delete above it. Asked to, a take down that failed is recorded anyway,
+    // saying the Worker was left: only after the provider was tried, so nothing reachable is ever left.
+    const forgotten = !result.success && forget === true
+    if (!result.success && !forgotten) return c.json(result, 500)
+    const answer = forgotten ? { success: true, left: true } : result
 
     // Only this account's rows, kept as its history: the workflow may still be live
     // on another. The latest saved version (`currentVersionId`) is the editor's.
@@ -509,18 +526,20 @@ deploy.post(
       c.get('userId'),
     )
     // Another take down already recorded these rows, and its audit row.
-    if (!takenDown) return c.json(result, 200)
+    if (!takenDown) return c.json(answer, 200)
 
     await recordAudit(c, {
-      event: 'workflow.takedown',
+      event: forgotten ? 'workflow.takedown.forgotten' : 'workflow.takedown',
       facts: {
         name: workflow.name,
         provider: target.name,
+        // What was left and why, so an owner can find it and tell a closed account from a passing error.
+        ...(forgotten && { worker: name, reason: (result.error ?? '').slice(0, 200) || undefined }),
       },
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,
     })
 
-    return c.json(result, 200)
+    return c.json(answer, 200)
   },
 )

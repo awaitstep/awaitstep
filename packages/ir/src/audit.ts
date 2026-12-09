@@ -112,6 +112,8 @@ export interface AuditFacts {
   lockedForSeconds?: number
   /** How many things one event covers: sessions signed out. */
   count?: number
+  /** What a deployment is called on its provider's account: the Worker left there. */
+  worker?: string
 }
 
 /** How one event reads: its icon and the words of its row. */
@@ -190,6 +192,18 @@ export const AUDIT_EVENTS = {
     action: fixed('took down'),
     target: versioned,
     detail: (f) => f.provider,
+  },
+  // Recorded as down with its worker left where it was: the account could not be reached.
+  'workflow.takedown.forgotten': {
+    kind: 'danger',
+    action: fixed('removed without taking down'),
+    target: versioned,
+    detail: (f) =>
+      joined(
+        f.provider,
+        f.worker ? `Left ${f.worker} on the account` : 'Its worker was left on the account',
+        f.reason ? `The account answered: ${f.reason}` : undefined,
+      ),
   },
   'workflow.takedown.blocked': {
     kind: 'danger',

@@ -281,6 +281,10 @@ export interface WorkflowProvider {
   /** Whether the provider has an instance by that id. Absent = it can't be asked. */
   hasInstance?(instanceId: string, config: ProviderConfig): Promise<boolean>
 
+  /**
+   * Removes a deployment from the provider, with what it left running there. `config.options.kind`
+   * says what it is (`workflow` or `script`), so a function is not asked for what only a workflow has.
+   */
   destroy(
     deploymentId: string,
     config: ProviderConfig,
