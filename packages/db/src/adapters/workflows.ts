@@ -1,10 +1,8 @@
-import { eq, desc, and, or, lt, asc, isNull, sql } from 'drizzle-orm'
+import { eq, and, asc, isNull, sql } from 'drizzle-orm'
 import type { Workflow, WorkflowBuildColumns, WorkflowDeleteOutcome } from '../types.js'
 import { boundFields } from './insert-where.js'
 import { truthy } from './item-reads.js'
 import { lockedLiveVersion, type LiveLockTables } from './live-lock.js'
-import type { PaginationParams, PaginatedResult } from '../pagination.js'
-import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -112,30 +110,6 @@ export class WorkflowsAdapter {
       .where(eq(this.table.id, id))
       .limit(1)
     return rows[0] ?? null
-  }
-
-  async listByProject(
-    projectId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Workflow>> {
-    const limit = clampLimit(pagination?.limit)
-    const conditions = [eq(this.table.projectId, projectId)]
-    if (pagination?.cursor) {
-      const { id: cursorId, timestamp } = decodeCursor(pagination.cursor)
-      conditions.push(
-        or(
-          lt(this.table.createdAt, timestamp),
-          and(eq(this.table.createdAt, timestamp), lt(this.table.id, cursorId)),
-        )!,
-      )
-    }
-    const rows = await this.db
-      .select()
-      .from(this.table)
-      .where(and(...conditions))
-      .orderBy(desc(this.table.createdAt), desc(this.table.id))
-      .limit(limit + 1)
-    return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
   /**

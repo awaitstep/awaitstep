@@ -1,7 +1,6 @@
 import {
   eq,
   desc,
-  max,
   and,
   or,
   lt,
@@ -202,14 +201,6 @@ export class VersionsAdapter {
       .set({ currentVersionId: versionId, updatedAt: now })
       .where(and(eq(this.workflows.id, workflowId), notExists(alreadyAhead)))
       .returning({ id: this.workflows.id })
-  }
-
-  async getMaxVersionNumber(workflowId: string): Promise<number> {
-    const rows = await this.db
-      .select({ max: max(this.table.version) })
-      .from(this.table)
-      .where(eq(this.table.workflowId, workflowId))
-    return rows[0]?.max ?? 0
   }
 
   async listByWorkflow(

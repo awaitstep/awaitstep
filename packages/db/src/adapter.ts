@@ -296,7 +296,6 @@ export interface DatabaseAdapter
     PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
-  isOrgMember(userId: string, organizationId: string): Promise<boolean>
   getOrganizationIfMember(
     userId: string,
     ref: { id: string } | { slug: string },
@@ -648,10 +647,6 @@ export interface DatabaseAdapter
    * code, dependencies, legacy deploy config), by primary key.
    */
   getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null>
-  listWorkflowsByProject(
-    projectId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Workflow>>
   listWorkflowsWithStatus(
     projectId: string,
     pagination?: PaginationParams,
@@ -845,7 +840,6 @@ export interface DatabaseAdapter
   createVersion(data: CreateVersionData): Promise<WorkflowVersion>
   /** The workflow's version; another workflow's is not found, by the read itself. */
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
-  getNextVersionNumber(workflowId: string): Promise<number>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
   /**
@@ -1405,7 +1399,6 @@ export interface DatabaseAdapter
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
-  deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void>
 
   // API keys (B3): one level each — organization, project or workspace — with
   // a grid of permissions; every list is one statement at its level.
@@ -1551,8 +1544,7 @@ export interface DatabaseAdapter
   deleteEnvVar(id: string, place: VariablePlace): Promise<string | null>
   /** Whether the row at the addressed place is a secret — the un-hide refusal's one check. */
   isSecretVariableAt(id: string, place: VariablePlace): Promise<boolean>
-  getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]>
-  /** A workflow row's own variables, decoded; `getWorkflowEnvVars` reads the row first. */
+  /** A workflow row's own variables, decoded. */
   decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]>
   /**
    * One row per name — the closest level's (workspace › project › org),

@@ -76,10 +76,4 @@ export class DeploymentConfigsAdapter {
   async listByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
     return this.db.select().from(this.table).where(eq(this.table.workflowId, workflowId))
   }
-
-  async delete(workflowId: string, connectionId: string): Promise<void> {
-    await this.db
-      .delete(this.table)
-      .where(and(eq(this.table.workflowId, workflowId), eq(this.table.connectionId, connectionId)))
-  }
 }

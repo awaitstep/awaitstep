@@ -628,9 +628,6 @@ export function recordedRuns(workflowId: string): WorkflowRun[] {
 
 const mockDb: DatabaseAdapter = {
   // Membership
-  async isOrgMember(userId, organizationId) {
-    return memberOfTestOrg(userId) && organizationId === TEST_ORG_ID
-  },
   async getOrganizationIfMember(userId, ref) {
     if (!memberOfTestOrg(userId) || !isTestOrg(ref)) return null
     return { id: TEST_ORG_ID, slug: TEST_ORG_SLUG, name: 'Test Org', role: testOrgRole }
@@ -1161,12 +1158,6 @@ const mockDb: DatabaseAdapter = {
     const { envVars, triggerCode, dependencies, deployConfig } = stored
     return { envVars, triggerCode, dependencies, deployConfig }
   },
-  async listWorkflowsByProject(projectId) {
-    return {
-      data: [...store.workflows.values()].filter((w) => w.projectId === projectId),
-      nextCursor: null,
-    }
-  },
   async listWorkflowsWithStatus(projectId, _pagination, filter) {
     return {
       data: [...store.workflows.values()]
@@ -1379,10 +1370,6 @@ const mockDb: DatabaseAdapter = {
   async getWorkflowVersion(workflowId, id) {
     const version = store.versions.get(id)
     return version?.workflowId === workflowId ? version : null
-  },
-  async getNextVersionNumber(workflowId) {
-    const versions = [...store.versions.values()].filter((v) => v.workflowId === workflowId)
-    return versions.length > 0 ? Math.max(...versions.map((v) => v.version)) + 1 : 1
   },
   async getLatestVersion(workflowId) {
     return (
@@ -2419,9 +2406,6 @@ const mockDb: DatabaseAdapter = {
       })
     })
   },
-  async deleteDeploymentConfig(workflowId, connectionId) {
-    store.deploymentConfigs.delete(`${workflowId}|${connectionId}`)
-  },
 
   // Deployments
   async createDeployment({ libraryVersions, ...data }) {
@@ -2692,7 +2676,7 @@ const mockDb: DatabaseAdapter = {
       organizationId: key.organizationId,
       createdBy: key.createdBy,
       parentKeyId: key.parentKeyId,
-      // The same membership rule as the isOrgMember mock above.
+      // The same membership rule as the scope reads above.
       createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
       createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
       projectScopes: liveKeyProjects(key.id),
@@ -3028,10 +3012,6 @@ const mockDb: DatabaseAdapter = {
     store.envVars.delete(id)
     store.envVarReach.delete(id)
     return v.name
-  },
-  async getWorkflowEnvVars(workflowId) {
-    const workflow = store.workflows.get(workflowId)
-    return workflow ? mockDb.decodeWorkflowEnvVars(workflow) : []
   },
   async decodeWorkflowEnvVars(workflow) {
     // Stored as the real adapter stores them (without encryption here).

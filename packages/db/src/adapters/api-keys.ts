@@ -350,8 +350,7 @@ export class ApiKeysAdapter {
    * minted it is still live, and the key's LIVE scope set (the project or
    * workspace ids it still reaches). The addressed place is matched against
    * that set by the scope middleware, which also resolves the creator's
-   * standing on the place; a key with no member table reads as a member, the
-   * same posture as isOrgMember.
+   * standing on the place; a key with no member table reads as a member.
    */
   async getAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     const k = this.table

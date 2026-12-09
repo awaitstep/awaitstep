@@ -830,17 +830,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
 
   // Membership
-  async isOrgMember(userId: string, organizationId: string): Promise<boolean> {
-    if (!this._schema.member) return true
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const m = this._schema.member as any
-    const rows = await this._db
-      .select({ id: m.id })
-      .from(m)
-      .where(and(eq(m.userId, userId), eq(m.organizationId, organizationId)))
-      .limit(1)
-    return rows.length > 0
-  }
 
   getOrganizationIfMember(
     userId: string,
@@ -1446,12 +1435,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
     return this._workflows.getBuildColumns(id)
   }
-  listWorkflowsByProject(
-    projectId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Workflow>> {
-    return this._workflows.listByProject(projectId, pagination)
-  }
 
   async listWorkflowsWithStatus(
     projectId: string,
@@ -1747,10 +1730,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   saveVersion(save: VersionSave): Promise<VersionSaveOutcome> {
     return this._versionSaves.save(save)
-  }
-  async getNextVersionNumber(workflowId: string): Promise<number> {
-    const max = await this._versions.getMaxVersionNumber(workflowId)
-    return max + 1
   }
   listVersionsByWorkflow(
     workflowId: string,
@@ -2317,9 +2296,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean> {
     return this._deploymentConfigs.hasListSetting(workflowId, keys)
   }
-  deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
-    return this._deploymentConfigs.delete(workflowId, connectionId)
-  }
 
   // API Keys
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null> {
@@ -2438,11 +2414,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   isSecretVariableAt(id: string, place: VariablePlace): Promise<boolean> {
     return this._envVars.isSecretAt(id, place)
-  }
-
-  async getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]> {
-    const workflow = await this._workflows.getById(workflowId)
-    return workflow ? this.decodeWorkflowEnvVars(workflow) : []
   }
 
   async decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]> {
