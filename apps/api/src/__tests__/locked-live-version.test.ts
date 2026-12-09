@@ -197,7 +197,7 @@ describe('a locked live version', () => {
     expect(recordedAuditEvents()).toEqual([])
   })
 
-  it('refuses a delete while a locked version is live, keeps its test sessions, then deletes after unlocking', async () => {
+  it('refuses a delete while a locked version is live or it is deployed at all, keeps its test sessions, then deletes once taken down', async () => {
     const start = await app.request(url('/test-sessions'), { method: 'POST' })
     expect(start.status, await start.clone().text()).toBe(201)
     const { session } = (await start.json()) as { session: { id: string } }
@@ -219,7 +219,21 @@ describe('a locked live version', () => {
       }),
     ])
 
+    // Unlocked, it is still deployed: deleted now, its worker would run on with nothing left to take it down.
     patchStoredVersion('v-1', { locked: 0 })
+    const deployed = await app.request(url(''), { method: 'DELETE' })
+    expect(deployed.status).toBe(409)
+    expect(await deployed.json()).toEqual({
+      error: 'It is still deployed. Take it down from every account first.',
+    })
+    expect(runner.stopped).toEqual([])
+    expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
+    expect(recordedAuditEvents().at(-1)).toMatchObject({
+      event: 'workflow.delete.blocked',
+      detail: expect.stringMatching(/^Blocked: It is still deployed/),
+    })
+
+    expect((await postTakedown('conn-1')).status).toBe(200)
     const deleted = await app.request(url(''), { method: 'DELETE' })
     expect(deleted.status).toBe(200)
     expect(runner.stopped).toEqual([session.id])
@@ -227,7 +241,7 @@ describe('a locked live version', () => {
   })
 
   it('still refuses the delete when a lock lands after the first check', async () => {
-    vi.spyOn(mockDb, 'hasLockedLiveVersion').mockResolvedValueOnce(false)
+    vi.spyOn(mockDb, 'getWorkflowDeleteBlock').mockResolvedValueOnce('none')
     const res = await app.request(url(''), { method: 'DELETE' })
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({
@@ -246,7 +260,7 @@ describe('a locked live version', () => {
   })
 
   it('answers 404 when another delete already removed it', async () => {
-    patchStoredVersion('v-1', { locked: 0 })
+    vi.spyOn(mockDb, 'getWorkflowDeleteBlock').mockResolvedValueOnce('none')
     vi.spyOn(mockDb, 'deleteWorkflow').mockResolvedValueOnce('missing')
     const res = await app.request(url(''), { method: 'DELETE' })
     expect(res.status).toBe(404)

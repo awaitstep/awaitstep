@@ -234,11 +234,13 @@ describe.each([
         credentials: CREDS,
         makeDefault: true,
       })
-      expect(await h.adapter.deleteConnection('c-own', 'org-acme')).toBeNull()
-      expect(await h.adapter.deleteConnection('c-1', 'org-globex')).toBeNull()
+      expect(await h.adapter.deleteConnection('c-own', 'org-acme')).toBe('missing')
+      expect(await h.adapter.deleteConnection('c-1', 'org-globex')).toBe('missing')
       expect(await h.count('connections')).toBe(2)
-      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toMatchObject({ id: 'c-1' })
-      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toBeNull()
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toMatchObject({
+        deleted: { id: 'c-1' },
+      })
+      expect(await h.adapter.deleteConnection('c-1', 'org-acme')).toBe('missing')
       expect(await h.count('connections', "id = 'c-own'")).toBe(1)
     })
 
@@ -1315,12 +1317,14 @@ describe.each([
       // A delete that finds no row of this organization takes nothing back.
       expect(
         await h.adapter.deleteConnection('c11', 'org-globex', { clearNotices: warnings('c11') }),
-      ).toBeNull()
+      ).toBe('missing')
       expect(await inbox('u-ben')).toHaveLength(1)
       // A delete takes them with the row, and hands back what the row held.
       expect(
         await h.adapter.deleteConnection('c11', 'org-acme', { clearNotices: warnings('c11') }),
-      ).toEqual({ id: 'c11', provider: 'cloudflare', name: 'Acme production', credentials: CREDS })
+      ).toEqual({
+        deleted: { id: 'c11', provider: 'cloudflare', name: 'Acme production', credentials: CREDS },
+      })
       expect(await inbox('u-ben')).toEqual([])
       expect(await h.count('connections', "id = 'c11'")).toBe(0)
     })

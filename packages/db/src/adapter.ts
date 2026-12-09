@@ -60,6 +60,7 @@ import type {
   DeployedConnection,
   TakedownTarget,
   WorkflowDeleteOutcome,
+  ConnectionDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -84,7 +85,6 @@ import type {
   ConnectionAccountRow,
   ConnectionListRow,
   ConnectionPlace,
-  DeletedConnection,
   ConnectionTokenCheck,
   ConnectionUpdate,
   ConnectionWrite,
@@ -402,8 +402,9 @@ export interface DatabaseAdapter
   ): Promise<ProjectRecordRow | null>
   /**
    * Deletes only within the organization, and only while neither the project
-   * nor any workspace in it is locked (checked in the statement) — false
-   * otherwise; `getProjectLocks` says which.
+   * nor any workspace in it is locked and none of its workflows is still
+   * deployed (checked in the statement) — false otherwise; `getProjectLocks`
+   * says which.
    */
   deleteProject(id: string, organizationId: string): Promise<boolean>
   /** Null when no such project in the organization. */
@@ -441,8 +442,8 @@ export interface DatabaseAdapter
   updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null>
   /**
    * False when it is the project's last workspace, it or its project is
-   * locked (checked in the statement), or it is gone; `getWorkspaceLocks`
-   * says which.
+   * locked, a workflow in it is still deployed (checked in the statement), or
+   * it is gone; `getWorkspaceLocks` says which.
    */
   deleteWorkspaceUnlessBlocked(id: string): Promise<boolean>
   /** Null when no such workspace. */
@@ -670,8 +671,13 @@ export interface DatabaseAdapter
     data: WorkflowUpdate,
     guard?: { storedEnvVars: string | null },
   ): Promise<Workflow | null>
-  /** Deletes it unless a locked version is live on one of its accounts; `missing` when it is gone. */
+  /**
+   * Deletes it unless a locked version is live on one of its accounts, or it is still deployed on any;
+   * `missing` when it is gone.
+   */
   deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome>
+  /** What a delete of it would be refused for, in one statement; null when it is gone. */
+  getWorkflowDeleteBlock(id: string): Promise<'locked' | 'deployed' | 'none' | null>
   /**
    * Shares it to its project or stops, while it is still in `workspaceId` (the
    * one the caller was judged on); sharing again keeps the first sharer. Null
@@ -688,7 +694,7 @@ export interface DatabaseAdapter
    * not call: another workspace's that is not shared to its project, or
    * another project's (`unreachable`), and which are no workflow of the
    * organization at all (`unknown`). A name something within reach also
-   * answers to is in neither.
+   * answers to is in neither. `self`: the names that are the workflow itself.
    */
   listUnreachableCallTargets(
     workflowId: string,
@@ -840,6 +846,8 @@ export interface DatabaseAdapter
   markAllNotificationsRead(organizationId: string, userId: string, now: string): Promise<number>
   /** Deletes rows last touched before `before`; how many went. */
   purgeNotifications(before: string): Promise<number>
+  /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
+  purgeExpiredVerifications(before: string): Promise<number>
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null>
   setReleaseVisit(userId: string, at: string, seenIds: string[]): Promise<ReleaseVisitRow>
 
@@ -989,16 +997,29 @@ export interface DatabaseAdapter
   /** Warns creators and org owners/admins of tokens about to expire; rows written. */
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number>
   /**
-   * Deletes one of the organization's own connections and hands back what it
-   * held (credentials decrypted, to withdraw its grant); null when no such row
-   * was there. `clearNotices` are group-key prefixes of its notifications,
-   * deleted in the same unit once the row is gone.
+   * Deletes one of the organization's own connections unless a workflow is
+   * still deployed with it (checked in the statement), and hands back what it
+   * held (credentials decrypted, to withdraw its grant). Refused: how many
+   * workflows; `missing` when no such row was there. `clearNotices` are
+   * group-key prefixes of its notifications, deleted in the same unit once
+   * the row is gone.
    */
   deleteConnection(
     id: string,
     organizationId: string,
     options?: { clearNotices?: string[] },
-  ): Promise<DeletedConnection | null>
+  ): Promise<ConnectionDeleteOutcome>
+  /**
+   * How many workflows are still deployed with the account; null when it is gone. For saying why a write
+   * that checks this in its own statement (`deleteConnection`, `updateConnection` with `unlessDeployed`)
+   * was refused, never for deciding one.
+   */
+  countStillDeployedOnConnection(id: string): Promise<number | null>
+  /**
+   * The credentials (decrypted) of each connection the workflow may be running with: live there, or a
+   * deploy on its way. Which provider account each names is the provider's to read.
+   */
+  listCredentialsWhereDeployed(workflowId: string): Promise<string[]>
   /** The project's own account (never a shared one). */
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null>
 
@@ -1090,6 +1111,12 @@ export interface DatabaseAdapter
    * `neverBefore` (ISO). How many.
    */
   markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number>
+  /**
+   * Deletes up to `limit` runs that were over or lost before `before` (ISO: started and last written
+   * before it), oldest first, with their steps, passing over the `skip` oldest. How many: fewer than
+   * `limit` when none is left.
+   */
+  purgeRuns(before: string, limit: number, skip?: number): Promise<number>
   /**
    * The config snapshot a version went out with on that account, whose step manifest names each step's
    * node; null when no deploy of it there went out.

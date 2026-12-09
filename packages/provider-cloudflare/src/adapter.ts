@@ -67,11 +67,14 @@ import {
 import { workerName, sanitizedWorkflowName, cloudflareWorkflowName } from './naming.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
+import { detachDroppedQueueConsumers, detachedQueueNote } from './queue-consumers.js'
 import { checkCloudflareToken } from './token-check.js'
 import { canDeployWithCredentials } from './oauth.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
   detectBindings,
+  selfFedQueues,
+  selfFedQueueWarning,
   validateBindingDeclarations,
   validateSubScriptBindings,
   validateSubWorkflowBindings,
@@ -823,10 +826,24 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
     report('WORKER_DEPLOYED', 'Worker deployed successfully', 80)
     report('UPDATING_WORKFLOW', 'Finalizing workflow configuration', 90)
+    // wrangler attaches the consumers this deploy names and leaves the rest: a handler removed since the
+    // last deploy would go on being sent its queue's messages.
+    const tidied = await detachDroppedQueueConsumers(
+      new CloudflareAPI({ accountId, apiToken }),
+      result.workerName,
+      (queueConsumers ?? []).map((consumer) => consumer.queue),
+    )
+    const warnings = [
+      ...selfFedQueues(resolvedBindings ?? [], queueConsumers ?? []).map(selfFedQueueWarning),
+      ...tidied.detached.map(detachedQueueNote),
+      ...tidied.warnings,
+    ]
     report('COMPLETED', 'Deployment complete', 100)
     return {
       success: true,
       deploymentId: result.workerName,
+      ...(warnings.length > 0 && { warnings }),
+      ...(tidied.detached.length > 0 && { detachedQueues: tidied.detached }),
       // The workflow's Cloudflare name as this deploy gave it: the id-based
       // `awaitstep-<id>`, the same rule as its Worker. Every later lookup
       // (start, events, status, pause/resume/terminate) applies
@@ -951,6 +968,16 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const { accountId, apiToken } = extractCredentials(config)
     try {
       const api = new CloudflareAPI({ accountId, apiToken })
+      // The Workflow first, which goes by the Worker's name: deleting the Worker alone leaves it on the
+      // account, inactive, with its sleeping and waiting instances. A function has none, and its token
+      // need not reach Workflows at all. None there (a takedown tried again has deleted it already) is
+      // nothing to do, whatever words the 404 comes in: the Worker's delete below is what says whether
+      // the takedown reached the account.
+      if (config.options?.['kind'] !== 'script') {
+        await api.deleteWorkflow(deploymentId).catch((err: unknown) => {
+          if (!(err instanceof CloudflareApiError && err.status === 404)) throw err
+        })
+      }
       await api.deleteWorker(deploymentId)
       return { success: true }
     } catch (err) {
@@ -1114,7 +1141,8 @@ export function buildQueueConsumers(
  * Returns the Cron Triggers to deploy: those of legacy `@scheduled` annotations
  * and those that drive the schedules in `deploymentConfig.cronTriggers`, deduped while preserving the
  * order in which they first appear. Returns undefined when neither source
- * contributes any cron, so the wrangler config omits `triggers` entirely.
+ * contributes any cron; the wrangler config then says so with an empty list,
+ * which is what takes a removed schedule off the Worker.
  *
  * Annotation parse errors are silently swallowed here — they're already
  * surfaced by the codegen path that runs first.

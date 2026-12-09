@@ -110,10 +110,28 @@ describe.each([
       .from(h.schema.workflowRunSteps)
       .where(eq(h.schema.workflowRunSteps.runId, runId))
       .orderBy(asc(h.schema.workflowRunSteps.stepName))) as Record<string, unknown>[]
+  const SAID = ['stepsSaid', 'stepNamesSaid', 'stepOutputsSaid', 'stepDetailsSaid'] as const
+  /** The run and its steps as they are kept. What its deliveries have carried in all is a count of deliveries, not of the run. */
   const everything = async () => {
     const run = await runOf()
-    return JSON.stringify([run, run ? await stepsOf(run.id as string) : []])
+    const kept = run && Object.fromEntries(Object.entries(run).filter(([key]) => !SAID.includes(key as (typeof SAID)[number]))) // prettier-ignore
+    return JSON.stringify([kept, run ? await stepsOf(run.id as string) : []])
   }
+  const saidOf = async () => {
+    const run = (await runOf())!
+    return SAID.map((key) => run[key])
+  }
+  const setSaid = (value: number | null) =>
+    h.db
+      .update(h.schema.workflowRuns)
+      .set({
+        stepsSaid: value,
+        stepNamesSaid: value,
+        stepOutputsSaid: value,
+        stepDetailsSaid: value,
+      }) // prettier-ignore
+      .where(eq(h.schema.workflowRuns.instanceId, 'order-42'))
+  const names = async () => (await stepsOf('r-new')).map((kept) => kept.stepName)
 
   it('adds a run the app has not heard of, with its steps', async () => {
     const taken = await take({
@@ -190,14 +208,15 @@ describe.each([
   })
 
   it.each([
-    ['a key that was taken back', { key: 'key-0' }],
-    ["another organization's claim", { organizationId: 'org-other' }],
-    ['an account the key is not for', { connectionId: 'c-none' }],
-    ['a workflow the key is not for', { workflowId: 'wf-none' }],
-  ])('writes nothing for %s', async (_what, claim) => {
+    ['a key that was taken back', { key: 'key-0' }, 'key'],
+    ["another organization's claim", { organizationId: 'org-other' }, 'key'],
+    // Neither exists: no delivery under such a key is ever taken, which is said apart.
+    ['an account that is gone', { connectionId: 'c-none' }, 'gone'],
+    ['a workflow that is gone', { workflowId: 'wf-none' }, 'gone'],
+  ] as const)('writes nothing for %s', async (_what, claim, why) => {
     await take({ steps: [step('fetch', 1)] })
     const before = await everything()
-    expect(await take({ ...claim, at: LATER, runRev: 9, status: 'complete', steps: [step('fetch', 9), step('more', 9)] })).toEqual({ taken: false, why: 'key' }) // prettier-ignore
+    expect(await take({ ...claim, at: LATER, runRev: 9, status: 'complete', steps: [step('fetch', 9), step('more', 9)] })).toEqual({ taken: false, why }) // prettier-ignore
     expect(await everything()).toBe(before)
     expect(await h.count('workflow_runs', "instance_id = 'order-42'")).toBe(1)
   })
@@ -650,9 +669,12 @@ describe.each([
       },
     )
 
-    it('takes nothing for a deleted workflow', async () => {
-      await h.adapter.deleteWorkflow('wf-enrich')
-      expect(await take()).toEqual({ taken: false, why: 'key' })
+    // Told apart from a key that only does not hold now: the tracker of a deleted workflow's run is told
+    // its delivery was taken, so it stops sending it.
+    it('takes nothing for a deleted workflow, and says it is gone for good', async () => {
+      // Deleted while deployed, as a delete allowed before it refused that: its Worker is still out.
+      await h.db.delete(h.schema.workflows).where(eq(h.schema.workflows.id, 'wf-enrich'))
+      expect(await take()).toEqual({ taken: false, why: 'gone' })
       expect(await runOf()).toBeUndefined()
       expect(await h.count('run_report_keys')).toBe(0)
     })
@@ -728,6 +750,137 @@ describe.each([
         expect(await take({ at: LATER, status: 'running' })).toMatchObject({ taken: true })
         expect(await runOf()).toMatchObject({ status: 'running', heardAt: T - 5000 })
       })
+    })
+  })
+
+  // Every delivery counted the run's steps to hold it to its limits: a long loop read its steps as many
+  // times over as it had deliveries.
+  describe('what a run’s deliveries have carried', () => {
+    it('is kept on the run, and counts a step again each time it is delivered', async () => {
+      await take({ steps: [step('ab', 1, { output: '"x"', error: 'boom', attempts: '[1]' })] })
+      expect(await saidOf()).toEqual([1, 2, 3, 7])
+      await take({ runRev: 2, steps: [step('ab', 2, { output: '"x"' }), step('c', 3)] })
+      expect(await saidOf()).toEqual([3, 5, 6, 7])
+      // An earlier tracker's steps are not written, so they are not counted.
+      await take({ generation: T - 9000, runRev: 9, steps: [step('z', 9)] })
+      expect(await saidOf()).toEqual([3, 5, 6, 7])
+    })
+
+    it('stands in for reading the steps while it is within the limit', async () => {
+      await take({ stepsLimit: 3, steps: [step('a', 1), step('b', 2), step('c', 3)] })
+      // Made to say less than is stored, which no delivery does: only a count of the steps would refuse.
+      await setSaid(0)
+      await take({ stepsLimit: 3, runRev: 2, steps: [step('d', 4)] })
+      expect(await names()).toEqual(['a', 'b', 'c', 'd'])
+    })
+
+    it('holds a run to its limit all the same once it says more than the limit', async () => {
+      // One step, delivered three times: said to be three, stored once.
+      for (const rev of [1, 2, 3])
+        await take({ stepsLimit: 3, runRev: rev, steps: [step('a', rev)] })
+      expect(await saidOf()).toEqual([3, 3, 0, 0])
+      await take({ stepsLimit: 3, runRev: 4, steps: [step('b', 4), step('c', 5)] })
+      expect(await names()).toEqual(['a', 'b', 'c'])
+      await take({ stepsLimit: 3, runRev: 5, steps: [step('d', 6)] })
+      expect(await names()).toEqual(['a', 'b', 'c'])
+    })
+
+    // A step is delivered as it starts, as it ends and on every resend: left alone the figure would pass
+    // the limit when the run was half way there, and every delivery after that would read its steps.
+    it('is put back to what is stored once it has passed a limit, and counts on from there', async () => {
+      const limits = { stepsLimit: 5, namesLimit: 100 }
+      for (const rev of [1, 2, 3, 4, 5])
+        await take({ ...limits, runRev: rev, steps: [step('a', rev)] })
+      expect((await saidOf()).slice(0, 2)).toEqual([5, 5])
+      // The sixth says six, which is past the limit: the steps are read, and there is one.
+      await take({ ...limits, runRev: 6, steps: [step('a', 6)] })
+      expect((await saidOf()).slice(0, 2)).toEqual([1, 6])
+      await take({ ...limits, runRev: 7, steps: [step('b', 7), step('c', 8)] })
+      expect(await names()).toEqual(['a', 'b', 'c'])
+      expect((await saidOf()).slice(0, 2)).toEqual([3, 8])
+    })
+
+    it('is no longer kept for a run whose steps are at the limit, which is read each time', async () => {
+      await take({ stepsLimit: 2, steps: [step('a', 1), step('b', 2)] })
+      await take({ stepsLimit: 2, runRev: 2, steps: [step('c', 3)] })
+      expect(await names()).toEqual(['a', 'b'])
+      expect((await saidOf())[0]).toBe(1_000_000_000)
+      // Still held to it, and still moved on.
+      await take({ stepsLimit: 2, runRev: 3, steps: [step('d', 4), step('b', 5, { status: 'errored' })] }) // prettier-ignore
+      expect((await stepsOf('r-new')).map((kept) => [kept.stepName, kept.status])).toEqual([['a', 'complete'], ['b', 'errored']]) // prettier-ignore
+      expect((await saidOf())[0]).toBe(1_000_000_000)
+    })
+
+    // The run the app adds when it starts one: left uncounted, each of its deliveries read its steps.
+    it('starts from nothing on a run the app started itself', async () => {
+      await h.adapter.createRunForInstance({ id: 'r-new', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: 'order-42', status: 'queued', trigger: 'api' }) // prettier-ignore
+      expect(await saidOf()).toEqual([0, 0, 0, 0])
+      await take({ steps: [step('ab', 1)] })
+      expect(await saidOf()).toEqual([1, 2, 0, 0])
+    })
+
+    it('counts the steps of a run from before it was kept, and leaves that run uncounted', async () => {
+      await take({ stepsLimit: 2, steps: [step('a', 1), step('b', 2)] })
+      await setSaid(null)
+      await take({ stepsLimit: 2, runRev: 2, steps: [step('c', 3)] })
+      expect(await names()).toEqual(['a', 'b'])
+      expect(await saidOf()).toEqual([null, null, null, null])
+    })
+
+    it('cuts an output to the room left once more has been said than fits', async () => {
+      await take({ outputsLimit: 10, steps: [step('a', 1, { output: '"123456"' })] })
+      expect(await saidOf()).toEqual([1, 1, 8, 0])
+      await take({ outputsLimit: 10, runRev: 2, steps: [step('b', 2, { output: '"abcdef"' })] })
+      const kept = await stepsOf('r-new')
+      expect(kept.map((row) => [row.stepName, row.output])).toEqual([['a', '"123456"'], ['b', '"a']]) // prettier-ignore
+    })
+  })
+
+  // Nothing removed a run before: the table grew for as long as workflows ran.
+  describe('runs past their retention', () => {
+    const CUT = '2026-08-01T00:00:00.000Z'
+    const ended = (id: string, createdAt: string, status = 'complete') =>
+      h.adapter.createRun({ id, workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: id, status, createdAt, updatedAt: createdAt }) // prettier-ignore
+
+    it('are deleted with their steps when over or lost, and no others', async () => {
+      await take({ id: 'r-old', instanceId: 'old', at: '2026-07-01T00:00:00.000Z', status: 'complete', endedBy: 'workflow', endedAt: '2026-07-01T00:00:00.000Z', steps: [step('fetch', 1)] }) // prettier-ignore
+      await ended('lost', '2026-07-02T00:00:00.000Z', 'lost')
+      await ended('failed', '2026-07-03T00:00:00.000Z', 'errored')
+      // Still going, however old: its tracker would only deliver it again.
+      await ended('waiting', '2026-06-01T00:00:00.000Z', 'waiting')
+      await ended('recent', '2026-08-02T00:00:00.000Z')
+      expect(await stepsOf('r-old')).toHaveLength(1)
+
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(3)
+      expect(await stepsOf('r-old')).toEqual([])
+      for (const gone of ['old', 'lost', 'failed']) expect(await runOf(gone)).toBeUndefined()
+      for (const kept of ['waiting', 'recent']) expect(await runOf(kept)).toBeDefined()
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(0)
+    })
+
+    it('go a batch at a time, oldest first', async () => {
+      await ended('second', '2026-07-02T00:00:00.000Z')
+      await ended('first', '2026-07-01T00:00:00.000Z')
+      await ended('third', '2026-07-03T00:00:00.000Z')
+      expect(await h.adapter.purgeRuns(CUT, 2)).toBe(2)
+      expect(await runOf('first')).toBeUndefined()
+      expect(await runOf('second')).toBeUndefined()
+      expect(await runOf('third')).toBeDefined()
+    })
+
+    // A workflow can sleep for months: its run is kept from when it ended, not from when it began.
+    it('are kept when they began long ago and ended lately', async () => {
+      await h.adapter.createRun({ id: 'slept', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: 'slept', status: 'complete', createdAt: '2026-03-01T00:00:00.000Z', updatedAt: '2026-08-05T00:00:00.000Z' }) // prettier-ignore
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(0)
+      expect(await runOf('slept')).toBeDefined()
+    })
+
+    it('pass over the oldest a caller could not delete', async () => {
+      await ended('first', '2026-07-01T00:00:00.000Z')
+      await ended('second', '2026-07-02T00:00:00.000Z')
+      expect(await h.adapter.purgeRuns(CUT, 1, 1)).toBe(1)
+      expect(await runOf('first')).toBeDefined()
+      expect(await runOf('second')).toBeUndefined()
     })
   })
 })

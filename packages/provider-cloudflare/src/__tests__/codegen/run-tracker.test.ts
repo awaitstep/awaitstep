@@ -37,7 +37,7 @@ describe('a workflow that reports its own runs', () => {
 
   it('journals the host and the run, and exports the tracker’s class', () => {
     expect(bundle.runTracker).toBe(true)
-    expect(entry).toContain('awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env), journal)') // prettier-ignore
+    expect(entry).toContain('awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId), journal)') // prettier-ignore
     expect(entry).toContain('return awaitstepJournaledRun(journal, async () => workflow.run(flow));') // prettier-ignore
     expect(entry).toContain(`awaitstepTrackerSink(this.env.${RUN_TRACKER_BINDING})`)
     expect(entry).toContain(`export const ${RUN_TRACKER_CLASS} = awaitstepRunTracker<Env>();`)

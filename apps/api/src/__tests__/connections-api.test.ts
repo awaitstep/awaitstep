@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { presetPermissions, type ConnectionSummary } from '@awaitstep/ir'
+import { presetPermissions, STILL_DEPLOYED_REASONS, type ConnectionSummary } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
 import { recheckConnectionTokens } from '../lib/connection-token.js'
 import { runMaintenance } from '../lib/maintenance.js'
@@ -211,6 +211,66 @@ describe('connections on the API', () => {
       expect(await list('u-fay')).toHaveLength(2)
       // The refusal came before Cloudflare was asked.
       expect(calls.verify).toBe(2)
+    })
+
+    // Deleted, the deploy's row forgot its account, and the worker ran on with nothing able to take it down.
+    it('keeps an account a workflow is still deployed with, until it is taken down', async () => {
+      const { id } = await connected()
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        connectionId: id,
+        serviceName: 'svc',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const refused = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.account(1))
+      expect(await list()).toHaveLength(1)
+
+      await h.adapter.takeDownDeploymentsOnConnection(
+        'wf-sales',
+        id,
+        new Date().toISOString(),
+        null,
+      )
+      const gone = await call('u-ama', `/connections/${id}?org=acme`, { method: 'DELETE' })
+      expect(gone.status).toBe(200)
+      expect(await list()).toEqual([])
+    })
+
+    // Pointed at another account, a takedown looked for the Worker there, found none, and said it was gone.
+    it('keeps the account id while a workflow is deployed with it, and lets the token alone change', async () => {
+      const { id } = await connected()
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-sales',
+        workflowId: 'wf-sales',
+        connectionId: id,
+        serviceName: 'svc',
+        status: 'success',
+        createdAt: '2026-10-21T00:00:00.000Z',
+      })
+      const OTHER = 'b'.repeat(32)
+      answer = { status: 'active', accounts: [...ACME, { id: OTHER, name: 'Other' }] }
+      const patch = (credentials: Record<string, string>) =>
+        send('u-ama', `/connections/${id}?org=acme`, { credentials }, 'PATCH')
+      const refused = await patch({ accountId: OTHER, apiToken: 'tok-2' })
+      expect(refused.status).toBe(409)
+      expect((await refused.json()).error).toBe(STILL_DEPLOYED_REASONS.accountChange(1))
+      expect((await list())[0]).toMatchObject({ accountSuffix: 'aaaa' })
+      // A new token for the same account is how an expired one is replaced.
+      expect((await patch({ apiToken: 'tok-2' })).status).toBe(200)
+      expect((await patch({ accountId: ACCOUNT, apiToken: 'tok-3' })).status).toBe(200)
+
+      await h.adapter.takeDownDeploymentsOnConnection(
+        'wf-sales',
+        id,
+        new Date().toISOString(),
+        null,
+      )
+      expect((await patch({ accountId: OTHER, apiToken: 'tok-2' })).status).toBe(200)
+      expect((await list())[0]).toMatchObject({ accountSuffix: 'bbbb' })
     })
 
     it('lets an organization key read only the projects its creator can see now', async () => {

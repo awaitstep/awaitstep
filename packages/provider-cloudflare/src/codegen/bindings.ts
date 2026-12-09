@@ -68,6 +68,32 @@ export function deriveQueueName(bindingName: string): string {
  * - Consumer entry in `generateWranglerConfig` (`queues.consumers[].queue`)
  * - Switch case label in the generated `async queue(batch, env, ctx)` handler
  */
+/**
+ * The queue a producer binding sends to: the one it is mapped to, else the one its name gives
+ * (`QUEUE_FOO_BAR` → `foo-bar`). One rule for the wrangler config and for the check that a Worker does
+ * not consume what it sends.
+ */
+export function producerQueueName(binding: { name: string; resourceId?: string }): string {
+  return binding.resourceId ?? toCFQueueName(deriveQueueName(binding.name))
+}
+
+/**
+ * The queues a Worker both consumes and can send to. A handler that sends what it was given back to its
+ * own queue starts itself again without end, and nothing on Cloudflare stops it.
+ */
+export function selfFedQueues(
+  bindings: ReadonlyArray<{ name: string; type: string; resourceId?: string }>,
+  consumers: ReadonlyArray<{ queue: string }>,
+): string[] {
+  const consumed = new Set(consumers.map((c) => c.queue))
+  const produced = bindings.filter((b) => b.type === 'queue').map(producerQueueName)
+  return [...new Set(produced.filter((queue) => consumed.has(queue)))]
+}
+
+/** What a deploy says about a queue the Worker consumes and can send to. */
+export const selfFedQueueWarning = (queue: string) =>
+  `The handler for the queue "${queue}" can also send to it. If it sends every message back, it runs without end: make sure it stops.`
+
 export function toCFQueueName(input: string): string {
   if (!input) return ''
   return input

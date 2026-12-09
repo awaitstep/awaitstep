@@ -265,8 +265,19 @@ export type TakedownTarget = Connection & {
   liveLocked: boolean
 }
 
-/** How a workflow delete went: done, refused by a locked live version, or already gone. */
-export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'missing'
+/**
+ * How a workflow delete went: done, refused by a locked live version, refused because it is still deployed
+ * (its Worker would go on running with nothing left here to take it down), or already gone.
+ */
+export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'deployed' | 'missing'
+
+/**
+ * How a connection delete went: the row as it was deleted, `missing` when no
+ * such row was there, or how many workflows are still deployed with it (it
+ * was not deleted: its credentials are the only way to take them down).
+ */
+export type ConnectionDeleteOutcome =
+  { deleted: DeletedConnection } | 'missing' | { stillDeployed: number }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -374,10 +385,11 @@ export type RunDeliveryOutcome =
     }
   /**
    * `key`: its key no longer holds, or with no key, the workflow or the account is not the organization's.
-   * `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no run, and
-   * its run is not recorded yet.
+   * `gone`: its key's workflow or account no longer exists, so no delivery under that key is ever taken
+   * again. `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no
+   * run, and its run is not recorded yet.
    */
-  | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
+  | { taken: false; why: 'key' | 'gone' | 'cap' | 'unrecorded' }
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {
@@ -602,6 +614,11 @@ export interface ConnectionUpdate {
    * and only when the update lands.
    */
   clearNotices?: string[]
+  /**
+   * Only while no workflow is still deployed with the connection: for credentials that name another
+   * account, where a takedown would look for the Worker afterwards and not find it.
+   */
+  unlessDeployed?: boolean
 }
 
 export interface ConnectionListOptions {
@@ -800,6 +817,10 @@ type TrackerColumns =
   | 'instanceAt'
   | 'runRev'
   | 'stepsRev'
+  | 'stepsSaid'
+  | 'stepNamesSaid'
+  | 'stepOutputsSaid'
+  | 'stepDetailsSaid'
   | 'statusAt'
   | 'controlAt'
   | 'heardAt'
@@ -1401,12 +1422,16 @@ export interface ProjectMoveOutcome {
   toName: string | null
   /** The mover's role in the target organization; null when they are not a member of it. */
   moverTargetRole: string | null
+  /** Its workflows still deployed: a move leaves their Workers reporting under the organization they left. */
+  stillDeployed: number
 }
 
 /** What stands in the way of deleting a project. */
 export interface ProjectLocks {
   ownLock: boolean
   lockedWorkspaces: string[]
+  /** Its workflows still deployed: their Workers would go on running with nothing left to take them down. */
+  stillDeployed: number
 }
 
 /** What stands in the way of deleting a workspace. */
@@ -1415,6 +1440,8 @@ export interface WorkspaceLocks {
   /** The project's name when the project is locked. */
   lockedByProject: string | null
   isLastWorkspace: boolean
+  /** Its workflows still deployed: their Workers would go on running with nothing left to take them down. */
+  stillDeployed: number
 }
 
 export interface WorkspaceCounts {
@@ -2245,8 +2272,12 @@ export interface InlineImageRow {
   value: string
 }
 
-/** The names a workflow's call nodes use that it may not call, and those that name no workflow at all. */
+/**
+ * The names a workflow's call nodes use that it may not call, those that name no workflow at all, and
+ * those that name the workflow itself.
+ */
 export interface CallTargetsOutOfReach {
   unreachable: string[]
   unknown: string[]
+  self: string[]
 }

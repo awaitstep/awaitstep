@@ -1,5 +1,5 @@
 import { CloudflareApiError } from '../api-error.js'
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { ScriptIR, WorkflowIR } from '@awaitstep/ir'
 import type { ProviderConfig } from '@awaitstep/codegen'
 import { RunGoneError } from '@awaitstep/codegen'
@@ -24,6 +24,22 @@ const mockDeployer: WranglerDeployer = {
 
 /** The Workflow names run lookups asked Cloudflare for. */
 const lookedUp = vi.hoisted(() => ({ names: [] as string[], fail: null as Error | null }))
+/** What a takedown asked Cloudflare to delete, in order, and what each delete answers. */
+const deleted = vi.hoisted(() => ({
+  calls: [] as string[],
+  workflow: null as Error | null,
+  worker: null as Error | null,
+}))
+
+/** The account's queues as a deploy finds them, and the consumers it removed. */
+const queues = vi.hoisted(() => ({
+  listed: [] as Array<{
+    queue_id: string
+    queue_name: string
+    consumers: Array<{ consumer_id: string; type: string; script: string }>
+  }>,
+  detached: [] as string[],
+}))
 
 vi.mock('../api.js', () => ({
   CloudflareAPI: class {
@@ -38,8 +54,29 @@ vi.mock('../api.js', () => ({
     async pauseInstance() {
       if (lookedUp.fail) throw lookedUp.fail
     }
+    async deleteWorkflow(name: string) {
+      deleted.calls.push(`workflow ${name}`)
+      if (deleted.workflow) throw deleted.workflow
+    }
+    async deleteWorker(name: string) {
+      deleted.calls.push(`worker ${name}`)
+      if (deleted.worker) throw deleted.worker
+    }
+    async listQueues(page: number) {
+      return page === 1 ? queues.listed : []
+    }
+    async deleteQueueConsumer(queueId: string, consumerId: string) {
+      queues.detached.push(`${queueId}/${consumerId}`)
+    }
   },
 }))
+
+/** A queue the test Worker consumes. */
+const consumed = (id: string, name: string, consumerId: string) => ({
+  queue_id: id,
+  queue_name: name,
+  consumers: [{ consumer_id: consumerId, type: 'worker', script: 'awaitstep-test-workflow' }],
+})
 
 const simpleIR: WorkflowIR = {
   metadata: {
@@ -176,6 +213,33 @@ describe('CloudflareWorkflowsAdapter', () => {
       const result = await adapter.deploy(artifact, providerConfig)
       expect(result.success).toBe(true)
       expect(result.deploymentId).toBe('awaitstep-test-workflow')
+    })
+
+    // A queue handler removed since the last deploy: wrangler leaves its consumer attached.
+    it('detaches the Worker from a queue this deploy no longer names, and says so', async () => {
+      queues.detached = []
+      queues.listed = [consumed('q1', 'jobs', 'c1')]
+      const result = await adapter.deploy(adapter.generate(simpleIR), providerConfig)
+      queues.listed = []
+      expect(result.success).toBe(true)
+      expect(result.warnings).toEqual([
+        'Detached this worker from the queue "jobs", which it no longer handles.',
+      ])
+      expect(result.detachedQueues).toEqual(['jobs'])
+      expect(queues.detached).toEqual(['q1/c1'])
+    })
+
+    // wrangler has just attached these: detaching one would stop a queue the deploy handles.
+    it('leaves the Worker on the queues this deploy names', async () => {
+      queues.detached = []
+      queues.listed = [consumed('q1', 'jobs', 'c1'), consumed('q2', 'emails', 'c2')]
+      const result = await adapter.deploy(adapter.generate(simpleIR), {
+        ...providerConfig,
+        options: { ...providerConfig.options, triggerCode: '@queue function jobs(b, e, c) {}' },
+      })
+      queues.listed = []
+      expect(result).toMatchObject({ success: true })
+      expect(queues.detached).toEqual(['q2/c2'])
     })
 
     it('binds the class the generated entry exports, after a rename too', async () => {
@@ -456,6 +520,60 @@ describe('CloudflareWorkflowsAdapter', () => {
       const result = await adapter.trigger('awaitstep-test', { input: 1 }, providerConfig)
       expect(result.instanceId).toBe('instance-abc')
     })
+  })
+
+  // Deleting the Worker alone left its Workflow on the account, inactive, with its sleeping instances.
+  describe('destroy', () => {
+    const notFound = () => new CloudflareApiError('workflows.api.error.workflow.not_found', 404)
+    beforeEach(() => {
+      deleted.calls = []
+      deleted.workflow = null
+      deleted.worker = null
+    })
+    const destroy = () => adapter.destroy('awaitstep-test', providerConfig)
+
+    it('deletes the Workflow, then the Worker', async () => {
+      expect(await destroy()).toEqual({ success: true })
+      expect(deleted.calls).toEqual(['workflow awaitstep-test', 'worker awaitstep-test'])
+    })
+
+    it('goes on to the Worker when Cloudflare says the Workflow is gone already', async () => {
+      deleted.workflow = notFound()
+      expect(await destroy()).toEqual({ success: true })
+      expect(deleted.calls).toEqual(['workflow awaitstep-test', 'worker awaitstep-test'])
+    })
+
+    it('asks a function for its Worker only: its token need not reach Workflows', async () => {
+      deleted.workflow = new CloudflareApiError('Authentication error', 403)
+      const config = { ...providerConfig, options: { kind: 'script' } }
+      expect(await adapter.destroy('awaitstep-test', config)).toEqual({ success: true })
+      expect(deleted.calls).toEqual(['worker awaitstep-test'])
+    })
+
+    // Whatever words the 404 comes in. A wrong account is still caught: the Worker's delete fails there.
+    it('goes on to the Worker on any 404 for the Workflow, and lets the Worker’s delete decide', async () => {
+      deleted.workflow = new CloudflareApiError('Not Found', 404)
+      deleted.worker = new CloudflareApiError('Authentication error', 403)
+      expect(await destroy()).toEqual({ success: false, error: 'Authentication error' })
+      expect(deleted.calls).toEqual(['workflow awaitstep-test', 'worker awaitstep-test'])
+    })
+
+    it('has nothing left to do when the Worker is gone already', async () => {
+      deleted.worker = new CloudflareApiError('This Worker does not exist on your account.', 404)
+      expect(await destroy()).toEqual({ success: true })
+    })
+
+    it.each([
+      ['the Workflow', 'workflow'],
+      ['the Worker', 'worker'],
+    ] as const)(
+      'says it failed when %s could not be deleted, so nothing is recorded as gone',
+      async (_n, which) => {
+        deleted[which] = new CloudflareApiError('Authentication error', 403)
+        expect(await destroy()).toEqual({ success: false, error: 'Authentication error' })
+        if (which === 'workflow') expect(deleted.calls).toEqual(['workflow awaitstep-test'])
+      },
+    )
   })
 })
 

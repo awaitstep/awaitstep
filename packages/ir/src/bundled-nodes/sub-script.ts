@@ -1,4 +1,5 @@
 import type { NodeDefinition } from '../node-definition.js'
+import { MAX_STEP_RETRIES } from '../ceilings.js'
 
 /**
  * Calls another deployed function/script through the provider adapter. The
@@ -55,7 +56,7 @@ export const subScriptDefinition: NodeDefinition = {
       label: 'Retry Limit',
       default: 2,
       placeholder: '2',
-      validation: { min: 0 },
+      validation: { min: 0, max: MAX_STEP_RETRIES },
     },
     timeout: {
       type: 'string',

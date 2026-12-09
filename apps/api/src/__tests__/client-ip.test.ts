@@ -48,6 +48,31 @@ describe('client address', () => {
     expect((await hit('203.0.113.51', 0)).status).not.toBe(429)
   })
 
+  // better-auth counts these in memory, one count per isolate on Workers: each request mails someone.
+  it('refuses a sign-in link request past the shared count for its address, and counts no other auth path', async () => {
+    const taken: string[] = []
+    const signIn = {
+      take: async (key: string) => {
+        taken.push(key)
+        return taken.length <= 1
+      },
+    }
+    const instance = createTestApp({
+      connectionAddress: (c) => c.req.header(peerHeader),
+      sharedLimits: { signIn },
+    })
+    const ask = (path: string, method = 'POST') =>
+      instance.request(`/api/auth${path}`, { method, headers: { [peerHeader]: '203.0.113.50' } })
+    expect((await ask('/sign-in/magic-link')).status).not.toBe(429)
+    const refused = await ask('/sign-in/magic-link')
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: 'Too many requests. Try again within a minute.' })
+    expect(taken).toEqual(['203.0.113.50', '203.0.113.50'])
+    expect((await ask('/sign-out')).status).not.toBe(429)
+    expect((await ask('/get-session', 'GET')).status).not.toBe(429)
+    expect(taken).toHaveLength(2)
+  })
+
   it('hands better-auth the resolved address and drops any copy the client sent', async () => {
     const instance = app()
     await instance.request('/api/auth/sign-in/magic-link', {

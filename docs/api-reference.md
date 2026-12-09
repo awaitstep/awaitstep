@@ -309,8 +309,11 @@ Delete a workflow.
 | `id`  | path | yes      | Workflow ID |
 
 Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
-while a locked version is live on any of the workflow's accounts. Its test sessions
-keep running, and the refusal is recorded in the audit log as `workflow.delete.blocked`.
+while a locked version is live on any of the workflow's accounts, and with `409`
+`{ "error": "It is still deployed. Take it down from every account first." }` while it
+is deployed, or being deployed, on any account: deleted then, its Worker would go on
+running on Cloudflare with nothing left to take it down. Its test sessions keep
+running, and the refusal is recorded in the audit log as `workflow.delete.blocked`.
 
 ---
 
@@ -543,8 +546,10 @@ createdAt, updatedAt }`.
 
 Delete a project with its workspaces and workflows. Refused with `409` and
 nothing deleted while the project is locked ("Turn off the deletion lock
-first") or while a workspace in it is locked on its own ("Sales is locked";
-"2 workspaces in it are locked").
+first"), while a workspace in it is locked on its own ("Sales is locked";
+"2 workspaces in it are locked"), or while a workflow or function in it is
+still deployed ("1 workflow or function in it is still deployed. Take it down
+first.").
 
 **Permission:** `projects:delete`
 
@@ -619,7 +624,10 @@ lose their places in it. Moving a project to the organization it is in
 answers `400`; a slug another project in the target already uses answers
 `409` and moves nothing; so does a locked project ("Turn off the deletion lock
 first") — a move takes it out of the organization. A workspace's own lock
-does not hold the project.
+does not hold the project. A project with a workflow or function still
+deployed also answers `409` and stays: a deployed Worker reports its runs, and
+is taken down, in the organization it was deployed in. Take them down, move
+the project, then deploy again.
 
 ```json
 { "organizationId": "org_..." }
@@ -723,11 +731,13 @@ updatedAt }`.
 
 ### `DELETE /workspaces/:id`
 
-Delete the workspace with the workflows in it (workspace admins). Deployed
-Workers keep running on Cloudflare. Refused with `409` and nothing deleted
-when the workspace is locked ("Turn off the deletion lock first"), its
-project is locked ("Locked by Project 101"), or it is the project's last
-workspace.
+Delete the workspace with the workflows in it (workspace admins). Refused
+with `409` and nothing deleted when the workspace is locked ("Turn off the
+deletion lock first"), its project is locked ("Locked by Project 101"), it is
+the project's last workspace, or a workflow or function in it is still
+deployed ("2 workflows or functions in it are still deployed. Take them down
+first."): their Workers would go on running on Cloudflare with nothing left to
+take them down.
 
 **Permission:** `workspaces:delete`
 
@@ -2312,6 +2322,14 @@ started and then as `lost` (below). Each deploy carries its own key for signing 
 good while the deploy is on its way, and once the deploy is live the key of the deploy before it on that
 account is refused. A deploy that fails or is cancelled reports nothing from then on.
 
+`warnings` also names a queue the Worker both consumes and can send to (`The handler for the queue
+"jobs" can also send to it. …`): a handler that sends every message back to its own queue runs without
+end. It also names each queue the deploy detached the Worker from (`Detached this worker from the
+queue "jobs", which it no longer handles.`): a queue the Worker consumed that this version has no handler
+for. The `workflow.deploy` audit event keeps those names. A deploy that fails once its upload began
+deletes the Worker it may have left, unless the workflow is live on that same account; when that could
+not be done, `error` ends by naming the Worker to delete in Cloudflare.
+
 ### `POST /workflows/:workflowId/deploy-stream`
 
 Deploy a workflow with real-time progress updates via Server-Sent Events. Same request body as `/deploy`.
@@ -2647,7 +2665,9 @@ a provider that can't call functions `400`.
 Take the workflow down from one connection's account. Its successful deployments there stay
 listed as history with `status: "taken_down"`, `takenDownAt` and `takenDownBy`; the account
 leaves `deployedWith`, so triggers on it answer `404`. Its deployments on other connections,
-and its saved versions, stay as they are.
+and its saved versions, stay as they are. On Cloudflare the Worker is deleted and, for a
+workflow, its Cloudflare Workflow with the instances it still holds (running, sleeping or
+waiting): the runs AwaitStep recorded stay listed.
 
 **Permission:** `workflows:deploy`
 
@@ -2664,6 +2684,15 @@ and its saved versions, stay as they are.
 As a trigger, the connection must be one the workflow has a successful
 deployment with: any other answers `404`
 `{ "error": "This workflow isn’t deployed with that connection" }`.
+
+When Cloudflare refuses the delete (a token that no longer works, an account that is gone) the answer is
+`500` `{ "success": false, "error": "…" }` and nothing is recorded: the deployment stays live here, and
+still holds back deletes. `{ "connectionId": "…", "forget": true }` is the way out when the account can
+never be reached again: the take down is tried first, and if it fails the deployments are recorded as
+taken down anyway, answered `200` `{ "success": true, "left": true }` and audited as
+`workflow.takedown.forgotten` with the Worker's name and what Cloudflare answered. The Worker is then
+left on the account, to delete in Cloudflare. `forget` is for project admins signed in to the dashboard:
+anyone else, and every API key, is answered `403`.
 
 Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
 when the version live on that connection is locked, before the worker is touched. Other
@@ -3145,9 +3174,21 @@ the old one; `{ "allProjects": true }` clears it. Limited to 10 per minute per
 person (it may ask Cloudflare). Audited as
 `connection.update` ("Renamed from …", "Credentials changed", "Projects changed").
 
+Credentials that name another `accountId` are refused with `409` and nothing
+changed while a workflow or function is still deployed with the connection
+("1 workflow or function on this account is still deployed. Take it down first,
+before it is pointed at another account."): a take down deletes the Worker on
+the account the connection names. A new token for the same account is always
+accepted.
+
 ### `DELETE /connections/:id`
 
 Delete a connection. Deployments and runs made with it keep their history.
+Refused with `409` and nothing deleted while a workflow or function is still
+deployed with it ("3 workflows or functions on this account are still
+deployed. Take them down first, …"): its credentials are the only way to take
+those Workers down. A Cloudflare sign-in is withdrawn only once the
+connection is deleted.
 
 **Permission:** `connections:delete` — organization owners and admins
 
@@ -3295,7 +3336,9 @@ Rename an account the project owns (`{ "name" }`), or replace its token
 (`{ "token", "accountId"?, "name"? }`), checked with Cloudflare first. A rename
 alone touches no credentials. An `accountId` without a `token`, or a body with
 neither `name` nor `token`, answers `422`. A shared account answers `404` — it's
-changed on the organization's page. Answers `{ "id", "name", "tokenStatus", "tokenExpiresAt" }`.
+changed on the organization's page. Another `accountId` while a workflow is still
+deployed with the account answers `409`, as on `PATCH /connections/:id`.
+Answers `{ "id", "name", "tokenStatus", "tokenExpiresAt" }`.
 
 **Permission:** `connections:write` — project admins
 
@@ -3908,14 +3951,14 @@ address cut to its `/24` (IPv4, `81.2.69.x`) or `/48` (IPv6) — the full
 address is never stored. `scope` names the place as it is now
 (`"Deleted project"` once it is gone); `colour` is set for workspace events.
 
-| Kind     | Events                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.delete.blocked`, `workflow.takedown`, `workflow.takedown.blocked`, `version.delete`, `account.delete` (in each organization the person was in, just before) |
-| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                                   |
-| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave`                                                |
-| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                                                               |
-| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                                                                 |
-| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                                                                |
+| Kind     | Events                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.delete.blocked`, `workflow.takedown`, `workflow.takedown.forgotten`, `workflow.takedown.blocked`, `version.delete`, `account.delete` (in each organization the person was in, just before) |
+| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                                                                  |
+| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave`                                                                               |
+| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                                                                                              |
+| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                                                                                                |
+| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                                                                                               |
 
 Not recorded: creating or editing projects, workspaces and workflows, file
 and graph edits, runs, test sessions, reads, and refused requests.

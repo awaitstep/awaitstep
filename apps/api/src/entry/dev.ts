@@ -3,7 +3,7 @@ import { secondStepCheck } from '../lib/confirm-state.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 import { migrateInstanceTables } from '../self-host/migrate-fs.js'
 import { migrateWithForeignKeysOff } from '../lib/sqlite-migrations.js'
-import { startMaintenanceLoop } from '../lib/maintenance.js'
+import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve, dirname } from 'node:path'
@@ -265,7 +265,11 @@ async function start() {
 
   serve({ fetch: app.fetch, port })
 
-  const stopMaintenance = startMaintenanceLoop(db, imageStore)
+  const stopMaintenance = startMaintenanceLoop(
+    db,
+    imageStore,
+    maintenanceOptionsFromEnv(process.env),
+  )
   // The dev entry reaps too: without it a session started here outlives its
   // window, keeps its port, and holds the developer's own concurrency slot.
   const stopTestSessionReaper = startTestSessionReaper(

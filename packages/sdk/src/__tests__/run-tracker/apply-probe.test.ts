@@ -148,6 +148,30 @@ describe('applyProbe', () => {
     want(t.run.status === 'running', 'a late run kept its own word over the platform')
   })
 
+  // An open run page has the tracker check every two seconds: each check told to the app was a delivery,
+  // and a row written there, for nothing new.
+  it.each([
+    ['still going', { kind: 'alive', status: 'running' }, 'running'],
+    ['still paused', { kind: 'paused' }, 'paused'],
+  ] as const)(
+    'tells the app a checked run is %s once a minute, however often it is checked',
+    (_n, answer, status) => {
+      const t = tracker()
+      t.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
+      t.probe(answer, 1_000)
+      want(t.run.status === status, `the run is ${t.run.status}`)
+      const told = t.run.rev
+      for (let now = 3_000; now < 1_000 + CFG.stillSoEveryMs; now += 2_000) t.probe(answer, now)
+      want(t.run.rev === told, `checks within the minute were told: ${t.run.rev - told} of them`)
+      // The checks themselves are still counted: the run is not given up for lost.
+      want(t.run.checkedAt === 59_000, `the last check is not kept: ${t.run.checkedAt}`)
+      t.probe(answer, 1_000 + CFG.stillSoEveryMs)
+      want(t.run.rev === told + 1 && t.run.runRev === t.run.rev, 'a minute on, it was not told')
+      want(t.run.statusAt === 1_000 + CFG.stillSoEveryMs, 'the status was not dated to the check')
+      want(t.run.nextSendAt !== null, 'nothing was set to be sent')
+    },
+  )
+
   // An answer the platform gave before the end landed says nothing about it.
   it('ignores an answer the platform gave before the end landed', async () => {
     const t = tracker()

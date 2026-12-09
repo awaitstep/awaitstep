@@ -636,7 +636,7 @@ export class ${className} extends WorkflowEntrypoint<Env> {
 ${
   opts.reportRuns
     ? journaledRunBody()
-    : `    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env) });
+    : `    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId) });
     return workflow.run(flow);`
 }
   }

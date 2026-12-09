@@ -212,6 +212,14 @@ describe('POST /api/run-reports', () => {
     expect(capped.headers.get('retry-after')).toBe('60')
   })
 
+  // Refused, such a delivery was sent again for 30 days by the Worker left running: about 500 requests a run.
+  it('answers a delivery for a deleted workflow as taken, so its tracker stops sending it', async () => {
+    vi.spyOn(mockDb, 'recordRunDelivery').mockResolvedValueOnce({ taken: false, why: 'gone' })
+    const answer = await send(delivery())
+    expect(answer.status).toBe(202)
+    expect(await answer.json()).toEqual({ rev: delivery().rev })
+  })
+
   it('is limited per key, and one taken back uses up no other’s', async () => {
     app = createTestApp({ runReports: { ...REPORTS, perMinute: 3 }, runInBackground: () => {} })
     const all = await Promise.all(Array.from({ length: 3 }, () => send(delivery())))
@@ -222,6 +230,33 @@ describe('POST /api/run-reports', () => {
     seedReportKey('wf-1', mine.connectionId, 'its-next-key')
     const other = await signReportToken(SECRET, { ...mine, key: 'its-next-key' })
     expect((await send(delivery(), { signedWith: other })).status).toBe(202)
+  })
+
+  // The budget above is one copy's own count; on Workers every isolate has one, so a deploy was let through
+  // its limit once for each isolate that answered.
+  it('is limited by the count every copy of the app shares, by the deploy’s key', async () => {
+    const taken: string[] = []
+    const shared = {
+      take: async (key: string) => {
+        taken.push(key)
+        return taken.length <= 2
+      },
+    }
+    app = createTestApp({
+      runReports: REPORTS,
+      runInBackground: () => {},
+      sharedLimits: { runReports: shared },
+    })
+    expect((await send(delivery())).status).toBe(202)
+    expect((await send(delivery())).status).toBe(202)
+    const over = await send(delivery())
+    expect(over.status).toBe(429)
+    expect(over.headers.get('retry-after')).toBe('60')
+    expect(new Set(taken)).toEqual(new Set([mine.key]))
+    // One with no valid signature is refused before it is counted against anyone.
+    const anothers = await signReportToken('another', mine)
+    expect((await send(delivery(), { signedWith: anothers })).status).toBe(401)
+    expect(taken).toHaveLength(3)
   })
 
   it('is not there when this install’s deploys report nothing', async () => {

@@ -41,10 +41,12 @@ export interface TakeDeliveryDeps {
 }
 
 /**
- * Taken, or why not: its key no longer holds, it would add one run more than its workflow may, or (a
- * delivery that adds no run) its run is not recorded yet.
+ * Taken, or why not: its key no longer holds (`gone`: and never will, its workflow or account was deleted),
+ * it would add one run more than its workflow may, or (a delivery that adds no run) its run is not recorded
+ * yet.
  */
-export type DeliveryTaken = { taken: true } | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
+export type DeliveryTaken =
+  { taken: true } | { taken: false; why: 'key' | 'gone' | 'cap' | 'unrecorded' }
 
 const manifestOf = createStepManifestCache()
 

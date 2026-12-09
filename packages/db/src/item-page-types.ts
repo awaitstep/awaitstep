@@ -127,11 +127,13 @@ export interface ItemLockedLiveRow {
   version: number
 }
 
-/** What Delete takes with it, and the locked live versions refusing it. */
+/** What Delete takes with it, and what refuses it: locked live versions, or being deployed at all. */
 export interface ItemRemovalRow {
   versions: number
   runs: number
   lockedLive: ItemLockedLiveRow[]
+  /** The delete's own rule (`stillDeployed`), so the dialog and the delete never disagree. */
+  deployed: boolean
 }
 
 /** Deploy's head and summary: what goes out, and what it replaces on each account. */

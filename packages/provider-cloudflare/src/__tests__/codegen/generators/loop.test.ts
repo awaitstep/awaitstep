@@ -95,19 +95,34 @@ describe('generateLoop', () => {
     expect(code).not.toContain('let _loop_i = 0')
   })
 
-  it('generates while loop without condition (while true)', () => {
-    const ir = makeLoopIR({ loopType: 'while' }, [step('poll', 'Poll Status')])
-    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('while (true)')
-    expect(code).toContain('flow.step(`Poll Status (poll) ')
-  })
-
-  it('generates while loop with condition', () => {
+  // Nothing else ends a loop whose condition never turns false: it would run, and be billed, until the
+  // provider stopped it.
+  it('stops a while loop after its most iterations, a default unless the node sets one', () => {
     const ir = makeLoopIR({ loopType: 'while', condition: 'status !== "done"' }, [
-      step('poll', 'Poll'),
+      step('poll', 'Poll Status'),
     ])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('while (status !== "done")')
+    expect(code).toContain('for (let _loop_turns = 1; status !== "done"; _loop_turns++) {')
+    expect(code).toContain(
+      // Named so the step the loop runs in is not retried: each retry would go round all of them again.
+      'if (_loop_turns > 100000) throw Object.assign(new Error("Loop \\"My Loop\\" stopped after 100000 iterations. Its condition never became false; raise Most Iterations if it needs more."), { name: "NonRetryableError" });',
+    )
+    expect(code).toContain('flow.step(`Poll Status (poll) ')
+
+    // A blank condition repeats until a Break node, or until the count ends it.
+    const capped = makeLoopIR({ loopType: 'while', maxIterations: 50 }, [step('poll', 'Poll')])
+    const cappedCode = generateLoop(capped.nodes[0]!, capped, generateNodeCode)
+    expect(cappedCode).toContain('for (let _loop_turns = 1; true; _loop_turns++) {')
+    expect(cappedCode).toContain('if (_loop_turns > 50) throw')
+  })
+
+  it('counts each of two while loops side by side on its own, in a function too', () => {
+    const ir = makeLoopIR({ loopType: 'while', condition: 'more()' }, [step('poll', 'Poll')])
+    const once = generateLoop(ir.nodes[0]!, ir, generateNodeCode, 'script')
+    // Declared by the loop itself: a second loop in the same scope still parses.
+    const again = once.replaceAll('loop_1', 'loop_2')
+    expect(() => new Function(`async function f(more, flow) { ${once}\n${again} }`)).not.toThrow()
+    expect(once).not.toMatch(/^\s*let _loop_turns/m)
   })
 
   it('generates times loop', () => {

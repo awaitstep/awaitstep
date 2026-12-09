@@ -12,12 +12,12 @@ When a step throws an error, the platform retries it according to the step's ret
 
 Retry settings exist on **Step**, durable **HTTP**, **Call Script** and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try/Catch take none. Open the node's panel and set the retry fields:
 
-| Field       | Default       | Description                            |
-| ----------- | ------------- | -------------------------------------- |
-| Retry Limit | 2             | Maximum number of retry attempts       |
-| Retry Delay | `5 seconds`   | Delay between retries                  |
-| Backoff     | `exponential` | `exponential`, `linear`, or `constant` |
-| Timeout     | none          | Maximum duration of a single attempt   |
+| Field       | Default       | Description                                   |
+| ----------- | ------------- | --------------------------------------------- |
+| Retry Limit | 2             | Maximum number of retry attempts, at most 100 |
+| Retry Delay | `5 seconds`   | Delay between retries                         |
+| Backoff     | `exponential` | `exponential`, `linear`, or `constant`        |
+| Timeout     | none          | Maximum duration of a single attempt          |
 
 ### Generated retry config
 

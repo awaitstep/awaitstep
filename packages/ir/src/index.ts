@@ -186,7 +186,12 @@ export { contentHash } from './content-hash.js'
 export { stepSourcePath } from './node-source.js'
 export { migrateArtifact } from './migrate.js'
 export { loadArtifact } from './load.js'
-export { callTargets, unreachableCallMessage, type CallTarget } from './call-targets.js'
+export {
+  callTargets,
+  selfCallMessage,
+  unreachableCallMessage,
+  type CallTarget,
+} from './call-targets.js'
 export {
   serializeIR,
   deserializeIR,
@@ -419,6 +424,7 @@ export {
   type ConnectionSummary,
   type ConnectionTokenStatus,
   PROJECT_CONNECTION_REASONS,
+  STILL_DEPLOYED_REASONS,
   type AvailableConnection,
   type AvailableConnectionState,
   type DeployConnections,
@@ -655,3 +661,10 @@ export type {
   TriggerInputShape,
   TriggerInputType,
 } from './trigger/index.js'
+export {
+  DEFAULT_MAX_LOOP_ITERATIONS,
+  MAX_LOOP_COUNT,
+  MAX_LOOP_ITERATIONS,
+  MAX_STEP_RETRIES,
+  maxLoopIterations,
+} from './ceilings.js'

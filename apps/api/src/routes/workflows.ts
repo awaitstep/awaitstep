@@ -14,7 +14,11 @@ import {
   projectHandlerModules,
   reservedEnvVarIssue,
 } from '@awaitstep/ir'
-import { inheritedWorkspaceRole, workspaceCapabilities } from '@awaitstep/ir'
+import {
+  inheritedWorkspaceRole,
+  STILL_DEPLOYED_REASONS,
+  workspaceCapabilities,
+} from '@awaitstep/ir'
 import { wideWorkflow } from '../lib/workflow-row.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
@@ -384,14 +388,32 @@ async function refuseLockedDelete(c: Context<AppEnv>, workflowId: string) {
   return c.json({ error: DELETE_LOCKED }, 400)
 }
 
+/**
+ * Its rows go with it, deploys and all: deleted while deployed, its Worker would go on running, and
+ * billing its account, with nothing left here that knows of it.
+ */
+async function refuseDeployedDelete(c: Context<AppEnv>, workflowId: string) {
+  const workflow = c.get('workflow')
+  await recordAudit(c, {
+    event: 'workflow.delete.blocked',
+    facts: { name: workflow?.name ?? workflowId, reason: 'It is still deployed' },
+    projectId: workflow?.projectId ?? c.get('projectId'),
+    workspaceId: workflow?.workspaceId ?? c.get('workspaceId'),
+  })
+  return c.json({ error: STILL_DEPLOYED_REASONS.workflow }, 409)
+}
+
 workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
 
   // Read first so a refusal leaves the test sessions running. The conditional
-  // delete below repeats the check in its own statement, so a lock set in
-  // between still refuses the delete; only then have the sessions been stopped.
-  if (await db.hasLockedLiveVersion(workflowId)) return refuseLockedDelete(c, workflowId)
+  // delete below repeats both checks in its own statement, so a lock set or a
+  // deploy started in between still refuses the delete; only then have the
+  // sessions been stopped.
+  const block = await db.getWorkflowDeleteBlock(workflowId)
+  if (block === 'locked') return refuseLockedDelete(c, workflowId)
+  if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
 
   // Every session for this workflow, not just the caller's: a colleague's
   // container would otherwise keep running with no route left to stop it —
@@ -408,6 +430,7 @@ workflows.delete('/:id', async (c) => {
 
   const outcome = await db.deleteWorkflow(workflowId)
   if (outcome === 'locked') return refuseLockedDelete(c, workflowId)
+  if (outcome === 'deployed') return refuseDeployedDelete(c, workflowId)
   // Another delete won; there is nothing left to report as deleted.
   if (outcome === 'missing') return c.json({ error: 'Not found' }, 404)
   const workflow = c.get('workflow')

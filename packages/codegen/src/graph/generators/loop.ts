@@ -1,4 +1,4 @@
-import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import { maxLoopIterations, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
 import {
   LOOP_COUNTER_VAR,
   blockChain,
@@ -14,6 +14,9 @@ import { collectChain } from './branch.js'
 import { enterLoop, exitLoop } from './break.js'
 import { nodeYieldsValue } from '../export-plan.js'
 import { prepareContainerContext, indentCode } from './container-utils.js'
+
+/** A `while` loop's own count of its turns, in generated code. */
+const LOOP_TURNS_VAR = '_loop_turns'
 
 // Pre-compiled regex for step name suffixing (hot path in large workflows)
 const STEP_NAME_RE = /flow\.(step|sleep|sleepUntil|waitForEvent)\("([^"]+)"/g
@@ -106,10 +109,20 @@ export function generateLoop(
     case 'while': {
       const condition = String(node.data.condition ?? '').trim()
       const whileExpr = condition || 'true'
+      const most = maxLoopIterations(node.data)
       // While loops have no inherent index. Only emit the counter when
       // it's actually used: to suffix step names, or read by a module.
       if (needsCounter) loopLines.push(`  let ${counterVar} = 0;`)
-      loopLines.push(`  while (${whileExpr}) {`)
+      // Nothing else ends a loop whose condition never turns false. A `for`
+      // keeps the count to itself, so two loops side by side do not clash.
+      // Named as the error a workflow's engine does not retry: the loop runs
+      // inside one step, and a retry of it would go round all those times again.
+      loopLines.push(`  for (let ${LOOP_TURNS_VAR} = 1; ${whileExpr}; ${LOOP_TURNS_VAR}++) {`)
+      loopLines.push(
+        `    if (${LOOP_TURNS_VAR} > ${most}) throw Object.assign(new Error(${JSON.stringify(
+          `Loop "${node.name}" stopped after ${most} iterations. Its condition never became false; raise Most Iterations if it needs more.`,
+        )}), { name: "NonRetryableError" });`,
+      )
       if (hasBody) loopLines.push(indentedBody)
       if (needsCounter) loopLines.push(`    ${counterVar}++;`)
       loopLines.push('  }')

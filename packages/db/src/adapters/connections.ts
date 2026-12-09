@@ -16,6 +16,7 @@ import {
 import type {
   Connection,
   ConnectionAccountRow,
+  ConnectionDeleteOutcome,
   DeployConnection,
   ConnectionListOptions,
   ConnectionListRow,
@@ -53,6 +54,7 @@ import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { liveOnItsAccount } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
+import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
 import { latestDeployedName } from './deployment-snapshot.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -929,7 +931,8 @@ export class ConnectionsAdapter {
    * Changes what is given; a new project list replaces the old as one unit,
    * and the row is read back as the list shows it in the same batch. Null
    * when nothing was written: the row isn't there (or isn't the
-   * organization's), or a project id isn't the organization's.
+   * organization's), a project id isn't the organization's, or (with
+   * `unlessDeployed`) a workflow is still deployed with it.
    */
   async update(
     id: string,
@@ -960,6 +963,7 @@ export class ConnectionsAdapter {
       data.expectedUpdatedAt === undefined
         ? undefined
         : eq(this.table.updatedAt, data.expectedUpdatedAt),
+      data.unlessDeployed ? sql`not (${stillDeployed(this.t, { connectionId: id })})` : undefined,
     )
     const cp = this.t.connectionProjects
     const results = await atomicallyReturning<unknown>(this.db, (tx) => {
@@ -1012,28 +1016,30 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * Deletes one of the organization's own connections (never a project's) and
-   * hands back what it held, so its grant can be withdrawn; null when no such
-   * row was there. `clearNotices` takes its notifications back in the same
-   * unit, once the row is gone.
+   * Deletes one of the organization's own connections (never a project's)
+   * unless a workflow is still deployed with it: its credentials are the only
+   * way to take that Worker down, and a deploy's row forgets the account once
+   * it is gone — decided in the statement. Hands back what the row held, so
+   * its grant can be withdrawn; `clearNotices` takes its notifications back in
+   * the same unit, once the row is gone. Only a refusal reads why: how many
+   * workflows, or `missing` when no such row was there.
    */
   async delete(
     id: string,
     organizationId: string,
     options: { clearNotices?: string[] } = {},
-  ): Promise<DeletedConnection | null> {
+  ): Promise<ConnectionDeleteOutcome> {
     const gone = aliasedTable(this.table, 'cdg')
     const prefixes = options.clearNotices ?? []
+    const own = and(
+      eq(this.table.id, id),
+      eq(this.table.organizationId, organizationId),
+      isNull(this.table.projectId),
+    )
     const results = await atomicallyReturning<DeletedConnection>(this.db, (tx) => [
       tx
         .delete(this.table)
-        .where(
-          and(
-            eq(this.table.id, id),
-            eq(this.table.organizationId, organizationId),
-            isNull(this.table.projectId),
-          ),
-        )
+        .where(and(own, sql`not (${stillDeployed(this.t, { connectionId: id })})`))
         .returning({
           id: this.table.id,
           provider: this.table.provider,
@@ -1052,8 +1058,49 @@ export class ConnectionsAdapter {
         : []),
     ])
     const deleted = (results[0] ?? [])[0]
-    if (!deleted) return null
-    return { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) }
+    if (deleted) {
+      return { deleted: { ...deleted, credentials: await this.tryDecrypt(deleted.credentials) } }
+    }
+    // Held to the same rows the delete was: another organization's connection, or a project's, is missing.
+    const count = await this.stillDeployedCount(id, organizationId)
+    return count === null ? 'missing' : { stillDeployed: count }
+  }
+
+  /**
+   * The credentials (decrypted) of each connection the workflow may be running with: live there and not
+   * taken down, or a deploy on its way. For telling which provider accounts hold its Worker, which only
+   * the credentials say; one statement.
+   */
+  async credentialsWhereDeployed(workflowId: string): Promise<string[]> {
+    const d = aliasedTable(this.t.deployments, 'cwd')
+    const rows = await this.db
+      .selectDistinct({ id: this.table.id, credentials: this.table.credentials })
+      .from(this.table)
+      .innerJoin(d, eq(d.connectionId, this.table.id))
+      .where(and(eq(d.workflowId, workflowId), mayBeRunning(d)))
+    return Promise.all(
+      (rows as { credentials: string }[]).map((row) => this.tryDecrypt(row.credentials)),
+    )
+  }
+
+  /**
+   * How many workflows are still deployed with the connection; null when it is gone. Read only to say
+   * why a write that checks this in its own statement was refused. With `ownOf`, only one of that
+   * organization's own connections (never a project's) is there to be counted.
+   */
+  async stillDeployedCount(id: string, ownOf?: string): Promise<number | null> {
+    const c = aliasedTable(this.table, 'cdc')
+    const rows = await this.db
+      .select({ stillDeployed: stillDeployedCount(this.t, { connectionId: id }) })
+      .from(c)
+      .where(
+        and(
+          eq(c.id, id),
+          ownOf === undefined ? undefined : and(eq(c.organizationId, ownOf), isNull(c.projectId)),
+        ),
+      )
+      .limit(1)
+    return rows[0] ? Number(rows[0].stillDeployed) : null
   }
 
   /**

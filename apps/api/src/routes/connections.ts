@@ -1,7 +1,11 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import type { ConnectionAccount, ConnectionSummary } from '@awaitstep/ir'
+import {
+  STILL_DEPLOYED_REASONS,
+  type ConnectionAccount,
+  type ConnectionSummary,
+} from '@awaitstep/ir'
 import type {
   ConnectionAccountRow,
   ConnectionListOptions,
@@ -13,6 +17,7 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
 import { recordAudit } from '../lib/audit.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
@@ -26,6 +31,7 @@ import {
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
+  namesAnotherAccount,
   parseTokenStatus,
   pastedCredentialError,
 } from '../lib/connection-fields.js'
@@ -202,6 +208,7 @@ export function createConnectionRoutes() {
 
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
+    let movesAccount = false
     const refusal = body.credentials ? pastedTokenRefusal(c) : null
     if (refusal) return refusal
     if (body.credentials) {
@@ -227,6 +234,7 @@ export function createConnectionRoutes() {
       if (!check.ok) return check.response
       credentials = JSON.stringify(merged)
       token = check.token
+      movesAccount = namesAnotherAccount(stored.credentials, merged)
     }
 
     const coverage = coverageOf(body)
@@ -241,10 +249,17 @@ export function createConnectionRoutes() {
       }),
       ...coverage,
       visibleTo: listReader(c),
+      // Decided in the write itself: a deploy may finish while the token is being checked.
+      unlessDeployed: movesAccount,
     })
     // The row was there when the request began (the ownership read): a write that
-    // changed nothing was refused by its project list, or lost to a delete.
+    // changed nothing was refused by its project list, by what is still deployed
+    // with it, or lost to a delete.
     if (!conn) {
+      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(id) : 0
+      if (stillDeployed) {
+        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
       return (coverage.projectIds?.length ?? 0) > 0
         ? c.json(INVALID_PROJECTS, 400)
         : c.json({ error: 'Not found' }, 404)
@@ -273,13 +288,23 @@ export function createConnectionRoutes() {
     // same unit. One that found the row already gone (a concurrent delete)
     // records nothing and withdraws nothing.
     const id = c.req.param('id')
-    const deleted = await db.deleteConnection(id, c.get('organizationId'), {
+    const outcome = await db.deleteConnection(id, c.get('organizationId'), {
       clearNotices: noticeGroup.connectionTokens(id),
     })
-    if (deleted) {
-      // A deleted row must not leave AwaitStep authorized on Cloudflare.
-      await revokeConnectionGrant(c, deleted)
-      await recordAudit(c, { event: 'connection.delete', facts: { name: deleted.name } })
+    // Workflows are still deployed with it: its credentials are the only way to take their workers down.
+    // Refused before anything is withdrawn on Cloudflare, so the account goes on working.
+    if (outcome !== 'missing' && 'stillDeployed' in outcome) {
+      const reason =
+        outcome.stillDeployed > 0
+          ? STILL_DEPLOYED_REASONS.account(outcome.stillDeployed)
+          : CHANGED_MEANWHILE
+      return c.json({ error: reason }, 409)
+    }
+    if (outcome !== 'missing') {
+      // A deleted row must not leave AwaitStep authorized on Cloudflare. Only once it is gone: a
+      // refused delete must leave the working account alone.
+      await revokeConnectionGrant(c, outcome.deleted)
+      await recordAudit(c, { event: 'connection.delete', facts: { name: outcome.deleted.name } })
     }
     return c.json({ ok: true })
   })

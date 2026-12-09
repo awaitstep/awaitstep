@@ -370,6 +370,21 @@ describe('a strict prepare', () => {
       expect(isPrepareError(await prepareStoredIr(calling('wf-far')))).toBe(false)
     })
 
+    // Each run would start another: nothing in the deployed worker stops a workflow from starting itself.
+    // By its id, or by the Worker it will be deployed as: before a first deploy no row holds that name.
+    it.each(['wf-1', 'awaitstep-wf-1', 'AwaitStep-WF-1'])(
+      'refuses a call to the workflow itself (%s), naming the node',
+      async (name) => {
+        const refused = await prepareStoredIr(calling(name))
+        expect(isPrepareError(refused) && refused).toMatchObject({
+          status: 400,
+          finding: true,
+          error: `This calls "${name}", which is the one it is in: every run would start another, with nothing to stop it.`,
+          diagnostics: [{ source: 'ir', nodeId: 'call' }],
+        })
+      },
+    )
+
     it('reports it as a diagnostic on a read, without refusing', async () => {
       const read = await prepareStoredIr(calling('wf-far'), undefined, { mode: 'read' })
       expect(isPrepareError(read)).toBe(false)

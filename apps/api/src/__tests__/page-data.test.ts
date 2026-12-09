@@ -249,4 +249,15 @@ describe('the worker’s URL', () => {
       dashboardUrl: 'https://dash.cloudflare.com/a/workers/services/view/svc',
     })
   })
+
+  it('carries the provider’s warnings with the server’s, and none of a deploy that failed', () => {
+    const went = { success: true, deploymentId: 'svc', warnings: ['from the provider'] }
+    expect(deployAnswer(went, ['from the server']).warnings).toEqual([
+      'from the server',
+      'from the provider',
+    ])
+    expect(deployAnswer({ ...went, success: false }, ['from the server'])).not.toHaveProperty(
+      'warnings',
+    )
+  })
 })

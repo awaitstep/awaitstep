@@ -14,7 +14,6 @@ import {
   lte,
   ne,
   notExists,
-  notInArray,
   or,
   sql,
   type Column,
@@ -148,17 +147,25 @@ export class RunDeliveriesAdapter {
    *
    * A delivery with no key (`key: null`, from the app's own runtime) has no key to check: every statement
    * checks that the workflow and the account are the organization's, and it adds no run at all.
+   *
+   * A key that does not hold is told apart from one that never will again (`gone`): the tracker of a run
+   * whose workflow was deleted would otherwise send the same delivery for as long as it is kept.
    */
   async record(d: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
+    const keyed = d.key !== null
+    // The run's own statement is found by its place from the end: what precedes it varies.
+    const afterRun = (tx: AnyTable) =>
+      d.steps.length > 0 ? [this.stepsUpsert(tx, d), this.stepsRecount(tx, d)] : []
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       this.runBefore(tx, d),
+      ...(keyed ? [this.stillThere(tx, d)] : []),
       ...this.stepsOfEarlierTracker(tx, d),
       this.runUpsert(tx, d),
-      ...(d.steps.length > 0 ? [this.stepsUpsert(tx, d)] : []),
+      ...afterRun(tx),
     ])
     const before = results[0]?.[0] as RunBefore | undefined
-    if (!before) return { taken: false, why: 'key' }
-    const upsertAt = d.steps.length > 0 ? results.length - 2 : results.length - 1
+    if (!before) return { taken: false, why: keyed && !results[1]?.length ? 'gone' : 'key' }
+    const upsertAt = results.length - 1 - (d.steps.length > 0 ? 2 : 0)
     const run = results[upsertAt]?.[0] as RunAfter | undefined
     // Not added: the workflow has added its minute's worth, or the delivery is one that adds no run. (For a
     // run that was there, the key went since.)
@@ -173,6 +180,17 @@ export class RunDeliveriesAdapter {
       runId: run.id,
       becameErrored: applied && run.status === 'errored' && before.status !== 'errored',
     }
+  }
+
+  /** One row while the delivery's workflow and account both still exist, whoever's they are now. */
+  private stillThere(tx: AnyTable, d: RunDeliveryRecord) {
+    const { workflows: w, connections: c } = this.t
+    return tx
+      .select({ id: w.id })
+      .from(w)
+      .innerJoin(c, eq(c.id, d.connectionId))
+      .where(eq(w.id, d.workflowId))
+      .limit(1)
   }
 
   /** The run as it is before the delivery, read in the delivery's own unit: one row while the key holds. */
@@ -232,6 +250,7 @@ export class RunDeliveriesAdapter {
    */
   private runUpsert(tx: AnyTable, d: RunDeliveryRecord) {
     const { runs: r, versions: v } = this.t
+    const totals = stepTotals(d)
     const row = {
       ...boundFields(r, {
         id: d.id,
@@ -247,6 +266,10 @@ export class RunDeliveriesAdapter {
         instanceAt: d.instanceAt,
         runRev: d.runRev,
         stepsRev: d.rev,
+        stepsSaid: totals.steps,
+        stepNamesSaid: totals.names,
+        stepOutputsSaid: totals.outputs,
+        stepDetailsSaid: totals.details,
         statusAt: d.statusAt,
         controlAt: 0,
         heardAt: d.heardAt,
@@ -316,6 +339,12 @@ export class RunDeliveriesAdapter {
     const filled = (column: AnyTable, name: string) =>
       sql`case when ${newer} or ${fills(column, name)} then ${said(name)} else ${column} end`
     const changes = sql`(${newer} or ${fills(r.output, 'output')} or ${fills(r.error, 'error')})`
+    // Null (a run from before these were kept) stays null. Past `SAID_KNOWN_BELOW` it is no longer added
+    // to, and no longer believed: an integer column has an end. The steps statement must never write for
+    // a delivery this one did not count: both check the key, and a key only ever stops holding between
+    // them (which leaves the figure high), never starts.
+    const alsoSaid = (column: AnyTable, name: string) =>
+      sql`case when ${current} and ${column} < ${sql.raw(String(SAID_KNOWN_BELOW))} then ${column} + ${said(name)} else ${column} end`
 
     return this.fromKeyInsert(tx, row, d, room)
       .onConflictDoUpdate({
@@ -334,6 +363,13 @@ export class RunDeliveriesAdapter {
           runRev: moved(r.runRev, 'run_rev'),
           // A later tracker counts from the start; of one tracker's deliveries the furthest stands.
           stepsRev: sql`case when ${later} or (${current} and excluded.steps_rev > ${r.stepsRev}) then excluded.steps_rev else ${r.stepsRev} end`,
+          // Added to whenever this delivery's steps may be written (`current`: the steps statement writes
+          // only into the run as this tracker has it), so each stays at least what the steps hold. Never
+          // taken from: steps that go (another run under the id) leave it high, which only costs a read.
+          stepsSaid: alsoSaid(r.stepsSaid, 'steps_said'),
+          stepNamesSaid: alsoSaid(r.stepNamesSaid, 'step_names_said'),
+          stepOutputsSaid: alsoSaid(r.stepOutputsSaid, 'step_outputs_said'),
+          stepDetailsSaid: alsoSaid(r.stepDetailsSaid, 'step_details_said'),
           status: moved(r.status, 'status'),
           statusAt: moved(r.statusAt, 'status_at'),
           startedAt: moved(r.startedAt, 'started_at'),
@@ -390,14 +426,42 @@ export class RunDeliveriesAdapter {
       sql`(select cast(coalesce(sum(${of}), 0) as integer) from ${s} where ${s.runId} = ${r.id})`
     const outputs = d.steps.some((step) => step.output !== null)
     const details = d.steps.some((step) => step.error !== null || step.attempts !== null)
+    // Reading them cost a run's every step on its every delivery: a long loop read its steps as many
+    // times over as it had deliveries. The run row says what all its deliveries have carried, this one
+    // included (`runUpsert` ran first), which is never less than what is stored. While that is within
+    // the limit every row here fits, and what was said before this delivery stands in for what is
+    // stored: the checks below come out as they would on the true figure, and the steps are not read.
+    // Past the limit, or on a run from before these were kept, they are read as before; `stepsRecount`
+    // then puts the figure back to what is stored, since a step delivered twice is said twice.
+    const totals = stepTotals(d)
+    const stored = (column: AnyTable, limit: number, delivered: number, read: SQL) =>
+      sql`case when ${column} < ${sql.raw(String(SAID_KNOWN_BELOW))} and ${column} <= ${limit} then ${column} - ${delivered} else ${read} end`
     const held = this.fromKey(
       tx.select({
         id: r.id,
-        steps: sql`(select count(*) from ${s} where ${s.runId} = ${r.id})`.as('steps'),
-        names: sum(sql`length(${s.stepName})`).as('names'),
-        outputs: (outputs ? sum(sql`length(${s.output})`) : sql`0`).as('outputs'),
+        steps: stored(
+          r.stepsSaid,
+          d.stepsLimit,
+          totals.steps,
+          sql`(select count(*) from ${s} where ${s.runId} = ${r.id})`,
+        ).as('steps'),
+        names: stored(
+          r.stepNamesSaid,
+          d.namesLimit,
+          totals.names,
+          sum(sql`length(${s.stepName})`),
+        ).as('names'),
+        outputs: (outputs
+          ? stored(r.stepOutputsSaid, d.outputsLimit, totals.outputs, sum(sql`length(${s.output})`))
+          : sql`0`
+        ).as('outputs'),
         details: (details
-          ? sum(sql`coalesce(length(${s.error}), 0) + coalesce(length(${s.attempts}), 0)`)
+          ? stored(
+              r.stepDetailsSaid,
+              d.detailsLimit,
+              totals.details,
+              sum(sql`coalesce(length(${s.error}), 0) + coalesce(length(${s.attempts}), 0)`),
+            )
           : sql`0`
         ).as('details'),
       }),
@@ -487,6 +551,60 @@ export class RunDeliveriesAdapter {
   }
 
   /**
+   * Puts what the run's deliveries are said to have carried back to what its steps hold, for each figure
+   * that has passed its limit: the one case `stepsUpsert` had to read the steps for. A step is delivered as
+   * it starts, as it ends and on every resend, so the figure runs ahead of the steps: without this a long
+   * run would pass its limit half way and read its steps on every delivery from there on.
+   *
+   * A figure whose steps really are at the limit is marked as no longer kept (`SAID_KNOWN_BELOW`): such a
+   * run is read on every delivery either way, and marking it saves this second read. Runs after
+   * `stepsUpsert`, in the delivery's unit, on the run as this delivery's tracker has it.
+   */
+  private stepsRecount(tx: AnyTable, d: RunDeliveryRecord) {
+    const { runs: r, steps: s } = this.t
+    const known = sql.raw(String(SAID_KNOWN_BELOW))
+    const passed = (column: AnyTable, limit: number) =>
+      sql`(${column} > ${limit} and ${column} < ${known})`
+    const recounted = (column: AnyTable, limit: number, of: SQL) =>
+      sql`case when ${passed(column, limit)} then (select case when ${of} >= ${limit} then ${known} else ${of} end from ${s} where ${s.runId} = ${r.id}) else ${column} end`
+    const sum = (of: SQL) => sql`cast(coalesce(sum(${of}), 0) as integer)`
+    return tx
+      .update(r)
+      .set({
+        stepsSaid: recounted(r.stepsSaid, d.stepsLimit, sql`cast(count(*) as integer)`),
+        stepNamesSaid: recounted(r.stepNamesSaid, d.namesLimit, sum(sql`length(${s.stepName})`)),
+        stepOutputsSaid: recounted(
+          r.stepOutputsSaid,
+          d.outputsLimit,
+          sum(sql`length(${s.output})`),
+        ),
+        stepDetailsSaid: recounted(
+          r.stepDetailsSaid,
+          d.detailsLimit,
+          sum(sql`coalesce(length(${s.error}), 0) + coalesce(length(${s.attempts}), 0)`),
+        ),
+      })
+      .where(
+        and(
+          // The run is named again inside: there it is the one the key vouches for.
+          inArray(
+            r.id,
+            this.fromKey(tx.select({ id: r.id }), d)
+              .innerJoin(r, this.ofRun(d, eq(r.generation, d.generation)))
+              .where(this.keyHolds(d)),
+          ),
+          or(
+            passed(r.stepsSaid, d.stepsLimit),
+            passed(r.stepNamesSaid, d.namesLimit),
+            passed(r.stepOutputsSaid, d.outputsLimit),
+            passed(r.stepDetailsSaid, d.detailsLimit),
+          ),
+        ),
+      )
+      .returning({ id: r.id })
+  }
+
+  /**
    * The config snapshot a version went out with on that account: its step manifest says which node each of
    * the version's steps is. Null when no deploy of it there went out.
    */
@@ -521,7 +639,7 @@ export class RunDeliveriesAdapter {
    * Marks as lost the open runs nothing is heard of: one whose tracker last delivered before `before`, and
    * one no tracker has delivered at all that was recorded before `neverBefore` (its deploy cannot reach the
    * app, or carries no tracker). Their revision goes back to the start, so the next word from a tracker,
-   * whatever its revision, is taken. How many were marked.
+   * whatever its revision, is taken. `at` is now: what a marked run is stamped with. How many were marked.
    */
   async markNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
     const { runs: r, workflows: w } = this.t
@@ -535,21 +653,82 @@ export class RunDeliveriesAdapter {
       .set({ status: 'lost', runRev: 0, updatedAt: at })
       .where(
         and(
+          // Read from the index of the runs still going (`idx_workflow_runs_open`), which is by age: the
+          // sweep's own condition, and a bound on the index's column that every run meets (it was
+          // recorded before now). Without the two it read every run there is, every hour.
+          STILL_GOING,
+          lt(r.createdAt, this.time(at)),
           or(
             and(isNotNull(r.heardAt), lt(r.heardAt, before)),
             and(isNull(r.heardAt), lt(r.createdAt, this.time(neverBefore)), exists(ofWorkflow)),
           ),
-          notInArray(r.status, [...TERMINAL_RUN_STATUSES, 'lost']),
         ),
       )
       .returning({ id: r.id })
     return rows.length
   }
+
+  /**
+   * Deletes up to `limit` runs that were over (ended, or lost) before `before`, oldest first, with their
+   * steps: the retention purge, a batch at a time so no statement deletes without bound. A run still
+   * going stays however old it is: its tracker would only deliver it again. One that slept for months and
+   * ended lately stays too: it is kept from its last word, not from its start. `skip` passes over that
+   * many of the oldest, for a caller that could not delete them. How many went.
+   */
+  async purge(before: string, limit: number, skip = 0): Promise<number> {
+    const { runs: r } = this.t
+    const old = aliasedTable(r, 'old')
+    const batch = this.db
+      .select({ id: old.id })
+      .from(old)
+      .where(
+        and(
+          // Started before then, which the index answers, and not written since.
+          lt(old.createdAt, this.time(before)),
+          lt(old.updatedAt, this.time(before)),
+          inArray(old.status, [...TERMINAL_RUN_STATUSES, 'lost']),
+        ),
+      )
+      .orderBy(old.createdAt, old.id)
+      .limit(limit)
+      .offset(skip)
+    const rows = await this.db.delete(r).where(inArray(r.id, batch)).returning({ id: r.id })
+    return rows.length
+  }
 }
+
+/**
+ * A run that is neither over nor lost, written as `idx_workflow_runs_open`'s own condition (literals, in
+ * its order): a planner uses a partial index only for a query it can tell the index covers.
+ */
+const STILL_GOING = sql.raw("status not in ('complete', 'errored', 'terminated', 'lost')")
 
 /** A lone half of a character pair, or a NUL: neither can be stored as text everywhere. */
 // eslint-disable-next-line no-control-regex -- the NUL is what is looked for
 const UNSTORABLE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g
+
+/**
+ * Below this a run's `…_said` figure is believed and added to; at it or past it the steps are read
+ * instead. Far above any limit a run is held to, and far enough below the end of an integer column that
+ * one delivery's worth more never passes it.
+ */
+const SAID_KNOWN_BELOW = 1_000_000_000
+
+/**
+ * What one delivery carries of each thing a run's steps are held to, counted as `stepRowsJson` counts a
+ * row's place: by JavaScript's length, which is never less than the database's.
+ */
+function stepTotals(d: RunDeliveryRecord) {
+  let names = 0
+  let outputs = 0
+  let details = 0
+  for (const step of d.steps) {
+    names += step.stepName.length
+    outputs += step.output?.length ?? 0
+    details += (step.error?.length ?? 0) + (step.attempts?.length ?? 0)
+  }
+  return { steps: d.steps.length, names, outputs, details }
+}
 
 /**
  * The delivery's steps as one JSON value, a row each under its column's name, with its place among them

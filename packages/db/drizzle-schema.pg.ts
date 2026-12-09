@@ -463,6 +463,14 @@ export const workflowRuns = pgTable(
     instanceAt: bigint('instance_at', { mode: 'number' }).notNull().default(0),
     runRev: integer('run_rev').notNull().default(0),
     stepsRev: integer('steps_rev').notNull().default(0),
+    // What the run's deliveries have said of its steps in all: how many rows, and the characters of their
+    // names, outputs, and errors and tries. Each is at least what its steps hold, so a delivery that keeps
+    // one within its limit fits without the steps being read. Null on a run from before these were kept,
+    // and on any row written without them (there is no default): its steps are counted, as every run's were.
+    stepsSaid: integer('steps_said'),
+    stepNamesSaid: integer('step_names_said'),
+    stepOutputsSaid: integer('step_outputs_said'),
+    stepDetailsSaid: integer('step_details_said'),
     statusAt: bigint('status_at', { mode: 'number' }).notNull().default(0),
     controlAt: bigint('control_at', { mode: 'number' }).notNull().default(0),
     heardAt: bigint('heard_at', { mode: 'number' }),
@@ -474,6 +482,10 @@ export const workflowRuns = pgTable(
   },
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    index('idx_workflow_runs_created').on(table.createdAt),
+    index('idx_workflow_runs_open')
+      .on(table.createdAt)
+      .where(sql`status not in ('complete', 'errored', 'terminated', 'lost')`),
     uniqueIndex('uq_workflow_runs_instance').on(
       table.workflowId,
       table.connectionId,

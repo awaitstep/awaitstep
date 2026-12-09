@@ -28,7 +28,82 @@ export const RUN_QUIET_MS = 7 * 24 * 60 * 60_000
 export const RUN_NEVER_HEARD_MS = 60 * 60_000
 
 /**
- * The periodic jobs: the audit log's 90-day purge, the Inbox's 30-day purge,
+ * How long a run that is over is kept, with its steps, unless the operator says otherwise
+ * (`RUN_RETENTION_DAYS`). As long as the audit log.
+ */
+export const RUN_RETENTION_DAYS = 90
+
+/** Runs one purge statement deletes. Their steps go with them: a run may hold thousands. */
+const RUN_PURGE_BATCH = 100
+/** Statements one tick runs: 20,000 runs an hour, more than a workflow at its cap adds. */
+const RUN_PURGE_BATCHES = 200
+/** No tick purges for longer than this: the other jobs, and the hour's other work, share the database. */
+const RUN_PURGE_BUDGET_MS = 20_000
+
+export interface MaintenanceOptions {
+  /** Days a run that is over is kept; `RUN_RETENTION_DAYS` when unset, and 0 keeps them for good. */
+  runRetentionDays?: number
+}
+
+/**
+ * The maintenance settings an operator sets. The caller supplies the environment (`process.env` from a
+ * Node entry, the bindings from the Worker). `RUN_RETENTION_DAYS`: a number of days, or 0 to keep runs for
+ * good; anything else (unset, empty, negative, not a number) leaves the default.
+ */
+export function maintenanceOptionsFromEnv(
+  env: Record<string, string | undefined>,
+): MaintenanceOptions {
+  // A Worker's var may be a number (`"RUN_RETENTION_DAYS": 30` in wrangler's `vars`), whatever its type says.
+  const raw = String(env['RUN_RETENTION_DAYS'] ?? '').trim()
+  if (!raw) return {}
+  const days = Number(raw)
+  return Number.isFinite(days) && days >= 0 ? { runRetentionDays: days } : {}
+}
+
+/**
+ * Deletes the runs that ended longer ago than they are kept, oldest first, a batch at a time: nothing else
+ * ever removed a run, so the table grew for as long as workflows ran. Bounded a tick; what is left waits
+ * for the next. A batch that fails (one run's steps can be more than a statement may delete beside a
+ * hundred others) is tried a run at a time, and a run that still cannot be deleted is passed over: the
+ * oldest run is the first of every batch, so it would otherwise stop the purge for good. How many went.
+ */
+export async function purgeOldRuns(
+  db: DatabaseAdapter,
+  now = new Date(),
+  days = RUN_RETENTION_DAYS,
+): Promise<number> {
+  if (!(days > 0)) return 0
+  const before = new Date(now.getTime() - days * 24 * 60 * 60_000).toISOString()
+  const until = Date.now() + RUN_PURGE_BUDGET_MS
+  let size = RUN_PURGE_BATCH
+  let gone = 0
+  let stuck = 0
+  let lastError: unknown
+  for (let batch = 0; batch < RUN_PURGE_BATCHES && Date.now() < until; batch++) {
+    let purged: number
+    try {
+      purged = await db.purgeRuns(before, size, stuck)
+    } catch (err) {
+      if (size === 1) {
+        stuck++
+        lastError = err
+      }
+      size = 1
+      continue
+    }
+    gone += purged
+    if (purged < size) break
+  }
+  // After the rest went: the job is reported as failed, so the runs left behind are not silent.
+  if (stuck > 0) {
+    throw new Error(`${stuck} old run(s) could not be deleted (${gone} were)`, { cause: lastError })
+  }
+  return gone
+}
+
+/**
+ * The periodic jobs: the audit log's 90-day purge, the Inbox's 30-day purge, the purge of runs that ended
+ * longer ago than they are kept and of sign-in links that ran out,
  * warnings for keys about to expire, the runs whose trackers went quiet, and the Cloudflare tokens: a daily
  * re-check, then warnings for those about to expire (after the re-check, so
  * a fresh expiry warns in the same tick). Images: inline ones still to move
@@ -39,6 +114,7 @@ export async function runMaintenance(
   db: DatabaseAdapter,
   now = new Date(),
   imageStore: ImageStore = databaseImageStore(db),
+  options: MaintenanceOptions = {},
 ): Promise<void> {
   const jobs = {
     // Separate jobs: a migration that keeps failing must not stop the sweep,
@@ -47,6 +123,10 @@ export async function runMaintenance(
     'image sweep': () => sweepUnreferencedImages(db, imageStore, now),
     'audit purge': () => purgeExpiredAuditEvents(db, now),
     'notification purge': () => purgeExpiredNotifications(db, now),
+    'run purge': () => purgeOldRuns(db, now, options.runRetentionDays),
+    // A day past their end: nothing reads one that has run out, and each sign-in link asked for wrote one.
+    'sign-in link purge': () =>
+      db.purgeExpiredVerifications(new Date(now.getTime() - 24 * 60 * 60_000).toISOString()),
     'key expiry check': () => notifyExpiringKeys(db, now),
     'quiet runs': () =>
       db.markRunsNotHeardFrom(
@@ -79,9 +159,10 @@ export async function runMaintenance(
 export function startMaintenanceLoop(
   db: DatabaseAdapter,
   imageStore: ImageStore,
+  options: MaintenanceOptions = {},
   intervalMs = 60 * 60 * 1000,
 ): () => void {
-  const tick = () => void runMaintenance(db, new Date(), imageStore)
+  const tick = () => void runMaintenance(db, new Date(), imageStore, options)
   tick()
   const timer = setInterval(tick, intervalMs)
   if (typeof timer.unref === 'function') timer.unref()

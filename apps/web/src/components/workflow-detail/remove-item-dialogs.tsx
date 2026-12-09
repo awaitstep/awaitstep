@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { EyeOff, Trash2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { ItemHead, ItemRemoval } from '@awaitstep/ir'
+import { STILL_DEPLOYED_REASONS, type ItemHead, type ItemRemoval } from '@awaitstep/ir'
 import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
-import { deleteLocks } from '../../lib/workflows/delete-choice'
+import { deleteLocks, deleteNeedsTakeDown } from '../../lib/workflows/delete-choice'
 import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
 import type { useWorkflowActions } from '../dashboard/use-workflow-actions'
+import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { RadioCardGroup } from '../ui/choice-card'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -21,6 +22,8 @@ type Actions = ReturnType<typeof useWorkflowActions>
 interface TakeDownDialogProps {
   item: Pick<ItemHead, 'id' | 'name'>
   takedown: Actions['takedown']
+  /** May record it as down when the account refuses: the project's admins. */
+  canForget: boolean
   onClose: () => void
 }
 
@@ -28,7 +31,7 @@ interface TakeDownDialogProps {
  * Take down (board `WorkflowActions`): the worker stops on one account; the
  * item stays. Live on more than one, it asks which.
  */
-export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps) {
+export function TakeDownDialog({ item, takedown, canForget, onClose }: TakeDownDialogProps) {
   const queries = useQueries()
   // What is live on each account, newest first, as of opening.
   const query = useQuery(queries.itemPage.live(item.id))
@@ -49,7 +52,13 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
   })
 
   function handleConfirm() {
-    if (target) takedown.mutate(target.accountId, { onSuccess: onClose })
+    if (target) takedown.mutate({ connectionId: target.accountId }, { onSuccess: onClose })
+  }
+
+  function handleForget() {
+    if (target) {
+      takedown.mutate({ connectionId: target.accountId, forget: true }, { onSuccess: onClose })
+    }
   }
 
   function handleOpenChange(open: boolean) {
@@ -103,12 +112,30 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
           </LockedLiveBanner>
         ) : (
           <p className="text-sm text-muted-foreground">
-            The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
-            finish. You can deploy it again any time.
+            The worker stops answering{target ? ` on ${target.account}` : ''}, and runs still going
+            there end. You can deploy it again any time.
           </p>
         )}
         <FailureLine error={query.error} general="Couldn’t read where it’s live" />
         <FailureLine error={takedown.error} general="Couldn’t take it down" />
+        {canForget && takedown.isError && target && !target.locked && (
+          <Banner
+            tone="warn"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleForget}
+                disabled={takedown.isPending}
+              >
+                Remove here
+              </Button>
+            }
+          >
+            Lost access to the account? Remove it here, then delete the worker in Cloudflare.
+          </Banner>
+        )}
       </div>
     </ModalDialog>
   )
@@ -128,16 +155,17 @@ function deleteLine(kind: ItemHead['kind'], removal: ItemRemoval | undefined): s
   if (isFunction) goes = `${versions} ${removal?.versions === 1 ? 'goes' : 'go'} with it.`
   else if (!removal) goes = `${versions} and runs go with it.`
   else goes = `${versions} and ${plural(removal.runs, 'run')} go with it.`
-  return `${goes} Take it down first if you want the worker gone from Cloudflare.`
+  return goes
 }
 
-/** Delete (board `WorkflowActions`): what goes with it, and that the worker stays. */
+/** Delete (board `WorkflowActions`): what goes with it; refused while it is deployed or a live version is locked. */
 export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProps) {
   const queries = useQueries()
   // Counted as of opening; without it the line says less, and Delete still works.
   const removal = useQuery(queries.itemPage.removal(item.id))
   const word = item.kind === 'script' ? 'function' : 'workflow'
   const locks = deleteLocks(removal.data)
+  const needsTakeDown = deleteNeedsTakeDown(removal.data)
 
   function handleConfirm() {
     remove.mutate()
@@ -168,7 +196,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             variant="destructive"
             onClick={handleConfirm}
             loading={remove.isPending || remove.isSuccess}
-            disabled={locks.length > 0}
+            disabled={locks.length > 0 || needsTakeDown}
           >
             Delete {word}
           </Button>
@@ -182,6 +210,9 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             {l.reason}
           </LockedLiveBanner>
         ))}
+        {needsTakeDown && locks.length === 0 && (
+          <Banner tone="warn">{STILL_DEPLOYED_REASONS.workflow}</Banner>
+        )}
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>

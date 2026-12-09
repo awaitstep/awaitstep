@@ -92,6 +92,8 @@ A project can hold these files under `handlers/`. Each has a default export, and
 
 You edit them in [Code](./code-view.md). Each entry has one file. The [Project files API](../api/project-files.md) has the rules for paths and queue names.
 
+Delete a queue's file and deploy again, and the worker is detached from that queue, so its messages are no longer sent to a worker that cannot take them. The deploy says which queue it detached, and the audit log keeps it. This also removes a consumer added to the worker by hand in Cloudflare for a queue the project has no file for. If the queues could not be read or the queue could not be detached, the deploy still succeeds and shows a warning. A token that cannot read queues is skipped without one: remove the consumer in Cloudflare yourself if an earlier token attached it.
+
 With a Trigger node, saving writes the node's own versions of two of them, unless you changed those files. `handlers/fetch.ts` calls the node's HTTP answer:
 
 ```typescript

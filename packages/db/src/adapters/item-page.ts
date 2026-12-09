@@ -43,6 +43,7 @@ import {
   versionOf,
   type ItemPageTables,
 } from './item-reads.js'
+import { stillDeployed } from './still-deployed.js'
 import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -415,6 +416,7 @@ export class ItemPageAdapter extends ItemReads {
         versions: this.countOf(this.t.workflowVersions, wf),
         runs: this.countOf(this.t.workflowRuns, wf),
         lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED})`,
+        deployed: stillDeployed(this.t, { workflowId }),
       })
       .from(wf)
       .innerJoin(p, eq(p.id, wf.projectId))
@@ -422,7 +424,11 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    return { ...row, lockedLive: readJsonArray<ItemLockedLiveRow>(row.lockedLive) }
+    return {
+      ...row,
+      lockedLive: readJsonArray<ItemLockedLiveRow>(row.lockedLive),
+      deployed: truthy(row.deployed),
+    }
   }
 
   /**

@@ -143,6 +143,12 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 **Fix:** Rename one of the two workflows, or set `params.cf.binding` on one node so the names differ. See [Sub-Workflows](../building-workflows/sub-workflows.md).
 
+## `This calls "X", which is the one it is in`
+
+**Cause:** A Call Workflow or Call Function node names the workflow or function it sits in, by its id or by the name it is deployed as. Each run would start another run, with nothing to stop it. A save warns about it; a deploy, a test session and a local run refuse it.
+
+**Fix:** Point the node at a different workflow or function. To repeat work, use a [Loop](../building-workflows/loops.md) node instead. See [Sub-Workflows](../building-workflows/sub-workflows.md#calls-that-loop-back).
+
 ---
 
 ## A deploy was cancelled

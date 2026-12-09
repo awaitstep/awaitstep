@@ -1,7 +1,13 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import { ACCESS_REASONS, WORKSPACE_COLOURS, slugify, workspaceCapabilities } from '@awaitstep/ir'
+import {
+  ACCESS_REASONS,
+  STILL_DEPLOYED_REASONS,
+  WORKSPACE_COLOURS,
+  slugify,
+  workspaceCapabilities,
+} from '@awaitstep/ir'
 import { isUniqueViolation } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { apiKeyLevel, isSession } from '../middleware/auth.js'
@@ -188,7 +194,7 @@ workspaces.delete('/:id', async (c) => {
   const id = c.get('workspaceId')!
   // Recorded at the project: the workspace it would name is gone or stays as it was.
   const audited = { facts: { name: c.get('workspaceName') ?? id }, projectId: c.get('projectId') }
-  // Locks and "not the last" are checked in the statement; only a refusal reads why.
+  // Locks, "not the last" and "nothing in it still deployed" are checked in the statement; only a refusal reads why.
   if (await db.deleteWorkspaceUnlessBlocked(id)) {
     await recordAudit(c, { event: 'workspace.delete', ...audited })
     return c.json({ ok: true })
@@ -197,7 +203,11 @@ workspaces.delete('/:id', async (c) => {
   if (!locks) return c.json({ error: 'Not found' }, 404)
   // Nothing calls across workspaces until the Call Workflow node links callers (D-B6-3).
   const can = workspaceCapabilities(c.get('workspaceRole')!, { ...locks, sharedInUse: false })
-  const reason = can.delete.reason ?? CHANGED_MEANWHILE
+  const reason =
+    can.delete.reason ??
+    (locks.stillDeployed > 0
+      ? STILL_DEPLOYED_REASONS.inside(locks.stillDeployed)
+      : CHANGED_MEANWHILE)
   await recordAudit(c, {
     event: 'workspace.delete.blocked',
     ...audited,

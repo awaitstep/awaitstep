@@ -131,6 +131,10 @@ export interface DeployResult {
   url?: string
   dashboardUrl?: string
   error?: string
+  /** What went out but deserves a look, in the provider's words. Only of a deploy that succeeded. */
+  warnings?: string[]
+  /** Queues the deploy detached its Worker from: ones it used to handle and no longer names. For the audit log. */
+  detachedQueues?: string[]
   /** It stopped because it was cancelled, before anything reached the provider. */
   cancelled?: boolean
   /**

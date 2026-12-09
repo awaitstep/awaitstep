@@ -3,6 +3,7 @@ import type { Workflow, WorkflowBuildColumns, WorkflowDeleteOutcome } from '../t
 import { boundFields } from './insert-where.js'
 import { truthy } from './item-reads.js'
 import { lockedLiveVersion, type LiveLockTables } from './live-lock.js'
+import { stillDeployed } from './still-deployed.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -167,21 +168,46 @@ export class WorkflowsAdapter {
 
   /**
    * Deletes the workflow unless a locked version is live on one of its
-   * accounts — decided in the statement, not on a row read before it. Answers
-   * which way it went; `missing` when another delete got there first.
+   * accounts, or it is still deployed on any (its rows go with it, and its
+   * Worker would go on running with nothing left to take it down) — decided
+   * in the statement, not on a row read before it. Answers which way it went;
+   * `missing` when another delete got there first.
    */
   async delete(id: string): Promise<WorkflowDeleteOutcome> {
     const rows = await this.db
       .delete(this.table)
-      .where(and(eq(this.table.id, id), sql`not (${lockedLiveVersion(this.lockTables, id)})`))
+      .where(
+        and(
+          eq(this.table.id, id),
+          sql`not (${lockedLiveVersion(this.lockTables, id)})`,
+          sql`not (${stillDeployed(this.lockTables, { workflowId: id })})`,
+        ),
+      )
       .returning({ id: this.table.id })
     if (rows.length > 0) return 'deleted'
-    const still = await this.db
-      .select({ id: this.table.id })
+    const block = await this.deleteBlock(id)
+    if (block === null) return 'missing'
+    // Neither any more: what refused it went between the two statements. Answered as the lock was.
+    return block === 'deployed' ? 'deployed' : 'locked'
+  }
+
+  /**
+   * What a delete of the workflow would be refused for, read on its own: one
+   * statement. The lock is named first, as the delete's dialog names it. Null
+   * for a workflow that is gone.
+   */
+  async deleteBlock(id: string): Promise<'locked' | 'deployed' | 'none' | null> {
+    const rows = await this.db
+      .select({
+        locked: lockedLiveVersion(this.lockTables, id),
+        deployed: stillDeployed(this.lockTables, { workflowId: id }),
+      })
       .from(this.table)
       .where(eq(this.table.id, id))
       .limit(1)
-    return still.length > 0 ? 'locked' : 'missing'
+    const row = rows[0]
+    if (!row) return null
+    return truthy(row.locked) ? 'locked' : truthy(row.deployed) ? 'deployed' : 'none'
   }
 
   /** A locked version is live on any of its accounts: the shared rule, read on its own. False for a workflow that is gone. */

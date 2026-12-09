@@ -10,6 +10,7 @@ export type {
   DeployedConnection,
   TakedownTarget,
   WorkflowDeleteOutcome,
+  ConnectionDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunTrackerTarget,

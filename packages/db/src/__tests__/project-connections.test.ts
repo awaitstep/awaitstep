@@ -637,16 +637,35 @@ describe.each([
       expect(await h.count('connections', "id = 'c-own'")).toBe(1)
       expect(await h.count('project_connections', "connection_id = 'c-own'")).toBe(1)
       // Taken down: nothing is left running on it.
-      await h.db
-        .update(h.schema.workflows)
-        .set({ currentVersionId: null })
-        .where(eq(h.schema.workflows.id, 'wf-enrich'))
+      await h.adapter.takeDownDeploymentsOnConnection(
+        'wf-enrich',
+        'c-own',
+        new Date().toISOString(),
+        null,
+      )
       expect(await h.adapter.removeProjectConnection('p-101', 'c-own')).toMatchObject({
         owned: true,
         blockedBy: [],
         blockedElsewhere: 0,
       })
       expect(await h.count('connections', "id = 'c-own'")).toBe(0)
+    })
+
+    // A deploy still on its way ends live: deleted meanwhile, its account's credentials are gone.
+    it('keeps an owned account a deploy is on its way to', async () => {
+      await h.adapter.createProjectConnection(owned())
+      await h.db.insert(h.schema.deployments).values({
+        id: 'd-going',
+        workflowId: 'wf-enrich',
+        connectionId: 'c-own',
+        serviceName: '',
+        status: 'uploading',
+        startedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      })
+      const refused = await h.adapter.removeProjectConnection('p-101', 'c-own')
+      expect(refused?.blockedBy).toEqual(['Lead enrichment'])
+      expect(await h.count('connections', "id = 'c-own'")).toBe(1)
     })
 
     it('keeps an own account a workflow moved to another project still runs on, without naming it', async () => {

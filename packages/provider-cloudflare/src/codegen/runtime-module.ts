@@ -96,7 +96,43 @@ function cfScriptBinding(options: { script?: string; params?: Record<string, unk
   return /^[0-9]/.test(sanitized) ? "W_" + sanitized : sanitized;
 }
 
-export function createAwaitstepPlatform(env: Env): PlatformHost {
+// How many workflows may start one another in a chain. Without it, a workflow that calls itself through
+// others (A calls B, B calls A) starts runs for as long as it stays deployed.
+const AWAITSTEP_MAX_CALL_DEPTH = 5;
+
+// A run another workflow started says how deep it is at the end of its instance id, as startWorkflow
+// below names it. Any other run is the first of its chain.
+function awaitstepCallDepth(instanceId: string | undefined): number {
+  const marked = /_depth(\\d{1,3})$/.exec(instanceId ?? "");
+  return marked ? Number(marked[1]) : 0;
+}
+
+// A function has no run id to carry its place in the chain: a call to it says how deep its caller is in
+// this header, and the env its handler is given for that request is remembered with it. Without it a
+// workflow that calls a function that starts the workflow again would count from one every time.
+const AWAITSTEP_CALL_DEPTH_HEADER = "x-awaitstep-call-depth";
+const awaitstepCallerDepths = new WeakMap<object, number>();
+
+/** A function's handlers, so that what it starts when another artifact called it counts from the caller. */
+export function awaitstepCalled<H extends object>(handlers: H): H {
+  const inner = (handlers as { fetch?: (...args: any[]) => unknown }).fetch;
+  if (!inner) return handlers;
+  return {
+    ...handlers,
+    fetch(request: Request, env: Env, ...rest: unknown[]) {
+      const said = /^\\d{1,3}$/.exec(request.headers.get(AWAITSTEP_CALL_DEPTH_HEADER) ?? "");
+      if (!said) return inner.call(handlers, request, env, ...rest);
+      const called = { ...(env as object) } as Env;
+      awaitstepCallerDepths.set(called as object, Number(said[0]));
+      return inner.call(handlers, request, called, ...rest);
+    },
+  } as H;
+}
+
+/** \`instanceId\`: the run this is made for, when it is a workflow's. */
+export function createAwaitstepPlatform(env: Env, instanceId?: string): PlatformHost {
+  const depth =
+    Math.max(awaitstepCallDepth(instanceId), awaitstepCallerDepths.get(env as object) ?? 0) + 1;
   const bindings = env as unknown as Record<string, any>;
   // Another workflow is bound only when the graph has a Call Workflow node for it.
   const workflowBinding = (options: { workflow: string; exportName?: string; params?: Record<string, unknown> }) => {
@@ -109,10 +145,13 @@ export function createAwaitstepPlatform(env: Env): PlatformHost {
   };
   return {
     async startWorkflow(options) {
+      if (depth > AWAITSTEP_MAX_CALL_DEPTH) {
+        throw new NonRetryableError(\`Workflow "\${options.workflow}" was not started: this run is already \${AWAITSTEP_MAX_CALL_DEPTH} calls deep. A workflow in the chain is calling itself, directly or through another.\`);
+      }
       const cf = cfParams(options);
       const retention = cf.retention ?? ${retention};
       const instance = await workflowBinding(options).create({
-        id: crypto.randomUUID(),
+        id: crypto.randomUUID() + "_depth" + depth,
         ...(options.input !== undefined && { params: options.input }),
         ...(retention !== undefined && { retention }),
       });
@@ -148,7 +187,7 @@ export function createAwaitstepPlatform(env: Env): PlatformHost {
       const url = options.url ?? "https://invoke/";
       const response = await binding.fetch(url, {
         method,
-        ...(options.headers !== undefined && { headers: options.headers }),
+        headers: { ...options.headers, [AWAITSTEP_CALL_DEPTH_HEADER]: String(depth) },
         ...(options.body !== undefined && {
           body: typeof options.body === "string" ? options.body : JSON.stringify(options.body),
         }),
@@ -198,9 +237,9 @@ export function cloudflareHostHelper(stepMarks = false): string {
     },
 `
     : ''
-  return `function createAwaitstepHost(step: WorkflowStep, env: Env): WorkflowHost {
+  return `function createAwaitstepHost(step: WorkflowStep, env: Env, instanceId?: string): WorkflowHost {
   return {
-    ...createAwaitstepPlatform(env),
+    ...createAwaitstepPlatform(env, instanceId),
 ${mark}    do<T>(name: string, config: StepConfig | undefined, fn: (ctx: StepAttempt) => T | Promise<T>): Promise<T> {
       const attempt = (ctx: { attempt: number }) => Promise.resolve(fn({ attempt: ctx.attempt }));
       return config ? step.do(name, config, attempt) : step.do(name, attempt);

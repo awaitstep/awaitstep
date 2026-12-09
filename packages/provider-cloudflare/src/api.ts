@@ -56,6 +56,19 @@ export interface CFInstanceListItem {
   modified_on: string
 }
 
+/** A queue as the list names it, with what consumes it. */
+export interface CFQueue {
+  queue_id: string
+  queue_name: string
+  consumers?: Array<{
+    consumer_id?: string
+    type?: string
+    /** The consuming Worker's name; older consumers carry it as `service`. */
+    script?: string
+    service?: string
+  }>
+}
+
 export interface CFListInstancesOptions {
   page?: number
   per_page?: number
@@ -181,6 +194,33 @@ export class CloudflareAPI {
       'PATCH',
       `/accounts/${this.config.accountId}/workflows/${workflowName}/instances/${instanceId}/status`,
       { status: 'terminate' },
+    )
+  }
+
+  /**
+   * Deletes a Workflow and, as Cloudflare documents for `wrangler workflows delete`, its instances.
+   * Deleting the Worker alone leaves the Workflow there, inactive, with whatever its instances hold.
+   */
+  async deleteWorkflow(workflowName: string): Promise<void> {
+    validatePathSegment(workflowName, 'workflowName')
+    await this.request('DELETE', `/accounts/${this.config.accountId}/workflows/${workflowName}`)
+  }
+
+  /** One page of the account's queues, each with its consumers; an empty page is past the end. */
+  async listQueues(page: number): Promise<CFQueue[]> {
+    const data = await this.request(
+      'GET',
+      `/accounts/${this.config.accountId}/queues?page=${Math.trunc(page)}`,
+    )
+    return Array.isArray(data.result) ? (data.result as CFQueue[]) : []
+  }
+
+  async deleteQueueConsumer(queueId: string, consumerId: string): Promise<void> {
+    validatePathSegment(queueId, 'queueId')
+    validatePathSegment(consumerId, 'consumerId')
+    await this.request(
+      'DELETE',
+      `/accounts/${this.config.accountId}/queues/${queueId}/consumers/${consumerId}`,
     )
   }
 

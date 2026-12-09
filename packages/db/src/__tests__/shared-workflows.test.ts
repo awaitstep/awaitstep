@@ -335,8 +335,30 @@ describe.each([
           'd-2',
           'wf-202',
         ]),
-      ).toEqual({ unreachable: ['wf-202'], unknown: ['some-other-worker', 'wf-g'] })
+      ).toEqual({
+        unreachable: ['wf-202'],
+        unknown: ['some-other-worker', 'wf-g'],
+        // What wf-enrich itself is deployed as.
+        self: ['d-2'],
+      })
       expect(await unreachable('wf-enrich', [])).toEqual([])
+    })
+
+    // A workflow that calls itself starts another run with every run, and nothing stops it.
+    it('says which names are the caller itself, by id or by what it is deployed as', async () => {
+      await h.db.insert(h.schema.deployments).values([
+        { id: 'd-self', workflowId: 'wf-enrich', serviceName: 'awaitstep-enrich', status: 'success', createdAt: T0, updatedAt: T0 }, // prettier-ignore
+        { id: 'd-both-1', workflowId: 'wf-enrich', serviceName: 'two-answer', status: 'success', createdAt: T0, updatedAt: T0 }, // prettier-ignore
+        { id: 'd-both-2', workflowId: 'wf-sync', serviceName: 'two-answer', status: 'success', createdAt: T0, updatedAt: T0 }, // prettier-ignore
+      ])
+      const { self, unreachable: out } = await h.adapter.listUnreachableCallTargets(
+        'wf-enrich',
+        'org-acme',
+        ['WF-Enrich', 'awaitstep-enrich', 'two-answer', 'wf-sync'],
+      )
+      // A name another workflow answers to as well may be that one.
+      expect(self).toEqual(['WF-Enrich', 'awaitstep-enrich'])
+      expect(out).toEqual([])
     })
   })
 })

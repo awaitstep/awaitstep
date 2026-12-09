@@ -348,6 +348,7 @@ describe.each([
       toName: 'Globex',
       // A member of the target, not one who runs it: what refuses the move, read with the rest.
       moverTargetRole: 'member',
+      stillDeployed: 0,
     })
     expect(
       await h.adapter.getProjectMoveOutcome('p-202', 'org-acme', 'org-globex', 'u-cleo'),

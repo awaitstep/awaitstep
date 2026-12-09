@@ -18,6 +18,7 @@ import { aliasedFrom, idList, readJsonArray, type Dialect } from './json-array.j
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { lockReturning, lockState, lockValues, writeChanging } from './projects.js'
 import { holdingProjectRow } from './project-row.js'
+import { stillDeployed, stillDeployedCount } from './still-deployed.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = any
@@ -291,10 +292,12 @@ export class WorkspacesAdapter {
   }
 
   /**
-   * Deletes the workspace unless it is its project's last one, or it or its
-   * project is locked — checked in the statement, with the project's row
-   * held first, so two deletes racing cannot empty a project and a lock set
-   * at the same moment is seen. False when nothing was deleted.
+   * Deletes the workspace unless it is its project's last one, it or its
+   * project is locked, or a workflow in it is still deployed (the per-workflow
+   * rule: its Worker would go on running with nothing left to take it down) —
+   * checked in the statement, with the project's row held first, so two
+   * deletes racing cannot empty a project and a lock set at the same moment
+   * is seen. False when nothing was deleted.
    */
   async deleteUnlessBlocked(id: string): Promise<boolean> {
     const w = this.t.workspaces
@@ -305,7 +308,15 @@ export class WorkspacesAdapter {
     const remove = (db: AnyDb) =>
       db
         .delete(w)
-        .where(and(eq(w.id, id), isNull(w.lockedAt), notExists(this.projectLocked(id)), deletable))
+        .where(
+          and(
+            eq(w.id, id),
+            isNull(w.lockedAt),
+            notExists(this.projectLocked(id)),
+            deletable,
+            sql`not (${stillDeployed(this.t, { workspaceId: id })})`,
+          ),
+        )
         .returning({ id: w.id })
     // Its keys go with it by the column's cascade, on both dialects. The
     // hold leaves the project's key alone, so inserts under it don't wait.
@@ -356,6 +367,7 @@ export class WorkspacesAdapter {
         projectLockedAt: p.lockedAt,
         projectName: p.name,
         siblings: this.fields.workspaceCount(p.id),
+        stillDeployed: stillDeployedCount(this.t, { workspaceId: id }),
       })
       .from(w)
       .innerJoin(p, eq(p.id, w.projectId))
@@ -367,6 +379,7 @@ export class WorkspacesAdapter {
       ownLock: row.lockedAt !== null,
       lockedByProject: row.projectLockedAt !== null ? row.projectName : null,
       isLastWorkspace: row.siblings === 1,
+      stillDeployed: row.stillDeployed,
     }
   }
 

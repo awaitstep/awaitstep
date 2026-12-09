@@ -148,6 +148,8 @@ export type LoopNodeData = {
   condition?: string
   /** times: iteration count (>= 1). */
   count?: number
+  /** while: the iterations the loop fails after; a default when unset. */
+  maxIterations?: number
 }
 
 export type BreakNodeData = {

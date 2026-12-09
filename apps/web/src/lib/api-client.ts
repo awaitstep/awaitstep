@@ -1196,13 +1196,15 @@ export function createApiClient(scope: () => ApiScope) {
       )
     },
 
+    /** `forget`: record it as down even if the account can't be reached; its worker is left there. */
     takedownDeployment(
       workflowId: string,
       connectionId: string,
-    ): Promise<{ success: boolean; error?: string }> {
+      forget = false,
+    ): Promise<{ success: boolean; error?: string; left?: boolean }> {
       return request(withProject(`/workflows/${pathSegment(workflowId)}/takedown`), {
         method: 'POST',
-        body: JSON.stringify({ connectionId }),
+        body: JSON.stringify(forget ? { connectionId, forget } : { connectionId }),
       })
     },
 
