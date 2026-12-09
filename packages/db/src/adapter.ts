@@ -79,7 +79,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
-  ConnectionCoverage,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
@@ -127,6 +127,8 @@ import type {
   ReserveTestSessionLimits,
   ApiKeyAuth,
   ApiKeyListItem,
+  ResentInvitation,
+  RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -149,6 +151,8 @@ import type {
   WorkspaceIds,
   WorkspaceRef,
   WorkspaceInProjectRef,
+  KeyWorkspaceRef,
+  KeyProjectHold,
   ProjectRef,
   ProjectListItem,
   ProjectLocks,
@@ -306,7 +310,11 @@ export interface DatabaseAdapter
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
   ): Promise<ProjectAccess | null>
-  getWorkspaceIfMember(userId: string, ref: WorkspaceRef): Promise<WorkspaceAccess | null>
+  /** A workspace the caller can open: by id, by its URL's slugs, or (a workspace key) by slug among the key's own. */
+  getWorkspaceIfMember(
+    userId: string,
+    ref: WorkspaceRef | KeyWorkspaceRef,
+  ): Promise<WorkspaceAccess | null>
   /** A workspace of a project, by id or slug, with no visibility check (a key's project pin). */
   getWorkspaceInProject(projectId: string, ref: WorkspaceInProjectRef): Promise<WorkspaceIds | null>
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
@@ -315,12 +323,25 @@ export interface DatabaseAdapter
    * {@link getProjectIfMember} and {@link getWorkflowForUser} as one statement:
    * the workflow if it is that project's and the caller can open both, and,
    * with `workspace`, only if that workspace is the project's and theirs to open.
+   * A project key passes `heldTo`: the project must be one of the key's.
    */
   getWorkflowInProject(
     userId: string,
     workflowId: string,
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
+    heldTo?: KeyProjectHold,
+  ): Promise<WorkflowInProjectAccess | null>
+  /**
+   * The workflow a workspace key asks for, in one statement: it and the
+   * workspace the key addresses are both among the key's workspaces, in one
+   * project, and open to the key's creator.
+   */
+  getWorkflowForWorkspaceKey(
+    userId: string,
+    workflowId: string,
+    workspaceIds: readonly string[],
+    named: WorkspaceInProjectRef,
   ): Promise<WorkflowInProjectAccess | null>
   listOrganizationsForMember(userId: string): Promise<OrgListing[]>
   /** What `/{org}/{project}/{workspace}` names, with the rows the caller's roles come from. */
@@ -354,18 +375,23 @@ export interface DatabaseAdapter
    * and the stamp whether this call is what moved it — and a slug the target already uses
    * surfaces as `isUniqueViolation`.
    */
-  /** Where a move left the project, with both organizations' names — one statement. */
-  getProjectMoveOutcome(
-    id: string,
-    fromOrganizationId: string,
-    toOrganizationId: string,
-  ): Promise<ProjectMoveOutcome | null>
   moveProjectToOrganization(
     projectId: string,
     fromOrganizationId: string,
     toOrganizationId: string,
     moverId: string,
   ): Promise<string>
+  /**
+   * Where a move left the project, with both organizations' names and the
+   * mover's role in the target (why a move that did not happen was refused) —
+   * one statement.
+   */
+  getProjectMoveOutcome(
+    id: string,
+    fromOrganizationId: string,
+    toOrganizationId: string,
+    moverId: string,
+  ): Promise<ProjectMoveOutcome | null>
   /** Updates only within the organization — null when no such row there. */
   updateProject(
     id: string,
@@ -478,14 +504,15 @@ export interface DatabaseAdapter
   /**
    * Removes them from the organization with every row of theirs and the
    * invitations they sent, as one unit — unless they are its only owner, or
-   * an owner and the caller is not, when nothing changes. Answers whether
-   * this call removed them; on false, `getOrgRole` says why.
+   * an owner and the caller is not, when nothing changes. Answers who this
+   * call removed and from where, as the audit names them; on null,
+   * `getOrgRole` says why.
    */
   removeOrgMember(
     organizationId: string,
     userId: string,
     caller: { callerIsOwner: boolean },
-  ): Promise<boolean>
+  ): Promise<RemovedMember | null>
   listWorkspacePeople(workspaceId: string): Promise<WorkspacePersonRow[]>
   listProjectMembers(projectId: string, viewerId: string): Promise<ProjectMemberRow[]>
   /** The rows behind one person's standing in a workspace; null for an unknown workspace. */
@@ -534,6 +561,11 @@ export interface DatabaseAdapter
       emails: string[]
       now: string
       inProject?: string
+      /** Also read the words the emails share: who sends them, and the places they open. */
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks>
   /**
@@ -557,8 +589,17 @@ export interface DatabaseAdapter
   setInvitationStatus(id: string, from: string, to: string): Promise<boolean>
   /** Cancels an open or declined invitation of the organization: its address, or null when there is none to cancel. */
   cancelInvitation(id: string, organizationId: string): Promise<string | null>
-  /** False when not pending, or sent more recently than `unlessExpiresAfter` allows. */
-  resendInvitation(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean>
+  /**
+   * A fresh week for an open invitation of the organization, answered as its
+   * email reads. Null when it is not the organization's, not pending, or was
+   * sent more recently than `unlessExpiresAfter` allows.
+   */
+  resendInvitation(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null>
   /** False when they already asked. */
   askForNewInvitation(id: string, at: string): Promise<boolean>
   listInvitationsForEmail(email: string, now: string): Promise<PendingInvitationRow[]>
@@ -749,8 +790,15 @@ export interface DatabaseAdapter
   clearNotifications(organizationId: string, groupKey: string): Promise<void>
   /** Warns live keys' creators before expiry, once per threshold, in one statement; rows written. */
   notifyExpiringKeys(check: ExpiringKeysCheck): Promise<number>
-  /** The org home's Failing now: a count and the first row, in one statement. */
-  orgHomeSummary(organizationId: string, viewerId: string): Promise<OrgHomeSummary | null>
+  /**
+   * The org home's Failing now: a count and the first row, in one statement.
+   * The organization is named by id or slug; null when there is none or the
+   * viewer is not a member of it.
+   */
+  orgHomeSummary(
+    ref: { id: string } | { slug: string },
+    viewerId: string,
+  ): Promise<OrgHomeSummary | null>
   /** The workspaces page's Project-wide cards, in one statement. */
   projectSummary(
     organizationId: string,
@@ -796,7 +844,8 @@ export interface DatabaseAdapter
 
   // Workflow Versions
   createVersion(data: CreateVersionData): Promise<WorkflowVersion>
-  getWorkflowVersionById(id: string): Promise<WorkflowVersion | null>
+  /** The workflow's version; another workflow's is not found, by the read itself. */
+  getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
   getNextVersionNumber(workflowId: string): Promise<number>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
@@ -851,12 +900,17 @@ export interface DatabaseAdapter
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null>
   /** Where the organization's connection sits (provider, name, owning project), credentials unread. */
   getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null>
-  /** The organization's connection with whether it serves the project, in one read. */
-  getConnectionForProject(
+  /**
+   * What a deploy of the workflow reads about the organization's account, in
+   * one statement: its credentials, whether it serves the project, whether
+   * the version live on it is locked, and the settings saved for it.
+   */
+  getConnectionForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null>
+    workflowId: string,
+  ): Promise<DeployConnection | null>
   /** Deploy's settings for one account: provider, project coverage and the workflow's stored config, in one read. */
   getDeployConfigFor(
     id: string,
@@ -1060,14 +1114,16 @@ export interface DatabaseAdapter
     organizationId: string,
   ): Promise<RunFailure | null>
   /**
-   * How one recorded run came out, with its workflow's kind, name and place, in one read; null when the run
-   * isn't that workflow's or the workflow isn't that organization's.
+   * How each recorded run came out, with its workflow's kind, name and place, for all of them in one read.
+   * In the order asked; null where the run isn't that workflow's or the workflow isn't that organization's.
    */
-  getRunOutcome(
-    runId: string,
-    workflowId: string,
-    organizationId: string,
-  ): Promise<RunOutcome | null>
+  getRunOutcomes(
+    refs: readonly { runId: string; workflowId: string; organizationId: string }[],
+  ): Promise<Array<RunOutcome | null>>
+  /** `getWorkflowFailurePlace` for several workflows in one read, in the order asked. */
+  getWorkflowFailurePlaces(
+    refs: readonly { workflowId: string; organizationId: string }[],
+  ): Promise<Array<FailurePlace | null>>
   /** A workflow's name and place, for a failure notice with no run behind it; null when it isn't that organization's. */
   getWorkflowFailurePlace(workflowId: string, organizationId: string): Promise<FailurePlace | null>
   /** One run of that workflow in the columns its page shows; null when it isn't that workflow's. */
@@ -1143,6 +1199,8 @@ export interface DatabaseAdapter
   listWorkflowFiles(workflowId: string): Promise<WorkflowFile[]>
   /** Paths, hashes and sizes only — for listings and ownership checks. */
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]>
+  /** The paths of the workflow's files inside one folder, by path: for a reader that needs the file names alone. */
+  listWorkflowFilePathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]>
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null>
   /** The stored file's content hash, without its text; null when there is no such file. */
   getWorkflowFileHash(workflowId: string, path: string): Promise<string | null>
@@ -1222,6 +1280,19 @@ export interface DatabaseAdapter
     userId: string,
     quotaWindowStart: string,
   ): Promise<TestSessionUsage>
+  /**
+   * A use of a live session: bumps its idle clock and answers it, held to its
+   * owner, the project (and workspace, when given) and their right to edit
+   * there, in one statement. Null when it is not theirs here, not running, or
+   * expired; `getOwnedTestSession` then says which.
+   */
+  useTestSession(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null>
   /** Bumps the idle clock; false once the session is expired, finished, not theirs, or they can no longer edit there. */
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean>
   /**
@@ -1298,8 +1369,6 @@ export interface DatabaseAdapter
   readDeploymentStatus(id: string): Promise<string | null>
   /** The workflow's running deploy (version, account, who, when); null with none in flight. */
   readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null>
-  /** The version live on that account (its newest successful deploy) is locked. */
-  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean>
   /** A locked version is live on any of its accounts. */
   hasLockedLiveVersion(workflowId: string): Promise<boolean>
   listDeploymentsByWorkflow(
@@ -1339,8 +1408,8 @@ export interface DatabaseAdapter
     updatedBy?: string
   }): Promise<void>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
-  /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key` (old schedules). */
-  hasDeploySettingList(workflowId: string, key: string): Promise<boolean>
+  /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
+  hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void>
 
   // API keys (B3): one level each — organization, project or workspace — with
@@ -1514,8 +1583,12 @@ export interface DatabaseAdapter
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode>
-  uninstallNode(organizationId: string, nodeId: string): Promise<void>
+  }): Promise<InstalledNode | null>
+  /** Removes the install and answers what it was (its version, its own name); null when there was none. */
+  uninstallNode(
+    organizationId: string,
+    nodeId: string,
+  ): Promise<{ version: string; name: string | null } | null>
   /** Each installed node, its version, and how many workflows use it in their current version. */
   listNodeUsage(organizationId: string): Promise<NodeUsage[]>
   listInstalledNodes(
@@ -1530,12 +1603,14 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeIds?: readonly string[],
   ): Promise<InstalledNodeBundle[]>
-  getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null>
+  /** The version the organization has installed, without its bundle; null when it has none. */
+  getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null>
+  /** Replaces the installed bundle and answers the row as written; null when the node is not installed. */
   updateInstalledNodeBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode>
+  ): Promise<InstalledNode | null>
 
   // Uploaded images: photos and logos (the `image` table)
   insertImage(row: ImageInsert): Promise<void>
@@ -1554,7 +1629,8 @@ export interface DatabaseAdapter
   setOwnerImage(owner: ImageOwner, imageId: string): Promise<{ set: boolean; others: string[] }>
   /** Clears the owner's column; every image the owner had stored, for the caller to delete. */
   clearOwnerImage(owner: ImageOwner): Promise<string[]>
-  listOwnerImages(owner: ImageOwner): Promise<string[]>
+  /** Claims every image the owner has stored and does not name, for deletion: the ids claimed. */
+  claimOwnerImages(owner: ImageOwner, at: string): Promise<string[]>
   /** Rows written before `before` that no owner names, oldest first. */
   listUnreferencedImages(before: string, limit: number): Promise<string[]>
   /**

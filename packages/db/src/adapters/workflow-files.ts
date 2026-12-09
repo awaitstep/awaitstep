@@ -26,6 +26,24 @@ export class WorkflowFilesAdapter {
   }
 
   /** Every file's metadata, no text — a listing must not pull 2 MB of source. */
+  /**
+   * The paths of the workflow's files inside one folder (`handlers/`), and
+   * nothing else about them: what a reader that only needs file names asks.
+   * Matched by the leading characters, exactly, on every dialect.
+   */
+  async listPathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]> {
+    return this.db
+      .select({ path: this.table.path })
+      .from(this.table)
+      .where(
+        and(
+          eq(this.table.workflowId, workflowId),
+          sql`substr(${this.table.path}, 1, ${folder.length}) = ${folder}`,
+        ),
+      )
+      .orderBy(asc(this.table.path))
+  }
+
   async listSummariesByWorkflow(workflowId: string): Promise<WorkflowFileSummary[]> {
     return this.db
       .select({

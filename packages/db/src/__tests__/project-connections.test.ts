@@ -180,12 +180,12 @@ describe.each([
     it('owns it, makes it the default when the project has none, and hides it from the org list', async () => {
       const made = await h.adapter.createProjectConnection(owned())
       expect(made).toEqual({ id: 'c-own', name: 'Checkout staging', isDefault: true })
-      const conn = await h.adapter.getConnectionForProject('c-own', 'org-acme', 'p-101')
+      const conn = await h.adapter.getConnectionForDeploy('c-own', 'org-acme', 'p-101', 'wf-sync')
       expect(conn?.covered).toBe(true)
       expect(conn?.connection.projectId).toBe('p-101')
-      expect((await h.adapter.getConnectionForProject('c-own', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-own', 'org-acme', 'p-202', 'wf-sync'))?.covered,
+      ).toBe(false)
       const orgList = await h.adapter.listConnections('org-acme', { visibleTo: 'all' })
       expect(orgList.data.map((c) => c.id)).not.toContain('c-own')
       const available = await h.adapter.listAvailableProjectConnections('p-202', 'org-acme')
@@ -319,7 +319,8 @@ describe.each([
       // An account it can't use is no default: Sales has nowhere to deploy.
       expect(listed?.workspaces.every((w) => w.source === 'none')).toBe(true)
       expect(
-        (await h.adapter.getConnectionForProject('c-sandbox', 'org-acme', 'p-101'))?.covered,
+        (await h.adapter.getConnectionForDeploy('c-sandbox', 'org-acme', 'p-101', 'wf-sync'))
+          ?.covered,
       ).toBe(false)
     })
 
@@ -780,7 +781,8 @@ describe.each([
       const listed = await h.adapter.listProjectConnections('p-101', 'org-globex')
       expect(listed?.connections.map((c) => c.id)).toEqual(['c-own'])
       expect(
-        (await h.adapter.getConnectionForProject('c-own', 'org-globex', 'p-101'))?.covered,
+        (await h.adapter.getConnectionForDeploy('c-own', 'org-globex', 'p-101', 'wf-sync'))
+          ?.covered,
       ).toBe(true)
       expect(await h.count('connection_projects', "project_id = 'p-101'")).toBe(0)
     })

@@ -168,8 +168,9 @@ projects.post(
     const { organizationId: to } = c.req.valid('json')
     if (to === from) return c.json({ error: 'The project is already in this organization' }, 400)
     // One unit, the caller's standing in the target checked in its
-    // statement; the project's row then says whether it moved, and only a
-    // refusal costs a read to say why.
+    // statement. One read after it says whether the project moved, names both
+    // organizations for the log, and says why a move that did not happen was
+    // refused.
     let movedAt: string
     try {
       movedAt = await db.moveProjectToOrganization(id, from, to, userId)
@@ -177,7 +178,7 @@ projects.post(
       if (isUniqueViolation(error)) return c.json({ error: SLUG_TAKEN_THERE }, 409)
       throw error
     }
-    const outcome = await db.getProjectMoveOutcome(id, from, to)
+    const outcome = await db.getProjectMoveOutcome(id, from, to, userId)
     const name = c.get('projectName') ?? id
     if (outcome?.organizationId === to) {
       // A concurrent move of the same project got there first: it records.
@@ -203,7 +204,7 @@ projects.post(
       })
       return c.json({ error: ACCESS_REASONS.lockFirst }, 409)
     }
-    const targetRole = await db.getOrgRole(to, userId)
+    const targetRole = outcome?.moverTargetRole ?? null
     if (targetRole === null || !isOrgAdmin(parseOrgRole(targetRole))) {
       return c.json({ error: ACCESS_REASONS.orgAdmins }, 403)
     }

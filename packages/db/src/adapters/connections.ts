@@ -16,7 +16,7 @@ import {
 import type {
   Connection,
   ConnectionAccountRow,
-  ConnectionCoverage,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionListRow,
   ConnectionPlace,
@@ -293,30 +293,52 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * The organization's connection with whether it is one of the project's
-   * accounts (added or owned, and still serving it) — one statement, so a
-   * deploy reads the credentials and the check together.
+   * What a deploy of the workflow reads about the organization's account —
+   * its credentials, whether it is one of the project's accounts (added or
+   * owned, and still serving it), whether the version live on it is locked,
+   * and the settings saved for it — one statement, so the deploy makes no
+   * read of its own for any of them.
    */
-  async getForProject(
+  async getForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null> {
+    workflowId: string,
+  ): Promise<DeployConnection | null> {
+    const dc = aliasedTable(this.t.deploymentConfigs, 'ddc')
     const rows = await this.db
       .select({
         connection: this.table,
         covered: fieldOf(
           sql<unknown>`${isProjectsAccount(this.dialect, this.t, this.table, projectId)}`,
         ),
+        // The one rule for live and locked, shared with take down and delete.
+        liveLocked: fieldOf(sql<unknown>`${lockedLiveVersion(this.t, workflowId, id)}`),
+        // Matched by the bound id: an outer column in a select list renders unqualified.
+        storedConfig: sql<
+          string | null
+        >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${id} limit 1)`,
       })
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .limit(1)
-    const row = rows[0] as { connection: Connection; covered: unknown } | undefined
+    const row = rows[0] as
+      | {
+          connection: Connection
+          covered: unknown
+          liveLocked: unknown
+          storedConfig: string | null
+        }
+      | undefined
     if (!row) return null
     const connection = { ...row.connection }
     connection.credentials = await this.tryDecrypt(connection.credentials)
-    return { connection: await this.withFresh(connection), covered: truthy(row.covered) }
+    return {
+      connection: await this.withFresh(connection),
+      covered: truthy(row.covered),
+      liveLocked: truthy(row.liveLocked),
+      storedConfig: row.storedConfig,
+    }
   }
 
   /**

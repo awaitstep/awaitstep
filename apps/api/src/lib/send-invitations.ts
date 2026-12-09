@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import { grantCounts, inheritedWorkspaceRole } from '@awaitstep/ir'
-import { describePlace, inviteDetails, placeNames } from './access-records.js'
+import { describePlace, placeNames } from './access-records.js'
 import { recordAudit } from './audit.js'
 import type { AppEnv } from '../types.js'
 
@@ -121,7 +121,8 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
 
   // One read of every check: the places' ids are the organization's (and
   // the project's, when sent from one), and no address is already in it or
-  // already invited.
+  // already invited. It also reads the words every email shares: the
+  // organization, the inviter and the first place.
   const now = new Date()
   const projectIds = [...new Set(places.map((p) => p.projectId))]
   const workspaceIds = [...new Set(places.flatMap((p) => (p.workspaceId ? [p.workspaceId] : [])))]
@@ -131,6 +132,7 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
     emails,
     now: now.toISOString(),
     inProject: input.inProject,
+    wording: { inviterId: c.get('userId'), places },
   })
   if (checks.projects !== projectIds.length || checks.workspaces !== workspaceIds.length) {
     return c.json({ error: 'Not found' }, 404)
@@ -200,28 +202,26 @@ export async function sendInvitations(c: Context<AppEnv>, input: InvitationsToSe
       })),
     )
 
-  // The email names the org, the inviter and the first place, so one read
-  // of the first invitation gives every card its words.
+  // The email names the org, the inviter and the first place: the words the
+  // checks read, the same on every card.
   const sender = c.get('emails')
-  if (sender && created.length > 0) {
-    const first = await db.getInvitation(created[0]!.id)
-    if (first) {
-      const details = inviteDetails(first)
-      await Promise.all(
-        created.map((invitation) =>
-          sender.sendInvitation({
-            to: invitation.email,
-            url: sender.inviteUrl(invitation.id),
-            orgName: details.org.name,
-            inviterName: details.invitedBy.name,
-            role: invitation.role,
-            place: describePlace(first.places[0]),
-            ...placeNames(first.places[0]),
-            expiresAt: invitation.expiresAt,
-          }),
-        ),
-      )
-    }
+  const wording = checks.wording
+  if (sender && wording && created.length > 0) {
+    const firstPlace = wording.firstPlace ?? undefined
+    await Promise.all(
+      created.map((invitation) =>
+        sender.sendInvitation({
+          to: invitation.email,
+          url: sender.inviteUrl(invitation.id),
+          orgName: wording.orgName,
+          inviterName: wording.inviterName,
+          role: invitation.role,
+          place: describePlace(firstPlace),
+          ...placeNames(firstPlace),
+          expiresAt: invitation.expiresAt,
+        }),
+      ),
+    )
   }
   if (input.hidePending) {
     // Every address answers alike; ids are for those who manage invitations.

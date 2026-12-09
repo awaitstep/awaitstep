@@ -572,6 +572,13 @@ describe.each([
       expect(
         await h.adapter.updateEnvVarWithReach(id, P101, { isSecret: false }, ['ws-ops']),
       ).toEqual({ failure: 'missing' })
+      // A variable that is not there, or is another place's, is missing before its list is judged.
+      expect(await h.adapter.updateEnvVarWithReach('nope', P101, { value: 'x' }, ['nope'])).toEqual(
+        { failure: 'missing' },
+      )
+      expect(await h.adapter.updateEnvVarWithReach(id, ORG, { value: 'x' }, ['p-101'])).toEqual({
+        failure: 'missing',
+      })
       expect(await read('TOKEN', 'p-101', 'ws-ops')).toHaveLength(0)
     })
 

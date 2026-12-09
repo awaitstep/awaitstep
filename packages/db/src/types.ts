@@ -636,10 +636,15 @@ export interface ConnectionListRow extends Connection {
   deployments: { count: number; lastAt: string | null }
 }
 
-export interface ConnectionCoverage {
+/** An account as a deploy of one workflow reads it, in one statement. */
+export interface DeployConnection {
   connection: Connection
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
+  /** The version of the workflow live on it is locked: nothing replaces it there. */
+  liveLocked: boolean
+  /** The workflow's settings saved for it, as stored; null with none. */
+  storedConfig: string | null
 }
 
 /** Deploy's settings lookup for one account: no credentials, the stored config as saved. */
@@ -939,6 +944,13 @@ export interface ApiKeyWorkspaceScope {
   revokedAt: string | null
 }
 
+/** Someone a removal took out of an organization, as its audit row names them and it. */
+export interface RemovedMember {
+  /** Their name, or their email when the name is blank. */
+  personName: string | null
+  organizationName: string | null
+}
+
 /**
  * A key as its pages show it: never its hash, its organization, the key that
  * minted it or who did.
@@ -1145,6 +1157,18 @@ export type WorkspaceRef = { id: string } | { org: string; project: string; work
 
 /** A workspace within a project the caller already holds: by id or by slug. */
 export type WorkspaceInProjectRef = { id: string } | { slug: string }
+
+/** A workspace as a workspace key names it by slug: the one with that slug among the key's own. */
+export interface KeyWorkspaceRef {
+  slug: string
+  among: readonly string[]
+}
+
+/** What a project key holds a read to: its own projects, and the slug it named beside an id. */
+export interface KeyProjectHold {
+  projectIds: readonly string[]
+  slug?: string
+}
 
 export interface OrgMemberSummary {
   id: string
@@ -1361,6 +1385,8 @@ export interface ProjectMoveOutcome {
   updatedAt: string
   fromName: string | null
   toName: string | null
+  /** The mover's role in the target organization; null when they are not a member of it. */
+  moverTargetRole: string | null
 }
 
 /** What stands in the way of deleting a project. */
@@ -1926,6 +1952,22 @@ export interface InvitationChecks {
   workspaces: number
   members: string[]
   pending: string[]
+  /** The words the invitations' emails share, when the caller named who sends them and where to. */
+  wording: InvitationWording | null
+}
+
+/** What an invitation's email says besides its own address and link. */
+export interface InvitationWording {
+  orgName: string
+  inviterName: string
+  /** The first place it opens, by project then workspace name; null for an org-wide invite. */
+  firstPlace: InvitationPlaceRow | null
+}
+
+/** An invitation given a fresh week, as its email reads. */
+export interface ResentInvitation extends InvitationWording {
+  email: string
+  role: string | null
 }
 
 /** An invitation waiting for the session's address, for /dashboard's "Waiting for you". */

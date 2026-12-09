@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { ItemDeploySettings } from '@awaitstep/codegen'
-import { hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
+import { PROJECT_HANDLERS_DIR, hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
 import type {
   ItemBindings,
   ItemCallTarget,
@@ -111,11 +111,12 @@ itemDeploy.get('/:workflowId/page/call-targets', async (c) => {
 itemDeploy.get('/:workflowId/page/bindings', async (c) => {
   const workflow = c.get('workflow')!
   const db = c.get('db')
-  const [row, files] = await Promise.all([
+  // The handler modules are read by their file names alone, the folder picked in SQL.
+  const [row, handlerPaths] = await Promise.all([
     db.getItemDeployAccount(workflow.id, { any: true }),
-    db.listWorkflowFileSummaries(workflow.id),
+    db.listWorkflowFilePathsUnder(workflow.id, PROJECT_HANDLERS_DIR),
   ])
-  const handlers = projectHandlerModules(files)
+  const handlers = projectHandlerModules(handlerPaths)
   const stored = row
     ? storedDeployConfig(resolveProvider(row.provider), workflow.kind, row.config).config.bindings
     : undefined

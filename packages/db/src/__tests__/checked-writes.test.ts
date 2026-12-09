@@ -71,6 +71,16 @@ describe.each([
     expect(await h.count('workflows', "workspace_id = 'ws-ops'")).toBe(1)
   })
 
+  it('reads a version only through its own workflow', async () => {
+    expect(await h.adapter.getWorkflowVersion('wf-enrich', 'v-enrich-1')).toMatchObject({
+      id: 'v-enrich-1',
+      workflowId: 'wf-enrich',
+    })
+    // Another workflow's version is not found, by the read itself.
+    expect(await h.adapter.getWorkflowVersion('wf-sync', 'v-enrich-1')).toBeNull()
+    expect(await h.adapter.getWorkflowVersion('wf-enrich', 'nope')).toBeNull()
+  })
+
   describe('setVersionLocked', () => {
     it('locks and unlocks in one statement, answering the version without its graph', async () => {
       expect(await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', true)).toEqual({
@@ -80,7 +90,7 @@ describe.each([
         locked: 1,
         createdAt: T0,
       })
-      expect((await h.adapter.getWorkflowVersionById('v-enrich-1'))!.locked).toBe(1)
+      expect((await h.adapter.getWorkflowVersion('wf-enrich', 'v-enrich-1'))!.locked).toBe(1)
       expect(await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', false)).toMatchObject({
         locked: 0,
       })
@@ -93,9 +103,12 @@ describe.each([
     })
 
     it('changes the lock alone: the graph, its saver and its time stay as saved', async () => {
-      const before = await h.adapter.getWorkflowVersionById('v-enrich-1')
+      const before = await h.adapter.getWorkflowVersion('wf-enrich', 'v-enrich-1')
       await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', true)
-      expect(await h.adapter.getWorkflowVersionById('v-enrich-1')).toEqual({ ...before, locked: 1 })
+      expect(await h.adapter.getWorkflowVersion('wf-enrich', 'v-enrich-1')).toEqual({
+        ...before,
+        locked: 1,
+      })
     })
   })
 })

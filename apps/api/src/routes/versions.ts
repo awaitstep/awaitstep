@@ -138,10 +138,8 @@ versions.get('/:workflowId/versions', zValidator('query', paginationQuerySchema)
 
 versions.get('/:workflowId/versions/:versionId', async (c) => {
   const db = c.get('db')
-  const version = await db.getWorkflowVersionById(c.req.param('versionId'))
-  if (!version || version.workflowId !== c.req.param('workflowId')) {
-    return c.json({ error: 'Not found' }, 404)
-  }
+  const version = await db.getWorkflowVersion(c.req.param('workflowId'), c.req.param('versionId'))
+  if (!version) return c.json({ error: 'Not found' }, 404)
   return c.json(versionDetailRecord(version))
 })
 
@@ -391,12 +389,10 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
 
   // The version, and beside it the workflow's trigger-code setting its uses are judged with.
   const [targetVersion, workflow] = await Promise.all([
-    db.getWorkflowVersionById(versionId),
+    db.getWorkflowVersion(workflowId, versionId),
     wideWorkflow(c),
   ])
-  if (!targetVersion || targetVersion.workflowId !== workflowId) {
-    return c.json({ error: 'Not found' }, 404)
-  }
+  if (!targetVersion) return c.json({ error: 'Not found' }, 404)
 
   // Revert reproduces the target's IR as a new version. The project-file
   // table follows the snapshot, so the current version deploys the reverted

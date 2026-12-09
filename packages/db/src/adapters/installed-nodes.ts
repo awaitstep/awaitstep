@@ -64,6 +64,11 @@ export class InstalledNodesAdapter {
       : sql<string | null>`json_extract(${bundle}, ${`$.definition.${field}`})`
   }
 
+  /**
+   * Installs the node unless the organization already has it: the index on
+   * (organization, node) decides, so two installs at once are one install and
+   * the other is told so. Null when it was already installed.
+   */
   async install(data: {
     id: string
     organizationId: string
@@ -71,7 +76,7 @@ export class InstalledNodesAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode> {
+  }): Promise<InstalledNode | null> {
     const now = new Date().toISOString()
     const row = {
       id: data.id,
@@ -83,14 +88,24 @@ export class InstalledNodesAdapter {
       installedAt: now,
       updatedAt: now,
     }
-    await this.db.insert(this.table).values(row)
-    return row
+    const written = await this.db
+      .insert(this.table)
+      .values(row)
+      .onConflictDoNothing({ target: [this.table.organizationId, this.table.nodeId] })
+      .returning({ id: this.table.id })
+    return written.length > 0 ? row : null
   }
 
-  async uninstall(organizationId: string, nodeId: string): Promise<void> {
-    await this.db
+  /** Removes the install and answers what it was, by its own name; null when there was none. */
+  async uninstall(
+    organizationId: string,
+    nodeId: string,
+  ): Promise<{ version: string; name: string | null } | null> {
+    const rows = await this.db
       .delete(this.table)
       .where(and(eq(this.table.organizationId, organizationId), eq(this.table.nodeId, nodeId)))
+      .returning({ version: this.table.version, name: this.definitionField('name') })
+    return rows[0] ?? null
   }
 
   async listByOrganization(
@@ -138,27 +153,37 @@ export class InstalledNodesAdapter {
       .orderBy(desc(this.table.installedAt), desc(this.table.id))
   }
 
-  async getByOrgAndNodeId(organizationId: string, nodeId: string): Promise<InstalledNode | null> {
-    const rows = await this.db
-      .select()
+  /** The version the organization has installed, without its bundle; null when it has none. */
+  async installedVersion(organizationId: string, nodeId: string): Promise<string | null> {
+    const rows: { version: string }[] = await this.db
+      .select({ version: this.table.version })
       .from(this.table)
       .where(and(eq(this.table.organizationId, organizationId), eq(this.table.nodeId, nodeId)))
       .limit(1)
-    return rows[0] ?? null
+    return rows[0]?.version ?? null
   }
 
+  /** Replaces the installed bundle and answers the row as written; null when the node is not installed. */
   async updateBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode> {
-    const now = new Date().toISOString()
-    await this.db
-      .update(this.table)
-      .set({ version: data.version, bundle: data.bundle, updatedAt: now })
-      .where(and(eq(this.table.organizationId, organizationId), eq(this.table.nodeId, nodeId)))
-    const updated = await this.getByOrgAndNodeId(organizationId, nodeId)
-    if (!updated) throw new Error(`InstalledNode ${nodeId} not found in org ${organizationId}`)
-    return updated
+  ): Promise<InstalledNode | null> {
+    const t = this.table
+    const rows = await this.db
+      .update(t)
+      .set({ version: data.version, bundle: data.bundle, updatedAt: new Date().toISOString() })
+      .where(and(eq(t.organizationId, organizationId), eq(t.nodeId, nodeId)))
+      .returning({
+        id: t.id,
+        organizationId: t.organizationId,
+        nodeId: t.nodeId,
+        version: t.version,
+        bundle: t.bundle,
+        installedBy: t.installedBy,
+        installedAt: t.installedAt,
+        updatedAt: t.updatedAt,
+      })
+    return rows[0] ?? null
   }
 }

@@ -54,6 +54,17 @@ describe.each([
     })
   }
 
+  /** The lock a deploy to that account reads, beside the account itself. */
+  async function liveLocked(workflowId: string, connectionId: string, organizationId = 'org-acme') {
+    const found = await h.adapter.getConnectionForDeploy(
+      connectionId,
+      organizationId,
+      'p-101',
+      workflowId,
+    )
+    return found?.liveLocked
+  }
+
   async function versions(...numbers: number[]) {
     await h.db.insert(h.schema.workflowVersions).values(
       numbers.map((n) => ({
@@ -133,8 +144,33 @@ describe.each([
         .update(h.schema.workflowVersions)
         .set({ locked: 1 })
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(true)
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-b')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-b')).toBe(false)
+    })
+
+    it('reads a deploy’s account with its lock and the settings saved for it, in one statement', async () => {
+      await deploy('d-a1', 'v-enrich-1', 'c-a', '2026-10-21T00:00:00.000Z')
+      await h.adapter.upsertDeploymentConfig({
+        id: 'dc-a',
+        workflowId: 'wf-enrich',
+        connectionId: 'c-a',
+        provider: 'cloudflare',
+        config: '{"workersDev":true}',
+      })
+      const read = (workflowId: string, connectionId: string) =>
+        h.adapter.getConnectionForDeploy(connectionId, 'org-acme', 'p-101', workflowId)
+      expect(await read('wf-enrich', 'c-a')).toMatchObject({
+        connection: { id: 'c-a', credentials: '{}' },
+        liveLocked: false,
+        storedConfig: '{"workersDev":true}',
+      })
+      // Settings are one workflow's on one account: neither another account nor another workflow reads them.
+      expect((await read('wf-enrich', 'c-b'))?.storedConfig).toBeNull()
+      expect((await read('wf-sync', 'c-a'))?.storedConfig).toBeNull()
+      // Another organization's account is not found, whatever is deployed on it.
+      expect(
+        await h.adapter.getConnectionForDeploy('c-a', 'org-globex', 'p-g', 'wf-enrich'),
+      ).toBeNull()
     })
   })
 
@@ -163,7 +199,7 @@ describe.each([
       await h.db
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-3'))
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(false)
     })
 
     it('names each deployment’s account in the list', async () => {
@@ -357,7 +393,7 @@ describe.each([
     it('reads a deleted live version as unlocked for a take down', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
       await lock('v-enrich-2')
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(true)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(true)
       await h.db
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-2'))
@@ -365,7 +401,7 @@ describe.each([
         liveVersion: 2,
         liveLocked: false,
       })
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-a')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-a')).toBe(false)
     })
 
     it('refuses a delete while a locked version is live on any account, and deletes after unlocking', async () => {
@@ -445,7 +481,7 @@ describe.each([
       await deploy('d-g', 'v-enrich-1', 'c-globex', '2026-10-21T00:00:00.000Z')
       await lock('v-enrich-1')
       expect(await h.adapter.getItemRemoval('wf-enrich')).toMatchObject({ lockedLive: [] })
-      expect(await h.adapter.isLiveVersionLocked('wf-enrich', 'c-globex')).toBe(false)
+      expect(await liveLocked('wf-enrich', 'c-globex', 'org-globex')).toBe(false)
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
       expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
     })

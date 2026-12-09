@@ -97,8 +97,13 @@ export class VersionsAdapter {
     }
   }
 
-  async getById(id: string): Promise<WorkflowVersion | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
+  /** The workflow's version: another workflow's is not found, by the read itself. */
+  async getForWorkflow(workflowId: string, id: string): Promise<WorkflowVersion | null> {
+    const rows = await this.db
+      .select()
+      .from(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.workflowId, workflowId)))
+      .limit(1)
     return rows[0] ?? null
   }
 

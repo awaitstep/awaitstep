@@ -35,7 +35,7 @@ describe.each([
   })
 
   it('the org home’s first failing run carries UTC times', async () => {
-    const summary = await h.adapter.orgHomeSummary('org-acme', 'u-ama')
+    const summary = await h.adapter.orgHomeSummary({ id: 'org-acme' }, 'u-ama')
     const run = summary!.failing.first!.run
     expect(run.createdAt).toBe('2026-10-28T08:00:00.000Z')
     expect(run.updatedAt).toMatch(ISO_UTC)

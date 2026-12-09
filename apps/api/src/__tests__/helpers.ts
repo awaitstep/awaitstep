@@ -46,6 +46,7 @@ import type {
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
 import { rolesOf } from '../lib/scope-records.js'
+import { isCallRun } from '@awaitstep/ir'
 
 const store = {
   workflows: new Map<string, Workflow>(),
@@ -554,7 +555,11 @@ export function storedRun(id: string): WorkflowRun | null {
   return store.runs.get(id) ?? null
 }
 
-/** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
+/** A stored version as it stands, for a test's assertions: the adapter reads one only through its workflow. */
+export function storedVersion(id: string): WorkflowVersion | null {
+  return store.versions.get(id) ?? null
+}
+
 /**
  * Rewrites a stored version in place, for a test's setup: no adapter method
  * does this, a save and a lock each write their own columns.
@@ -568,6 +573,7 @@ export function patchStoredVersion(
   store.versions.set(id, { ...version, ...patch })
 }
 
+/** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
 export function setStoredRunStatus(id: string, status: string): void {
   const run = store.runs.get(id)
   if (run) store.runs.set(id, { ...run, status })
@@ -589,6 +595,16 @@ function liveTriggerOf(versionId: string | null): string | null {
   if (!ir) return null
   const trigger = (JSON.parse(ir) as { trigger?: unknown }).trigger
   return trigger === undefined ? null : JSON.stringify(trigger)
+}
+
+/** What an installed bundle calls its node, as the real delete reads it from the stored JSON. */
+function bundleNodeName(bundle: string): string | null {
+  try {
+    const name = (JSON.parse(bundle) as { definition?: { name?: unknown } }).definition?.name
+    return typeof name === 'string' ? name : null
+  } catch {
+    return null
+  }
 }
 
 const mockDb: DatabaseAdapter = {
@@ -624,12 +640,16 @@ const mockDb: DatabaseAdapter = {
     const w =
       'id' in ref
         ? store.workspaces.get(ref.id)
-        : [...store.workspaces.values()].find(
-            (x) =>
-              ref.org === TEST_ORG_SLUG &&
-              store.projects.get(x.projectId)?.slug === ref.project &&
-              x.slug === ref.workspace,
-          )
+        : 'among' in ref
+          ? [...store.workspaces.values()].find(
+              (x) => x.slug === ref.slug && ref.among.includes(x.id),
+            )
+          : [...store.workspaces.values()].find(
+              (x) =>
+                ref.org === TEST_ORG_SLUG &&
+                store.projects.get(x.projectId)?.slug === ref.project &&
+                x.slug === ref.workspace,
+            )
     if (!w) return null
     const project = store.projects.get(w.projectId)
     if (!project || project.organizationId !== TEST_ORG_ID) return null
@@ -651,10 +671,21 @@ const mockDb: DatabaseAdapter = {
     const { envVars: _e, triggerCode: _t, dependencies: _d, deployConfig: _c, ...workflow } = stored
     return { workflow, organizationId: project.organizationId, ...testGrantRows() }
   },
-  async getWorkflowInProject(userId, workflowId, ref, workspace) {
+  async getWorkflowInProject(userId, workflowId, ref, workspace, heldTo) {
     const found = await this.getWorkflowForUser(userId, workflowId)
     const scope = await this.getProjectIfMember(userId, ref, workspace)
     if (!found || !scope || found.workflow.projectId !== scope.project.id) return null
+    // A project key's hold: one of its projects, with the slug it named beside an id.
+    if (heldTo && !heldTo.projectIds.includes(scope.project.id)) return null
+    if (heldTo?.slug !== undefined && scope.project.slug !== heldTo.slug) return null
+    const { id, organizationId, name } = scope.project
+    return { ...found, project: { id, organizationId, name }, named: scope.workspace }
+  },
+  async getWorkflowForWorkspaceKey(userId, workflowId, workspaceIds, named) {
+    const found = await this.getWorkflowForUser(userId, workflowId)
+    if (!found || !workspaceIds.includes(found.workflow.workspaceId)) return null
+    const scope = await this.getProjectIfMember(userId, { id: found.workflow.projectId }, named)
+    if (!scope?.workspace || !workspaceIds.includes(scope.workspace.id)) return null
     const { id, organizationId, name } = scope.project
     return { ...found, project: { id, organizationId, name }, named: scope.workspace }
   },
@@ -925,8 +956,9 @@ const mockDb: DatabaseAdapter = {
   async getItemRunGraph(workflowId, runId) {
     const run = store.runs.get(runId)
     const version = run?.versionId ? store.versions.get(run.versionId) : undefined
-    const ir = run?.workflowId === workflowId && version ? version.ir : null
-    return { ir, types: [], installed: [], custom: [] }
+    // As the real read: a call has no graph to show, so none is read for it.
+    const shown = run?.workflowId === workflowId && !isCallRun(run)
+    return { ir: shown && version ? version.ir : null, types: [], installed: [], custom: [] }
   },
   async getItemNodes() {
     return { installed: [], custom: [] }
@@ -1328,8 +1360,9 @@ const mockDb: DatabaseAdapter = {
     store.versions.set(v.id, v)
     return v
   },
-  async getWorkflowVersionById(id) {
-    return store.versions.get(id) ?? null
+  async getWorkflowVersion(workflowId, id) {
+    const version = store.versions.get(id)
+    return version?.workflowId === workflowId ? version : null
   },
   async getNextVersionNumber(workflowId) {
     const versions = [...store.versions.values()].filter((v) => v.workflowId === workflowId)
@@ -1528,10 +1561,17 @@ const mockDb: DatabaseAdapter = {
     const found = deployedWith(named, organizationId, workflowId)
     return found ? { id: found.connection.id, provider: found.connection.provider } : null
   },
-  async getConnectionForProject(id, organizationId) {
+  async getConnectionForDeploy(id, organizationId, _projectId, workflowId) {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
-    return { connection, covered: true }
+    // As the real query: the account's live row, then its version (gone: unlocked).
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === id)
+    return {
+      connection,
+      covered: true,
+      liveLocked: !!live?.versionId && store.versions.get(live.versionId)?.locked === 1,
+      storedConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
+    }
   },
   async getLiveService(named, organizationId, workflowId) {
     const id = named ?? newestLiveAccount(workflowId)
@@ -1945,19 +1985,26 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(r.id, r)
     return r
   },
-  async getRunOutcome(runId, workflowId, organizationId) {
-    const run = store.runs.get(runId)
-    const workflow = store.workflows.get(workflowId)
-    const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
-    if (!run || run.workflowId !== workflowId) return null
-    if (!workflow || project?.organizationId !== organizationId) return null
-    return {
-      status: run.status,
-      error: run.error,
-      workflowKind: workflow.kind ?? 'workflow',
-      workflowName: workflow.name,
-      place: syncPlace(workflowId),
-    }
+  async getRunOutcomes(refs) {
+    return refs.map(({ runId, workflowId, organizationId }) => {
+      const run = store.runs.get(runId)
+      const workflow = store.workflows.get(workflowId)
+      const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
+      if (!run || run.workflowId !== workflowId) return null
+      if (!workflow || project?.organizationId !== organizationId) return null
+      return {
+        status: run.status,
+        error: run.error,
+        workflowKind: workflow.kind ?? 'workflow',
+        workflowName: workflow.name,
+        place: syncPlace(workflowId),
+      }
+    })
+  },
+  async getWorkflowFailurePlaces(refs) {
+    return Promise.all(
+      refs.map((ref) => this.getWorkflowFailurePlace(ref.workflowId, ref.organizationId)),
+    )
   },
   async getWorkflowFailurePlace(workflowId, organizationId) {
     const workflow = store.workflows.get(workflowId)
@@ -2089,6 +2136,12 @@ const mockDb: DatabaseAdapter = {
   },
   async listWorkflowFileSummaries(workflowId) {
     return (await this.listWorkflowFiles(workflowId)).map(({ source: _source, ...rest }) => rest)
+  },
+  async listWorkflowFilePathsUnder(workflowId, folder) {
+    return [...store.files.values()]
+      .filter((file) => file.workflowId === workflowId && file.path.startsWith(folder))
+      .map(({ path }) => ({ path }))
+      .sort((a, b) => (a.path < b.path ? -1 : 1))
   },
   async getWorkflowFile(workflowId, path) {
     return store.files.get(`${workflowId}|${path}`) ?? null
@@ -2246,6 +2299,18 @@ const mockDb: DatabaseAdapter = {
       ).length,
     }
   },
+  async useTestSession(id, userId, projectId, cutoffs, workspaceId) {
+    const session = store.testSessions.get(id)
+    if (!session || session.userId !== userId) return null
+    if (store.testSessionNonEditors.has(userId)) return null
+    const workflow = session.workflowId ? store.workflows.get(session.workflowId) : undefined
+    if (!workflow || workflow.projectId !== projectId) return null
+    if (workspaceId && workflow.workspaceId !== workspaceId) return null
+    if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return null
+    const used = { ...session, lastUsedAt: now() }
+    store.testSessions.set(id, used)
+    return used
+  },
   async touchTestSession(id, userId, cutoffs) {
     const session = store.testSessions.get(id)
     if (!session || session.userId !== userId) return false
@@ -2334,11 +2399,14 @@ const mockDb: DatabaseAdapter = {
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
   },
-  async hasDeploySettingList(workflowId, key) {
+  async hasDeploySettingList(workflowId, keys) {
     return [...store.deploymentConfigs.values()].some((c) => {
       if (c.workflowId !== workflowId) return false
-      const value = (JSON.parse(c.config) as Record<string, unknown>)[key]
-      return Array.isArray(value) && value.length > 0
+      const config = JSON.parse(c.config) as Record<string, unknown>
+      return keys.some((key) => {
+        const value = config[key]
+        return Array.isArray(value) && value.length > 0
+      })
     })
   },
   async deleteDeploymentConfig(workflowId, connectionId) {
@@ -2499,12 +2567,6 @@ const mockDb: DatabaseAdapter = {
       startedByName: running.createdBy ? TEST_MEMBER.name : null,
       startedAt: running.startedAt,
     }
-  },
-  async isLiveVersionLocked(workflowId, connectionId) {
-    // As the real query: the account's live row, then its version (gone: unlocked).
-    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
-    if (!live?.versionId) return false
-    return store.versions.get(live.versionId)?.locked === 1
   },
   async hasLockedLiveVersion(workflowId) {
     return liveByAccount(workflowId).some(
@@ -3002,11 +3064,17 @@ const mockDb: DatabaseAdapter = {
       installedAt: now(),
       updatedAt: now(),
     }
-    store.installedNodes.set(`${data.organizationId}:${data.nodeId}`, node)
+    const key = `${data.organizationId}:${data.nodeId}`
+    if (store.installedNodes.has(key)) return null
+    store.installedNodes.set(key, node)
     return node
   },
   async uninstallNode(organizationId, nodeId) {
-    store.installedNodes.delete(`${organizationId}:${nodeId}`)
+    const key = `${organizationId}:${nodeId}`
+    const node = store.installedNodes.get(key)
+    if (!node) return null
+    store.installedNodes.delete(key)
+    return { version: node.version, name: bundleNodeName(node.bundle) }
   },
   async listNodeUsage(organizationId) {
     return [...store.installedNodes.values()]
@@ -3036,13 +3104,13 @@ const mockDb: DatabaseAdapter = {
       .filter((n) => !nodeIds || nodeIds.includes(n.nodeId))
       .map((n) => ({ bundle: n.bundle }))
   },
-  async getInstalledNode(organizationId, nodeId) {
-    return store.installedNodes.get(`${organizationId}:${nodeId}`) ?? null
+  async getInstalledNodeVersion(organizationId, nodeId) {
+    return store.installedNodes.get(`${organizationId}:${nodeId}`)?.version ?? null
   },
   async updateInstalledNodeBundle(organizationId, nodeId, data) {
     const key = `${organizationId}:${nodeId}`
     const n = store.installedNodes.get(key)
-    if (!n) throw new Error('Not found')
+    if (!n) return null
     const updated = { ...n, ...data, updatedAt: now() }
     store.installedNodes.set(key, updated)
     return updated
@@ -3180,7 +3248,7 @@ const mockDb: DatabaseAdapter = {
   async clearOwnerImage() {
     return notMocked('clearOwnerImage')
   },
-  async listOwnerImages() {
+  async claimOwnerImages() {
     return []
   },
   async listUnreferencedImages() {

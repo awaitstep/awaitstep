@@ -45,6 +45,25 @@ export function idList(dialect: Dialect, ids: string[]): SQL {
     : sql`(select value from json_each(${json}))`
 }
 
+/**
+ * A list of objects as one bound JSON parameter, read as rows: `listed` goes
+ * in FROM, and `at(key)` is a row's field as text. However many there are,
+ * one parameter. The keys must be the caller's own names, never input.
+ */
+export function listedRows(
+  dialect: Dialect,
+  rows: readonly object[],
+): { listed: SQL; at: (key: string) => SQL } {
+  const pg = dialect === 'pg'
+  const json = JSON.stringify(rows)
+  return {
+    listed: pg
+      ? sql`json_array_elements(${json}::json) as listed(value)`
+      : sql`json_each(${json}) as listed`,
+    at: (key) => sql.raw(pg ? `listed.value->>'${key}'` : `json_extract(listed.value, '$.${key}')`),
+  }
+}
+
 /** As `jsonArrayOf`, for a list of scalars: the last run statuses of a workflow. */
 export function jsonArrayOfValues(dialect: Dialect, value: SQL, orderBy?: SQL): SQL {
   const ordered = orderBy ? sql`${value} order by ${orderBy}` : value

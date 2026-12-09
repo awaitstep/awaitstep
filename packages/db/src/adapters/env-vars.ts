@@ -863,26 +863,30 @@ export class EnvVarsAdapter {
     ids: string[],
   ): Promise<'missing' | 'unknown' | 'taken'> {
     const { places, belongs, inList } = this.reachScope(place, ids)
-    const counted: { n: number }[] = await this.db
-      .select({ n: sql<number>`count(*)`.mapWith(Number) })
-      .from(places)
-      .where(and(belongs, inList))
-    if ((counted[0]?.n ?? 0) < ids.length) return 'unknown'
-    if (place.level === 'project') {
-      const p = this.t.projects
-      const open = await this.db
-        .select({ id: p.id })
-        .from(p)
-        .where(
-          and(
+    // One statement: how many of the listed ids are its places, and (for a
+    // project's variable) whether the project is the author's to open.
+    const p = aliasedTable(this.t.projects, 'fp')
+    const open =
+      place.level === 'project'
+        ? and(
             eq(p.id, place.projectId),
             eq(p.organizationId, place.organizationId),
             this.roles ? this.projectVisibleTo(data.createdBy, place.projectId) : undefined,
-          ),
-        )
-        .limit(1)
-      if (open.length === 0) return 'missing'
-    }
+          )
+        : undefined
+    const rows: { n: number; open: unknown }[] = await this.db
+      .select({
+        n: sql<number>`count(*)`.mapWith(Number),
+        open: open
+          ? fieldOf(
+              sql`case when exists (select 1 from ${aliasedFrom(p)} where ${open}) then 1 else 0 end`,
+            )
+          : sql`1`,
+      })
+      .from(places)
+      .where(and(belongs, inList))
+    if ((rows[0]?.n ?? 0) < ids.length) return 'unknown'
+    if (Number(rows[0]?.open) !== 1) return 'missing'
     return 'taken'
   }
 
@@ -929,19 +933,24 @@ export class EnvVarsAdapter {
     ids: string[],
   ): Promise<'missing' | 'unknown' | 'narrowing'> {
     const { places, belongs, inList } = this.reachScope(place, ids)
-    const counted: { n: number }[] = await this.db
-      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    // One statement: how many of the listed ids are its places, and whether
+    // the variable is there and already applies everywhere (null: no such row).
+    const v = aliasedTable(this.table, 'fv')
+    const rows: { n: number; everywhere: unknown }[] = await this.db
+      .select({
+        n: sql<number>`count(*)`.mapWith(Number),
+        everywhere: fieldOf(
+          sql`(select case when ${v.allPlaces} then 1 else 0 end from ${aliasedFrom(v)} where ${v.id} = ${id} and ${this.atPlace(v, place)} limit 1)`,
+        ),
+      })
       .from(places)
       .where(and(belongs, inList))
-    const rows: { allPlaces: boolean }[] = await this.db
-      .select({ allPlaces: this.table.allPlaces })
-      .from(this.table)
-      .where(and(eq(this.table.id, id), this.atPlace(this.table, place)))
-      .limit(1)
-    if (rows.length === 0) return 'missing'
-    if ((counted[0]?.n ?? 0) < ids.length) return 'unknown'
-    return rows[0]!.allPlaces ? 'narrowing' : 'missing'
+    const everywhere = rows[0]?.everywhere ?? null
+    if (everywhere === null) return 'missing'
+    if ((rows[0]?.n ?? 0) < ids.length) return 'unknown'
+    return Number(everywhere) === 1 ? 'narrowing' : 'missing'
   }
+
   /**
    * Whether the row at the addressed place is a secret: the error path's
    * one statement, telling the un-hide refusal from a plain miss without

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowProvider } from '@awaitstep/codegen'
-import { settleRun, tellFunctionsFailed } from '../lib/run-settle.js'
+import { settleRuns, tellFunctionsFailed } from '../lib/run-settle.js'
+import type { AppEmails } from '../types.js'
 import { useExtensionProviders } from '../lib/provider-registry.js'
 import {
   mockDb,
@@ -69,7 +70,7 @@ describe('settling a recorded run', () => {
     'answers a workflow’s stored status (%s) without reading its run from its provider',
     async (status) => {
       await seed({ instanceId: 'inst-1', status })
-      expect(await settleRun(mockDb, ref)).toBe(status)
+      expect(await settleRuns(mockDb, [ref])).toEqual([status])
       expect(storedRun('run-1')!.status).toBe(status)
       expect(calledProvider()).toBe(false)
     },
@@ -77,7 +78,7 @@ describe('settling a recorded run', () => {
 
   it('tells nobody of a workflow’s failed run: that is told when its tracker delivers it', async () => {
     await seed({ instanceId: 'inst-1', status: 'errored', error: JSON.stringify({ message: 'x' }) })
-    expect(await settleRun(mockDb, ref)).toBe('errored')
+    expect(await settleRuns(mockDb, [ref])).toEqual(['errored'])
     expect(sentNotifications()).toHaveLength(0)
   })
 
@@ -90,27 +91,61 @@ describe('settling a recorded run', () => {
       },
       'script',
     )
-    expect(await settleRun(mockDb, ref)).toBe('errored')
+    expect(await settleRuns(mockDb, [ref])).toEqual(['errored'])
     expect(calledProvider()).toBe(false)
     expect(sentNotifications().length).toBeGreaterThan(0)
 
     resetStore()
     await seed({ instanceId: 'call_abc', status: 'complete' }, 'script')
-    expect(await settleRun(mockDb, ref)).toBe('complete')
+    expect(await settleRuns(mockDb, [ref])).toEqual(['complete'])
     expect(sentNotifications()).toHaveLength(0)
   })
 
   it('takes a workflow’s run for one whatever it is named, even like a call', async () => {
     await seed({ instanceId: 'call_7', status: 'errored', error: JSON.stringify({ message: 'x' }) })
-    expect(await settleRun(mockDb, ref)).toBe('errored')
+    expect(await settleRuns(mockDb, [ref])).toEqual(['errored'])
     expect(sentNotifications()).toHaveLength(0)
   })
 
   it('answers null for a run that is not that organization’s', async () => {
     await seed({ instanceId: 'inst-1', status: 'running' })
-    expect(await settleRun(mockDb, { ...ref, organizationId: 'org-other' })).toBeNull()
-    expect(await settleRun(mockDb, { ...ref, runId: 'run-none' })).toBeNull()
+    expect(await settleRuns(mockDb, [{ ...ref, organizationId: 'org-other' }])).toEqual([null])
+    expect(await settleRuns(mockDb, [{ ...ref, runId: 'run-none' }])).toEqual([null])
     expect(calledProvider()).toBe(false)
+  })
+
+  it('settles a batch from one read, each run answered in its place and one failure not another’s', async () => {
+    await seed(
+      {
+        instanceId: 'call_abc',
+        status: 'errored',
+        error: JSON.stringify({ message: 'Answered 500' }),
+      },
+      'script',
+    )
+    const read = vi.spyOn(mockDb, 'getRunOutcomes')
+    expect(
+      await settleRuns(mockDb, [
+        { ...ref, runId: 'run-none' },
+        ref,
+        { ...ref, organizationId: 'x' },
+      ]),
+    ).toEqual([null, 'errored', null])
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(sentNotifications().length).toBeGreaterThan(0)
+
+    // Telling of one run fails (its mail cannot be addressed): that run answers null, the batch still answers.
+    const broken = {
+      runsUrl: () => {
+        throw new Error('down')
+      },
+    } as unknown as AppEmails
+    expect(await settleRuns(mockDb, [ref, { ...ref, runId: 'run-none' }], broken)).toEqual([
+      null,
+      null,
+    ])
+    expect(await settleRuns(mockDb, [])).toEqual([])
+    read.mockRestore()
   })
 })
 

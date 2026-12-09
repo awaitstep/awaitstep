@@ -44,7 +44,9 @@ describe.each([
     hash: `hash-of-${source}`,
     size: source.length,
   })
-  const version = async (id: string) => (await h.adapter.getWorkflowVersionById(id))!
+  // Seeded ids name their workflow: v-sync-1 is wf-sync's.
+  const version = async (id: string) =>
+    (await h.adapter.getWorkflowVersion(id.replace(/^v-/, 'wf-').replace(/-[^-]+$/, ''), id))!
   const current = async (id: string) => (await h.adapter.getWorkflowById(id))!.currentVersionId
   const paths = async (workflowId: string) =>
     (await h.adapter.listWorkflowFiles(workflowId)).map((stored) => stored.path)
@@ -262,7 +264,7 @@ describe.each([
           (err: unknown) => err,
         )
       expect(isUniqueViolation(error)).toBe(true)
-      expect(await h.adapter.getWorkflowVersionById('v-sync-dup')).toBeNull()
+      expect(await h.adapter.getWorkflowVersion('wf-sync', 'v-sync-dup')).toBeNull()
       expect(await current('wf-sync')).toBe('v-sync-1')
       expect(await paths('wf-sync')).toEqual([])
       expect(await usageSlugs('wf-sync')).toEqual([])
@@ -279,7 +281,7 @@ describe.each([
           uses: { slugs: ['dates'], nodeItemIds: [] },
         }),
       ).rejects.toThrow()
-      expect(await h.adapter.getWorkflowVersionById('v-enrich-3')).toBeNull()
+      expect(await h.adapter.getWorkflowVersion('wf-enrich', 'v-enrich-3')).toBeNull()
       expect(await current('wf-enrich')).toBe('v-enrich-2')
       expect(await paths('wf-enrich')).toEqual(['old.ts'])
       expect(await usageSlugs('wf-enrich')).toEqual([])

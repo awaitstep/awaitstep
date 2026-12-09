@@ -119,7 +119,7 @@ import type {
   VersionSaveOutcome,
   LatestVersionForSave,
   LiveDeploymentRow,
-  ConnectionCoverage,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
@@ -160,6 +160,8 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  ResentInvitation,
+  RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -219,6 +221,8 @@ import type {
   WorkspaceIds,
   WorkspaceRef,
   WorkspaceInProjectRef,
+  KeyWorkspaceRef,
+  KeyProjectHold,
   OrgListing,
   ScopeRows,
   ScopeSlugs,
@@ -646,6 +650,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         organization: schema.organization,
       },
       schema.workflowRunSteps,
+      this._dialect,
     )
     this._runDeliveries = new RunDeliveriesAdapter(
       db,
@@ -850,7 +855,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<ProjectAccess | null> {
     return this._scope.getProjectIfMember(userId, ref, workspace)
   }
-  getWorkspaceIfMember(userId: string, ref: WorkspaceRef): Promise<WorkspaceAccess | null> {
+  getWorkspaceIfMember(
+    userId: string,
+    ref: WorkspaceRef | KeyWorkspaceRef,
+  ): Promise<WorkspaceAccess | null> {
     return this._scope.getWorkspaceIfMember(userId, ref)
   }
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null> {
@@ -861,8 +869,17 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
+    heldTo?: KeyProjectHold,
   ): Promise<WorkflowInProjectAccess | null> {
-    return this._scope.getWorkflowInProject(userId, workflowId, ref, workspace)
+    return this._scope.getWorkflowInProject(userId, workflowId, ref, workspace, heldTo)
+  }
+  getWorkflowForWorkspaceKey(
+    userId: string,
+    workflowId: string,
+    workspaceIds: readonly string[],
+    named: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null> {
+    return this._scope.getWorkflowForWorkspaceKey(userId, workflowId, workspaceIds, named)
   }
   getWorkspaceInProject(
     projectId: string,
@@ -893,8 +910,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     fromOrganizationId: string,
     toOrganizationId: string,
+    moverId: string,
   ): Promise<ProjectMoveOutcome | null> {
-    return this._projects.getMoveOutcome(id, fromOrganizationId, toOrganizationId)
+    return this._projects.getMoveOutcome(id, fromOrganizationId, toOrganizationId, moverId)
   }
   getProjectById(id: string): Promise<Project | null> {
     return this._projects.getById(id)
@@ -982,8 +1000,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]> {
     return this._workspaceRuns.listFailing(organizationId, viewerId)
   }
-  orgHomeSummary(organizationId: string, viewerId: string): Promise<OrgHomeSummary | null> {
-    return this._summaries.orgHome(organizationId, viewerId)
+  orgHomeSummary(
+    ref: { id: string } | { slug: string },
+    viewerId: string,
+  ): Promise<OrgHomeSummary | null> {
+    return this._summaries.orgHome(ref, viewerId)
   }
   projectSummary(
     organizationId: string,
@@ -1277,7 +1298,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     userId: string,
     caller: { callerIsOwner: boolean },
-  ): Promise<boolean> {
+  ): Promise<RemovedMember | null> {
     return this._access.removeMember(organizationId, userId, caller)
   }
   listWorkspacePeople(workspaceId: string): Promise<WorkspacePersonRow[]> {
@@ -1337,6 +1358,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       emails: string[]
       now: string
       inProject?: string
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks> {
     return this._invitations.checks(organizationId, refs)
@@ -1362,8 +1387,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   cancelInvitation(id: string, organizationId: string): Promise<string | null> {
     return this._invitations.cancel(id, organizationId)
   }
-  resendInvitation(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean> {
-    return this._invitations.resend(id, expiresAt, unlessExpiresAfter)
+  resendInvitation(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null> {
+    return this._invitations.resend(id, organizationId, expiresAt, unlessExpiresAfter)
   }
   askForNewInvitation(id: string, at: string): Promise<boolean> {
     return this._invitations.askAgain(id, at)
@@ -1712,8 +1742,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createVersion(data: CreateVersionData): Promise<WorkflowVersion> {
     return this._versions.create(data)
   }
-  getWorkflowVersionById(id: string): Promise<WorkflowVersion | null> {
-    return this._versions.getById(id)
+  getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null> {
+    return this._versions.getForWorkflow(workflowId, id)
   }
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
@@ -1765,12 +1795,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null> {
     return this._connections.getById(id, organizationId)
   }
-  getConnectionForProject(
+  getConnectionForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null> {
-    return this._connections.getForProject(id, organizationId, projectId)
+    workflowId: string,
+  ): Promise<DeployConnection | null> {
+    return this._connections.getForDeploy(id, organizationId, projectId, workflowId)
   }
   getConnectionDeployedWith(
     id: string | null,
@@ -1954,12 +1985,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<RunFailure | null> {
     return this._runs.getRunFailure(runId, workflowId, organizationId)
   }
-  getRunOutcome(
-    runId: string,
-    workflowId: string,
-    organizationId: string,
-  ): Promise<RunOutcome | null> {
-    return this._runs.getOutcome(runId, workflowId, organizationId)
+  getRunOutcomes(
+    refs: readonly { runId: string; workflowId: string; organizationId: string }[],
+  ): Promise<Array<RunOutcome | null>> {
+    return this._runs.getOutcomes(refs)
+  }
+  getWorkflowFailurePlaces(
+    refs: readonly { workflowId: string; organizationId: string }[],
+  ): Promise<Array<FailurePlace | null>> {
+    return this._runs.getFailurePlaces(refs)
   }
   getWorkflowFailurePlace(
     workflowId: string,
@@ -2034,6 +2068,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]> {
     return this._workflowFiles.listSummariesByWorkflow(workflowId)
   }
+  listWorkflowFilePathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]> {
+    return this._workflowFiles.listPathsUnder(workflowId, folder)
+  }
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null> {
     return this._workflowFiles.getByPath(workflowId, path)
   }
@@ -2100,6 +2137,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     quotaWindowStart: string,
   ): Promise<TestSessionUsage> {
     return this._testSessions.usage(projectId, userId, quotaWindowStart)
+  }
+  useTestSession(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null> {
+    return this._testSessions.use(id, userId, projectId, cutoffs, workspaceId)
   }
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean> {
     return this._testSessions.touch(id, userId, cutoffs)
@@ -2234,9 +2280,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   hasLockedLiveVersion(workflowId: string): Promise<boolean> {
     return this._workflows.hasLockedLiveVersion(workflowId)
   }
-  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
-    return this._workflows.isLiveVersionLocked(workflowId, connectionId)
-  }
   listDeploymentsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -2284,8 +2327,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
     return this._deploymentConfigs.listByWorkflow(workflowId)
   }
-  hasDeploySettingList(workflowId: string, key: string): Promise<boolean> {
-    return this._deploymentConfigs.hasListSetting(workflowId, key)
+  hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean> {
+    return this._deploymentConfigs.hasListSetting(workflowId, keys)
   }
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
     return this._deploymentConfigs.delete(workflowId, connectionId)
@@ -2463,10 +2506,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode> {
+  }): Promise<InstalledNode | null> {
     return this._installedNodes.install(data)
   }
-  uninstallNode(organizationId: string, nodeId: string): Promise<void> {
+  uninstallNode(
+    organizationId: string,
+    nodeId: string,
+  ): Promise<{ version: string; name: string | null } | null> {
     return this._installedNodes.uninstall(organizationId, nodeId)
   }
   listNodeUsage(organizationId: string): Promise<NodeUsage[]> {
@@ -2484,14 +2530,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<InstalledNodeBundle[]> {
     return this._installedNodes.listBundles(organizationId, nodeIds)
   }
-  getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null> {
-    return this._installedNodes.getByOrgAndNodeId(organizationId, nodeId)
+  getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null> {
+    return this._installedNodes.installedVersion(organizationId, nodeId)
   }
   updateInstalledNodeBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode> {
+  ): Promise<InstalledNode | null> {
     return this._installedNodes.updateBundle(organizationId, nodeId, data)
   }
 
@@ -2517,8 +2563,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   clearOwnerImage(owner: ImageOwner): Promise<string[]> {
     return this._images.clearOwnerImage(owner)
   }
-  listOwnerImages(owner: ImageOwner): Promise<string[]> {
-    return this._images.listOwnerImages(owner)
+  claimOwnerImages(owner: ImageOwner, at: string): Promise<string[]> {
+    return this._images.claimOwnerImages(owner, at)
   }
   listUnreferencedImages(before: string, limit: number): Promise<string[]> {
     return this._images.listUnreferencedImages(before, limit)

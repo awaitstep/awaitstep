@@ -74,26 +74,29 @@ export async function prepareDeploy(
 ): Promise<DeployContext | DeployPrepareError> {
   const { db, organizationId, projectId, connectionId, appName } = input
 
-  // The version live on this account is locked: nothing replaces it there.
-  // Beside that answer, the columns a request's scope leaves unread.
-  const [locked, workflow] = await Promise.all([
-    db.isLiveVersionLocked(input.workflow.id, connectionId),
+  // Three reads that wait on nothing but the request, made together: the
+  // account (its credentials, whether it is one of the project's — added or
+  // owned, and still serving it, org filter in SQL — whether the version live
+  // on it is locked, and the settings saved for it, in one statement); the
+  // columns a request's scope leaves unread; and the version to deploy, the
+  // one asked for or the workflow's current one.
+  const versionRef = input.versionId ?? input.workflow.currentVersionId
+  const [found, workflow, asked] = await Promise.all([
+    db.getConnectionForDeploy(connectionId, organizationId, projectId, input.workflow.id),
     workflowRowOf(db, input.workflow),
+    versionRef ? db.getWorkflowVersion(input.workflow.id, versionRef) : null,
   ])
   if (!workflow) return { error: 'Workflow not found', status: 404 }
-  if (locked) {
+  // Only new deploys are held to the project's list: takedown and run controls are not.
+  if (!found) {
+    return { error: 'Connection not found', status: 404 }
+  }
+  // The version live on this account is locked: nothing replaces it there.
+  if (found.liveLocked) {
     return {
       error: 'The version deployed on this account is locked — unlock it before deploying',
       status: 400,
     }
-  }
-
-  // Connection, with whether it is one of the workflow's project's accounts —
-  // added or owned, and still serving it (org filter in SQL). Only new deploys
-  // are held to the list: takedown and run controls are not.
-  const found = await db.getConnectionForProject(connectionId, organizationId, projectId)
-  if (!found) {
-    return { error: 'Connection not found', status: 404 }
   }
   if (!found.covered) {
     return { error: CONNECTION_NOT_SERVING, status: 403 }
@@ -102,9 +105,10 @@ export async function prepareDeploy(
 
   // Version lock check. The row is handed to the prepare below rather than
   // read twice — the lock and the IR are two questions about one row.
-  const version = input.versionId ? await db.getWorkflowVersionById(input.versionId) : undefined
-  // Another workflow's version is not found, before anything is said about its lock.
-  if (input.versionId && (!version || version.workflowId !== input.workflow.id)) {
+  const version = input.versionId ? (asked ?? undefined) : undefined
+  // Another workflow's version is not found (the read is held to this
+  // workflow), before anything is said about its lock.
+  if (input.versionId && !version) {
     return { error: 'Version not found', status: 404 }
   }
   if (version?.locked === 1) {
@@ -114,11 +118,7 @@ export async function prepareDeploy(
   // The raw IR is the only place a v2 workflow's `trigger.cron` still lives;
   // it was removed from the current schema with no deployment-config row to
   // hold it. Seed it once, while loading an old version for deploy.
-  const rawVersion =
-    version ??
-    (workflow.currentVersionId
-      ? await db.getWorkflowVersionById(workflow.currentVersionId)
-      : undefined)
+  const rawVersion = asked ?? undefined
   // The schedules come from the workflow's Trigger node, not the stored settings.
   const schedules = triggerSchedulesFromIr(rawVersion?.ir)
 
@@ -128,11 +128,9 @@ export async function prepareDeploy(
   })
 
   // Resolve deployment config: request body → stored → legacy → defaults
-  const resolvedConfig = await resolveDeploymentConfig({
+  const resolvedConfig = resolveDeploymentConfig({
     provided: input.deploymentConfig,
-    db,
-    workflowId: workflow.id,
-    connectionId,
+    stored: found.storedConfig,
     workflow,
     adapter: initialAdapter,
     schedules,
@@ -162,9 +160,11 @@ export async function prepareDeploy(
     projectId,
     nodeRegistry: input.nodeRegistry,
     versionId: input.versionId,
-    // Null only when the id names no row, which the prepare answers with its
-    // own 404; passing it through would claim the row was never asked for.
-    ...(version && { version }),
+    // The row read above, the asked version or the current one, so the
+    // prepare reads it no second time. Null only when the id names no row,
+    // which the prepare answers with its own 404; passing it through would
+    // claim the row was never asked for.
+    ...(rawVersion && { version: rawVersion }),
     provider: connection.provider,
     connectionId: connection.id,
     deploymentConfig: resolvedConfig.config,
@@ -248,9 +248,8 @@ export function isDeployError(
 
 interface ResolveConfigInput {
   provided?: unknown
-  db: DatabaseAdapter
-  workflowId: string
-  connectionId: string
+  /** The settings saved for this workflow on this account, as stored; null with none. */
+  stored: string | null
   workflow: Workflow
   adapter: WorkflowProvider
   schedules: ScheduleEntry[]
@@ -258,8 +257,8 @@ interface ResolveConfigInput {
 
 type ResolvedConfig = { config: unknown } | DeployPrepareError
 
-async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<ResolvedConfig> {
-  const { provided, db, workflowId, connectionId, workflow, adapter } = input
+function resolveDeploymentConfig(input: ResolveConfigInput): ResolvedConfig {
+  const { provided, stored, workflow, adapter } = input
   // Each source sits on the kind's defaults: a setting it leaves out deploys as
   // the default says (a workflow's workers.dev is off, D-9), not as wrangler's.
   const defaults = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
@@ -275,9 +274,8 @@ async function resolveDeploymentConfig(input: ResolveConfigInput): Promise<Resol
   }
 
   // 2. Stored deployment config
-  const stored = await db.getDeploymentConfig(workflowId, connectionId)
-  if (stored) {
-    const storedConfig = JSON.parse(stored.config) as Record<string, unknown>
+  if (stored !== null) {
+    const storedConfig = JSON.parse(stored) as Record<string, unknown>
     // Strip legacy `triggerCode` written by older deploys before it moved to
     // workflow.triggerCode. Without this, strict() rejects the whole row and
     // the user loses their saved routes/flags.

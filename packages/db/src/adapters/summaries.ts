@@ -82,8 +82,12 @@ export class SummaryAdapter {
   }
 
   /** The org home's Failing now: how many, and the first row's names and run. */
-  async orgHome(organizationId: string, viewerId: string): Promise<OrgHomeSummary | null> {
+  async orgHome(
+    ref: { id: string } | { slug: string },
+    viewerId: string,
+  ): Promise<OrgHomeSummary | null> {
     const o = aliasedTable(this.t.organization, 'sho')
+    const me = aliasedTable(this.t.member, 'shme')
     const wf = aliasedTable(this.t.workflows, 'shw')
     const w = aliasedTable(this.t.workspaces, 'shs')
     const p = aliasedTable(this.t.projects, 'shp')
@@ -130,7 +134,9 @@ export class SummaryAdapter {
         activity,
       })
       .from(o)
-      .where(eq(o.id, organizationId))
+      // Membership is this statement's own check: an organization the viewer is not in is not found.
+      .innerJoin(me, and(eq(me.organizationId, o.id), eq(me.userId, viewerId)))
+      .where('id' in ref ? eq(o.id, ref.id) : eq(o.slug, ref.slug))
       .limit(1)
     const row = rows[0]
     if (!row) return null

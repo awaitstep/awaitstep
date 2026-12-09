@@ -23,6 +23,7 @@ import type {
   ProjectGrantData,
   ProjectGrantRows,
   ProjectMemberRow,
+  RemovedMember,
   WorkspaceChip,
   WorkspaceGrant,
   WorkspaceGrantData,
@@ -429,18 +430,27 @@ export class AccessAdapter {
    * row of theirs in it, and cancels the invitations they sent, as one unit
    * — unless they are its only owner, or an owner and the caller is not,
    * when nothing changes (the checks are in the statement; the other
-   * statements are conditional on the member row being gone). Answers
-   * whether this call removed the member row: false when it was refused or
-   * the row was already gone (`orgRoleOf` afterwards says which).
+   * statements are conditional on the member row being gone). Answers who
+   * this call removed and from where, read by the delete itself: null when
+   * it was refused or the row was already gone (`orgRoleOf` afterwards says
+   * which).
    */
-  async removeMember(organizationId: string, userId: string, caller: Caller): Promise<boolean> {
+  async removeMember(
+    organizationId: string,
+    userId: string,
+    caller: Caller,
+  ): Promise<RemovedMember | null> {
     const m = this.t.member
     const pm = this.t.projectMembers
     const wm = this.t.workspaceMembers
     const inv = this.t.invitation as typeof m
     const still = aliasedTable(this.t.member, 'still')
     const gone = sql`not exists (select 1 from ${aliasedFrom(still)} where ${still.organizationId} = ${organizationId} and ${still.userId} = ${userId})`
-    const [removed] = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+    const o = aliasedTable(this.t.organization, 'left_org')
+    const organizationName = sql<
+      string | null
+    >`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`
+    const [removed] = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .delete(m)
         .where(
@@ -451,7 +461,7 @@ export class AccessAdapter {
             sql`(${m.role} <> 'owner' or ${this.anotherOwner(organizationId, userId)})`,
           ),
         )
-        .returning({ id: m.id }),
+        .returning({ personName: this.personLabel(userId), organizationName }),
       tx
         .update(inv)
         .set({ status: 'canceled' })
@@ -485,7 +495,7 @@ export class AccessAdapter {
         )
         .returning({ userId: wm.userId }),
     ])
-    return (removed?.length ?? 0) > 0
+    return (removed as RemovedMember[] | undefined)?.[0] ?? null
   }
 
   /** Everyone who can open the workspace, with the rows their role comes from, by name. */

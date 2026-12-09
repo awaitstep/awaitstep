@@ -129,21 +129,19 @@ members.delete('/:userId', async (c) => {
   const organizationId = c.get('organizationId')
   const userId = c.req.param('userId')
 
-  const current = await db.checkInOrganization(organizationId, { userId })
-  if (current.role === null) return c.json({ error: 'Not found' }, 404)
-  const isOwner = parseOrgRole(current.role) === 'owner'
   const callerIsOwner = c.get('orgRole') === 'owner'
-  if (isOwner && !callerIsOwner) return c.json({ error: OWNERS_ONLY }, 403)
-  // The unit refuses the only owner, or an owner met by an admin, in its
-  // WHERE; which one is read back only when it did not remove them.
-  if (!(await db.removeOrgMember(organizationId, userId, { callerIsOwner }))) {
+  // The unit takes only a member's row and refuses the only owner, or an
+  // owner met by an admin, in its WHERE; why it removed no one is read back
+  // only then.
+  const removed = await db.removeOrgMember(organizationId, userId, { callerIsOwner })
+  if (!removed) {
     const after = await db.getOrgRole(organizationId, userId)
     if (after === null) return c.json({ error: 'Not found' }, 404)
     return parseOrgRole(after) === 'owner' && !callerIsOwner
       ? c.json({ error: OWNERS_ONLY }, 403)
       : c.json({ error: KEEP_AN_OWNER }, 409)
   }
-  await recordAudit(c, { event: 'member.remove', facts: { name: current.name ?? userId } })
+  await recordAudit(c, { event: 'member.remove', facts: { name: removed.personName ?? userId } })
   return c.json({ ok: true })
 })
 

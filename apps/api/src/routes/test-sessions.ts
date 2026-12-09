@@ -22,6 +22,7 @@ import { testSessionCutoffs, type TestSessionLimits } from '../lib/test-session-
 import { readSessionSchedules, scheduleFires } from '../lib/test-session-schedules.js'
 import {
   resolveTestSession,
+  useTestSession,
   sessionHandle,
   startTestSession,
   stopTestSession,
@@ -237,7 +238,8 @@ testSessions.post(
     const context = deps(c)
     if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
 
-    const resolved = await resolveTestSession(
+    // Triggering is a use of the session: found and kept alive by one statement.
+    const resolved = await useTestSession(
       context,
       c.req.param('sessionId'),
       c.get('userId'),
@@ -247,12 +249,6 @@ testSessions.post(
     if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
 
     const { session } = resolved
-    await context.db.touchTestSession(
-      session.id,
-      c.get('userId'),
-      testSessionCutoffs(context.limits),
-    )
-
     try {
       const response = await context.runner.trigger(
         sessionHandle(session) as StartedTestSessionHandle,
@@ -312,7 +308,6 @@ testSessions.get(
 
 // ── One instance: send an event, terminate ─────────────
 
-/** Whether the version a session runs has a Wait for Event step to send to. */
 /**
  * Whether the session's build has a Wait for Event step to send to. The
  * version's graph is the build's only while it is the graph the session was
@@ -322,8 +317,9 @@ async function waitsForEvents(
   context: TestSessionDeps,
   session: TestSession,
 ): Promise<'yes' | 'no' | 'behind'> {
-  if (!session.versionId) return 'no'
-  const version = await context.db.getWorkflowVersionById(session.versionId)
+  // A session whose workflow is gone has no version left either: they go together.
+  if (!session.versionId || !session.workflowId) return 'no'
+  const version = await context.db.getWorkflowVersion(session.workflowId, session.versionId)
   if (!version) return 'no'
   let waits: boolean
   try {
@@ -354,7 +350,7 @@ testSessions.post(
     if (!context) return c.json({ error: 'Test sessions are not available here' }, 501)
 
     const { sessionId, instanceId } = c.req.valid('param')
-    const resolved = await resolveTestSession(
+    const resolved = await useTestSession(
       context,
       sessionId,
       c.get('userId'),
@@ -364,10 +360,7 @@ testSessions.post(
     if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
 
     const { session } = resolved
-    const [waits] = await Promise.all([
-      waitsForEvents(context, session),
-      context.db.touchTestSession(session.id, c.get('userId'), testSessionCutoffs(context.limits)),
-    ])
+    const waits = await waitsForEvents(context, session)
     // Without a wait the self-hosted worker has no send-event route, and the
     // request would start a new run instead.
     if (waits === 'no') {
@@ -410,7 +403,7 @@ testSessions.post(
     }
 
     const { sessionId, instanceId } = c.req.valid('param')
-    const resolved = await resolveTestSession(
+    const resolved = await useTestSession(
       context,
       sessionId,
       c.get('userId'),
@@ -420,11 +413,6 @@ testSessions.post(
     if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status as 404)
 
     const { session } = resolved
-    await context.db.touchTestSession(
-      session.id,
-      c.get('userId'),
-      testSessionCutoffs(context.limits),
-    )
     try {
       const response = await terminate(
         sessionHandle(session) as StartedTestSessionHandle,

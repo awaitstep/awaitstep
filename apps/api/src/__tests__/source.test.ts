@@ -136,7 +136,7 @@ describe('source routes', () => {
       // The route used to fetch the row to decide whether the version owned
       // its source, then hand the id to the prepare, which fetched it again —
       // two serialized round trips for one row.
-      const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
+      const versions = vi.spyOn(mockDb, 'getWorkflowVersion')
       const files = vi.spyOn(mockDb, 'listWorkflowFiles')
       const res = await app.request(url('/api/workflows/wf-1/source'))
       expect(res.status).toBe(200)

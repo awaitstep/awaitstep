@@ -11,6 +11,7 @@ import type {
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import type { RunFailure } from '../types.js'
+import { listedRows, type Dialect } from './json-array.js'
 import { FAILED_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './overview-fields.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,6 +25,7 @@ export class RunsAdapter {
     private deploymentsTable?: AnyTable,
     private placeTables?: { projects: AnyTable; workspaces: AnyTable; organization: AnyTable },
     private stepsTable?: AnyTable,
+    private dialect: Dialect = 'sqlite',
   ) {}
 
   async create(data: CreateRunData): Promise<WorkflowRun> {
@@ -132,22 +134,71 @@ export class RunsAdapter {
   }
 
   /**
-   * How one recorded run came out, with its workflow's kind, name and place: what telling of its failure
-   * takes, in one read. Null when the run is not that workflow's, or the workflow not that organization's.
+   * How each recorded run came out, with its workflow's kind, name and place: what telling of its failure
+   * takes, for all of them in one read. In the order asked; null where the run is not that workflow's, or
+   * the workflow not that organization's.
    */
-  async getOutcome(
-    runId: string,
-    workflowId: string,
-    organizationId: string,
-  ): Promise<RunOutcome | null> {
+  async getOutcomes(
+    refs: readonly { runId: string; workflowId: string; organizationId: string }[],
+  ): Promise<Array<RunOutcome | null>> {
     const r = this.table
-    const rows = await this.failureQuery(
-      workflowId,
-      organizationId,
-      { status: r.status, error: r.error, workflowKind: this.workflowsTable!.kind },
-      runId,
+    return this.failureRows<RunOutcome>(
+      refs,
+      { status: r.status, error: r.error, workflowKind: this.workflowsTable?.kind },
+      true,
     )
-    return (rows[0] as RunOutcome | undefined) ?? null
+  }
+
+  /** `getFailurePlace` for several workflows in one read, in the order asked; null where one is not that organization's. */
+  async getFailurePlaces(
+    refs: readonly { workflowId: string; organizationId: string }[],
+  ): Promise<Array<FailurePlace | null>> {
+    return this.failureRows<FailurePlace>(refs, {}, false)
+  }
+
+  /**
+   * `failureQuery` for a list: the refs are one bound JSON parameter read as rows, each joined to its own
+   * workflow in its own organization (and its own run, `withRun`), and answered at its place in the list.
+   */
+  private async failureRows<Row>(
+    refs: readonly { workflowId: string; organizationId: string; runId?: string }[],
+    more: Record<string, unknown>,
+    withRun: boolean,
+  ): Promise<Array<Row | null>> {
+    if (refs.length === 0) return []
+    const { workflows, p, w, o } = this.failureTables()
+    const r = this.table
+    const { listed, at } = listedRows(
+      this.dialect,
+      refs.map(({ workflowId, organizationId, runId }, position) => ({
+        position,
+        workflowId,
+        organizationId,
+        ...(withRun && { runId }),
+      })),
+    )
+    const from = this.db
+      .select({
+        position: sql<number>`${at('position')}`.mapWith(Number),
+        workflowName: workflows.name,
+        ...more,
+        place: this.placeFields(),
+      })
+      .from(listed)
+      .innerJoin(workflows, sql`${workflows.id} = ${at('workflowId')}`)
+      .innerJoin(
+        p,
+        and(eq(p.id, workflows.projectId), sql`${p.organizationId} = ${at('organizationId')}`),
+      )
+    const joined = withRun
+      ? from.innerJoin(r, and(sql`${r.id} = ${at('runId')}`, eq(r.workflowId, workflows.id)))
+      : from
+    const rows: Array<Row & { position: number }> = await joined
+      .leftJoin(o, eq(o.id, p.organizationId))
+      .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
+    const answers: Array<Row | null> = refs.map(() => null)
+    for (const { position, ...row } of rows) answers[position] = row as unknown as Row
+    return answers
   }
 
   /**
@@ -179,49 +230,42 @@ export class RunsAdapter {
     return (rows[0] as RunFailure | undefined) ?? null
   }
 
-  /**
-   * A workflow's name and place with `more` beside them, only when it is that organization's. With `runId`
-   * the run is joined too, and there is a row only when it is that workflow's.
-   */
-  private failureQuery(
-    workflowId: string,
-    organizationId: string,
-    more: Record<string, unknown>,
-    runId?: string,
-  ) {
+  /** A workflow's name and place with `more` beside them, only when it is that organization's. */
+  private failureQuery(workflowId: string, organizationId: string, more: Record<string, unknown>) {
+    const { workflows, p, w, o } = this.failureTables()
+    return this.db
+      .select({ workflowName: workflows.name, ...more, place: this.placeFields() })
+      .from(workflows)
+      .innerJoin(p, and(eq(p.id, workflows.projectId), eq(p.organizationId, organizationId)))
+      .leftJoin(o, eq(o.id, p.organizationId))
+      .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
+      .where(eq(workflows.id, workflowId))
+      .limit(1)
+  }
+
+  /** The tables a failure's place is read from. */
+  private failureTables() {
     const workflows = this.workflowsTable
     const place = this.placeTables
     if (!workflows || !place) {
       throw new Error('RunsAdapter needs workflows and place tables for failure places')
     }
-    const r = this.table
-    const { projects: p, workspaces: w, organization: o } = place
-    const from = this.db
-      .select({
-        workflowName: workflows.name,
-        ...more,
-        place: {
-          organizationId: p.organizationId,
-          orgSlug: o.slug,
-          projectId: p.id,
-          projectSlug: p.slug,
-          projectName: p.name,
-          workspaceId: w.id,
-          workspaceSlug: w.slug,
-          workspaceName: w.name,
-        },
-      })
-      .from(workflows)
-      .innerJoin(p, and(eq(p.id, workflows.projectId), eq(p.organizationId, organizationId)))
-    const joined =
-      runId === undefined
-        ? from
-        : from.innerJoin(r, and(eq(r.id, runId), eq(r.workflowId, workflows.id)))
-    return joined
-      .leftJoin(o, eq(o.id, p.organizationId))
-      .leftJoin(w, and(eq(w.id, workflows.workspaceId), eq(w.projectId, p.id)))
-      .where(eq(workflows.id, workflowId))
-      .limit(1)
+    return { workflows, p: place.projects, w: place.workspaces, o: place.organization }
+  }
+
+  /** Where a workflow sits, as a failure notice names it. */
+  private placeFields() {
+    const { p, w, o } = this.failureTables()
+    return {
+      organizationId: p.organizationId,
+      orgSlug: o.slug,
+      projectId: p.id,
+      projectSlug: p.slug,
+      projectName: p.name,
+      workspaceId: w.id,
+      workspaceSlug: w.slug,
+      workspaceName: w.name,
+    }
   }
 
   /** One run of that workflow, in the columns its page shows; the workflow is checked in the WHERE. */

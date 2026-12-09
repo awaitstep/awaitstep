@@ -11,6 +11,9 @@ import type { AppEnv } from '../types.js'
 
 const log = createLogger('marketplace')
 
+const ALREADY_INSTALLED = 'Node already installed'
+const NOT_INSTALLED = 'Node not installed'
+
 /**
  * The registry's nodes joined with the org's installs (and how many workflows
  * use each, from one statement), and the registry chosen while running. A
@@ -123,12 +126,12 @@ marketplace.get('/:nodeId', async (c) => {
 
   const organizationId = c.get('organizationId')
   const db = c.get('db')
-  const installed = await db.getInstalledNode(organizationId, node.id)
+  const installedVersion = await db.getInstalledNodeVersion(organizationId, node.id)
 
   return c.json({
     ...node,
-    installed: !!installed,
-    installedVersion: installed?.version ?? null,
+    installed: installedVersion !== null,
+    installedVersion,
   })
 })
 
@@ -141,8 +144,10 @@ marketplace.post('/install', zValidator('json', installSchema), async (c) => {
   const db = c.get('db')
   const { nodeId, version } = c.req.valid('json')
 
-  const existing = await db.getInstalledNode(organizationId, nodeId)
-  if (existing) return c.json({ error: 'Node already installed' }, 409)
+  // Asked first so an installed node costs no registry fetch; the insert itself decides.
+  if ((await db.getInstalledNodeVersion(organizationId, nodeId)) !== null) {
+    return c.json({ error: ALREADY_INSTALLED }, 409)
+  }
 
   // The registry, not this request, is at fault: a bad gateway, with its reason.
   const fetchedIndex = await fromRegistry(() => remoteRegistry.getIndex())
@@ -167,6 +172,8 @@ marketplace.post('/install', zValidator('json', installSchema), async (c) => {
     bundle: JSON.stringify(bundle),
     installedBy: userId,
   })
+  // Installed by another request while this one was fetching the bundle.
+  if (!installed) return c.json({ error: ALREADY_INSTALLED }, 409)
   await recordAudit(c, {
     event: 'node.install',
     facts: { name: nodeEntry.name, version: targetVersion },
@@ -180,13 +187,12 @@ marketplace.post('/uninstall', zValidator('json', uninstallSchema), async (c) =>
   const db = c.get('db')
   const { nodeId } = c.req.valid('json')
 
-  const existing = await db.getInstalledNode(organizationId, nodeId)
-  if (!existing) return c.json({ error: 'Node not installed' }, 404)
+  const removed = await db.uninstallNode(organizationId, nodeId)
+  if (!removed) return c.json({ error: NOT_INSTALLED }, 404)
 
-  await db.uninstallNode(organizationId, nodeId)
   await recordAudit(c, {
     event: 'node.uninstall',
-    facts: { name: installedNodeName(existing.bundle) ?? nodeId, version: existing.version },
+    facts: { name: removed.name ?? nodeId, version: removed.version },
   })
   return c.json({ ok: true })
 })
@@ -199,8 +205,8 @@ marketplace.post('/update', zValidator('json', updateSchema), async (c) => {
   const db = c.get('db')
   const { nodeId, version } = c.req.valid('json')
 
-  const existing = await db.getInstalledNode(organizationId, nodeId)
-  if (!existing) return c.json({ error: 'Node not installed' }, 404)
+  const installedVersion = await db.getInstalledNodeVersion(organizationId, nodeId)
+  if (installedVersion === null) return c.json({ error: NOT_INSTALLED }, 404)
 
   // The registry, not this request, is at fault: a bad gateway, with its reason.
   const fetchedIndex = await fromRegistry(() => remoteRegistry.getIndex())
@@ -213,7 +219,7 @@ marketplace.post('/update', zValidator('json', updateSchema), async (c) => {
     return c.json({ error: `Version ${targetVersion} not found` }, 404)
   }
 
-  if (existing.version === targetVersion) {
+  if (installedVersion === targetVersion) {
     return c.json({ error: 'Already on this version' }, 409)
   }
 
@@ -225,20 +231,12 @@ marketplace.post('/update', zValidator('json', updateSchema), async (c) => {
     version: targetVersion,
     bundle: JSON.stringify(bundle),
   })
+  // Uninstalled by another request while this one was fetching the bundle.
+  if (!updated) return c.json({ error: NOT_INSTALLED }, 404)
   await recordAudit(c, {
     event: 'node.update',
-    facts: { name: nodeEntry.name, fromVersion: existing.version, version: targetVersion },
+    facts: { name: nodeEntry.name, fromVersion: installedVersion, version: targetVersion },
   })
 
   return c.json(updated)
 })
-
-/** The installed bundle's node name, for the audit log; null when it does not parse. */
-function installedNodeName(bundle: string): string | null {
-  try {
-    const name = (JSON.parse(bundle) as { definition?: { name?: unknown } }).definition?.name
-    return typeof name === 'string' ? name : null
-  } catch {
-    return null
-  }
-}

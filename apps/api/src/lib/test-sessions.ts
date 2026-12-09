@@ -414,6 +414,30 @@ export type ResolveTestSessionResult =
   { ok: true; session: TestSession } | { ok: false; status: number; error: string }
 
 /**
+ * A use of a running session by its owner: one statement bumps its idle
+ * clock and hands it back, held to the project, the workspace and their
+ * right to edit there. Only when that wrote nothing is the session read, to
+ * say why (and to stop one that has expired).
+ */
+export async function useTestSession(
+  deps: TestSessionDeps,
+  id: string,
+  userId: string,
+  projectId: string,
+  workspaceId?: string,
+): Promise<ResolveTestSessionResult> {
+  const session = await deps.db.useTestSession(
+    id,
+    userId,
+    projectId,
+    testSessionCutoffs(deps.limits),
+    workspaceId,
+  )
+  if (session) return { ok: true, session }
+  return resolveTestSession(deps, id, userId, projectId, workspaceId)
+}
+
+/**
  * Loads a live session for its owner, stopping it first if it has expired —
  * a request that arrives after the cut-off is the earliest the system knows,
  * and it should not be served by a worker that is no longer accounted for.

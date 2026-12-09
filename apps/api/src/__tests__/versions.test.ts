@@ -14,6 +14,7 @@ import {
   TEST_PROJECT_ID,
   mockDb,
   patchStoredVersion,
+  storedVersion,
 } from './helpers.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { persistVersion, readForSave } from '../lib/version-save.js'
@@ -746,7 +747,7 @@ describe('version routes', () => {
         const res = await save(modifiedIR)
         expect(res.status).toBe(201)
         expect(((await res.json()) as { version: number }).version).toBe(2)
-        expect((await mockDb.getWorkflowVersionById(first.id))?.ir).toContain('Hello')
+        expect(storedVersion(first.id)?.ir).toContain('Hello')
       })
 
       it('starts a new version when the latest was taken down everywhere', async () => {
@@ -858,7 +859,7 @@ describe('version routes', () => {
 
     it('locks and unlocks in one write, answering the version without its graph', async () => {
       await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', version: 1, ir: '{"test":true}' })
-      const read = vi.spyOn(mockDb, 'getWorkflowVersionById')
+      const read = vi.spyOn(mockDb, 'getWorkflowVersion')
 
       const res = await lock('/api/workflows/wf-1/versions/v-1', true)
       expect(res.status).toBe(200)
@@ -873,7 +874,7 @@ describe('version routes', () => {
       // Neither read before the write nor after it.
       expect(read).not.toHaveBeenCalled()
       read.mockRestore()
-      expect((await mockDb.getWorkflowVersionById('v-1'))!.ir).toBe('{"test":true}')
+      expect(storedVersion('v-1')!.ir).toBe('{"test":true}')
 
       expect((await (await lock('/api/workflows/wf-1/versions/v-1', false)).json()).locked).toBe(0)
     })
@@ -888,7 +889,7 @@ describe('version routes', () => {
       await mockDb.createVersion({ id: 'v-2', workflowId: 'wf-2', version: 1, ir: '{}' })
       expect((await lock('/api/workflows/wf-1/versions/v-2', true)).status).toBe(404)
       expect((await lock('/api/workflows/wf-1/versions/v-none', true)).status).toBe(404)
-      expect((await mockDb.getWorkflowVersionById('v-2'))!.locked).toBe(0)
+      expect(storedVersion('v-2')!.locked).toBe(0)
     })
   })
 
@@ -912,7 +913,7 @@ describe('version routes', () => {
         )
       }
       expect((await (await remove('v-5')).json()).error).toBe('Cannot delete the active version')
-      expect(await mockDb.getWorkflowVersionById('v-3')).not.toBeNull()
+      expect(storedVersion('v-3')).not.toBeNull()
     })
 
     it('refuses an older one still live on an account, and deletes it once that account moved on', async () => {
@@ -948,7 +949,7 @@ describe('version routes', () => {
         status: 'success',
       })
       expect((await remove('v-2')).status).toBe(200)
-      expect(await mockDb.getWorkflowVersionById('v-2')).toBeNull()
+      expect(storedVersion('v-2')).toBeNull()
     })
 
     it('deletes one only in history after a takedown', async () => {
@@ -1033,7 +1034,7 @@ describe('version routes', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-    const stored = async (id: string) => (await mockDb.getWorkflowVersionById(id))!.ir
+    const stored = async (id: string) => storedVersion(id)!.ir
 
     it('answers every save with the graph hash of what is stored, which /full and /project repeat', async () => {
       const res = await post({ ir: validIR })
@@ -1534,7 +1535,7 @@ describe('version routes', () => {
       expect(body.id).toBe(created.id)
       expect(body.graphHash).toBe(created.graphHash)
       expect(body.createdBy).toBe(TEST_USER_ID)
-      const doc = JSON.parse(await (await mockDb.getWorkflowVersionById(created.id))!.ir)
+      const doc = JSON.parse(storedVersion(created.id)!.ir)
       expect(withoutSeededEntry(doc.runtime.files)).toEqual([
         { path: 'lib/x.ts', source: 'export const x = 1' },
       ])
@@ -1545,11 +1546,11 @@ describe('version routes', () => {
       const created = await (await save(validIR)).json()
       await putFile('lib/x.ts', 'export const x = 1')
       const first = await (await commit()).json()
-      const before = (await mockDb.getWorkflowVersionById(created.id))!
+      const before = storedVersion(created.id)!
       const res = await commit()
       expect(res.status).toBe(200)
       expect(await res.json()).toMatchObject({ id: created.id, graphHash: first.graphHash })
-      expect(await mockDb.getWorkflowVersionById(created.id)).toEqual(before)
+      expect(storedVersion(created.id)).toEqual(before)
     })
 
     it('creates the next version when the current one is deployed', async () => {
@@ -1562,7 +1563,7 @@ describe('version routes', () => {
       expect(next.version).toBe(created.version + 1)
       expect(next.graphHash).toBe(created.graphHash)
       expect((await mockDb.getWorkflowById('wf-1'))!.currentVersionId).toBe(next.id)
-      const deployed = JSON.parse((await mockDb.getWorkflowVersionById(created.id))!.ir)
+      const deployed = JSON.parse(storedVersion(created.id)!.ir)
       expect(withoutSeededEntry(deployed.runtime?.files)).toEqual([])
     })
 
@@ -1572,7 +1573,7 @@ describe('version routes', () => {
       await commit()
       const res = await save(modifiedIR, created.graphHash)
       expect(res.status).toBe(200)
-      const doc = JSON.parse((await mockDb.getWorkflowVersionById(created.id))!.ir)
+      const doc = JSON.parse(storedVersion(created.id)!.ir)
       expect(doc.nodes[0].data.code).toBe(MODIFIED_MODULE)
       expect(withoutSeededEntry(doc.runtime.files)).toEqual([
         { path: 'lib/x.ts', source: 'export const x = 1' },
@@ -1591,7 +1592,7 @@ describe('version routes', () => {
         expect(res.status).toBe(201)
         expect(spy).toHaveBeenCalledTimes(1)
         const [unit] = spy.mock.calls[0]!
-        const target = (await mockDb.getWorkflowVersionById(v1.id))!
+        const target = storedVersion(v1.id)!
         expect(unit.write).toMatchObject({ as: 'new', ir: target.ir })
         expect(unit.files).toBeDefined()
         expect(unit.uses).toEqual({ slugs: [], nodeItemIds: [] })

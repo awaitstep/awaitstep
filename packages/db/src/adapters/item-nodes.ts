@@ -49,13 +49,18 @@ export class ItemNodesAdapter {
     return placed
   }
 
-  /** The graph a run took and the definitions its nodes need; the version is found from the run. */
+  /**
+   * The graph a run took and the definitions its nodes need; the version is
+   * found from the run. A call (AwaitStep's own `call_` id, unless the run was
+   * started directly: `isCallRun`) has no graph to show, so none is read for
+   * it, nor any definition.
+   */
   forRun(
     workflowId: string,
     runId: string,
     reach: WorkflowCustomNodeReach,
   ): Promise<ItemRunGraphRow> {
-    const ir = sql`(select v.ir from workflow_runs r inner join workflow_versions v on v.id = r.version_id and v.workflow_id = r.workflow_id where r.id = ${runId} and r.workflow_id = ${workflowId} limit 1)`
+    const ir = sql`(select v.ir from workflow_runs r inner join workflow_versions v on v.id = r.version_id and v.workflow_id = r.workflow_id where r.id = ${runId} and r.workflow_id = ${workflowId} and not (substr(r.instance_id, 1, 5) = 'call_' and (r."trigger" is null or r."trigger" <> 'direct')) limit 1)`
     return this.placedIn(workflowId, reach, ir, true)
   }
 
