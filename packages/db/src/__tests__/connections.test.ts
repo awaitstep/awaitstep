@@ -198,6 +198,7 @@ describe.each([
         provider: 'cloudflare',
         name: 'Acme production',
         projectId: null,
+        updatedAt: expect.any(String),
       })
       expect(await h.adapter.getConnectionPlace('c-1', 'org-globex')).toBeNull()
       expect(await h.adapter.getProviderConnectionById('c-1', 'org-globex')).toBeNull()
@@ -1725,6 +1726,7 @@ describe('refreshing a connection on read', () => {
       provider: 'cloudflare',
       name: 'Own',
       projectId: 'p-101',
+      updatedAt: expect.any(String),
     })
     expect(refresh).not.toHaveBeenCalled()
   })

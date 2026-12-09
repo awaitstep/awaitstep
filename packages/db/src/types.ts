@@ -580,6 +580,8 @@ export interface ConnectionPlace {
   name: string
   /** The project that owns it; null for one of the organization's. */
   projectId: string | null
+  /** When it was last written: what a write that read it earlier compares with. */
+  updatedAt: string
 }
 
 /**

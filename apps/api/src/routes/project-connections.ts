@@ -11,6 +11,7 @@ import {
 import { isUniqueViolation, type ProjectConnectionsRows } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { recordAudit } from '../lib/audit.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
@@ -339,11 +340,18 @@ projectConnectionRoutes.patch(
       clearNotices: noticeGroup.connectionTokens(connectionId),
       // Decided in the write itself: a deploy may finish while the token is being checked.
       unlessDeployed: movesAccount,
+      // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
+      // overwrite the new grant, which nothing could then withdraw.
+      expectedUpdatedAt: owned.updatedAt,
     })
     if (!updated) {
       const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(connectionId) : 0
       if (stillDeployed) {
         return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
+      const now = await db.getConnectionPlace(connectionId, organizationId)
+      if (now?.projectId === projectId && now.updatedAt !== owned.updatedAt) {
+        return c.json({ error: CHANGED_MEANWHILE }, 409)
       }
       // Deleted (or moved) since the read above.
       return c.json(NOT_FOUND, 404)

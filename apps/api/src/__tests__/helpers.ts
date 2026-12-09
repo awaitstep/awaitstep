@@ -1584,6 +1584,7 @@ const mockDb: DatabaseAdapter = {
       provider: stored.provider,
       name: stored.name,
       projectId: stored.projectId ?? null,
+      updatedAt: stored.updatedAt,
     }
   },
   async getTakedownTarget(connectionId, organizationId, workflowId) {

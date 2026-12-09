@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { presetPermissions, STILL_DEPLOYED_REASONS, type ConnectionSummary } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
 import { recheckConnectionTokens } from '../lib/connection-token.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
@@ -134,6 +136,36 @@ describe('connections on the API', () => {
       answer = { status: 'down' }
       expect((await connect()).status).toBe(502)
       expect(await list()).toEqual([])
+    })
+
+    it('refuses a new token once the account was written since its credentials were read', async () => {
+      const { id } = await connected()
+      const read = h.adapter.getProviderConnectionById.bind(h.adapter)
+      const reconnected = JSON.stringify({ accountId: ACCOUNT, refreshToken: 'grant-2' })
+      // A reconnect lands while this request checks its token with Cloudflare.
+      vi.spyOn(h.adapter, 'getProviderConnectionById').mockImplementationOnce(async (...args) => {
+        const stored = await read(...args)
+        await h.adapter.updateConnection(id, {
+          organizationId: 'org-acme',
+          credentials: reconnected,
+          expectedUpdatedAt: stored!.updatedAt,
+        })
+        await h.db
+          .update(h.schema.connections)
+          .set({ updatedAt: '2030-01-01T00:00:00.000Z' })
+          .where(eq(h.schema.connections.id, id))
+        return stored
+      })
+      const replaced = await send(
+        'u-ama',
+        `/connections/${id}?org=acme`,
+        { credentials: { apiToken: 'tok-2' } },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(409)
+      expect((await replaced.json()).error).toBe(CHANGED_MEANWHILE)
+      // The grant stored meanwhile is still there to be withdrawn.
+      expect((await read(id))!.credentials).toBe(reconnected)
     })
 
     it('allows ten token replacements a minute per person, as creates', async () => {

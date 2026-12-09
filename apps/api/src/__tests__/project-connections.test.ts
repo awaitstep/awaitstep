@@ -9,6 +9,7 @@ import {
   type ProjectConnectionSummary,
 } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
@@ -279,6 +280,26 @@ describe('project connections on the API', () => {
       )
       expect(shared.status).toBe(404)
       expect((await shared.json()).error).toBe(PROJECT_CONNECTION_REASONS.ownedOnly)
+    })
+
+    it('refuses a new token once the account was written since its credentials were read', async () => {
+      const { id } = await (await connectOwn()).json()
+      const read = h.adapter.getProjectOwnedConnection.bind(h.adapter)
+      // A reconnect lands while this request checks its token with Cloudflare.
+      vi.spyOn(h.adapter, 'getProjectOwnedConnection').mockImplementationOnce(async (...args) => {
+        const stored = await read(...args)
+        await h.db.update(h.schema.connections).set({ updatedAt: '2030-01-01T00:00:00.000Z' })
+        return stored
+      })
+      const replaced = await send(
+        'u-fay',
+        `/projects/p-101/connections/${id}`,
+        { token: 'own-tok-2' },
+        'PATCH',
+      )
+      expect(replaced.status).toBe(409)
+      expect((await replaced.json()).error).toBe(CHANGED_MEANWHILE)
+      expect((await read(id, 'p-101'))!.credentials).toContain('"own-tok"')
     })
   })
 

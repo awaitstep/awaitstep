@@ -209,6 +209,8 @@ export function createConnectionRoutes() {
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
     let movesAccount = false
+    // When the stored credentials were read: a new token is merged onto them, so it lands only on that row.
+    let readAt: string | undefined
     const refusal = body.credentials ? pastedTokenRefusal(c) : null
     if (refusal) return refusal
     if (body.credentials) {
@@ -235,6 +237,7 @@ export function createConnectionRoutes() {
       credentials = JSON.stringify(merged)
       token = check.token
       movesAccount = namesAnotherAccount(stored.credentials, merged)
+      readAt = stored.updatedAt
     }
 
     const coverage = coverageOf(body)
@@ -251,14 +254,21 @@ export function createConnectionRoutes() {
       visibleTo: listReader(c),
       // Decided in the write itself: a deploy may finish while the token is being checked.
       unlessDeployed: movesAccount,
+      // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
+      // overwrite the new grant, which nothing could then withdraw.
+      ...(readAt !== undefined && { expectedUpdatedAt: readAt }),
     })
     // The row was there when the request began (the ownership read): a write that
     // changed nothing was refused by its project list, by what is still deployed
-    // with it, or lost to a delete.
+    // with it, by a write that landed since the credentials were read, or lost to a delete.
     if (!conn) {
       const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(id) : 0
       if (stillDeployed) {
         return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
+      if (readAt !== undefined) {
+        const now = await db.getConnectionPlace(id, organizationId)
+        if (now && now.updatedAt !== readAt) return c.json({ error: CHANGED_MEANWHILE }, 409)
       }
       return (coverage.projectIds?.length ?? 0) > 0
         ? c.json(INVALID_PROJECTS, 400)

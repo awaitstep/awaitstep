@@ -287,6 +287,7 @@ export class ConnectionsAdapter {
         provider: this.table.provider,
         name: this.table.name,
         projectId: this.table.projectId,
+        updatedAt: this.table.updatedAt,
       })
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
