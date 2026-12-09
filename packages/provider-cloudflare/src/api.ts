@@ -184,6 +184,15 @@ export class CloudflareAPI {
     )
   }
 
+  /**
+   * Deletes a Workflow and, as Cloudflare documents for `wrangler workflows delete`, its instances.
+   * Deleting the Worker alone leaves the Workflow there, inactive, with whatever its instances hold.
+   */
+  async deleteWorkflow(workflowName: string): Promise<void> {
+    validatePathSegment(workflowName, 'workflowName')
+    await this.request('DELETE', `/accounts/${this.config.accountId}/workflows/${workflowName}`)
+  }
+
   async deleteWorker(scriptName: string): Promise<void> {
     validatePathSegment(scriptName, 'scriptName')
     await this.request('DELETE', `/accounts/${this.config.accountId}/workers/scripts/${scriptName}`)

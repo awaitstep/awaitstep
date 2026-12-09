@@ -951,6 +951,16 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const { accountId, apiToken } = extractCredentials(config)
     try {
       const api = new CloudflareAPI({ accountId, apiToken })
+      // The Workflow first, which goes by the Worker's name: deleting the Worker alone leaves it on the
+      // account, inactive, with its sleeping and waiting instances. A function has none, and its token
+      // need not reach Workflows at all. None there (a takedown tried again has deleted it already) is
+      // nothing to do, whatever words the 404 comes in: the Worker's delete below is what says whether
+      // the takedown reached the account.
+      if (config.options?.['kind'] !== 'script') {
+        await api.deleteWorkflow(deploymentId).catch((err: unknown) => {
+          if (!(err instanceof CloudflareApiError && err.status === 404)) throw err
+        })
+      }
       await api.deleteWorker(deploymentId)
       return { success: true }
     } catch (err) {

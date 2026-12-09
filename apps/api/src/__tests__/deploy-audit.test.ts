@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { DeployRunOptions } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
+import { hashApiKey } from '../lib/api-key-hash.js'
 import {
   createTestApp,
   mockDb,
   recordedAuditEvents,
   resetStore,
   sentNotifications,
+  setTestOrgRole,
   TEST_ORG_ID,
   TEST_PROJECT_ID,
   TEST_USER_ID,
@@ -15,9 +17,20 @@ import {
 // Deploys and takedowns in the audit log (B7). The provider is real except
 // for the calls that would reach Cloudflare: credentials, deploy, destroy.
 
-const outcome = { success: true, throws: false }
+const outcome = { success: true, throws: false, uploads: false, destroys: true }
+/** The Workers a destroy was asked to delete. */
+let destroyed: string[] = []
 /** Resolves when a test lets the provider's deploy finish (otherwise it finishes at once). */
 let deployGate: Promise<void> | null = null
+
+const deployed = () =>
+  outcome.throws
+    ? Promise.reject(new Error('wrangler failed in /srv/build/acct-123/worker.js'))
+    : Promise.resolve({
+        success: outcome.success,
+        deploymentId: 'awaitstep-wf-1',
+        ...(outcome.success ? {} : { error: 'boom' }),
+      })
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderResolver>()
@@ -39,15 +52,19 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
               return { success: true, deploymentId: 'awaitstep-wf-1' }
             }
           }
-          if (property === 'deploy' || property === 'destroy') {
-            return () =>
-              outcome.throws
-                ? Promise.reject(new Error('wrangler failed in /srv/build/acct-123/worker.js'))
-                : Promise.resolve({
-                    success: outcome.success,
-                    deploymentId: 'awaitstep-wf-1',
-                    ...(outcome.success ? {} : { error: 'boom' }),
-                  })
+          if (property === 'destroy') {
+            return (name: string) => {
+              destroyed.push(name)
+              return Promise.resolve(
+                outcome.destroys ? { success: true } : { success: false, error: 'Forbidden' },
+              )
+            }
+          }
+          if (property === 'deploy') {
+            return async (_b: unknown, _c: unknown, run?: DeployRunOptions) => {
+              if (outcome.uploads) await run?.beforeUpload?.()
+              return deployed()
+            }
           }
           const value = Reflect.get(target, property, receiver)
           return typeof value === 'function' ? value.bind(target) : value
@@ -94,6 +111,9 @@ describe('deploys in the audit log', () => {
     resetStore()
     outcome.success = true
     outcome.throws = false
+    outcome.uploads = false
+    outcome.destroys = true
+    destroyed = []
     deployGate = null
     app = createTestApp()
     await mockDb.createWorkflow({
@@ -223,9 +243,120 @@ describe('deploys in the audit log', () => {
     ).toEqual([
       ['workflow.takedown', 'danger', 'took down', 'Lead enrichment', 'Production · Dashboard'],
     ])
-    outcome.success = false
+    outcome.destroys = false
     await post(app, '/takedown', { connectionId: 'conn-1' })
     expect(recordedAuditEvents()).toHaveLength(1)
+  })
+
+  // A token that no longer works, or an account that is gone: what is recorded as live there would
+  // hold back every delete for good.
+  it('records a take down the account refused only when asked to forget it, saying the worker was left', async () => {
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    outcome.destroys = false
+    const refused = await post(app, '/takedown', { connectionId: 'conn-1' })
+    expect(refused.status).toBe(500)
+    expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-1'])
+    expect(recordedAuditEvents()).toEqual([])
+
+    const forgotten = await post(app, '/takedown', { connectionId: 'conn-1', forget: true })
+    expect(forgotten.status).toBe(200)
+    expect(await forgotten.json()).toEqual({ success: true, left: true })
+    // The provider was still asked first.
+    expect(destroyed).toEqual(['awaitstep-wf-1', 'awaitstep-wf-1'])
+    expect(await mockDb.listLiveDeployments('wf-1')).toEqual([])
+    expect(recordedAuditEvents().map((e) => [e.event, e.action, e.detail])).toEqual([
+      [
+        'workflow.takedown.forgotten',
+        'removed without taking down',
+        'Production · Left awaitstep-wf-1 on the account · The account answered: Forbidden · Dashboard',
+      ],
+    ])
+  })
+
+  it('refuses a project member who asks to forget a deployment', async () => {
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    setTestOrgRole('member')
+    outcome.destroys = false
+    const res = await app.request(`/api/workflows/wf-1/takedown?projectId=${TEST_PROJECT_ID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ connectionId: 'conn-1', forget: true }),
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'Only project admins and org owners can do this' })
+    expect(destroyed).toEqual([])
+    expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-1'])
+  })
+
+  // It lifts what holds back every delete above the workflow: a key may take down, never forget.
+  it('refuses a key that asks to forget a deployment, and still lets it take one down', async () => {
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    const KEY = 'ask_forget_test_key_0123456789abcdef'
+    await mockDb.createApiKey({
+      id: 'key-1',
+      level: 'project',
+      organizationId: TEST_ORG_ID,
+      projectIds: [TEST_PROJECT_ID],
+      createdBy: TEST_USER_ID,
+      name: 'key',
+      keyHash: await hashApiKey(KEY),
+      keyPrefix: KEY.slice(0, 8),
+      scopes: '[]',
+      permissions: JSON.stringify({ workflows: ['read', 'deploy'] }),
+      expiresAt: null,
+    })
+    const asKey = (body: unknown) =>
+      app.request('/api/workflows/wf-1/takedown', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
+        body: JSON.stringify(body),
+      })
+    outcome.destroys = false
+    const refused = await asKey({ connectionId: 'conn-1', forget: true })
+    expect(refused.status).toBe(403)
+    expect(destroyed).toEqual([])
+    expect((await mockDb.listLiveDeployments('wf-1')).map((l) => l.id)).toEqual(['conn-1'])
+    outcome.destroys = true
+    expect((await asKey({ connectionId: 'conn-1' })).status).toBe(200)
+  })
+
+  it('takes a reachable account down as ever when asked to forget it', async () => {
+    await mockDb.createDeployment({
+      id: 'dep-1',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-1',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    const res = await post(app, '/takedown', { connectionId: 'conn-1', forget: true })
+    expect(await res.json()).toEqual({ success: true })
+    expect(recordedAuditEvents().map((e) => e.event)).toEqual(['workflow.takedown'])
   })
 
   it('takes down on one account only, keeping its rows as history, the other account live and the saved version', async () => {

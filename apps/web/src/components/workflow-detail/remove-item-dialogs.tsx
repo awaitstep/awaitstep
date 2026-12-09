@@ -22,6 +22,8 @@ type Actions = ReturnType<typeof useWorkflowActions>
 interface TakeDownDialogProps {
   item: Pick<ItemHead, 'id' | 'name'>
   takedown: Actions['takedown']
+  /** May record it as down when the account refuses: the project's admins. */
+  canForget: boolean
   onClose: () => void
 }
 
@@ -29,7 +31,7 @@ interface TakeDownDialogProps {
  * Take down (board `WorkflowActions`): the worker stops on one account; the
  * item stays. Live on more than one, it asks which.
  */
-export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps) {
+export function TakeDownDialog({ item, takedown, canForget, onClose }: TakeDownDialogProps) {
   const queries = useQueries()
   // What is live on each account, newest first, as of opening.
   const query = useQuery(queries.itemPage.live(item.id))
@@ -50,7 +52,13 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
   })
 
   function handleConfirm() {
-    if (target) takedown.mutate(target.accountId, { onSuccess: onClose })
+    if (target) takedown.mutate({ connectionId: target.accountId }, { onSuccess: onClose })
+  }
+
+  function handleForget() {
+    if (target) {
+      takedown.mutate({ connectionId: target.accountId, forget: true }, { onSuccess: onClose })
+    }
   }
 
   function handleOpenChange(open: boolean) {
@@ -104,12 +112,30 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
           </LockedLiveBanner>
         ) : (
           <p className="text-sm text-muted-foreground">
-            The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
-            finish. You can deploy it again any time.
+            The worker stops answering{target ? ` on ${target.account}` : ''}, and runs still going
+            there end. You can deploy it again any time.
           </p>
         )}
         <FailureLine error={query.error} general="Couldn’t read where it’s live" />
         <FailureLine error={takedown.error} general="Couldn’t take it down" />
+        {canForget && takedown.isError && target && !target.locked && (
+          <Banner
+            tone="warn"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleForget}
+                disabled={takedown.isPending}
+              >
+                Remove here
+              </Button>
+            }
+          >
+            Lost access to the account? Remove it here, then delete the worker in Cloudflare.
+          </Banner>
+        )}
       </div>
     </ModalDialog>
   )

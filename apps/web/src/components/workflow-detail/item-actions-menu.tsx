@@ -12,6 +12,7 @@ import {
 import type { ItemHead } from '@awaitstep/ir'
 import type { WorkspaceSlugs } from '../../lib/dashboard-paths'
 import { useWorkflowActions } from '../dashboard/use-workflow-actions'
+import { useWorkspaceScope } from '../workspaces/use-workspace-scope'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -49,6 +50,8 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   const locked = head.live?.locked ?? false
   const word = isFunction ? 'function' : 'workflow'
   const { canEdit, canDeploy, canMove, reason } = useEditorAccess()
+  // The scope the page already holds: no request of its own.
+  const canForget = useWorkspaceScope(slugs)?.project.viewerCan.manageSettings.allowed ?? false
 
   function close() {
     setDialog(null)
@@ -155,7 +158,12 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
         <MoveItemDialog workflow={head} slugs={slugs} word={word} onClose={close} />
       )}
       {dialog === 'takedown' && (
-        <TakeDownDialog item={head} takedown={actions.takedown} onClose={close} />
+        <TakeDownDialog
+          item={head}
+          takedown={actions.takedown}
+          canForget={canForget}
+          onClose={close}
+        />
       )}
       {dialog === 'delete' && (
         <DeleteItemDialog item={head} remove={actions.remove} onClose={close} />

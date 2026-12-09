@@ -58,9 +58,9 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
 
   const takedown = useMutation({
     meta: { toast: { success: `${Word} taken down`, error: `Couldn’t take the ${word} down` } },
-    /** The account to take it down from: one it is live on. */
-    mutationFn: async (connectionId: string) => {
-      const result = await api.takedownDeployment(workflow.id, connectionId)
+    /** The account to take it down from: one it is live on. `forget` when that account can't be reached. */
+    mutationFn: async ({ connectionId, forget }: { connectionId: string; forget?: boolean }) => {
+      const result = await api.takedownDeployment(workflow.id, connectionId, forget)
       if (!result.success) throw new Error(result.error ?? `Couldn’t take the ${word} down`)
       return result
     },
