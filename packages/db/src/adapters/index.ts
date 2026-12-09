@@ -128,6 +128,7 @@ import type {
   ConnectionRefresh,
   ConnectionTokenCheck,
   ConnectionUpdate,
+  ConnectionFacts,
   ConnectionWrite,
   ExpiringConnectionsCheck,
   AvailableConnectionRow,
@@ -638,13 +639,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       options?.tokenCrypto,
       roles,
     )
-    this._accountPages = new AccountPagesAdapter(
-      db,
-      accountTables,
-      this._dialect,
-      options?.tokenCrypto,
-      roles,
-    )
+    this._accountPages = new AccountPagesAdapter(db, accountTables, this._dialect, roles)
     this._runs = new RunsAdapter(
       db,
       schema.workflowRuns,
@@ -1858,6 +1853,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     limit: number,
   ): Promise<Connection[]> {
     return this._connections.dueForCheck(provider, before, limit)
+  }
+  connectionsMissingFacts(
+    limit: number,
+    afterId?: string,
+  ): Promise<Pick<Connection, 'id' | 'provider' | 'credentials'>[]> {
+    return this._connections.missingFacts(limit, afterId)
+  }
+  storeConnectionFacts(rows: { id: string; facts: ConnectionFacts }[]): Promise<number> {
+    return this._connections.storeFacts(rows)
   }
   recordConnectionTokenCheck(
     id: string,

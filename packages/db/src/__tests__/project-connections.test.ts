@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 import { eq, inArray } from 'drizzle-orm'
-import type { ConnectionWrite, ProjectConnectionCreate } from '../types.js'
+import type { ConnectionFacts, ConnectionWrite, ProjectConnectionCreate } from '../types.js'
 import {
   type Harness,
   T0,
@@ -21,6 +21,13 @@ import {
 // name, Data serves Project 202 only.
 
 const CREDS = (suffix: string) => JSON.stringify({ accountId: suffix.repeat(32), apiToken: 'tok' })
+// What a route works out of them and stores beside them.
+const FACTS = (suffix: string, over: Partial<ConnectionFacts> = {}): ConnectionFacts => ({
+  accountSuffix: suffix.repeat(4),
+  authKind: 'api-token',
+  canDeploy: true,
+  ...over,
+})
 
 function account(id: string, over: Partial<ConnectionWrite> = {}) {
   return {
@@ -30,6 +37,7 @@ function account(id: string, over: Partial<ConnectionWrite> = {}) {
     provider: 'cloudflare',
     name: id,
     credentials: CREDS('a'),
+    facts: FACTS('a'),
     ...over,
   }
 }
@@ -43,6 +51,7 @@ function owned(over: Partial<ProjectConnectionCreate> = {}): ProjectConnectionCr
     provider: 'cloudflare',
     name: 'Checkout staging',
     credentials: CREDS('b'),
+    facts: FACTS('b', { authKind: 'oauth', canDeploy: false }),
     makeDefault: false,
     ...over,
   }
@@ -270,12 +279,15 @@ describe.each([
         isDefault: true,
         available: true,
         createdByName: 'Ben Okoro',
-        credentials: CREDS('a'),
+        // What the page shows of its credentials, which are not read.
+        ...FACTS('a'),
         // d-3 failed: only the successful two count.
         deployments: { count: 2, lastAt: '2026-10-22T00:00:00.000Z' },
         deployedFrom: ['Sales'],
       })
+      expect(listed?.connections[0]).not.toHaveProperty('credentials')
       expect(listed?.connections[1]).toMatchObject({
+        ...FACTS('b', { authKind: 'oauth', canDeploy: false }),
         scope: 'project',
         isDefault: false,
         createdByName: 'Dan Ito',
@@ -338,10 +350,10 @@ describe.each([
         default: null,
         workspace: { connectionId: null, connectionName: null, source: 'none' },
       })
-      // A workspace's answer reads no account credentials: its row doesn't show the default.
+      // A workspace's row doesn't show the default; neither answer reads any credentials.
       await add(['c-prod'])
       expect((await summary('ws-sales'))?.default).toBeNull()
-      expect((await summary(null))?.default?.credentials).toBe(CREDS('a'))
+      expect((await summary(null))?.default?.accountSuffix).toBe('aaaa')
       await h.adapter.createProjectConnection(owned())
       await h.adapter.setWorkspaceConnection({
         projectId: 'p-101',
@@ -350,7 +362,7 @@ describe.each([
         setBy: 'u-ama',
       })
       expect(await summary(null)).toEqual({
-        default: { id: 'c-prod', name: 'Acme production', credentials: CREDS('a') },
+        default: { id: 'c-prod', name: 'Acme production', accountSuffix: 'aaaa' },
         workspace: null,
       })
       expect((await summary('ws-ops'))?.workspace).toEqual({
@@ -390,6 +402,8 @@ describe.each([
     it('marks each organization account added, available or restricted, naming only visible projects', async () => {
       await add(['c-prod'])
       const forAma = await h.adapter.listAvailableProjectConnections('p-101', 'org-acme', 'u-ama')
+      expect(forAma[0]).toMatchObject({ accountSuffix: 'aaaa' })
+      expect(forAma[0]).not.toHaveProperty('credentials')
       expect(forAma.map((c) => [c.id, c.state, c.restrictedTo])).toEqual([
         ['c-prod', 'added', []],
         ['c-data', 'restricted', ['Project 202']],
@@ -457,6 +471,9 @@ describe.each([
         ['c-prod', false],
         ['c-sandbox', true],
       ])
+      // What Deploy shows of each account comes with it; its credentials are not read.
+      expect(sales[0]).toMatchObject(FACTS('a'))
+      expect(sales[0]).not.toHaveProperty('credentials')
       const ops = await h.adapter.listDeployTargets('p-101', 'ws-ops')
       expect(ops.find((t) => t.chosen)?.id).toBe('c-prod')
       expect(await h.adapter.listDeployTargets('p-202', 'ws-202')).toEqual([])

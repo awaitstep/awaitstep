@@ -1,12 +1,16 @@
-import type { Connection, ConnectionRefresh, ConnectionTokenCheck } from '@awaitstep/db'
+import type { Connection, ConnectionRefresh } from '@awaitstep/db'
 import { CloudflareOAuthError, refreshAccessToken } from '@awaitstep/provider-cloudflare'
 import {
   CLOUDFLARE_OAUTH_PROVIDER,
   type CloudflareOAuthRuntime,
 } from './cloudflare-oauth-config.js'
+import { connectionFacts } from './connection-fields.js'
+import { parseCredentials } from './connection-token.js'
 import { createLogger } from './logger.js'
 
 const log = createLogger('connection-refresh')
+
+type Refreshed = NonNullable<Awaited<ReturnType<ConnectionRefresh>>>
 
 /** Renew a little before Cloudflare's expiry, so a request never starts on a dying token. */
 const REFRESH_MARGIN_MS = 60_000
@@ -55,10 +59,7 @@ export function createConnectionRefresh(
 ): ConnectionRefresh | undefined {
   if (!config || config.stub) return undefined
 
-  const inFlight = new Map<
-    string,
-    Promise<{ credentials: string; token?: ConnectionTokenCheck } | null>
-  >()
+  const inFlight = new Map<string, Promise<Refreshed | null>>()
 
   return async (connection: Connection) => {
     // A dead grant is not refreshed on every read; reconnecting replaces it.
@@ -86,7 +87,7 @@ async function refreshOne(
   connection: Connection,
   credentials: StoredOAuthCredentials,
   config: CloudflareOAuthRuntime,
-): Promise<{ credentials: string; token?: ConnectionTokenCheck } | null> {
+): Promise<Refreshed | null> {
   const checkedAt = new Date().toISOString()
   try {
     const tokens = await refreshAccessToken(config, credentials.refreshToken!)
@@ -103,8 +104,10 @@ async function refreshOne(
       connectionId: connection.id,
       expiresIn: ttl,
     })
+    const renewed = JSON.stringify(next)
     return {
-      credentials: JSON.stringify(next),
+      credentials: renewed,
+      facts: connectionFacts(connection.provider, parseCredentials(renewed)),
       // The connection renews itself: no expiry on the row, or the expiry notice fires.
       token: { status: 'active', expiresAt: null, checkedAt },
     }
@@ -115,6 +118,7 @@ async function refreshOne(
       })
       return {
         credentials: connection.credentials,
+        facts: connectionFacts(connection.provider, parseCredentials(connection.credentials)),
         token: { status: 'invalid', expiresAt: null, checkedAt },
       }
     }

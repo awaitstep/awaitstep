@@ -32,6 +32,7 @@ import {
 import { liveOnItsAccount } from './live-deployment.js'
 import { mayBeRunning } from './still-deployed.js'
 import { servesProject } from './connection-reach.js'
+import { authKindField, factColumns, factFields, UNKNOWN_FACTS } from './connection-facts.js'
 import { ProjectAccountFields, type ProjectAccountTables } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -172,7 +173,9 @@ export class ProjectConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        accountSuffix: c.accountSuffix,
+        authKind: authKindField(c),
+        canDeploy: jsonBool(this.dialect, sql`${c.canDeploy} = ${this.fields.yes()}`),
         createdByName: this.fields.creatorName(c),
         scope: this.fields.scopeOf(c),
         tokenStatus: c.tokenStatus,
@@ -219,7 +222,7 @@ export class ProjectConnectionsAdapter {
       const { deploymentCount, lastDeployAt, ...rest } = listed
       connections.push({
         ...rest,
-        credentials: await this.tryDecrypt(listed.credentials),
+        canDeploy: truthy(listed.canDeploy),
         isDefault: truthy(listed.isDefault),
         available: truthy(listed.available),
         deployments: { count: Number(deploymentCount), lastAt: lastDeployAt },
@@ -246,13 +249,13 @@ export class ProjectConnectionsAdapter {
     const dc = aliasedTable(this.t.connections, 'psdc')
     const w = aliasedTable(this.t.workspaces, 'psw')
     const fallback = this.fields.defaultOf(p)
-    // A workspace's row shows only where it deploys: its credentials aren't read.
+    // A workspace's row shows only where it deploys. Neither reads any credentials.
     const defaultAccount =
       workspaceId === null
         ? sql`(select ${jsonObjectOf(this.dialect, {
             id: dc.id,
             name: dc.name,
-            credentials: dc.credentials,
+            accountSuffix: dc.accountSuffix,
           })} from ${aliasedFrom(dc)} where ${dc.id} = ${fallback})`
         : sql`null`
     const workspace =
@@ -271,11 +274,8 @@ export class ProjectConnectionsAdapter {
       .limit(1)) as { account: unknown; workspace: unknown }[]
     const row = rows[0]
     if (!row) return null
-    const account = readJsonObject<{ id: string; name: string; credentials: string }>(row.account)
     return {
-      default: account
-        ? { ...account, credentials: await this.tryDecrypt(account.credentials) }
-        : null,
+      default: readJsonObject<NonNullable<ProjectConnectionSummaryRow['default']>>(row.account),
       workspace: readJsonObject<NonNullable<ProjectConnectionSummaryRow['workspace']>>(
         row.workspace,
       ),
@@ -308,7 +308,7 @@ export class ProjectConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        accountSuffix: c.accountSuffix,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
         state: sql<string>`(case when not ${serves} then 'restricted' when ${added} then 'added' else 'available' end)`,
@@ -320,15 +320,7 @@ export class ProjectConnectionsAdapter {
       .orderBy(c.name, c.id)) as (Omit<AvailableConnectionRow, 'restrictedTo'> & {
       restrictedTo: unknown
     })[]
-    const shaped: AvailableConnectionRow[] = []
-    for (const row of rows) {
-      shaped.push({
-        ...row,
-        credentials: await this.tryDecrypt(row.credentials),
-        restrictedTo: readJsonArray<string>(row.restrictedTo),
-      })
-    }
-    return shaped
+    return rows.map((row) => ({ ...row, restrictedTo: readJsonArray<string>(row.restrictedTo) }))
   }
 
   /**
@@ -455,6 +447,7 @@ export class ProjectConnectionsAdapter {
       provider: input.provider,
       name: input.name,
       credentials: await this.encrypt(input.credentials),
+      ...factColumns(input.facts ?? UNKNOWN_FACTS),
       allProjects: false,
       tokenStatus: input.token?.status ?? 'unchecked',
       tokenExpiresAt: input.token?.expiresAt ?? null,
@@ -924,7 +917,7 @@ export class ProjectConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         scope: sql<string>`(case when ${c.projectId} is null then 'shared' else 'project' end)`,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
@@ -935,14 +928,6 @@ export class ProjectConnectionsAdapter {
       .innerJoin(c, eq(c.id, pc.connectionId))
       .where(and(eq(pc.projectId, projectId), this.fields.usable(c, p)))
       .orderBy(c.name, c.id)) as (Omit<DeployTargetRow, 'chosen'> & { chosen: unknown })[]
-    const shaped: DeployTargetRow[] = []
-    for (const row of rows) {
-      shaped.push({
-        ...row,
-        credentials: await this.tryDecrypt(row.credentials),
-        chosen: truthy(row.chosen),
-      })
-    }
-    return shaped
+    return rows.map((row) => ({ ...row, chosen: truthy(row.chosen) }))
   }
 }

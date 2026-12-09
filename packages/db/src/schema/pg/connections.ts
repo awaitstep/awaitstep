@@ -19,6 +19,12 @@ export const connections = pgTable(
     tokenStatus: text('token_status').notNull().default('unchecked'),
     tokenExpiresAt: isoTimestamp('token_expires_at'),
     tokenCheckedAt: isoTimestamp('token_checked_at'),
+    // What is not secret about the credentials, written beside them so no list
+    // decrypts to show it. `auth_kind` null: a row from before these columns,
+    // not derived yet (the maintenance pass fills it in).
+    accountSuffix: text('account_suffix'),
+    authKind: text('auth_kind'),
+    canDeploy: boolean('can_deploy').notNull().default(true),
     // Set: the account belongs to that project alone ("This project only"),
     // never listed or usable anywhere else; null: an organization account.
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
@@ -34,6 +40,10 @@ export const connections = pgTable(
     index('idx_connections_created_by').on(table.createdBy),
     index('idx_connections_token_checked').on(table.tokenCheckedAt),
     index('idx_connections_project_id').on(table.projectId),
+    // Empty once every row is derived: the pass that looks for one reads nothing.
+    index('idx_connections_facts_missing')
+      .on(table.id)
+      .where(sql`${table.authKind} is null`),
   ],
 )
 

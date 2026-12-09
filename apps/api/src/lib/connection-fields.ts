@@ -1,5 +1,5 @@
 import type { ConnectionTokenStatus, DeployConnections } from '@awaitstep/ir'
-import type { DeployTargetRow } from '@awaitstep/db'
+import type { ConnectionFacts, DeployTargetRow } from '@awaitstep/db'
 import { resolveProvider } from './provider-resolver.js'
 import { acceptsConnections, hasProvider, isInstanceOperated } from './provider-registry.js'
 import { parseCredentials } from './connection-token.js'
@@ -66,26 +66,47 @@ export function parseTokenStatus(value: string): ConnectionTokenStatus {
   return value === 'active' || value === 'invalid' ? value : 'unchecked'
 }
 
-/** The account named by its last four characters, from decrypted credentials; never the token. */
-export function accountSuffixOf(credentials: string): string | null {
-  const accountId = parseCredentials(credentials).accountId
-  return accountId ? accountId.slice(-4) : null
-}
-
 /** An OAuth grant renews itself; an API token is pasted and expires on its own. */
 export function authKindOf(credentials: string): 'api-token' | 'oauth' {
   return parseCredentials(credentials).authKind === 'oauth' ? 'oauth' : 'api-token'
 }
 
 /**
- * Whether an account can deploy at all: its provider's own reading of the
- * stored credentials (an OAuth grant may lack the permission a deploy needs).
- * Yes when the provider has no such rule, and for a provider this instance no
- * longer knows, whose row is still listed.
+ * What is not secret about credentials: the account named by its last four
+ * characters, how they were granted, and whether their provider reads them as
+ * able to deploy at all (an OAuth grant may lack the permission a deploy
+ * needs; yes when the provider has no such rule). Stored beside the
+ * credentials by every write of them, so no list decrypts them to show it.
  */
-export function canDeployOf(provider: string, credentials: string): boolean {
-  if (!hasProvider(provider)) return true
-  return resolveProvider(provider).canDeployWith?.(parseCredentials(credentials)) ?? true
+export function connectionFacts(
+  provider: string,
+  credentials: Record<string, string>,
+): ConnectionFacts {
+  const accountId: unknown = credentials.accountId
+  return {
+    accountSuffix:
+      typeof accountId === 'string' && accountId.length > 0 ? accountId.slice(-4) : null,
+    authKind: credentials.authKind === 'oauth' ? 'oauth' : 'api-token',
+    canDeploy:
+      !hasProvider(provider) || (resolveProvider(provider).canDeployWith?.(credentials) ?? true),
+  }
+}
+
+/** Credentials as a write stores them: the JSON that is encrypted, and their facts beside it. */
+export function storable(
+  provider: string,
+  credentials: Record<string, string>,
+): { credentials: string; facts: ConnectionFacts } {
+  return { credentials: JSON.stringify(credentials), facts: connectionFacts(provider, credentials) }
+}
+
+/**
+ * Whether a listed account can deploy: what its credentials' write stored,
+ * and always yes for a provider this instance no longer knows, whose row is
+ * still listed.
+ */
+export function canDeployNow(row: { provider: string; canDeploy: boolean }): boolean {
+  return !hasProvider(row.provider) || row.canDeploy
 }
 
 /** The accounts Deploy offers, the workspace's (else the project's) default chosen. */
@@ -97,19 +118,19 @@ export function deployConnections(
     defaultId: rows.find((row) => row.chosen)?.id ?? null,
     deployedWith,
     connections: rows.map((row) => {
-      const authKind = authKindOf(row.credentials)
+      const { authKind } = row
       return {
         id: row.id,
         provider: row.provider,
         ...managedMark(row.provider),
         name: row.name,
-        accountSuffix: accountSuffixOf(row.credentials),
+        accountSuffix: row.accountSuffix,
         scope: row.scope,
         tokenStatus: parseTokenStatus(row.tokenStatus),
         tokenExpiresAt: row.tokenExpiresAt,
         // An OAuth grant renews itself: Deploy's token line must not read its expiry as a warning.
         authKind,
-        canDeploy: canDeployOf(row.provider, row.credentials),
+        canDeploy: canDeployNow(row),
       }
     }),
   }

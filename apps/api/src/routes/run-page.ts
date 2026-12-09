@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { isCallRun, type RunPage, type RunPageRun, type RunPageState } from '@awaitstep/ir'
 import type { RunPageRow } from '@awaitstep/db'
-import { accountSuffixOf } from '../lib/connection-fields.js'
 import { runStepExtrasRecord } from '../lib/run-records.js'
 import { runView, runPageSteps, runStepExtras } from '../lib/run-view-read.js'
 import { libraryReachOf } from '../middleware/auth.js'
@@ -37,10 +36,7 @@ function runOf(row: RunPageRow, call: boolean): RunPageRun {
     isCall: call,
     ...(call && { responseStatus: row.responseStatus }),
     // Named while the project has it or the workflow is live on it; its account id only for the first.
-    account: account && {
-      name: account.name,
-      suffix: account.credentials === null ? null : accountSuffixOf(account.credentials),
-    },
+    account: account && { name: account.name, suffix: account.accountSuffix },
   }
 }
 

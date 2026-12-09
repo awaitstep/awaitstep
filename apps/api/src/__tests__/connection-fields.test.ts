@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDeployOf, credentialError } from '../lib/connection-fields.js'
+import { canDeployNow, connectionFacts, credentialError } from '../lib/connection-fields.js'
 
 describe('credentialError', () => {
   it('refuses an unknown provider rather than skipping the shape check', () => {
@@ -17,9 +17,12 @@ describe('credentialError', () => {
   })
 })
 
-describe('canDeployOf', () => {
-  const stored = (credentials: Record<string, string>) =>
-    JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'token', ...credentials })
+describe('connectionFacts', () => {
+  const stored = (credentials: Record<string, string>) => ({
+    accountId: 'a'.repeat(28) + 'f00d',
+    apiToken: 'token',
+    ...credentials,
+  })
 
   it.each([
     ['an API token', 'cloudflare', {}, true],
@@ -49,11 +52,29 @@ describe('canDeployOf', () => {
       { authKind: 'oauth', scopes: 'workers-scripts.edit' },
       true,
     ],
-  ] as const)('%s', (_name, provider, credentials, expected) => {
-    expect(canDeployOf(provider, stored(credentials))).toBe(expected)
+  ] as const)('says whether %s can deploy', (_name, provider, credentials, expected) => {
+    expect(connectionFacts(provider, stored(credentials)).canDeploy).toBe(expected)
   })
 
-  it('does not throw on credentials that do not parse', () => {
-    expect(canDeployOf('cloudflare', 'not json')).toBe(true)
+  it('names the account by its last four characters and how it was granted, never the token', () => {
+    expect(connectionFacts('cloudflare', stored({}))).toEqual({
+      accountSuffix: 'f00d',
+      authKind: 'api-token',
+      canDeploy: true,
+    })
+    expect(connectionFacts('cloudflare', stored({ authKind: 'oauth' })).authKind).toBe('oauth')
+  })
+
+  it('names no account for credentials that could not be read', () => {
+    expect(connectionFacts('cloudflare', {})).toEqual({
+      accountSuffix: null,
+      authKind: 'api-token',
+      canDeploy: true,
+    })
+  })
+
+  it('lets a listed account of a provider this instance no longer knows deploy, whatever was stored', () => {
+    expect(canDeployNow({ provider: 'gone-provider', canDeploy: false })).toBe(true)
+    expect(canDeployNow({ provider: 'cloudflare', canDeploy: false })).toBe(false)
   })
 })

@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  gt,
   isNull,
   lt,
   ne,
@@ -34,6 +35,7 @@ import type {
   RunPageRow,
   ExpiringConnectionsCheck,
   TakedownTarget,
+  ConnectionFacts,
 } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
@@ -52,6 +54,7 @@ import {
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
+import { factColumns, factFields, UNKNOWN_FACTS } from './connection-facts.js'
 import { liveOnItsAccount } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
 import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
@@ -93,7 +96,11 @@ function accountOf(deployments: AnyTable, id: string | null, workflowId: string)
   return sql`(select ${n.connectionId} from ${aliasedFrom(n)} where ${n.workflowId} = ${workflowId} and ${n.status} = 'success' and ${n.connectionId} is not null order by ${n.createdAt} desc, ${n.id} desc limit 1)`
 }
 
-type ListedRow = Omit<ConnectionListRow, 'projects' | 'allProjects' | 'deployments'> & {
+type ListedRow = Omit<
+  ConnectionListRow,
+  'projects' | 'allProjects' | 'deployments' | 'canDeploy'
+> & {
+  canDeploy: unknown
   allProjects: unknown
   projects: unknown
   deploymentCount: number | string
@@ -150,6 +157,7 @@ export class ConnectionsAdapter {
       ...connection,
       updatedAt: refreshedAt,
       credentials: next.credentials,
+      ...factColumns(next.facts),
       ...(token && {
         tokenStatus: token.status,
         tokenExpiresAt: token.expiresAt,
@@ -162,6 +170,7 @@ export class ConnectionsAdapter {
       {
         organizationId: connection.organizationId,
         credentials: next.credentials,
+        facts: next.facts,
         ...(token && { token }),
         expectedUpdatedAt: connection.updatedAt,
       },
@@ -229,6 +238,7 @@ export class ConnectionsAdapter {
       provider: data.provider,
       name: data.name,
       credentials: await this.encrypt(data.credentials),
+      ...factColumns(data.facts ?? UNKNOWN_FACTS),
       allProjects,
       tokenStatus: data.token?.status ?? 'unchecked',
       tokenExpiresAt: data.token?.expiresAt ?? null,
@@ -643,8 +653,8 @@ export class ConnectionsAdapter {
   /**
    * A run of that workflow as its page opens on it — one statement. Its
    * account is named while it is one of the project's, or the workflow is
-   * still live on it (and it is the organization's); its credentials are
-   * read, for the account id's last characters, only while it is the project's.
+   * still live on it (and it is the organization's); its account id's last
+   * characters only while it is the project's. No credentials are read.
    */
   async getRunPage(
     runId: string,
@@ -674,7 +684,7 @@ export class ConnectionsAdapter {
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
         accountName: sql<string | null>`case when ${ofProject} or ${liveOn} then ${c.name} end`,
-        credentials: sql<string | null>`case when ${ofProject} then ${c.credentials} end`,
+        accountSuffix: sql<string | null>`case when ${ofProject} then ${c.accountSuffix} end`,
       })
       .from(r)
       .leftJoin(c, and(eq(c.id, r.connectionId), eq(c.organizationId, organizationId)))
@@ -682,17 +692,11 @@ export class ConnectionsAdapter {
       .limit(1)
     const row = rows[0]
     if (!row) return null
-    const { accountName, credentials, hasParams, ...run } = row
+    const { accountName, accountSuffix, hasParams, ...run } = row
     return {
       ...run,
       hasParams: Number(hasParams) === 1,
-      account:
-        accountName === null
-          ? null
-          : {
-              name: accountName,
-              credentials: credentials === null ? null : await this.tryDecrypt(credentials),
-            },
+      account: accountName === null ? null : { name: accountName, accountSuffix },
     }
   }
 
@@ -800,7 +804,7 @@ export class ConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         tokenStatus: c.tokenStatus,
         createdAt: c.createdAt,
       })
@@ -808,7 +812,6 @@ export class ConnectionsAdapter {
       .where(and(...conditions))
       .orderBy(desc(c.createdAt), desc(c.id))
       .limit(limit + 1)) as ConnectionAccountRow[]
-    for (const row of rows) row.credentials = await this.tryDecrypt(row.credentials)
     return paginateResults(rows, limit, (r) => r.createdAt)
   }
 
@@ -856,7 +859,7 @@ export class ConnectionsAdapter {
         id: c.id,
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        ...factFields(c),
         allProjects: c.allProjects,
         tokenStatus: c.tokenStatus,
         tokenExpiresAt: c.tokenExpiresAt,
@@ -891,14 +894,14 @@ export class ConnectionsAdapter {
     return limit === undefined ? query : query.limit(limit)
   }
 
-  /** Rows as the driver returned them → the list's shape, credentials decrypted. */
+  /** Rows as the driver returned them → the list's shape. No credentials are read. */
   private async shape(rows: ListedRow[]): Promise<ConnectionListRow[]> {
     const shaped: ConnectionListRow[] = []
     for (const row of rows) {
       const { deploymentCount, lastDeployAt, ...rest } = row
       shaped.push({
         ...rest,
-        credentials: await this.tryDecrypt(row.credentials),
+        canDeploy: truthy(row.canDeploy),
         allProjects: truthy(row.allProjects),
         projects: readJsonArray<{ id: string; name: string; slug: string }>(row.projects),
         hiddenProjects: Number(row.hiddenProjects),
@@ -942,7 +945,11 @@ export class ConnectionsAdapter {
   ): Promise<ConnectionListRow | null> {
     const updates: Record<string, unknown> = { updatedAt }
     if (data.name !== undefined) updates.name = data.name
-    if (data.credentials !== undefined) updates.credentials = await this.encrypt(data.credentials)
+    if (data.credentials !== undefined) {
+      updates.credentials = await this.encrypt(data.credentials)
+      // What is not secret about them goes in with them, or the lists would show the old account.
+      if (data.facts) Object.assign(updates, factColumns(data.facts))
+    }
     if (data.token) {
       updates.tokenStatus = data.token.status
       updates.tokenExpiresAt = data.token.expiresAt
@@ -1102,6 +1109,47 @@ export class ConnectionsAdapter {
       )
       .limit(1)
     return rows[0] ? Number(rows[0].stillDeployed) : null
+  }
+
+  /**
+   * Connections stored before their facts were kept beside the credentials,
+   * credentials decrypted, at most `limit` in id order (after `afterId`):
+   * what the pass that derives them reads. Found through an index that holds only such rows, so once there
+   * are none the pass reads nothing.
+   */
+  async missingFacts(
+    limit: number,
+    afterId?: string,
+  ): Promise<Pick<Connection, 'id' | 'provider' | 'credentials'>[]> {
+    const c = this.table
+    const rows = (await this.db
+      .select({ id: c.id, provider: c.provider, credentials: c.credentials })
+      .from(c)
+      .where(and(isNull(c.authKind), afterId === undefined ? undefined : gt(c.id, afterId)))
+      .orderBy(c.id)
+      .limit(limit)) as Pick<Connection, 'id' | 'provider' | 'credentials'>[]
+    for (const row of rows) row.credentials = await this.tryDecrypt(row.credentials)
+    return rows
+  }
+
+  /**
+   * Stores facts derived from rows `missingFacts` read, as one unit. A row
+   * whose credentials were written since carries its own and is left alone.
+   * Answers how many rows took theirs.
+   */
+  async storeFacts(rows: { id: string; facts: ConnectionFacts }[]): Promise<number> {
+    if (rows.length === 0) return 0
+    const c = this.table
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) =>
+      rows.map(({ id, facts }) =>
+        tx
+          .update(c)
+          .set(factColumns(facts))
+          .where(and(eq(c.id, id), isNull(c.authKind)))
+          .returning({ id: c.id }),
+      ),
+    )
+    return results.reduce((sum, written) => sum + written.length, 0)
   }
 
   /**

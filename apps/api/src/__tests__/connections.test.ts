@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
+import { storable } from '../lib/connection-fields.js'
 import { stubCloudflare } from './fixtures/cloudflare.js'
 import { createTestApp, resetStore, TEST_USER_ID, TEST_ORG_ID, mockDb } from './helpers.js'
 
@@ -58,7 +59,7 @@ describe('connection routes', () => {
         organizationId: TEST_ORG_ID,
         createdBy: TEST_USER_ID,
         provider: 'cloudflare',
-        credentials: JSON.stringify({ accountId: 'cf-1', apiToken: 'secret-1' }),
+        ...storable('cloudflare', { accountId: 'cf-1', apiToken: 'secret-1' }),
         name: 'Account 1',
       })
       await mockDb.createConnection({

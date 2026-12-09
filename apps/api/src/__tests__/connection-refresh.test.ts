@@ -42,6 +42,9 @@ function connection(credentials: Record<string, unknown>): Connection {
     tokenStatus: 'active',
     tokenExpiresAt: new Date(Date.now() - 60_000).toISOString(),
     tokenCheckedAt: now,
+    accountSuffix: 'ct-1',
+    authKind: 'oauth',
+    canDeploy: true,
     projectId: null,
     createdAt: now,
     updatedAt: now,
@@ -78,6 +81,8 @@ describe('createConnectionRefresh', () => {
     })
     expect(Date.parse(stored.expiresAt)).toBeGreaterThan(Date.now())
     expect(result!.token).toMatchObject({ status: 'active', expiresAt: null })
+    // The renewed credentials go back with what a list shows of them.
+    expect(result!.facts).toMatchObject({ accountSuffix: 'ct-1', authKind: 'oauth' })
     const body = new URLSearchParams(String(fetchMock.mock.calls[0]![1]?.body))
     expect(body.get('grant_type')).toBe('refresh_token')
     expect(body.get('refresh_token')).toBe('old-refresh')

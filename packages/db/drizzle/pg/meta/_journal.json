@@ -421,6 +421,13 @@
       "when": 1796812766231,
       "tag": "0059_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796824876846,
+      "tag": "0060_connection_facts",
+      "breakpoints": true
     }
   ]
 }

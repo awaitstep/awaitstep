@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { storable } from '../lib/connection-fields.js'
 import {
   createTestApp,
   mockDb,
@@ -135,7 +136,12 @@ describe('Cloudflare OAuth routes', () => {
     expect(saved?.tokenStatus).toBe('active')
     // The row carries no expiry: the access token's hour is in credentials.
     expect(saved?.tokenExpiresAt).toBeNull()
-    expect(JSON.parse(saved!.credentials)).toMatchObject({
+    // What a list shows of the grant is stored beside it; the grant itself is not listed.
+    expect(saved).toMatchObject({ authKind: 'oauth', accountSuffix: 'ct-1' })
+    expect(saved).not.toHaveProperty('credentials')
+    expect(
+      JSON.parse((await mockDb.getProviderConnectionById(saved!.id))!.credentials),
+    ).toMatchObject({
       authKind: 'oauth',
       accountId: 'acct-1',
       apiToken: 'access-1',
@@ -459,7 +465,10 @@ describe('Cloudflare OAuth routes', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.id).toBe('c-reconnect')
     expect(rows[0]?.name).toBe('Acme')
-    expect(JSON.parse(rows[0]!.credentials)).toMatchObject({
+    expect(rows[0]).toMatchObject({ authKind: 'oauth', accountSuffix: 'ct-1' })
+    expect(
+      JSON.parse((await mockDb.getProviderConnectionById('c-reconnect'))!.credentials),
+    ).toMatchObject({
       authKind: 'oauth',
       apiToken: 'access-1',
       refreshToken: 'refresh-1',
@@ -527,7 +536,9 @@ describe('Cloudflare OAuth routes', () => {
     expect(back.searchParams.get('oauth')).toBe('error')
     expect(back.searchParams.get('reason')).toBe('save')
     const [row] = (await mockDb.listConnections(TEST_ORG_ID)).data
-    expect(JSON.parse(row!.credentials)).toMatchObject({ refreshToken: 'newer-refresh' })
+    expect(
+      JSON.parse((await mockDb.getProviderConnectionById(row!.id))!.credentials),
+    ).toMatchObject({ refreshToken: 'newer-refresh' })
     // The grant the row now holds is left alone; only the one just issued is withdrawn.
     const revoked = fetchMock.mock.calls
       .filter(([url]) => String(url) === CONFIG.revokeUrl)
@@ -554,6 +565,9 @@ describe('Cloudflare OAuth routes', () => {
       tokenStatus: 'active',
       tokenExpiresAt: null,
       tokenCheckedAt: new Date().toISOString(),
+      accountSuffix: 'ct-1',
+      authKind: 'oauth',
+      canDeploy: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
@@ -732,6 +746,9 @@ describe('Cloudflare OAuth routes', () => {
       tokenStatus: 'active',
       tokenExpiresAt: null,
       tokenCheckedAt: null,
+      accountSuffix: 'ct-1',
+      authKind: 'oauth',
+      canDeploy: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     })
@@ -752,7 +769,7 @@ describe('Cloudflare OAuth routes', () => {
       organizationId: TEST_ORG_ID,
       createdBy: TEST_USER_ID,
       provider: 'cloudflare',
-      credentials: JSON.stringify({
+      ...storable('cloudflare', {
         authKind: 'oauth',
         accountId: 'acct-1',
         apiToken: 'at',

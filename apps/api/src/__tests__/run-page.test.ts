@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { storable } from '../lib/connection-fields.js'
 import { presetPermissions } from '@awaitstep/ir'
 import { runView } from '../lib/run-view-read.js'
 import { hashApiKey } from '../lib/api-key-hash.js'
@@ -39,7 +40,7 @@ beforeEach(async () => {
     createdBy: TEST_USER_ID,
     provider: 'cloudflare',
     name: 'Production',
-    credentials: JSON.stringify({ accountId: 'acct-12345678', apiToken: 'secret-token' }),
+    ...storable('cloudflare', { accountId: 'acct-12345678', apiToken: 'secret-token' }),
   })
   await mockDb.createRun({
     id: 'run-1',
@@ -116,7 +117,7 @@ describe('a run’s page', () => {
   it('names an account the project no longer uses without its account id, and none of another organization', async () => {
     const found = (await mockDb.getRunPage('run-1', 'wf-1', TEST_ORG_ID, TEST_PROJECT_ID))!
     const read = vi.spyOn(mockDb, 'getRunPage')
-    read.mockResolvedValue({ ...found, account: { ...found.account!, credentials: null } })
+    read.mockResolvedValue({ ...found, account: { ...found.account!, accountSuffix: null } })
     expect((await (await app.request(at())).json()).run.account).toEqual({
       name: 'Production',
       suffix: null,

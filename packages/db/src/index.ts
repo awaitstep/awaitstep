@@ -42,6 +42,7 @@ export type {
   ConnectionAccountRow,
   ConnectionListRow,
   ConnectionPlace,
+  ConnectionFacts,
   DeletedConnection,
   ConnectionRefresh,
   ConnectionTokenCheck,

@@ -87,6 +87,7 @@ import type {
   ConnectionPlace,
   ConnectionTokenCheck,
   ConnectionUpdate,
+  ConnectionFacts,
   ConnectionWrite,
   ExpiringConnectionsCheck,
   AvailableConnectionRow,
@@ -988,6 +989,17 @@ export interface DatabaseAdapter
     before: string,
     limit: number,
   ): Promise<Connection[]>
+  /**
+   * Connections stored before their facts were kept beside the credentials
+   * (credentials decrypted), at most `limit` in id order, after `afterId`;
+   * none once every row is derived.
+   */
+  connectionsMissingFacts(
+    limit: number,
+    afterId?: string,
+  ): Promise<Pick<Connection, 'id' | 'provider' | 'credentials'>[]>
+  /** Stores facts derived from those rows, skipping any written since; answers how many took theirs. */
+  storeConnectionFacts(rows: { id: string; facts: ConnectionFacts }[]): Promise<number>
   /** Stores a check unless the row was re-checked since it was read; null when skipped. */
   recordConnectionTokenCheck(
     id: string,
