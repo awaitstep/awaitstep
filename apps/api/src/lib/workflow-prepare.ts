@@ -290,19 +290,29 @@ export async function prepareWorkflow(
   // fold the snapshot they were saved with.
   ir = foldProjectHandlers(foldProjectFiles(ir, projectFiles, { useSnapshot: !isCurrentVersion }))
 
-  // Installed marketplace nodes and the Library are read together: neither
-  // depends on the other. The Library folds the latest published version of
-  // every module and custom node the workflow reaches; the workflow's own
-  // files stay what is validated against the project-file rules.
+  // Installed marketplace nodes, the Library and what the workflow's calls
+  // reach are read together: none depends on another (the Library adds
+  // files, never nodes, and a call is a node). The Library folds the latest
+  // published version of every module and custom node the workflow reaches;
+  // the workflow's own files stay what is validated against the project-file
+  // rules. The reach is judged further down, after the Library's and the
+  // names' findings, so the order of refusals is as it was.
   const ownIr = ir
   const nodeTypesInIR = new Set(ir.nodes.map((n) => n.type))
   const missingFromBuiltin = [...nodeTypesInIR].filter(
     (t) => !t.startsWith(CUSTOM_NODE_TYPE_PREFIX) && !input.nodeRegistry?.registry.get(t),
   )
-  const [installedNodes, libraryFold] = await Promise.all([
+  const [installedNodes, libraryFold, outOfReach] = await Promise.all([
     // Only the installed nodes this workflow uses, named in the statement.
     db.listInstalledNodeBundles(organizationId, missingFromBuiltin),
     foldLibrary(db, { projectId: workflow.projectId, workspaceId: workflow.workspaceId }, ir),
+    unreachableCalls(
+      db,
+      workflow.id,
+      organizationId,
+      ownIr,
+      input.provider ? { provider: input.provider, connectionId: input.connectionId } : undefined,
+    ),
   ])
   checked.push('library')
   if (input.refuseProjectLibrary && libraryFold.projectItemCount > 0) {
@@ -370,15 +380,11 @@ export async function prepareWorkflow(
   }
 
   // What it calls must be within its reach: a save only warned of it.
-  const unreachable: PrepareDiagnostic[] = (
-    await unreachableCalls(
-      db,
-      workflow.id,
-      organizationId,
-      ir,
-      input.provider ? { provider: input.provider, connectionId: input.connectionId } : undefined,
-    )
-  ).map(({ nodeId, message }) => ({ source: 'ir', message, nodeId }))
+  const unreachable: PrepareDiagnostic[] = outOfReach.map(({ nodeId, message }) => ({
+    source: 'ir',
+    message,
+    nodeId,
+  }))
   if (unreachable.length > 0) {
     if (!lenient) {
       const [first, ...rest] = unreachable
