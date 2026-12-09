@@ -229,6 +229,24 @@ describe.each([
       expect(orgs.map((o) => o.projectCount)).toEqual([0])
     })
 
+    it('reads a workspace’s roster only as far as its reader is sent it', async () => {
+      const sales = async (people?: 'none' | 'named' | 'addressed') =>
+        (await h.adapter.listWorkspacesByProject('p-101', 'u-eve', people)).find(
+          (w) => w.slug === 'sales',
+        )!
+      const everyone = (await sales()).members
+      expect(everyone.length).toBeGreaterThan(1)
+      expect(everyone.every((person) => typeof person.email === 'string')).toBe(true)
+      // The same people, but no address except the reader's own.
+      const named = (await sales('named')).members
+      expect(named.map((person) => person.id)).toEqual(everyone.map((person) => person.id))
+      expect(named.filter((person) => person.email !== null).map((person) => person.id)).toEqual([
+        'u-eve',
+      ])
+      // A key is sent no roster, so none is read.
+      expect((await sales('none')).members).toEqual([])
+    })
+
     it('lists each org with the caller’s own grants and the health of what they can open', async () => {
       const run = (id: string, workflowId: string, status: string, createdAt: string) => ({
         id,

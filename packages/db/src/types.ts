@@ -1816,11 +1816,18 @@ export interface WorkflowInProjectAccess extends WorkflowAccess {
 export interface WorkspacePersonRow extends GrantRows {
   id: string
   name: string
-  email: string
+  /** Null where the read was asked for the reader's own address only, and this is someone else. */
+  email: string | null
   image: string | null
   /** Their latest session's activity, or null. */
   lastActiveAt: string | null
 }
+
+/**
+ * How much of each workspace's roster a list reads: none of it, everyone with
+ * only the reader's own address, or everyone with their address.
+ */
+export type WorkspacePeopleRead = 'none' | 'named' | 'addressed'
 
 /** One row of Project settings → Members: everyone who can open any of its workspaces. */
 export interface ProjectMemberRow {

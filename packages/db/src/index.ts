@@ -174,6 +174,7 @@ export type {
   WorkflowScope,
   WorkflowInProjectAccess,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
   ProjectMemberRow,
   OrgMemberPlace,
   OrgMemberRow,

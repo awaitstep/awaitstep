@@ -178,6 +178,7 @@ import type {
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
   ProjectMemberRow,
   OrgMemberRow,
   PersonAccessRows,
@@ -419,7 +420,11 @@ export interface DatabaseAdapter
 
   // Workspaces
   /** The project's workspaces the user can open, with counts and people. */
-  listWorkspacesByProject(projectId: string, userId: string): Promise<WorkspaceOverview[]>
+  listWorkspacesByProject(
+    projectId: string,
+    userId: string,
+    people?: WorkspacePeopleRead,
+  ): Promise<WorkspaceOverview[]>
   /**
    * Null when the slug is taken in the project (checked in the statement).
    * With `members`, they are written in the same unit; the caller checked

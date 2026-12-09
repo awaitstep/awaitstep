@@ -240,6 +240,7 @@ import type {
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
   ProjectMemberRow,
   OrgMemberRow,
   PersonAccessRows,
@@ -947,8 +948,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
 
   // Workspaces
-  listWorkspacesByProject(projectId: string, userId: string): Promise<WorkspaceOverview[]> {
-    return this._workspaces.listByProject(projectId, userId)
+  listWorkspacesByProject(
+    projectId: string,
+    userId: string,
+    people?: WorkspacePeopleRead,
+  ): Promise<WorkspaceOverview[]> {
+    return this._workspaces.listByProject(projectId, userId, people)
   }
   createWorkspace(
     data: CreateWorkspaceData,

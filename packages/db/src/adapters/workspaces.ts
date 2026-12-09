@@ -9,6 +9,7 @@ import type {
   WorkspaceGrant,
   WorkspaceOverview,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
 } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
@@ -41,6 +42,7 @@ export class WorkspacesAdapter {
   async listByProject(
     projectId: string,
     userId: string,
+    people: WorkspacePeopleRead = 'addressed',
     now = new Date(),
   ): Promise<WorkspaceOverview[]> {
     const p = aliasedTable(this.t.projects, 'p')
@@ -61,7 +63,14 @@ export class WorkspacesAdapter {
         projectName: p.name,
         projectLockedAt: p.lockedAt,
         siblings: this.fields.workspaceCount(p.id),
-        members: this.fields.workspacePeople(w.id, p.id, p.organizationId),
+        // The roster is a list per workspace with a session read per person:
+        // built only for a reader who is sent it, with the addresses they may see.
+        members:
+          people === 'none'
+            ? sql`null`
+            : this.fields.workspacePeople(w.id, p.id, p.organizationId, {
+                ...(people === 'named' && { emailOnlyOf: userId }),
+              }),
         orgRole,
         projectGrant: pm.role,
         workspaceGrant: wm.role,
