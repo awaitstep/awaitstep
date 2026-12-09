@@ -140,3 +140,12 @@ When **Wait for Completion** is on, the node's value is the output Cloudflare re
 ## Error handling
 
 With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the sub-workflow node in a **Try/Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
+
+## Calls that loop back
+
+A workflow that starts itself would start a new run with every run, and each of those would start another.
+
+- **A node that names its own workflow is refused.** A save warns about it, and a deploy, a test session and a local run refuse it, with `This calls "X", which is the one it is in`.
+- **A chain may be five calls deep.** A calls B, B calls C, and so on: the fifth workflow in a row may still call a sixth, and the sixth may call nothing. Its Call Workflow node fails with `Workflow "X" was not started: this run is already 5 calls deep`, and is not retried. This is what stops two workflows that call each other, which nothing checks when you deploy.
+
+To keep the count, a run that a Call Workflow node started has `_depth` and a number at the end of its instance id, for example `0b6c…_depth2`. A function has no run id, so a Call Function node sends the count in the `x-awaitstep-call-depth` header, and a function that starts a workflow counts on from it. A function called from outside AwaitStep starts its own chain.

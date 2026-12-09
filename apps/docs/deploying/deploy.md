@@ -109,6 +109,8 @@ When it finishes, the card reads "v4 is live" and shows the run URL with a copy 
 
 If it fails, the card reads "Deploy failed" and "Stopped at" the phase. Before the upload, the card says "What went wrong", that nothing changed on Cloudflare and which version is still serving. After it, the heading is "What Cloudflare said". **Retry deploy** tries again and **Back to settings** returns to the form.
 
+A first deploy that fails after the upload may have left its worker on the account. AwaitStep deletes it when the workflow is not live anywhere. If that fails, the error names the worker to delete in Cloudflare.
+
 If the page loses its connection to the deploy, the card reads "Lost the connection". The deploy may still be running. Check the Deployments tab before you deploy again.
 
 ## Cancel a deploy
@@ -126,7 +128,9 @@ Taking a deploy down stops the worker on one account. The workflow, its versions
 3. If it is live on more than one account, choose which one.
 4. Confirm.
 
-The worker stops answering on that account. Runs already going finish. Other accounts are not touched. You can deploy it again at any time: the Deployments tab keeps the row as **Taken down** with a **Redeploy** button.
+The worker stops answering on that account, and its Cloudflare Workflow is deleted with it: runs still going, sleeping or waiting there end. Their history stays in AwaitStep. Other accounts are not touched. You can deploy it again at any time: the Deployments tab keeps the row as **Taken down** with a **Redeploy** button.
+
+If Cloudflare refuses the take down (a token that no longer works, an account that is closed), the dialog says so and offers **Remove here**, which project admins can use. Use it only when you cannot fix the account: the deploy is recorded as taken down, and the worker stays on Cloudflare for you to delete there. Until then the workflow, its workspace and its project cannot be deleted.
 
 If the version live on that account is [locked](./versions.md#lock-a-version), **Take down** is off and the dialog offers **Unlock**. The same lock stops **Delete** while it is live on any account.
 
