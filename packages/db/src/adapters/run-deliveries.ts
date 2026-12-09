@@ -239,9 +239,34 @@ export class RunDeliveriesAdapter {
               .delete(s)
               .where(inArray(s.runId, runs(lte(r.generation, d.generation), another)))
               .returning({ id: s.id }),
+            this.anotherRunTakesOver(tx, d, runs(lte(r.generation, d.generation), another)),
           ]
         : []),
     ]
+  }
+
+  /**
+   * Another instance under an id a tracker has reported before is another run, known by a later creation
+   * time on the platform: it is its own version's, began when it was first heard of, and what the earlier
+   * one was started with is not its. Written here, before the run is moved on, and not by `runUpsert`:
+   * a statement rewrites the index of every column it names, changed or not, and these columns carry
+   * three of the run's indexes. Named there they cost every delivery of every run three written rows.
+   */
+  private anotherRunTakesOver(tx: AnyTable, d: RunDeliveryRecord, earlierInstance: AnyTable) {
+    const { runs: r, versions: v } = this.t
+    return tx
+      .update(r)
+      .set({
+        // Null once the version is deleted; its number is kept.
+        versionId: sql`(select ${v.id} from ${v} where ${v.id} = ${d.versionId} and ${v.workflowId} = ${r.workflowId})`,
+        versionNumber: d.versionNumber,
+        createdAt: d.at,
+        trigger: 'direct',
+        params: null,
+        contentType: null,
+      })
+      .where(inArray(r.id, earlierInstance))
+      .returning({ id: r.id })
   }
 
   /**
@@ -322,12 +347,6 @@ export class RunDeliveriesAdapter {
     // that contradicts it gets in. The tracker says it again the next time it asks, if it is still so.
     const settling = sql`((excluded.status = 'paused') <> (${r.status} = 'paused') and excluded.status_at < ${r.controlAt} + ${sql.raw(String(CONTROL_SETTLE_MS))})`
     const statusStands = sql`((excluded.status_at >= ${r.controlAt} and not ${settling}) or ${r.status} = excluded.status or excluded.status in (${ended}))`
-    // Another instance under an id a tracker has reported before is another run, known by a later creation
-    // time on the platform: it is its own version's, began when it was first heard of, and what the earlier
-    // one was started with is not its.
-    const anotherRun = sql`(${current} and ${r.generation} > 0 and ${r.instanceAt} > 0 and excluded.instance_at > ${r.instanceAt})`
-    const ofAnotherRun = (column: AnyTable, name: string) =>
-      sql`case when ${anotherRun} then ${said(name)} else ${column} end`
     const newer = sql`(${current} and excluded.run_rev > ${storedRev} and ${statusStands})`
     // The same state of the run in two parts: the part after the first leaves the output and error out, and
     // the two may land in either order.
@@ -349,13 +368,9 @@ export class RunDeliveriesAdapter {
     return this.fromKeyInsert(tx, row, d, room)
       .onConflictDoUpdate({
         target: [r.workflowId, r.connectionId, r.instanceId],
+        // What says which run this is (its version, when it began, how it was started) is not named
+        // here: `anotherRunTakesOver` writes it, for the one delivery in which it changes.
         set: {
-          versionId: ofAnotherRun(r.versionId, 'version_id'),
-          versionNumber: ofAnotherRun(r.versionNumber, 'version_number'),
-          createdAt: ofAnotherRun(r.createdAt, 'created_at'),
-          trigger: ofAnotherRun(r.trigger, 'trigger'),
-          params: sql`case when ${anotherRun} then null else ${r.params} end`,
-          contentType: sql`case when ${anotherRun} then null else ${r.contentType} end`,
           generation: sql`case when ${later} then excluded.generation else ${r.generation} end`,
           // The platform's creation time of the instance, once its code has run: kept until a tracker
           // knows another, so a later instance is told from this one.
