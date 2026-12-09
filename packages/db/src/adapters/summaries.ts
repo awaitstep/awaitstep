@@ -327,6 +327,7 @@ export class SummaryAdapter {
     const r = aliasedTable(this.t.workflowRuns, 'wsr')
     const rl = aliasedTable(this.t.workflowRuns, 'wsrl')
     const r10 = aliasedTable(this.t.workflowRuns, 'wsr10')
+    const rf = aliasedTable(this.t.workflowRuns, 'wsrf')
     const sw = aliasedTable(this.t.workspaces, 'wssw')
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
 
@@ -357,7 +358,10 @@ export class SummaryAdapter {
       sql`x.run_created_at desc, x.run_id desc`,
     )
 
-    const recentInner = sql`select t.run_id, t.run_workflow_id, t.run_workflow_name, t.run_kind, t.run_status, t.run_created_at, t.run_updated_at from (select ${r.id} as run_id, ${r.workflowId} as run_workflow_id, ${wf.name} as run_workflow_name, ${wf.kind} as run_kind, ${r.status} as run_status, ${r.createdAt} as run_created_at, ${r.updatedAt} as run_updated_at, row_number() over (partition by ${r.workflowId} order by ${r.createdAt} desc, ${r.id} desc) as rn from ${aliasedFrom(r)} inner join ${aliasedFrom(wf)} on ${wf.id} = ${r.workflowId} where ${wf.workspaceId} = ${w.id} and ${r.status} in ('complete', 'errored', 'terminated')) t where t.rn = 1 order by t.run_created_at desc, t.run_id desc limit 4`
+    // The newest finished run of each item, read from the new end of that item's own runs. The list shows
+    // four: ranking every finished run in the workspace to find them read each of them on every open.
+    const latestFinishedId = sql`(select ${rf.id} from ${aliasedFrom(rf)} where ${rf.workflowId} = ${wf.id} and ${rf.status} in ('complete', 'errored', 'terminated') order by ${rf.createdAt} desc, ${rf.id} desc limit 1)`
+    const recentInner = sql`select ${r.id} as run_id, ${r.workflowId} as run_workflow_id, ${wf.name} as run_workflow_name, ${wf.kind} as run_kind, ${r.status} as run_status, ${r.createdAt} as run_created_at, ${r.updatedAt} as run_updated_at from ${aliasedFrom(wf)} inner join ${aliasedFrom(r)} on ${r.id} = ${latestFinishedId} where ${wf.workspaceId} = ${w.id} order by ${r.createdAt} desc, ${r.id} desc limit 4`
     const recent = this.jsonList(
       [
         ['id', sql`x.run_id`],

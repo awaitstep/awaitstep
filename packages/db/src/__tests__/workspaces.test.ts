@@ -123,6 +123,36 @@ describe.each([
       expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(overview!.counts.runs24h)
     })
 
+    it('shows each item’s newest finished run, newest first, passing over the ones still going', async () => {
+      const recent = async () =>
+        (await h.adapter.workspacePageOverview('ws-sales', NOW))!.recent.map((run) => [
+          run.id,
+          run.workflowId,
+          run.status,
+        ])
+      // The function's only call is still running: it has no finished run to show.
+      expect(await recent()).toEqual([
+        ['r-5', 'wf-sync', 'errored'],
+        ['r-3', 'wf-enrich', 'complete'],
+      ])
+      // A newer run that has not ended moves nothing; one that has takes its item's place.
+      const run = (id: string, workflowId: string, status: string, minutesBack: number) => {
+        const createdAt = new Date(NOW.getTime() - minutesBack * 60 * 1000).toISOString()
+        return { id, workflowId, versionId: null, connectionId: null, instanceId: id, status, createdAt, updatedAt: createdAt } // prettier-ignore
+      }
+      await h.db
+        .insert(h.schema.workflowRuns)
+        .values([
+          run('r-going', 'wf-enrich', 'running', 5),
+          run('r-ended', 'wf-fn', 'terminated', 10),
+        ])
+      expect(await recent()).toEqual([
+        ['r-ended', 'wf-fn', 'terminated'],
+        ['r-5', 'wf-sync', 'errored'],
+        ['r-3', 'wf-enrich', 'complete'],
+      ])
+    })
+
     it('tallies a failing item over its last ten runs, however many it has', async () => {
       const tallies = async () =>
         (await h.adapter.workspacePageOverview('ws-sales', NOW))!.needsAttention.map((row) => [
