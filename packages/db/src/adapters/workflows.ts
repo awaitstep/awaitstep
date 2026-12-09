@@ -60,12 +60,42 @@ export class WorkflowsAdapter {
       .select(
         this.db.select(fields).from(ws).where(pick).orderBy(asc(ws.createdAt), asc(ws.id)).limit(1),
       )
-      .returning()
+      .returning(this.columns())
     return (rows[0] as Workflow | undefined) ?? null
   }
 
+  /**
+   * A workflow as its reads and writes answer it: each column by name, so one
+   * added to the table reaches no response until it is listed here.
+   */
+  private columns() {
+    const wf = this.table
+    return {
+      id: wf.id,
+      projectId: wf.projectId,
+      workspaceId: wf.workspaceId,
+      createdBy: wf.createdBy,
+      name: wf.name,
+      description: wf.description,
+      kind: wf.kind,
+      currentVersionId: wf.currentVersionId,
+      envVars: wf.envVars,
+      triggerCode: wf.triggerCode,
+      dependencies: wf.dependencies,
+      deployConfig: wf.deployConfig,
+      sharedBy: wf.sharedBy,
+      sharedAt: wf.sharedAt,
+      createdAt: wf.createdAt,
+      updatedAt: wf.updatedAt,
+    }
+  }
+
   async getById(id: string): Promise<Workflow | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
+    const rows = await this.db
+      .select(this.columns())
+      .from(this.table)
+      .where(eq(this.table.id, id))
+      .limit(1)
     return rows[0] ?? null
   }
 
@@ -157,7 +187,7 @@ export class WorkflowsAdapter {
         updatedAt: new Date().toISOString(),
       })
       .where(and(eq(this.table.id, id), unchanged))
-      .returning()
+      .returning(this.columns())
     return (rows[0] as Workflow | undefined) ?? null
   }
 
