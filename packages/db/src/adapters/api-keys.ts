@@ -683,6 +683,10 @@ export class ApiKeysAdapter {
         ? sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyProjects, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
         : sql`exists (select 1 from ${aliasedFrom(aliasedTable(this.t.apiKeyWorkspaces, 'rl'))} where ${sql`rl.key_id`} = ${k.id} and ${sql`rl.revoked_at`} is null)`
 
+    // The slice this call stamped: the key's statement runs only behind it.
+    const stamped = aliasedTable(scopeTable, 'rs')
+    const stampedPlace = target.level === 'project' ? stamped.projectId : stamped.workspaceId
+    const sliceRevoked = sql`exists (select 1 from ${aliasedFrom(stamped)} where ${stamped.keyId} = ${k.id} and ${stampedPlace} = ${placeId} and ${stamped.revokedAt} = ${now})`
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       tx
         .update(scopeTable)
@@ -701,7 +705,7 @@ export class ApiKeysAdapter {
         .set({
           revokedAt: sql`case when ${k.revokedAt} is null and not ${live} then ${now} else ${k.revokedAt} end`,
         })
-        .where(eq(k.id, target.keyId))
+        .where(and(eq(k.id, target.keyId), sliceRevoked))
         .returning(this.revokedColumns(k)),
     ])
     const [sliceRows, keyRows] = results as [{ keyId: string }[], RevokedApiKey[]]

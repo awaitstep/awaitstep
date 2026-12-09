@@ -10,7 +10,8 @@ import {
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 // A key's hash is read back only by a revoke, which hands it to whatever
-// caches keys. Lists and request-time auth never carry it.
+// caches keys. Lists and request-time auth never carry it, and dropping one
+// place's slice of a key can only ever touch a key that had a slice there.
 
 const RECORD = [
   'createdAt',
@@ -134,5 +135,33 @@ describe.each([
     })
     expect(last?.revokedAt).not.toBeNull()
     expect(await alive('k-two')).toBe(0)
+  })
+
+  it('leaves a key alive when the place asked to drop its slice never had one', async () => {
+    await mint('k-org', { level: 'organization' })
+    await mint('k-ws', { level: 'workspace', projectId: 'p-101', workspaceIds: ['ws-sales'] })
+    await mint('k-proj', { level: 'project', projectIds: ['p-101'] })
+
+    // No project slice on an organization key or a workspace key; none for p-202 on k-proj;
+    // no workspace slice on a project key.
+    const refused = [
+      await h.adapter.revokeApiKeyScope({ level: 'project', keyId: 'k-org', projectId: 'p-101' }),
+      await h.adapter.revokeApiKeyScope({ level: 'project', keyId: 'k-ws', projectId: 'p-101' }),
+      await h.adapter.revokeApiKeyScope({ level: 'project', keyId: 'k-proj', projectId: 'p-202' }),
+      await h.adapter.revokeApiKeyScope({
+        level: 'workspace',
+        keyId: 'k-proj',
+        workspaceId: 'ws-sales',
+      }),
+      await h.adapter.revokeApiKeyScope({
+        level: 'workspace',
+        keyId: 'k-org',
+        workspaceId: 'ws-g',
+      }),
+    ]
+    expect(refused).toEqual([null, null, null, null, null])
+    expect(await alive('k-org')).toBe(1)
+    expect(await alive('k-ws')).toBe(1)
+    expect(await alive('k-proj')).toBe(1)
   })
 })
