@@ -63,6 +63,7 @@ import type {
   LibraryItemSources,
   LibraryOwnerScope,
   LibraryOwnerTree,
+  LibraryTreeFile,
   LibraryItemUpdateOutcome,
   LibraryMoveOutcome,
   LibraryKind,
@@ -71,7 +72,6 @@ import type {
   LibrarySummaryScope,
   LibraryUsages,
   LibraryVersionDetail,
-  LibraryVersionFileSummary,
   LibraryVersionImports,
   LibraryResolvedModule,
   LibraryVersionListItem,
@@ -2621,10 +2621,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean> {
     return this._libraryFileWrites.remove(removal)
   }
-  getLibraryTree(
-    itemId: string,
-    kind: LibraryKind,
-  ): Promise<{ files: LibraryFileSummary[]; published: LibraryVersionFileSummary[] }> {
+  getLibraryTree(itemId: string, kind: LibraryKind): Promise<LibraryTreeFile[]> {
     return this._libraryVersions.tree(itemId, kind)
   }
   getLibraryOwnerTree(scope: LibraryOwnerScope): Promise<LibraryOwnerTree> {

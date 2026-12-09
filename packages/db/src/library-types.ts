@@ -145,15 +145,6 @@ export interface LibraryVersionFile {
   size: number
 }
 
-/** A published file's metadata, read out of the version row without its source. */
-export interface LibraryVersionFileSummary {
-  version: string
-  path: string
-  hash: string
-  size: number
-  publishedAt: string
-}
-
 export interface LibraryVersionListItem {
   version: string
   seq: number
@@ -308,6 +299,22 @@ export interface LibraryOwnerScope {
   workspaceId: string | null
 }
 
+/**
+ * A file in an item's tree as its page lists it. A published one is
+ * read-only, sits under its version's folder (`1.0.0/template.ts`) and
+ * carries when the version was published as `updatedAt`.
+ */
+export interface LibraryTreeFile {
+  path: string
+  hash: string
+  size: number
+  updatedAt: string
+  readOnly: boolean
+}
+
+/** The same file as the explorer draws it. */
+export type LibraryExplorerFile = Pick<LibraryTreeFile, 'path' | 'hash' | 'readOnly'>
+
 /** An item in its owner's tree: the Library IDE's explorer row with its files. */
 export interface LibraryOwnerTreeItem {
   id: string
@@ -317,9 +324,8 @@ export interface LibraryOwnerTreeItem {
   latestVersion: string | null
   /** When it was last saved: the item's own change or its newest file write, as ISO text. */
   savedAt: string
-  files: LibraryFileSummary[]
-  /** A node's published files (all but the icon); empty for a module. */
-  published: LibraryVersionFileSummary[]
+  /** The working copy, then a node's published files (all but the icon), read-only. */
+  files: LibraryExplorerFile[]
 }
 
 /** One owner's items with their trees, and (for a workspace) the project's modules it may import. */
