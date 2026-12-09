@@ -415,7 +415,7 @@ export class SummaryAdapter {
         },
         description: w.description,
         olderSiblings: sql<number>`(select count(*) from ${aliasedFrom(older)} where ${older.projectId} = ${w.projectId} and (${older.createdAt} < ${w.createdAt} or (${older.createdAt} = ${w.createdAt} and ${older.id} < ${w.id})))`,
-        runsByHour: this.fields.runsByHour(w.id, now),
+        runsByHour: this.fields.runsByHour(workspaceId, now),
         people: this.fields.workspacePeople(w.id, p.id, p.organizationId, { activity: false }),
         needsAttention: attention,
         recent,
@@ -505,7 +505,7 @@ export class SummaryAdapter {
         deployCount: sql`(select count(*) from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id})`,
         dayCounts,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
-        byHour: this.fields.runsByHour(w.id, now, wf.id),
+        byHour: this.fields.runsByHour(null, now, workflowId),
         p50Ms: tookPercentile(this.t, wf, since, 50),
         p95Ms: tookPercentile(this.t, wf, since, 95),
       })
