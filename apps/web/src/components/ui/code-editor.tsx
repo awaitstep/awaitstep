@@ -1,9 +1,9 @@
-import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { Suspense, useState, useEffect, useRef, useMemo, useCallback, useId } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { debounce } from '../../lib/debounce'
 import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
-import { configureMonaco } from '../../lib/monaco/setup'
+import { configureMonaco, snippetModelPath } from '../../lib/monaco/setup'
 import { BASE_EDITOR_OPTIONS, FULLSCREEN_EDITOR_OPTIONS } from '../../lib/monaco/options'
 import { useMonacoTheme } from '../../lib/monaco/theme'
 import { MonacoEditor } from '../../lib/monaco/runtime'
@@ -44,6 +44,8 @@ export function CodeEditor({
   onValidate,
 }: CodeEditorProps) {
   const monacoTheme = useMonacoTheme()
+  const instanceId = useId()
+  const modelPath = path ?? snippetModelPath(instanceId, language)
   const [mounted, setMounted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [localValue, setLocalValue] = useState(value)
@@ -165,7 +167,7 @@ export function CodeEditor({
               height="100%"
               language={language}
               value={displayValue}
-              path={path}
+              path={modelPath}
               onChange={(v) => handleChange(v ?? '')}
               onMount={handleMount}
               onValidate={handleValidate}
@@ -208,7 +210,7 @@ export function CodeEditor({
           height={height}
           language={language}
           value={displayValue}
-          path={path}
+          path={modelPath}
           onChange={(v) => handleChange(v ?? '')}
           onMount={handleMount}
           onValidate={handleValidate}

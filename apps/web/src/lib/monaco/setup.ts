@@ -178,6 +178,23 @@ export function workflowModelPath(workflowId: string, file: string): string {
 
 const MODEL_PATH_PREFIX = 'awaitstep://workflow/'
 
+const SNIPPET_EXTENSIONS: Record<string, string> = {
+  typescript: '.ts',
+  javascript: '.js',
+  json: '.json',
+}
+
+/**
+ * Model URI for an editor that is not bound to a file (a node field, a step
+ * body). Monaco's TypeScript worker picks a file's kind from its extension
+ * and, with `allowJs` on, reads an extensionless URI as JavaScript, which
+ * flags TypeScript syntax (`as`, type annotations) as errors. The extension
+ * follows the editor's language; `key` keeps each editor's model its own.
+ */
+export function snippetModelPath(key: string, language: string): string {
+  return `awaitstep://snippet/${encodeURIComponent(key)}${SNIPPET_EXTENSIONS[language] ?? ''}`
+}
+
 /**
  * Inverse of {@link workflowModelPath} for URIs Monaco hands back (markers,
  * model lists). Null for anything that is not a workflow file model.
