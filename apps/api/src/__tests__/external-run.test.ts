@@ -1073,7 +1073,7 @@ describe('POST /api/run/:workflowId', () => {
       // A probe answers where it is live without reading any account's credentials.
       const credentialReads = [
         vi.spyOn(mockDb, 'getConnectionDeployedWith'),
-        vi.spyOn(mockDb, 'getDeployedAccount'),
+        vi.spyOn(mockDb, 'getTakedownTarget'),
         vi.spyOn(mockDb, 'getProviderConnectionById'),
       ]
       const res = await ask('wf-1', PROJECT_KEY)

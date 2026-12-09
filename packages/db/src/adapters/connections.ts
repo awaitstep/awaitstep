@@ -404,27 +404,6 @@ export class ConnectionsAdapter {
   }
 
   /**
-   * The account a takedown calls the provider with, by `deployedWith`'s rule:
-   * the connection alone, credentials decrypted and renewed when due, without
-   * what a run start reads beside it.
-   */
-  async getDeployedAccount(
-    id: string,
-    organizationId: string,
-    workflowId: string,
-  ): Promise<Connection | null> {
-    const rows = await this.db
-      .select()
-      .from(this.table)
-      .where(this.deployedWith(id, organizationId, workflowId))
-      .limit(1)
-    const row = (rows[0] as Connection | undefined) ?? null
-    if (!row) return null
-    row.credentials = await this.tryDecrypt(row.credentials)
-    return this.withFresh(row)
-  }
-
-  /**
    * The organization's connection, only if the workflow has a successful
    * deployment made with it — one statement, with what a run start reads
    * beside it. What a trigger may start: the workflow it deployed there,
@@ -490,7 +469,6 @@ export class ConnectionsAdapter {
     organizationId: string,
     workflowId: string,
   ): Promise<TakedownTarget | null> {
-    const d = aliasedTable(this.t.deployments, 'ctd')
     const live = aliasedTable(this.t.deployments, 'ctl')
     const account = accountOf(this.t.deployments, connectionId, workflowId)
     const newestDeploy = (column: SQL | AnyTable) =>
@@ -503,13 +481,7 @@ export class ConnectionsAdapter {
         liveLocked: lockedLiveVersion(this.t, workflowId, connectionId),
       })
       .from(this.table)
-      .where(
-        and(
-          eq(this.table.id, connectionId),
-          eq(this.table.organizationId, organizationId),
-          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
-        ),
-      )
+      .where(this.deployedWith(connectionId, organizationId, workflowId))
       .limit(1)
     const row =
       (rows[0] as (Connection & { liveVersion: number | null; liveLocked: unknown }) | undefined) ??

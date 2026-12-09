@@ -603,34 +603,6 @@ export class EnvVarsAdapter {
   }
 
   /**
-   * The names of `names` that no row supplies at the place, in the order
-   * given: `findByNames`' rule for where a name resolves, answered in one
-   * statement that reads no value.
-   */
-  async missingNames(
-    organizationId: string,
-    names: readonly string[],
-    projectId?: string | null,
-    workspaceId?: string | null,
-  ): Promise<string[]> {
-    if (names.length === 0) return []
-    const v = aliasedTable(this.table, 'mv')
-    // One bound JSON list, unpacked in order: never a parameter per name.
-    const json = JSON.stringify(names)
-    const listed =
-      this.dialect === 'pg'
-        ? sql`json_array_elements_text(${json}::json) with ordinality as listed(value, key)`
-        : sql`json_each(${json}) as listed`
-    const supplied = sql`exists (select 1 from ${aliasedFrom(v)} where ${v.organizationId} = ${organizationId} and ${v.name} = listed.value and ${this.resolvesAt(v, projectId, workspaceId)})`
-    const rows: { name: string }[] = await this.db
-      .select({ name: sql<string>`listed.value` })
-      .from(listed)
-      .where(sql`not ${supplied}`)
-      .orderBy(sql`listed.key`)
-    return rows.map((row) => row.name)
-  }
-
-  /**
    * One row per name — the closest level's, chosen in the statement — for
    * every name in `names` set at the workspace, its project or the org.
    * Without a workspace, the project (only its variables that apply to every workspace) and the org; without a project, the

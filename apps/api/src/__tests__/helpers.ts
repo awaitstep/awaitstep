@@ -1511,9 +1511,6 @@ const mockDb: DatabaseAdapter = {
     const found = deployedWith(named, organizationId, workflowId)
     return found ? { id: found.connection.id, provider: found.connection.provider } : null
   },
-  async getDeployedAccount(id, organizationId, workflowId) {
-    return deployedWith(id, organizationId, workflowId)?.connection ?? null
-  },
   async getConnectionForProject(id, organizationId) {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
@@ -2971,11 +2968,6 @@ const mockDb: DatabaseAdapter = {
       .sort((a, b) => envVarRank(a) - envVarRank(b))
     const seen = new Set<string>()
     return inPlace.filter((v) => !seen.has(v.name) && seen.add(v.name) !== null)
-  },
-  async missingEnvVarNames(organizationId, names, projectId, workspaceId) {
-    const found = await mockDb.findEnvVarsByNames(organizationId, names, projectId, workspaceId)
-    const supplied = new Set(found.map((v) => v.name))
-    return names.filter((name) => !supplied.has(name))
   },
 
   // Installed Nodes

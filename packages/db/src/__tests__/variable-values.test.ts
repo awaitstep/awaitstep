@@ -159,51 +159,6 @@ describe.each([
     ])
   })
 
-  it('names what a place cannot supply by the rule a deploy resolves with, reading no value', async () => {
-    await adapter.createEnvVar(variable('v-org', ORG, 'REGION', 'eu'))
-    await adapter.createEnvVar(variable('v-org-s', ORG, 'ORG_SECRET', 's3cret', true))
-    await adapter.createEnvVar(variable('v-p', P101, 'API_URL', 'https://101.test'))
-    await adapter.createEnvVar(variable('v-ws', SALES, 'WS_ONLY', 'sales'))
-    // A project variable listed for one workspace only, and an org one listed for another project.
-    await adapter.createEnvVarWithReach(variable('v-listed', P101, 'LISTED', 'x'), ['ws-sales'])
-    await adapter.createEnvVarWithReach(variable('v-202', ORG, 'ONLY_202', 'y'), ['p-202'])
-    decrypted.length = 0
-    const names = [
-      'ZETA',
-      'WS_ONLY',
-      'ORG_SECRET',
-      'LISTED',
-      'API_URL',
-      'ONLY_202',
-      'REGION',
-      'ALPHA',
-    ]
-
-    const check = async (projectId?: string, workspaceId?: string) => {
-      const missing = await adapter.missingEnvVarNames('org-acme', names, projectId, workspaceId)
-      // The same answer as resolving them and seeing what did not come back.
-      const found = await adapter.findEnvVarsByNames('org-acme', names, projectId, workspaceId)
-      const supplied = new Set(found.map((row) => row.name))
-      expect(missing).toEqual(names.filter((n) => !supplied.has(n)))
-      return missing
-    }
-    // Without a workspace: only what every workspace of the project would get. In the order asked.
-    expect(await check('p-101')).toEqual(['ZETA', 'WS_ONLY', 'LISTED', 'ONLY_202', 'ALPHA'])
-    expect(await check('p-101', 'ws-sales')).toEqual(['ZETA', 'ONLY_202', 'ALPHA'])
-    expect(await check('p-202')).toEqual(['ZETA', 'WS_ONLY', 'LISTED', 'API_URL', 'ALPHA'])
-    expect(await check()).toEqual(['ZETA', 'WS_ONLY', 'LISTED', 'API_URL', 'ONLY_202', 'ALPHA'])
-    expect(await adapter.missingEnvVarNames('org-globex', ['REGION'], 'p-g')).toEqual(['REGION'])
-    expect(await adapter.missingEnvVarNames('org-acme', [], 'p-101')).toEqual([])
-  })
-
-  it('reads no value to name what is missing', async () => {
-    await adapter.createEnvVar(variable('v-org-s', ORG, 'ORG_SECRET', 's3cret', true))
-    expect(await adapter.missingEnvVarNames('org-acme', ['ORG_SECRET', 'NOPE'], 'p-101')).toEqual([
-      'NOPE',
-    ])
-    expect(decrypted).toEqual([])
-  })
-
   it('answers the fields and the places in one write, the secret unread', async () => {
     await adapter.createEnvVarWithReach(variable('v-r', P101, 'TOKEN', 's3cret', true), [
       'ws-sales',

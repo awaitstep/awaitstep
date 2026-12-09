@@ -366,21 +366,21 @@ describe.each([
       expect(await h.adapter.getConnectionDeployedWith('c-2', 'org-acme', 'wf-sync')).toBeNull()
       expect(await h.adapter.getConnectionDeployedWith('c-1', 'org-globex', 'wf-enrich')).toBeNull()
 
-      // A key's probe and a takedown read by the same rule: the probe two fields, no credentials.
+      // A key's probe and a take down read by the same rule: the probe two fields, no credentials.
       expect(await h.adapter.getLiveAccount('c-1', 'org-acme', 'wf-enrich')).toEqual({
         id: 'c-1',
         provider: 'cloudflare',
       })
-      expect(
-        (await h.adapter.getDeployedAccount('c-1', 'org-acme', 'wf-enrich'))?.credentials,
-      ).toBe(CREDS)
+      expect((await h.adapter.getTakedownTarget('c-1', 'org-acme', 'wf-enrich'))?.credentials).toBe(
+        CREDS,
+      )
       for (const [id, org, workflow] of [
         ['c-2', 'org-acme', 'wf-enrich'],
         ['c-2', 'org-acme', 'wf-sync'],
         ['c-1', 'org-globex', 'wf-enrich'],
       ] as const) {
         expect(await h.adapter.getLiveAccount(id, org, workflow)).toBeNull()
-        expect(await h.adapter.getDeployedAccount(id, org, workflow)).toBeNull()
+        expect(await h.adapter.getTakedownTarget(id, org, workflow)).toBeNull()
       }
     })
 
