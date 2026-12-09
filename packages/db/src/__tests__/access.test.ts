@@ -1401,18 +1401,20 @@ describe.each([
         userId: 'u-eve',
         now: NOW,
       })
-      expect(created).toMatchObject({
+      expect(created).toEqual({
         created: true,
         request: {
           id: 'req-1',
+          workspaceId: 'ws-sales',
           from: { id: 'u-eve', name: 'Eve Park' },
           to: { id: 'u-ama', name: 'Ama Mensah' },
           status: 'pending',
+          alreadyEditing: false,
+          createdAt: NOW,
         },
       })
-      expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toMatchObject({
-        id: 'req-1',
-      })
+      // The insert's own answer is the row as a later read gives it.
+      expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toEqual(created?.request)
       expect(await h.adapter.getOwnAccessRequest('ws-ops', 'u-eve')).toBeNull()
       // Cleo alone runs Globex: nobody else can be asked.
       expect(
