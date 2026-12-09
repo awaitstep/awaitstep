@@ -21,14 +21,14 @@ function createTestDb() {
     CREATE TABLE workflow_runs (id text PRIMARY KEY, workflow_id text NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version_id text, version_number integer, connection_id text, instance_id text NOT NULL, deployed_name text, trigger text, params text, content_type text, response_status integer, duration_ms integer, status text NOT NULL DEFAULT 'queued', output text, error text, generation integer NOT NULL DEFAULT 0, instance_at integer NOT NULL DEFAULT 0, run_rev integer NOT NULL DEFAULT 0, status_at integer NOT NULL DEFAULT 0, control_at integer NOT NULL DEFAULT 0, steps_rev integer NOT NULL DEFAULT 0, steps_said integer, step_names_said integer, step_outputs_said integer, step_details_said integer, heard_at integer, started_at text, ended_at text, ended_by text, created_at text NOT NULL, updated_at text NOT NULL);
     CREATE TABLE deployments (id text PRIMARY KEY, workflow_id text NOT NULL, version_id text, version_number integer, connection_id text, service_name text NOT NULL, service_url text, deployed_name text, status text NOT NULL, error text, created_at text NOT NULL, config_snapshot text);
     CREATE TABLE workflow_run_steps (
-      id text PRIMARY KEY, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+      id text NOT NULL, run_id text NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
       node_id text, step_name text NOT NULL, kind text NOT NULL, step_index integer NOT NULL DEFAULT 1,
       status text NOT NULL, attempt_count integer NOT NULL DEFAULT 1, error text,
       started_at text, ended_at text, output text, output_truncated integer NOT NULL DEFAULT 0, attempts text,
       wait_until text, rev integer NOT NULL DEFAULT 0,
-      created_at text NOT NULL, updated_at text NOT NULL
+      created_at text NOT NULL, updated_at text NOT NULL,
+      PRIMARY KEY (run_id, step_name, kind, step_index)
     );
-    CREATE UNIQUE INDEX idx_workflow_run_steps_identity ON workflow_run_steps (run_id, step_name, kind, step_index);
   `)
   // Bound parameters per statement, to hold every write under D1's cap of 100.
   const params: number[] = []
