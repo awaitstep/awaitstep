@@ -238,14 +238,19 @@ describe.each([
       3,
     )
     expect(outcome.ok).toBe(true)
+    // The icon lives at the item root, so the published folders list the rest, in order, read-only.
     const tree = await h.adapter.getLibraryTree('post', 'node')
-    expect(tree.files.map((f) => f.path)).toEqual(['icon.svg'])
-    // The icon lives at the item root, so the published folders list the rest, in order.
-    expect(tree.published.map((f) => `${f.version}/${f.path}`)).toEqual([
-      '1.0.0/node.json',
-      '1.0.0/template.ts',
+    expect(tree).toEqual([
+      {
+        path: 'icon.svg',
+        hash: 'c',
+        size: 6,
+        updatedAt: expect.stringMatching(/Z$/),
+        readOnly: false,
+      },
+      { path: '1.0.0/node.json', hash: 'a', size: 2, updatedAt: expect.stringMatching(/Z$/), readOnly: true }, // prettier-ignore
+      { path: '1.0.0/template.ts', hash: 'b', size: 1, updatedAt: expect.stringMatching(/Z$/), readOnly: true }, // prettier-ignore
     ])
-    expect(tree.published[0]!.size).toBeTypeOf('number')
     expect(await h.adapter.getLibraryVersionFile('post', '1.0.0', 'template.ts')).toMatchObject({
       path: 'template.ts',
       source: 'x',
@@ -258,7 +263,30 @@ describe.each([
     // A module's versions are its history, not part of its tree.
     await create(item('m'))
     await publish('m', '1.0.0')
-    expect((await h.adapter.getLibraryTree('m', 'module')).published).toEqual([])
+    expect((await h.adapter.getLibraryTree('m', 'module')).map((f) => f.path)).toEqual(['index.ts'])
+    // The newest version's folder comes first.
+    await h.adapter.publishLibraryVersion(
+      {
+        id: 'post@2',
+        item: { itemId: 'post', projectId: 'p-101', workspaceId: 'ws-sales' },
+        version: '1.0.1',
+        expectedSeq: 1,
+        files: [{ path: 'node.json', source: '{}', hash: 'a2', size: 2 }],
+        imports: [],
+        publishedBy: 'u-ama',
+        removePaths: [],
+        rewrite: null,
+        convention: CONVENTION,
+      },
+      3,
+    )
+    expect((await h.adapter.getLibraryTree('post', 'node')).map((f) => f.path)).toEqual([
+      'icon.svg',
+      '1.0.1/node.json',
+      '1.0.0/node.json',
+      '1.0.0/template.ts',
+    ])
+    expect(await h.adapter.getLibraryTree('nope', 'node')).toEqual([])
   })
 
   it('lists one owner’s items with their trees, never another owner’s', async () => {
@@ -302,12 +330,18 @@ describe.each([
     // The project's modules come along by slug only, never another workspace's.
     expect(salesTree.projectModules).toEqual([{ id: 'proj', slug: 'proj', latestVersion: null }])
     const [fmt, post] = sales
-    expect(fmt).toMatchObject({ kind: 'module', latestVersion: null, published: [] })
-    expect(fmt!.files.map((f) => f.path)).toEqual(['index.ts'])
-    expect(fmt!.files[0]).not.toHaveProperty('source')
+    // Path and hash alone: no source, and nothing the explorer does not draw.
+    expect(fmt).toMatchObject({
+      kind: 'module',
+      latestVersion: null,
+      files: [{ path: 'index.ts', hash: 'h1', readOnly: false }],
+    })
+    expect(Object.keys(fmt!.files[0]!).sort()).toEqual(['hash', 'path', 'readOnly'])
     expect(post!.latestVersion).toBe('1.0.0')
-    expect(post!.files.map((f) => f.path)).toEqual(['icon.svg'])
-    expect(post!.published.map((f) => `${f.version}/${f.path}`)).toEqual(['1.0.0/node.json'])
+    expect(post!.files).toEqual([
+      { path: 'icon.svg', hash: 'c', readOnly: false },
+      { path: '1.0.0/node.json', hash: 'a', readOnly: true },
+    ])
 
     const project = await h.adapter.getLibraryOwnerTree({ projectId: 'p-101', workspaceId: null })
     expect(project.items.map((i) => i.slug)).toEqual(['proj'])
@@ -326,11 +360,22 @@ describe.each([
     })
     await publish('fmt', '1.0.0')
     await publish('fmt', '1.0.1')
-    const sources = await h.adapter.getLibraryItemSources('fmt')
-    expect(sources.latest).toEqual({
-      version: '1.0.1',
-      files: files(2).map((f) => ({ path: f.path, source: f.source })),
+    // A module copies its working files alone: its versions are not read.
+    expect((await h.adapter.getLibraryItemSources('fmt')).latest).toBeNull()
+
+    // A node copies its latest version when no draft folder is open.
+    await create(item('pill', { kind: 'node' }))
+    expect((await h.adapter.getLibraryItemSources('pill')).latest).toBeNull()
+    await publish('pill', '1.0.0')
+    await publish('pill', '1.0.1')
+    expect(await h.adapter.getLibraryItemSources('pill')).toEqual({
+      files: [{ path: 'index.ts', source: 'export {}' }],
+      latest: {
+        version: '1.0.1',
+        files: files(2).map((f) => ({ path: f.path, source: f.source })),
+      },
     })
+    expect(await h.adapter.getLibraryItemSources('nope')).toEqual({ files: [], latest: null })
   })
 
   it('writes a bumped file before the version, and refuses when it changed since read', async () => {

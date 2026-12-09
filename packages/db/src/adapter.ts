@@ -32,6 +32,7 @@ import type {
   LibraryItemSources,
   LibraryOwnerScope,
   LibraryOwnerTree,
+  LibraryTreeFile,
   LibraryItemUpdateOutcome,
   LibraryMoveOutcome,
   LibraryKind,
@@ -40,7 +41,6 @@ import type {
   LibrarySummaryScope,
   LibraryUsages,
   LibraryVersionDetail,
-  LibraryVersionFileSummary,
   LibraryVersionImports,
   LibraryResolvedModule,
   LibraryVersionListItem,
@@ -1713,11 +1713,11 @@ export interface DatabaseAdapter
   writeLibraryFile(write: LibraryFileWrite): Promise<LibraryFileSummary | null>
   /** Removes one file; with `imports`, the usage rows nothing imports any longer go with it. True when it was removed. */
   deleteLibraryFile(removal: LibraryFileRemoval): Promise<boolean>
-  /** The working copy's metadata and (for a node) every published file's, in one statement. */
-  getLibraryTree(
-    itemId: string,
-    kind: LibraryKind,
-  ): Promise<{ files: LibraryFileSummary[]; published: LibraryVersionFileSummary[] }>
+  /**
+   * The item's tree as its page lists it: the working copy, then (for a node) every published file
+   * under its version's folder, read-only. One statement.
+   */
+  getLibraryTree(itemId: string, kind: LibraryKind): Promise<LibraryTreeFile[]>
   /** Every item one owner holds, each with its tree: one statement. */
   getLibraryOwnerTree(scope: LibraryOwnerScope): Promise<LibraryOwnerTree>
   /** The working copy with sources and the latest version's files: one statement. */

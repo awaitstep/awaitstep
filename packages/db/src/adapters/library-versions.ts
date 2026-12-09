@@ -1,14 +1,14 @@
 import { aliasedTable, and, desc, eq, ne, sql, type SQL } from 'drizzle-orm'
 import { isUniqueViolation } from '../db-errors.js'
 import type {
-  LibraryFileSummary,
   LibraryItemSources,
   LibraryOwnerScope,
   LibraryOwnerTree,
   LibraryOwnerTreeItem,
+  LibraryExplorerFile,
+  LibraryTreeFile,
   LibraryVersionDetail,
   LibraryVersionFile,
-  LibraryVersionFileSummary,
   LibraryVersionImports,
   LibraryVersionListItem,
   PublishLibraryVersionData,
@@ -22,7 +22,11 @@ import {
   fieldOf,
   isoText,
   jsonArrayOf,
+  jsonBool,
+  jsonObjectOf,
+  nestedJson,
   readJsonArray,
+  readJsonObject,
   type Dialect,
 } from './json-array.js'
 import type { LibraryFields, LibraryTables } from './library-fields.js'
@@ -181,31 +185,24 @@ export class LibraryVersionsAdapter {
   }
 
   /**
-   * The working copy's file metadata and, for a custom node, every
-   * published file but its icon, read out of the version rows in SQL: the
-   * item's tree in one statement. A module's versions are its history, not
-   * part of its tree.
+   * The item's tree as its page lists it, in one statement: the working
+   * copy by path, then, for a custom node, every published file but its icon
+   * under its version's folder, read-only. A module's versions are its
+   * history, not part of its tree.
    */
-  async tree(
-    itemId: string,
-    kind: 'module' | 'node',
-  ): Promise<{ files: LibraryFileSummary[]; published: LibraryVersionFileSummary[] }> {
+  async tree(itemId: string, kind: 'module' | 'node'): Promise<LibraryTreeFile[]> {
     const i = this.t.libraryItems
-    const published = kind === 'module' ? sql`null` : this.publishedJson(i)
     const rows = await this.db
-      .select({ files: fieldOf(this.workingJson(i)), published: fieldOf(published) })
+      .select({ files: fieldOf(this.treeJson(i, kind === 'node', true)) })
       .from(i)
       .where(eq(i.id, itemId))
       .limit(1)
-    return {
-      files: readJsonArray<LibraryFileSummary>(rows[0]?.files),
-      published: readJsonArray<LibraryVersionFileSummary>(rows[0]?.published),
-    }
+    return readJsonArray<LibraryTreeFile>(rows[0]?.files)
   }
 
   /**
    * Every item one owner holds (a workspace, or the project itself), each
-   * with its tree as `tree()` reads it: the Library IDE's explorer in one
+   * with its tree by path and hash alone: the Library IDE's explorer in one
    * statement. Sources stay behind; the IDE reads a file when it opens it.
    */
   async ownerTree(scope: LibraryOwnerScope): Promise<LibraryOwnerTree> {
@@ -237,9 +234,8 @@ export class LibraryVersionsAdapter {
         // The later of the item's own change and its newest file write: when it was last saved.
         // Only for the owner's own items: a project module listed in a workspace's tree has none.
         savedAt: fieldOf(sql`(case when ${own} then ${this.fields.updatedAt(i)} else null end)`),
-        files: fieldOf(sql`(case when ${own} then ${this.workingJson(i)} else null end)`),
-        published: fieldOf(
-          sql`(case when ${own} and ${i.kind} = 'node' then ${this.publishedJson(i)} else null end)`,
+        files: fieldOf(
+          sql`(case when ${own} then ${this.treeJson(i, sql`${i.kind} = 'node'`, false)} else null end)`,
         ),
       })
       .from(i)
@@ -256,7 +252,6 @@ export class LibraryVersionsAdapter {
       latestVersion: string | null
       savedAt: string
       files: unknown
-      published: unknown
     }[]) {
       const latestVersion = row.latestVersion ?? null
       if (!row.own) {
@@ -270,76 +265,71 @@ export class LibraryVersionsAdapter {
         name: row.name,
         latestVersion,
         savedAt: row.savedAt,
-        files: readJsonArray<LibraryFileSummary>(row.files),
-        published: readJsonArray<LibraryVersionFileSummary>(row.published),
+        files: readJsonArray<LibraryExplorerFile>(row.files),
       })
     }
     return { items, projectModules }
   }
 
   /**
-   * The item's working copy with sources, and its latest version's files:
-   * what a duplicate copies, in one statement.
+   * The item's working copy with sources, and a node's latest version with
+   * its files: what a duplicate copies, in one statement. A module copies its
+   * working files alone, so its versions are not read.
    */
   async sources(itemId: string): Promise<LibraryItemSources> {
     const i = this.t.libraryItems
     const f = aliasedTable(this.t.libraryItemFiles, 'lsf')
     const v = aliasedTable(this.t.libraryVersions, 'lsv')
     const working = sql`(select ${jsonArrayOf(this.dialect, { path: f.path, source: f.source }, sql`${f.path}`)} from ${aliasedFrom(f)} where ${f.itemId} = ${i.id})`
-    const latestVersion = sql<
-      string | null
-    >`(select ${v.version} from ${aliasedFrom(v)} where ${v.itemId} = ${i.id} order by ${v.seq} desc limit 1)`
-    const lv = aliasedTable(this.t.libraryVersions, 'lsl')
-    const latestFiles = sql`(select ${lv.files} from ${aliasedFrom(lv)} where ${lv.itemId} = ${i.id} order by ${lv.seq} desc limit 1)`
+    // The version's files as stored, in their stored order, without hash and size.
+    const versionFiles =
+      this.dialect === 'pg'
+        ? sql`(select coalesce(json_agg(json_build_object('path', e.value->>'path', 'source', e.value->>'source') order by e.n), '[]'::json) from json_array_elements(${v.files}::json) with ordinality as e(value, n))`
+        : sql`(select json_group_array(json_object('path', json_extract(e.value, '$.path'), 'source', json_extract(e.value, '$.source')) order by e.key) from json_each(${v.files}) as e)`
+    const latest = sql`(select case when ${i.kind} = 'module' then null else (select ${jsonObjectOf(
+      this.dialect,
+      { version: v.version, files: nestedJson(this.dialect, versionFiles) },
+    )} from ${aliasedFrom(v)} where ${v.itemId} = ${i.id} order by ${v.seq} desc limit 1) end)`
     const rows = await this.db
-      .select({
-        files: fieldOf(working),
-        latestVersion: fieldOf(latestVersion),
-        latestFiles: fieldOf(latestFiles),
-      })
+      .select({ files: fieldOf(working), latest: fieldOf(latest) })
       .from(i)
       .where(eq(i.id, itemId))
       .limit(1)
-    const row = rows[0]
-    const latestVersionText = (row?.latestVersion as string | null | undefined) ?? null
     return {
-      files: readJsonArray<{ path: string; source: string }>(row?.files),
-      latest:
-        latestVersionText === null
-          ? null
-          : {
-              version: latestVersionText,
-              files: readJsonArray<LibraryVersionFile>(row?.latestFiles).map((file) => ({
-                path: file.path,
-                source: file.source,
-              })),
-            },
+      files: readJsonArray<{ path: string; source: string }>(rows[0]?.files),
+      latest: readJsonObject<NonNullable<LibraryItemSources['latest']>>(rows[0]?.latest),
     }
   }
 
-  private workingJson(i: AnyDb): SQL {
+  /**
+   * An item's tree as one JSON array in its final shape: the working copy by
+   * path, then, where `published` holds, each published file but the icon
+   * (it lives in the working copy) under its version's folder, newest
+   * version first, read-only. `detail` adds each file's size and when it was
+   * written or published.
+   */
+  private treeJson(i: AnyDb, published: SQL | boolean, detail: boolean): SQL {
     const f = aliasedTable(this.t.libraryItemFiles, 'ltf')
-    return sql`(select ${jsonArrayOf(
-      this.dialect,
-      {
-        id: f.id,
-        itemId: f.itemId,
-        path: f.path,
-        hash: f.hash,
-        size: f.size,
-        createdAt: isoText(this.dialect, f.createdAt),
-        updatedAt: isoText(this.dialect, f.updatedAt),
-      },
-      sql`${f.path}`,
-    )} from ${aliasedFrom(f)} where ${f.itemId} = ${i.id})`
-  }
-
-  // A node's published files but its icon (the icon lives in the working copy).
-  private publishedJson(i: AnyDb): SQL {
     const v = aliasedTable(this.t.libraryVersions, 'ltv')
-    return this.dialect === 'pg'
-      ? sql`(select coalesce(json_agg(json_build_object('version', ${v.version}, 'path', e->>'path', 'hash', e->>'hash', 'size', (e->>'size')::int, 'publishedAt', ${isoText(this.dialect, v.publishedAt)}) order by ${v.seq} desc, e->>'path'), '[]'::json) from ${aliasedFrom(v)}, json_array_elements(${v.files}::json) as e where ${v.itemId} = ${i.id} and e->>'path' <> ${ICON})`
-      : sql`(select json_group_array(json_object('version', ${v.version}, 'path', json_extract(e.value, '$.path'), 'hash', json_extract(e.value, '$.hash'), 'size', json_extract(e.value, '$.size'), 'publishedAt', ${v.publishedAt}) order by ${v.seq} desc, json_extract(e.value, '$.path')) from ${aliasedFrom(v)}, json_each(${v.files}) as e where ${v.itemId} = ${i.id} and json_extract(e.value, '$.path') <> ${ICON})`
+    const pg = this.dialect === 'pg'
+    const at = (key: string) =>
+      sql.raw(pg ? `(e.value->>'${key}')` : `json_extract(e.value, '$.${key}')`)
+    const each = pg
+      ? sql`json_array_elements(${v.files}::json) as e(value)`
+      : sql`json_each(${v.files}) as e`
+    const size = pg ? sql`${at('size')}::int` : at('size')
+    const working = sql`select 0 as pub, 0 as seq, ${f.path} as path, ${f.hash} as hash, ${f.size} as size, ${isoText(this.dialect, f.updatedAt)} as at from ${aliasedFrom(f)} where ${f.itemId} = ${i.id}`
+    const versions =
+      published === false
+        ? sql``
+        : sql` union all select 1, ${v.seq}, ${v.version} || '/' || ${at('path')}, ${at('hash')}, ${size}, ${isoText(this.dialect, v.publishedAt)} from ${aliasedFrom(v)}, ${each} where ${v.itemId} = ${i.id} and ${at('path')} <> ${ICON}${published === true ? sql`` : sql` and ${published}`}`
+    const fields = {
+      path: sql`tf.path`,
+      hash: sql`tf.hash`,
+      ...(detail && { size: sql`tf.size`, updatedAt: sql`tf.at` }),
+      readOnly: jsonBool(this.dialect, sql`tf.pub = 1`),
+    }
+    return sql`(select ${jsonArrayOf(this.dialect, fields, sql`tf.pub, tf.seq desc, tf.path`)} from (${working}${versions}) tf)`
   }
 
   /**

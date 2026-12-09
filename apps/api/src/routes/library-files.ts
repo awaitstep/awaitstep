@@ -43,23 +43,9 @@ export const libraryFiles = new Hono<AppEnv>()
  */
 libraryFiles.get('/items/:id/project', async (c) => {
   const found = c.get('libraryItem')!
-  // A module's versions are its history (empty here); a node's arrive without their icon.
-  const tree = await c.get('db').getLibraryTree(found.item.id, found.item.kind)
-  const published = tree.published.map((file) => ({
-    path: `${file.version}/${file.path}`,
-    hash: file.hash,
-    size: file.size,
-    updatedAt: file.publishedAt,
-    readOnly: true,
-  }))
-  return c.json({
-    ...CONVENTIONS,
-    kind: found.item.kind,
-    files: [
-      ...tree.files.map((file) => ({ ...libraryFileRecord(file), readOnly: false })),
-      ...published,
-    ],
-  })
+  // A module's versions are its history (none here); a node's arrive without their icon.
+  const files = await c.get('db').getLibraryTree(found.item.id, found.item.kind)
+  return c.json({ ...CONVENTIONS, kind: found.item.kind, files })
 })
 
 /**
