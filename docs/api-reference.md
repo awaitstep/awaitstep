@@ -2308,8 +2308,11 @@ account is refused. A deploy that fails or is cancelled reports nothing from the
 
 `warnings` also names a queue the Worker both consumes and can send to (`The handler for the queue
 "jobs" can also send to it. …`): a handler that sends every message back to its own queue runs without
-end. A deploy that fails once its upload began deletes the Worker it may have left when the workflow is
-live nowhere; when that could not be done, `error` ends by naming the Worker to delete in Cloudflare.
+end. It also names each queue the deploy detached the Worker from (`Detached this worker from the
+queue "jobs", which it no longer handles.`): a queue the Worker consumed that this version has no handler
+for. The `workflow.deploy` audit event keeps those names. A deploy that fails once its upload began
+deletes the Worker it may have left, unless the workflow is live on that same account; when that could
+not be done, `error` ends by naming the Worker to delete in Cloudflare.
 
 ### `POST /workflows/:workflowId/deploy-stream`
 
