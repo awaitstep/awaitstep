@@ -191,7 +191,7 @@ describe.each([
   })
 
   describe('usage rows, in the write’s unit', () => {
-    const change = (added: string[], removed: string[] = []) => ({
+    const change = (added: string[], removed: string[] | null = []) => ({
       imports: { ...CONVENTION, added, removed },
     })
 
@@ -214,6 +214,21 @@ describe.each([
       expect(await usedSlugs()).toEqual(['dates', 'fmt'])
       await write('b.ts', 'export {}', change([], ['fmt']))
       expect(await usedSlugs()).toEqual(['dates'])
+    })
+
+    // A save that is not pinned to what it read may land on a file someone changed since: what
+    // it read says nothing about which imports it removes.
+    it('judges every row on what is stored when the caller cannot say what the file stopped importing', async () => {
+      await write('a.ts', importing('fmt'), change(['fmt']))
+      await write('b.ts', importing('dates'), change(['dates']))
+      // Someone else's save added an import this writer never read.
+      await write('a.ts', importing('fmt', 'late'), change(['late']))
+      // Told nothing was removed, the row for what it overwrote stays behind.
+      await write('a.ts', importing('fmt'), change(['fmt'], []))
+      expect(await usedSlugs()).toEqual(['dates', 'fmt', 'late'])
+      // Told it cannot know, the unit clears it, and keeps what is still imported.
+      await write('a.ts', importing('fmt'), change(['fmt'], null))
+      expect(await usedSlugs()).toEqual(['dates', 'fmt'])
     })
 
     it('never takes a longer slug, or a file that is not code, for an import', async () => {

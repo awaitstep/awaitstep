@@ -442,6 +442,24 @@ describe('library routes', () => {
     expect((await del.json()).error).toBe('Can’t delete: used by Early')
   })
 
+  it('clears an import another save added when a save with no If-Match overwrites it', async () => {
+    const fmt = (await create('u-ama', { kind: 'module', name: 'Fmt' })).body.id as string
+    const user = (await create('u-ama', { kind: 'module', name: 'User' })).body.id as string
+    const plain = 'export const one = 1\n'
+    await put('u-ama', user, 'index.ts', plain)
+    const read = (await h.adapter.getLibraryFile(user, 'index.ts'))!
+    // Another editor's save lands after this request read the file and before it writes.
+    await put('u-ama', user, 'index.ts', "import { hello } from '#modules/fmt'\nhello()\n")
+    const usedBy = async () =>
+      (await (await call('u-ama', `/library/items/${fmt}/usages`)).json()).usedBy.visible.length
+    expect(await usedBy()).toBe(1)
+    vi.spyOn(h.adapter, 'getLibraryFile').mockResolvedValueOnce(read)
+    expect((await put('u-ama', user, 'index.ts', 'export const two = 2\n')).status).toBe(200)
+    // Nothing of User imports Fmt now, whatever this request read: Fmt can be deleted.
+    expect(await usedBy()).toBe(0)
+    expect((await call('u-ama', `/library/items/${fmt}`, { method: 'DELETE' })).status).toBe(204)
+  })
+
   it('never lets a module import itself, so the project’s namesake stays free', async () => {
     const other = (await create('u-dan', { kind: 'module', name: 'Fmt' }, 'projectId=p-101')).body
     const mod = (await create('u-ama', { kind: 'module', name: 'Fmt' })).body

@@ -135,7 +135,9 @@ export class LibraryUsagesAdapter {
           .returning({ id: u.id }),
       )
     }
-    if (change.removed.length > 0) {
+    if (change.removed === null) {
+      statements.push(this.dropUnusedItemSlugsStatement(tx, itemId, change))
+    } else if (change.removed.length > 0) {
       statements.push(this.dropUnusedItemSlugsStatement(tx, itemId, change, change.removed))
     }
     return statements

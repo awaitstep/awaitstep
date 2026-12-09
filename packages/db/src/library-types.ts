@@ -100,8 +100,13 @@ export interface LibraryImportConvention {
 export interface LibraryImportChange extends LibraryImportConvention {
   /** Slugs the file now imports that may have no usage row yet. */
   added: string[]
-  /** Slugs the file stopped importing: each goes only if nothing else of the item imports it. */
-  removed: string[]
+  /**
+   * Slugs the file stopped importing: each goes only if nothing else of the
+   * item imports it. Null when the caller cannot know (a write not pinned to
+   * the content it read may land on a file someone changed since): every
+   * usage row of the item is then judged, on what is stored after the write.
+   */
+  removed: string[] | null
 }
 
 /** A write to a library item's working copy (`writeLibraryFile`). */

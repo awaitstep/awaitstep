@@ -221,10 +221,16 @@ function importChange(
 ): LibraryImportChange | null {
   const next = codeImports([file], item)
   const before = previous ? codeImports([{ path: file.path, source: previous.source }], item) : []
+  // A create lands only where no file is, so nothing was imported before it.
+  if (mode === 'create') {
+    return next.length > 0 ? { ...LIBRARY_IMPORT_CONVENTION, added: next, removed: [] } : null
+  }
   // Only a write pinned to the content read can take that content's imports
-  // as already recorded; any other may land on a file someone changed since.
+  // as what it replaces; any other may land on a file someone changed since,
+  // so its rows are judged in the write's unit, on what is stored then.
   const pinned = typeof mode === 'object' && mode.replace === previous?.hash
-  const added = pinned ? next.filter((slug) => !before.includes(slug)) : next
+  if (!pinned) return { ...LIBRARY_IMPORT_CONVENTION, added: next, removed: null }
+  const added = next.filter((slug) => !before.includes(slug))
   const removed = before.filter((slug) => !next.includes(slug))
   if (added.length === 0 && removed.length === 0) return null
   return { ...LIBRARY_IMPORT_CONVENTION, added, removed }
