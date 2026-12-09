@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable(
@@ -165,5 +166,9 @@ export const invitation = sqliteTable(
     // When the person asked the inviter for a new one, after it expired (B2).
     askedForNewAt: text('askedForNewAt'),
   },
-  (table) => [index('idx_invitation_org_id').on(table.organizationId)],
+  (table) => [
+    index('idx_invitation_org_id').on(table.organizationId),
+    // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
+    index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
+  ],
 )

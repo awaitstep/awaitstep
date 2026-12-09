@@ -68,6 +68,10 @@ export const workflowRuns = sqliteTable(
   // One workflow's runs, newest first or since a time; also serves workflow-only lookups.
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version or account clears itself off its runs (the foreign keys' set null): found
+    // here, not by reading every run there is.
+    index('idx_workflow_runs_version').on(table.versionId),
+    index('idx_workflow_runs_connection').on(table.connectionId),
     // Every run by age: what the retention purge deletes from the old end of.
     index('idx_workflow_runs_created').on(table.createdAt),
     // The runs still going, by age: the hourly "not heard from" sweep reads these and no others. The
