@@ -440,6 +440,32 @@ describe.each([
         [],
       )
     })
+
+    it('an edit sets a workspace’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        projectId: 'p-202',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateWorkspace('ws-ops', smuggled)
+      expect(updated).toMatchObject({ id: 'ws-ops', name: 'Renamed', projectId: 'p-101' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+    })
+
+    it('an edit sets a project’s own fields and nothing else the caller hands it', async () => {
+      const smuggled = {
+        name: 'Renamed',
+        organizationId: 'org-globex',
+        lockedAt: T0,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      }
+      const updated = await h.adapter.updateProject('p-101', 'org-acme', smuggled)
+      expect(updated).toMatchObject({ id: 'p-101', name: 'Renamed', organizationId: 'org-acme' })
+      expect(updated!.lockedAt).toBeNull()
+      expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+    })
   })
 
   describe('deletion locks', () => {

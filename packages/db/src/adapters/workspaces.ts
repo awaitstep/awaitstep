@@ -224,9 +224,14 @@ export class WorkspacesAdapter {
    * sibling has it; otherwise the slug stays and the rename goes through.
    */
   async update(id: string, data: UpdateWorkspaceData): Promise<Workspace | null> {
-    const { slugFromName, ...given } = data
-    const fields: Omit<UpdateWorkspaceData, 'slugFromName' | 'slug'> & { slug?: string | SQL } =
-      given
+    // Named columns, never the caller's object: an edit sets these four and no others.
+    const { slugFromName, name, description, colour } = data
+    const fields: Omit<UpdateWorkspaceData, 'slugFromName' | 'slug'> & { slug?: string | SQL } = {
+      name,
+      description,
+      colour,
+      slug: data.slug,
+    }
     const w = this.t.workspaces
     const taken = aliasedTable(this.t.workspaces, 'taken')
     const fromName = aliasedTable(this.t.workspaces, 'from_name')

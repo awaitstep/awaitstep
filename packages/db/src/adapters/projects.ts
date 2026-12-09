@@ -231,10 +231,11 @@ export class ProjectsAdapter {
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
   ): Promise<Project | null> {
-    const now = new Date().toISOString()
+    // Named columns, never the caller's object: an edit sets these three and no others.
+    const { name, slug, description } = data
     const rows = await this.db
       .update(this.table)
-      .set({ ...data, updatedAt: now })
+      .set({ name, slug, description, updatedAt: new Date().toISOString() })
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .returning()
     return rows[0] ?? null

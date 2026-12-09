@@ -157,9 +157,11 @@ export class VersionsAdapter {
       .select({ id: t.id })
       .from(t)
       .where(and(eq(t.workflowId, latest.workflowId), gt(t.version, latest.version)))
+    // Named columns, never the caller's object: a save writes these three.
+    const written = { ir: patch.ir, createdBy: patch.createdBy, createdAt: patch.createdAt }
     return tx
       .update(t)
-      .set(patch)
+      .set(written)
       .where(
         and(
           eq(t.id, latest.id),
