@@ -1126,7 +1126,7 @@ function BranchCard({
             value={branch.condition}
             onChange={onUpdateCondition}
             debounceMs={300}
-            language="javascript"
+            language="typescript"
             height="40px"
           />
         )}
