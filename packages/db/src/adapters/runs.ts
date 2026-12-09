@@ -16,6 +16,12 @@ import { FAILED_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './overview-fields.js
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
+/**
+ * A run the app starts has no steps yet: its deliveries count what they carry from nothing (see
+ * `stepsUpsert` in run-deliveries.ts), where a null would have every one of them read the run's steps.
+ */
+const NO_STEPS_SAID = { stepsSaid: 0, stepNamesSaid: 0, stepOutputsSaid: 0, stepDetailsSaid: 0 }
+
 export class RunsAdapter {
   constructor(
     private db: AnyTable,
@@ -28,7 +34,7 @@ export class RunsAdapter {
 
   async create(data: CreateRunData): Promise<WorkflowRun> {
     const row = this.rowOf(data)
-    await this.db.insert(this.table).values(row)
+    await this.db.insert(this.table).values({ ...row, ...NO_STEPS_SAID })
     return row
   }
 
@@ -43,7 +49,8 @@ export class RunsAdapter {
     const row = this.rowOf(data)
     const written = await this.db
       .insert(t)
-      .values(row)
+      // A run taken over keeps what its deliveries have said: the conflict sets none of it.
+      .values({ ...row, ...NO_STEPS_SAID })
       .onConflictDoUpdate({
         target: [t.workflowId, t.connectionId, t.instanceId],
         set: {
