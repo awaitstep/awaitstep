@@ -538,6 +538,19 @@ export function storedRun(id: string): WorkflowRun | null {
 }
 
 /** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
+/**
+ * Rewrites a stored version in place, for a test's setup: no adapter method
+ * does this, a save and a lock each write their own columns.
+ */
+export function patchStoredVersion(
+  id: string,
+  patch: Partial<Pick<WorkflowVersion, 'ir' | 'locked' | 'createdAt' | 'createdBy'>>,
+): void {
+  const version = store.versions.get(id)
+  if (!version) throw new Error(`No stored version ${id}`)
+  store.versions.set(id, { ...version, ...patch })
+}
+
 export function setStoredRunStatus(id: string, status: string): void {
   const run = store.runs.get(id)
   if (run) store.runs.set(id, { ...run, status })
@@ -1386,10 +1399,14 @@ const mockDb: DatabaseAdapter = {
       nextCursor: null,
     }
   },
-  async updateVersion(id, data) {
-    const v = store.versions.get(id)
-    if (!v) throw new Error('Not found')
-    store.versions.set(id, { ...v, ...data })
+  async setVersionLocked(versionId, workflowId, locked) {
+    const v = store.versions.get(versionId)
+    // As the real UPDATE: another workflow's version is not touched.
+    if (!v || v.workflowId !== workflowId) return null
+    const written = { ...v, locked: locked ? 1 : 0 }
+    store.versions.set(versionId, written)
+    const { id, version, createdAt } = written
+    return { id, workflowId, version, locked: written.locked, createdAt }
   },
   async getVersionDeleteCheck(versionId, workflowId) {
     const version = store.versions.get(versionId)

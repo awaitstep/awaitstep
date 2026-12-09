@@ -11,6 +11,7 @@ import {
   TEST_ORG_ID,
   TEST_PROJECT_ID,
   TEST_USER_ID,
+  patchStoredVersion,
 } from './helpers.js'
 
 // A locked live version protects what is live: take down is refused before the
@@ -88,7 +89,7 @@ describe('a locked live version', () => {
     await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', ir: JSON.stringify(validIR) })
     await mockDb.createVersion({ id: 'v-2', workflowId: 'wf-1', ir: JSON.stringify(validIR) })
     await mockDb.updateWorkflow('wf-1', { currentVersionId: 'v-2' })
-    await mockDb.updateVersion('v-1', { locked: 1 })
+    patchStoredVersion('v-1', { locked: 1 })
     for (const [id, name] of [
       ['conn-1', 'Production'],
       ['conn-2', 'Staging'],
@@ -141,9 +142,9 @@ describe('a locked live version', () => {
   })
 
   it('records a take down whose worker is gone even if a lock was set meanwhile', async () => {
-    await mockDb.updateVersion('v-1', { locked: 0 })
+    patchStoredVersion('v-1', { locked: 0 })
     duringDestroy = async () => {
-      await mockDb.updateVersion('v-1', { locked: 1 })
+      patchStoredVersion('v-1', { locked: 1 })
     }
     const res = await postTakedown('conn-1')
     expect(res.status).toBe(200)
@@ -174,7 +175,7 @@ describe('a locked live version', () => {
   })
 
   it('takes the account down after its version is unlocked', async () => {
-    await mockDb.updateVersion('v-1', { locked: 0 })
+    patchStoredVersion('v-1', { locked: 0 })
     const res = await postTakedown('conn-1')
     expect(res.status).toBe(200)
     const { data } = await mockDb.listDeploymentsByWorkflow('wf-1')
@@ -182,7 +183,7 @@ describe('a locked live version', () => {
   })
 
   it('answers 200 when another take down already did the work', async () => {
-    await mockDb.updateVersion('v-1', { locked: 0 })
+    patchStoredVersion('v-1', { locked: 0 })
     const actual = mockDb.takeDownDeploymentsOnConnection.bind(mockDb)
     vi.spyOn(mockDb, 'takeDownDeploymentsOnConnection').mockImplementationOnce(
       async (workflowId, connectionId, before, takenDownBy) => {
@@ -217,7 +218,7 @@ describe('a locked live version', () => {
       }),
     ])
 
-    await mockDb.updateVersion('v-1', { locked: 0 })
+    patchStoredVersion('v-1', { locked: 0 })
     const deleted = await app.request(url(''), { method: 'DELETE' })
     expect(deleted.status).toBe(200)
     expect(runner.stopped).toEqual([session.id])
@@ -244,7 +245,7 @@ describe('a locked live version', () => {
   })
 
   it('answers 404 when another delete already removed it', async () => {
-    await mockDb.updateVersion('v-1', { locked: 0 })
+    patchStoredVersion('v-1', { locked: 0 })
     vi.spyOn(mockDb, 'deleteWorkflow').mockResolvedValueOnce('missing')
     const res = await app.request(url(''), { method: 'DELETE' })
     expect(res.status).toBe(404)

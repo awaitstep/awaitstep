@@ -97,7 +97,10 @@ describe.each([
         write: { as: 'kept', latest: read },
         uses: { slugs: ['theirs'], nodeItemIds: [] },
       })
-      await h.adapter.updateVersion('v-sync-1', { ir: '{"other":1}' })
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: '{"other":1}' })
+        .where(eq(h.schema.workflowVersions.id, 'v-sync-1'))
       const outcome = await over(
         {
           seeds: [file('wf-sync', 'handlers/fetch.ts')],
@@ -194,7 +197,10 @@ describe.each([
           uses: { slugs: ['dates'], nodeItemIds: [] },
         })
       expect(await stale()).toEqual({ version: null, filesWritten: 0 })
-      await h.adapter.updateVersion('v-sync-1', { ir: '{"old":1}' })
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: '{"old":1}' })
+        .where(eq(h.schema.workflowVersions.id, 'v-sync-1'))
       await h.adapter.createVersion({ id: 'v-sync-2', workflowId: 'wf-sync', version: 2, ir: '{}' })
       expect(await stale()).toEqual({ version: null, filesWritten: 0 })
       expect(await paths('wf-sync')).toEqual([])

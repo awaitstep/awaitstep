@@ -193,7 +193,7 @@ export type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
   MovedWorkflow,
   WorkflowRunStep,
   RunStepKind,

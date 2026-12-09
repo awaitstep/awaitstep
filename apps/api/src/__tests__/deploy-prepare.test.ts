@@ -5,7 +5,14 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
 import { reconcileTriggerEntries } from '../lib/trigger-entry-files.js'
 import { reportClaimsOf } from '../lib/run-report-token.js'
-import { resetStore, TEST_ORG_ID, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
+import {
+  resetStore,
+  TEST_ORG_ID,
+  TEST_USER_ID,
+  TEST_PROJECT_ID,
+  mockDb,
+  patchStoredVersion,
+} from './helpers.js'
 
 /**
  * Every generate that reaches the real adapter, with the config it was given.
@@ -487,7 +494,7 @@ describe('prepareDeploy', () => {
   })
 
   it('refuses a locked version before generating anything', async () => {
-    await mockDb.updateVersion('v-1', { locked: 1 })
+    patchStoredVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepared = await prepareDeploy({
       db: mockDb,
@@ -512,7 +519,7 @@ describe('prepareDeploy', () => {
       serviceName: 'svc',
       status: 'success',
     })
-    await mockDb.updateVersion('v-1', { locked: 1 })
+    patchStoredVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepare = (connectionId: string) =>
       prepareDeploy({
@@ -540,7 +547,7 @@ describe('prepareDeploy', () => {
       name: 'Other',
     })
     await mockDb.createVersion({ id: 'v-other', workflowId: 'wf-2', ir: JSON.stringify(validIR) })
-    await mockDb.updateVersion('v-other', { locked: 1 })
+    patchStoredVersion('v-other', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const prepared = await prepareDeploy({
       db: mockDb,

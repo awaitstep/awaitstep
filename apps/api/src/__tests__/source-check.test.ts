@@ -8,6 +8,7 @@ import {
   TEST_USER_ID,
   TEST_PROJECT_ID,
   mockDb,
+  patchStoredVersion,
 } from './helpers.js'
 
 const validIR = {
@@ -426,7 +427,7 @@ describe('POST /api/workflows/:workflowId/source/check', () => {
       // which never consult it — project files belong to the workflow, not
       // to a version — so refusing here would block an edit a save takes.
       const workflow = (await mockDb.getWorkflowById('wf-1'))!
-      await mockDb.updateVersion(workflow.currentVersionId!, { locked: 1 })
+      patchStoredVersion(workflow.currentVersionId!, { locked: 1 })
 
       const { status, body } = await check('', [{ path: 'lib/a.ts', source: 'export const a = 1' }])
       expect(status).toBe(200)

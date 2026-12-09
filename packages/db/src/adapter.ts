@@ -109,7 +109,7 @@ import type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
   MovedWorkflow,
   WorkflowFile,
   WorkflowFileSummary,
@@ -814,7 +814,15 @@ export interface DatabaseAdapter
     workflowId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<WorkflowVersionListItem>>
-  updateVersion(id: string, data: UpdateVersionData): Promise<void>
+  /**
+   * Locks or unlocks the workflow's version in one statement and answers it
+   * as written, without its IR; null when it isn't that workflow's version.
+   */
+  setVersionLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null>
   /** The latest version and whether it ever went out on any account, in one statement. */
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null>
   /** Why a version may not be deleted, in one statement; null when it isn't the workflow's. */

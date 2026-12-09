@@ -376,13 +376,10 @@ versions.patch(
     const versionId = c.req.param('versionId')
     const { locked } = c.req.valid('json')
 
-    const version = await db.getWorkflowVersionById(versionId)
-    if (!version || version.workflowId !== workflowId) {
-      return c.json({ error: 'Not found' }, 404)
-    }
-
-    await db.updateVersion(versionId, { locked: locked ? 1 : 0 })
-    const updated = await db.getWorkflowVersionById(versionId)
+    // One statement: the workflow rides in its WHERE, so another workflow's
+    // version reads as missing, and the answer is the row as written.
+    const updated = await db.setVersionLocked(versionId, workflowId, locked)
+    if (!updated) return c.json({ error: 'Not found' }, 404)
     return c.json(updated)
   },
 )

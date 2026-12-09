@@ -11,7 +11,8 @@ import {
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 // Writes that carry their own checks: the statement decides, so no read is
-// made before it. A workspace move checks the target and the mover's role there.
+// made before it and none after it. A workspace move checks the target and
+// the mover's role there; a version's lock checks whose version it is.
 
 describe.each([
   ['sqlite', sqliteHarness],
@@ -68,5 +69,33 @@ describe.each([
       { id: 'wf-enrich', name: 'Lead enrichment', movedTo: 'Ops' },
     ])
     expect(await h.count('workflows', "workspace_id = 'ws-ops'")).toBe(1)
+  })
+
+  describe('setVersionLocked', () => {
+    it('locks and unlocks in one statement, answering the version without its graph', async () => {
+      expect(await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', true)).toEqual({
+        id: 'v-enrich-1',
+        workflowId: 'wf-enrich',
+        version: 1,
+        locked: 1,
+        createdAt: T0,
+      })
+      expect((await h.adapter.getWorkflowVersionById('v-enrich-1'))!.locked).toBe(1)
+      expect(await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', false)).toMatchObject({
+        locked: 0,
+      })
+    })
+
+    it('touches nothing of a version that is another workflow’s, or not there', async () => {
+      expect(await h.adapter.setVersionLocked('v-enrich-1', 'wf-sync', true)).toBeNull()
+      expect(await h.adapter.setVersionLocked('v-nowhere', 'wf-enrich', true)).toBeNull()
+      expect(await h.count('workflow_versions', 'locked = 1')).toBe(0)
+    })
+
+    it('changes the lock alone: the graph, its saver and its time stay as saved', async () => {
+      const before = await h.adapter.getWorkflowVersionById('v-enrich-1')
+      await h.adapter.setVersionLocked('v-enrich-1', 'wf-enrich', true)
+      expect(await h.adapter.getWorkflowVersionById('v-enrich-1')).toEqual({ ...before, locked: 1 })
+    })
   })
 })

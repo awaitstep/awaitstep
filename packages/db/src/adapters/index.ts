@@ -211,7 +211,7 @@ import type {
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
-  UpdateVersionData,
+  VersionLockRecord,
   MovedWorkflow,
   Workspace,
   WorkspaceOverview,
@@ -1730,8 +1730,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<PaginatedResult<WorkflowVersionListItem>> {
     return this._versions.listByWorkflow(workflowId, pagination)
   }
-  updateVersion(id: string, data: UpdateVersionData): Promise<void> {
-    return this._versions.update(id, data)
+  setVersionLocked(
+    versionId: string,
+    workflowId: string,
+    locked: boolean,
+  ): Promise<VersionLockRecord | null> {
+    return this._versions.setLocked(versionId, workflowId, locked)
   }
   getLatestVersionForSave(workflowId: string): Promise<LatestVersionForSave | null> {
     return this._versions.latestForSave(workflowId)
