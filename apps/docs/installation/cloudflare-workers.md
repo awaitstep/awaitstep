@@ -201,7 +201,19 @@ pnpm --dir apps/api exec wrangler d1 migrations list DB --remote --config wrangl
 
 ## Rate limits on Workers
 
-The API's rate limits, the per-client limit and the sign-in limits, are counted in memory, and every Worker isolate counts on its own, so they are loose here. For a limit that holds, add [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) on `/api/auth/sign-in/magic-link` and `/api/auth/passkey/verify-authentication`. Requests without `CF-Connecting-IP` (local `wrangler dev`, internal calls) share one limit.
+The API's rate limits are counted in memory, and every Worker isolate counts on its own, so they are loose here. Three limits that guard a cost are counted once for all isolates as well, through the [rate limiting bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) in `apps/api/wrangler.jsonc`:
+
+| Binding                 | Counts                                           | A minute |
+| ----------------------- | ------------------------------------------------ | -------- |
+| `SIGN_IN_LIMIT`         | Requests for a sign-in link, by client address   | 5        |
+| `SIGN_IN_ADDRESS_LIMIT` | Sign-in links one caller has mailed to one inbox | 2        |
+| `RUN_REPORT_LIMIT`      | Run deliveries from one deployed workflow        | 3000     |
+
+Each isolate also keeps two counts of its own: one caller has at most 3 links mailed to one inbox in 10 minutes, and one inbox is mailed at most 30 an hour whoever asks. Cloudflare's bindings count over 10 or 60 seconds only, so the hourly count is not shared between isolates. For these counts only, `ama+x@acme.com` is the same inbox as `ama@acme.com`; they stay separate accounts.
+
+Change a limit by editing its `simple.limit` and deploying again. Each `namespace_id` must be a number no other rate limit on the account uses. An install whose config has no such binding still runs, with the in-memory limit alone. Cloudflare counts these per location and may let a few requests past a limit.
+
+For every other limit, add [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/), at least on `/api/auth/passkey/verify-authentication`. Requests without `CF-Connecting-IP` (local `wrangler dev`, internal calls) share one limit.
 
 ## Troubleshooting
 
@@ -214,7 +226,7 @@ The API's rate limits, the per-client limit and the sign-in limits, are counted 
 ## Known limits
 
 - Every `/api` request body is capped at 1 MB.
-- Rate limits are per isolate (above).
+- Most rate limits are per isolate (above).
 - The first deploy can take several minutes while Cloudflare provisions the Sandbox image.
 
 For running AwaitStep locally while you work on it, see [Local Setup](../contributing/local-setup).

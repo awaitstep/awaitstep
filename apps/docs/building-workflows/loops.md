@@ -51,11 +51,12 @@ Each body step's label gets the pass number as a suffix, `[0]`, `[1]` and so on,
 
 ### while
 
-Repeats while a condition is true. The condition is written as it is into `while (...)`, in the scope outside the body.
+Repeats while a condition is true. The condition is written as it is into the loop, in the scope outside the body. Leave it blank to repeat until an Exit node.
 
-| Field     | Description           | Example |
-| --------- | --------------------- | ------- |
-| Condition | JavaScript expression | `true`  |
+| Field           | Description                                                                      | Example |
+| --------------- | -------------------------------------------------------------------------------- | ------- |
+| Condition       | JavaScript expression                                                            | `true`  |
+| Most iterations | The loop fails after this many iterations (default `100000`, at most `10000000`) | `500`   |
 
 A body step's result is declared inside the loop, so the condition cannot read it. A step before the loop is read once and its value does not change. To end a `while` loop, put an **Exit** node in the body with a condition on a body step's result:
 
@@ -63,7 +64,8 @@ A body step's result is declared inside the loop, so the condition cannot read i
 const Poll = await flow.step('Poll (lp)', async (ctx) => {
   let _output // the last value a body step returned
   let _loop_i = 0
-  while (true) {
+  for (let _loop_turns = 1; true; _loop_turns++) {
+    if (_loop_turns > 100000) throw new Error('Loop "Poll" stopped after 100000 iterations. …')
     const Check = await flow.step(`Check (chk) [${_loop_i}]` /* ... */)
     if (Check !== undefined) _output = Check
     if (Check.done) break
@@ -76,16 +78,16 @@ const Poll = await flow.step('Poll (lp)', async (ctx) => {
 This was derived from the generated code and has not been run against Cloudflare.
 
 :::warning
-A `while` loop whose condition never becomes false and that has no Exit node that fires runs without end.
+A `while` loop whose condition never becomes false and that has no Exit node that fires stops with an error after **Most iterations**. In a workflow, Cloudflare then retries the loop's step as it retries any step that throws, so set the number no higher than the loop needs.
 :::
 
 ### times
 
 Repeats a fixed number of times.
 
-| Field | Description                        | Example |
-| ----- | ---------------------------------- | ------- |
-| Count | Number of iterations (default `5`) | `3`     |
+| Field | Description                                         | Example |
+| ----- | --------------------------------------------------- | ------- |
+| Count | Number of iterations (default `5`, at most `10000`) | `3`     |
 
 **Generated code:**
 
