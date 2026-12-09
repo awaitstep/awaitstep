@@ -148,16 +148,21 @@ export class RunDeliveriesAdapter {
    *
    * A delivery with no key (`key: null`, from the app's own runtime) has no key to check: every statement
    * checks that the workflow and the account are the organization's, and it adds no run at all.
+   *
+   * A key that does not hold is told apart from one that never will again (`gone`): the tracker of a run
+   * whose workflow was deleted would otherwise send the same delivery for as long as it is kept.
    */
   async record(d: RunDeliveryRecord): Promise<RunDeliveryOutcome> {
+    const keyed = d.key !== null
     const results = await atomicallyReturning<unknown>(this.db, (tx) => [
       this.runBefore(tx, d),
+      ...(keyed ? [this.stillThere(tx, d)] : []),
       ...this.stepsOfEarlierTracker(tx, d),
       this.runUpsert(tx, d),
       ...(d.steps.length > 0 ? [this.stepsUpsert(tx, d)] : []),
     ])
     const before = results[0]?.[0] as RunBefore | undefined
-    if (!before) return { taken: false, why: 'key' }
+    if (!before) return { taken: false, why: keyed && !results[1]?.length ? 'gone' : 'key' }
     const upsertAt = d.steps.length > 0 ? results.length - 2 : results.length - 1
     const run = results[upsertAt]?.[0] as RunAfter | undefined
     // Not added: the workflow has added its minute's worth, or the delivery is one that adds no run. (For a
@@ -173,6 +178,17 @@ export class RunDeliveriesAdapter {
       runId: run.id,
       becameErrored: applied && run.status === 'errored' && before.status !== 'errored',
     }
+  }
+
+  /** One row while the delivery's workflow and account both still exist, whoever's they are now. */
+  private stillThere(tx: AnyTable, d: RunDeliveryRecord) {
+    const { workflows: w, connections: c } = this.t
+    return tx
+      .select({ id: w.id })
+      .from(w)
+      .innerJoin(c, eq(c.id, d.connectionId))
+      .where(eq(w.id, d.workflowId))
+      .limit(1)
   }
 
   /** The run as it is before the delivery, read in the delivery's own unit: one row while the key holds. */

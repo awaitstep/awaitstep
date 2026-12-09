@@ -307,10 +307,11 @@ export type RunDeliveryOutcome =
     }
   /**
    * `key`: its key no longer holds, or with no key, the workflow or the account is not the organization's.
-   * `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no run, and
-   * its run is not recorded yet.
+   * `gone`: its key's workflow or account no longer exists, so no delivery under that key is ever taken
+   * again. `cap`: it would add one run more than its workflow may in a minute. `unrecorded`: it adds no
+   * run, and its run is not recorded yet.
    */
-  | { taken: false; why: 'key' | 'cap' | 'unrecorded' }
+  | { taken: false; why: 'key' | 'gone' | 'cap' | 'unrecorded' }
 
 /** A run to record: a workflow run as it starts, or a function call once it has answered. */
 export interface CreateRunData {

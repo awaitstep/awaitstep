@@ -1641,7 +1641,10 @@ const mockDb: DatabaseAdapter = {
         Date.parse(itsDeploy.startedAt ?? '') >= Date.now() - STALE_DEPLOY_MS
       const live =
         store.reportKeys.get(at) === d.key && (itsDeploy?.status ?? 'success') === 'success'
-      if (!store.reportKeys.has(at) || (!onItsWay && !live)) return { taken: false, why: 'key' }
+      if (!store.reportKeys.has(at) || (!onItsWay && !live)) {
+        const there = store.workflows.has(d.workflowId) && store.connections.has(d.connectionId)
+        return { taken: false, why: there ? 'key' : 'gone' }
+      }
     }
     const held = [...store.runs.values()].find(
       (r) =>

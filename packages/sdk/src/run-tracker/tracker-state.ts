@@ -16,6 +16,8 @@ export interface TrackerConfig {
   probeTries: number
   /** The gap between sends while a run goes on. */
   paceMs: number
+  /** The least time between two "checked, still as it was" told to the app, however often the run is checked. */
+  stillSoEveryMs: number
   /** Share of a gap added at random, so trackers that start together don't send together. */
   jitter: number
   /** How long an end waits for steps still open or missing before it is sent. */
@@ -29,6 +31,12 @@ export interface TrackerConfig {
   outageSendDelayMs: number
   outageSendTries: number
   maxSendDelayMs: number
+  /**
+   * How long the app may go on refusing a run's deliveries, with none taken, before the tracker gives the
+   * run up: an app that is up and says no for a day is not going to say yes, and a run nobody takes must
+   * not cost a request an hour for as long as its instance lives.
+   */
+  maxRefusedMs: number
   sendTimeoutMs: number
   /** The least time between two flush calls that are acted on: a flush is a platform check and a send. */
   minFlushGapMs: number
@@ -49,6 +57,7 @@ export const TRACKER_DEFAULTS: TrackerConfig = {
   maxCheckEveryMs: 36 * 3_600_000,
   probeTries: 3,
   paceMs: 10_000,
+  stillSoEveryMs: 60_000,
   jitter: 0.2,
   settleMs: 2_000,
   sendDelayMs: 5_000,
@@ -56,6 +65,7 @@ export const TRACKER_DEFAULTS: TrackerConfig = {
   outageSendDelayMs: 60_000,
   outageSendTries: 30,
   maxSendDelayMs: 3_600_000,
+  maxRefusedMs: 24 * 3_600_000,
   sendTimeoutMs: 10_000,
   minFlushGapMs: 1_000,
   ttlMs: 24 * 3_600_000,
@@ -149,6 +159,8 @@ export interface RunState {
   sendAfter: number
   lastSentAt: number
   sendFailures: number
+  /** When the app first refused a delivery since it last took one; 0 (or absent, in a state kept by an earlier tracker) for none. */
+  refusedSince?: number
   expiresAt: number
   alarmAt: number | null
 }
@@ -233,6 +245,7 @@ export function newRun(id: RunIdentity, now: number, cfg: TrackerConfig): RunSta
     sendAfter: 0,
     lastSentAt: 0,
     sendFailures: 0,
+    refusedSince: 0,
     expiresAt: now + cfg.maxAgeMs,
     alarmAt: null,
   }

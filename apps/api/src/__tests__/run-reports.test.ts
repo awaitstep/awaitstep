@@ -212,6 +212,14 @@ describe('POST /api/run-reports', () => {
     expect(capped.headers.get('retry-after')).toBe('60')
   })
 
+  // Refused, such a delivery was sent again for 30 days by the Worker left running: about 500 requests a run.
+  it('answers a delivery for a deleted workflow as taken, so its tracker stops sending it', async () => {
+    vi.spyOn(mockDb, 'recordRunDelivery').mockResolvedValueOnce({ taken: false, why: 'gone' })
+    const answer = await send(delivery())
+    expect(answer.status).toBe(202)
+    expect(await answer.json()).toEqual({ rev: delivery().rev })
+  })
+
   it('is limited per key, and one taken back uses up no other’s', async () => {
     app = createTestApp({ runReports: { ...REPORTS, perMinute: 3 }, runInBackground: () => {} })
     const all = await Promise.all(Array.from({ length: 3 }, () => send(delivery())))

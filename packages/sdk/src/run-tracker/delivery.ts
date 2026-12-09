@@ -137,6 +137,7 @@ export function applyAck(
   run.ackedRev = Math.max(run.ackedRev, Math.min(acked, sent.rev))
   if (acked >= sent.rev) run.ackedRunRev = Math.max(run.ackedRunRev, sent.runRev)
   run.sendFailures = 0
+  run.refusedSince = 0
   run.sendAfter = 0
   run.lastSentAt = now
   run.nextSendAt = null
@@ -164,7 +165,13 @@ function failureGap(n: number, cfg: TrackerConfig): number {
   return Math.min(short * 2 ** (n - cfg.outageSendTries), cfg.maxSendDelayMs)
 }
 
-/** A send that failed: `retryAfterMs` when the app said when (429), `refused` when it did not take it (401, 400). */
+/**
+ * A send that failed: `retryAfterMs` when the app said when (429), `refused` when it did not take it (401, 400).
+ *
+ * A run refused for `maxRefusedMs` with nothing taken in between is given up: it expires now, and its tracker
+ * deletes itself at its next turn. Only a refusal counts towards that. An app that does not answer at all
+ * may be down, and is tried for as long as the run is kept.
+ */
 export function applySendFailure(
   run: RunState,
   failure: { retryAfterMs?: number; refused?: boolean },
@@ -180,8 +187,15 @@ export function applySendFailure(
   // the deploy before, which the app takes no more, and once it has been idle a while the platform starts
   // it again with the live deploy's (seen on a real account). One that waited an hour after a refusal left
   // the app without the run's end for that long.
-  if (failure.refused) wait = Math.max(backoff, cfg.outageSendDelayMs) * (1 + rand())
-  else if (isWait(failure.retryAfterMs)) {
+  if (failure.refused) {
+    if (!run.refusedSince) run.refusedSince = now
+    if (now - run.refusedSince >= cfg.maxRefusedMs) {
+      run.expiresAt = now
+      run.nextSendAt = null
+      return
+    }
+    wait = Math.max(backoff, cfg.outageSendDelayMs) * (1 + rand())
+  } else if (isWait(failure.retryAfterMs)) {
     // Everyone the app turned away was told the same wait. Coming back together they are turned away again,
     // so each picks its own moment in a window that doubles with every refusal.
     const spread = 2 ** Math.min(run.sendFailures, 12) - 1

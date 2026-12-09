@@ -190,14 +190,15 @@ describe.each([
   })
 
   it.each([
-    ['a key that was taken back', { key: 'key-0' }],
-    ["another organization's claim", { organizationId: 'org-other' }],
-    ['an account the key is not for', { connectionId: 'c-none' }],
-    ['a workflow the key is not for', { workflowId: 'wf-none' }],
-  ])('writes nothing for %s', async (_what, claim) => {
+    ['a key that was taken back', { key: 'key-0' }, 'key'],
+    ["another organization's claim", { organizationId: 'org-other' }, 'key'],
+    // Neither exists: no delivery under such a key is ever taken, which is said apart.
+    ['an account that is gone', { connectionId: 'c-none' }, 'gone'],
+    ['a workflow that is gone', { workflowId: 'wf-none' }, 'gone'],
+  ] as const)('writes nothing for %s', async (_what, claim, why) => {
     await take({ steps: [step('fetch', 1)] })
     const before = await everything()
-    expect(await take({ ...claim, at: LATER, runRev: 9, status: 'complete', steps: [step('fetch', 9), step('more', 9)] })).toEqual({ taken: false, why: 'key' }) // prettier-ignore
+    expect(await take({ ...claim, at: LATER, runRev: 9, status: 'complete', steps: [step('fetch', 9), step('more', 9)] })).toEqual({ taken: false, why }) // prettier-ignore
     expect(await everything()).toBe(before)
     expect(await h.count('workflow_runs', "instance_id = 'order-42'")).toBe(1)
   })
@@ -650,9 +651,12 @@ describe.each([
       },
     )
 
-    it('takes nothing for a deleted workflow', async () => {
-      await h.adapter.deleteWorkflow('wf-enrich')
-      expect(await take()).toEqual({ taken: false, why: 'key' })
+    // Told apart from a key that only does not hold now: the tracker of a deleted workflow's run is told
+    // its delivery was taken, so it stops sending it.
+    it('takes nothing for a deleted workflow, and says it is gone for good', async () => {
+      // Deleted while deployed, as a delete allowed before it refused that: its Worker is still out.
+      await h.db.delete(h.schema.workflows).where(eq(h.schema.workflows.id, 'wf-enrich'))
+      expect(await take()).toEqual({ taken: false, why: 'gone' })
       expect(await runOf()).toBeUndefined()
       expect(await h.count('run_report_keys')).toBe(0)
     })
