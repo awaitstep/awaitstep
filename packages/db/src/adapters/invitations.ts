@@ -56,6 +56,16 @@ export interface InvitationTables extends OverviewTables {
 /** A listed invitation as its statement answers it: shaped there, but for its places' JSON. */
 type PendingRow = Omit<InvitationRow, 'places'> & { places: unknown }
 
+/**
+ * How an invitation's places are ordered, the same on every dialect: by
+ * project, the project itself before its workspaces (a NULL workspace name
+ * sorts first on sqlite and last on Postgres when left to the engine), then
+ * by workspace name.
+ */
+function placeOrder(p: { name: unknown }, w: { id: unknown; name: unknown }): SQL {
+  return sql`${p.name}, case when ${w.id} is null then 0 else 1 end, ${w.name}`
+}
+
 function invitationRow(row: PendingRow): InvitationRow {
   return { ...row, places: readJsonArray<InvitationPlaceRow>(row.places) }
 }
@@ -109,7 +119,7 @@ export class InvitationsAdapter {
         workspaceSlug: w.slug,
         role: ip.role,
       },
-      sql`${p.name}, ${w.name}`,
+      placeOrder(p, w),
     )
     const place = { organizationId: p.organizationId, projectId: p.id }
     const visible = viewerId
@@ -140,7 +150,7 @@ export class InvitationsAdapter {
       role: at.role,
     })
     const only = where ? sql` where ${where}` : sql``
-    return sql`(select ${place} from ${from} inner join ${aliasedFrom(p)} on ${p.id} = ${at.projectId} left join ${aliasedFrom(w)} on ${w.id} = ${at.workspaceId}${only} order by ${p.name}, ${w.name} limit 1)`
+    return sql`(select ${place} from ${from} inner join ${aliasedFrom(p)} on ${p.id} = ${at.projectId} left join ${aliasedFrom(w)} on ${w.id} = ${at.workspaceId}${only} order by ${placeOrder(p, w)} limit 1)`
   }
 
   /** A list of places as one bound JSON parameter, read as rows: `listed`, and its fields by key. */

@@ -84,6 +84,28 @@ describe.each([
     )
   })
 
+  // A NULL workspace name sorts first on sqlite and last on Postgres unless the statement says.
+  it('lists a project before its workspaces, and names it first in the email', async () => {
+    await h.adapter.createInvitations(
+      [
+        invite('inv-1', 'hal@example.test', [
+          { id: 'ip-ws', projectId: 'p-101', workspaceId: 'ws-sales', role: 'editor' },
+          { id: 'ip-p', projectId: 'p-101', workspaceId: null, role: 'viewer' },
+        ]),
+      ],
+      { now: NOW },
+    )
+    const view = await h.adapter.getInvitation('inv-1')
+    expect(view!.places.map((place) => place.workspaceId)).toEqual([null, 'ws-sales'])
+    const resent = await h.adapter.resendInvitation(
+      'inv-1',
+      'org-acme',
+      '2026-11-11T12:00:00.000Z',
+      LATER,
+    )
+    expect(resent?.firstPlace).toMatchObject({ projectId: 'p-101', workspaceId: null })
+  })
+
   it('writes none of them once an address already has an open invitation', async () => {
     await h.adapter.createInvitations([invite('inv-1', 'Hal@example.test', [])], { now: NOW })
     const written = await h.adapter.createInvitations(
