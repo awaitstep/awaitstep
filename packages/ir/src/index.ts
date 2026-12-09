@@ -419,6 +419,7 @@ export {
   type ConnectionSummary,
   type ConnectionTokenStatus,
   PROJECT_CONNECTION_REASONS,
+  STILL_DEPLOYED_REASONS,
   type AvailableConnection,
   type AvailableConnectionState,
   type DeployConnections,

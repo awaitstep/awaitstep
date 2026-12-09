@@ -198,8 +198,14 @@ export type TakedownTarget = Connection & {
   liveLocked: boolean
 }
 
-/** How a workflow delete went: done, refused by a locked live version, or already gone. */
-export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'missing'
+/**
+ * How a workflow delete went: done, refused by a locked live version, refused because it is still deployed
+ * (its Worker would go on running with nothing left here to take it down), or already gone.
+ */
+export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'deployed' | 'missing'
+
+/** How a connection delete went: `stillDeployed` workflows went out with it and were not taken down. */
+export type ConnectionDeleteOutcome = 'deleted' | 'missing' | { stillDeployed: number }
 
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
@@ -508,6 +514,11 @@ export interface ConnectionUpdate {
   visibleTo?: ConnectionListOptions['visibleTo']
   /** Only update the row still at this `updatedAt`: a refresh must not clobber a reconnect. */
   expectedUpdatedAt?: string
+  /**
+   * Only while no workflow is still deployed with the connection: for credentials that name another
+   * account, where a takedown would look for the Worker afterwards and not find it.
+   */
+  unlessDeployed?: boolean
 }
 
 export interface ConnectionListOptions {
@@ -1205,12 +1216,16 @@ export interface ProjectMoveOutcome {
   updatedAt: string
   fromName: string | null
   toName: string | null
+  /** Its workflows still deployed: a move leaves their Workers reporting under the organization they left. */
+  stillDeployed: number
 }
 
 /** What stands in the way of deleting a project. */
 export interface ProjectLocks {
   ownLock: boolean
   lockedWorkspaces: string[]
+  /** Its workflows still deployed: their Workers would go on running with nothing left to take them down. */
+  stillDeployed: number
 }
 
 /** What stands in the way of deleting a workspace. */
@@ -1219,6 +1234,8 @@ export interface WorkspaceLocks {
   /** The project's name when the project is locked. */
   lockedByProject: string | null
   isLastWorkspace: boolean
+  /** Its workflows still deployed: their Workers would go on running with nothing left to take them down. */
+  stillDeployed: number
 }
 
 export interface WorkspaceCounts {

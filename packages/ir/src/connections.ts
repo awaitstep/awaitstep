@@ -228,3 +228,24 @@ export const PROJECT_CONNECTION_REASONS = {
   },
   defaultChanged: 'Someone changed the default at the same time. Reload and try again.',
 } as const
+
+const deployed = (n: number, where: string) =>
+  `${n === 1 ? `1 workflow or function ${where} is` : `${n} workflows or functions ${where} are`} still deployed. Take ${n === 1 ? 'it' : 'them'} down first`
+
+/**
+ * Why a delete or a move was refused: something is still deployed, and going ahead would leave its Worker
+ * running on Cloudflare with nothing here to take it down.
+ */
+export const STILL_DEPLOYED_REASONS = {
+  workflow: 'It is still deployed. Take it down from every account first.',
+  /** A workspace or a project being deleted. */
+  inside: (n: number) => `${deployed(n, 'in it')}.`,
+  /** A project being moved: its Workers report, and are taken down, in the organization they were deployed in. */
+  move: (n: number) => `${deployed(n, 'in it')}, then deploy again after the move.`,
+  /** An organization's account being deleted. */
+  account: (n: number) =>
+    `${deployed(n, 'on this account')}, or the workers keep running with no way to stop them from here.`,
+  /** A connection being given another account's id: a takedown would look for the Workers there. */
+  accountChange: (n: number) =>
+    `${deployed(n, 'on this account')}, before it is pointed at another account.`,
+} as const

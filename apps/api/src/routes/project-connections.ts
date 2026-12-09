@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import {
   PROJECT_CONNECTION_REASONS,
+  STILL_DEPLOYED_REASONS,
   type AvailableConnection,
   type ProjectConnections,
   type ProjectConnectionSummary,
@@ -19,6 +20,7 @@ import {
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
+  namesAnotherAccount,
   parseTokenStatus,
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
@@ -316,15 +318,24 @@ projectConnectionRoutes.patch(
     const check = await checkCredentialsGated(c, provider, merged)
     if (!check.ok) return check.response
 
+    const movesAccount = namesAnotherAccount(owned.credentials, merged)
     const updated = await db.updateConnection(connectionId, {
       organizationId,
       ownedBy: projectId,
       ...(body.name !== undefined && { name: body.name }),
       credentials: JSON.stringify(merged),
       token: check.token,
+      // Decided in the write itself: a deploy may finish while the token is being checked.
+      unlessDeployed: movesAccount,
     })
-    // Deleted (or moved) since the read above.
-    if (!updated) return c.json(NOT_FOUND, 404)
+    if (!updated) {
+      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(connectionId) : 0
+      if (stillDeployed) {
+        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
+      // Deleted (or moved) since the read above.
+      return c.json(NOT_FOUND, 404)
+    }
     await clearConnectionNotices(db, organizationId, connectionId)
     await recordAudit(c, {
       event: 'project_connection.update',

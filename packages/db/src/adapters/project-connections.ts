@@ -28,6 +28,7 @@ import {
   type Dialect,
 } from './json-array.js'
 import { liveOnItsAccount } from './live-deployment.js'
+import { mayBeRunning } from './still-deployed.js'
 import { servesProject } from './connection-reach.js'
 import { ProjectAccountFields, type ProjectAccountTables } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
@@ -648,8 +649,9 @@ export class ProjectConnectionsAdapter {
     const wf = aliasedTable(this.t.workflows, 'prf')
     const yes = this.fields.yes()
     const projectWorkspaces = this.db.select({ id: w.id }).from(w).where(eq(w.projectId, projectId))
-    // Workflows whose workers went out with this account and haven't been taken down.
-    const live = sql`from ${aliasedFrom(wf)} where ${wf.currentVersionId} is not null and exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${d.status} = 'success')`
+    // Workflows whose workers went out with this account and haven't been taken down, or are going out
+    // now: a deploy still on its way ends live, with no credentials left to take it down.
+    const live = sql`from ${aliasedFrom(wf)} where exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${mayBeRunning(d)})`
     const fixedProviders = options.fixedProviders ?? []
     // A connection of a provider the caller fixed in place: nothing below touches it.
     const fixed =

@@ -344,6 +344,7 @@ describe.each([
       updatedAt: expect.any(String),
       fromName: 'Acme',
       toName: 'Globex',
+      stillDeployed: 0,
     })
     // The stamp a move answers is the one the outcome reads back; a second,
     // concurrent move of the same project answers another.

@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { EyeOff, Trash2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import type { ItemHead, ItemRemoval } from '@awaitstep/ir'
+import { STILL_DEPLOYED_REASONS, type ItemHead, type ItemRemoval } from '@awaitstep/ir'
 import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
-import { deleteLocks } from '../../lib/workflows/delete-choice'
+import { deleteLocks, deleteNeedsTakeDown } from '../../lib/workflows/delete-choice'
 import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
 import type { useWorkflowActions } from '../dashboard/use-workflow-actions'
+import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { RadioCardGroup } from '../ui/choice-card'
 import { ModalDialog } from '../ui/modal-dialog'
@@ -128,16 +129,17 @@ function deleteLine(kind: ItemHead['kind'], removal: ItemRemoval | undefined): s
   if (isFunction) goes = `${versions} ${removal?.versions === 1 ? 'goes' : 'go'} with it.`
   else if (!removal) goes = `${versions} and runs go with it.`
   else goes = `${versions} and ${plural(removal.runs, 'run')} go with it.`
-  return `${goes} Take it down first if you want the worker gone from Cloudflare.`
+  return goes
 }
 
-/** Delete (board `WorkflowActions`): what goes with it, and that the worker stays. */
+/** Delete (board `WorkflowActions`): what goes with it; refused while it is deployed or a live version is locked. */
 export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProps) {
   const queries = useQueries()
   // Counted as of opening; without it the line says less, and Delete still works.
   const removal = useQuery(queries.itemPage.removal(item.id))
   const word = item.kind === 'script' ? 'function' : 'workflow'
   const locks = deleteLocks(removal.data)
+  const needsTakeDown = deleteNeedsTakeDown(removal.data)
 
   function handleConfirm() {
     remove.mutate()
@@ -168,7 +170,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             variant="destructive"
             onClick={handleConfirm}
             loading={remove.isPending || remove.isSuccess}
-            disabled={locks.length > 0}
+            disabled={locks.length > 0 || needsTakeDown}
           >
             Delete {word}
           </Button>
@@ -182,6 +184,9 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             {l.reason}
           </LockedLiveBanner>
         ))}
+        {needsTakeDown && locks.length === 0 && (
+          <Banner tone="warn">{STILL_DEPLOYED_REASONS.workflow}</Banner>
+        )}
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>

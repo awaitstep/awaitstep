@@ -16,6 +16,7 @@ import type {
   Connection,
   ConnectionAccountRow,
   ConnectionCoverage,
+  ConnectionDeleteOutcome,
   ConnectionListOptions,
   ConnectionListRow,
   ConnectionRefresh,
@@ -49,6 +50,7 @@ import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { liveOnItsAccount } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
+import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
 import { latestDeployedName } from './deployment-snapshot.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -851,7 +853,8 @@ export class ConnectionsAdapter {
    * Changes what is given; a new project list replaces the old as one unit,
    * and the row is read back as the list shows it in the same batch. Null
    * when nothing was written: the row isn't there (or isn't the
-   * organization's), or a project id isn't the organization's.
+   * organization's), a project id isn't the organization's, or (with
+   * `unlessDeployed`) a workflow is still deployed with it.
    */
   async update(id: string, data: ConnectionUpdate): Promise<ConnectionListRow | null> {
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
@@ -875,6 +878,7 @@ export class ConnectionsAdapter {
       data.expectedUpdatedAt === undefined
         ? undefined
         : eq(this.table.updatedAt, data.expectedUpdatedAt),
+      data.unlessDeployed ? sql`not (${stillDeployed(this.t, { connectionId: id })})` : undefined,
     )
     const cp = this.t.connectionProjects
     const results = await atomicallyReturning<unknown>(this.db, (tx) => {
@@ -914,13 +918,52 @@ export class ConnectionsAdapter {
     return listed ?? null
   }
 
-  /** Whether a row went: false when it was already gone. */
-  async delete(id: string): Promise<boolean> {
+  /**
+   * Deletes the account unless a workflow is still deployed with it: its
+   * credentials are the only way to take that Worker down, and a deploy's row
+   * forgets the account once it is gone — decided in the statement. Only a
+   * refusal reads why: how many workflows, or `missing` when the row was
+   * already gone.
+   */
+  async delete(id: string): Promise<ConnectionDeleteOutcome> {
     const gone = await this.db
       .delete(this.table)
-      .where(eq(this.table.id, id))
+      .where(and(eq(this.table.id, id), sql`not (${stillDeployed(this.t, { connectionId: id })})`))
       .returning({ id: this.table.id })
-    return gone.length > 0
+    if (gone.length > 0) return 'deleted'
+    const count = await this.stillDeployedCount(id)
+    return count === null ? 'missing' : { stillDeployed: count }
+  }
+
+  /**
+   * The credentials (decrypted) of each connection the workflow may be running with: live there and not
+   * taken down, or a deploy on its way. For telling which provider accounts hold its Worker, which only
+   * the credentials say; one statement.
+   */
+  async credentialsWhereDeployed(workflowId: string): Promise<string[]> {
+    const d = aliasedTable(this.t.deployments, 'cwd')
+    const rows = await this.db
+      .selectDistinct({ id: this.table.id, credentials: this.table.credentials })
+      .from(this.table)
+      .innerJoin(d, eq(d.connectionId, this.table.id))
+      .where(and(eq(d.workflowId, workflowId), mayBeRunning(d)))
+    return Promise.all(
+      (rows as { credentials: string }[]).map((row) => this.tryDecrypt(row.credentials)),
+    )
+  }
+
+  /**
+   * How many workflows are still deployed with the connection; null when it is gone. Read only to say
+   * why a write that checks this in its own statement was refused.
+   */
+  async stillDeployedCount(id: string): Promise<number | null> {
+    const c = aliasedTable(this.table, 'cdc')
+    const rows = await this.db
+      .select({ stillDeployed: stillDeployedCount(this.t, { connectionId: id }) })
+      .from(c)
+      .where(eq(c.id, id))
+      .limit(1)
+    return rows[0] ? Number(rows[0].stillDeployed) : null
   }
 
   /**

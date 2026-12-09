@@ -11,6 +11,8 @@ export interface OverviewTables extends AccessTables {
   workflowRuns: AnyTable
   deployments: AnyTable
   workflowVersions: AnyTable
+  /** The accounts deploys went out on: what "still deployed" is read against. */
+  connections: AnyTable
 }
 
 /** A run that finished badly: what "failing" and "failed" mean everywhere. */

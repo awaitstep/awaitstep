@@ -292,6 +292,8 @@ export interface ItemRemoval {
   runs: number
   /** Accounts whose live version is locked: Delete is refused while any is. */
   lockedLive: ItemLockedLive[]
+  /** Still deployed, or being deployed, on an account: Delete is refused until it is taken down. */
+  deployed: boolean
 }
 
 /** An account whose live version is locked, and that version, to unlock it. */

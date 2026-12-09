@@ -392,6 +392,25 @@ function liveByAccount(workflowId: string): Deployment[] {
   )
 }
 
+/**
+ * As the adapter's `stillDeployed` rule: the workflows, of those `within` picks, with a deploy that went
+ * live and was not taken down, or one still on its way, on an account of the workflow's own organization.
+ */
+function stillDeployedWorkflows(within: (d: Deployment, workflow: Workflow) => boolean): number {
+  const out = new Set<string>()
+  for (const d of store.deployments.values()) {
+    const workflow = store.workflows.get(d.workflowId)
+    const project = workflow && store.projects.get(workflow.projectId)
+    const account = d.connectionId ? store.connections.get(d.connectionId) : undefined
+    if (!workflow || !project || account?.organizationId !== project.organizationId) continue
+    const onItsWay =
+      ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+      Date.parse(d.startedAt ?? '') >= Date.now() - STALE_DEPLOY_MS
+    if ((d.status === 'success' || onItsWay) && within(d, workflow)) out.add(workflow.id)
+  }
+  return out.size
+}
+
 /** A run with the name its workflow is known by where it runs, picked as the SQL picks it. */
 function runWithDeployedName(runId: string, workflowId: string) {
   const run = store.runs.get(runId)
@@ -667,7 +686,11 @@ const mockDb: DatabaseAdapter = {
     const p = store.projects.get(id)
     if (!p || p.organizationId !== organizationId) return null
     const locked = workspacesOf(id).filter((w) => w.lockedAt !== null)
-    return { ownLock: p.lockedAt !== null, lockedWorkspaces: locked.map((w) => w.name) }
+    return {
+      ownLock: p.lockedAt !== null,
+      lockedWorkspaces: locked.map((w) => w.name),
+      stillDeployed: stillDeployedWorkflows((_d, wf) => wf.projectId === id),
+    }
   },
   async setProjectLock() {
     return notMocked('setProjectLock')
@@ -680,6 +703,7 @@ const mockDb: DatabaseAdapter = {
       ownLock: w.lockedAt !== null,
       lockedByProject: project.lockedAt !== null ? project.name : null,
       isLastWorkspace: workspacesOf(w.projectId).length === 1,
+      stillDeployed: stillDeployedWorkflows((_d, wf) => wf.workspaceId === id),
     }
   },
   async setWorkspaceLock() {
@@ -736,6 +760,7 @@ const mockDb: DatabaseAdapter = {
     const w = store.workspaces.get(id)
     if (!w || workspacesOf(w.projectId).length < 2) return false
     if (w.lockedAt !== null || store.projects.get(w.projectId)?.lockedAt) return false
+    if (stillDeployedWorkflows((_d, wf) => wf.workspaceId === id) > 0) return false
     store.workspaces.delete(id)
     for (const [wfId, wf] of store.workflows)
       if (wf.workspaceId === id) store.workflows.delete(wfId)
@@ -974,6 +999,7 @@ const mockDb: DatabaseAdapter = {
     const p = store.projects.get(id)
     if (!p || p.organizationId !== organizationId) return false
     if (p.lockedAt !== null || workspacesOf(id).some((w) => w.lockedAt !== null)) return false
+    if (stillDeployedWorkflows((_d, wf) => wf.projectId === id) > 0) return false
     return store.projects.delete(id)
   },
 
@@ -1043,8 +1069,14 @@ const mockDb: DatabaseAdapter = {
     if (live.some((d) => d.versionId && store.versions.get(d.versionId)?.locked === 1)) {
       return 'locked'
     }
+    if (stillDeployedWorkflows((d) => d.workflowId === id) > 0) return 'deployed'
     store.workflows.delete(id)
     return 'deleted'
+  },
+  async getWorkflowDeleteBlock(id) {
+    if (!store.workflows.has(id)) return null
+    if (await mockDb.hasLockedLiveVersion(id)) return 'locked'
+    return stillDeployedWorkflows((d) => d.workflowId === id) > 0 ? 'deployed' : 'none'
   },
   // The audit log runs through the real database in audit.test.ts; the fake
   // keeps what was written so a route test can look.
@@ -1408,11 +1440,13 @@ const mockDb: DatabaseAdapter = {
   async updateConnection(id, data) {
     const c = store.connections.get(id)
     if (!c || c.organizationId !== data.organizationId) return null
+    if (data.unlessDeployed && stillDeployedWorkflows((d) => d.connectionId === id) > 0) return null
     const {
       projectIds: _projectIds,
       organizationId: _organizationId,
       visibleTo: _visibleTo,
       expectedUpdatedAt: _expectedUpdatedAt,
+      unlessDeployed: _unlessDeployed,
       token,
       ...rest
     } = data
@@ -1553,7 +1587,27 @@ const mockDb: DatabaseAdapter = {
     return notMocked('listWorkspaceItems')
   },
   async deleteConnection(id) {
-    return store.connections.delete(id)
+    if (!store.connections.has(id)) return 'missing'
+    const stillDeployed = stillDeployedWorkflows((d) => d.connectionId === id)
+    if (stillDeployed > 0) return { stillDeployed }
+    store.connections.delete(id)
+    return 'deleted'
+  },
+  async listCredentialsWhereDeployed(workflowId) {
+    const out = new Map<string, string>()
+    for (const d of store.deployments.values()) {
+      const account = d.connectionId ? store.connections.get(d.connectionId) : undefined
+      const onItsWay =
+        ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+        Date.parse(d.startedAt ?? '') >= Date.now() - STALE_DEPLOY_MS
+      if (d.workflowId !== workflowId || !account) continue
+      if (d.status === 'success' || onItsWay) out.set(account.id, account.credentials)
+    }
+    return [...out.values()]
+  },
+  async countStillDeployedOnConnection(id) {
+    if (!store.connections.has(id)) return null
+    return stillDeployedWorkflows((d) => d.connectionId === id)
   },
   // A project's accounts run through the real database (project-connections.test.ts).
   async getProjectOwnedConnection() {

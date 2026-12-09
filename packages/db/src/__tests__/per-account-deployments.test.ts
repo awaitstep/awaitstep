@@ -141,7 +141,8 @@ describe.each([
   describe('one rule for live, everywhere', () => {
     it('counts a deploy on a deleted account as live nowhere, in the lists as on the page', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')
-      await h.adapter.deleteConnection('c-a')
+      // Deleted under a live deploy, as a delete allowed before it refused that.
+      await h.db.delete(h.schema.connections).where(eq(h.schema.connections.id, 'c-a'))
       expect(await h.adapter.listLiveDeployments('wf-enrich')).toEqual([])
       const { data } = await h.adapter.listWorkflowsWithStatus('p-101')
       expect(data.find((w) => w.id === 'wf-enrich')).toMatchObject({
@@ -363,6 +364,11 @@ describe.each([
       expect(await h.adapter.getWorkflowById('wf-enrich')).not.toBeNull()
       await lock('v-enrich-1', 0)
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
+      // Unlocked, it is still deployed: that holds it until it is taken down (still-deployed.test.ts).
+      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deployed')
+      for (const account of ['c-a', 'c-b']) {
+        await h.adapter.takeDownDeploymentsOnConnection('wf-enrich', account, '2026-11-01T00:00:00.000Z', 'u-ama') // prettier-ignore
+      }
       expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
       expect(await h.adapter.getWorkflowById('wf-enrich')).toBeNull()
     })
@@ -372,7 +378,8 @@ describe.each([
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-22T00:00:00.000Z')
       await lock('v-enrich-1')
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
-      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
+      // Not the lock's refusal: only being deployed holds it.
+      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deployed')
     })
 
     it('counts a deleted live version as unlocked for a delete', async () => {
@@ -382,7 +389,7 @@ describe.each([
         .delete(h.schema.workflowVersions)
         .where(eq(h.schema.workflowVersions.id, 'v-enrich-1'))
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
-      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')
+      expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deployed')
     })
 
     it('does not count a taken-down row as live, even carrying a locked version', async () => {

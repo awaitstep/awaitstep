@@ -33,6 +33,27 @@ export function pastedCredentialError(
   return taken ? { field: taken, error: `A pasted token can’t set “${taken}”` } : null
 }
 
+/**
+ * Whether new credentials name another account than the stored ones. A takedown deletes the Worker on the
+ * account the connection names: pointed elsewhere while something is deployed, it finds nothing there,
+ * says so, and the Worker runs on where it was. Stored credentials that can't be read name no account to
+ * change from (nothing could be taken down with them either).
+ */
+export function namesAnotherAccount(stored: string, next: Record<string, string>): boolean {
+  const before = parseCredentials(stored).accountId
+  return Boolean(before && next.accountId && next.accountId !== before)
+}
+
+/**
+ * Whether stored credentials may name the account `mine` names. Ones that can't be read, or name none,
+ * may: this is asked before deleting a Worker there, and an account that can't be told apart is not one
+ * to delete from.
+ */
+export function mayBeSameAccount(stored: string, mine: Record<string, string>): boolean {
+  const there = parseCredentials(stored).accountId
+  return !there || !mine.accountId || there === mine.accountId
+}
+
 /** Why a connection the instance operates can't be changed; the answer to every write on one. */
 export const MANAGED_CONNECTION = 'This connection is managed for you and can’t be changed'
 

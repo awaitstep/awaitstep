@@ -28,6 +28,7 @@ import { atomically } from './atomic.js'
 import { aliasedFrom, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { holdingProjectRow } from './project-row.js'
+import { stillDeployed, stillDeployedCount } from './still-deployed.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -142,6 +143,7 @@ export class ProjectsAdapter {
         updatedAt: this.table.updatedAt,
         fromName: name(fromId),
         toName: name(toId),
+        stillDeployed: stillDeployedCount(this.t, { projectId: id }),
       })
       .from(this.table)
       .where(eq(this.table.id, id))
@@ -241,9 +243,12 @@ export class ProjectsAdapter {
   }
 
   /**
-   * Neither the project nor a workspace in it may be locked; checked in the
-   * statement, with the project's row held first so a workspace lock being
-   * set at the same moment is either seen or waits for the delete.
+   * Neither the project nor a workspace in it may be locked, and none of its
+   * workflows may still be deployed (their rows and the project's own accounts
+   * go with it, and the Workers would go on running with nothing left to take
+   * them down); checked in the statement, with the project's row held first so
+   * a workspace lock being set at the same moment is either seen or waits for
+   * the delete.
    */
   async delete(id: string, organizationId: string): Promise<boolean> {
     const w = aliasedTable(this.t.workspaces, 'lw')
@@ -267,6 +272,7 @@ export class ProjectsAdapter {
                   .from(w)
                   .where(and(eq(w.projectId, id), sql`${w.lockedAt} is not null`)),
               ),
+              sql`not (${stillDeployed(this.t, { projectId: id })})`,
             ),
           )
           .returning({ id: this.table.id }),
@@ -282,6 +288,7 @@ export class ProjectsAdapter {
         // Bound to the id: a select without joins leaves its columns unqualified,
         // and the subquery's own table would claim them.
         lockedWorkspaces: this.fields.lockedWorkspaceNames(id),
+        stillDeployed: stillDeployedCount(this.t, { projectId: id }),
       })
       .from(p)
       .where(and(eq(p.id, id), eq(p.organizationId, organizationId)))
@@ -291,6 +298,7 @@ export class ProjectsAdapter {
     return {
       ownLock: row.lockedAt !== null,
       lockedWorkspaces: readJsonArray<string>(row.lockedWorkspaces),
+      stillDeployed: row.stillDeployed,
     }
   }
 

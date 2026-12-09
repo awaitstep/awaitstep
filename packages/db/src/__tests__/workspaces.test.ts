@@ -410,6 +410,8 @@ describe.each([
     })
 
     it('refuses to delete a project’s last workspace, and cascades otherwise', async () => {
+      // Nothing in it is deployed: what that holds back is in still-deployed.test.ts.
+      await h.adapter.takeDownDeploymentsOnConnection('wf-enrich', 'c-seed', new Date().toISOString(), null) // prettier-ignore
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-202')).toBe(false)
       expect(await h.count('workspaces', "id = 'ws-202'")).toBe(1)
 
@@ -573,11 +575,14 @@ describe.each([
     })
 
     it('keeps a locked project, or one with a locked workspace, from being deleted', async () => {
+      // Nothing in it is deployed: what that holds back is in still-deployed.test.ts.
+      await h.adapter.takeDownDeploymentsOnConnection('wf-enrich', 'c-seed', new Date().toISOString(), null) // prettier-ignore
       await h.adapter.setProjectLock('p-101', 'org-acme', 'u-ama', true)
       expect(await h.adapter.deleteProject('p-101', 'org-acme')).toBe(false)
       expect(await h.adapter.getProjectLocks('p-101', 'org-acme')).toEqual({
         ownLock: true,
         lockedWorkspaces: [],
+        stillDeployed: 0,
       })
       await h.adapter.setProjectLock('p-101', 'org-acme', 'u-ama', false)
       await h.adapter.setWorkspaceLock('ws-ops', 'u-ama', true)
@@ -588,6 +593,7 @@ describe.each([
       expect(await h.adapter.getProjectLocks('p-101', 'org-acme')).toEqual({
         ownLock: false,
         lockedWorkspaces: ['Sales', 'Ops'],
+        stillDeployed: 0,
       })
       const projects = await h.adapter.listProjectsByOrganization('org-acme', 'u-ama')
       expect(projects.data.find((p) => p.id === 'p-101')!.lockedWorkspaces).toEqual([
@@ -601,12 +607,15 @@ describe.each([
     })
 
     it('keeps a locked workspace, or one in a locked project, from being deleted', async () => {
+      // Nothing in it is deployed: what that holds back is in still-deployed.test.ts.
+      await h.adapter.takeDownDeploymentsOnConnection('wf-enrich', 'c-seed', new Date().toISOString(), null) // prettier-ignore
       await h.adapter.setWorkspaceLock('ws-sales', 'u-ama', true)
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-sales')).toBe(false)
       expect(await h.adapter.getWorkspaceLocks('ws-sales')).toEqual({
         ownLock: true,
         lockedByProject: null,
         isLastWorkspace: false,
+        stillDeployed: 0,
       })
       await h.adapter.setProjectLock('p-101', 'org-acme', 'u-ama', true)
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-ops')).toBe(false)
@@ -614,6 +623,7 @@ describe.each([
         ownLock: false,
         lockedByProject: 'Project 101',
         isLastWorkspace: false,
+        stillDeployed: 0,
       })
       await h.adapter.setProjectLock('p-101', 'org-acme', 'u-ama', false)
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-ops')).toBe(true)

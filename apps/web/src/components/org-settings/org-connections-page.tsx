@@ -187,7 +187,7 @@ export function OrgConnectionsPage({ org, connectOpen, onConnectChange }: OrgCon
   const removeBody =
     overlay?.kind === 'remove' &&
     (remove.error?.message ??
-      `Projects using ${overlay.connection.name} can’t deploy until they get another account. Deployed workers keep running.`)
+      `Projects using ${overlay.connection.name} can’t deploy until they get another account.`)
 
   return (
     <>

@@ -1,7 +1,11 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import type { ConnectionAccount, ConnectionSummary } from '@awaitstep/ir'
+import {
+  STILL_DEPLOYED_REASONS,
+  type ConnectionAccount,
+  type ConnectionSummary,
+} from '@awaitstep/ir'
 import type {
   ConnectionAccountRow,
   ConnectionListOptions,
@@ -13,6 +17,7 @@ import { paginationQuerySchema } from '../lib/pagination.js'
 import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectHome, apiKeyProjectScopes } from '../middleware/auth.js'
 import { recordAudit } from '../lib/audit.js'
+import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { clearConnectionNotices } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
@@ -26,6 +31,7 @@ import {
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
+  namesAnotherAccount,
   parseTokenStatus,
   pastedCredentialError,
 } from '../lib/connection-fields.js'
@@ -202,6 +208,7 @@ export function createConnectionRoutes() {
 
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
+    let movesAccount = false
     const refusal = body.credentials ? pastedTokenRefusal(c) : null
     if (refusal) return refusal
     if (body.credentials && authKindOf(before.credentials) === 'oauth') {
@@ -224,6 +231,7 @@ export function createConnectionRoutes() {
       if (!check.ok) return check.response
       credentials = JSON.stringify(merged)
       token = check.token
+      movesAccount = namesAnotherAccount(before.credentials, merged)
     }
 
     const coverage = coverageOf(body)
@@ -233,10 +241,17 @@ export function createConnectionRoutes() {
       ...(credentials && { credentials, token }),
       ...coverage,
       visibleTo: listReader(c),
+      // Decided in the write itself: a deploy may finish while the token is being checked.
+      unlessDeployed: movesAccount,
     })
     // The row was there when the request began (the ownership read): a write that
-    // changed nothing was refused by its project list, or lost to a delete.
+    // changed nothing was refused by its project list, by what is still deployed
+    // with it, or lost to a delete.
     if (!conn) {
+      const stillDeployed = movesAccount ? await db.countStillDeployedOnConnection(id) : 0
+      if (stillDeployed) {
+        return c.json({ error: STILL_DEPLOYED_REASONS.accountChange(stillDeployed) }, 409)
+      }
       return (coverage.projectIds?.length ?? 0) > 0
         ? c.json(INVALID_PROJECTS, 400)
         : c.json({ error: 'Not found' }, 404)
@@ -263,10 +278,21 @@ export function createConnectionRoutes() {
     if (before && isInstanceOperated(before.provider)) {
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
-    // A deleted row must not leave AwaitStep authorized on Cloudflare.
-    if (before) await revokeConnectionGrant(c, before)
-    // A delete that found the row already gone (a concurrent one) records nothing.
-    if (await db.deleteConnection(c.req.param('id'))) {
+    const outcome = await db.deleteConnection(c.req.param('id'))
+    // Workflows are still deployed with it: its credentials are the only way to take their workers down.
+    // Refused before anything is withdrawn on Cloudflare, so the account goes on working.
+    if (typeof outcome === 'object') {
+      const reason =
+        outcome.stillDeployed > 0
+          ? STILL_DEPLOYED_REASONS.account(outcome.stillDeployed)
+          : CHANGED_MEANWHILE
+      return c.json({ error: reason }, 409)
+    }
+    // A delete that found the row already gone (a concurrent one) withdraws and records nothing.
+    if (outcome === 'deleted') {
+      // A deleted row must not leave AwaitStep authorized on Cloudflare. Only once it is gone: a
+      // refused delete must leave the working account alone.
+      if (before) await revokeConnectionGrant(c, before)
       await clearConnectionNotices(db, c.get('organizationId'), c.req.param('id'))
       await recordAudit(c, {
         event: 'connection.delete',
