@@ -2046,6 +2046,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]> {
     return this._workflowFiles.listSummariesByWorkflow(workflowId)
   }
+  listWorkflowFilePathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]> {
+    return this._workflowFiles.listPathsUnder(workflowId, folder)
+  }
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null> {
     return this._workflowFiles.getByPath(workflowId, path)
   }

@@ -2105,6 +2105,12 @@ const mockDb: DatabaseAdapter = {
   async listWorkflowFileSummaries(workflowId) {
     return (await this.listWorkflowFiles(workflowId)).map(({ source: _source, ...rest }) => rest)
   },
+  async listWorkflowFilePathsUnder(workflowId, folder) {
+    return [...store.files.values()]
+      .filter((file) => file.workflowId === workflowId && file.path.startsWith(folder))
+      .map(({ path }) => ({ path }))
+      .sort((a, b) => (a.path < b.path ? -1 : 1))
+  },
   async getWorkflowFile(workflowId, path) {
     return store.files.get(`${workflowId}|${path}`) ?? null
   },

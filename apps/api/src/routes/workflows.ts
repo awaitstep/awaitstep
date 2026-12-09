@@ -8,6 +8,7 @@ import {
   NPM_PACKAGE_NAME_PATTERN,
   NPM_VERSION_RANGE_PATTERN,
   MAX_WORKFLOW_DEPENDENCIES,
+  PROJECT_HANDLERS_DIR,
   PROJECT_HANDLERS_PATH,
   hasHandlerModules,
   projectHandlerModules,
@@ -176,13 +177,13 @@ workflows.get('/:id/full', async (c) => {
   const versionId = c.req.query('version')
 
   // The record's own columns (variables, trigger code) are read beside the rest.
-  const [workflow, liveDeployments, versionsResult, latest, projectFiles, handlersFile, requested] =
+  const [workflow, liveDeployments, versionsResult, latest, handlerPaths, handlersFile, requested] =
     await Promise.all([
       wideWorkflow(c),
       db.listLiveDeployments(scope.id),
       db.listVersionsByWorkflow(scope.id, { limit: 100 }),
       versionId ? null : db.getLatestVersion(scope.id),
-      db.listWorkflowFileSummaries(scope.id),
+      db.listWorkflowFilePathsUnder(scope.id, PROJECT_HANDLERS_DIR),
       db.getWorkflowFile(scope.id, PROJECT_HANDLERS_PATH),
       versionId ? db.getWorkflowVersion(scope.id, versionId) : null,
     ])
@@ -198,7 +199,7 @@ workflows.get('/:id/full', async (c) => {
   // (and its bindings panel reads it) in place of the legacy column. With
   // handler modules the trigger code is not consulted at all, and the
   // canvas learns which queues the project consumes from the file names.
-  const handlers = projectHandlerModules(projectFiles)
+  const handlers = projectHandlerModules(handlerPaths)
   const triggerCode = hasHandlerModules(handlers)
     ? null
     : (handlersFile?.source ?? workflow.triggerCode)

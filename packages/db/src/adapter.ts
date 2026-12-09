@@ -1166,6 +1166,8 @@ export interface DatabaseAdapter
   listWorkflowFiles(workflowId: string): Promise<WorkflowFile[]>
   /** Paths, hashes and sizes only — for listings and ownership checks. */
   listWorkflowFileSummaries(workflowId: string): Promise<WorkflowFileSummary[]>
+  /** The paths of the workflow's files inside one folder, by path: for a reader that needs the file names alone. */
+  listWorkflowFilePathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]>
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null>
   /** The stored file's content hash, without its text; null when there is no such file. */
   getWorkflowFileHash(workflowId: string, path: string): Promise<string | null>

@@ -133,4 +133,29 @@ describe.each([
     })
     expect(await h.adapter.getWorkflowBuildColumns('wf-nowhere')).toBeNull()
   })
+
+  it('reads the file names of one folder, picked in SQL by the exact leading characters', async () => {
+    const file = (workflowId: string, path: string) => ({
+      id: `${workflowId}:${path}`,
+      workflowId,
+      path,
+      source: '',
+      hash: 'h',
+      size: 0,
+    })
+    await h.adapter.upsertWorkflowFiles(
+      [
+        'handlers/queue/orders.ts',
+        'handlers/fetch.ts',
+        'handlers.ts',
+        'lib/handlers/x.ts',
+        'Handlers/y.ts',
+        'handlersX/z.ts',
+      ].map((path) => file('wf-sync', path)),
+    )
+    await h.adapter.upsertWorkflowFiles([file('wf-enrich', 'handlers/scheduled.ts')])
+    const paths = await h.adapter.listWorkflowFilePathsUnder('wf-sync', 'handlers/')
+    expect(paths).toEqual([{ path: 'handlers/fetch.ts' }, { path: 'handlers/queue/orders.ts' }])
+    expect(await h.adapter.listWorkflowFilePathsUnder('wf-sync', 'steps/')).toEqual([])
+  })
 })
