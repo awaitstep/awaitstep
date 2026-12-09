@@ -71,6 +71,67 @@ describe.each([
     expect(idsOf(all).sort()).toEqual(['slack', 'stripe'])
   })
 
+  it('installs a node once: a second install of it writes nothing and says so', async () => {
+    expect(await install('org-acme', 'slack')).toMatchObject({ nodeId: 'slack', version: '1.0.0' })
+    const again = await h.adapter.installNode({
+      id: 'i-second',
+      organizationId: 'org-acme',
+      nodeId: 'slack',
+      version: '2.0.0',
+      bundle: JSON.stringify({ definition: { id: 'slack', name: 'Other' } }),
+      installedBy: 'u-ben',
+    })
+    expect(again).toBeNull()
+    expect(await h.adapter.getInstalledNodeVersion('org-acme', 'slack')).toBe('1.0.0')
+    expect(await h.count('installed_nodes')).toBe(1)
+    // Another organization's install of the same node is its own.
+    expect(await install('org-globex', 'slack')).not.toBeNull()
+  })
+
+  it('updates only this organization’s install and answers the row written', async () => {
+    await install('org-acme', 'slack')
+    await install('org-globex', 'slack')
+    const bundle = JSON.stringify({ definition: { id: 'slack', name: 'Slack' } })
+    const updated = await h.adapter.updateInstalledNodeBundle('org-acme', 'slack', {
+      version: '1.1.0',
+      bundle,
+    })
+    expect(updated).toMatchObject({
+      id: 'i-slack-org-acme',
+      organizationId: 'org-acme',
+      nodeId: 'slack',
+      version: '1.1.0',
+      bundle,
+      installedBy: 'u-ama',
+    })
+    expect(await h.adapter.getInstalledNodeVersion('org-globex', 'slack')).toBe('1.0.0')
+    // Not installed: nothing is written, and it says so.
+    expect(
+      await h.adapter.updateInstalledNodeBundle('org-acme', 'stripe', { version: '2.0.0', bundle }),
+    ).toBeNull()
+    expect(await h.adapter.getInstalledNodeVersion('org-acme', 'stripe')).toBeNull()
+  })
+
+  it('uninstalls only this organization’s install and answers what it was', async () => {
+    await install('org-acme', 'slack')
+    await install('org-globex', 'slack')
+    await h.adapter.updateInstalledNodeBundle('org-acme', 'slack', {
+      version: '1.2.0',
+      bundle: JSON.stringify({ definition: { id: 'slack', name: 'Slack' } }),
+    })
+    expect(await h.adapter.uninstallNode('org-acme', 'slack')).toEqual({
+      version: '1.2.0',
+      name: 'Slack',
+    })
+    expect(await h.adapter.uninstallNode('org-acme', 'slack')).toBeNull()
+    // A bundle that does not name its node answers no name.
+    expect(await h.adapter.uninstallNode('org-globex', 'slack')).toEqual({
+      version: '1.0.0',
+      name: null,
+    })
+    expect(await h.count('installed_nodes')).toBe(0)
+  })
+
   it('comes newest install first, as the list orders them', async () => {
     await install('org-acme', 'older')
     await new Promise((resolve) => setTimeout(resolve, 5))

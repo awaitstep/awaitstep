@@ -597,6 +597,16 @@ function liveTriggerOf(versionId: string | null): string | null {
   return trigger === undefined ? null : JSON.stringify(trigger)
 }
 
+/** What an installed bundle calls its node, as the real delete reads it from the stored JSON. */
+function bundleNodeName(bundle: string): string | null {
+  try {
+    const name = (JSON.parse(bundle) as { definition?: { name?: unknown } }).definition?.name
+    return typeof name === 'string' ? name : null
+  } catch {
+    return null
+  }
+}
+
 const mockDb: DatabaseAdapter = {
   // Membership
   async isOrgMember(userId, organizationId) {
@@ -3029,11 +3039,17 @@ const mockDb: DatabaseAdapter = {
       installedAt: now(),
       updatedAt: now(),
     }
-    store.installedNodes.set(`${data.organizationId}:${data.nodeId}`, node)
+    const key = `${data.organizationId}:${data.nodeId}`
+    if (store.installedNodes.has(key)) return null
+    store.installedNodes.set(key, node)
     return node
   },
   async uninstallNode(organizationId, nodeId) {
-    store.installedNodes.delete(`${organizationId}:${nodeId}`)
+    const key = `${organizationId}:${nodeId}`
+    const node = store.installedNodes.get(key)
+    if (!node) return null
+    store.installedNodes.delete(key)
+    return { version: node.version, name: bundleNodeName(node.bundle) }
   },
   async listNodeUsage(organizationId) {
     return [...store.installedNodes.values()]
@@ -3063,13 +3079,13 @@ const mockDb: DatabaseAdapter = {
       .filter((n) => !nodeIds || nodeIds.includes(n.nodeId))
       .map((n) => ({ bundle: n.bundle }))
   },
-  async getInstalledNode(organizationId, nodeId) {
-    return store.installedNodes.get(`${organizationId}:${nodeId}`) ?? null
+  async getInstalledNodeVersion(organizationId, nodeId) {
+    return store.installedNodes.get(`${organizationId}:${nodeId}`)?.version ?? null
   },
   async updateInstalledNodeBundle(organizationId, nodeId, data) {
     const key = `${organizationId}:${nodeId}`
     const n = store.installedNodes.get(key)
-    if (!n) throw new Error('Not found')
+    if (!n) return null
     const updated = { ...n, ...data, updatedAt: now() }
     store.installedNodes.set(key, updated)
     return updated

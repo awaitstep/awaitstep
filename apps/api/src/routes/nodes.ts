@@ -37,7 +37,7 @@ nodes.get('/:nodeId', async (c) => {
   const nodeId = c.req.param('nodeId')
   const organizationId = c.get('organizationId') as string | undefined
   if (organizationId) {
-    const installed = await c.get('db').getInstalledNode(organizationId, nodeId)
+    const [installed] = await c.get('db').listInstalledNodeBundles(organizationId, [nodeId])
     if (installed) return c.json((JSON.parse(installed.bundle) as NodeBundle).definition)
   }
   const def = c.get('nodeRegistry')?.registry.get(nodeId)

@@ -1550,8 +1550,12 @@ export interface DatabaseAdapter
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode>
-  uninstallNode(organizationId: string, nodeId: string): Promise<void>
+  }): Promise<InstalledNode | null>
+  /** Removes the install and answers what it was (its version, its own name); null when there was none. */
+  uninstallNode(
+    organizationId: string,
+    nodeId: string,
+  ): Promise<{ version: string; name: string | null } | null>
   /** Each installed node, its version, and how many workflows use it in their current version. */
   listNodeUsage(organizationId: string): Promise<NodeUsage[]>
   listInstalledNodes(
@@ -1566,12 +1570,14 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeIds?: readonly string[],
   ): Promise<InstalledNodeBundle[]>
-  getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null>
+  /** The version the organization has installed, without its bundle; null when it has none. */
+  getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null>
+  /** Replaces the installed bundle and answers the row as written; null when the node is not installed. */
   updateInstalledNodeBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode>
+  ): Promise<InstalledNode | null>
 
   // Uploaded images: photos and logos (the `image` table)
   insertImage(row: ImageInsert): Promise<void>

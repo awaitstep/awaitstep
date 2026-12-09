@@ -2484,10 +2484,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode> {
+  }): Promise<InstalledNode | null> {
     return this._installedNodes.install(data)
   }
-  uninstallNode(organizationId: string, nodeId: string): Promise<void> {
+  uninstallNode(
+    organizationId: string,
+    nodeId: string,
+  ): Promise<{ version: string; name: string | null } | null> {
     return this._installedNodes.uninstall(organizationId, nodeId)
   }
   listNodeUsage(organizationId: string): Promise<NodeUsage[]> {
@@ -2505,14 +2508,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<InstalledNodeBundle[]> {
     return this._installedNodes.listBundles(organizationId, nodeIds)
   }
-  getInstalledNode(organizationId: string, nodeId: string): Promise<InstalledNode | null> {
-    return this._installedNodes.getByOrgAndNodeId(organizationId, nodeId)
+  getInstalledNodeVersion(organizationId: string, nodeId: string): Promise<string | null> {
+    return this._installedNodes.installedVersion(organizationId, nodeId)
   }
   updateInstalledNodeBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode> {
+  ): Promise<InstalledNode | null> {
     return this._installedNodes.updateBundle(organizationId, nodeId, data)
   }
 
