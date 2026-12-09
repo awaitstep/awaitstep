@@ -43,6 +43,16 @@ export const deployments = sqliteTable(
     index('idx_deployments_workflow_id').on(table.workflowId),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    // An account's deploys by state, in the order they settled: the accounts list counts them and
+    // reads the latest, and every "still deployed with this account" check looks here.
+    index('idx_deployments_connection_status').on(
+      table.connectionId,
+      table.status,
+      table.createdAt,
+    ),
+    // A deleted version clears itself off its deploys (the foreign key's set null): found by
+    // version, not by reading every deploy.
+    index('idx_deployments_version').on(table.versionId),
     // One deploy of a workflow at a time: a second running row would be a
     // second deploy racing the first, so the index refuses it at the database.
     uniqueIndex('uq_deployments_workflow_in_flight')

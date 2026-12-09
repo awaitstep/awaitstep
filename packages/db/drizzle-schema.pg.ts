@@ -247,7 +247,11 @@ export const invitation = pgTable(
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     askedForNewAt: timestamp('asked_for_new_at', { mode: 'string' }),
   },
-  (table) => [index('idx_invitation_org_id').on(table.organizationId)],
+  (table) => [
+    index('idx_invitation_org_id').on(table.organizationId),
+    // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
+    index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
+  ],
 )
 
 // App tables
@@ -482,6 +486,10 @@ export const workflowRuns = pgTable(
   },
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version or account clears itself off its runs (the foreign keys' set null): found
+    // here, not by reading every run there is.
+    index('idx_workflow_runs_version').on(table.versionId),
+    index('idx_workflow_runs_connection').on(table.connectionId),
     index('idx_workflow_runs_created').on(table.createdAt),
     index('idx_workflow_runs_open')
       .on(table.createdAt)
@@ -596,6 +604,16 @@ export const deployments = pgTable(
     index('idx_deployments_workflow_id').on(table.workflowId),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    // An account's deploys by state, in the order they settled: the accounts list counts them and
+    // reads the latest, and every "still deployed with this account" check looks here.
+    index('idx_deployments_connection_status').on(
+      table.connectionId,
+      table.status,
+      table.createdAt,
+    ),
+    // A deleted version clears itself off its deploys (the foreign key's set null): found by
+    // version, not by reading every deploy.
+    index('idx_deployments_version').on(table.versionId),
     uniqueIndex('uq_deployments_workflow_in_flight')
       .on(table.workflowId)
       .where(sql`status in ('deploying', 'uploading', 'cancelling')`),
@@ -743,6 +761,8 @@ export const testSessions = pgTable(
     // The per-project quota counts a window of a workflow's sessions on
     // every start; without this it reads every session the project ever had.
     index('idx_test_sessions_workflow_created').on(table.workflowId, table.createdAt),
+    // A deleted version clears itself off its sessions (the foreign key's set null).
+    index('idx_test_sessions_version').on(table.versionId),
     uniqueIndex('idx_test_sessions_live_slot')
       .on(table.userId, table.slot)
       .where(sql`${table.status} in ('starting', 'running')`),

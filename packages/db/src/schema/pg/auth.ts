@@ -177,5 +177,9 @@ export const invitation = pgTable(
     // When the person asked the inviter for a new one, after it expired (B2).
     askedForNewAt: isoTimestamp('asked_for_new_at'),
   },
-  (table) => [index('idx_invitation_org_id').on(table.organizationId)],
+  (table) => [
+    index('idx_invitation_org_id').on(table.organizationId),
+    // "Waiting for you" finds a person's invitations by address, in whatever case it was written.
+    index('idx_invitation_email_lower').on(sql`lower(${table.email})`),
+  ],
 )
