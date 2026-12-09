@@ -3,7 +3,7 @@ import { secondStepCheck } from '../lib/confirm-state.js'
 import { createSelfHostExtension } from '../self-host/index.js'
 import { migrateInstanceTables } from '../self-host/migrate-fs.js'
 import { appPolicyOf } from '../lib/access-policy.js'
-import { startMaintenanceLoop } from '../lib/maintenance.js'
+import { maintenanceOptionsFromEnv, startMaintenanceLoop } from '../lib/maintenance.js'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { resolve, dirname } from 'node:path'
@@ -261,7 +261,11 @@ async function start() {
   serve({ fetch: apiApp.fetch, port: apiPort })
   logger.info(`API running on http://localhost:${apiPort}`)
 
-  const stopMaintenance = startMaintenanceLoop(db, imageStore)
+  const stopMaintenance = startMaintenanceLoop(
+    db,
+    imageStore,
+    maintenanceOptionsFromEnv(process.env),
+  )
   // Disposable workers cost nothing here, but they still hold ports and
   // directories; the same loop keeps them from outliving their window.
   const stopTestSessionReaper = startTestSessionReaper(

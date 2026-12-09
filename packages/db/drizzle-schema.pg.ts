@@ -474,6 +474,10 @@ export const workflowRuns = pgTable(
   },
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    index('idx_workflow_runs_created').on(table.createdAt),
+    index('idx_workflow_runs_open')
+      .on(table.createdAt)
+      .where(sql`status not in ('complete', 'errored', 'terminated', 'lost')`),
     uniqueIndex('uq_workflow_runs_instance').on(
       table.workflowId,
       table.connectionId,

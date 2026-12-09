@@ -734,4 +734,52 @@ describe.each([
       })
     })
   })
+
+  // Nothing removed a run before: the table grew for as long as workflows ran.
+  describe('runs past their retention', () => {
+    const CUT = '2026-08-01T00:00:00.000Z'
+    const ended = (id: string, createdAt: string, status = 'complete') =>
+      h.adapter.createRun({ id, workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: id, status, createdAt, updatedAt: createdAt }) // prettier-ignore
+
+    it('are deleted with their steps when over or lost, and no others', async () => {
+      await take({ id: 'r-old', instanceId: 'old', at: '2026-07-01T00:00:00.000Z', status: 'complete', endedBy: 'workflow', endedAt: '2026-07-01T00:00:00.000Z', steps: [step('fetch', 1)] }) // prettier-ignore
+      await ended('lost', '2026-07-02T00:00:00.000Z', 'lost')
+      await ended('failed', '2026-07-03T00:00:00.000Z', 'errored')
+      // Still going, however old: its tracker would only deliver it again.
+      await ended('waiting', '2026-06-01T00:00:00.000Z', 'waiting')
+      await ended('recent', '2026-08-02T00:00:00.000Z')
+      expect(await stepsOf('r-old')).toHaveLength(1)
+
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(3)
+      expect(await stepsOf('r-old')).toEqual([])
+      for (const gone of ['old', 'lost', 'failed']) expect(await runOf(gone)).toBeUndefined()
+      for (const kept of ['waiting', 'recent']) expect(await runOf(kept)).toBeDefined()
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(0)
+    })
+
+    it('go a batch at a time, oldest first', async () => {
+      await ended('second', '2026-07-02T00:00:00.000Z')
+      await ended('first', '2026-07-01T00:00:00.000Z')
+      await ended('third', '2026-07-03T00:00:00.000Z')
+      expect(await h.adapter.purgeRuns(CUT, 2)).toBe(2)
+      expect(await runOf('first')).toBeUndefined()
+      expect(await runOf('second')).toBeUndefined()
+      expect(await runOf('third')).toBeDefined()
+    })
+
+    // A workflow can sleep for months: its run is kept from when it ended, not from when it began.
+    it('are kept when they began long ago and ended lately', async () => {
+      await h.adapter.createRun({ id: 'slept', workflowId: 'wf-enrich', versionId: 'v-enrich-2', versionNumber: 2, connectionId: 'c-seed', instanceId: 'slept', status: 'complete', createdAt: '2026-03-01T00:00:00.000Z', updatedAt: '2026-08-05T00:00:00.000Z' }) // prettier-ignore
+      expect(await h.adapter.purgeRuns(CUT, 100)).toBe(0)
+      expect(await runOf('slept')).toBeDefined()
+    })
+
+    it('pass over the oldest a caller could not delete', async () => {
+      await ended('first', '2026-07-01T00:00:00.000Z')
+      await ended('second', '2026-07-02T00:00:00.000Z')
+      expect(await h.adapter.purgeRuns(CUT, 1, 1)).toBe(1)
+      expect(await runOf('first')).toBeDefined()
+      expect(await runOf('second')).toBeUndefined()
+    })
+  })
 })

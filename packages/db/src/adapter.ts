@@ -736,6 +736,8 @@ export interface DatabaseAdapter
   markAllNotificationsRead(organizationId: string, userId: string, now: string): Promise<number>
   /** Deletes rows last touched before `before`; how many went. */
   purgeNotifications(before: string): Promise<number>
+  /** Deletes the sign-in links and other one-time proofs that ran out before `before` (ISO); how many went. */
+  purgeExpiredVerifications(before: string): Promise<number>
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null>
   setReleaseVisit(userId: string, at: string, seenIds: string[]): Promise<ReleaseVisitRow>
 
@@ -967,6 +969,12 @@ export interface DatabaseAdapter
    * `neverBefore` (ISO). How many.
    */
   markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number>
+  /**
+   * Deletes up to `limit` runs that were over or lost before `before` (ISO: started and last written
+   * before it), oldest first, with their steps, passing over the `skip` oldest. How many: fewer than
+   * `limit` when none is left.
+   */
+  purgeRuns(before: string, limit: number, skip?: number): Promise<number>
   /**
    * The config snapshot a version went out with on that account, whose step manifest names each step's
    * node; null when no deploy of it there went out.

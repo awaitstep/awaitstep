@@ -341,6 +341,8 @@ export interface SchemaRef {
   user?: unknown
   session?: unknown
   account?: unknown
+  /** One-time proofs (sign-in links): purged once they have run out. */
+  verification?: unknown
   twoFactor?: unknown
   passkey?: unknown
   invitation?: unknown
@@ -1667,6 +1669,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   purgeNotifications(before: string): Promise<number> {
     return this._notifications.purge(before)
   }
+  /** Each request for a sign-in link writes a row, and nothing else removes one that has run out. */
+  async purgeExpiredVerifications(before: string): Promise<number> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an auth table, absent from a schema with app tables only
+    const v = this._schema.verification as any
+    if (!v) return 0
+    const rows = await this._db.delete(v).where(lt(v.expiresAt, before)).returning({ id: v.id })
+    return rows.length
+  }
   getReleaseVisit(userId: string): Promise<ReleaseVisitRow | null> {
     return this._notifications.getReleaseVisit(userId)
   }
@@ -1894,6 +1904,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   markRunsNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
     return this._runDeliveries.markNotHeardFrom(before, neverBefore, at)
+  }
+  purgeRuns(before: string, limit: number, skip?: number): Promise<number> {
+    return this._runDeliveries.purge(before, limit, skip)
   }
   getDeployedSnapshot(of: {
     workflowId: string

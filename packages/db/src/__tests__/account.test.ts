@@ -314,6 +314,23 @@ describe.each([
     })
   })
 
+  // Each request for a sign-in link writes a row, and nothing removed one that had run out.
+  describe('sign-in links that ran out', () => {
+    it('are deleted once they ran out before the time given, and no others', async () => {
+      const link = (id: string, expiresAt: string) => ({ id, identifier: `token-${id}`, value: '{}', expiresAt }) // prettier-ignore
+      await h.db
+        .insert(h.schema.verification)
+        .values([
+          link('old', '2026-10-01T00:00:00.000Z'),
+          link('older', '2026-09-01T00:00:00.000Z'),
+          link('live', '2026-10-28T12:10:00.000Z'),
+        ])
+      expect(await h.adapter.purgeExpiredVerifications('2026-10-27T12:00:00.000Z')).toBe(2)
+      const left = (await h.db.select().from(h.schema.verification)) as { id: string }[]
+      expect(left.map((row) => row.id)).toEqual(['live'])
+    })
+  })
+
   describe('exportAccount', () => {
     it('holds the person’s own rows: profile, providers, memberships with their grants', async () => {
       const s = h.schema

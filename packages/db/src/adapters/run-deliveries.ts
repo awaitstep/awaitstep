@@ -14,7 +14,6 @@ import {
   lte,
   ne,
   notExists,
-  notInArray,
   or,
   sql,
   type Column,
@@ -537,7 +536,7 @@ export class RunDeliveriesAdapter {
    * Marks as lost the open runs nothing is heard of: one whose tracker last delivered before `before`, and
    * one no tracker has delivered at all that was recorded before `neverBefore` (its deploy cannot reach the
    * app, or carries no tracker). Their revision goes back to the start, so the next word from a tracker,
-   * whatever its revision, is taken. How many were marked.
+   * whatever its revision, is taken. `at` is now: what a marked run is stamped with. How many were marked.
    */
   async markNotHeardFrom(before: number, neverBefore: string, at: string): Promise<number> {
     const { runs: r, workflows: w } = this.t
@@ -551,17 +550,55 @@ export class RunDeliveriesAdapter {
       .set({ status: 'lost', runRev: 0, updatedAt: at })
       .where(
         and(
+          // Read from the index of the runs still going (`idx_workflow_runs_open`), which is by age: the
+          // sweep's own condition, and a bound on the index's column that every run meets (it was
+          // recorded before now). Without the two it read every run there is, every hour.
+          STILL_GOING,
+          lt(r.createdAt, this.time(at)),
           or(
             and(isNotNull(r.heardAt), lt(r.heardAt, before)),
             and(isNull(r.heardAt), lt(r.createdAt, this.time(neverBefore)), exists(ofWorkflow)),
           ),
-          notInArray(r.status, [...TERMINAL_RUN_STATUSES, 'lost']),
         ),
       )
       .returning({ id: r.id })
     return rows.length
   }
+
+  /**
+   * Deletes up to `limit` runs that were over (ended, or lost) before `before`, oldest first, with their
+   * steps: the retention purge, a batch at a time so no statement deletes without bound. A run still
+   * going stays however old it is: its tracker would only deliver it again. One that slept for months and
+   * ended lately stays too: it is kept from its last word, not from its start. `skip` passes over that
+   * many of the oldest, for a caller that could not delete them. How many went.
+   */
+  async purge(before: string, limit: number, skip = 0): Promise<number> {
+    const { runs: r } = this.t
+    const old = aliasedTable(r, 'old')
+    const batch = this.db
+      .select({ id: old.id })
+      .from(old)
+      .where(
+        and(
+          // Started before then, which the index answers, and not written since.
+          lt(old.createdAt, this.time(before)),
+          lt(old.updatedAt, this.time(before)),
+          inArray(old.status, [...TERMINAL_RUN_STATUSES, 'lost']),
+        ),
+      )
+      .orderBy(old.createdAt, old.id)
+      .limit(limit)
+      .offset(skip)
+    const rows = await this.db.delete(r).where(inArray(r.id, batch)).returning({ id: r.id })
+    return rows.length
+  }
 }
+
+/**
+ * A run that is neither over nor lost, written as `idx_workflow_runs_open`'s own condition (literals, in
+ * its order): a planner uses a partial index only for a query it can tell the index covers.
+ */
+const STILL_GOING = sql.raw("status not in ('complete', 'errored', 'terminated', 'lost')")
 
 /** A lone half of a character pair, or a NUL: neither can be stored as text everywhere. */
 // eslint-disable-next-line no-control-regex -- the NUL is what is looked for

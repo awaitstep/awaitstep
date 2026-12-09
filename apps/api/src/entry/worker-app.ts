@@ -1,7 +1,8 @@
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { secondStepCheck } from '../lib/confirm-state.js'
 import { appPolicyOf } from '../lib/access-policy.js'
-import { runMaintenance } from '../lib/maintenance.js'
+import { maintenanceOptionsFromEnv, runMaintenance } from '../lib/maintenance.js'
+import type { SharedLimit } from '../lib/shared-limit.js'
 import type { DrizzleDatabaseAdapter } from '@awaitstep/db'
 import {
   workerDatabase,
@@ -516,7 +517,12 @@ export function createWorker(
           Promise.allSettled([
             // The cron runs every minute; the purges and the expiry check need an hour.
             isTopOfHour(controller.scheduledTime)
-              ? runMaintenance(db, new Date(), workerImageStore(env, db))
+              ? runMaintenance(
+                  db,
+                  new Date(),
+                  workerImageStore(env, db),
+                  maintenanceOptionsFromEnv(env as unknown as Record<string, string | undefined>),
+                )
               : Promise.resolve(),
             reapTestSessions({
               db,
