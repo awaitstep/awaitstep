@@ -505,7 +505,7 @@ export class SummaryAdapter {
         deployCount: sql`(select count(*) from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id})`,
         dayCounts,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
-        byHour: this.fields.runsByHour(null, now, workflowId),
+        byHour: this.fields.runsByHourOfWorkflow(workflowId, now),
         p50Ms: tookPercentile(this.t, wf, since, 50),
         p95Ms: tookPercentile(this.t, wf, since, 95),
       })

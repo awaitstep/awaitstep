@@ -144,7 +144,7 @@ export class ItemPageAdapter extends ItemReads {
           sql<number>`(select count(*) ${inDay} and ${r.status} in (${FAILED_LIST}))`.mapWith(
             Number,
           ),
-        byHour: this.fields.runsByHour(null, now, workflowId),
+        byHour: this.fields.runsByHourOfWorkflow(workflowId, now),
         p50Ms: tookPercentile(this.t, wf, since, 50),
         p95Ms: tookPercentile(this.t, wf, since, 95),
         libraryUpdates: libraryUpdatesOf(this.dialect, this.t, wf, p, isLive),

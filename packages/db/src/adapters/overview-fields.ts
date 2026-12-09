@@ -373,11 +373,33 @@ export class OverviewFields {
    * skew) in the newest. One pass over the day's runs.
    *
    * Give it values, not columns of the statement around it: tied to that statement's row, the day's runs
-   * are read again for each of the 24 hours. A workflow's own page has no workspace to name (`null`):
-   * the workflow says whose runs they are.
+   * are read again for each of the 24 hours.
    */
-  runsByHour(workspaceId: string | null, now: Date, workflowId?: string): SQL {
+  runsByHour(workspaceId: string, now: Date, workflowId?: string): SQL {
     const wf = aliasedTable(this.t.workflows, 'hw')
+    // One workflow's, held to the workspace; else the whole workspace's.
+    const oneWorkflow = workflowId ? sql` and ${wf.id} = ${workflowId}` : sql``
+    return this.hourBars(
+      now,
+      (r, since) =>
+        sql`${aliasedFrom(r)} inner join ${aliasedFrom(wf)} on ${wf.id} = ${r.workflowId} where ${wf.workspaceId} = ${workspaceId}${oneWorkflow} and ${r.createdAt} >= ${since}`,
+    )
+  }
+
+  /**
+   * `runsByHour` for one workflow on its own page, which names no workspace: the workflow says whose runs
+   * they are. Only for a workflow the caller has already been let into: nothing here checks where it is.
+   */
+  runsByHourOfWorkflow(workflowId: string, now: Date): SQL {
+    return this.hourBars(
+      now,
+      (r, since) =>
+        sql`${aliasedFrom(r)} where ${r.workflowId} = ${workflowId} and ${r.createdAt} >= ${since}`,
+    )
+  }
+
+  /** The 24 bars over the day's runs, which `from` reads (`from <runs> … where …`, the day's bound included). */
+  private hourBars(now: Date, from: (r: AnyTable, since: string) => SQL): SQL {
     const r = aliasedTable(this.t.workflowRuns, 'hr')
     const until = now.toISOString()
     const since = new Date(now.getTime() - 24 * HOUR_MS).toISOString()
@@ -387,12 +409,7 @@ export class OverviewFields {
       : // julianday is a float day: rounded to the millisecond first, so a run
         // exactly on the hour isn't 9.999… hours back.
         sql`max(0, min(23, cast(round((julianday(${until}) - julianday(day.created_at)) * 86400000) as integer) / 3600000))`
-    // One workflow's, on its own page; else the whole workspace's.
-    const oneWorkflow = workflowId ? sql` and ${wf.id} = ${workflowId}` : sql``
-    const day =
-      workspaceId === null
-        ? sql`(select ${r.status} as status, ${r.createdAt} as created_at from ${aliasedFrom(r)} where ${r.workflowId} = ${workflowId ?? null} and ${r.createdAt} >= ${since}) day`
-        : sql`(select ${r.status} as status, ${r.createdAt} as created_at from ${aliasedFrom(r)} inner join ${aliasedFrom(wf)} on ${wf.id} = ${r.workflowId} where ${wf.workspaceId} = ${workspaceId}${oneWorkflow} and ${r.createdAt} >= ${since}) day`
+    const day = sql`(select ${r.status} as status, ${r.createdAt} as created_at from ${from(r, since)}) day`
     const count = (status: SQL) =>
       sql`coalesce(sum(case when day.status ${status} then 1 else 0 end), 0)`
     const hours = sql.raw(
