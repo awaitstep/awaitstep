@@ -254,7 +254,8 @@ async function conversionAdapter(
 
 async function planConversion(
   db: DatabaseAdapter,
-  adapter: WorkflowProvider,
+  /** The provider lookup, in flight: read beside the plan's own reads. */
+  provider: Promise<WorkflowProvider>,
   workflow: WorkflowScope,
   /**
    * The current version row, as a promise so this still runs in parallel
@@ -271,15 +272,16 @@ async function planConversion(
       conversion: HandlerConversionResult
     }
 > {
+  // The files, and the trigger-code setting a project without handlers.ts converts from.
+  const [adapter, existing, row] = await Promise.all([
+    provider,
+    db.listWorkflowFiles(workflow.id),
+    workflowRowOf(db, workflow),
+  ])
   const convert = adapter.convertHandlers?.bind(adapter)
   if (!convert) {
     return { error: `The ${adapter.name} provider has no annotation model to convert`, status: 501 }
   }
-  // The files, and the trigger-code setting a project without handlers.ts converts from.
-  const [existing, row] = await Promise.all([
-    db.listWorkflowFiles(workflow.id),
-    workflowRowOf(db, workflow),
-  ])
   if (!row) return { error: 'Not found', status: 404 }
   if (hasHandlerModules(projectHandlerModules(existing))) {
     return { error: 'The project already uses handler modules', status: 409 }
@@ -321,7 +323,7 @@ projectFiles.get('/:workflowId/project/convert-handlers', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const plan = await planConversion(db, await conversionAdapter(db, workflow), workflow)
+  const plan = await planConversion(db, conversionAdapter(db, workflow), workflow)
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   return c.json({
     source: plan.origin,
@@ -347,15 +349,15 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
   const db = c.get('db')
   const workflow = c.get('workflow')
   if (!workflow) return c.json({ error: 'Not found' }, 404)
-  const adapter = await conversionAdapter(db, workflow)
-
   // One read of the version row: the legacy trigger-code lookup inside the
   // plan is what needs it, and handing the promise over keeps it in flight
-  // beside the deployment-config read.
+  // beside the provider lookup and the deployment-config read.
+  const providerRead = conversionAdapter(db, workflow)
   const versionRead = currentVersion(db, workflow)
-  const [plan, deploymentConfigs] = await Promise.all([
-    planConversion(db, adapter, workflow, versionRead),
+  const [plan, deploymentConfigs, adapter] = await Promise.all([
+    planConversion(db, providerRead, workflow, versionRead),
     db.listDeploymentConfigsByWorkflow(workflow.id),
+    providerRead,
   ])
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   const { stored, conversion } = plan
