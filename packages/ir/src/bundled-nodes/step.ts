@@ -1,4 +1,5 @@
 import type { NodeDefinition } from '../node-definition.js'
+import { MAX_STEP_RETRIES } from '../ceilings.js'
 
 export const stepDefinition: NodeDefinition = {
   id: 'step',
@@ -28,7 +29,7 @@ export const stepDefinition: NodeDefinition = {
       label: 'Retry Limit',
       default: 2,
       placeholder: '2',
-      validation: { min: 0 },
+      validation: { min: 0, max: MAX_STEP_RETRIES },
     },
     retryDelay: {
       type: 'string',

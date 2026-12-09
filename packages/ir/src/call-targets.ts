@@ -26,6 +26,11 @@ export function callTargets(ir: Pick<ArtifactIR, 'nodes'>): CallTarget[] {
   return targets
 }
 
+/** Said of a call node that names the workflow or function it is in. */
+export function selfCallMessage(target: string): string {
+  return `This calls "${target}", which is the one it is in: every run would start another, with nothing to stop it.`
+}
+
 /** Said of a call the workflow may not make. */
 export function unreachableCallMessage(target: string): string {
   return `This calls "${target}", which it cannot reach. A workflow or function can call what is in its own workspace, and what another workspace of its project has shared.`

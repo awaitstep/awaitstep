@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useId, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useState,
+  type ChangeEvent,
+} from 'react'
 import { actionToast } from '../../lib/action-toast'
 import { X, Trash2, Info, Plus } from 'lucide-react'
 import { Button } from '../ui/button'
@@ -37,7 +45,14 @@ import { customAlphabet } from 'nanoid'
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
 import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
-import { isBuiltinNodeType, isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from '@awaitstep/ir'
+import {
+  isBuiltinNodeType,
+  isSleepUntilTimestamp,
+  MAX_LOOP_COUNT,
+  MAX_LOOP_ITERATIONS,
+  maxLoopIterations,
+  SLEEP_UNTIL_TIMESTAMP_RULE,
+} from '@awaitstep/ir'
 import { retargetEdge } from '../../lib/canvas/node-sides'
 import { isTriggerNodeId } from '../../lib/trigger/trigger-view'
 import { CanvasTriggerPanel } from '../trigger/canvas-trigger-panel'
@@ -90,6 +105,7 @@ export function validateNode(node: WorkflowNode, expectedFunctionName?: string):
       if (loopType === 'times') {
         const count = Number(node.data.count ?? 0)
         if (count < 1) errors.push('Count must be at least 1')
+        else if (count > MAX_LOOP_COUNT) errors.push(`Count must be at most ${MAX_LOOP_COUNT}`)
       }
       break
     }
@@ -933,6 +949,11 @@ function LoopFields({
     onUpdateField(field, value)
   }
 
+  const handleMostIterationsChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const most = parseInt(e.target.value)
+    updateField('maxIterations', most >= 1 ? Math.min(most, MAX_LOOP_ITERATIONS) : undefined)
+  }
+
   return (
     <>
       <Field label="Loop type">
@@ -971,21 +992,36 @@ function LoopFields({
       )}
 
       {loopType === 'while' && (
-        <Field label="Condition" hint="Leave blank to loop until a Break.">
-          <Input
-            value={String(node.data.condition ?? '')}
-            onChange={(e) => updateField('condition', e.target.value)}
-            debounceMs={300}
-            placeholder="status !== 'done'"
-            className="font-mono text-xs"
-          />
-        </Field>
+        <>
+          <Field label="Condition" hint="Leave blank to loop until a Break.">
+            <Input
+              value={String(node.data.condition ?? '')}
+              onChange={(e) => updateField('condition', e.target.value)}
+              debounceMs={300}
+              placeholder="status !== 'done'"
+              className="font-mono text-xs"
+            />
+          </Field>
+          <Field label="Most iterations" hint="The loop fails after this many.">
+            <Input
+              type="number"
+              min={1}
+              max={MAX_LOOP_ITERATIONS}
+              value={String(maxLoopIterations(node.data))}
+              onChange={handleMostIterationsChange}
+              debounceMs={300}
+              className="text-xs"
+            />
+          </Field>
+        </>
       )}
 
       {loopType === 'times' && (
         <Field label="Count" hint="How many times to loop">
           <Input
             type="number"
+            min={1}
+            max={MAX_LOOP_COUNT}
             value={String(node.data.count ?? 5)}
             onChange={(e) => updateField('count', parseInt(e.target.value) || 1)}
             debounceMs={300}

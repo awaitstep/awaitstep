@@ -93,6 +93,10 @@ describe('getInstance and sendEvent in a Cloudflare workflow', () => {
     const source = deployed.files.find((file) => file.path === 'awaitstep/function.ts')!.source
     expect(source).toContain('host: createInlineHost(platform ?? createAwaitstepPlatform(env)),')
     expect(deployed.files.some((file) => file.path === 'awaitstep/platform.ts')).toBe(true)
+    // Its handlers keep the caller's place in a chain of calls: a function has no run id to carry it.
+    const entry = deployed.files.find((file) => file.path === 'awaitstep/entry.ts')!.source
+    expect(entry).toContain('import { awaitstepCalled } from "#awaitstep/platform";')
+    expect(entry).toContain('export default awaitstepCalled({')
     const portable = generateUniversalFunctionBundle(script).files.find(
       (file) => file.path === 'awaitstep/function.ts',
     )!.source

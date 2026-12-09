@@ -84,7 +84,9 @@ export class SharedWorkflowsAdapter {
    * is no workflow of the organization is `unknown` (it is not AwaitStep's:
    * the caller decides whether that is allowed). Names match without regard
    * to case: a deploy lowercases the Worker name, so `AWAITSTEP-<id>` names
-   * the same Worker as `awaitstep-<id>`. One statement for all of them.
+   * the same Worker as `awaitstep-<id>`. A name that names the caller and
+   * nothing else is in `self`: each run would start another. One statement
+   * for all of them.
    */
   async unreachableCallTargets(
     workflowId: string,
@@ -92,7 +94,7 @@ export class SharedWorkflowsAdapter {
     names: readonly string[],
   ): Promise<CallTargetsOutOfReach> {
     const asked = [...new Set(names)]
-    if (asked.length === 0) return { unreachable: [], unknown: [] }
+    if (asked.length === 0) return { unreachable: [], unknown: [], self: [] }
     const folded = [...new Set(asked.map((name) => name.toLowerCase()))]
     const wf = this.t.workflows
     const dep = this.t.deployments
@@ -119,14 +121,19 @@ export class SharedWorkflowsAdapter {
       )
     const within = new Set<string | null>()
     const named = new Set<string | null>()
+    const others = new Set<string | null>()
     for (const row of rows) {
       for (const name of [row.id, row.serviceName]) {
         const key = name?.toLowerCase() ?? null
         named.add(key)
         if (Number(row.reached) === 1) within.add(key)
+        if (row.id !== workflowId) others.add(key)
       }
     }
     return {
+      self: asked.filter(
+        (name) => named.has(name.toLowerCase()) && !others.has(name.toLowerCase()),
+      ),
       unreachable: asked.filter(
         (name) => named.has(name.toLowerCase()) && !within.has(name.toLowerCase()),
       ),

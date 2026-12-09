@@ -14,6 +14,7 @@ import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
+import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
 
 /**
@@ -267,14 +268,60 @@ export function validateNodeData(
     }
 
     if (loopType === 'times') {
-      const count = node.data.count as number | undefined
-      if (count === undefined || count < 1) {
+      const count = node.data.count as number | string | undefined
+      // A count stored as text ('5', from before counts were numbers) is read as its number. Any other
+      // text is no count: it would be written into the loop as code, past the ceiling.
+      const whole =
+        typeof count === 'number' ? Number.isInteger(count) : /^\d+$/.test(String(count))
+      if (count === undefined || Number(count) < 1) {
         errors.push({
           path: `nodes.${node.id}.data.count`,
           message: `times loop "${node.name}" requires a count >= 1`,
           nodeId: node.id,
         })
+      } else if (!whole || Number(count) > MAX_LOOP_COUNT) {
+        errors.push({
+          path: `nodes.${node.id}.data.count`,
+          message: `times loop "${node.name}" takes a whole count of at most ${MAX_LOOP_COUNT}`,
+          nodeId: node.id,
+        })
       }
+    }
+
+    if (loopType === 'while') {
+      // A blank condition repeats until a Break node: the generated loop's own count is what ends it otherwise.
+      const most = node.data.maxIterations
+      if (
+        most !== undefined &&
+        (typeof most !== 'number' ||
+          !Number.isInteger(most) ||
+          most < 1 ||
+          most > MAX_LOOP_ITERATIONS)
+      ) {
+        errors.push({
+          path: `nodes.${node.id}.data.maxIterations`,
+          message: `while loop "${node.name}" takes a whole number of iterations from 1 to ${MAX_LOOP_ITERATIONS}`,
+          nodeId: node.id,
+        })
+      }
+    }
+  }
+
+  // Each retry is another run of the step, and another bill for it.
+  for (const [path, limit] of [
+    ['config.retries.limit', node.config?.retries?.limit],
+    ['data.retryLimit', node.data.retryLimit],
+  ] as const) {
+    // Text too: a limit saved as '500' is still five hundred.
+    if (
+      (typeof limit === 'number' || typeof limit === 'string') &&
+      !(Number(limit) <= MAX_STEP_RETRIES)
+    ) {
+      errors.push({
+        path: `nodes.${node.id}.${path}`,
+        message: `"${node.name}" may retry at most ${MAX_STEP_RETRIES} times`,
+        nodeId: node.id,
+      })
     }
   }
 

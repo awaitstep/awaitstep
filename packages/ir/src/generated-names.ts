@@ -14,6 +14,7 @@ export const GENERATED_BODY_NAMES: readonly string[] = [
   'stepArgs',
   'waitForEventOrTimeout',
   '_loop_i',
+  '_loop_turns',
   '_output',
   'err',
 ]
