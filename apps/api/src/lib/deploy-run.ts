@@ -197,6 +197,10 @@ export async function runDeploy(
         name: workflow.name,
         version: prepared.versionNumber,
         provider: prepared.connectionName,
+        // A consumer was removed from the account: the one lasting record that this deploy did it.
+        ...(result.detachedQueues?.length && {
+          change: `Detached from queue ${result.detachedQueues.join(', ')}`.slice(0, 300),
+        }),
       },
       projectId: workflow.projectId,
       workspaceId: workflow.workspaceId,

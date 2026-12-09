@@ -31,6 +31,16 @@ const deleted = vi.hoisted(() => ({
   worker: null as Error | null,
 }))
 
+/** The account's queues as a deploy finds them, and the consumers it removed. */
+const queues = vi.hoisted(() => ({
+  listed: [] as Array<{
+    queue_id: string
+    queue_name: string
+    consumers: Array<{ consumer_id: string; type: string; script: string }>
+  }>,
+  detached: [] as string[],
+}))
+
 vi.mock('../api.js', () => ({
   CloudflareAPI: class {
     async createInstance() {
@@ -52,8 +62,21 @@ vi.mock('../api.js', () => ({
       deleted.calls.push(`worker ${name}`)
       if (deleted.worker) throw deleted.worker
     }
+    async listQueues(page: number) {
+      return page === 1 ? queues.listed : []
+    }
+    async deleteQueueConsumer(queueId: string, consumerId: string) {
+      queues.detached.push(`${queueId}/${consumerId}`)
+    }
   },
 }))
+
+/** A queue the test Worker consumes. */
+const consumed = (id: string, name: string, consumerId: string) => ({
+  queue_id: id,
+  queue_name: name,
+  consumers: [{ consumer_id: consumerId, type: 'worker', script: 'awaitstep-test-workflow' }],
+})
 
 const simpleIR: WorkflowIR = {
   metadata: {
@@ -190,6 +213,33 @@ describe('CloudflareWorkflowsAdapter', () => {
       const result = await adapter.deploy(artifact, providerConfig)
       expect(result.success).toBe(true)
       expect(result.deploymentId).toBe('awaitstep-test-workflow')
+    })
+
+    // A queue handler removed since the last deploy: wrangler leaves its consumer attached.
+    it('detaches the Worker from a queue this deploy no longer names, and says so', async () => {
+      queues.detached = []
+      queues.listed = [consumed('q1', 'jobs', 'c1')]
+      const result = await adapter.deploy(adapter.generate(simpleIR), providerConfig)
+      queues.listed = []
+      expect(result.success).toBe(true)
+      expect(result.warnings).toEqual([
+        'Detached this worker from the queue "jobs", which it no longer handles.',
+      ])
+      expect(result.detachedQueues).toEqual(['jobs'])
+      expect(queues.detached).toEqual(['q1/c1'])
+    })
+
+    // wrangler has just attached these: detaching one would stop a queue the deploy handles.
+    it('leaves the Worker on the queues this deploy names', async () => {
+      queues.detached = []
+      queues.listed = [consumed('q1', 'jobs', 'c1'), consumed('q2', 'emails', 'c2')]
+      const result = await adapter.deploy(adapter.generate(simpleIR), {
+        ...providerConfig,
+        options: { ...providerConfig.options, triggerCode: '@queue function jobs(b, e, c) {}' },
+      })
+      queues.listed = []
+      expect(result).toMatchObject({ success: true })
+      expect(queues.detached).toEqual(['q2/c2'])
     })
 
     it('binds the class the generated entry exports, after a rename too', async () => {

@@ -105,7 +105,7 @@ export interface AuditFacts {
   provider?: string
   /** Deployment-config mapping summary, e.g. `KV_USERS=namespace-id`. */
   bindings?: string
-  /** A connection's or variable's change in words: "Renamed from Prod". */
+  /** A change in words: "Renamed from Prod" of a connection or variable, "Detached from queue jobs" of a deploy. */
   change?: string
   secret?: boolean
   failures?: number
@@ -325,7 +325,7 @@ export const AUDIT_EVENTS = {
     kind: 'deploy',
     action: fixed('deployed'),
     target: versioned,
-    detail: (f) => f.provider,
+    detail: (f) => joined(f.provider, f.change),
   },
   'workflow.deploy_cancel': {
     kind: 'deploy',

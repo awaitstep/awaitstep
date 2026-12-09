@@ -17,7 +17,13 @@ import {
 // Deploys and takedowns in the audit log (B7). The provider is real except
 // for the calls that would reach Cloudflare: credentials, deploy, destroy.
 
-const outcome = { success: true, throws: false, uploads: false, destroys: true }
+const outcome = {
+  success: true,
+  throws: false,
+  uploads: false,
+  destroys: true,
+  detached: [] as string[],
+}
 /** The Workers a destroy was asked to delete. */
 let destroyed: string[] = []
 /** Resolves when a test lets the provider's deploy finish (otherwise it finishes at once). */
@@ -30,6 +36,7 @@ const deployed = () =>
         success: outcome.success,
         deploymentId: 'awaitstep-wf-1',
         ...(outcome.success ? {} : { error: 'boom' }),
+        ...(outcome.success && outcome.detached.length > 0 && { detachedQueues: outcome.detached }),
       })
 
 vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
@@ -113,6 +120,7 @@ describe('deploys in the audit log', () => {
     outcome.throws = false
     outcome.uploads = false
     outcome.destroys = true
+    outcome.detached = []
     destroyed = []
     deployGate = null
     app = createTestApp()
@@ -147,6 +155,16 @@ describe('deploys in the audit log', () => {
       ['workflow.deploy', 'deploy', 'Lead enrichment v1', 'Production · Dashboard'],
     ])
     expect(JSON.stringify(recordedAuditEvents())).not.toContain('token')
+  })
+
+  // A consumer was removed from the customer's account: the deploy's warning is shown once and kept nowhere.
+  it('keeps the queues a deploy detached its worker from, and leaves them out of the answer', async () => {
+    outcome.detached = ['jobs', 'emails']
+    const res = await post(app, '/deploy', { connectionId: 'conn-1' })
+    expect(await res.json()).not.toHaveProperty('detachedQueues')
+    expect(recordedAuditEvents().map((e) => [e.event, e.detail])).toEqual([
+      ['workflow.deploy', 'Production · Detached from queue jobs, emails · Dashboard'],
+    ])
   })
 
   it('writes the library versions it bundled with the deployment, both ways of deploying', async () => {

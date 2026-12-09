@@ -74,6 +74,7 @@ export type {
   CFInstanceStatus,
   CFInstanceListItem,
   CFListInstancesOptions,
+  CFQueue,
 } from './api.js'
 export {
   NodeWranglerDeployer,
@@ -203,4 +204,6 @@ export {
   isCallableUrl,
 } from './call-function.js'
 export { CloudflareApiError, goneFrom } from './api-error.js'
+export { detachDroppedQueueConsumers, detachedQueueNote } from './queue-consumers.js'
+export type { QueueConsumerApi } from './queue-consumers.js'
 export { CLOUDFLARE_PERMISSIONS, DEFAULT_CLOUDFLARE_OAUTH_SCOPES } from './oauth-permissions.js'

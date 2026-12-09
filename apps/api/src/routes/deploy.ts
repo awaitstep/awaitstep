@@ -54,7 +54,14 @@ export function deployAnswer(
   result: DeployResult,
   warnings: string[] = [],
 ): Omit<DeployResult, 'deployedName' | 'url'> & { warnings?: string[] } {
-  const { deployedName: _stored, url: _url, warnings: fromProvider = [], ...answer } = result
+  const {
+    deployedName: _stored,
+    url: _url,
+    warnings: fromProvider = [],
+    // Said in the warnings, and kept in the audit log.
+    detachedQueues: _detached,
+    ...answer
+  } = result
   const all = [...warnings, ...fromProvider]
   // Only of a deploy that went out: one that failed has its error to show.
   return result.success && all.length > 0 ? { ...answer, warnings: all } : answer
