@@ -2113,6 +2113,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<TestSessionUsage> {
     return this._testSessions.usage(projectId, userId, quotaWindowStart)
   }
+  useTestSession(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null> {
+    return this._testSessions.use(id, userId, projectId, cutoffs, workspaceId)
+  }
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean> {
     return this._testSessions.touch(id, userId, cutoffs)
   }

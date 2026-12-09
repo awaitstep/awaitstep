@@ -1245,6 +1245,19 @@ export interface DatabaseAdapter
     userId: string,
     quotaWindowStart: string,
   ): Promise<TestSessionUsage>
+  /**
+   * A use of a live session: bumps its idle clock and answers it, held to its
+   * owner, the project (and workspace, when given) and their right to edit
+   * there, in one statement. Null when it is not theirs here, not running, or
+   * expired; `getOwnedTestSession` then says which.
+   */
+  useTestSession(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null>
   /** Bumps the idle clock; false once the session is expired, finished, not theirs, or they can no longer edit there. */
   touchTestSession(id: string, userId: string, cutoffs: TestSessionCutoffs): Promise<boolean>
   /**

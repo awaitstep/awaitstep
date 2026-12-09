@@ -2259,6 +2259,18 @@ const mockDb: DatabaseAdapter = {
       ).length,
     }
   },
+  async useTestSession(id, userId, projectId, cutoffs, workspaceId) {
+    const session = store.testSessions.get(id)
+    if (!session || session.userId !== userId) return null
+    if (store.testSessionNonEditors.has(userId)) return null
+    const workflow = session.workflowId ? store.workflows.get(session.workflowId) : undefined
+    if (!workflow || workflow.projectId !== projectId) return null
+    if (workspaceId && workflow.workspaceId !== workspaceId) return null
+    if (session.status !== 'running' || !isLiveSession(session, cutoffs)) return null
+    const used = { ...session, lastUsedAt: now() }
+    store.testSessions.set(id, used)
+    return used
+  },
   async touchTestSession(id, userId, cutoffs) {
     const session = store.testSessions.get(id)
     if (!session || session.userId !== userId) return false

@@ -533,6 +533,32 @@ describe('test sessions adapter', () => {
       expect(await db.adapter.touchTestSession('live', 'u-2', CUTOFFS)).toBe(false)
     })
 
+    it('a use keeps a running session alive and answers it, only to its owner in its own project', async () => {
+      seed(db.sqlite, LIVE)
+      const used = await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS)
+      expect(used).toMatchObject({ id: 'live', status: 'running' })
+      expect(used!.lastUsedAt > LIVE.lastUsedAt).toBe(true)
+      // Held to the workspace when the request is cut to one.
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS, 'ws-1')).not.toBeNull()
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS, 'ws-nope')).toBeNull()
+      // Another project, someone else, a session that is not there: nothing is touched.
+      const before = (await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS))!
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-2', CUTOFFS)).toBeNull()
+      expect(await db.adapter.useTestSession('live', 'u-2', 'p-1', CUTOFFS)).toBeNull()
+      expect(await db.adapter.useTestSession('missing', 'u-1', 'p-1', CUTOFFS)).toBeNull()
+      expect(
+        (await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS))!.session.lastUsedAt,
+      ).toBe(before.session.lastUsedAt)
+
+      // An expired session is never kept alive by being used.
+      seed(db.sqlite, {
+        id: 'idle',
+        createdAt: '2026-10-19T11:30:00.000Z',
+        lastUsedAt: '2026-10-19T11:40:00.000Z',
+      })
+      expect(await db.adapter.useTestSession('idle', 'u-1', 'p-1', CUTOFFS)).toBeNull()
+    })
+
     it('lets exactly one writer stop a session, from either live state', async () => {
       await db.adapter.reserveTestSession(reservation(), limits())
       expect(await db.adapter.markTestSessionStopped('s-1', 'failed', { error: 'boom' })).toBe(true)
@@ -594,6 +620,7 @@ describe('test sessions adapter', () => {
         .run(T0)
       expect(await db.adapter.getOwnedTestSession('live', 'u-1', 'p-1', CUTOFFS)).toBeNull()
       expect(await db.adapter.touchTestSession('live', 'u-1', CUTOFFS)).toBe(false)
+      expect(await db.adapter.useTestSession('live', 'u-1', 'p-1', CUTOFFS)).toBeNull()
       const toStop = await db.adapter.getOwnedTestSession(
         'live',
         'u-1',

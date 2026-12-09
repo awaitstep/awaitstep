@@ -301,6 +301,47 @@ export class TestSessionsAdapter {
   }
 
   /**
+   * A use of a live session, held to its owner, the caller's project (and
+   * workspace, when the request is cut to one) and their right to edit
+   * there: bumps the idle clock and answers the session, in one statement.
+   * Null when it is not theirs here, not running, or expired — `getOwned`
+   * then says which.
+   */
+  async use(
+    id: string,
+    userId: string,
+    projectId: string,
+    cutoffs: TestSessionCutoffs,
+    workspaceId?: string,
+  ): Promise<TestSession | null> {
+    const wf = aliasedTable(this.workflows, 'tuw')
+    const editableHere = this.db
+      .select({ id: wf.id })
+      .from(wf)
+      .where(
+        and(
+          eq(wf.projectId, projectId),
+          workspaceId ? eq(wf.workspaceId, workspaceId) : undefined,
+          this.roles.workflowEditable(userId, wf.workspaceId),
+        ),
+      )
+    const rows = await this.db
+      .update(this.table)
+      .set({ lastUsedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(this.table.id, id),
+          eq(this.table.userId, userId),
+          eq(this.table.status, 'running'),
+          this.live(cutoffs),
+          inArray(this.table.workflowId, editableHere),
+        ),
+      )
+      .returning()
+    return rows[0] ?? null
+  }
+
+  /**
    * Bumps the idle clock. Refused once a session is expired, so polling can
    * never keep a dead session alive — the caller treats false as "gone".
    */
