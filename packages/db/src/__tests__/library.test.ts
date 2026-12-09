@@ -326,11 +326,22 @@ describe.each([
     })
     await publish('fmt', '1.0.0')
     await publish('fmt', '1.0.1')
-    const sources = await h.adapter.getLibraryItemSources('fmt')
-    expect(sources.latest).toEqual({
-      version: '1.0.1',
-      files: files(2).map((f) => ({ path: f.path, source: f.source })),
+    // A module copies its working files alone: its versions are not read.
+    expect((await h.adapter.getLibraryItemSources('fmt')).latest).toBeNull()
+
+    // A node copies its latest version when no draft folder is open.
+    await create(item('pill', { kind: 'node' }))
+    expect((await h.adapter.getLibraryItemSources('pill')).latest).toBeNull()
+    await publish('pill', '1.0.0')
+    await publish('pill', '1.0.1')
+    expect(await h.adapter.getLibraryItemSources('pill')).toEqual({
+      files: [{ path: 'index.ts', source: 'export {}' }],
+      latest: {
+        version: '1.0.1',
+        files: files(2).map((f) => ({ path: f.path, source: f.source })),
+      },
     })
+    expect(await h.adapter.getLibraryItemSources('nope')).toEqual({ files: [], latest: null })
   })
 
   it('writes a bumped file before the version, and refuses when it changed since read', async () => {

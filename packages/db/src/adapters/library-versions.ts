@@ -22,7 +22,10 @@ import {
   fieldOf,
   isoText,
   jsonArrayOf,
+  jsonObjectOf,
+  nestedJson,
   readJsonArray,
+  readJsonObject,
   type Dialect,
 } from './json-array.js'
 import type { LibraryFields, LibraryTables } from './library-fields.js'
@@ -278,42 +281,32 @@ export class LibraryVersionsAdapter {
   }
 
   /**
-   * The item's working copy with sources, and its latest version's files:
-   * what a duplicate copies, in one statement.
+   * The item's working copy with sources, and a node's latest version with
+   * its files: what a duplicate copies, in one statement. A module copies its
+   * working files alone, so its versions are not read.
    */
   async sources(itemId: string): Promise<LibraryItemSources> {
     const i = this.t.libraryItems
     const f = aliasedTable(this.t.libraryItemFiles, 'lsf')
     const v = aliasedTable(this.t.libraryVersions, 'lsv')
     const working = sql`(select ${jsonArrayOf(this.dialect, { path: f.path, source: f.source }, sql`${f.path}`)} from ${aliasedFrom(f)} where ${f.itemId} = ${i.id})`
-    const latestVersion = sql<
-      string | null
-    >`(select ${v.version} from ${aliasedFrom(v)} where ${v.itemId} = ${i.id} order by ${v.seq} desc limit 1)`
-    const lv = aliasedTable(this.t.libraryVersions, 'lsl')
-    const latestFiles = sql`(select ${lv.files} from ${aliasedFrom(lv)} where ${lv.itemId} = ${i.id} order by ${lv.seq} desc limit 1)`
+    // The version's files as stored, in their stored order, without hash and size.
+    const versionFiles =
+      this.dialect === 'pg'
+        ? sql`(select coalesce(json_agg(json_build_object('path', e.value->>'path', 'source', e.value->>'source') order by e.n), '[]'::json) from json_array_elements(${v.files}::json) with ordinality as e(value, n))`
+        : sql`(select json_group_array(json_object('path', json_extract(e.value, '$.path'), 'source', json_extract(e.value, '$.source')) order by e.key) from json_each(${v.files}) as e)`
+    const latest = sql`(select case when ${i.kind} = 'module' then null else (select ${jsonObjectOf(
+      this.dialect,
+      { version: v.version, files: nestedJson(this.dialect, versionFiles) },
+    )} from ${aliasedFrom(v)} where ${v.itemId} = ${i.id} order by ${v.seq} desc limit 1) end)`
     const rows = await this.db
-      .select({
-        files: fieldOf(working),
-        latestVersion: fieldOf(latestVersion),
-        latestFiles: fieldOf(latestFiles),
-      })
+      .select({ files: fieldOf(working), latest: fieldOf(latest) })
       .from(i)
       .where(eq(i.id, itemId))
       .limit(1)
-    const row = rows[0]
-    const latestVersionText = (row?.latestVersion as string | null | undefined) ?? null
     return {
-      files: readJsonArray<{ path: string; source: string }>(row?.files),
-      latest:
-        latestVersionText === null
-          ? null
-          : {
-              version: latestVersionText,
-              files: readJsonArray<LibraryVersionFile>(row?.latestFiles).map((file) => ({
-                path: file.path,
-                source: file.source,
-              })),
-            },
+      files: readJsonArray<{ path: string; source: string }>(rows[0]?.files),
+      latest: readJsonObject<NonNullable<LibraryItemSources['latest']>>(rows[0]?.latest),
     }
   }
 
