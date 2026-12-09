@@ -13,6 +13,8 @@ import {
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const CREDS = JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'tok' })
+// What a route works out of them and stores beside them.
+const FACTS = { accountSuffix: 'aaaa', authKind: 'api-token', canDeploy: true } as const
 
 // Acme's accounts: Prod and Archive serve every project, Sandbox Project 101,
 // Data Project 202 only. Dan opens Sales alone.
@@ -31,6 +33,7 @@ describe.each([
       provider: 'cloudflare',
       name,
       credentials: CREDS,
+      facts: FACTS,
       ...over,
     })
   const ownAccount = (id: string, name: string) =>
@@ -42,6 +45,7 @@ describe.each([
       provider: 'cloudflare',
       name,
       credentials: CREDS,
+      facts: FACTS,
       makeDefault: false,
     })
   const add = (connectionIds: string[]) =>
@@ -141,7 +145,7 @@ describe.each([
       id: 'c-prod',
       provider: 'cloudflare',
       name: 'Prod',
-      credentials: CREDS,
+      ...FACTS,
       createdByName: 'Ben Okoro',
       scope: 'shared',
       tokenStatus: expect.any(String),

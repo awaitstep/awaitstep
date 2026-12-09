@@ -457,10 +457,10 @@ export interface RunStepsMark {
 export interface RunPageRow extends Omit<RunDetail, 'workflowId' | 'versionId'> {
   /**
    * The account, while it is one of the project's or the workflow is still
-   * live on it. Its credentials, decrypted (for naming it, never sent on),
-   * only while it is one of the project's.
+   * live on it. Its account id's last characters only while it is one of the
+   * project's.
    */
-  account: { name: string; credentials: string | null } | null
+  account: { name: string; accountSuffix: string | null } | null
 }
 
 /**
@@ -547,13 +547,29 @@ export interface ConnectionTokenCheck {
 }
 
 /**
+ * What is not secret about a connection's credentials: stored beside them by
+ * every write of them, so nothing that lists accounts reads or decrypts the
+ * credentials to show it. Worked out by the caller, which knows the provider.
+ */
+export interface ConnectionFacts {
+  /** The account id's last characters; null when the credentials name none. */
+  accountSuffix: string | null
+  /** An OAuth grant renews itself; an API token is pasted and expires on its own. */
+  authKind: 'api-token' | 'oauth'
+  /** Whether the provider reads the credentials as able to deploy at all. */
+  canDeploy: boolean
+}
+
+/**
  * Called after a connection is read and its credentials decrypted, so a
  * short-lived credential (an OAuth access token) can be renewed before the
  * caller uses it. Null means nothing changed; otherwise the new credentials
- * are persisted by the adapter and used for this read.
+ * are persisted by the adapter, with their facts, and used for this read.
  */
 export interface ConnectionRefresh {
-  (connection: Connection): Promise<{ credentials: string; token?: ConnectionTokenCheck } | null>
+  (
+    connection: Connection,
+  ): Promise<{ credentials: string; facts: ConnectionFacts; token?: ConnectionTokenCheck } | null>
 }
 
 /** A new connection: what it is, and which projects it serves (every one unless narrowed). */
@@ -563,6 +579,8 @@ export interface ConnectionWrite {
   name: string
   /** Plain JSON; encrypted on the way in. */
   credentials: string
+  /** Every route gives them; a row made without (a fixture's) lists as a pasted token with no account named. */
+  facts?: ConnectionFacts
   /** Default true: serves every project, including ones created later. */
   allProjects?: boolean
   /** The organization's projects it serves when `allProjects` is false. */
@@ -595,15 +613,22 @@ export interface DeletedConnection {
   credentials: string
 }
 
-export interface ConnectionUpdate {
+/**
+ * New credentials always come with their facts: a write of one without the
+ * other would leave the lists showing the account the old credentials named.
+ */
+export type ConnectionSecretChange =
+  { credentials: string; facts: ConnectionFacts } | { credentials?: undefined; facts?: undefined }
+
+export type ConnectionUpdate = ConnectionUpdateFields & ConnectionSecretChange
+
+export interface ConnectionUpdateFields {
   organizationId: string
   /** Leaves a connection of any of these providers as it is: the write finds no row. */
   exceptProviders?: readonly string[]
   /** Only when the connection is this project's own: a project admin replacing its token. */
   ownedBy?: string
   name?: string
-  /** Plain JSON; encrypted on the way in. */
-  credentials?: string
   allProjects?: boolean
   projectIds?: string[]
   token?: ConnectionTokenCheck
@@ -634,32 +659,34 @@ export interface ConnectionListOptions {
   visibleTo?: 'all' | { userId: string } | { projectId: string } | { projectIds: string[] }
 }
 
-/** One of the organization's own accounts, credentials decrypted (the route derives from them, never sends them). */
-export interface ConnectionAccountRow {
+/** One of the organization's own accounts; its credentials are not read. */
+export interface ConnectionAccountRow extends ConnectionFacts {
   id: string
-  /** Read by the route to ask the provider about the credentials; not part of the page's row. */
   provider: string
   name: string
-  credentials: string
   tokenStatus: string
   /** The cursor's timestamp. */
   createdAt: string
 }
 
-/** A connection as the dashboard lists it (credentials decrypted; the route redacts them). */
-/** A connection as its list and its writes answer it: no organization or creator id, which no reader of the row uses. */
-export interface ConnectionListRow extends Pick<
-  Connection,
-  | 'id'
-  | 'provider'
-  | 'name'
-  | 'credentials'
-  | 'tokenStatus'
-  | 'tokenExpiresAt'
-  | 'tokenCheckedAt'
-  | 'createdAt'
-  | 'updatedAt'
-> {
+/**
+ * A connection as its list and its writes answer it: its facts and never its
+ * credentials, and no organization or creator id, which no reader of the row uses.
+ */
+export interface ConnectionListRow
+  extends
+    ConnectionFacts,
+    Pick<
+      Connection,
+      | 'id'
+      | 'provider'
+      | 'name'
+      | 'tokenStatus'
+      | 'tokenExpiresAt'
+      | 'tokenCheckedAt'
+      | 'createdAt'
+      | 'updatedAt'
+    > {
   createdByName: string | null
   allProjects: boolean
   projects: { id: string; name: string; slug: string }[]
@@ -689,12 +716,11 @@ export interface DeployConfigLookup {
   config: string | null
 }
 
-/** One of a project's accounts as its Connections page lists it; credentials decrypted. */
-export interface ProjectConnectionRow {
+/** One of a project's accounts as its Connections page lists it; its credentials are not read. */
+export interface ProjectConnectionRow extends ConnectionFacts {
   id: string
   provider: string
   name: string
-  credentials: string
   createdByName: string | null
   scope: 'shared' | 'project'
   tokenStatus: string
@@ -720,10 +746,10 @@ export interface ProjectConnectionsRows {
   workspaces: ProjectWorkspaceConnectionRow[]
 }
 
-/** A project's default and one workspace's account, for Settings; credentials decrypted. */
+/** A project's default and one workspace's account, for Settings; no credentials are read. */
 export interface ProjectConnectionSummaryRow {
   /** Null with none, and when a workspace was asked for (its row doesn't show the default). */
-  default: { id: string; name: string; credentials: string } | null
+  default: { id: string; name: string; accountSuffix: string | null } | null
   /** Null when no workspace was asked for, or the reader can't open the one asked for. */
   workspace: Pick<
     ProjectWorkspaceConnectionRow,
@@ -731,12 +757,12 @@ export interface ProjectConnectionSummaryRow {
   > | null
 }
 
-/** An organization account as a project's Add connection lists it; credentials decrypted. */
+/** An organization account as a project's Add connection lists it; its credentials are not read. */
 export interface AvailableConnectionRow {
   id: string
   provider: string
   name: string
-  credentials: string
+  accountSuffix: string | null
   tokenStatus: string
   tokenExpiresAt: string | null
   state: 'added' | 'available' | 'restricted'
@@ -744,11 +770,10 @@ export interface AvailableConnectionRow {
 }
 
 /** An account Deploy offers; `chosen` marks the workspace's, else the project's, default. */
-export interface DeployTargetRow {
+export interface DeployTargetRow extends ConnectionFacts {
   id: string
   provider: string
   name: string
-  credentials: string
   scope: 'shared' | 'project'
   tokenStatus: string
   tokenExpiresAt: string | null
@@ -765,6 +790,8 @@ export interface ProjectConnectionCreate {
   name: string
   /** Plain JSON; encrypted on the way in. */
   credentials: string
+  /** As `ConnectionWrite.facts`. */
+  facts?: ConnectionFacts
   token?: ConnectionTokenCheck
   makeDefault: boolean
   /**

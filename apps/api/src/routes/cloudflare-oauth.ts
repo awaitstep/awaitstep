@@ -23,7 +23,7 @@ import { createLogger } from '../lib/logger.js'
 import { recordAudit } from '../lib/audit.js'
 import { parseCredentials } from '../lib/connection-token.js'
 import { noticeGroup } from '../lib/notify.js'
-import { authKindOf, MANAGED_CONNECTION } from '../lib/connection-fields.js'
+import { authKindOf, MANAGED_CONNECTION, storable } from '../lib/connection-fields.js'
 import { featureOff, requireFeature } from '../lib/feature-switches.js'
 import { isInstanceOperated } from '../lib/provider-registry.js'
 import { DEFAULT_OAUTH_RETURN_PATH, oauthReturnUrl } from '../lib/oauth-return-path.js'
@@ -152,7 +152,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
     const updated = await c.get('db').updateConnection(before.id, {
       organizationId: entry.orgId,
       ...(grant.ownedBy && { ownedBy: grant.ownedBy }),
-      credentials: JSON.stringify(grant.credentials),
+      ...storable(before.provider, grant.credentials),
       // The row carries no expiry: the access token's hour is in the credentials
       // and renewed on read; putting it on the row would fire the expiry notice.
       token: { status: 'active', expiresAt: null, checkedAt: grant.checkedAt },
@@ -519,7 +519,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
                 createdBy: entry.userId,
                 provider: CLOUDFLARE_OAUTH_PROVIDER,
                 name: account.name,
-                credentials: JSON.stringify(credentials),
+                ...storable(CLOUDFLARE_OAUTH_PROVIDER, credentials),
                 // The row carries no expiry: the access token's hour is in the credentials
                 // and renewed on read; putting it on the row would fire the expiry notice.
                 token: { status: 'active', expiresAt: null, checkedAt },
@@ -579,7 +579,7 @@ export function createCloudflareOAuthRoutes(options: Options) {
               organizationId: entry.orgId,
               createdBy: entry.userId,
               provider: CLOUDFLARE_OAUTH_PROVIDER,
-              credentials: JSON.stringify(credentials),
+              ...storable(CLOUDFLARE_OAUTH_PROVIDER, credentials),
               name: account.name,
               allProjects: true,
               projectIds: [],

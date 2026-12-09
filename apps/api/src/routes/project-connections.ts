@@ -15,14 +15,14 @@ import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { noticeGroup } from '../lib/notify.js'
 import { checkCredentialsGated, parseCredentials, providerNamed } from '../lib/connection-token.js'
 import {
-  accountSuffixOf,
   authKindOf,
-  canDeployOf,
+  canDeployNow,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   namesAnotherAccount,
   parseTokenStatus,
+  storable,
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
@@ -75,14 +75,12 @@ function projectOf(c: Context<AppEnv>) {
 
 function projectConnections(rows: ProjectConnectionsRows): ProjectConnections {
   return {
-    connections: rows.connections.map(({ credentials, tokenStatus, ...row }) => {
+    connections: rows.connections.map(({ tokenStatus, ...row }) => {
       return {
         ...row,
         ...managedMark(row.provider),
-        accountSuffix: accountSuffixOf(credentials),
         tokenStatus: parseTokenStatus(tokenStatus),
-        authKind: authKindOf(credentials),
-        canDeploy: canDeployOf(row.provider, credentials),
+        canDeploy: canDeployNow(row),
       }
     }),
     workspaces: rows.workspaces,
@@ -146,7 +144,7 @@ projectConnectionRoutes.get(
         ? {
             id: row.default.id,
             name: row.default.name,
-            accountSuffix: accountSuffixOf(row.default.credentials),
+            accountSuffix: row.default.accountSuffix,
           }
         : null,
     }
@@ -160,9 +158,8 @@ projectConnectionRoutes.get('/connections/available', async (c) => {
   const rows = await c
     .get('db')
     .listAvailableProjectConnections(projectId, organizationId, c.get('userId'))
-  const data: AvailableConnection[] = rows.map(({ credentials, tokenStatus, ...row }) => ({
+  const data: AvailableConnection[] = rows.map(({ tokenStatus, ...row }) => ({
     ...row,
-    accountSuffix: accountSuffixOf(credentials),
     tokenStatus: parseTokenStatus(tokenStatus),
   }))
   return c.json({ data })
@@ -228,7 +225,7 @@ projectConnectionRoutes.post(
         createdBy: c.get('userId'),
         provider: 'cloudflare',
         name: body.name,
-        credentials: JSON.stringify(credentials),
+        ...storable('cloudflare', credentials),
         token: check.token,
         makeDefault: body.makeDefault,
       }),
@@ -334,7 +331,7 @@ projectConnectionRoutes.patch(
       organizationId,
       ownedBy: projectId,
       ...(body.name !== undefined && { name: body.name }),
-      credentials: JSON.stringify(merged),
+      ...storable(owned.provider, merged),
       token: check.token,
       // The replaced token's warnings no longer hold, and go with the write.
       clearNotices: noticeGroup.connectionTokens(connectionId),

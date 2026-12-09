@@ -6,7 +6,6 @@ import type {
   ProjectAccountsPage,
   ProjectAccountTotals,
 } from '../account-page-types.js'
-import type { TokenCrypto } from '../crypto.js'
 import {
   clampLimit,
   decodeNameCursor,
@@ -25,6 +24,7 @@ import {
   type Dialect,
 } from './json-array.js'
 import type { ProjectConnectionTables } from './project-connections.js'
+import { authKindField } from './connection-facts.js'
 import { ProjectAccountFields } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -53,19 +53,9 @@ export class AccountPagesAdapter {
     private db: AnyTable,
     private t: ProjectConnectionTables,
     private dialect: Dialect,
-    private crypto?: TokenCrypto,
     roles?: RoleFields,
   ) {
     this.fields = new ProjectAccountFields(t, dialect, roles)
-  }
-
-  private async decrypted(value: string): Promise<string> {
-    if (!this.crypto) return value
-    try {
-      return await this.crypto.decrypt(value)
-    } catch {
-      return value
-    }
   }
 
   private flag(condition: SQL): SQL<number> {
@@ -107,7 +97,9 @@ export class AccountPagesAdapter {
         sortName: fieldOf(sortName),
         provider: c.provider,
         name: c.name,
-        credentials: c.credentials,
+        accountSuffix: c.accountSuffix,
+        authKind: fieldOf(authKindField(c)),
+        canDeploy: c.canDeploy,
         createdByName: fieldOf(this.fields.creatorName(c)),
         scope: fieldOf(this.fields.scopeOf(c)),
         tokenStatus: c.tokenStatus,
@@ -139,18 +131,20 @@ export class AccountPagesAdapter {
       limit,
     )
     return {
-      data: await Promise.all(listed.data.map(({ row }) => this.account(row))),
+      data: listed.data.map(({ row }) => this.account(row)),
       nextCursor: listed.nextCursor,
       totals: readJsonObject<ProjectAccountTotals>(rows[0]?.totals),
     }
   }
 
-  private async account(row: ReadAccount): Promise<ProjectAccountRow> {
+  private account(row: ReadAccount): ProjectAccountRow {
     return {
       id: row.id!,
       provider: row.provider,
       name: row.name,
-      credentials: await this.decrypted(row.credentials),
+      accountSuffix: row.accountSuffix,
+      authKind: row.authKind,
+      canDeploy: row.canDeploy,
       createdByName: row.createdByName,
       scope: row.scope,
       tokenStatus: row.tokenStatus,

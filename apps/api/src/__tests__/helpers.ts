@@ -3,6 +3,7 @@ import type {
   Workflow,
   WorkflowVersion,
   Connection,
+  ConnectionFacts,
   ConnectionListRow,
   WorkflowRun,
   WorkflowRunStep,
@@ -1557,9 +1558,10 @@ const mockDb: DatabaseAdapter = {
   // Connections — coverage, the dashboard list and token checks run through
   // the real database (connections-api.test.ts); these keep the fake whole.
   async createConnection(data) {
-    const { projectIds: _projectIds, token, visibleTo: _visibleTo, ...row } = data
+    const { projectIds: _projectIds, token, visibleTo: _visibleTo, facts, ...row } = data
     const c: Connection = {
       ...row,
+      ...storedFacts(facts),
       projectId: null,
       allProjects: data.allProjects ?? true,
       tokenStatus: token?.status ?? 'unchecked',
@@ -1681,7 +1683,7 @@ const mockDb: DatabaseAdapter = {
           id: c.id,
           provider: c.provider,
           name: c.name,
-          credentials: c.credentials,
+          ...factsOf(c),
           tokenStatus: c.tokenStatus,
           createdAt: c.createdAt,
         })),
@@ -1706,11 +1708,13 @@ const mockDb: DatabaseAdapter = {
       clearNotices: _clearNotices,
       unlessDeployed: _unlessDeployed,
       token,
+      facts,
       ...rest
     } = data
     const updated = {
       ...c,
       ...rest,
+      ...(facts && storedFacts(facts)),
       ...(token && {
         tokenStatus: token.status,
         tokenExpiresAt: token.expiresAt,
@@ -1723,6 +1727,12 @@ const mockDb: DatabaseAdapter = {
   },
   async connectionsDueForTokenCheck() {
     return []
+  },
+  async connectionsMissingFacts() {
+    return []
+  },
+  async storeConnectionFacts() {
+    return 0
   },
   async recordConnectionTokenCheck() {
     return notMocked('recordConnectionTokenCheck')
@@ -2123,7 +2133,7 @@ const mockDb: DatabaseAdapter = {
     const held = run.connectionId ? store.connections.get(run.connectionId) : undefined
     const account =
       held && held.organizationId === organizationId
-        ? { name: held.name, credentials: held.credentials }
+        ? { name: held.name, accountSuffix: held.accountSuffix }
         : null
     return { ...page, account }
   },
@@ -3354,12 +3364,36 @@ const mockDb: DatabaseAdapter = {
   async clearRemoteImages() {},
 }
 
+/** The fact columns of a stored row; a write that gave none reads as a pasted token. */
+function storedFacts(facts?: ConnectionFacts) {
+  return {
+    accountSuffix: facts?.accountSuffix ?? null,
+    authKind: facts?.authKind ?? 'api-token',
+    canDeploy: facts?.canDeploy ?? true,
+  }
+}
+
+function factsOf(c: Connection): ConnectionFacts {
+  return {
+    accountSuffix: c.accountSuffix,
+    authKind: c.authKind === 'oauth' ? 'oauth' : 'api-token',
+    canDeploy: c.canDeploy,
+  }
+}
+
 /** A stored connection as the list shows it: the fake keeps no names, projects or deployments. */
 function listedConnection(c: Connection): ConnectionListRow {
   // As the statement answers it: no organization, creator or owning-project id.
-  const { organizationId: _org, createdBy: _by, projectId: _project, ...listed } = c
+  const {
+    organizationId: _org,
+    createdBy: _by,
+    projectId: _project,
+    credentials: _credentials,
+    ...listed
+  } = c
   return {
     ...listed,
+    ...factsOf(c),
     createdByName: null,
     projects: [],
     hiddenProjects: 0,

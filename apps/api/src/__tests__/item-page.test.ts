@@ -46,6 +46,8 @@ describe('an item page', () => {
       provider: 'cloudflare',
       name: 'Acme production',
       credentials: '{"accountId":"a","apiToken":"secret-token"}',
+      accountSuffix: 'a',
+      authKind: 'api-token',
       createdAt: AT,
       updatedAt: AT,
     })

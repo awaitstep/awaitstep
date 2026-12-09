@@ -369,6 +369,9 @@ export const connections = pgTable(
     tokenStatus: text('token_status').notNull().default('unchecked'),
     tokenExpiresAt: timestamp('token_expires_at', { mode: 'string' }),
     tokenCheckedAt: timestamp('token_checked_at', { mode: 'string' }),
+    accountSuffix: text('account_suffix'),
+    authKind: text('auth_kind'),
+    canDeploy: boolean('can_deploy').notNull().default(true),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
@@ -378,6 +381,10 @@ export const connections = pgTable(
     index('idx_connections_created_by').on(table.createdBy),
     index('idx_connections_token_checked').on(table.tokenCheckedAt),
     index('idx_connections_project_id').on(table.projectId),
+    // Empty once every row is derived: the pass that looks for one reads nothing.
+    index('idx_connections_facts_missing')
+      .on(table.id)
+      .where(sql`${table.authKind} is null`),
   ],
 )
 

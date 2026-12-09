@@ -29,17 +29,15 @@ const MIGRATIONS = join(import.meta.dirname, '../../drizzle/sqlite')
 // constraints exercised here (the partial unique index, the `set null` on
 // workflow deletion) are exactly what a hand-written copy leaves out.
 function applyTestSessionsMigration(sqlite: Database.Database): void {
-  // Every migration that mentions the table, in order: the one that creates
-  // it and the ones that alter it later.
-  const files = readdirSync(MIGRATIONS)
-    .filter((name) => /test_sessions/.test(readMigration(name)))
+  // Every statement that mentions the table, in order: the one that creates
+  // it and the ones that alter or index it later. A migration may touch other
+  // tables too, which this database does not have.
+  const statements = readdirSync(MIGRATIONS)
     .sort()
-  if (files.length === 0) throw new Error('No migration creates test_sessions')
-  for (const file of files) {
-    for (const statement of readMigration(file).split('--> statement-breakpoint')) {
-      if (statement.trim()) sqlite.exec(statement)
-    }
-  }
+    .flatMap((name) => readMigration(name).split('--> statement-breakpoint'))
+    .filter((statement) => /test_sessions/.test(statement))
+  if (statements.length === 0) throw new Error('No migration creates test_sessions')
+  for (const statement of statements) sqlite.exec(statement)
 }
 
 function readMigration(name: string): string {

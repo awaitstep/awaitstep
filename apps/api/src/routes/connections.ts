@@ -27,13 +27,14 @@ import {
 } from '../lib/provider-registry.js'
 import {
   authKindOf,
-  canDeployOf,
+  canDeployNow,
   credentialError,
   MANAGED_CONNECTION,
   managedMark,
   namesAnotherAccount,
   parseTokenStatus,
   pastedCredentialError,
+  storable,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
 import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
@@ -145,7 +146,7 @@ export function createConnectionRoutes() {
         organizationId,
         createdBy: c.get('userId'),
         provider: body.provider,
-        credentials: JSON.stringify(body.credentials),
+        ...storable(body.provider, body.credentials),
         name: body.name,
         ...coverageOf(body),
         token: check.token,
@@ -206,7 +207,7 @@ export function createConnectionRoutes() {
     if (!before) return c.json({ error: 'Not found' }, 404)
     if (isInstanceOperated(before.provider)) return c.json({ error: MANAGED_CONNECTION }, 403)
 
-    let credentials: string | undefined
+    let secret: ReturnType<typeof storable> | undefined
     let token: ConnectionTokenCheck | undefined
     let movesAccount = false
     // When the stored credentials were read: a new token is merged onto them, so it lands only on that row.
@@ -234,22 +235,16 @@ export function createConnectionRoutes() {
       if (!provider) return c.json({ error: `Unsupported provider: ${before.provider}` }, 400)
       const check = await checkCredentialsGated(c, provider, merged)
       if (!check.ok) return check.response
-      credentials = JSON.stringify(merged)
+      secret = storable(before.provider, merged)
       token = check.token
       movesAccount = namesAnotherAccount(stored.credentials, merged)
       readAt = stored.updatedAt
     }
 
     const coverage = coverageOf(body)
-    const conn = await db.updateConnection(id, {
+    const write = {
       organizationId,
       ...(body.name && { name: body.name }),
-      // A new token: the old one's warnings no longer hold, and go with the write.
-      ...(credentials && {
-        credentials,
-        token,
-        clearNotices: noticeGroup.connectionTokens(id),
-      }),
       ...coverage,
       visibleTo: listReader(c),
       // Decided in the write itself: a deploy may finish while the token is being checked.
@@ -257,7 +252,14 @@ export function createConnectionRoutes() {
       // So may a reconnect: a token merged onto credentials that were replaced meanwhile would
       // overwrite the new grant, which nothing could then withdraw.
       ...(readAt !== undefined && { expectedUpdatedAt: readAt }),
-    })
+    }
+    const conn = await db.updateConnection(
+      id,
+      // A new token: the old one's warnings no longer hold, and go with the write.
+      secret
+        ? { ...write, ...secret, token, clearNotices: noticeGroup.connectionTokens(id) }
+        : write,
+    )
     // The row was there when the request began (the ownership read): a write that
     // changed nothing was refused by its project list, by what is still deployed
     // with it, by a write that landed since the credentials were read, or lost to a delete.
@@ -330,9 +332,9 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
     ...managedMark(row.provider),
     name: row.name,
     createdByName: row.createdByName,
-    accountSuffix: accountSuffixOf(row.credentials),
-    authKind: authKindOf(row.credentials),
-    canDeploy: canDeployOf(row.provider, row.credentials),
+    accountSuffix: row.accountSuffix,
+    authKind: row.authKind,
+    canDeploy: canDeployNow(row),
     allProjects: row.allProjects,
     projects: row.projects,
     hiddenProjects: row.hiddenProjects,
@@ -345,26 +347,14 @@ function connectionSummary(row: ConnectionListRow): ConnectionSummary {
   }
 }
 
-/** An accounts page's row: derived from the decrypted credentials, which stay here. */
+/** An accounts page's row: no credentials are read for it. */
 function connectionAccount(row: ConnectionAccountRow): ConnectionAccount {
   return {
     id: row.id,
     name: row.name,
-    accountSuffix: accountSuffixOf(row.credentials),
-    authKind: authKindOf(row.credentials),
-    canDeploy: canDeployOf(row.provider, row.credentials),
+    accountSuffix: row.accountSuffix,
+    authKind: row.authKind,
+    canDeploy: canDeployNow(row),
     tokenStatus: parseTokenStatus(row.tokenStatus),
-  }
-}
-
-/** The account id's last four characters; null when the stored value cannot be read. */
-function accountSuffixOf(credentials: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(credentials)
-    if (typeof parsed !== 'object' || parsed === null) return null
-    const accountId = (parsed as { accountId?: unknown }).accountId
-    return typeof accountId === 'string' && accountId.length > 0 ? accountId.slice(-4) : null
-  } catch {
-    return null
   }
 }

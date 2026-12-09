@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { presetPermissions, STILL_DEPLOYED_REASONS, type ConnectionSummary } from '@awaitstep/ir'
 import { CONNECTION_NOT_SERVING, prepareDeploy } from '../lib/deploy-prepare.js'
 import { recheckConnectionTokens } from '../lib/connection-token.js'
+import { deriveConnectionFacts } from '../lib/connection-facts-pass.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { runMaintenance } from '../lib/maintenance.js'
 import { stubCloudflare, type CloudflareAnswer } from './fixtures/cloudflare.js'
@@ -148,6 +149,7 @@ describe('connections on the API', () => {
         await h.adapter.updateConnection(id, {
           organizationId: 'org-acme',
           credentials: reconnected,
+          facts: { accountSuffix: ACCOUNT.slice(-4), authKind: 'oauth', canDeploy: true },
           expectedUpdatedAt: stored!.updatedAt,
         })
         await h.db
@@ -166,6 +168,38 @@ describe('connections on the API', () => {
       expect((await replaced.json()).error).toBe(CHANGED_MEANWHILE)
       // The grant stored meanwhile is still there to be withdrawn.
       expect((await read(id))!.credentials).toBe(reconnected)
+    })
+
+    it('derives what the lists show for accounts stored before it was kept beside them', async () => {
+      const at = { createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
+      const row = { organizationId: 'org-acme', createdBy: 'u-ama', provider: 'cloudflare', ...at }
+      await h.db.insert(h.schema.connections).values([
+        // Encrypted under a key this instance no longer has: nothing can be derived from it.
+        { ...row, id: 'c-0-unreadable', name: 'Unreadable', credentials: 'not-json' },
+        {
+          ...row,
+          id: 'c-1-grant',
+          name: 'Grant',
+          credentials: JSON.stringify({
+            accountId: ACCOUNT,
+            authKind: 'oauth',
+            apiToken: 'access',
+            scopes: 'account-settings.read',
+          }),
+        },
+      ])
+      const shown = async (id: string) => (await list()).find((row) => row.id === id)
+      expect(await shown('c-1-grant')).toMatchObject({ accountSuffix: null, authKind: 'api-token' })
+
+      expect(await deriveConnectionFacts(h.adapter)).toBe(1)
+      expect(await shown('c-1-grant')).toMatchObject({
+        accountSuffix: ACCOUNT.slice(-4),
+        authKind: 'oauth',
+        canDeploy: false,
+      })
+      // Left for a later tick, shown as it always was, and never in the way of the rows after it.
+      expect(await shown('c-0-unreadable')).toMatchObject({ accountSuffix: null })
+      expect(await deriveConnectionFacts(h.adapter)).toBe(0)
     })
 
     it('allows ten token replacements a minute per person, as creates', async () => {

@@ -22,6 +22,8 @@ import {
 
 const NOW = '2026-10-30T12:00:00.000Z'
 const CREDS = JSON.stringify({ accountId: 'a'.repeat(32), apiToken: 'tok' })
+// What a route works out of them and stores beside them.
+const FACTS = { accountSuffix: 'aaaa', authKind: 'api-token', canDeploy: true } as const
 
 function write(over: Partial<ConnectionWrite & { id: string; createdBy: string }> = {}) {
   return {
@@ -31,6 +33,7 @@ function write(over: Partial<ConnectionWrite & { id: string; createdBy: string }
     provider: 'cloudflare',
     name: 'Acme production',
     credentials: CREDS,
+    facts: FACTS,
     ...over,
   }
 }
@@ -276,8 +279,9 @@ describe.each([
         projects: [{ id: 'p-101' }],
         hiddenProjects: 1,
         deployments: { count: 0, lastAt: null },
-        credentials: CREDS,
+        ...FACTS,
       })
+      expect(created).not.toHaveProperty('credentials')
       const renamed = await h.adapter.updateConnection('c-1', {
         organizationId: 'org-acme',
         name: 'Prod',
@@ -789,14 +793,14 @@ describe.each([
         durationMs: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
-        account: { name: 'Acme production', credentials: CREDS },
+        account: { name: 'Acme production', accountSuffix: 'aaaa' },
       })
       expect(await h.adapter.getRunPage('run-p', 'wf-sync', 'org-acme', 'p-101')).toBeNull()
       // A project that never added it is not told of it; another organization does not have it at all.
       expect(
         (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-202'))?.account,
       ).toBeNull()
-      // Still live on it: named, its credentials left unread.
+      // Still live on it: named, its account id left out.
       await h.adapter.createDeployment({
         id: 'dep-run-page',
         workflowId: 'wf-enrich',
@@ -808,7 +812,7 @@ describe.each([
       })
       expect(
         (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-acme', 'p-202'))?.account,
-      ).toEqual({ name: 'Acme production', credentials: null })
+      ).toEqual({ name: 'Acme production', accountSuffix: null })
       expect(
         (await h.adapter.getRunPage('run-p', 'wf-enrich', 'org-globex', 'p-101'))?.account,
       ).toBeNull()
@@ -975,7 +979,7 @@ describe.each([
         hiddenProjects: 0,
         // d-3 failed: only d-1 and d-2 count.
         deployments: { count: 2, lastAt: '2026-10-22T00:00:00.000Z' },
-        credentials: CREDS,
+        ...FACTS,
       })
     })
 
@@ -1072,7 +1076,7 @@ describe.each([
   })
 
   describe('the organization’s accounts', () => {
-    it('lists only the organization’s own accounts with just what the page derives from', async () => {
+    it('lists only the organization’s own accounts with what the page shows, never their credentials', async () => {
       await h.adapter.createConnection(write({ id: 'c-1', name: 'Acme production' }))
       await h.adapter.createConnection(
         write({ id: 'c-g', organizationId: 'org-globex', createdBy: 'u-cleo' }),
@@ -1092,8 +1096,10 @@ describe.each([
       expect(nextCursor).toBeNull()
       expect(data).toHaveLength(1)
       expect(Object.keys(data[0]!).sort()).toEqual([
+        'accountSuffix',
+        'authKind',
+        'canDeploy',
         'createdAt',
-        'credentials',
         'id',
         'name',
         'provider',
@@ -1102,7 +1108,7 @@ describe.each([
       expect(data[0]).toMatchObject({
         id: 'c-1',
         name: 'Acme production',
-        credentials: CREDS,
+        ...FACTS,
         tokenStatus: 'unchecked',
       })
       expect((await h.adapter.listConnectionAccounts('org-globex')).data.map((r) => r.id)).toEqual([
@@ -1144,6 +1150,72 @@ describe.each([
       expect(second.nextCursor).toBeNull()
       const listed = (await h.adapter.listConnections('org-acme', { visibleTo: 'all' })).data
       expect(listed.map((r) => r.id)).toEqual(['c-c', 'c-b', 'c-a'])
+    })
+  })
+
+  describe('what is not secret about the credentials', () => {
+    const listed = async () => (await h.adapter.listConnections('org-acme')).data[0]
+
+    it('is written with every write of them, and stays when something else changes', async () => {
+      await h.adapter.createConnection(write())
+      expect(await listed()).toMatchObject(FACTS)
+      await h.adapter.updateConnection('c-1', { organizationId: 'org-acme', name: 'Renamed' })
+      expect(await listed()).toMatchObject({ name: 'Renamed', ...FACTS })
+      const granted = { accountSuffix: 'bbbb', authKind: 'oauth', canDeploy: false } as const
+      const updated = await h.adapter.updateConnection('c-1', {
+        organizationId: 'org-acme',
+        credentials: JSON.stringify({ accountId: 'b'.repeat(32), authKind: 'oauth' }),
+        facts: granted,
+      })
+      expect(updated).toMatchObject(granted)
+      expect(await listed()).toMatchObject(granted)
+      expect((await h.adapter.listConnectionAccounts('org-acme')).data[0]).toMatchObject(granted)
+    })
+
+    it('is derived once for rows stored before it was kept, and never over a newer write', async () => {
+      const at = { createdAt: NOW, updatedAt: NOW }
+      const old = (id: string) => ({
+        id,
+        organizationId: 'org-acme',
+        createdBy: 'u-ben',
+        provider: 'cloudflare',
+        name: id,
+        credentials: CREDS,
+        ...at,
+      })
+      await h.db.insert(h.schema.connections).values([old('c-a'), old('c-b'), old('c-c')])
+      await h.adapter.createConnection(write({ id: 'c-new' }))
+      // Listed as a pasted token with no account named until derived, as a row that can't be read is.
+      expect(
+        (await h.adapter.listConnections('org-acme')).data.find((row) => row.id === 'c-a'),
+      ).toMatchObject({ accountSuffix: null, authKind: 'api-token', canDeploy: true })
+
+      const first = await h.adapter.connectionsMissingFacts(2)
+      expect(first).toEqual([
+        { id: 'c-a', provider: 'cloudflare', credentials: CREDS },
+        { id: 'c-b', provider: 'cloudflare', credentials: CREDS },
+      ])
+      expect((await h.adapter.connectionsMissingFacts(2, 'c-b')).map((row) => row.id)).toEqual([
+        'c-c',
+      ])
+      // A token replaced after the pass read the row carries its own facts: they win.
+      const replaced = { accountSuffix: 'cccc', authKind: 'oauth', canDeploy: false } as const
+      await h.adapter.updateConnection('c-b', {
+        organizationId: 'org-acme',
+        credentials: CREDS,
+        facts: replaced,
+      })
+      expect(
+        await h.adapter.storeConnectionFacts([
+          { id: 'c-a', facts: FACTS },
+          { id: 'c-b', facts: FACTS },
+        ]),
+      ).toBe(1)
+      const rows = (await h.adapter.listConnections('org-acme')).data
+      expect(rows.find((row) => row.id === 'c-a')).toMatchObject(FACTS)
+      expect(rows.find((row) => row.id === 'c-b')).toMatchObject(replaced)
+      expect((await h.adapter.connectionsMissingFacts(10)).map((row) => row.id)).toEqual(['c-c'])
+      expect(await h.adapter.storeConnectionFacts([])).toBe(0)
     })
   })
 
@@ -1611,6 +1683,7 @@ describe('refreshing a connection on read', () => {
         refreshToken: 'new-refresh',
         expiresAt: freshAt,
       }),
+      facts: { accountSuffix: 'aaaa', authKind: 'oauth' as const, canDeploy: false },
       token: { status: 'active' as const, expiresAt: freshAt, checkedAt },
     }))
     const adapter = new DrizzleDatabaseAdapter(h.db, h.schema, {
@@ -1631,7 +1704,12 @@ describe('refreshing a connection on read', () => {
     })
     expect(read.tokenExpiresAt).toBe(freshAt)
 
-    // The next read (a plain adapter) sees what the refresh wrote.
+    // The next read (a plain adapter) sees what the refresh wrote, and the lists its facts.
+    expect((await h.adapter.listConnections('org-acme')).data[0]).toMatchObject({
+      id: 'c-refresh',
+      authKind: 'oauth',
+      canDeploy: false,
+    })
     const persisted = await h.adapter.getProviderConnectionById('c-refresh')
     // The read hands on the row's new moment: a write "only if unchanged" since it lands.
     expect(read.updatedAt).toBe(persisted!.updatedAt)
@@ -1675,6 +1753,7 @@ describe('refreshing a connection on read', () => {
           refreshToken: 'old-refresh',
           expiresAt: expiredAt,
         }),
+        facts: { accountSuffix: 'aaaa', authKind: 'oauth' as const, canDeploy: true },
         token: { status: 'invalid' as const, expiresAt: null, checkedAt: NOW },
       }),
     })

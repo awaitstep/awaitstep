@@ -364,6 +364,9 @@ export const connections = sqliteTable(
     tokenStatus: text('token_status').notNull().default('unchecked'),
     tokenExpiresAt: text('token_expires_at'),
     tokenCheckedAt: text('token_checked_at'),
+    accountSuffix: text('account_suffix'),
+    authKind: text('auth_kind'),
+    canDeploy: integer('can_deploy', { mode: 'boolean' }).notNull().default(true),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -373,6 +376,10 @@ export const connections = sqliteTable(
     index('idx_connections_created_by').on(table.createdBy),
     index('idx_connections_token_checked').on(table.tokenCheckedAt),
     index('idx_connections_project_id').on(table.projectId),
+    // Empty once every row is derived: the pass that looks for one reads nothing.
+    index('idx_connections_facts_missing')
+      .on(table.id)
+      .where(sql`${table.authKind} is null`),
   ],
 )
 

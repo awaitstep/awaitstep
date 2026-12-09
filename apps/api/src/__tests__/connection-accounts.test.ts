@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { storable } from '../lib/connection-fields.js'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // `GET /api/connections/accounts`: the organization's own accounts with only
@@ -16,7 +17,8 @@ describe('GET /api/connections/accounts', () => {
       organizationId: 'org-acme',
       createdBy: 'u-ben',
       provider: 'cloudflare',
-      credentials: JSON.stringify(credentials),
+      // As a route stores them: with what a list shows of them beside.
+      ...storable('cloudflare', credentials),
       name,
       token: { status: 'active', expiresAt: null, checkedAt: '2026-11-01T00:00:00.000Z' },
     })
