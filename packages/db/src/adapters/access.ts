@@ -44,6 +44,7 @@ import {
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { memberPlaces, namedTo, projectGrants, readMemberPlaces } from './org-people.js'
 import { readPeople } from './people.js'
+import { stillDeployed } from './still-deployed.js'
 
 const ORG_ADMINS = sql.raw(`('owner', 'admin')`)
 
@@ -54,8 +55,7 @@ export interface AccessAdapterTables extends OverviewTables {
   /** A project's variables carry its organization; a move re-homes them (B4). */
   envVars: unknown
   envVarProjects?: unknown
-  /** A project's own accounts move with it; the old organization's shared ones stay behind. */
-  connections?: unknown
+  /** A project's own accounts (`connections`) move with it; the old organization's shared ones stay behind. */
   connectionProjects?: unknown
   projectConnections?: unknown
   workspaceConnections?: unknown
@@ -801,8 +801,9 @@ export class AccessAdapter {
    * one of its workspaces, or serving it by name — stay behind, so its
    * deploys never reach an account of an organization it left. Every delete is conditional on
    * the project now being the target's. A slug the target already uses
-   * surfaces as `isUniqueViolation`, and then nothing moved. The project's
-   * row afterwards says whether it moved.
+   * surfaces as `isUniqueViolation`, and then nothing moved. A project with a
+   * workflow still deployed stays (see the statement). The project's row
+   * afterwards says whether it moved.
    */
   async moveProject(
     projectId: string,
@@ -839,6 +840,10 @@ export class AccessAdapter {
             // The deletion lock keeps the project in its org: a move removes it from there.
             isNull(p.lockedAt),
             moverRuns,
+            // A deployed Worker reports its runs under a token that names the organization it was
+            // deployed in, and is taken down with an account of that organization: moved, it would
+            // report to nobody and could be taken down from neither side.
+            sql`not (${stillDeployed(this.t, { projectId })})`,
           ),
         ),
       tx.delete(ip).where(and(eq(ip.projectId, projectId), moved)),

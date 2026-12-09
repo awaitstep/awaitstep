@@ -13,6 +13,11 @@ export interface DeleteLock {
  * since deleting would take that version with it. Empty when nothing refuses
  * it, or before the counts arrive.
  */
+/** Still deployed: its worker would go on running with nothing left here to take it down. */
+export function deleteNeedsTakeDown(removal: ItemRemoval | undefined): boolean {
+  return removal?.deployed === true
+}
+
 export function deleteLocks(removal: ItemRemoval | undefined): DeleteLock[] {
   return (removal?.lockedLive ?? []).map((l) => ({
     accountId: l.accountId,

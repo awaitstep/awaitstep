@@ -5,7 +5,12 @@ import { nanoid } from 'nanoid'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import { isUniqueViolation } from '@awaitstep/db'
-import { ACCESS_REASONS, isOrgAdmin, projectCapabilities } from '@awaitstep/ir'
+import {
+  ACCESS_REASONS,
+  isOrgAdmin,
+  projectCapabilities,
+  STILL_DEPLOYED_REASONS,
+} from '@awaitstep/ir'
 import { FOR_KEY, projectRecord } from '../lib/scope-records.js'
 import { CHANGED_MEANWHILE, lockBodySchema, lockResponse } from '../lib/locks.js'
 import { sharedItemRecord, sharedListQuerySchema } from '../lib/sharing.js'
@@ -100,7 +105,7 @@ projects.delete('/:id', async (c) => {
   const id = c.req.param('id')
 
   const name = c.get('projectName') ?? id
-  // The locks are checked in the statement; only a refusal reads why.
+  // The locks and "nothing in it still deployed" are checked in the statement; only a refusal reads why.
   if (await db.deleteProject(id, organizationId)) {
     // Recorded at the organization: the project it would name is gone.
     await recordAudit(c, { event: 'project.delete', facts: { name } })
@@ -109,7 +114,11 @@ projects.delete('/:id', async (c) => {
   const locks = await db.getProjectLocks(id, organizationId)
   if (!locks) return c.json({ error: 'Not found' }, 404)
   const can = projectCapabilities(c.get('projectRole'), locks, c.get('orgRole')).delete
-  const reason = can.reason ?? CHANGED_MEANWHILE
+  const reason =
+    can.reason ??
+    (locks.stillDeployed > 0
+      ? STILL_DEPLOYED_REASONS.inside(locks.stillDeployed)
+      : CHANGED_MEANWHILE)
   await recordAudit(c, {
     event: 'project.delete.blocked',
     facts: { name, reason },
@@ -155,7 +164,8 @@ const SLUG_TAKEN_THERE = 'Another project in that organization already uses this
  * Move the project to another organization the caller also runs. Its
  * workflows, workspaces, keys and variables go with it; rows of people who
  * are not in the target organization go, the rest follow, and open
- * invitations into it lose their places there. A locked project stays.
+ * invitations into it lose their places there. A locked project stays, and
+ * so does one with a workflow still deployed.
  */
 projects.post(
   '/:id/move',
@@ -202,6 +212,15 @@ projects.post(
         projectId: id,
       })
       return c.json({ error: ACCESS_REASONS.lockFirst }, 409)
+    }
+    if (outcome && outcome.stillDeployed > 0) {
+      const reason = STILL_DEPLOYED_REASONS.move(outcome.stillDeployed)
+      await recordAudit(c, {
+        event: 'project.move.blocked',
+        facts: { name, reason },
+        projectId: id,
+      })
+      return c.json({ error: reason }, 409)
     }
     const targetRole = await db.getOrgRole(to, userId)
     if (targetRole === null || !isOrgAdmin(parseOrgRole(targetRole))) {

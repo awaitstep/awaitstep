@@ -97,6 +97,7 @@ import type {
   DeployedConnection,
   TakedownTarget,
   WorkflowDeleteOutcome,
+  ConnectionDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -448,6 +449,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       workflowRuns: schema.workflowRuns,
       deployments: schema.deployments,
       workflowVersions: schema.workflowVersions,
+      connections: schema.connections,
     }
     this._tables = tables
     // The role SQL for the adapters that only filter by it (keys, variables).
@@ -1493,6 +1495,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<Workflow> {
     return this._workflows.update(id, data)
   }
+  getWorkflowDeleteBlock(id: string): Promise<'locked' | 'deployed' | 'none' | null> {
+    return this._workflows.deleteBlock(id)
+  }
   deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome> {
     return this._workflows.delete(id)
   }
@@ -1799,8 +1804,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   notifyExpiringConnections(check: ExpiringConnectionsCheck): Promise<number> {
     return this._connections.notifyExpiring(check)
   }
-  deleteConnection(id: string): Promise<boolean> {
+  deleteConnection(id: string): Promise<ConnectionDeleteOutcome> {
     return this._connections.delete(id)
+  }
+  countStillDeployedOnConnection(id: string): Promise<number | null> {
+    return this._connections.stillDeployedCount(id)
+  }
+  listCredentialsWhereDeployed(workflowId: string): Promise<string[]> {
+    return this._connections.credentialsWhereDeployed(workflowId)
   }
   getProjectOwnedConnection(id: string, projectId: string): Promise<Connection | null> {
     return this._connections.getOwnedByProject(id, projectId)

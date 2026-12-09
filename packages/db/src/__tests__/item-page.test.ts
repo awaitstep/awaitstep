@@ -500,7 +500,10 @@ describe.each([
       versions: 2,
       runs: 3,
       lockedLive: [],
+      // Live on the seed account: the delete's own rule, so the dialog refuses what the delete would.
+      deployed: true,
     })
+    expect(await h.adapter.getItemRemoval('wf-draft')).toMatchObject({ deployed: false })
     await account('c-two', 'Second')
     await deploy({ id: 'd-two', connectionId: 'c-two' })
     await lock('v-enrich-2')
@@ -510,6 +513,7 @@ describe.each([
       lockedLive: [
         { accountId: 'c-seed', account: 'Seed account', versionId: 'v-enrich-2', version: 2 },
       ],
+      deployed: true,
     })
   })
 })
