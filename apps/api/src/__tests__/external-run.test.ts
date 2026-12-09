@@ -5,6 +5,7 @@ import { hashApiKey } from '../lib/api-key-hash.js'
 import {
   createTestApp,
   mockDb,
+  recordedRuns,
   resetStore,
   sentNotifications,
   TEST_ORG_ID,
@@ -297,7 +298,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(body).toEqual({ runId: expect.any(String), instanceId: 'inst-1', status: 'queued' })
       expect(provider.triggered).toEqual([{ params: { a: 1 }, account: 'acct-a' }])
 
-      const { data } = await mockDb.listRunsByWorkflow('wf-1')
+      const data = recordedRuns('wf-1')
       expect(data).toHaveLength(1)
       expect(data[0]).toMatchObject({
         id: body.runId,
@@ -313,7 +314,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY })
       expect(res.status).toBe(201)
       expect(provider.triggered).toEqual([{ params: undefined, account: 'acct-a' }])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data[0]?.params).toBeNull()
+      expect(recordedRuns('wf-1')[0]?.params).toBeNull()
     })
 
     it('answers 502 when the provider won’t start it, records nothing, and keeps its text back', async () => {
@@ -324,7 +325,7 @@ describe('POST /api/run/:workflowId', () => {
       const { error } = (await res.json()) as { error: string }
       expect(error).toBe('Cloudflare refused to start the run (HTTP 404). Nothing was recorded.')
       expect(error).not.toContain('acct-a')
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
     })
 
     it('refuses a body that is not JSON, and records nothing', async () => {
@@ -332,7 +333,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: 'not json' })
       expect(res.status).toBe(400)
       expect(provider.triggered).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
     })
 
     it('refuses a body over 100 KB', async () => {
@@ -378,7 +379,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(await again.json()).toEqual({
         error: 'An instance with id "order-42" already exists.',
       })
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(1)
+      expect(recordedRuns('wf-1')).toHaveLength(1)
     })
 
     it('answers 409 when the provider no longer has an id a recorded run holds', async () => {
@@ -391,7 +392,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(await again.json()).toEqual({
         error: 'An instance with id "order-42" already exists.',
       })
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(1)
+      expect(recordedRuns('wf-1')).toHaveLength(1)
     })
 
     it('answers 429 with Retry-After when the provider is at a limit, recording nothing', async () => {
@@ -401,7 +402,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.status).toBe(429)
       expect(res.headers.get('retry-after')).toBe('3')
       expect(await res.json()).toEqual({ error: 'Too many runs are starting. Try again.' })
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(0)
+      expect(recordedRuns('wf-1')).toHaveLength(0)
     })
 
     it('answers 400 with the provider’s words when it refuses the request itself, recording nothing', async () => {
@@ -410,7 +411,7 @@ describe('POST /api/run/:workflowId', () => {
       provider.refuses = ''
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'That instance id is too long.' })
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toHaveLength(0)
+      expect(recordedRuns('wf-1')).toHaveLength(0)
     })
 
     it('answers 422 for an instanceId that can’t be one, starting nothing', async () => {
@@ -431,7 +432,7 @@ describe('POST /api/run/:workflowId', () => {
         { instanceId: 'order-42', type: 'sunny', payload: { hello: 1 } },
       ])
       expect(provider.triggered).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
     })
 
     it('takes the query form of the send-event request, the body as its payload', async () => {
@@ -497,7 +498,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.headers.get('X-AwaitStep-Instance-Id')).toBe(call!.instanceId)
       expect(provider.triggered).toEqual([])
 
-      const [recorded] = (await mockDb.listRunsByWorkflow('wf-1')).data
+      const [recorded] = recordedRuns('wf-1')
       expect(recorded).toMatchObject({
         id: res.headers.get('X-AwaitStep-Run-Id'),
         instanceId: call!.instanceId,
@@ -512,7 +513,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"instanceId":"order-42"}' })
       expect(provider.calls[0]!.instanceId).toBe('order-42')
       expect(res.headers.get('X-AwaitStep-Instance-Id')).toBe('order-42')
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data[0]?.instanceId).toBe('order-42')
+      expect(recordedRuns('wf-1')[0]?.instanceId).toBe('order-42')
     })
 
     it('records a handler’s refusal as a call with its status, and answers it', async () => {
@@ -526,7 +527,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.status).toBe(403)
       expect(await res.json()).toEqual({ message: 'no' })
       expect(res.headers.get('X-AwaitStep-Instance-Id')).toBeNull()
-      const [recorded] = (await mockDb.listRunsByWorkflow('wf-1')).data
+      const [recorded] = recordedRuns('wf-1')
       expect(recorded).toMatchObject({
         id: res.headers.get('X-AwaitStep-Run-Id'),
         instanceId: expect.stringMatching(/^call_/),
@@ -547,7 +548,7 @@ describe('POST /api/run/:workflowId', () => {
       }
       const again = await run(app, 'wf-1', { key: PROJECT_KEY, body })
       expect(again.status).toBe(500)
-      const runs = (await mockDb.listRunsByWorkflow('wf-1')).data
+      const runs = recordedRuns('wf-1')
       expect(runs.filter((r) => r.instanceId === 'order-42')).toHaveLength(1)
       expect(runs.find((r) => r.instanceId.startsWith('call_'))).toMatchObject({
         responseStatus: 500,
@@ -567,7 +568,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(res.status).toBe(200)
       expect(provider.calls[0]).toMatchObject({ body, instanceId: 'order-42' })
       expect(provider.events).toEqual([])
-      const runs = (await mockDb.listRunsByWorkflow('wf-1')).data
+      const runs = recordedRuns('wf-1')
       expect(runs.map((r) => r.instanceId)).toEqual([expect.stringMatching(/^call_/)])
     })
 
@@ -600,7 +601,7 @@ describe('POST /api/run/:workflowId', () => {
         run(app, 'wf-1', { key: PROJECT_KEY, body }),
         run(app, 'wf-1', { key: PROJECT_KEY, body }),
       ])
-      const runs = (await mockDb.listRunsByWorkflow('wf-1')).data
+      const runs = recordedRuns('wf-1')
       expect(runs.filter((r) => r.instanceId === 'order-42')).toHaveLength(1)
       expect(runs.filter((r) => r.instanceId.startsWith('call_'))).toHaveLength(1)
       expect(answers.map((a) => a.headers.get('X-AwaitStep-Instance-Id')).sort()).toEqual([
@@ -701,7 +702,7 @@ describe('POST /api/run/:workflowId', () => {
         { params: { email: 'a@b.co', count: 1 }, account: 'acct-a', instanceId: 'order-42' },
       ])
       // The run keeps what the caller sent, so Run again sends it the same way.
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data[0]?.params).toBe(
+      expect(recordedRuns('wf-1')[0]?.params).toBe(
         '{"email":"a@b.co","instanceId":"order-42","extra":true}',
       )
     })
@@ -714,7 +715,7 @@ describe('POST /api/run/:workflowId', () => {
       expect(body.error).toBe('The inputs are not valid')
       expect(body.fields.map((field) => field.path)).toEqual(['email', 'count'])
       expect(provider.triggered).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
     })
 
     it('starts directly, not through its URL, with HTTP off', async () => {
@@ -774,7 +775,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1?account=conn-a', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(201)
       expect(provider.triggered.map((t) => t.account)).toEqual(['acct-a'])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data[0]?.connectionId).toBe('conn-a')
+      expect(recordedRuns('wf-1')[0]?.connectionId).toBe('conn-a')
     })
 
     it('answers 404 for a named account it isn’t live on, and records nothing', async () => {
@@ -785,7 +786,7 @@ describe('POST /api/run/:workflowId', () => {
         'This workflow isn’t deployed with that connection',
       )
       expect(provider.triggered).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
     })
 
     it('answers 404 when the workflow isn’t live anywhere', async () => {
@@ -822,7 +823,7 @@ describe('POST /api/run/:workflowId', () => {
           contentType: 'application/x-www-form-urlencoded',
         },
       ])
-      const { data } = await mockDb.listRunsByWorkflow('fn-1')
+      const data = recordedRuns('fn-1')
       expect(data).toHaveLength(1)
       expect(data[0]).toMatchObject({
         id: runId,
@@ -871,7 +872,7 @@ describe('POST /api/run/:workflowId', () => {
         expect(res.status).toBe(409)
         expect(((await res.json()) as { error: string }).error).toMatch(/HTTP off/)
         expect(provider.calls).toEqual([])
-        expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
+        expect(recordedRuns('fn-1')).toEqual([])
       })
     })
 
@@ -885,7 +886,7 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'fn-1', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(500)
       expect(await res.json()).toEqual({ error: 'boom' })
-      const { data } = await mockDb.listRunsByWorkflow('fn-1')
+      const data = recordedRuns('fn-1')
       expect(data[0]).toMatchObject({ status: 'errored', responseStatus: 500, trigger: 'api' })
       expect(sentNotifications().some((n) => n.event === 'run.failed')).toBe(true)
     })
@@ -897,7 +898,7 @@ describe('POST /api/run/:workflowId', () => {
       const body = (await res.json()) as { error: string; runId: string }
       expect(body.error).toBe('Couldn’t reach the function.')
       expect(res.headers.get('X-AwaitStep-Run-Id')).toBe(body.runId)
-      const { data } = await mockDb.listRunsByWorkflow('fn-1')
+      const data = recordedRuns('fn-1')
       expect(data[0]).toMatchObject({ id: body.runId, status: 'errored', responseStatus: null })
       expect(sentNotifications().some((n) => n.event === 'run.failed')).toBe(true)
     })
@@ -1011,14 +1012,14 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'fn-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(400)
       expect(provider.calls).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
+      expect(recordedRuns('fn-1')).toEqual([])
     })
 
     it('answers 404 for an account it isn’t live on, and calls nothing', async () => {
       const res = await run(app, 'fn-1?account=conn-b', { key: PROJECT_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(provider.calls).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
+      expect(recordedRuns('fn-1')).toEqual([])
     })
   })
 
@@ -1090,7 +1091,7 @@ describe('POST /api/run/:workflowId', () => {
         live: { connectionId: 'conn-a' },
       })
       expect(provider.triggered).toEqual([])
-      expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+      expect(recordedRuns('wf-1')).toEqual([])
       for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
     })
 

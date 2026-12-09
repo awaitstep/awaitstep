@@ -3,6 +3,7 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import {
   createTestApp,
   mockDb,
+  recordedRuns,
   removeStoredVersion,
   resetStore,
   TEST_ORG_ID,
@@ -167,7 +168,7 @@ describe('POST /workflows/:id/trigger records the deployed version', () => {
     const res = await trigger(app, 'conn-b')
     expect(res.status).toBe(404)
     expect((await res.json()).error).toBe('This workflow isn’t deployed with that connection')
-    expect((await mockDb.listRunsByWorkflow('wf-1')).data).toEqual([])
+    expect(recordedRuns('wf-1')).toEqual([])
   })
 })
 

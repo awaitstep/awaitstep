@@ -1,10 +1,11 @@
 import type { RunStepAttempt } from '@awaitstep/codegen'
 import type {
-  FailingWorkflow,
   RunDetail,
+  RunListRow,
   RunStepExtras,
   RunTrigger,
   WorkflowRun,
+  WorkspaceRunRow,
 } from '@awaitstep/db'
 
 // The rows a list or count needs, never the run's output, error, instance or
@@ -21,7 +22,7 @@ export interface RunListRecord {
   updatedAt: string
 }
 
-export function runListRecord(run: WorkflowRun): RunListRecord {
+export function runListRecord(run: RunListRow): RunListRecord {
   return {
     id: run.id,
     workflowId: run.workflowId,
@@ -54,15 +55,10 @@ export function runDetailRecord(run: WorkflowRun): RunDetail {
   }
 }
 
-export function runPageRecord<T extends { data: WorkflowRun[]; nextCursor: string | null }>(
+export function runPageRecord<T extends { data: RunListRow[]; nextCursor: string | null }>(
   page: T,
 ): Omit<T, 'data'> & { data: RunListRecord[] } {
   return { ...page, data: page.data.map(runListRecord) }
-}
-
-interface WorkspaceRunRow extends WorkflowRun {
-  workflowName: string
-  kind: 'workflow' | 'script'
 }
 
 export function workspaceRunPageRecord<
@@ -77,15 +73,6 @@ export function workspaceRunPageRecord<
       workflowName: run.workflowName,
       kind: run.kind,
     })),
-  }
-}
-
-export function failingRecord(row: FailingWorkflow) {
-  return {
-    workflow: row.workflow,
-    project: row.project,
-    workspace: row.workspace,
-    run: runListRecord(row.run),
   }
 }
 

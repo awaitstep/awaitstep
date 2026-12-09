@@ -3,6 +3,7 @@ import type * as ProviderResolver from '../lib/provider-resolver.js'
 import {
   createTestApp,
   mockDb,
+  recordedRuns,
   resetStore,
   sentNotifications,
   TEST_ORG_ID,
@@ -129,7 +130,7 @@ describe('POST /workflows/:id/call', () => {
     const answer = await (
       await call(app, 'fn-1', { connectionId: 'conn-1', body: '{"address":"x"}' })
     ).json()
-    const { data } = await mockDb.listRunsByWorkflow('fn-1')
+    const data = recordedRuns('fn-1')
     expect(data).toHaveLength(1)
     expect(answer.runId).toBe(data[0]!.id)
     expect(data[0]).toMatchObject({
@@ -154,7 +155,7 @@ describe('POST /workflows/:id/call', () => {
     fetched.reply = { status: 500, body: '{"message":"boom"}' }
     const res = await call(app, 'fn-1', { connectionId: 'conn-1', body: '{}' })
     expect(res.status).toBe(200)
-    const [run] = (await mockDb.listRunsByWorkflow('fn-1')).data
+    const [run] = recordedRuns('fn-1')
     expect(run).toMatchObject({
       status: 'errored',
       responseStatus: 500,
@@ -173,13 +174,13 @@ describe('POST /workflows/:id/call', () => {
   it('keeps a body that isn’t JSON as a string payload', async () => {
     await deployed('fn-1', 'https://fn.acme.workers.dev')
     await call(app, 'fn-1', { connectionId: 'conn-1', body: 'plain words' })
-    expect((await mockDb.listRunsByWorkflow('fn-1')).data[0]!.params).toBe('"plain words"')
+    expect(recordedRuns('fn-1')[0]!.params).toBe('"plain words"')
   })
 
   it('records nothing for a call it refused', async () => {
     await deployed('fn-1', null)
     await call(app, 'fn-1', { connectionId: 'conn-1', body: '{}' })
-    expect((await mockDb.listRunsByWorkflow('fn-1')).data).toEqual([])
+    expect(recordedRuns('fn-1')).toEqual([])
   })
 
   it('calls again with the same body on the same account, as a new run', async () => {
@@ -199,7 +200,7 @@ describe('POST /workflows/:id/call', () => {
     const answer = await again.json()
     expect(answer.runId).not.toBe(first.runId)
     expect(fetched.calls.map((c) => c.body)).toEqual(['plain words', 'plain words'])
-    expect((await mockDb.listRunsByWorkflow('fn-1')).data).toHaveLength(2)
+    expect(recordedRuns('fn-1')).toHaveLength(2)
   })
 
   it('refuses a URL that names an IP address or a local host, without calling it', async () => {
@@ -253,7 +254,7 @@ describe('POST /workflows/:id/call', () => {
     const answer = await res.json()
     expect(answer).toMatchObject({ ok: false, reason: 'Couldn’t reach the function.' })
     // Recorded as failed, with why, and the watchers are told.
-    const [run] = (await mockDb.listRunsByWorkflow('fn-1')).data
+    const [run] = recordedRuns('fn-1')
     expect(answer.runId).toBe(run!.id)
     expect(run).toMatchObject({ status: 'errored', responseStatus: null })
     expect(JSON.parse(run!.error!)).toEqual({

@@ -141,6 +141,7 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
+  RunListRow,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -230,7 +231,6 @@ import type {
   UpdateWorkspaceData,
   WorkspaceRunFilter,
   WorkspaceRunPage,
-  FailingWorkflow,
   MemberRole,
   ProjectAccess,
   WorkspaceAccess,
@@ -996,9 +996,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     now?: Date,
   ): Promise<WorkspaceRunPage> {
     return this._workspaceRuns.listByWorkspace(workspaceId, filter, now)
-  }
-  listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]> {
-    return this._workspaceRuns.listFailing(organizationId, viewerId)
   }
   orgHomeSummary(
     ref: { id: string } | { slug: string },
@@ -2045,7 +2042,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
-  ): Promise<PaginatedResult<WorkflowRun>> {
+  ): Promise<PaginatedResult<RunListRow>> {
     return this._runs.listByWorkflow(workflowId, pagination, filter)
   }
   recordRunControl(id: string, status: string, at: number): Promise<boolean> {
@@ -2194,7 +2191,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     projectId: string,
     pagination?: PaginationParams,
     visibleTo?: string,
-  ): Promise<PaginatedResult<WorkflowRun>> {
+  ): Promise<PaginatedResult<RunListRow>> {
     const limit = clampLimit(pagination?.limit)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = this._schema.workflows as any
@@ -2220,11 +2217,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         workflowId: r.workflowId,
         versionId: r.versionId,
         versionNumber: r.versionNumber,
-        connectionId: r.connectionId,
-        instanceId: r.instanceId,
         status: r.status,
-        output: r.output,
-        error: r.error,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })

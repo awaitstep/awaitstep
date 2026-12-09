@@ -4,6 +4,7 @@ import type {
   FailurePlace,
   RunDetail,
   RunOutcome,
+  RunListRow,
   RunsByWorkflowFilter,
   RunTrigger,
   WorkflowRun,
@@ -111,7 +112,7 @@ export class RunsAdapter {
     workflowId: string,
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
-  ): Promise<PaginatedResult<WorkflowRun>> {
+  ): Promise<PaginatedResult<RunListRow>> {
     const limit = clampLimit(pagination?.limit)
     const conditions = [eq(this.table.workflowId, workflowId)]
     if (filter?.failed) conditions.push(inArray(this.table.status, [...FAILED_RUN_STATUSES]))
@@ -124,8 +125,16 @@ export class RunsAdapter {
         )!,
       )
     }
-    const rows = await this.db
-      .select()
+    const rows: RunListRow[] = await this.db
+      .select({
+        id: this.table.id,
+        workflowId: this.table.workflowId,
+        versionId: this.table.versionId,
+        versionNumber: this.table.versionNumber,
+        status: this.table.status,
+        createdAt: this.table.createdAt,
+        updatedAt: this.table.updatedAt,
+      })
       .from(this.table)
       .where(and(...conditions))
       .orderBy(desc(this.table.createdAt), desc(this.table.id))

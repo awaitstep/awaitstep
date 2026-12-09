@@ -74,5 +74,15 @@ describe.each([
     expect(failed.data.map((r) => r.id)).toEqual(['r-2'])
     const all = await h.adapter.listRunsByWorkflow('wf-enrich')
     expect(all.data.map((r) => r.id)).toEqual(['r-3', 'r-2', 'r-1'])
+    // A list row carries no input, output or error: the run's own page reads those.
+    expect(Object.keys(all.data[0]!).sort()).toEqual([
+      'createdAt',
+      'id',
+      'status',
+      'updatedAt',
+      'versionId',
+      'versionNumber',
+      'workflowId',
+    ])
   })
 })

@@ -101,6 +101,7 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
+  RunListRow,
   Deployment,
   DeploymentConfig,
   ApiKey,
@@ -168,7 +169,6 @@ import type {
   UpdateWorkspaceData,
   WorkspaceRunFilter,
   WorkspaceRunPage,
-  FailingWorkflow,
   MemberRole,
   ProjectAccess,
   WorkspaceAccess,
@@ -466,7 +466,6 @@ export interface DatabaseAdapter
     now?: Date,
   ): Promise<WorkspaceRunPage>
   /** Across the organization's workspaces the viewer can open. */
-  listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]>
 
   // Access: people, grants and the access editor (B2). Reads are one
   // statement; a refusal is the statement's own WHERE matching nothing.
@@ -1176,7 +1175,7 @@ export interface DatabaseAdapter
     workflowId: string,
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
-  ): Promise<PaginatedResult<WorkflowRun>>
+  ): Promise<PaginatedResult<RunListRow>>
   /**
    * Records what a control button did to a run: its status, and when it was pressed (milliseconds). False
    * when the run has already ended, or is not there, and nothing is written.
@@ -1187,7 +1186,7 @@ export interface DatabaseAdapter
     projectId: string,
     pagination?: PaginationParams,
     visibleTo?: string,
-  ): Promise<PaginatedResult<WorkflowRun>>
+  ): Promise<PaginatedResult<RunListRow>>
 
   // Run steps (per-step telemetry)
   /** One step's output and tries, only for that run of that workflow. */

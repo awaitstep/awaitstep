@@ -1511,7 +1511,13 @@ export interface WorkspaceRunFilter {
   limit?: number
 }
 
-export interface WorkspaceRunRow extends WorkflowRun {
+/** A run as a list shows it: no input, output or error, which its own page reads. */
+export type RunListRow = Pick<
+  WorkflowRun,
+  'id' | 'workflowId' | 'versionId' | 'versionNumber' | 'status' | 'createdAt' | 'updatedAt'
+>
+
+export interface WorkspaceRunRow extends RunListRow {
   workflowName: string
   kind: 'workflow' | 'script'
 }
@@ -1713,13 +1719,6 @@ export interface ResourceCounts {
 }
 
 /** A workflow whose latest run failed, with where it lives and that run. */
-export interface FailingWorkflow {
-  workflow: { id: string; name: string; kind: 'workflow' | 'script' }
-  project: { slug: string; name: string }
-  workspace: { slug: string; name: string; colour: string }
-  run: WorkflowRun
-}
-
 // Access below the organization (B2): the membership rows one person's
 // standing comes from, and what the people pages read. The role table that
 // turns rows into roles is `resolveRoles` in @awaitstep/ir; the adapters

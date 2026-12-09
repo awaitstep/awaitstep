@@ -456,10 +456,6 @@ describe.each([
       expect(
         (await h.adapter.listRecentRunsByProject('p-101', undefined, 'u-gus')).data,
       ).toHaveLength(1)
-      expect(await h.adapter.listFailingWorkflows('org-acme', 'u-eve')).toEqual([])
-      expect(
-        (await h.adapter.listFailingWorkflows('org-acme', 'u-gus')).map((f) => f.workflow.id),
-      ).toEqual(['wf-ops'])
     })
   })
 

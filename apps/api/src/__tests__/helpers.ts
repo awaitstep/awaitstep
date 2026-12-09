@@ -26,6 +26,7 @@ import type {
   WorkspaceOverview,
   ProjectOverview,
   WorkspaceRunRow,
+  RunListRow,
   AuditEventInsert,
   PersonAuditInsert,
   NotificationInsert,
@@ -607,6 +608,24 @@ function bundleNodeName(bundle: string): string | null {
   }
 }
 
+/** A run as the lists answer it: no input, output or error. */
+function runListRow(run: WorkflowRun): RunListRow {
+  return {
+    id: run.id,
+    workflowId: run.workflowId,
+    versionId: run.versionId,
+    versionNumber: run.versionNumber,
+    status: run.status,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+  }
+}
+
+/** A workflow's recorded runs, whole: what a test reads to see what was written. */
+export function recordedRuns(workflowId: string): WorkflowRun[] {
+  return [...store.runs.values()].filter((run) => run.workflowId === workflowId)
+}
+
 const mockDb: DatabaseAdapter = {
   // Membership
   async isOrgMember(userId, organizationId) {
@@ -897,7 +916,7 @@ const mockDb: DatabaseAdapter = {
       .filter((r) => !filter.workflowId || r.workflowId === filter.workflowId)
       .map((r) => {
         const wf = store.workflows.get(r.workflowId)!
-        return { ...r, workflowName: wf.name, kind: wf.kind }
+        return { ...runListRow(r), workflowName: wf.name, kind: wf.kind }
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const counts = {
@@ -1001,9 +1020,6 @@ const mockDb: DatabaseAdapter = {
   },
   async resourceCounts() {
     return { installedNodes: 0, variables: 0 }
-  },
-  async listFailingWorkflows() {
-    return []
   },
 
   // Access, invitations and requests: the sqlite harness covers these.
@@ -2084,9 +2100,9 @@ const mockDb: DatabaseAdapter = {
   async listRunsByWorkflow(workflowId, _pagination, filter) {
     const failed = new Set(['errored', 'terminated'])
     return {
-      data: [...store.runs.values()].filter(
-        (r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)),
-      ),
+      data: [...store.runs.values()]
+        .filter((r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)))
+        .map(runListRow),
       nextCursor: null,
     }
   },
@@ -2102,7 +2118,7 @@ const mockDb: DatabaseAdapter = {
       [...store.workflows.values()].filter((w) => w.projectId === projectId).map((w) => w.id),
     )
     return {
-      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)),
+      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)).map(runListRow),
       nextCursor: null,
     }
   },
