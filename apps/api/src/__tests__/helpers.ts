@@ -608,6 +608,14 @@ function bundleNodeName(bundle: string): string | null {
   }
 }
 
+/** A project or workspace as its own endpoints answer it: no lock columns. */
+function withoutLock<T extends { lockedBy: string | null; lockedAt: string | null }>(
+  row: T,
+): Omit<T, 'lockedBy' | 'lockedAt'> {
+  const { lockedBy: _by, lockedAt: _at, ...record } = row
+  return record
+}
+
 /** A run as the lists answer it: no input, output or error. */
 function runListRow(run: WorkflowRun): RunListRow {
   return {
@@ -649,7 +657,8 @@ const mockDb: DatabaseAdapter = {
       if (!found) return null
       chip = { id: found.id, slug: found.slug, name: found.name, colour: found.colour }
     }
-    return { project, workspace: chip, ...testGrantRows() }
+    const { id, organizationId, name, slug } = project
+    return { project: { id, organizationId, name, slug }, workspace: chip, ...testGrantRows() }
   },
   async getWorkspaceIfMember(userId, ref) {
     if (!memberOfTestOrg(userId)) return null
@@ -853,7 +862,8 @@ const mockDb: DatabaseAdapter = {
     return w
   },
   async getWorkspaceById(id) {
-    return store.workspaces.get(id) ?? null
+    const w = store.workspaces.get(id)
+    return w ? withoutLock(w) : null
   },
   async updateWorkspace(id, data) {
     const w = store.workspaces.get(id)
@@ -874,7 +884,7 @@ const mockDb: DatabaseAdapter = {
         : {}
     const updated = { ...w, ...fields, ...fromName, updatedAt: now() }
     store.workspaces.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteWorkspaceUnlessBlocked(id) {
     const w = store.workspaces.get(id)
@@ -1115,7 +1125,7 @@ const mockDb: DatabaseAdapter = {
     if (!p || p.organizationId !== organizationId) return null
     const updated = { ...p, ...data, updatedAt: now() }
     store.projects.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteProject(id, organizationId) {
     const p = store.projects.get(id)

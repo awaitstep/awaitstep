@@ -104,6 +104,8 @@ export type {
   VariablePlace,
   VariableSource,
   Project,
+  ProjectRecordRow,
+  WorkspaceRecordRow,
   Workspace,
   WorkspaceOverview,
   RunHour,

@@ -536,6 +536,9 @@ Update a project.
 }
 ```
 
+Answers the project as saved: `{ id, organizationId, slug, name, description,
+createdAt, updatedAt }`.
+
 ### `DELETE /projects/:id`
 
 Delete a project with its workspaces and workflows. Refused with `409` and
@@ -713,6 +716,10 @@ on rename.
   "colour": "amber"
 }
 ```
+
+Answers the workspace as saved, in the shape of `GET /workspaces/:id`:
+`{ id, projectId, slug, name, description, colour, createdBy, createdAt,
+updatedAt }`.
 
 ### `DELETE /workspaces/:id`
 

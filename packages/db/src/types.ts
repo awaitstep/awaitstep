@@ -1767,7 +1767,8 @@ export interface GrantRows {
 
 /** A project the caller can open, with their rows there; `workspace` when one was asked for. */
 export interface ProjectAccess extends GrantRows {
-  project: Project
+  /** What a request's scope reads of its project: read on every project-scoped request. */
+  project: Pick<Project, 'id' | 'organizationId' | 'name' | 'slug'>
   workspace: WorkspaceChip | null
 }
 
@@ -1829,6 +1830,11 @@ export interface WorkspacePersonRow extends GrantRows {
  * only the reader's own address, or everyone with their address.
  */
 export type WorkspacePeopleRead = 'none' | 'named' | 'addressed'
+
+/** A project as its own endpoints answer it: no lock columns, which its lock endpoint answers. */
+export type ProjectRecordRow = Omit<Project, 'lockedBy' | 'lockedAt'>
+/** A workspace as its own endpoints answer it: no lock columns. */
+export type WorkspaceRecordRow = Omit<Workspace, 'lockedBy' | 'lockedAt'>
 
 /** One row of Project settings → Members: everyone who can open any of its workspaces. */
 export interface ProjectMemberRow {

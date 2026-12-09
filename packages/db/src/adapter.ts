@@ -107,6 +107,8 @@ import type {
   ApiKey,
   EnvVar,
   Project,
+  ProjectRecordRow,
+  WorkspaceRecordRow,
   InstalledNode,
   InstalledNodeBundle,
   CreateVersionData,
@@ -397,7 +399,7 @@ export interface DatabaseAdapter
     id: string,
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
-  ): Promise<Project | null>
+  ): Promise<ProjectRecordRow | null>
   /**
    * Deletes only within the organization, and only while neither the project
    * nor any workspace in it is locked (checked in the statement) — false
@@ -434,9 +436,9 @@ export interface DatabaseAdapter
     data: CreateWorkspaceData,
     members?: { userId: string; role: WorkspaceGrant }[],
   ): Promise<Workspace | null>
-  getWorkspaceById(id: string): Promise<Workspace | null>
+  getWorkspaceById(id: string): Promise<WorkspaceRecordRow | null>
   /** Null when gone, or when a given slug is a sibling's. */
-  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<Workspace | null>
+  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null>
   /**
    * False when it is the project's last workspace, it or its project is
    * locked (checked in the statement), or it is gone; `getWorkspaceLocks`

@@ -182,6 +182,8 @@ import type {
   ResolvedWorkspaceVariable,
   VariablePlace,
   Project,
+  ProjectRecordRow,
+  WorkspaceRecordRow,
   ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
@@ -929,7 +931,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
-  ): Promise<Project | null> {
+  ): Promise<ProjectRecordRow | null> {
     return this._projects.update(id, organizationId, data)
   }
   deleteProject(id: string, organizationId: string): Promise<boolean> {
@@ -961,10 +963,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<Workspace | null> {
     return this._workspaces.create(data, members)
   }
-  getWorkspaceById(id: string): Promise<Workspace | null> {
+  getWorkspaceById(id: string): Promise<WorkspaceRecordRow | null> {
     return this._workspaces.getById(id)
   }
-  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<Workspace | null> {
+  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null> {
     return this._workspaces.update(id, data)
   }
   deleteWorkspaceUnlessBlocked(id: string): Promise<boolean> {

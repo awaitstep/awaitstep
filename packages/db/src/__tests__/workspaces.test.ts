@@ -450,8 +450,20 @@ describe.each([
       }
       const updated = await h.adapter.updateWorkspace('ws-ops', smuggled)
       expect(updated).toMatchObject({ id: 'ws-ops', name: 'Renamed', projectId: 'p-101' })
-      expect(updated!.lockedAt).toBeNull()
       expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+      expect(await h.count('workspaces', "id = 'ws-ops' AND locked_at IS NULL")).toBe(1)
+      // The answer is the workspace as its endpoints show it: no lock columns.
+      expect(Object.keys(updated!).sort()).toEqual([
+        'colour',
+        'createdAt',
+        'createdBy',
+        'description',
+        'id',
+        'name',
+        'projectId',
+        'slug',
+        'updatedAt',
+      ])
     })
 
     it('an edit sets a project’s own fields and nothing else the caller hands it', async () => {
@@ -463,8 +475,17 @@ describe.each([
       }
       const updated = await h.adapter.updateProject('p-101', 'org-acme', smuggled)
       expect(updated).toMatchObject({ id: 'p-101', name: 'Renamed', organizationId: 'org-acme' })
-      expect(updated!.lockedAt).toBeNull()
       expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+      expect(await h.count('projects', "id = 'p-101' AND locked_at IS NULL")).toBe(1)
+      expect(Object.keys(updated!).sort()).toEqual([
+        'createdAt',
+        'description',
+        'id',
+        'name',
+        'organizationId',
+        'slug',
+        'updatedAt',
+      ])
     })
   })
 
