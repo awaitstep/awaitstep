@@ -14,7 +14,8 @@ export const subWorkflowDefinition: NodeDefinition = {
       type: 'string',
       label: 'Workflow',
       required: true,
-      description: 'The target workflow’s AwaitStep id or deployed name.',
+      description:
+        'The target workflow’s AwaitStep id or deployed name. On Cloudflare, its Worker (`awaitstep-<id>`).',
       placeholder: 'onboarding-workflow',
     },
     workflowName: {

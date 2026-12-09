@@ -7,7 +7,7 @@
 /** Paths relative to `apps/www`, per page path, beyond the page's own `.astro` and content file. */
 const EXTRA_SOURCES: Record<string, readonly string[]> = {
   '/': ['src/components/home', 'src/assets/product', 'public/video'],
-  '/changelog': ['../web/release-notes'],
+  '/changelog': ['../web/release-notes', '../web/public/whats-new'],
   // Pricing repeats some of the home page's questions.
   '/pricing': ['src/content/home.ts'],
 }

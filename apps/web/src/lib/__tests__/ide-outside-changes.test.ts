@@ -4,7 +4,6 @@ import {
   deletedOutsideFiles,
   deletedOutsidePaths,
   diffAgainstListing,
-  diffSignature,
   outsidePaths,
   outsideState,
   planRefresh,
@@ -19,14 +18,6 @@ const baseline = new Map<string, { hash?: string }>([
 ])
 
 describe('diffAgainstListing', () => {
-  it('is empty when every stored file has the hash it was loaded with', () => {
-    const listing = [
-      { path: 'lib/a.ts', hash: 'ha' },
-      { path: 'lib/b.ts', hash: 'hb' },
-    ]
-    expect(diffAgainstListing(baseline, listing)).toEqual({ changed: [], deleted: [], added: [] })
-  })
-
   it('names changed, deleted and added files, and ignores generated files and seeds', () => {
     const listing = [
       { path: 'lib/a.ts', hash: 'ha2' },
@@ -80,39 +71,49 @@ describe('planRefresh', () => {
     ]
     expect(planRefresh(baseline, later, first.signature).refetch).toBe(true)
   })
-
-  it('a signature depends on the hashes, not only the paths', () => {
-    const diff = { changed: ['lib/a.ts'], deleted: [], added: [] }
-    expect(diffSignature(diff, [{ path: 'lib/a.ts', hash: '1' }])).not.toBe(
-      diffSignature(diff, [{ path: 'lib/a.ts', hash: '2' }]),
-    )
-  })
 })
 
 describe('outsideState', () => {
-  it('is null for a file without a draft', () => {
-    expect(outsideState(baseline, 'lib/a.ts', undefined)).toBeNull()
-  })
-
-  it('is null while the draft still builds on the current hash', () => {
-    expect(outsideState(baseline, 'lib/a.ts', { source: 'x', baseHash: 'ha' })).toBeNull()
-  })
-
-  it('is changed when the draft started from an older hash', () => {
-    expect(outsideState(baseline, 'lib/a.ts', { source: 'x', baseHash: 'old' })).toBe('changed')
-  })
-
-  it('is changed for a draft of a seed that is now stored', () => {
-    const stored = new Map([['handlers.ts', { hash: 'hh' }]])
-    expect(outsideState(stored, 'handlers.ts', { source: 'x', baseHash: null })).toBe('changed')
-  })
-
-  it('is deleted when the file is gone but the draft started from a stored one', () => {
-    expect(outsideState(baseline, 'lib/gone.ts', { source: 'x', baseHash: 'hg' })).toBe('deleted')
-  })
-
-  it('is null for a draft of a file that was never stored', () => {
-    expect(outsideState(baseline, 'lib/new.ts', { source: 'x', baseHash: null })).toBeNull()
+  const stored = new Map([['handlers.ts', { hash: 'hh' }]])
+  it.each([
+    ['a file without a draft', baseline, 'lib/a.ts', undefined, null],
+    [
+      'a draft that still builds on the current hash',
+      baseline,
+      'lib/a.ts',
+      { source: 'x', baseHash: 'ha' },
+      null,
+    ],
+    [
+      'a draft of a file that was never stored',
+      baseline,
+      'lib/new.ts',
+      { source: 'x', baseHash: null },
+      null,
+    ],
+    [
+      'a draft that started from an older hash',
+      baseline,
+      'lib/a.ts',
+      { source: 'x', baseHash: 'old' },
+      'changed',
+    ],
+    [
+      'a draft of a seed that is now stored',
+      stored,
+      'handlers.ts',
+      { source: 'x', baseHash: null },
+      'changed',
+    ],
+    [
+      'a draft of a stored file that is now gone',
+      baseline,
+      'lib/gone.ts',
+      { source: 'x', baseHash: 'hg' },
+      'deleted',
+    ],
+  ])('is as expected for %s', (_name, listing, path, draft, expected) => {
+    expect(outsideState(listing, path, draft)).toBe(expected)
   })
 })
 

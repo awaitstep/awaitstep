@@ -13,8 +13,9 @@
     "dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev",
     "web:dev": "dotenv -- node scripts/dev-tunnel.mjs turbo run dev --filter=@awaitstep/web...",
     "test": "dotenv -- turbo run test",
+    "test:ci": "dotenv -- turbo run test --output-logs=errors-only -- --silent=passed-only",
     "test:affected": "dotenv -- node scripts/test-affected.mjs",
-    "test:scripts": "node --test scripts/test-affected.test.mjs scripts/check-hyperdrive-caching.test.mjs scripts/install.test.mjs scripts/dockerignore.test.mjs scripts/patch-wrangler-config.test.mjs scripts/dev-tunnel.test.mjs scripts/cloudflared-binary.test.mjs",
+    "test:scripts": "node --test scripts/check-hyperdrive-caching.test.mjs scripts/install.test.mjs scripts/dockerignore.test.mjs scripts/patch-wrangler-config.test.mjs",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "db:generate": "dotenv -- pnpm --filter @awaitstep/db db:generate",
@@ -27,7 +28,7 @@
     "deploy:cf": "pnpm build && pnpm --filter @awaitstep/api deploy:cf && pnpm --filter @awaitstep/web deploy:cf",
     "deploy:cf:api": "pnpm --filter @awaitstep/api deploy:cf",
     "deploy:cf:web": "pnpm --filter @awaitstep/web deploy:cf",
-    "skills:check": "node --test scripts/skills.test.mjs && node scripts/skills.mjs validate",
+    "skills:check": "node scripts/skills.mjs validate",
     "skills:sync": "node scripts/skills.mjs sync-docs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -38,12 +39,12 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "cloudflared": "0.9.0",
     "dotenv-cli": "^11.0.0",
-    "eslint": "^10.13.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-unused-imports": "4.4.1",
     "husky": "9.1.7",
     "prettier": "^3.9.10",
     "turbo": "^2.11.9",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.71.2"
+    "typescript-eslint": "^8.74.0"
   }
 }

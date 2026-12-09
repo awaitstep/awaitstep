@@ -56,6 +56,9 @@ export interface RunTarget {
 
 export const NOT_LIVE = 'This workflow isn’t deployed with that connection'
 export const NOT_LIVE_ANYWHERE = 'This workflow isn’t live on any account'
+/** A deploy with no recorded workflow name: only a dev database's, from before names were kept. */
+export const UNNAMED_DEPLOY =
+  'This deployment has no recorded workflow name: deploy it again to run it'
 export const FUNCTION_NOT_LIVE = 'This function isn’t live on that account'
 export const FUNCTION_NOT_LIVE_ANYWHERE = 'This function isn’t live on any account'
 export const RUN_NOT_FOUND = 'Run not found'
@@ -105,7 +108,11 @@ export async function startWorkflowRun(
     }
   }
 
-  const live = liveWorkflow(deps, workflow, connection)
+  // Recorded with every successful deploy, so it is missing only from a deploy
+  // older than the recorded name: ask for a new deploy rather than guess it.
+  if (!connection.deployedName) return { ok: false, status: 409, error: UNNAMED_DEPLOY }
+
+  const live = liveWorkflow(deps, workflow, connection, connection.deployedName)
   const trigger = liveTrigger(connection.deployedTrigger)
   // Through the URL, on the method its Trigger node listens on, so the
   // project's own handlers/fetch.ts runs as for any caller. With HTTP off the
@@ -130,6 +137,7 @@ function liveWorkflow(
   deps: RunStartDeps,
   workflow: WorkflowScope,
   connection: DeployedConnection,
+  deployedName: string,
 ): LiveWorkflow {
   const adapter = resolveProvider(connection.provider, {
     templateResolver: deps.nodeRegistry?.templateResolver,
@@ -148,8 +156,6 @@ function liveWorkflow(
       /* corrupt JSON — use defaults */
     }
   }
-  // The name it was deployed under there, so a rename since doesn't lose it.
-  const deployedName = connection.deployedName ?? workflow.name
   const credentials = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
   const config: ProviderConfig = {
     provider: connection.provider,

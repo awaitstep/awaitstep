@@ -86,6 +86,29 @@ describe('client address', () => {
     expect(lastAuthHandlerRequest()?.headers.get(CLIENT_IP_HEADER)).toBe('127.0.0.1')
   })
 
+  it('hands better-auth the visitor in the CDN header a proven hop forwards', async () => {
+    const secret = 's'.repeat(64)
+    const instance = createTestApp({
+      connectionAddress: (c) => c.req.header(peerHeader),
+      clientIpPolicy: {
+        mode: 'proxied',
+        proxySecrets: [secret],
+        trustedProxies: [],
+        trustedClientHeader: 'CF-Connecting-IP',
+      },
+    })
+    await instance.request('/api/auth/sign-in/magic-link', {
+      method: 'POST',
+      headers: {
+        [peerHeader]: '172.19.0.3',
+        [PROXY_SECRET_HEADER]: secret,
+        'cf-connecting-ip': '198.51.100.7',
+        'x-real-ip': '162.159.113.4',
+      },
+    })
+    expect(lastAuthHandlerRequest()?.headers.get(CLIENT_IP_HEADER)).toBe('198.51.100.7')
+  })
+
   it('gives better-auth no address rather than a client-chosen one', async () => {
     const instance = createTestApp({ clientIpPolicy: { mode: 'edge', header: 'cf-connecting-ip' } })
     await instance.request('/api/auth/sign-in/magic-link', {

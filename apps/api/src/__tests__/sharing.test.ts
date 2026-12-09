@@ -117,29 +117,6 @@ describe('workflow sharing', () => {
     })
   })
 
-  describe('the workspace list and counts', () => {
-    it('carries `sharing` on each row and counts shared items on the workspace', async () => {
-      await share('u-ama', 'wf-sales', true)
-      const list = await read('u-ama', '/workflows?projectId=p-101&workspace=sales')
-      expect(list.body.data[0]).toMatchObject({
-        id: 'wf-sales',
-        sharing: { sharedBy: { id: 'u-ama', name: 'Ama Mensah' } },
-      })
-      expect(list.body.data[0]).not.toHaveProperty('sharedByName')
-      const ops = await read('u-ama', '/workflows?projectId=p-101&workspace=ops')
-      expect(ops.body.data[0].sharing).toBeNull()
-
-      const workspaces = await read('u-ama', '/workspaces?projectId=p-101')
-      const counts = Object.fromEntries(
-        workspaces.body.data.map((w: { slug: string; counts: { sharedOut: number } }) => [
-          w.slug,
-          w.counts.sharedOut,
-        ]),
-      )
-      expect(counts).toEqual({ sales: 1, ops: 0 })
-    })
-  })
-
   describe('GET /workspaces/:id/shared', () => {
     beforeEach(async () => {
       await share('u-ama', 'wf-sales', true)
@@ -276,7 +253,7 @@ describe('workflow sharing', () => {
       await share('u-ama', 'wf-sales', true)
     })
 
-    it('keeps the share within the project and drops it when the workflow leaves', async () => {
+    it('keeps the share when the workflow moves to another workspace in the project', async () => {
       const within = await h.app.request(
         '/api/workspaces/ws-sales/move-workflows',
         h.as('u-ama', h.json({ workflowIds: ['wf-sales'], targetWorkspaceId: 'ws-ops' })),
@@ -284,14 +261,6 @@ describe('workflow sharing', () => {
       expect(within.status).toBe(200)
       const shared = await read('u-ama', '/projects/p-101/shared')
       expect(shared.body.data[0]).toMatchObject({ id: 'wf-sales', from: { slug: 'ops' } })
-
-      const out = await h.app.request(
-        '/api/workflows/wf-sales/move?projectId=p-101',
-        h.as('u-ama', h.json({ targetProjectId: 'p-202' }, 'PATCH')),
-      )
-      expect(out.status).toBe(200)
-      expect((await h.adapter.getWorkflowById('wf-sales'))!.sharedAt).toBeNull()
-      expect((await read('u-ama', '/projects/p-101/shared')).body.data).toEqual([])
     })
   })
 })

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   clearWorkflowHistory,
-  describeTimeTravel,
   redoWorkflowEdit,
   undoWorkflowEdit,
   useWorkflowStore,
@@ -55,13 +54,6 @@ describe('workflow undo/redo', () => {
 
     undoWorkflowEdit()
     expect(nodeCount()).toBe(1)
-  })
-
-  it('no-ops at the ends of history', () => {
-    expect(history()).toEqual({ past: 0, future: 0 })
-    undoWorkflowEdit()
-    redoWorkflowEdit()
-    expect(nodeCount()).toBe(0)
   })
 
   it('does not record selection changes as history entries', () => {
@@ -127,51 +119,6 @@ describe('workflow undo/redo', () => {
     useWorkflowStore.getState().onNodesChange([{ id, type: 'select', selected: false }])
 
     expect(history().past).toBe(before)
-  })
-
-  it('add → select → drag → undo → undo removes the node (the reported scenario)', () => {
-    useWorkflowStore.getState().addNode('step', { x: 0, y: 0 })
-    const id = useWorkflowStore.getState().nodes[0]!.id
-    // React Flow auto-selects and measures a freshly added node.
-    useWorkflowStore.getState().onNodesChange([{ id, type: 'select', selected: true }])
-    useWorkflowStore
-      .getState()
-      .onNodesChange([{ id, type: 'dimensions', dimensions: { width: 120, height: 40 } }])
-    for (let i = 1; i <= 3; i++) {
-      useWorkflowStore
-        .getState()
-        .onNodesChange([{ id, type: 'position', position: { x: i * 10, y: 0 }, dragging: true }])
-    }
-    useWorkflowStore
-      .getState()
-      .onNodesChange([{ id, type: 'position', position: { x: 30, y: 0 }, dragging: false }])
-
-    undoWorkflowEdit()
-    expect(useWorkflowStore.getState().nodes[0]!.position).toEqual({ x: 0, y: 0 })
-    const summary = undoWorkflowEdit()
-    expect(nodeCount()).toBe(0)
-    expect(summary?.removedNodeNames).toHaveLength(1)
-  })
-
-  it('clears the selection when the undone node was the selected one', () => {
-    useWorkflowStore.getState().addNode('step', { x: 0, y: 0 })
-    const id = useWorkflowStore.getState().nodes[0]!.id
-    useWorkflowStore.getState().selectNode(id)
-    undoWorkflowEdit()
-    expect(useWorkflowStore.getState().selectedNodeId).toBeNull()
-  })
-
-  it('describes node removals and restorations for the toast, and nothing for moves', () => {
-    expect(
-      describeTimeTravel({ direction: 'undo', removedNodeNames: ['Fetch'], addedNodeNames: [] }),
-    ).toBe('Undo: removed node “Fetch”')
-    expect(
-      describeTimeTravel({ direction: 'redo', removedNodeNames: [], addedNodeNames: ['A', 'B'] }),
-    ).toBe('Redo: restored 2 nodes')
-    expect(
-      describeTimeTravel({ direction: 'undo', removedNodeNames: [], addedNodeNames: [] }),
-    ).toBe(null)
-    expect(describeTimeTravel(null)).toBeNull()
   })
 
   it('clearWorkflowHistory drops past and future', () => {

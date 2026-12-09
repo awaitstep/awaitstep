@@ -8,7 +8,6 @@ on:
       - 'apps/docs/**'
       - 'skills/**'
       - 'scripts/skills.mjs'
-      - 'scripts/skills.test.mjs'
 
 concurrency:
   group: docs-deploy
@@ -17,14 +16,22 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Nothing here writes to the repository: the checkout reads, wrangler deploys.
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
+      # Actions are pinned to commits (the release in the comment): a moved tag cannot change
+      # what runs with the Cloudflare token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes; don't leave the token in .git/config for the build to read.
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           check-latest: true
@@ -36,12 +43,15 @@ jobs:
 
       - run: pnpm --filter @awaitstep/docs build
 
-      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # wrangler is a devDependency of apps/docs, so the action finds it there. Run from the
-          # workspace root, it would try `pnpm add wrangler` at the root, which pnpm refuses.
-          workingDirectory: apps/docs
-          wranglerVersion: '4.166.0'
-          command: pages deploy .vitepress/dist --project-name=awaitstep-docs
+      # The only step with the Cloudflare token in its environment: the install and build above
+      # run third-party package code, and the token can change the whole account. They still
+      # share this runner, so they can change what this step runs.
+      # The locked wrangler devDependency of apps/docs, run directly. wrangler-action sets the
+      # token before it checks its wrangler, and on a version mismatch it runs `npm i` here
+      # (apps/docs has no lockfile of its own), unlocked and with the token in the environment.
+      - name: Deploy to Cloudflare Pages
+        working-directory: apps/docs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler pages deploy .vitepress/dist --project-name=awaitstep-docs

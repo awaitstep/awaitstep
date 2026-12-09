@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import type { ItemDeployInFlight } from '@awaitstep/ir'
 import { api, type ApiClient } from './api-client'
 import { editorNodeKeys } from './workflows/editor-node-keys'
 import { itemPageKeys, refreshMovedHead } from './workflows/item-page-cache'
@@ -7,6 +8,10 @@ const infiniteDefaults = {
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (lastPage: { nextCursor: string | null }) => lastPage.nextCursor ?? undefined,
 } as const
+
+/** How often the Deploy page reads a running deploy, to re-enable Deploy once it settles. */
+const DEPLOY_IN_FLIGHT_REFRESH_MS = 3_000
+const DEFAULT_DEPLOY_REFRESH_MS = 10_000
 
 /** The query options for `client`'s calls; a workflow's pages get theirs from `useQueries`. */
 export function createQueries(client: ApiClient) {
@@ -133,6 +138,27 @@ export function createQueries(client: ApiClient) {
         queryOptions({
           queryKey: [...itemPageKeys.deploySettings(workflowId), accountId ?? null] as const,
           queryFn: () => client.getItemDeploySettings(workflowId, accountId),
+        }),
+      /** The running deploy, polled while there is one; refreshed when this tab's own stream ends. */
+      deployInFlight: (workflowId: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.deployInFlight(workflowId),
+          queryFn: async ({ client: cache }) => {
+            const before = cache.getQueryData<ItemDeployInFlight | null>(
+              itemPageKeys.deployInFlight(workflowId),
+            )
+            const inFlight = await client.getItemDeployInFlight(workflowId)
+            // A running deploy just settled (in another tab, or on another
+            // machine): the Deployments history is read again.
+            if (!inFlight && before) {
+              void cache.invalidateQueries({ queryKey: itemPageKeys.deployments(workflowId) })
+            }
+            return inFlight
+          },
+          // Poll only while a deploy is running; a settled one re-enables Deploy.
+          refetchInterval: (query) =>
+            query.state.data ? DEPLOY_IN_FLIGHT_REFRESH_MS : DEFAULT_DEPLOY_REFRESH_MS,
+          retry: false,
         }),
       runTargets: (workflowId: string) =>
         queryOptions({

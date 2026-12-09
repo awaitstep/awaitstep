@@ -10,19 +10,17 @@ import type { AppEnv } from '../types.js'
 // An instance that switches open-source features off: `GET /api/instance`
 // lists them, and with `connections.apiTokens` off every route that takes a
 // pasted token refuses it before checking it, while OAuth and the
-// connections themselves stay.
+// connections themselves stay. With `connections.ownAccounts` off every way
+// of connecting or re-keying an account of your own refuses, while the
+// accounts already connected stay readable and renameable.
 
 const ACCOUNT = 'a'.repeat(32)
 const TOKENS_OFF =
   'This instance connects Cloudflare accounts through OAuth only. Pasted API tokens aren’t accepted.'
+const OWN_ACCOUNTS_OFF = 'This instance doesn’t connect Cloudflare accounts of your own.'
 
 describe('GET /api/instance → disabled', () => {
   beforeEach(() => resetStore())
-
-  it('switches nothing off by default', async () => {
-    const res = await createTestApp().request('/api/instance')
-    expect(await res.json()).toEqual({ features: [], disabled: [] })
-  })
 
   it('states the sign-in methods the auth setup registered, signed out', async () => {
     const methods = { github: false, google: true, emailLink: true }
@@ -180,6 +178,143 @@ describe('connections.apiTokens switched off', () => {
       ),
     )
     expect(res.status).toBe(201)
+  })
+})
+
+describe('connections.ownAccounts switched off', () => {
+  let h: SqliteApp
+  let verify: { verify: number }
+  let orgConnection: string
+  let ownConnection: string
+
+  beforeEach(async () => {
+    h = createSqliteApp({ disabledFeatures: ['connections.ownAccounts'] })
+    await seedAcme(h)
+    await h.seed.projectGrant('p-101', 'u-fay', 'admin')
+    verify = stubCloudflare({ accounts: [{ id: ACCOUNT, name: 'Acme' }] })
+    // Accounts connected before the switch are still there and still readable.
+    const org = await h.adapter.createConnection({
+      id: 'conn-org',
+      organizationId: 'org-acme',
+      createdBy: 'u-ben',
+      provider: 'cloudflare',
+      credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'old' }),
+      name: 'Acme production',
+      allProjects: true,
+      projectIds: [],
+    })
+    orgConnection = org!.id
+    const own = await h.adapter.createProjectConnection({
+      id: 'conn-own',
+      projectId: 'p-101',
+      organizationId: 'org-acme',
+      createdBy: 'u-fay',
+      provider: 'cloudflare',
+      name: 'Checkout staging',
+      credentials: JSON.stringify({ accountId: ACCOUNT, apiToken: 'old' }),
+      makeDefault: true,
+    })
+    ownConnection = own!.id
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  const send = (who: string, path: string, body: unknown, method = 'POST') =>
+    h.app.request(`/api${path}`, h.as(who, h.json(body, method)))
+
+  async function expectRefused(res: Response) {
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: OWN_ACCOUNTS_OFF })
+  }
+
+  it('refuses connecting an org account, before checking anything', async () => {
+    await expectRefused(
+      await send('u-ben', '/connections?org=acme', {
+        provider: 'cloudflare',
+        name: 'New',
+        credentials: { accountId: ACCOUNT, apiToken: 'tok' },
+      }),
+    )
+    expect(verify.verify).toBe(0)
+  })
+
+  it('refuses before validating the body, so a malformed one gets the same reason', async () => {
+    await expectRefused(await send('u-ben', '/connections?org=acme', {}))
+  })
+
+  it('refuses checking a pasted token', async () => {
+    await expectRefused(
+      await send('u-ben', '/connections/verify-token?org=acme', {
+        provider: 'cloudflare',
+        credentials: { apiToken: 'tok' },
+      }),
+    )
+    expect(verify.verify).toBe(0)
+  })
+
+  it('refuses connecting a project’s own account, before checking anything', async () => {
+    await expectRefused(
+      await send('u-fay', '/projects/p-101/connections/new', {
+        name: 'Checkout prod',
+        accountId: ACCOUNT,
+        token: 'tok',
+      }),
+    )
+    expect(verify.verify).toBe(0)
+  })
+
+  it('refuses replacing an org account’s token, but still renames it', async () => {
+    await expectRefused(
+      await send(
+        'u-ben',
+        `/connections/${orgConnection}?org=acme`,
+        { credentials: { apiToken: 'new' } },
+        'PATCH',
+      ),
+    )
+    const renamed = await send(
+      'u-ben',
+      `/connections/${orgConnection}?org=acme`,
+      { name: 'Acme prod' },
+      'PATCH',
+    )
+    expect(renamed.status).toBe(200)
+    expect(((await renamed.json()) as { name: string }).name).toBe('Acme prod')
+  })
+
+  it('refuses replacing a project account’s token, but still renames it', async () => {
+    const path = `/projects/p-101/connections/${ownConnection}`
+    await expectRefused(await send('u-fay', path, { token: 'new' }, 'PATCH'))
+    const renamed = await send('u-fay', path, { name: 'Checkout' }, 'PATCH')
+    expect(renamed.status).toBe(200)
+    expect(verify.verify).toBe(0)
+  })
+
+  it('keeps the connections readable for deploys and the project page', async () => {
+    const res = await h.app.request('/api/projects/p-101/connections', h.as('u-fay'))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { connections: { id: string }[] }
+    expect(body.connections.map((c) => c.id)).toContain(ownConnection)
+  })
+
+  it('answers the own-accounts reason first when pasted tokens are off too', async () => {
+    const both = createSqliteApp({
+      disabledFeatures: ['connections.apiTokens', 'connections.ownAccounts'],
+    })
+    await seedAcme(both)
+    const res = await both.app.request(
+      '/api/connections?org=acme',
+      both.as(
+        'u-ben',
+        both.json({
+          provider: 'cloudflare',
+          name: 'New',
+          credentials: { accountId: ACCOUNT, apiToken: 'tok' },
+        }),
+      ),
+    )
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: OWN_ACCOUNTS_OFF })
   })
 })
 

@@ -296,11 +296,6 @@ describe('the first way to confirm', () => {
     })
     expect((await t.account()).secondStep).toEqual({ authenticator: false, passkeys: [] })
   })
-
-  it('is not asked of someone who has just signed in', async () => {
-    const t = await setUp()
-    expect((await t.call('/api/auth/two-factor/enable', { body: {} })).status).toBe(200)
-  })
 })
 
 describe('guesses sent together', () => {

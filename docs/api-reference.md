@@ -62,7 +62,7 @@ These answers are for API keys; a session gets the router's own `404`.
 | Image uploads           | 10 req/min per user |
 | Serving images          | 600 req/min per IP  |
 
-¹ Projects, workspaces, members, invitations, access requests, connections, variables, Library items, sharing, starting and calling runs (`/trigger`, `/call`, `/run/:id`, run again), cancel and takedown. Creating, editing and deleting workflows, versions and files fall under the global limit only.
+¹ Projects, workspaces, members, invitations, access requests, connections, variables, Library items, sharing, starting and calling runs (`/trigger`, `/call`, `/run/:id`, run again), cancel, takedown and deleting a workflow. Creating and editing workflows, and versions and files, fall under the global limit only.
 
 Request bodies are capped at **1 MB** across all API routes. A larger one is
 rejected with `413` and `{ "error": "Request body exceeds 1048576 bytes" }`
@@ -96,12 +96,15 @@ self-hosted instance lists `instance` (its [Instance settings](#instance-setting
 instance switches off, from a fixed set: `playground` (the API Playground),
 `connections.ui` (the dashboard's Connections pages; the connections and the
 endpoints below stay), `connections.apiTokens` (connecting with a pasted
-token, see [Connections](#connections)), `docs` (the dashboard's Docs
+token, see [Connections](#connections)), `connections.ownAccounts` (connecting
+a Cloudflare account of your own, by OAuth or pasted token, see
+[Connections](#connections)), `docs` (the dashboard's Docs
 link) and `landing` (the landing page at `/`, which then opens the dashboard,
 or sign-in when signed out). A self-hosted instance switches none
 off at startup; its owners can switch `playground`, `connections.apiTokens`,
 `docs` and `landing` off in [Instance settings](#instance-settings-self-hosted),
-and those show here too.
+and those show here too. `connections.ownAccounts` comes from the install's
+configuration, never from that page.
 
 An extension can state facts of its own, under `ext.<id>`; only those that do
 appear there. `registryUrl` is present when a node registry was chosen while
@@ -264,29 +267,6 @@ Update a workflow's name, description, environment variables, trigger code, depe
 
 To avoid overwriting someone else's change, also send `envVarsBase`: the `envVars` string exactly as you last read it. If the stored variables are different now, the call answers `409` and saves nothing.
 
-### `PATCH /workflows/:id/move`
-
-The workflow lands in the target project's oldest workspace. A share to
-the old project does not follow it: it arrives unshared.
-
-Move a workflow to another project within the same organization. Returns
-`warnings` naming any `{{global.env.X}}` reference the destination cannot
-satisfy — checked across both project and organization scope, the same way
-a deploy resolves them.
-
-**Permission:** session only — a move crosses project boundaries, so any API
-key answers `403`.
-
-| Param | In   | Required | Description |
-| ----- | ---- | -------- | ----------- |
-| `id`  | path | yes      | Workflow ID |
-
-```json
-{
-  "targetProjectId": "project-id"
-}
-```
-
 ### `PUT /workflows/:id/share`
 
 Share a workflow or function to its project, or stop. A shared item is
@@ -327,6 +307,10 @@ Delete a workflow.
 | Param | In   | Required | Description |
 | ----- | ---- | -------- | ----------- |
 | `id`  | path | yes      | Workflow ID |
+
+Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
+while a locked version is live on any of the workflow's accounts. Its test sessions
+keep running, and the refusal is recorded in the audit log as `workflow.delete.blocked`.
 
 ---
 
@@ -1326,7 +1310,19 @@ until they resolve. A read does attempt the resolution and reports what it
 could not satisfy as an `env` diagnostic — names only, never values — so
 the problem is visible before the deploy finds it.
 
-**Permission:** `workflows:read`
+**Permission:** `workflows:read` and `library:read`
+
+The answer carries Library code the workflow uses: the modules it imports under
+`modules/<slug>/` and the custom-node code written into its step files. The
+whole read needs both cells, including for a workflow with no saved version. A
+workspace key reaches only its own workspace's Library items: when the
+version uses a module or custom node from the project, the read is refused
+with `403` naming how many project items it uses, rather than answered with
+their code left out — the code cannot be removed, because a custom node's
+template is generated into the workflow's own files. A project item counts
+even when none of its code would ship (unpublished, or failing to build), and
+the refusal comes before any Library diagnostic or generation error, since
+those describe the item too.
 
 | Param        | In    | Required | Description                           |
 | ------------ | ----- | -------- | ------------------------------------- |
@@ -2287,7 +2283,12 @@ Answers `200` with `{ "success": true, "deploymentId": "<worker name>", "id": "<
 `500` with `success: false` and `error` when it failed, `422` with `"refused": true` when the provider
 will not take what was asked (a limit, a setting it does not offer), `429` with `"busy": true` when it has no
 room right now and the same deploy can be tried again, and `409` with
-`"cancelled": true` and `"error": "Deploy cancelled"` when it was cancelled before its upload. The deployment is
+`"cancelled": true` and `"error": "Deploy cancelled"` when it was cancelled before its upload. While the
+workflow already has a deploy running (`deploying`, `uploading` or `cancelling`) — on any account, however it
+was started — the request is refused with `409` and
+`{ "error": "This workflow is already deploying. Wait for it to finish, or cancel it on the Deployments tab.", "deploymentId": "<deployment id>" }`,
+naming the running deploy. Any caller that may deploy the workflow (a key with `workflows: deploy`) may
+cancel that deploy by this id with `POST /workflows/:workflowId/deployments/:deploymentId/cancel`. The deployment is
 listed (as `deploying`) while the request is still open, so another request can
 cancel it by its `id` from `GET /workflows/:workflowId/deployments`.
 
@@ -2324,6 +2325,11 @@ asked by:
 event: started
 data: {"deploymentId":"<deployment id>"}
 ```
+
+While the workflow already has a deploy running, the request is refused with
+`409` before any stream opens, with the same
+`{ "error": "This workflow is already deploying. …", "deploymentId": "<deployment id>" }`
+as `/deploy`.
 
 `progress` events follow this sequence:
 
@@ -2648,6 +2654,10 @@ As a trigger, the connection must be one the workflow has a successful
 deployment with: any other answers `404`
 `{ "error": "This workflow isn’t deployed with that connection" }`.
 
+Refused with `400` `{ "error": "Version 3 is locked on Production. Unlock it before taking it down." }`
+when the version live on that connection is locked, before the worker is touched. Other
+connections are unaffected. The refusal is recorded in the audit log as `workflow.takedown.blocked`.
+
 ---
 
 ## Runs
@@ -2927,6 +2937,18 @@ deploy with it**, and its **token's health** as Cloudflare last reported it.
   `PATCH /projects/:id/connections/:connectionId` with `token` answer the same
   once their body is valid and the connection found. Cloudflare is never asked.
   Renames, deletes, reads and the OAuth routes are unchanged.
+- **Instances that connect no accounts of your own.** An instance that lists
+  `connections.ownAccounts` in `GET /instance` → `disabled` connects none,
+  whatever way is asked. `POST /connections`,
+  `POST /connections/verify-token` and `POST /projects/:id/connections/new`
+  answer `403` `{ "error": "This instance doesn’t connect Cloudflare accounts of your own." }`
+  before their body is checked; `PATCH /connections/:id` with `credentials` and
+  `PATCH /projects/:id/connections/:connectionId` with `token` answer the same
+  once their body is valid and the connection found. `GET /oauth/cloudflare/status`
+  answers `{ "enabled": false }`, `POST /oauth/cloudflare/start` answers that
+  `403`, and `GET /oauth/cloudflare/callback` refuses with a `403` page before
+  reading its state. Cloudflare is never asked. Reads, renames and deletes stay,
+  so an account connected before the switch keeps working.
 - **Inbox.** Whoever can replace a token — the connection's creator and the
   organization's owners and admins — get `connection.token_expiring` a week and
   a day before it expires, and `connection.token_invalid` when a check finds it
@@ -3869,14 +3891,14 @@ address cut to its `/24` (IPv4, `81.2.69.x`) or `/48` (IPv6) — the full
 address is never stored. `scope` names the place as it is now
 (`"Deleted project"` once it is gone); `colour` is set for workspace events.
 
-| Kind     | Events                                                                                                                                                                                                                                                                                                                                        |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.takedown`, `version.delete`, `account.delete` (in each organization the person was in, just before)          |
-| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                    |
-| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave` |
-| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                |
-| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                  |
-| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                 |
+| Kind     | Events                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `danger` | `project.delete`, `project.delete.blocked`, `project.move.out`, `project.move.in` (a move is logged in both organizations), `project.move.blocked`, `workspace.delete`, `workspace.delete.blocked`, `workflow.delete`, `workflow.delete.blocked`, `workflow.takedown`, `workflow.takedown.blocked`, `version.delete`, `account.delete` (in each organization the person was in, just before) |
+| `key`    | `api_key.create`, `api_key.revoke`, `connection.create`, `connection.update`, `connection.delete`, `variable.create`, `variable.update`, `variable.delete`                                                                                                                                                                                                                                   |
+| `access` | `member.join`, `organization.update`, `workflow.move`, `invitation.create`, `invitation.cancel`, `member.access`, `member.remove`, `project_member.add`, `workspace_member.add`, `workspace_member.role`, `workspace_member.remove`, `access_request.approve`, `access_request.decline`, `workflow.share`, `workflow.unshare`, `member.leave`                                                |
+| `deploy` | `workflow.deploy`, `workflow.deploy_cancel`, `version.revert`, `node.install`, `node.update`, `node.uninstall`                                                                                                                                                                                                                                                                               |
+| `lock`   | `project.lock`, `project.unlock`, `workspace.lock`, `workspace.unlock` (only when the lock actually changes)                                                                                                                                                                                                                                                                                 |
+| `auth`   | `signin`, `account.method_connect`, `account.method_disconnect`, `session.revoke`, `account.export`, `account.authenticator_on`, `account.authenticator_off`, `account.passkey_add`, `account.passkey_remove` (each once in every organization the person belongs to), `connection.verify.failed`, `connection.verify.locked`                                                                |
 
 Not recorded: creating or editing projects, workspaces and workflows, file
 and graph edits, runs, test sessions, reads, and refused requests.
@@ -3975,7 +3997,7 @@ The rules of a self-hosted install, for its **instance owners**: the oldest
 account on the install (or the addresses in `INSTANCE_OWNER_EMAIL`), and
 anyone an owner adds. They are the `instance` extension's routes, under
 `/ext/instance`, with a session. No `?org=`. Anyone else gets `403`
-`{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me`);
+`{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me` and `GET /ext/instance/owner-missing`);
 a hosted instance has none of these routes (`404`). The four writes
 ask to [confirm it's you](#your-account) first and allow 30 a minute.
 
@@ -3987,6 +4009,10 @@ written even with `auditLog` off.
 #### `GET /ext/instance/me`
 
 Any signed-in person, before a required second step too: `{ "owner": true }` when they own the install.
+
+#### `GET /ext/instance/owner-missing`
+
+Any signed-in person: `{ "ownerMissing": true }` while `INSTANCE_OWNER_EMAIL` is set and no account owns the install yet. It never includes the address.
 
 #### `GET /ext/instance/settings`
 

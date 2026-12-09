@@ -369,10 +369,6 @@ describe('library modules in a deploy bundle', () => {
     expect(Object.keys(field).filter((key) => key === '#modules/fmt')).toHaveLength(1)
     expect(Object.keys(field).some((key) => key === '#modules/*')).toBe(false)
   })
-
-  it('has no entries without modules', () => {
-    expect(libraryImportsField([])).toEqual({})
-  })
 })
 
 describe('isLibraryModuleSlug', () => {

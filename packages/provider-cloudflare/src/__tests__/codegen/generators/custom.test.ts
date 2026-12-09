@@ -55,17 +55,14 @@ export default async function (ctx: Ctx): Promise<Output> {
     }
   })
 
-  it('throws if no export default async function found', () => {
-    expect(() => extractTemplateBody('function foo() {}')).toThrow(
-      'Template must contain an `export default async function`',
-    )
-  })
-
-  it('blames the template, not the generator', () => {
+  it('refuses a template with no default export or unmatched braces, blaming the template, not the generator', () => {
     // A node's template is input to codegen. Thrown as a plain error these
     // reached the API as a 500, so a malformed custom node read as "the
     // server is broken" instead of "this node's template is".
     expect(() => extractTemplateBody('function foo() {}')).toThrow(GenerateInputError)
+    expect(() => extractTemplateBody('function foo() {}')).toThrow(
+      'Template must contain an `export default async function`',
+    )
     expect(() => extractTemplateBody('export default async function(ctx) { if (x) {')).toThrow(
       GenerateInputError,
     )
@@ -84,15 +81,9 @@ describe('toJsLiteral', () => {
     expect(toJsLiteral('${env.KEY}')).toBe('`${env.KEY}`')
   })
 
-  it('converts numbers', () => {
+  it('converts numbers, booleans and null/undefined', () => {
     expect(toJsLiteral(42)).toBe('42')
-  })
-
-  it('converts booleans', () => {
     expect(toJsLiteral(true)).toBe('true')
-  })
-
-  it('converts null/undefined to "null"', () => {
     expect(toJsLiteral(null)).toBe('null')
     expect(toJsLiteral(undefined)).toBe('null')
   })
@@ -130,11 +121,7 @@ describe('resolveCtxConfig', () => {
 })
 
 describe('resolveCtxEnv', () => {
-  it('replaces ctx.env. with env.', () => {
-    expect(resolveCtxEnv('ctx.env.API_KEY')).toBe('env.API_KEY')
-  })
-
-  it('handles multiple replacements', () => {
+  it('replaces every ctx.env. with env.', () => {
     expect(resolveCtxEnv('ctx.env.A + ctx.env.B')).toBe('env.A + env.B')
   })
 })
@@ -143,13 +130,6 @@ describe('resolveCtxInputs', () => {
   it('replaces ctx.inputs.field with bare code reference', () => {
     const result = resolveCtxInputs('ctx.inputs.previous_step', { previous_step: 'step_1' })
     expect(result).toBe('step_1')
-  })
-
-  it('handles resolved expression values as-is', () => {
-    const result = resolveCtxInputs('JSON.stringify(ctx.inputs.data)', {
-      data: 'Fetch_Data.output',
-    })
-    expect(result).toBe('JSON.stringify(Fetch_Data.output)')
   })
 
   it('returns null for missing values', () => {

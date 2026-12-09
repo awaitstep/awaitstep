@@ -17,6 +17,9 @@ sequenceDiagram
   V->>P: X-Forwarded-For: 198.51.100.9 (made up)
   P->>A: X-AwaitStep-Proxy: the secret<br/>X-AwaitStep-Client: 203.0.113.7
   Note right of A: Secret matches, so 203.0.113.7
+  Note over V,A: A CDN in front of that proxy: TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP
+  P->>A: X-AwaitStep-Proxy: the secret<br/>CF-Connecting-IP: 203.0.113.7
+  Note right of A: Secret matches, so the header's 203.0.113.7
   Note over V,A: A request without the secret
   V->>A: X-AwaitStep-Client: 198.51.100.9
   Note right of A: Ignored, keyed on its own connection<br/>(unless TRUSTED_PROXY_HOPS is set)
@@ -66,6 +69,28 @@ With `TRUSTED_PROXY_HOPS`, anything else that can reach the port directly (on Ra
 
 DigitalOcean App Platform fits neither: its `X-Forwarded-For` names its own ingress, not the visitor. Leave both unset there; every visitor then shares one limit (see [DigitalOcean](./platforms/digitalocean#visitor-addresses)).
 
+### A CDN in front
+
+Some proxies cannot work out the visitor themselves. Coolify's Traefik, for one, sets `X-Real-IP` to whatever connected — Cloudflare's edge, when Cloudflare proxies the domain — and passes `CF-Connecting-IP` on unchanged. Only Cloudflare knows the visitor, and it overwrites that header on every request to your domain.
+
+Set `TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP` on AwaitStep, and keep `TRUSTED_PROXY_SECRET` and the proxy's proof as they are. When a request proves itself and the proxy names no client in `X-AwaitStep-Client`, AwaitStep reads that header before `X-Real-IP` and `X-Forwarded-For`. A proxy that names the client itself, such as Caddy, is still believed over the header. Without the proof the header is ignored like any other claim, so a visitor reaching the API directly cannot name an address with it.
+
+| Setting                    | Value              | What AwaitStep believes                                                    |
+| -------------------------- | ------------------ | -------------------------------------------------------------------------- |
+| `TRUSTED_CLIENT_IP_HEADER` | `CF-Connecting-IP` | The header, from a request that proved itself with `TRUSTED_PROXY_SECRET`. |
+
+Only turn this on when Cloudflare is the only way to your proxy: a [Cloudflare Tunnel](#cloudflare-tunnel) with the proxy's ports closed to the public, or [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and the proxy set to require it. Cloudflare's shared certificate is presented for every Cloudflare account, and turning Authenticated Origin Pulls on in Cloudflare alone checks nothing. A client that reaches the proxy directly can send the header itself and the proxy passes it on; only Cloudflare replaces it. That includes code on the same server, such as another container on the proxy's network: it can reach the proxy without Cloudflare and name any address.
+
+Cloudflare sets `CF-Connecting-IP` to `2a06:98c0:3600::103` when a Worker calls the internet. AwaitStep does not take that value from the header: it reads the proxy's own headers instead, as when the header is missing.
+
+`CF-Connecting-IP` is the only value accepted: Cloudflare overwrites it on every request. Any other value, such as `True-Client-IP`, which Cloudflare can pass on from the visitor, stops AwaitStep at startup.
+
+::: danger Don't add `TRUSTED_PROXY_HOPS`
+Hops trust whoever connects, so another container on the Docker network can name any address. The setting above needs the proxy's proof, not a hop count: leave hops unset.
+:::
+
+The [Coolify](./platforms/coolify#behind-cloudflare) page has the setup for Coolify behind Cloudflare.
+
 ## Check that visitors can't pick their own address
 
 Seeing your real address in the audit log proves the address is read; it doesn't prove a forged one is ignored.
@@ -86,6 +111,8 @@ Seeing your real address in the audit log proves the address is read; it doesn't
    ```
 
    **Check:** the sixth line is `429`. Six `200`s mean visitors can choose the address they're limited by: change the setting until the check passes.
+
+   Behind Cloudflare's proxy, `curl` usually gets Cloudflare's bot challenge (`403` with `cf-mitigated: challenge`), not AwaitStep, so this check can't run from outside. There, check instead that the server can't be reached around Cloudflare (the `curl --resolve` check on the [Coolify](./platforms/coolify#behind-cloudflare) page works for any proxy): Cloudflare replaces a `CF-Connecting-IP` a visitor sends, so the origin being closed is what keeps visitors from picking their address.
 
 ::: info Limits are counted in memory
 The limits are counted in memory, per process. They reset when the container restarts and are not shared between instances: fine for the single-instance deployment this guide sets up; a horizontally scaled deployment would need a shared store.
@@ -127,10 +154,12 @@ If Cloudflare proxies your domain, Caddy's peer is a Cloudflare edge address, an
 
 The [install script](../getting-started/quickstart) writes this for you when you give it a domain and answer no to Caddy-managed SSL: it fetches the ranges and puts them in the Caddyfile. With Caddy-managed SSL behind Cloudflare, add the block by hand.
 
+With a proxy that cannot resolve the client itself, such as Coolify's Traefik, use [`TRUSTED_CLIENT_IP_HEADER`](#a-cdn-in-front) instead of `client_ip_headers`.
+
 ::: danger Keep the hop from Cloudflare to your server safe
 
 - Set Cloudflare's SSL mode to **Full (strict)**, with Caddy managing the certificate, or use a [Cloudflare Tunnel](#cloudflare-tunnel). Never use **Flexible**: the hop from Cloudflare to your server is then plain HTTP. The install script's no-SSL mode is Flexible, so use it only for a test.
-- Allow ports 80 and 443 only from Cloudflare's ranges in your firewall, or turn on [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/). Otherwise anyone can reach the server directly, around Cloudflare.
+- Allow ports 80 and 443 only from Cloudflare's ranges in your firewall, or use [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with your own certificate for the domain and Caddy set to require it. Otherwise anyone can reach the server directly, around Cloudflare.
 
 :::
 

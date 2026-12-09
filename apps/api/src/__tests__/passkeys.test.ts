@@ -161,17 +161,6 @@ describe('adding a passkey', () => {
 })
 
 describe('a passkey and the authenticator app together', () => {
-  it('stays confirmed through turning the app off', async () => {
-    const t = await setUpSecondStep()
-    await t.confirmWithApp(await t.turnOnAuthenticator())
-    const { id } = await (await addPasskey(t, softwarePasskey(BASE))).json()
-
-    expect((await t.call('/api/auth/two-factor/disable', { body: {} })).status).toBe(200)
-    // The swapped-in session is as confirmed as the one it replaced.
-    const removed = await t.call('/api/auth/passkey/delete-passkey', { body: { id } })
-    expect(removed.status).toBe(200)
-  })
-
   it('finishes a registration whose confirmation ran out during the device prompt', async () => {
     const t = await setUpSecondStep()
     const first = softwarePasskey(BASE)

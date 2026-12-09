@@ -10,6 +10,7 @@ import {
   type ApiInstanceSettings,
   type ApiInstanceFeatures,
   type ApiInstanceMe,
+  type ApiInstanceOwnerMissing,
   MAX_REGISTRY_URL_LENGTH,
   parseRegistryUrl,
   describeInstanceChange,
@@ -175,6 +176,13 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
     // Whether the signed-in person owns the install: the account menu's entry.
     router.get('/me', async (c) => {
       const body: ApiInstanceMe = { owner: await store.isOwnerId(c.get('userId')) }
+      return c.json(body)
+    })
+
+    // Whether INSTANCE_OWNER_EMAIL names an owner nobody has become yet: the
+    // dashboard's notice. Only signed-in people learn it, never the address.
+    router.get('/owner-missing', async (c) => {
+      const body: ApiInstanceOwnerMissing = { ownerMissing: await rules.ownerMissing() }
       return c.json(body)
     })
 

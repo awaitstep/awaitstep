@@ -29,9 +29,6 @@ describe('isInstalledCopy', () => {
   it('flags a path with a node_modules segment on either separator', () => {
     expect(isInstalledCopy('/a/node_modules/b/index.js')).toBe(true)
     expect(isInstalledCopy('C:\\a\\node_modules\\b\\index.js')).toBe(true)
-  })
-
-  it('compares the segment case-insensitively', () => {
     expect(isInstalledCopy('/a/Node_Modules/b/index.js')).toBe(true)
   })
 

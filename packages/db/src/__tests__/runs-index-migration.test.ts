@@ -1,48 +1,17 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
+import { pgBefore, sqliteBefore } from './fixtures/migration-db.js'
 
 // One workflow's runs are read newest first (its Runs list) and since a time
 // (its hourly bars): the runs index covers the workflow and the creation time.
 
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
 const TAG = 'runs_workflow_created_index'
 const AT = '2026-10-20T00:00:00.000Z'
 const NEW_INDEX = 'idx_workflow_runs_workflow_created'
 const OLD_INDEX = 'idx_workflow_runs_workflow_id'
-
-const temps: string[] = []
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-function folderBefore(folder: string, tag: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'awaitstep-migrations-'))
-  temps.push(dir)
-  cpSync(folder, dir, { recursive: true })
-  const journalPath = join(dir, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
-    entries: { tag: string }[]
-  }
-  const index = journal.entries.findIndex((entry) => entry.tag.endsWith(`_${tag}`))
-  expect(index, `migration ${tag} is in the journal`).toBeGreaterThan(0)
-  journal.entries = journal.entries.slice(0, index)
-  writeFileSync(journalPath, JSON.stringify(journal))
-  return dir
-}
 
 const seed = (pg: boolean) => `
   INSERT INTO "user" (id, name, email, ${pg ? 'email_verified, created_at, updated_at' : '"emailVerified", "createdAt", "updatedAt"'}) VALUES
@@ -56,11 +25,9 @@ const seed = (pg: boolean) => `
 
 describe('the runs index on sqlite', () => {
   it('replaces the workflow index on an existing database, keeping its runs', () => {
-    const sqlite = new Database(':memory:')
-    const db = drizzleSqlite(sqlite)
-    migrateSqlite(db, { migrationsFolder: folderBefore(SQLITE_FOLDER, TAG) })
+    const { sqlite, migrateRest } = sqliteBefore(TAG)
     sqlite.exec(seed(false))
-    migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
+    migrateRest()
 
     const indexes = sqlite
       .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'workflow_runs'`)
@@ -71,8 +38,8 @@ describe('the runs index on sqlite', () => {
   })
 
   it('reads one workflow’s runs, newest first and since a time, through it', () => {
-    const sqlite = new Database(':memory:')
-    migrateSqlite(drizzleSqlite(sqlite), { migrationsFolder: SQLITE_FOLDER })
+    const { sqlite, migrateRest } = sqliteBefore(TAG)
+    migrateRest()
     for (const query of [
       `SELECT * FROM workflow_runs WHERE workflow_id = 'wf-1' ORDER BY created_at DESC, id DESC LIMIT 50`,
       `SELECT count(*) FROM workflow_runs WHERE workflow_id = 'wf-1' AND created_at >= '${AT}'`,
@@ -85,11 +52,9 @@ describe('the runs index on sqlite', () => {
 
 describe('the runs index on pg', () => {
   it('replaces the workflow index on an existing database, keeping its runs', async () => {
-    const client = new PGlite()
-    const db = drizzlePg(client)
-    await migratePg(db, { migrationsFolder: folderBefore(PG_FOLDER, TAG) })
+    const { client, migrateRest } = await pgBefore(TAG)
     await client.exec(seed(true))
-    await migratePg(db, { migrationsFolder: PG_FOLDER })
+    await migrateRest()
 
     const { rows } = await client.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE tablename = 'workflow_runs'`,

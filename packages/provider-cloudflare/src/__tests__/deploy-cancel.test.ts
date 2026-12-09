@@ -153,6 +153,7 @@ const sandboxBundle = toBundle({
 const sandboxOptions = {
   workflowId: 'cancel-probe',
   workflowName: 'cancel-probe',
+  className: 'CancelProbe',
   accountId: 'acc',
   apiToken: 'tok',
   dependencies: { 'left-pad': '1.3.0' },

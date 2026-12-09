@@ -55,6 +55,12 @@ source.get('/:workflowId/source', async (c) => {
     versionId,
     mode: 'read',
     presentation: true,
+    // A caller that reaches only its workspace's Library (a workspace key)
+    // cannot read the project's, and the answer carries the Library code the
+    // workflow uses: the modules under `modules/<slug>/` and the custom-node
+    // code written into its step files. Refusing is the only honest answer —
+    // the code cannot be cut out.
+    refuseProjectLibrary: libraryReachOf(c) === 'workspace-only',
   })
   if (isPrepareError(prepared)) {
     // Whatever was found before the failure travels with it — a bundle that

@@ -81,23 +81,6 @@ export async function resolveWorkflowEnvVars(
   return resolved
 }
 
-/**
- * The referenced names a project and its org cannot supply — what a workflow
- * moved into the project would lose. Its destination workspace is decided
- * by the move itself, so a value set only in one workspace there is not
- * counted on.
- */
-export async function unresolvableEnvRefs(
-  db: DatabaseAdapter,
-  organizationId: string,
-  projectId: string,
-  workflow: Workflow,
-): Promise<string[]> {
-  const workflowVars = await db.decodeWorkflowEnvVars(workflow)
-  // Which names are missing is asked of the database: no value is read to learn it.
-  return db.missingEnvVarNames(organizationId, referencedNames(workflowVars), projectId)
-}
-
 export async function resolveAndValidateEnvVars(
   db: DatabaseAdapter,
   place: WorkflowPlace,

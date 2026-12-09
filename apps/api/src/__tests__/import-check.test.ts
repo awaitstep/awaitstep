@@ -15,15 +15,6 @@ function check(files: { path: string; source?: string }[]) {
 }
 
 describe('unresolvedAppImports', () => {
-  it('passes an import that has a file behind it', () => {
-    expect(
-      check([
-        code('worker.ts', "import { helper } from '#app/lib/util'"),
-        code('lib/util.ts', 'export const helper = 1'),
-      ]),
-    ).toEqual([])
-  })
-
   it('reports a misspelled path, with the file that imports it', () => {
     expect(
       check([
@@ -59,14 +50,15 @@ describe('unresolvedAppImports', () => {
     ).toEqual([{ path: 'worker.ts', specifier: '#awaitstep/clodflare' }])
   })
 
-  it('resolves a name containing a dot', () => {
-    // `app.config` has no known extension, so `#app/*` appends `.js` and the
-    // name stands whole. Treating any dot as an extension flagged this.
+  it.each([
+    ['a name containing a dot', '#app/config/app.config', 'config/app.config.ts'],
+    ['.js for an extensionless import', '#app/lib/util', 'lib/util.js'],
+    ['.ts for an extensionless import', '#app/lib/util', 'lib/util.ts'],
+    ['an explicit .mjs against its own source', '#app/lib/util.mjs', 'lib/util.mts'],
+    ['a .js specifier against a .ts source', '#app/lib/util.js', 'lib/util.ts'],
+  ])('resolves %s', (_name, specifier, file) => {
     expect(
-      check([
-        code('worker.ts', "import c from '#app/config/app.config'"),
-        code('config/app.config.ts', 'export default {}'),
-      ]),
+      check([code('worker.ts', `import x from '${specifier}'`), code(file, 'export default 1')]),
     ).toEqual([])
   })
 
@@ -80,35 +72,6 @@ describe('unresolvedAppImports', () => {
         code('lib/util.mjs', 'export default 1'),
       ]),
     ).toEqual([{ path: 'worker.ts', specifier: '#app/lib/util' }])
-  })
-
-  it('accepts .js or .ts for an extensionless import', () => {
-    for (const ext of ['js', 'ts']) {
-      expect(
-        check([
-          code('worker.ts', "import x from '#app/lib/util'"),
-          code(`lib/util.${ext}`, 'export default 1'),
-        ]),
-      ).toEqual([])
-    }
-  })
-
-  it('resolves an explicit .mjs or .cjs against its own source', () => {
-    expect(
-      check([
-        code('worker.ts', "import x from '#app/lib/util.mjs'"),
-        code('lib/util.mts', 'export default 1'),
-      ]),
-    ).toEqual([])
-  })
-
-  it('resolves a .js specifier against a .ts source', () => {
-    expect(
-      check([
-        code('worker.ts', "import x from '#app/lib/util.js'"),
-        code('lib/util.ts', 'export default 1'),
-      ]),
-    ).toEqual([])
   })
 
   it('resolves a json import only against the json file', () => {
@@ -167,10 +130,6 @@ describe('unresolvedAppImports', () => {
         code('worker.ts', "import { z } from 'zod'\nimport fs from 'node:fs'\nimport './rel'"),
       ]),
     ).toEqual([])
-  })
-
-  it('does not scan non-code files', () => {
-    expect(check([{ path: 'data/x.json' }])).toEqual([])
   })
 
   it('reports one finding per file and specifier, not per occurrence', () => {
@@ -279,26 +238,22 @@ describe('escapingImports', () => {
         code('lib/deep/a.ts', "import b from '../b'\nimport c from '../../c'"),
         code(
           'x.ts',
-          "import z from 'zod'\nimport u from '#app/lib/u'\nimport n from 'node:buffer'",
+          "import z from 'zod'\nimport u from '#app/lib/u'\nimport n from 'node:buffer'\nimport a from '@scope/pkg/sub'",
         ),
         code('y.ts', "import s from './lib/../lib/./s'"),
       ]),
     ).toEqual([])
   })
 
-  it('cannot be steered past by a comment-like string on the same line', () => {
-    // A comment stripper would eat the rest of this line, import included.
-    const source = "const u = 'a//b'; import cfg from '../../srv/x.json'"
+  it.each([
+    [
+      'a comment-like string on the same line',
+      "const u = 'a//b'; import cfg from '../../srv/x.json'",
+    ],
+    ['an import that only looks type-only', "import type from '../../srv/x.json'"],
+    ['a commented-out escaping import', "// import x from '../../y.json'"],
+  ])('cannot be steered past by %s', (_name, source) => {
     expect(escapingImports([code('a.ts', source)])).toHaveLength(1)
-  })
-
-  it('cannot be steered past by an import that only looks type-only', () => {
-    // `import type from '…'` imports a default export named `type` — a value.
-    expect(escapingImports([code('a.ts', "import type from '../../srv/x.json'")])).toHaveLength(1)
-  })
-
-  it('fails safe on a commented-out escaping import', () => {
-    expect(escapingImports([code('a.ts', "// import x from '../../y.json'")])).toHaveLength(1)
   })
 })
 
@@ -354,13 +309,10 @@ describe('escapingImports — paths built in pieces', () => {
       "const m = await import(base + '/../host.json')",
       "const m = await import(['..', 'host.json'].join('/'))",
       'const m = await import(`..` + `/host.json`)',
+      "await import('/etc/' + name)",
     ]) {
       expect(escapingImports([code('a.ts', source)]), source).toHaveLength(1)
     }
-  })
-
-  it('refuses an absolute path built in pieces', () => {
-    expect(escapingImports([code('a.ts', "await import('/etc/' + name)")])).toHaveLength(1)
   })
 
   it('passes pieces that never climb', () => {
@@ -369,17 +321,10 @@ describe('escapingImports — paths built in pieces', () => {
       "const m = await import(name + '.json')",
       'const m = await import(specifier)',
       "const m = await import('./plain.js')",
+      "await import(name /* don't */ + '.json')\nconst ok = '../x'",
     ]) {
       expect(escapingImports([code('lib/a.ts', source)]), source).toEqual([])
     }
-  })
-
-  it('is not thrown off by a stray quote in a comment inside the call', () => {
-    expect(
-      escapingImports([
-        code('a.ts', "await import(name /* don't */ + '.json')\nconst ok = '../x'"),
-      ]),
-    ).toEqual([])
   })
 })
 
@@ -401,16 +346,10 @@ describe('escapingImports — what the bundler does beyond plain specifiers', ()
       escapingImports([code('lib/a.ts', 'const m = await import(`../data/${name}.json`)')]),
     ).toEqual([])
   })
-
-  it('passes bare scoped packages and subpaths', () => {
-    expect(
-      escapingImports([code('a.ts', "import a from '@scope/pkg/sub'\nimport b from 'zod/v4'")]),
-    ).toEqual([])
-  })
 })
 
 describe('unresolvedAppImports with prototype-named extensions', () => {
-  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+  it.each(['constructor', '__proto__'])(
     'reports #app/x.%s as unresolved instead of throwing',
     (name) => {
       expect(

@@ -32,6 +32,7 @@ import type {
   RunTrackerTarget,
   RunPageRow,
   ExpiringConnectionsCheck,
+  TakedownTarget,
 } from '../types.js'
 import type { TokenCrypto } from '../crypto.js'
 import type { PaginatedResult, PaginationParams } from '../pagination.js'
@@ -51,6 +52,7 @@ import {
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
 import { liveOnItsAccount } from './live-deployment.js'
+import { lockedLiveVersion } from './live-lock.js'
 import { latestDeployedName } from './deployment-snapshot.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,6 +67,7 @@ export interface ConnectionTables {
   deploymentConfigs: AnyTable
   workflowRuns: AnyTable
   workflowVersions: AnyTable
+  workflows: AnyTable
   runReportKeys: AnyTable
   member: AnyTable
   user: AnyTable
@@ -473,6 +476,51 @@ export class ConnectionsAdapter {
     if (!row) return null
     row.credentials = await this.tryDecrypt(row.credentials)
     return this.withFresh(row)
+  }
+
+  /**
+   * The organization's connection, only if the workflow has a successful
+   * deployment made with it, with the version live there and whether it is
+   * locked — one statement. What a take down acts on: the account it named,
+   * never another project's same-named one, and the lock the take down must
+   * respect. Null when the account is not the workflow's or has no live deploy.
+   */
+  async getTakedownTarget(
+    connectionId: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<TakedownTarget | null> {
+    const d = aliasedTable(this.t.deployments, 'ctd')
+    const live = aliasedTable(this.t.deployments, 'ctl')
+    const account = accountOf(this.t.deployments, connectionId, workflowId)
+    const newestDeploy = (column: SQL | AnyTable) =>
+      sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
+    const rows = await this.db
+      .select({
+        ...getTableColumns(this.table),
+        liveVersion: sql<number | null>`(${newestDeploy(live.versionNumber)})`,
+        // The one rule for live and locked, shared with take down and delete.
+        liveLocked: lockedLiveVersion(this.t, workflowId, connectionId),
+      })
+      .from(this.table)
+      .where(
+        and(
+          eq(this.table.id, connectionId),
+          eq(this.table.organizationId, organizationId),
+          sql`exists (select 1 from ${aliasedFrom(d)} where ${d.connectionId} = ${this.table.id} and ${d.workflowId} = ${workflowId} and ${d.status} = 'success')`,
+        ),
+      )
+      .limit(1)
+    const row =
+      (rows[0] as (Connection & { liveVersion: number | null; liveLocked: unknown }) | undefined) ??
+      null
+    if (!row) return null
+    const { liveLocked, ...connection } = row
+    const fresh = await this.withFresh({
+      ...connection,
+      credentials: await this.tryDecrypt(connection.credentials),
+    })
+    return { ...fresh, liveLocked: truthy(liveLocked) }
   }
 
   /**

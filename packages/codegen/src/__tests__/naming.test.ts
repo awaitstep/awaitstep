@@ -31,7 +31,6 @@ describe('stepLabel', () => {
 
   it('uses the node id verbatim when there is no name', () => {
     expect(stepLabel({ id: 'Mn6a_STiAD3FDtVmpgFvu' })).toBe('Mn6a_STiAD3FDtVmpgFvu')
-    expect(stepLabel({ id: 'step-1' })).toBe('step-1')
   })
 
   it('sanitizes ids that fall outside the safe label charset', () => {

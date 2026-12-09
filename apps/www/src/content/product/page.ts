@@ -2,7 +2,7 @@
  * The shape every product page's copy takes. A page owns one search theme (building, deploying
  * and running, the API): a title band, a tour of its screens, a few topics that each answer one
  * question, the docs that go deeper, and its own questions. Every claim traces to a release note
- * or a docs page (plan/www-product-facts.md).
+ * or a docs page (the website facts register in the AwaitStep reference).
  */
 
 export interface ProductPoint {

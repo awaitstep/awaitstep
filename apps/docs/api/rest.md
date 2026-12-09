@@ -97,15 +97,15 @@ A few endpoints name the workflow by id alone and need no project: `POST /run/:w
 - **Errors.** Errors come as `{ "error": "…" }`. Some add `details` or the current state, such as `currentHash` or `currentGraphHash`.
 - **Pagination.** Lists that page take `cursor` and `limit` (1 to 100, default 50) and answer `{ "data": [...], "nextCursor": "…" }`. `nextCursor` is `null` on the last page. A malformed cursor answers `422`. Not every list pages.
 - **Body size.** A request body is capped at 1 MB. A larger one answers `413`.
-- **Rate limits.** Every route has a limit of 200 requests per minute per IP. These routes have lower ones per user, and answer `429` with a `Retry-After` header past them. Workflow create, update and delete, versions, files, and pause, resume and terminate have only the 200 limit.
+- **Rate limits.** Every route has a limit of 200 requests per minute per IP. These routes have lower ones per user, and answer `429` with a `Retry-After` header past them. Workflow create and update, versions, files, and pause, resume and terminate have only the 200 limit.
 
-| Routes                                                                                                                                                                                                      | Limit         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `POST /run/:workflowId`, takedown, deploy cancel, share, project, workspace, variable and library writes, connection delete, project connection add, remove and defaults, test-session events and terminate | 30 per minute |
-| `POST /deploy`, `POST /deploy-stream`, `POST /workflows/:workflowId/test-sessions`                                                                                                                          | 10 per minute |
-| `POST /connections`, `PATCH /connections/:id`, `POST /connections/verify-token`, `POST /projects/:id/connections/new`, `PATCH /projects/:id/connections/:connectionId`                                      | 10 per minute |
-| `POST /marketplace/install`, `update`, `uninstall`                                                                                                                                                          | 10 per minute |
-| `POST /test-sessions/:sessionId/trigger`                                                                                                                                                                    | 1 per second  |
+| Routes                                                                                                                                                                                                                       | Limit         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `POST /run/:workflowId`, takedown, workflow delete, deploy cancel, share, project, workspace, variable and library writes, connection delete, project connection add, remove and defaults, test-session events and terminate | 30 per minute |
+| `POST /deploy`, `POST /deploy-stream`, `POST /workflows/:workflowId/test-sessions`                                                                                                                                           | 10 per minute |
+| `POST /connections`, `PATCH /connections/:id`, `POST /connections/verify-token`, `POST /projects/:id/connections/new`, `PATCH /projects/:id/connections/:connectionId`                                                       | 10 per minute |
+| `POST /marketplace/install`, `update`, `uninstall`                                                                                                                                                                           | 10 per minute |
+| `POST /test-sessions/:sessionId/trigger`                                                                                                                                                                                     | 1 per second  |
 
 ---
 
@@ -174,9 +174,7 @@ Share a workflow or function to its project, or stop. Body `{ "shared": true }`.
 
 ### <span class="api-method delete">DELETE</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:delete</span>
 
-Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`. The deployed Worker is not removed from Cloudflare: take it down first with `POST /workflows/:workflowId/takedown`.
-
-Moving a workflow to another project (`PATCH /workflows/:id/move`) takes a session only.
+Delete a workflow with its versions, deployments and runs. Answers `{ "ok": true }`. The deployed Worker is not removed from Cloudflare: take it down first with `POST /workflows/:workflowId/takedown`. `400` while a locked version is live on any of its accounts: unlock it first. A refused delete leaves the workflow's test sessions running.
 
 ---
 
@@ -223,7 +221,7 @@ Snapshot the live project files into the current version. No body. It follows th
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId</span> <span class="api-scope">workflows:write</span>
 
-Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted, and a locked version live on an account cannot be replaced there.
+Lock or unlock a version: `{ "locked": true }`. A locked version cannot be deleted. While it is live on an account it cannot be replaced or taken down there, and the workflow cannot be deleted.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/versions/:versionId/revert</span> <span class="api-scope">workflows:write</span>
 
@@ -241,7 +239,7 @@ These endpoints read what a workflow generates and manage the files you write. T
 
 | Endpoint                                                                                    | Scope                               | Purpose                                                                                   |
 | ------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| <span class="api-method get">GET</span> `/workflows/:workflowId/source`                     | `workflows:read`                    | The generated source for a version, read-only. `?versionId=` picks one                    |
+| <span class="api-method get">GET</span> `/workflows/:workflowId/source`                     | `workflows:read` and `library:read` | The generated source for a version, read-only. `?versionId=` picks one                    |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/source/modules`             | `workflows:read` and `library:read` | The library modules named in `?slugs=` (up to 100), as the next deploy would resolve them |
 | <span class="api-method post">POST</span> `/workflows/:workflowId/source/check`             | `workflows:read`                    | Everything `GET /source` finds, without the source. Read-only, takes candidate files      |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/project`                    | `workflows:read`                    | The project's files, conventions and limits                                               |
@@ -252,6 +250,8 @@ These endpoints read what a workflow generates and manage the files you write. T
 | <span class="api-method post">POST</span> `/workflows/:workflowId/project/convert-handlers` | `workflows:write`                   | Convert the legacy `handlers.ts`                                                          |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/custom-nodes`               | `workflows:read` and `library:read` | The library custom nodes the workflow can place                                           |
 | <span class="api-method get">GET</span> `/workflows/:workflowId/custom-nodes/templates`     | `workflows:read` and `library:read` | Templates of the custom nodes named in `?types=` (up to 100)                              |
+
+`GET /source` carries the Library code the workflow uses, so a workspace key is refused with `403` when the version uses a module or custom node from the project.
 
 ---
 
@@ -315,7 +315,7 @@ Ask a running deploy to stop. No body. Answers `202` `{ "status": "cancelling" }
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/takedown</span> <span class="api-scope">workflows:deploy</span>
 
-Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection.
+Take a workflow down from one account: `{ "connectionId": "con_1" }`. Its deployments there stay listed as `taken_down`. `404` when the workflow is not deployed with that connection. `400` when the version live on that account is locked: unlock it first. Other accounts are not affected.
 
 ---
 

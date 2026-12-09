@@ -3,17 +3,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // PGlite migrates a fresh database per test; under a parallel `pnpm test` that
 // runs past vitest's 5s default.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
-import { fileURLToPath } from 'node:url'
-import Database from 'better-sqlite3'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
-import { migrate as migrateSqlite } from 'drizzle-orm/better-sqlite3/migrator'
-import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { migrate as migratePg } from 'drizzle-orm/pglite/migrator'
-import { eq, type Logger } from 'drizzle-orm'
-import { DrizzleDatabaseAdapter } from '../adapters/index.js'
-import * as sqliteSchema from '../schema/sqlite/index.js'
-import * as pgSchema from '../schema/pg/index.js'
+import { eq } from 'drizzle-orm'
+import {
+  T0,
+  pgHarness,
+  sqliteHarness,
+  type CountedHarness as Harness,
+} from './fixtures/workspaces-db.js'
 import { isUniqueViolation } from '../db-errors.js'
 import type { VariablePlace } from '../types.js'
 
@@ -21,55 +17,6 @@ import type { VariablePlace } from '../types.js'
 // written, what each level's list shows, how a project and a workspace
 // resolve each name, and that a write by id stays at the place it is
 // addressed at.
-
-const SQLITE_FOLDER = fileURLToPath(new URL('../../drizzle/sqlite', import.meta.url))
-const PG_FOLDER = fileURLToPath(new URL('../../drizzle/pg', import.meta.url))
-
-const T0 = '2026-10-20T00:00:00.000Z'
-
-interface Harness {
-  adapter: DrizzleDatabaseAdapter
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  schema: any
-  statements: { n: number }
-}
-
-function countingLogger(statements: { n: number }): Logger {
-  return {
-    logQuery() {
-      statements.n += 1
-    },
-  }
-}
-
-async function sqliteHarness(): Promise<Harness> {
-  const sqlite = new Database(':memory:')
-  sqlite.pragma('foreign_keys = ON')
-  const statements = { n: 0 }
-  const db = drizzleSqlite(sqlite, { schema: sqliteSchema, logger: countingLogger(statements) })
-  migrateSqlite(db, { migrationsFolder: SQLITE_FOLDER })
-  return {
-    adapter: new DrizzleDatabaseAdapter(db, sqliteSchema, { dialect: 'sqlite' }),
-    db,
-    schema: sqliteSchema,
-    statements,
-  }
-}
-
-async function pgHarness(): Promise<Harness> {
-  const client = new PGlite()
-  const statements = { n: 0 }
-  const db = drizzlePg(client, { schema: pgSchema, logger: countingLogger(statements) })
-  await migratePg(db, { migrationsFolder: PG_FOLDER })
-  return {
-    adapter: new DrizzleDatabaseAdapter(db, pgSchema, { dialect: 'pg' }),
-    db,
-    schema: pgSchema,
-    statements,
-  }
-}
 
 // Acme: Ama owns it; Dan is a project member of Project 101; Eve holds a
 // Viewer grant in Sales only; Gus an Editor grant in Ops only; Fay is a
@@ -508,20 +455,6 @@ describe.each([
       h.adapter.createEnvVarWithReach(variable(place, name, 'v'), ids)
     const read = (name: string, project: string, ws?: string) =>
       h.adapter.findEnvVarsByNames('org-acme', [name], project, ws)
-
-    it('reaches every workspace and project by default, as before', async () => {
-      await h.adapter.createEnvVar(variable(ORG, 'REGION', 'eu'))
-      await h.adapter.createEnvVar(variable(P101, 'API_URL', 'u'))
-      for (const ws of ['ws-sales', 'ws-ops']) {
-        const found = await h.adapter.findEnvVarsByNames(
-          'org-acme',
-          ['REGION', 'API_URL'],
-          'p-101',
-          ws,
-        )
-        expect(names(found)).toEqual(['API_URL', 'REGION'])
-      }
-    })
 
     it('a project variable listed for Sales is read by Sales, not by Ops', async () => {
       expect(await withReach(P101, 'API_URL', ['ws-sales'])).toMatchObject({

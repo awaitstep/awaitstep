@@ -37,6 +37,7 @@ const bundle = toBundle({ filename: 'worker.js', source: 'export default {}' })
 const baseOptions = {
   workflowId: 'wf',
   workflowName: 'wf',
+  className: 'Wf',
   accountId: 'acc',
   apiToken: 'tok',
 }

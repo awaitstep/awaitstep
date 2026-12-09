@@ -22,12 +22,9 @@ export default async function fetchUser_step({ env, event, inputs, step }) {
 `
 
 describe('isStepModulePath', () => {
-  it('recognises a step’s own file, which is the module the bundle runs', () => {
+  it('accepts a step’s own file and rejects every other path, a template node’s generated module included', () => {
     expect(isStepModulePath('steps/fetch-user.ts')).toBe(true)
     expect(isStepModulePath('steps/k3j9x_a1b2c3.ts')).toBe(true)
-  })
-
-  it('rejects anything that is not one, a template node’s generated module included', () => {
     for (const path of [
       'worker.ts',
       'handlers/fetch.ts',
@@ -42,94 +39,69 @@ describe('isStepModulePath', () => {
 })
 
 describe('parseStepModule', () => {
-  it('reads the names the body takes from inputs', () => {
-    expect(parseStepModule(GENERATED).inputNames).toEqual(['lookup', 'config'])
-  })
+  const fn = (body: string, args = '{ inputs }') =>
+    `export default async function a_step(${args}) {\n  ${body}\n}\n`
 
-  it('reports no inputs when the body destructures none', () => {
-    const source = 'export default async function a_step({ env }) {\n  return 1;\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual([])
-  })
-
-  it('reads inputs.x members too — the form the step template documents', () => {
-    const source =
-      'export default async function a({ env, event, inputs, ctx }) {\n  return inputs.user.id + inputs["raw"];\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual(['user', 'raw'])
+  it.each([
+    ['the generated shape', GENERATED, ['lookup', 'config']],
+    ['no destructuring', fn('return 1;', '{ env }'), []],
+    [
+      'inputs.x members',
+      fn('return inputs.user.id + inputs["raw"];', '{ env, event, inputs, ctx }'),
+      ['user', 'raw'],
+    ],
+    ['a default value', fn('const { limit = 10, page } = inputs;'), ['limit', 'page']],
+    [
+      'the key of a nested destructuring, not the inner name',
+      fn('const { user: { id }, raw } = inputs;'),
+      ['user', 'raw'],
+    ],
+    ['the key of a rename', fn('const { a: renamed } = inputs;'), ['a']],
+    [
+      'only inputs, not another object',
+      fn('const { KEY } = env;\n  const { a } = inputs;', '{ env, inputs }'),
+      ['a'],
+    ],
+  ])('reads the names the body takes from inputs: %s', (_name, source, expected) => {
+    expect(parseStepModule(source).inputNames).toEqual(expected)
   })
 
   it('sees the default export', () => {
     expect(parseStepModule(GENERATED).hasDefaultExport).toBe(true)
     expect(parseStepModule('export function other() {}').hasDefaultExport).toBe(false)
   })
-
-  it('reads an input with a default value', () => {
-    // `{ limit = 10 }` is an ordinary thing to write, and splitting on ':'
-    // alone dropped it.
-    const source =
-      'export default async function a_step({ inputs }) {\n  const { limit = 10, page } = inputs;\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual(['limit', 'page'])
-  })
-
-  it('reads the input key of a nested destructuring, not the inner name', () => {
-    // The seed describes `inputs`, so the key is `user`. A regex stopping at
-    // the first `}` failed to match this at all and reported no inputs.
-    const source =
-      'export default async function a_step({ inputs }) {\n  const { user: { id }, raw } = inputs;\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual(['user', 'raw'])
-  })
-
-  it('reads the input key of a rename', () => {
-    const source =
-      'export default async function a_step({ inputs }) {\n  const { a: renamed } = inputs;\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual(['a'])
-  })
-
-  it('ignores a destructuring of something that is not inputs', () => {
-    const source =
-      'export default async function a_step({ env, inputs }) {\n  const { KEY } = env;\n  const { a } = inputs;\n}\n'
-    expect(parseStepModule(source).inputNames).toEqual(['a'])
-  })
 })
 
 describe('unresolvableImports', () => {
   // Run against transpiled output, so these are JavaScript, not TypeScript.
-  it('finds a static import', () => {
-    expect(unresolvableImports(`import { z } from 'zod';\n`)).toEqual(['zod'])
-  })
-
-  it('finds a bare import', () => {
-    expect(unresolvableImports(`import '#app/polyfill';\n`)).toEqual(['#app/polyfill'])
-  })
-
-  it('finds a multi-line import', () => {
-    expect(unresolvableImports(`import {\n  a,\n  b,\n} from 'zod';\n`)).toEqual(['zod'])
-  })
-
-  it('finds a dynamic import, which would fail confusingly inside the worker', () => {
-    expect(unresolvableImports('const m = await import("zod");\n')).toEqual(['a dynamic import()'])
-  })
-
-  it('finds nothing in output the transpiler has already stripped', () => {
-    // A type-only import leaves no trace in the JS, which is the whole
-    // reason this runs on the output rather than the source.
-    expect(unresolvableImports('const a = 1;\nexport default async function f() {}\n')).toEqual([])
-  })
-
-  it('errs toward refusing when the word appears inside a string', () => {
-    // A regex, not a parser. Stripping string literals first would fix this
-    // but would miss `${import('x')}` in a template — and a missed import
-    // reaches the worker and fails confusingly, which is the failure this
-    // check exists to prevent. A needless refusal is visible and says why.
-    expect(unresolvableImports('const msg = "run import(\'x\')";\n')).toEqual([
-      'a dynamic import()',
-    ])
+  it.each([
+    ['a static import', `import { z } from 'zod';\n`, ['zod']],
+    ['a bare import', `import '#app/polyfill';\n`, ['#app/polyfill']],
+    ['a multi-line import', `import {\n  a,\n  b,\n} from 'zod';\n`, ['zod']],
+    [
+      'a dynamic import, which would fail confusingly inside the worker',
+      'const m = await import("zod");\n',
+      ['a dynamic import()'],
+    ],
+    [
+      'the word inside a string (errs toward refusing)',
+      'const msg = "run import(\'x\')";\n',
+      ['a dynamic import()'],
+    ],
+    [
+      'nothing in output the transpiler has already stripped',
+      'const a = 1;\nexport default async function f() {}\n',
+      [],
+    ],
+  ])('finds %s', (_name, source, expected) => {
+    expect(unresolvableImports(source)).toEqual(expected)
   })
 })
 
 describe('unrunnableReason', () => {
   // Transpiled output, so JavaScript — which is the point: everything that
   // was only a type is already gone by here.
-  it('passes a script with nothing left to resolve', () => {
+  it('passes a script with only its default export left to run', () => {
     expect(unrunnableReason('const a = 1;\nexport default async function f() {}\n')).toBeNull()
   })
 
@@ -149,38 +121,11 @@ describe('unrunnableReason', () => {
     )
     expect(unrunnableReason('export { helper };\n')).toMatch(/exports more than its default/i)
   })
-
-  it('allows the default export it is built around', () => {
-    expect(unrunnableReason('export default async function f() {}\n')).toBeNull()
-  })
-
-  it('says nothing about types the transpiler already removed', () => {
-    // `export type` and `export interface` leave no trace in the output,
-    // which is exactly why this reads the output and not the source.
-    const transpiled = 'export default async function f() {}\n'
-    expect(unrunnableReason(transpiled)).toBeNull()
-  })
-})
-
-describe('unrunnableReason wording', () => {
-  it('points at a test session, not at Run (which is Quick test on a step file)', () => {
-    const reasons = [
-      unrunnableReason("import x from 'x'\nexport default function f() {}"),
-      unrunnableReason('export default function f() {}\nexport const more = 1'),
-    ]
-    for (const reason of reasons) {
-      expect(reason).toMatch(/test session/)
-      expect(reason).not.toMatch(/Use Run/)
-    }
-  })
 })
 
 describe('quickTestRefusal', () => {
-  it('allows a generated module', () => {
+  it('allows a generated module, and one with imports, which are judged after transpiling', () => {
     expect(quickTestRefusal(parseStepModule(GENERATED))).toBeNull()
-  })
-
-  it('allows a module with imports, which are judged after transpiling', () => {
     const source = `import type { User } from '#app/types'\n${GENERATED}`
     expect(quickTestRefusal(parseStepModule(source))).toBeNull()
   })
@@ -193,37 +138,36 @@ describe('quickTestRefusal', () => {
 })
 
 describe('parseQuickTestArgs', () => {
-  it('parses all three fields', () => {
-    const parsed = parseQuickTestArgs({
-      inputs: '{"a":1}',
-      env: '{"API_URL":"x"}',
-      event: '{"payload":{}}',
-    })
-    expect(parsed).toEqual({
+  it('parses all three fields, and treats an empty one as an empty object', () => {
+    expect(
+      parseQuickTestArgs({
+        inputs: '{"a":1}',
+        env: '{"API_URL":"x"}',
+        event: '{"payload":{}}',
+      }),
+    ).toEqual({
       ok: true,
       args: { inputs: { a: 1 }, env: { API_URL: 'x' }, event: { payload: {} } },
     })
-  })
-
-  it('treats an empty field as an empty object', () => {
-    const parsed = parseQuickTestArgs({ inputs: '', env: '   ', event: '' })
-    expect(parsed).toEqual({ ok: true, args: { inputs: {}, env: {}, event: {} } })
-  })
-
-  it('names which field is not valid JSON', () => {
-    // All three are on screen at once, so "Not valid JSON" has to be able to
-    // point at one of them.
-    expect(parseQuickTestArgs({ inputs: '{"a":1}', env: '{nope', event: '{}' })).toEqual({
-      ok: false,
-      field: 'env',
+    expect(parseQuickTestArgs({ inputs: '', env: '   ', event: '' })).toEqual({
+      ok: true,
+      args: { inputs: {}, env: {}, event: {} },
     })
   })
 
-  it('reports the first bad field rather than the last', () => {
-    expect(parseQuickTestArgs({ inputs: 'oops', env: 'also oops', event: '{}' })).toEqual({
-      ok: false,
-      field: 'inputs',
-    })
+  it.each([
+    [
+      'names the field that is not valid JSON',
+      { inputs: '{"a":1}', env: '{nope', event: '{}' },
+      'env',
+    ],
+    [
+      'reports the first bad field rather than the last',
+      { inputs: 'oops', env: 'also oops', event: '{}' },
+      'inputs',
+    ],
+  ])('%s', (_name, args, field) => {
+    expect(parseQuickTestArgs(args)).toEqual({ ok: false, field })
   })
 })
 
@@ -231,38 +175,35 @@ describe('seedInputs', () => {
   it('puts the expected shape on screen', () => {
     expect(seedInputs(['a', 'b'])).toEqual({ a: null, b: null })
   })
-
-  it('is an empty object when the body reads nothing', () => {
-    expect(seedInputs([])).toEqual({})
-  })
 })
 
 describe('seedEnv', () => {
-  it('carries plain variables through', () => {
-    expect(seedEnv([{ name: 'API_URL', value: 'https://example.test' }])).toEqual({
-      API_URL: 'https://example.test',
-    })
-  })
-
-  it('strips the secret prefix and blanks the value', () => {
-    // The stored value is deliberately not seeded: it would land in a
-    // textarea for a scratchpad run most steps do not need it for.
-    expect(seedEnv([{ name: 'SECRET_TOKEN', value: 'sk-live-123' }])).toEqual({ TOKEN: '' })
-  })
-
-  it('blanks a reference to a project variable rather than passing the braces', () => {
-    // {{global.env.X}} is resolved when the workflow is prepared. Seeding
-    // the literal would hand the step a string of braces and break a
-    // fetch(env.API_URL) for reasons that have nothing to do with the step.
-    expect(seedEnv([{ name: 'API_URL', value: '{{global.env.API_URL}}' }])).toEqual({
-      API_URL: '',
-    })
-  })
-
-  it('keeps a value that merely mentions braces', () => {
-    expect(seedEnv([{ name: 'TEMPLATE', value: 'hello {{name}}' }])).toEqual({
-      TEMPLATE: 'hello {{name}}',
-    })
+  // A secret's stored value is deliberately not seeded: it would land in a
+  // textarea for a scratchpad run most steps do not need it for. A
+  // {{global.env.X}} reference is resolved when the workflow is prepared, so
+  // seeding the literal would hand the step a string of braces.
+  it.each([
+    [
+      'carries plain variables through',
+      'API_URL',
+      'https://example.test',
+      { API_URL: 'https://example.test' },
+    ],
+    ['strips the secret prefix and blanks the value', 'SECRET_TOKEN', 'sk-live-123', { TOKEN: '' }],
+    [
+      'blanks a reference to a project variable',
+      'API_URL',
+      '{{global.env.API_URL}}',
+      { API_URL: '' },
+    ],
+    [
+      'keeps a value that merely mentions braces',
+      'TEMPLATE',
+      'hello {{name}}',
+      { TEMPLATE: 'hello {{name}}' },
+    ],
+  ])('%s', (_name, name, value, expected) => {
+    expect(seedEnv([{ name, value }])).toEqual(expected)
   })
 })
 
@@ -296,10 +237,6 @@ describe('the worker serializer', () => {
     v: unknown,
   ) => string
 
-  it('writes plain values as JSON', () => {
-    expect(JSON.parse(json({ a: 1, b: ['x'] }))).toEqual({ a: 1, b: ['x'] })
-  })
-
   it('writes a shared object twice, because sharing is not a cycle', () => {
     // A visited-set marks the second one "[Circular]" and loses real data —
     // which is exactly what the first version did.
@@ -307,21 +244,10 @@ describe('the worker serializer', () => {
     expect(JSON.parse(json({ a: shared, b: shared }))).toEqual({ a: { id: 1 }, b: { id: 1 } })
   })
 
-  it('writes the same object twice in an array', () => {
-    const shared = { id: 1 }
-    expect(JSON.parse(json([shared, shared]))).toEqual([{ id: 1 }, { id: 1 }])
-  })
-
   it('marks a real cycle rather than overflowing the stack', () => {
     const cyclic: Record<string, unknown> = { name: 'root' }
     cyclic['self'] = cyclic
     expect(JSON.parse(json(cyclic))).toEqual({ name: 'root', self: '[Circular]' })
-  })
-
-  it('marks a cycle through a deeper path', () => {
-    const root: Record<string, unknown> = { child: {} }
-    ;(root['child'] as Record<string, unknown>)['parent'] = root
-    expect(JSON.parse(json(root))).toEqual({ child: { parent: '[Circular]' } })
   })
 
   it('names functions instead of dropping them', () => {
@@ -362,10 +288,6 @@ describe('the worker serializer', () => {
 describe('buildWorkerSource', () => {
   it('leaves no export statement, so it can run as a classic worker', () => {
     expect(buildWorkerSource(GENERATED)).not.toMatch(/^export\b/m)
-  })
-
-  it('keeps the module body intact', () => {
-    expect(buildWorkerSource(GENERATED)).toContain('return { id: lookup.id };')
   })
 
   it('calls the step with the arguments the generated shape expects', () => {

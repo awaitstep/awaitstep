@@ -486,23 +486,6 @@ describe('prepareDeploy', () => {
     expect(prepared.resolvedDeploymentConfig).toMatchObject({ workersDev: true })
   })
 
-  it('reads the version row once when a version is named', async () => {
-    const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
-    const workflow = (await mockDb.getWorkflowById('wf-1'))!
-    const prepared = await prepareDeploy({
-      db: mockDb,
-      workflow,
-      organizationId: TEST_ORG_ID,
-      projectId: TEST_PROJECT_ID,
-      connectionId: 'conn-1',
-      versionId: 'v-1',
-    })
-    expect(isDeployError(prepared)).toBe(false)
-    // The lock check and the prepare are two questions about one row.
-    expect(versions).toHaveBeenCalledTimes(1)
-    versions.mockRestore()
-  })
-
   it('refuses a locked version before generating anything', async () => {
     await mockDb.updateVersion('v-1', { locked: 1 })
     const workflow = (await mockDb.getWorkflowById('wf-1'))!

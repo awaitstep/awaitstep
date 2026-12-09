@@ -102,6 +102,14 @@ export interface ApiInstanceMe {
   owner: boolean
 }
 
+/**
+ * `GET /api/ext/instance/owner-missing`: whether `INSTANCE_OWNER_EMAIL` is set
+ * while no account owns the install yet. Never the address itself.
+ */
+export interface ApiInstanceOwnerMissing {
+  ownerMissing: boolean
+}
+
 /** How long an owner invite stays open. */
 export const OWNER_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 

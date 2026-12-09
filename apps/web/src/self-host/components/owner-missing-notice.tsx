@@ -1,0 +1,17 @@
+import { Banner } from '../../components/ui/banner'
+import { useInstanceOwnerMissing } from '../data'
+
+/**
+ * Above the dashboard while `INSTANCE_OWNER_EMAIL` names no account that has
+ * become owner yet. It names the setting, never the configured address.
+ */
+export function OwnerMissingNotice() {
+  const { data } = useInstanceOwnerMissing()
+  if (data?.ownerMissing !== true) return null
+  return (
+    <Banner tone="warn">
+      This instance is pending ownership. Sign in with the email address assign to
+      INSTANCE_OWNER_EMAIL to complete ownership.
+    </Banner>
+  )
+}

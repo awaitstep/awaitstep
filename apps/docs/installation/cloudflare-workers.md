@@ -55,7 +55,7 @@ It ends by printing the address and the follow-up commands with your prefix. To 
 
 ## Deploy from GitHub Actions
 
-`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. The Monday promotion deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running the promotion by hand deploys even when the variable is unset.
+`.github/workflows/deploy-cf.yml` deploys from a fork of the repository. Run it from **Actions → Deploy to Cloudflare Workers → Run workflow**, with the target `all`, `api` or `web`. It also runs when `promote-release.yml` promotes a beta to a stable release. A promotion — on its Monday schedule or run by hand — deploys only if the variable `CF_DEPLOY_ENABLED` is `true`; running Deploy to Cloudflare Workers directly deploys regardless of the switch.
 
 The workflow:
 
@@ -81,7 +81,7 @@ Create a token from the **Edit Cloudflare Workers** template, scoped to your acc
 
 The deploy also ships the Sandbox container. If wrangler stops at the container step with a permission error, add the Containers permission it names to the token.
 
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page.
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are for the workflow and wrangler only. They are not Worker secrets, and the token is never used for your workflows: people connect their own Cloudflare accounts on the [Connections](./cloudflare-connection) page. Inside the workflow, only the steps that run wrangler have the token in their environment; installing dependencies and building the Workers run without it.
 
 ### Secrets
 

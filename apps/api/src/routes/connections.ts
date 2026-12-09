@@ -30,7 +30,7 @@ import {
   pastedCredentialError,
 } from '../lib/connection-fields.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
-import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
+import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
 
 const projectsFields = {
   /** Serves every project, including ones created later. */
@@ -118,7 +118,7 @@ export function createConnectionRoutes() {
   // Every account connected here comes with a pasted token; OAuth connects through its own routes.
   connections.post(
     '/',
-    requireFeature('connections.apiTokens'),
+    requirePastedTokens(),
     zValidator('json', createConnectionSchema),
     async (c) => {
       const db = c.get('db')
@@ -156,7 +156,7 @@ export function createConnectionRoutes() {
 
   connections.post(
     '/verify-token',
-    requireFeature('connections.apiTokens'),
+    requirePastedTokens(),
     zValidator(
       'json',
       z.object({
@@ -202,9 +202,8 @@ export function createConnectionRoutes() {
 
     let credentials: string | undefined
     let token: ConnectionTokenCheck | undefined
-    if (body.credentials && featureOff(c, 'connections.apiTokens')) {
-      return switchedOff(c, 'connections.apiTokens')
-    }
+    const refusal = body.credentials ? pastedTokenRefusal(c) : null
+    if (refusal) return refusal
     if (body.credentials) {
       // Only a new token reads what is stored: the account it is merged onto.
       const stored = await db.getProviderConnectionById(id, organizationId)

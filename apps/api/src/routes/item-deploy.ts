@@ -7,6 +7,7 @@ import type {
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
+  ItemDeployInFlight,
   ItemEnvVars,
   ItemPlace,
   ItemRunTarget,
@@ -52,6 +53,15 @@ itemDeploy.get('/:workflowId/page/deploy/accounts', async (c) => {
   const { connections, defaultId } = deployConnections(rows, [])
   const accounts: ItemDeployAccounts = { connections, defaultId }
   return c.json(accounts)
+})
+
+// A running deploy changes while the page's other reads stay still, so it is
+// its own section (CLAUDE.md, "Page Data"). The running row is read in one
+// statement, its account scoped to the workflow's organization in the join.
+itemDeploy.get('/:workflowId/page/deploy/in-flight', async (c) => {
+  const row = await c.get('db').readDeploymentInFlight(c.get('workflow')!.id)
+  const inFlight: ItemDeployInFlight | null = row
+  return c.json(inFlight)
 })
 
 itemDeploy.get(

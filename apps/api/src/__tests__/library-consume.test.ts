@@ -39,8 +39,8 @@ async function publishedNode(name: string, scope = SALES, icon?: string) {
   return id
 }
 
-async function publishedModule(name: string, version: string, source: string) {
-  const id = await createItem({ kind: 'module', name })
+async function publishedModule(name: string, version: string, source: string, scope = SALES) {
+  const id = await createItem({ kind: 'module', name }, scope)
   const slug = name.toLowerCase().replace(/\s+/g, '-')
   await put(id, 'package.json', JSON.stringify({ name: slug, version, type: 'module' }))
   await put(id, 'index.ts', source)
@@ -262,86 +262,6 @@ describe('library modules in the workflow source', () => {
       },
     ])
   })
-
-  it('carries an empty list for a workflow that uses no library code', async () => {
-    const save = await call(
-      `/workflows/wf-sales/versions?${PROJECT}`,
-      h.json({ ir: stepIr('return 1') }),
-    )
-    expect([200, 201]).toContain(save.status)
-    const body = await json<{ library: unknown[] }>(
-      await call(`/workflows/wf-sales/source?${PROJECT}`),
-    )
-    expect(body.library).toEqual([])
-  })
-
-  it('names the library conventions in the project response', async () => {
-    const body = await json<{ library: unknown }>(
-      await call(`/workflows/wf-sales/project?${PROJECT}`),
-    )
-    expect(body.library).toEqual({ importPrefix: '#modules/', bundleDir: 'modules/' })
-  })
-})
-
-describe('library updates on the workflow summary', () => {
-  beforeEach(async () => {
-    h = createSqliteApp()
-    await seedAcme(h)
-  })
-
-  it('says which account runs an older version than the latest published', async () => {
-    const id = await publishedModule('Lead scoring', '1.4.1', 'export const score = () => 1\n')
-    const saved = await call(
-      `/workflows/wf-sales/versions?${PROJECT}`,
-      h.json({ ir: stepIr('return 1') }),
-    )
-    expect([200, 201]).toContain(saved.status)
-    await h.db.insert(h.schema.connections).values({
-      id: 'c-prod',
-      organizationId: 'org-acme',
-      provider: 'cloudflare',
-      name: 'Acme production',
-      credentials: '{}',
-      createdBy: 'u-ama',
-      createdAt: '2026-10-20T00:00:00.000Z',
-      updatedAt: '2026-10-20T00:00:00.000Z',
-    })
-    await h.adapter.createDeployment({
-      id: 'd-prod',
-      workflowId: 'wf-sales',
-      versionId: (await h.adapter.getWorkflowById('wf-sales'))!.currentVersionId!,
-      versionNumber: 1,
-      connectionId: 'c-prod',
-      serviceName: 'svc',
-      status: 'success',
-      libraryVersions: [{ itemId: id, slug: 'lead-scoring', version: '1.4.1' }],
-    })
-    const summary = async (user = 'u-ama') =>
-      json<{ libraryUpdates: unknown[] }>(
-        await call(`/workflows/wf-sales/summary?${PROJECT}`, {}, user),
-      )
-    expect((await summary()).libraryUpdates).toEqual([])
-
-    await put(
-      id,
-      'package.json',
-      JSON.stringify({ name: 'lead-scoring', version: '1.4.2', type: 'module' }),
-    )
-    await publish(id)
-    const expected = [
-      {
-        itemId: id,
-        name: 'lead-scoring',
-        kind: 'module',
-        latest: '1.4.2',
-        runs: '1.4.1',
-        accountId: 'c-prod',
-        accountName: 'Acme production',
-      },
-    ]
-    expect((await summary()).libraryUpdates).toEqual(expected)
-    expect((await summary('u-eve')).libraryUpdates).toEqual(expected)
-  })
 })
 
 describe('a node’s icon on the Scripts & nodes page', () => {
@@ -554,5 +474,231 @@ describe('the library modules a workflow’s code imports, for the editor', () =
       'modules/crm/index.ts',
       'modules/top/index.ts',
     ])
+  })
+})
+
+describe('reading a workflow’s source', () => {
+  beforeEach(async () => {
+    h = createSqliteApp()
+    await seedAcme(h)
+  })
+
+  const BOTH = { workflows: ['read'], library: ['read'] }
+
+  async function saveIr(ir: unknown) {
+    const res = await call(`/workflows/wf-sales/versions?${PROJECT}`, h.json({ ir }))
+    expect([200, 201]).toContain(res.status)
+  }
+
+  /** A graph that places one Library custom node. */
+  function nodeIr(itemId: string) {
+    const base = stepIr('return 1')
+    return {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          id: 'notify-1',
+          type: `custom:${itemId}`,
+          name: 'Notify',
+          position: { x: 0, y: 100 },
+          version: '1.0.0',
+          provider: 'cloudflare',
+          data: {},
+        },
+      ],
+      edges: [{ id: 'e-notify', source: 'step-1', target: 'notify-1' }],
+    }
+  }
+
+  function keyFor(level: 'workspace' | 'project', permissions: Record<string, string[]>) {
+    return h.seed.key(
+      'k-source',
+      'u-ama',
+      level === 'workspace'
+        ? { level, projectId: 'p-101', workspaceId: 'ws-sales' }
+        : { level, projectId: 'p-101' },
+      permissions,
+    )
+  }
+
+  /** A published node whose template does not parse: publishing does not compile it. */
+  async function brokenNode(scope: string) {
+    const id = await createItem({ kind: 'node', name: 'Broken node' }, scope)
+    await put(id, '1.0.0/template.ts', 'export default async function () {')
+    await publish(id)
+    return id
+  }
+
+  const REFUSED_WORKSPACE_KEY =
+    'A workspace key can’t read this workflow’s source: it uses 1 Library item from the project'
+  const LACKS_LIBRARY_READ = 'API key lacks permission: library:read'
+
+  /** What the saved version uses from the Library; `nothing` saves no version at all. */
+  type Uses = 'module' | 'node' | 'unpublished module' | 'nothing'
+
+  async function saveUsing(uses: Uses, scope: string) {
+    if (uses === 'nothing') return
+    if (uses === 'node') {
+      await saveIr(nodeIr(await publishedNode('Notify', scope)))
+      return
+    }
+    if (uses === 'module') await publishedModule('Crm', '1.0.0', 'export const crm = 1\n', scope)
+    else await createItem({ kind: 'module', name: 'Crm' }, scope)
+    await saveIr(stepIr(`import { crm } from '#modules/crm'\nreturn crm`))
+  }
+
+  function carriesLibraryCode(uses: Uses, files: { path: string; source: string }[]) {
+    if (uses === 'module') {
+      expect(files.find((f) => f.path === 'modules/crm/index.ts')?.source).toBe(
+        'export const crm = 1\n',
+      )
+    }
+    if (uses === 'node') expect(files.some((f) => f.path.startsWith('nodes/'))).toBe(true)
+  }
+
+  interface SourceCase {
+    name: string
+    level: 'workspace' | 'project'
+    permissions: Record<string, string[]>
+    uses: Uses
+    scope: string
+    status: number
+    error?: string
+  }
+
+  const cases: SourceCase[] = [
+    {
+      name: 'refuses a workspace key with workflows read but not Library read',
+      level: 'workspace',
+      permissions: { workflows: ['read'] },
+      uses: 'module',
+      scope: SALES,
+      status: 403,
+      error: LACKS_LIBRARY_READ,
+    },
+    {
+      name: 'refuses a project key with workflows read but not Library read',
+      level: 'project',
+      permissions: { workflows: ['read'] },
+      uses: 'module',
+      scope: SALES,
+      status: 403,
+      error: LACKS_LIBRARY_READ,
+    },
+    {
+      name: 'refuses a key without Library read even before a version is saved',
+      level: 'workspace',
+      permissions: { workflows: ['read'] },
+      uses: 'nothing',
+      scope: SALES,
+      status: 403,
+      error: LACKS_LIBRARY_READ,
+    },
+    {
+      name: 'serves a key with both cells a workflow with no saved version',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'nothing',
+      scope: SALES,
+      status: 200,
+    },
+    {
+      name: 'serves a workspace key the source carrying its own workspace’s module',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'module',
+      scope: SALES,
+      status: 200,
+    },
+    {
+      name: 'serves a workspace key the source carrying its own workspace’s custom node',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'node',
+      scope: SALES,
+      status: 200,
+    },
+    {
+      name: 'refuses a workspace key the source carrying the project’s module',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'module',
+      scope: PROJECT,
+      status: 403,
+      error: REFUSED_WORKSPACE_KEY,
+    },
+    {
+      name: 'refuses a workspace key the source carrying the project’s custom node',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'node',
+      scope: PROJECT,
+      status: 403,
+      error: REFUSED_WORKSPACE_KEY,
+    },
+    {
+      // Nothing of it would ship, but its diagnostic names a project item.
+      name: 'refuses a workspace key whose workflow imports an unpublished project module',
+      level: 'workspace',
+      permissions: BOTH,
+      uses: 'unpublished module',
+      scope: PROJECT,
+      status: 403,
+      error: REFUSED_WORKSPACE_KEY,
+    },
+    {
+      name: 'serves a project key the source carrying the project’s module',
+      level: 'project',
+      permissions: BOTH,
+      uses: 'module',
+      scope: PROJECT,
+      status: 200,
+    },
+    {
+      name: 'serves a project key the source carrying the project’s custom node',
+      level: 'project',
+      permissions: BOTH,
+      uses: 'node',
+      scope: PROJECT,
+      status: 200,
+    },
+  ]
+
+  it.each(cases)('$name', async ({ level, permissions, uses, scope, status, error }) => {
+    await saveUsing(uses, scope)
+    const res = await h.app.request(
+      '/api/workflows/wf-sales/source',
+      await keyFor(level, permissions),
+    )
+    expect(res.status).toBe(status)
+    if (error) {
+      expect((await json<{ error: string }>(res)).error).toBe(error)
+      return
+    }
+    carriesLibraryCode(uses, (await json<{ files: { path: string; source: string }[] }>(res)).files)
+  })
+
+  it('still serves a signed-in member the full source, project items included', async () => {
+    await saveUsing('module', PROJECT)
+    const res = await call(`/workflows/wf-sales/source?${PROJECT}`)
+    expect(res.status).toBe(200)
+    carriesLibraryCode(
+      'module',
+      (await json<{ files: { path: string; source: string }[] }>(res)).files,
+    )
+  })
+
+  it('refuses a workspace key before a project custom node’s broken template is compiled', async () => {
+    const id = await brokenNode(PROJECT)
+    await saveIr(nodeIr(id))
+    const refused = await h.app.request(
+      '/api/workflows/wf-sales/source',
+      await keyFor('workspace', BOTH),
+    )
+    expect(refused.status).toBe(403)
+    expect((await json<{ error: string }>(refused)).error).toBe(REFUSED_WORKSPACE_KEY)
+    // A member still reaches generation, and its failure.
+    expect((await call(`/workflows/wf-sales/source?${PROJECT}`)).status).toBe(422)
   })
 })

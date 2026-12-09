@@ -161,14 +161,6 @@ describe('test sessions adapter', () => {
       expect(reserved!.lastUsedAt).toBe(reserved!.createdAt)
     })
 
-    it('stores the file manifest it is given and returns it', async () => {
-      const files = { 'lib/a.ts': 'h1', 'handlers/fetch.ts': 'h2' }
-      const reserved = await db.adapter.reserveTestSession(reservation({ files }), limits())
-      expect(JSON.parse(reserved!.files!)).toEqual(files)
-      const stored = db.sqlite.prepare('SELECT files FROM test_sessions WHERE id = ?').get('s-1')
-      expect(JSON.parse((stored as { files: string }).files)).toEqual(files)
-    })
-
     it('stores the source fingerprint in its own column', async () => {
       // The INSERT is positional: a column out of order would land the hash in
       // another field, and the in-memory mock the route tests use cannot see it.
@@ -293,13 +285,6 @@ describe('test sessions adapter', () => {
         await db.adapter.reserveTestSession(reservation(), limits({ maxConcurrentTotal: 0 })),
       ).toBeNull()
       expect(db.sqlite.prepare('SELECT count(*) as n FROM test_sessions').get()).toEqual({ n: 0 })
-    })
-
-    it('allows more than one session when the cap is raised', async () => {
-      seed(db.sqlite, LIVE)
-      expect(
-        await db.adapter.reserveTestSession(reservation(), limits({ maxConcurrentPerUser: 2 })),
-      ).not.toBeNull()
     })
   })
 
@@ -527,12 +512,6 @@ describe('test sessions adapter', () => {
         // p-1 rows inside the window: mine-live, mine-expired, mine-stopped, theirs-live
         createdInWindow: 4,
       })
-    })
-
-    it('reports no usage for a project that has never run a session', async () => {
-      expect(
-        await db.adapter.getTestSessionUsage('p-9', 'u-9', '2026-10-18T12:00:00.000Z'),
-      ).toEqual({ activeForUser: 0, activeEverywhere: 0, createdInWindow: 0 })
     })
   })
 

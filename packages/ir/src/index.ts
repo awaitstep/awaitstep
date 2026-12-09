@@ -400,10 +400,14 @@ export {
 } from './dashboard-pages.js'
 export type {
   RailMarkers,
+  ReleaseHighlight,
   ReleaseItem,
+  ReleaseKind,
   ReleaseList,
   ReleaseNote,
+  ReleaseNoteImage,
   ReleaseNoteLink,
+  ReleaseSection,
   ReleaseTag,
 } from './whats-new.js'
 export {
@@ -534,6 +538,7 @@ export type {
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
+  ItemDeployInFlight,
   ItemDeployLive,
   ItemDeploymentDetail,
   ItemDeploymentRow,
@@ -551,6 +556,7 @@ export type {
   ItemOverview,
   ItemPlace,
   ItemRemoval,
+  ItemLockedLive,
   ItemRunHour,
   ItemRunListRow,
   ItemRunRow,

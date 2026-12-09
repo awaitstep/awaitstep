@@ -80,13 +80,7 @@ describe.each([
     it('changes nothing once the workflow has left the workspace the caller was judged on', async () => {
       await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ['wf-enrich'])
       expect(await h.adapter.setWorkflowShared('wf-enrich', 'ws-sales', 'u-ama', true)).toBeNull()
-      await h.adapter.moveWorkflowToProject('wf-fn', 'p-202')
-      expect(await h.adapter.setWorkflowShared('wf-fn', 'ws-sales', 'u-ama', true)).toBeNull()
       expect(await h.count('workflows', 'shared_at is not null')).toBe(0)
-    })
-
-    it('answers null for a workflow that is gone', async () => {
-      expect(await h.adapter.setWorkflowShared('nope', 'ws-sales', 'u-ama', true)).toBeNull()
     })
 
     it('names nobody once the sharer has left the organization', async () => {
@@ -220,12 +214,6 @@ describe.each([
       } while (cursor)
       expect(seen).toEqual(['wf-ops', 'wf-fn', 'wf-enrich'])
     })
-
-    it('drops an unshared item', async () => {
-      await h.adapter.setWorkflowShared('wf-fn', 'ws-sales', 'u-ama', false)
-      const page = await h.adapter.listSharedWorkflows({ ...ACME, viewer: 'u-ama' })
-      expect(page.data.map((r) => r.id).sort()).toEqual(['wf-enrich', 'wf-ops'])
-    })
   })
 
   describe('moves', () => {
@@ -239,17 +227,6 @@ describe.each([
       )
       const page = await h.adapter.listSharedWorkflows({ ...ACME, viewer: 'u-ama' })
       expect(page.data.map((r) => [r.id, r.from.slug])).toEqual([['wf-enrich', 'ops']])
-    })
-
-    it('leaves the share behind when the workflow moves to another project', async () => {
-      const moved = await h.adapter.moveWorkflowToProject('wf-enrich', 'p-202')
-      expect(moved).toMatchObject({ projectId: 'p-202', sharedBy: null, sharedAt: null })
-      const there = await h.adapter.listSharedWorkflows({
-        projectId: 'p-202',
-        organizationId: 'org-acme',
-        viewer: 'u-ama',
-      })
-      expect(there.data).toEqual([])
     })
   })
   describe('listUnreachableCallTargets', () => {
@@ -348,11 +325,6 @@ describe.each([
       ).toEqual([])
     })
 
-    it('does not judge a name that is no workflow of the organization', async () => {
-      expect(await unreachable('wf-enrich', ['some-other-worker', 'wf-g'])).toEqual([])
-      expect(await unreachable('wf-enrich', [])).toEqual([])
-    })
-
     it('says which names are no workflow of the organization, apart from those out of reach', async () => {
       // wf-g is another organization's: unknown here, as a Worker deployed elsewhere is.
       expect(
@@ -364,6 +336,7 @@ describe.each([
           'wf-202',
         ]),
       ).toEqual({ unreachable: ['wf-202'], unknown: ['some-other-worker', 'wf-g'] })
+      expect(await unreachable('wf-enrich', [])).toEqual([])
     })
   })
 })

@@ -23,6 +23,8 @@ import {
 import { phaseOfStage, type DeployOutcome } from './deploy-phases'
 import { DeployPreviewCard } from './deploy-preview-card'
 import { DeployProgressCard } from './deploy-progress-card'
+import { DeployRunningCard } from './deploy-running-card'
+import { deployViewDecision } from './deploy-page-model'
 import { DeploySettings } from './deploy-settings'
 import {
   buildHints,
@@ -89,6 +91,14 @@ export function DeployPage({
 
   const stream = useDeployStream({ workflowId, versionId })
   const busy = stream.state !== 'idle'
+  // Another tab (or another person) may already be deploying this workflow:
+  // the read polls while one runs, so the page re-enables Deploy on its own.
+  const inFlight = useQuery({ ...queries.itemPage.deployInFlight(workflowId), enabled: ready })
+  const view = deployViewDecision({
+    streamState: stream.state,
+    streamDeploymentId: stream.deploymentId,
+    inFlight: inFlight.data,
+  })
 
   // A provider without a settings schema has nothing to show here, but can still deploy.
   const schema = useMemo(
@@ -248,7 +258,7 @@ export function DeployPage({
       </fieldset>
 
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
-        {busy ? (
+        {view.card === 'progress' ? (
           <DeployProgressCard
             outcome={outcome}
             reached={phaseOfStage(stream.reachedStage)}
@@ -271,6 +281,13 @@ export function DeployPage({
             cancelPending={stream.cancelPending}
             cancelling={stream.cancelling}
             onCancel={stream.cancelDeploy}
+          />
+        ) : view.card === 'running' && view.running ? (
+          <DeployRunningCard
+            running={view.running}
+            version={version}
+            verb={verb}
+            deploymentsHref={links.deployments}
           />
         ) : (
           <DeploySummaryCard

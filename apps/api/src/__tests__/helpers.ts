@@ -1127,22 +1127,13 @@ const mockDb: DatabaseAdapter = {
     return updated
   },
   async deleteWorkflow(id) {
-    store.workflows.delete(id)
-  },
-  async moveWorkflowToProject(id, targetProjectId) {
-    const wf = store.workflows.get(id)
-    const home = workspacesOf(targetProjectId)[0]
-    if (!wf || !home) return null
-    const moved = {
-      ...wf,
-      projectId: targetProjectId,
-      workspaceId: home.id,
-      sharedBy: null,
-      sharedAt: null,
-      updatedAt: now(),
+    if (!store.workflows.has(id)) return 'missing'
+    const live = liveByAccount(id)
+    if (live.some((d) => d.versionId && store.versions.get(d.versionId)?.locked === 1)) {
+      return 'locked'
     }
-    store.workflows.set(id, moved)
-    return moved
+    store.workflows.delete(id)
+    return 'deleted'
   },
   // The audit log runs through the real database in audit.test.ts; the fake
   // keeps what was written so a route test can look.
@@ -1462,6 +1453,18 @@ const mockDb: DatabaseAdapter = {
       provider: stored.provider,
       name: stored.name,
       projectId: stored.projectId ?? null,
+    }
+  },
+  async getTakedownTarget(connectionId, organizationId, workflowId) {
+    const connection = store.connections.get(connectionId)
+    if (!connection || connection.organizationId !== organizationId) return null
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
+    if (!live) return null
+    const version = live.versionId ? store.versions.get(live.versionId) : undefined
+    return {
+      ...connection,
+      liveVersion: live.versionNumber,
+      liveLocked: version?.locked === 1,
     }
   },
   async getConnectionDeployedWith(named, organizationId, workflowId) {
@@ -2334,8 +2337,7 @@ const mockDb: DatabaseAdapter = {
       if (
         d.workflowId === data.workflowId &&
         ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
-        d.startedAt !== null &&
-        d.startedAt < staleBefore
+        (d.startedAt === null || d.startedAt < staleBefore)
       ) {
         store.deployments.set(d.id, {
           ...d,
@@ -2344,6 +2346,15 @@ const mockDb: DatabaseAdapter = {
         })
       }
     }
+    // As the real index: another deploy of this workflow still in flight blocks this one.
+    const running = [...store.deployments.values()].find(
+      (d) =>
+        d.workflowId === data.workflowId &&
+        ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+        d.startedAt !== null &&
+        d.startedAt >= staleBefore,
+    )
+    if (running) return { busy: { deploymentId: running.id } }
     if (libraryVersions?.length) store.deploymentLibraryVersions.set(data.id, libraryVersions)
     // As the real statement: a first reporting deploy there stands as the key until one is live.
     const keyAt = `${data.workflowId}:${data.connectionId}`
@@ -2365,6 +2376,7 @@ const mockDb: DatabaseAdapter = {
       cancelledBy: null,
       cancelledAt: null,
     })
+    return { busy: null }
   },
   async markDeploymentUploading(id) {
     const d = store.deployments.get(id)
@@ -2426,11 +2438,41 @@ const mockDb: DatabaseAdapter = {
   async readDeploymentStatus(id) {
     return store.deployments.get(id)?.status ?? null
   },
+  async readDeploymentInFlight(workflowId) {
+    // As the real statement: the newest running row, stale ones read as none.
+    const cutoff = new Date(Date.now() - STALE_DEPLOY_MS).toISOString()
+    const running = [...store.deployments.values()]
+      .filter(
+        (d) =>
+          d.workflowId === workflowId &&
+          ['deploying', 'uploading', 'cancelling'].includes(d.status) &&
+          d.startedAt !== null &&
+          d.startedAt >= cutoff,
+      )
+      .sort((a, b) => a.startedAt!.localeCompare(b.startedAt!) || a.id.localeCompare(b.id))
+      .at(-1)
+    if (!running) return null
+    return {
+      deploymentId: running.id,
+      status: running.status,
+      version: running.versionNumber,
+      accountName: running.connectionId
+        ? (store.connections.get(running.connectionId)?.name ?? null)
+        : null,
+      startedByName: running.createdBy ? TEST_MEMBER.name : null,
+      startedAt: running.startedAt,
+    }
+  },
   async isLiveVersionLocked(workflowId, connectionId) {
     // As the real query: the account's live row, then its version (gone: unlocked).
     const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
     if (!live?.versionId) return false
     return store.versions.get(live.versionId)?.locked === 1
+  },
+  async hasLockedLiveVersion(workflowId) {
+    return liveByAccount(workflowId).some(
+      (d) => !!d.versionId && store.versions.get(d.versionId)?.locked === 1,
+    )
   },
   async listDeploymentsByWorkflow(workflowId) {
     return {
@@ -2456,6 +2498,7 @@ const mockDb: DatabaseAdapter = {
     }
   },
   async takeDownDeploymentsOnConnection(workflowId, connectionId, before, takenDownBy) {
+    let changed = false
     for (const d of store.deployments.values()) {
       if (
         d.workflowId === workflowId &&
@@ -2466,8 +2509,10 @@ const mockDb: DatabaseAdapter = {
         d.status = 'taken_down'
         d.takenDownAt = now()
         d.takenDownBy = takenDownBy
+        changed = true
       }
     }
+    return changed
   },
 
   // API Keys — mirrors the adapter (B3): create validates the project

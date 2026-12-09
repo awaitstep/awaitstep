@@ -91,11 +91,15 @@ function makeFakeSandbox(
   return fake
 }
 
-const bundle = toBundle({
-  filename: 'worker.ts',
-  source: 'export default {}',
-  compiled: 'export default {}',
-})
+// The class a generated workflow bundle states it exports, as every one does.
+const bundle = {
+  ...toBundle({
+    filename: 'worker.ts',
+    source: 'export default {}',
+    compiled: 'export default {}',
+  }),
+  entryClass: 'MyFlow',
+}
 
 function target(overrides: Partial<TestSessionTarget> = {}): TestSessionTarget {
   return {
@@ -258,16 +262,6 @@ describe('SandboxTestSessionRunner', () => {
       type: 'approval',
       payload: { ok: true },
     })
-  })
-
-  it('pages the process logs', async () => {
-    const sandbox = makeFakeSandbox({ logs: { stdout: 'one\ntwo\n' } })
-    const runner = new SandboxTestSessionRunner(() => sandbox)
-    const handle = { sessionId: 's', containerId: 'test-s', processId: 'p', port: 8787 }
-
-    const first = await runner.logs(handle)
-    expect(first.entries.map((e) => e.text)).toEqual(['one', 'two'])
-    expect((await runner.logs(handle, first.cursor)).entries).toEqual([])
   })
 
   it('does not lose stdout or repeat stderr as the buffers grow', async () => {

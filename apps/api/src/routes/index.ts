@@ -111,7 +111,6 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:id/full',
   '/workflows/:id/summary',
   '/workflows/:workflowId/page/*',
-  '/workflows/:id/move',
   '/workflows/:id/share',
   '/workflows/:workflowId/versions/*',
   '/workflows/:workflowId/source/*',
@@ -366,7 +365,6 @@ export function createRouter(
   // creator. The ownership read above set the role.
   for (const path of [
     '/workflows/:id',
-    '/workflows/:id/move',
     '/workflows/:workflowId/versions',
     // `/versions/:versionId` also matches `/versions/commit`, which is an edit too.
     '/workflows/:workflowId/versions/:versionId',
@@ -527,7 +525,6 @@ export function createRouter(
     '/workflows/:workflowId/summary',
     '/workflows/:workflowId/versions',
     '/workflows/:workflowId/versions/:versionId',
-    '/workflows/:workflowId/source',
     '/workflows/:workflowId/project',
     '/workflows/:workflowId/project/convert-handlers',
     '/workflows/:workflowId/files/*',
@@ -538,8 +535,10 @@ export function createRouter(
   ]) {
     router.get(path, key('workflows', 'read'))
   }
-  // A workflow's custom nodes and modules are Library code: a key needs to read both.
+  // A workflow's source, custom nodes and modules carry Library code: a key
+  // needs to read both.
   for (const path of [
+    '/workflows/:workflowId/source',
     '/workflows/:workflowId/custom-nodes',
     '/workflows/:workflowId/custom-nodes/templates',
     '/workflows/:workflowId/source/modules',
@@ -552,8 +551,6 @@ export function createRouter(
   router.post('/workflows', key('workflows', 'write'))
   router.patch('/workflows/:id', key('workflows', 'write'))
   router.put('/workflows/:id/share', key('workflows', 'write'))
-  // A move crosses projects: never a key's (the handler says so for the old clients too).
-  router.patch('/workflows/:id/move', requireSessionAuth)
   router.post('/workflows/:workflowId/versions', key('workflows', 'write'))
   router.post('/workflows/:workflowId/versions/commit', key('workflows', 'write'))
   router.patch('/workflows/:workflowId/versions/:versionId', key('workflows', 'write'))
@@ -730,6 +727,8 @@ export function createRouter(
   router.put('/workspaces/:id/lock', writeLimit)
   router.post('/workspaces/:id/move-workflows', writeLimit)
   router.put('/workflows/:id/share', writeLimit)
+  // A refused delete writes an audit row, like a project's or a workspace's.
+  router.delete('/workflows/:id', writeLimit)
   router.post('/env-vars', writeLimit)
   router.patch('/env-vars/:id', writeLimit)
   router.delete('/env-vars/:id', writeLimit)

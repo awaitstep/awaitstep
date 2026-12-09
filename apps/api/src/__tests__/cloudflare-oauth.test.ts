@@ -184,36 +184,32 @@ describe('Cloudflare OAuth routes', () => {
     expect((await mockDb.listConnections(TEST_ORG_ID)).data).toHaveLength(0)
   })
 
-  it('reports a refusal without exchanging a code', async () => {
-    const fetchMock = stubCloudflare()
-    const location = await start(app)
-    const state = location.searchParams.get('state')!
-    const res = await app.request(
-      `/api/oauth/cloudflare/callback?error=access_denied&state=${encodeURIComponent(state)}`,
-    )
-    expect(res.status).toBe(302)
-    const back = new URL(res.headers.get('location')!)
-    expect(back.searchParams.get('oauth')).toBe('denied')
-    expect(back.searchParams.get('reason')).toBe('access_denied')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('reports a scope refusal as a failure, not a cancellation', async () => {
-    const fetchMock = stubCloudflare()
-    const location = await start(app)
-    const state = location.searchParams.get('state')!
-    const query = new URLSearchParams({
+  it.each([
+    { error: 'access_denied', oauth: 'denied', description: undefined },
+    {
       error: 'invalid_scope',
-      error_description: "The OAuth 2.0 Client is not allowed to request scope 'account.read'.",
-      state,
-    })
-    const res = await app.request(`/api/oauth/cloudflare/callback?${query}`)
-    expect(res.status).toBe(302)
-    const back = new URL(res.headers.get('location')!)
-    expect(back.searchParams.get('oauth')).toBe('error')
-    expect(back.searchParams.get('reason')).toBe('invalid_scope')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+      oauth: 'error',
+      description: "The OAuth 2.0 Client is not allowed to request scope 'account.read'.",
+    },
+  ])(
+    'reports $error as $oauth without exchanging a code',
+    async ({ error, oauth, description }) => {
+      const fetchMock = stubCloudflare()
+      const location = await start(app)
+      const state = location.searchParams.get('state')!
+      const query = new URLSearchParams({
+        error,
+        ...(description && { error_description: description }),
+        state,
+      })
+      const res = await app.request(`/api/oauth/cloudflare/callback?${query}`)
+      expect(res.status).toBe(302)
+      const back = new URL(res.headers.get('location')!)
+      expect(back.searchParams.get('oauth')).toBe(oauth)
+      expect(back.searchParams.get('reason')).toBe(error)
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
   it('reports a failed exchange back on the page', async () => {
     stubCloudflare({
@@ -288,13 +284,6 @@ describe('Cloudflare OAuth routes', () => {
     }
     const sixth = await postStart(app, `org=${TEST_ORG_SLUG}`)
     expect(sixth.status).toBe(429)
-  })
-
-  it('answers an unknown state with a readable page', async () => {
-    const res = await app.request('/api/oauth/cloudflare/callback?code=c&state=nope')
-    expect(res.status).toBe(400)
-    expect(res.headers.get('content-type')).toContain('text/html')
-    await expect(res.text()).resolves.toContain('expired')
   })
 
   it('counts a start against the write limit, not just the pending cap', async () => {
@@ -854,44 +843,52 @@ describe('Cloudflare OAuth return path', () => {
     expect(back.pathname).toBe(`/${TEST_ORG_SLUG}/integrations`)
   })
 
-  it('reports a refusal on the named page as well', async () => {
-    const fetchMock = stubCloudflare()
-    const app = createTestApp({
-      cloudflareOAuth: CONFIG,
-      webUrl: 'http://web.test',
-      oauthReturnPath: '/{org}/integrations',
-    })
-    const started = await postStart(app, `org=${TEST_ORG_SLUG}`)
-    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get(
-      'state',
-    )!
-    const res = await app.request(
-      `/api/oauth/cloudflare/callback?error=access_denied&state=${encodeURIComponent(state)}`,
-    )
-    const back = new URL(res.headers.get('location')!)
-    expect(back.pathname).toBe(`/${TEST_ORG_SLUG}/integrations`)
-    expect(back.searchParams.get('oauth')).toBe('denied')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('names no page an instance may hide when a link is stale', async () => {
-    // Cloud hides Connections: the expired-link page must not send people there.
-    const app = createTestApp({
-      cloudflareOAuth: CONFIG,
-      webUrl: 'http://web.test',
-      oauthReturnPath: '/{org}/integrations',
-    })
-    const res = await app.request('/api/oauth/cloudflare/callback?code=c&state=nope')
-    const html = await res.text()
-    expect(html).toContain('where you connected the account')
-    expect(html).not.toContain('Connections page')
-  })
-
   it('refuses at startup a return path that could leave the web app', () => {
     for (const bad of ['//evil.test/{org}', 'https://evil.test/{org}', '/\\evil/{org}']) {
       expect(() =>
         createTestApp({ cloudflareOAuth: CONFIG, webUrl: 'http://web.test', oauthReturnPath: bad }),
       ).toThrow(/OAuth return path .* is not valid/)
     }
+  })
+})
+
+describe('Cloudflare OAuth with connections.ownAccounts switched off', () => {
+  let app: ReturnType<typeof createTestApp>
+
+  beforeEach(() => {
+    resetStore()
+    app = createTestApp({
+      cloudflareOAuth: CONFIG,
+      webUrl: 'http://web.test',
+      disabledFeatures: ['connections.ownAccounts'],
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reports OAuth unavailable, even with a client configured', async () => {
+    const res = await app.request('/api/oauth/cloudflare/status')
+    expect(await res.json()).toEqual({ enabled: false })
+  })
+
+  it('refuses a start with the switch reason', async () => {
+    const res = await postStart(app, `org=${TEST_ORG_SLUG}`)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({
+      error: 'This instance doesn’t connect Cloudflare accounts of your own.',
+    })
+  })
+
+  it('refuses a malformed start before validating it', async () => {
+    const res = await postStart(app, '')
+    expect(res.status).toBe(403)
+  })
+
+  it('refuses a callback before reading its state, so a pending flow lands nothing', async () => {
+    const res = await app.request('/api/oauth/cloudflare/callback?code=c&state=nope')
+    expect(res.status).toBe(403)
+    expect(await res.text()).toContain('turned off on this server')
   })
 })

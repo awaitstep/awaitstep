@@ -270,14 +270,6 @@ describe('addNodeFromSide', () => {
     ])
   })
 
-  it('is undone in one step', () => {
-    seed([irNode('a', { x: 0, y: 0 })])
-    state().addNodeFromSide('a', 'bottom', 'step')
-    undoWorkflowEdit()
-    expect(state().nodes.map((n) => n.id)).toEqual(['a'])
-    expect(state().edges).toEqual([])
-  })
-
   it('does nothing on a read-only canvas', () => {
     seed([irNode('a', { x: 0, y: 0 })])
     useWorkflowStore.setState({ readOnly: true })

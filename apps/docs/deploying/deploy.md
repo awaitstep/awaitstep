@@ -128,4 +128,6 @@ Taking a deploy down stops the worker on one account. The workflow, its versions
 
 The worker stops answering on that account. Runs already going finish. Other accounts are not touched. You can deploy it again at any time: the Deployments tab keeps the row as **Taken down** with a **Redeploy** button.
 
+If the version live on that account is [locked](./versions.md#lock-a-version), **Take down** is off and the dialog offers **Unlock**. The same lock stops **Delete** while it is live on any account.
+
 Taking down needs the same right as deploying. Over the API it is `POST /workflows/:workflowId/takedown` with a `connectionId`. See the [REST API](../api/rest.md).

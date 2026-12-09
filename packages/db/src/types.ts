@@ -258,6 +258,19 @@ export type DeployedConnection = Connection & {
   deployedTrigger: string | null
 }
 
+/**
+ * A connection a take down can act on, and the version its newest successful
+ * deploy there carries: its number (null with no live deploy), and whether
+ * that version is locked.
+ */
+export type TakedownTarget = Connection & {
+  liveVersion: number | null
+  liveLocked: boolean
+}
+
+/** How a workflow delete went: done, refused by a locked live version, or already gone. */
+export type WorkflowDeleteOutcome = 'deleted' | 'locked' | 'missing'
+
 /** A run as its own page and the trigger's answer show it: explicit columns, no provider internals. */
 export interface RunDetail {
   id: string
@@ -900,6 +913,19 @@ export type DeploymentListItem = Pick<
     /** Who cancelled it; null unless it was cancelled (or once they're removed). */
     cancelledByName: string | null
   }
+
+/** The workflow's running deploy, as the deploy page shows it (`readDeploymentInFlight`). */
+export interface DeploymentInFlightRow {
+  deploymentId: string
+  status: string
+  /** The version being deployed; kept on the row once the version is deleted. */
+  version: number | null
+  /** The account it deploys to; null once the account is deleted. */
+  accountName: string | null
+  /** Who started it; null once they're removed. */
+  startedByName: string | null
+  startedAt: string | null
+}
 export type ApiKey = InferSelectModel<typeof apiKeys>
 
 /** One project a project-level key reaches, with whether that slice has been revoked. */

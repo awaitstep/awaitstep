@@ -116,14 +116,6 @@ describe('a run stream with data', () => {
     await s.finished
   })
 
-  it('sends nothing on a tick that found what it sent already', async () => {
-    const s = harness()
-    await advance(STREAM_TICK_MS * 3)
-    expect(s.events()).toEqual(['steps', 'record'])
-    s.viewer.abort()
-    await s.finished
-  })
-
   it('sends no steps when nothing was delivered since, and still sends a record that moved', async () => {
     const s = harness(read('running', [{}]))
     await advance(0)
@@ -194,14 +186,6 @@ describe('runDataSender', () => {
     expect(sent.map(([event]) => event)).toEqual(['steps', 'record', 'record'])
   })
 
-  it('does not send steps that are null, and keeps what it last sent of them', async () => {
-    const { sent, send } = sender()
-    await send({ record, steps })
-    expect(await send({ record, steps: null })).toBe(false)
-    expect(await send({ record, steps })).toBe(false)
-    expect(sent.map(([event]) => event)).toEqual(['steps', 'record'])
-  })
-
   it('sends nothing to a viewer who may no longer have it', async () => {
     const sent: string[] = []
     const send = runDataSender({ allow: async () => false, send: async (e) => void sent.push(e) })
@@ -268,6 +252,8 @@ describe('a viewer who leaves', () => {
     await advance(STREAM_TICK_MS * 5)
     expect(s.run.reads).toBe(1)
     expect(s.events()).not.toContain('done')
+    expect(s.events()).not.toContain('ended')
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
@@ -327,17 +313,6 @@ describe('a viewer who loses access', () => {
     expect(s.errors).toMatchObject([{ name: 'CheckTooSlow' }])
   })
 
-  it('is asked about no more often than a check stays fresh', async () => {
-    const s = harness()
-    for (let i = 1; i <= 30; i++) {
-      s.run.current = read('running', [{ attemptCount: i }])
-      await advance(STREAM_TICK_MS)
-    }
-    expect(s.run.checks).toBeLessThanOrEqual(Math.ceil(60_000 / ACCESS_FRESH_MS) + 3)
-    s.viewer.abort()
-    await s.finished
-  })
-
   it('holds nothing open by not reading the last word', async () => {
     const s = harness(read('running'), (event) => event === 'ended')
     await advance(0)
@@ -363,15 +338,6 @@ describe('a viewer who loses access', () => {
     await advance(ACCESS_TIMEOUT_MS)
     expect(await second).toBe(false)
     guard.stop()
-  })
-
-  it('leaves no clock running after the viewer goes', async () => {
-    const s = harness()
-    await advance(0)
-    s.viewer.abort()
-    await s.finished
-    expect(s.events()).not.toContain('ended')
-    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

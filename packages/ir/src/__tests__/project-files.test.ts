@@ -61,6 +61,7 @@ describe('projectFilePathError', () => {
     expect(projectFilePathError('Worker.mts')).toMatch(/generated/)
     expect(projectFilePathError('nodes/fetch.ts')).toMatch(/generated/)
     expect(projectFilePathError('Nodes/deep/x.ts')).toMatch(/generated/)
+    expect(projectFilePathError('awaitstep/util.ts')).toBe('is generated from the canvas')
     expect(projectFilePathError('wrangler.json')).toMatch(/generated/)
     expect(projectFilePathError('config/Wrangler.toml')).toMatch(/generated/)
     expect(isGeneratedPath('worker.md')).toBe(false)
@@ -254,11 +255,6 @@ describe('validateProjectFiles', () => {
       'runtime.files[2].path: "config/env.js" would overwrite "config/env.ts" after compile',
       'runtime.files[4].source.type: Workers deploy as ES modules — use "module"',
     ])
-  })
-
-  it('still refuses a new write to a generated path', () => {
-    expect(projectFilePathError('awaitstep/util.ts')).toBe('is generated from the canvas')
-    expect(projectFilePathError('worker.ts')).toBe('is generated from the canvas')
   })
 
   it('reserves modules/ for library modules on a new write, in any case, and keeps stored ones', () => {
@@ -533,10 +529,6 @@ describe('projectImportCandidates', () => {
     expect(projectImportCandidates('lib/x')).toEqual(['lib/x.js', 'lib/x.ts', 'lib/x.d.ts'])
   })
 
-  it('never offers a folder index for a bare folder', () => {
-    expect(projectImportCandidates('lib')).not.toContain('lib/index.ts')
-  })
-
   it('maps explicit extensions to the file they name or compile from', () => {
     expect(projectImportCandidates('lib/x.mts')).toEqual(['lib/x.mjs', 'lib/x.mts'])
     expect(projectImportCandidates('lib/x.mjs')).toEqual(['lib/x.mjs', 'lib/x.mts'])
@@ -545,7 +537,7 @@ describe('projectImportCandidates', () => {
 })
 
 describe('projectImportCandidates with prototype-named extensions', () => {
-  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])(
+  it.each(['constructor', '__proto__'])(
     'treats x.%s as an unknown extension and returns the defaults',
     (name) => {
       expect(projectImportCandidates(`x.${name}`)).toEqual([

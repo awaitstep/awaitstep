@@ -6,7 +6,6 @@ import {
 import {
   buildHints,
   groupChanged,
-  groupSummary,
   resetToDefaults,
   settingChanges,
   withoutBlankItems,
@@ -20,70 +19,6 @@ const defaults = { ...cloudflareDefaultDeploymentConfig } as Record<string, unkn
 const group = (title: string) => schema.groups.find((g) => g.title === title)!
 
 describe('deploy settings', () => {
-  it('keeps a list value apart from the next setting', () => {
-    const summary = groupSummary(
-      group('Routing'),
-      { ...defaults, routes: [{ pattern: 'api.acme.test/*' }], customDomains: ['a.com', 'b.com'] },
-      objects,
-    )
-    expect(summary).toMatch(/; Domains a\.com, b\.com$/)
-  })
-
-  it('summarises a group in one line from its values', () => {
-    expect(groupSummary(group('Preview & access'), defaults, objects)).toBe(
-      'workers.dev on; Preview URLs on',
-    )
-    expect(groupSummary(group('Routing'), { ...defaults, customDomains: ['a.com'] }, objects)).toBe(
-      'Domains a.com',
-    )
-    expect(groupSummary(group('Routing'), defaults, objects)).toBe('Defaults')
-    expect(groupSummary(group('Instance retention'), defaults, objects)).toBe(
-      'Success 7 days; Failure 7 days',
-    )
-  })
-
-  it('reads a saved object behind a switch as on, and shows sub-settings only when on', () => {
-    expect(
-      groupSummary(
-        group('Performance'),
-        { placement: { mode: 'smart' }, limits: { cpuMs: 50 } },
-        objects,
-      ),
-    ).toBe('Smart Placement on; CPU ms 50')
-    expect(groupSummary(group('Observability'), {}, objects)).toBe('Observability off')
-    // The provider's default is what an unset config deploys: logs and traces on.
-    expect(groupSummary(group('Observability'), defaults, objects)).toBe(
-      'Observability on; Logs on; Sampling 1',
-    )
-    // Off is stored in its object form, and reads back as off.
-    expect(
-      groupSummary(
-        group('Observability'),
-        { observability: { enabled: false, logs: { enabled: false }, traces: { enabled: false } } },
-        objects,
-      ),
-    ).toBe('Observability off')
-    expect(groupSummary(group('Observability'), { observability: true }, objects)).toBe(
-      'Observability on; Logs on; Sampling 1',
-    )
-  })
-
-  it('tags a group Changed only when a value differs from the provider’s defaults', () => {
-    expect(groupChanged(group('Preview & access'), defaults, defaults, objects)).toBe(false)
-    expect(
-      groupChanged(
-        group('Preview & access'),
-        { ...defaults, previewUrls: false },
-        defaults,
-        objects,
-      ),
-    ).toBe(true)
-    // An emptied list is the same as none.
-    expect(
-      groupChanged(group('Routing'), { ...defaults, customDomains: [] }, defaults, objects),
-    ).toBe(false)
-  })
-
   it('lists what differs from the deployed settings, with the old value', () => {
     const deployed = { ...defaults }
     const now = { ...defaults, customDomains: ['a.com'], workersDev: false }

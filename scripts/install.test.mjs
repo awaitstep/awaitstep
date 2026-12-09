@@ -45,15 +45,17 @@ for (const [name, body] of Object.entries(shims)) {
 let runs = 0
 /**
  * Runs install.sh in a new folder, answering each prompt in order. `files`
- * are written into the folder first; `env` is added to the script's env.
+ * are written into the folder first; `env` is added to the script's env. The
+ * owner's email comes first: `owner` supplies it, so the prompts that follow
+ * keep the answers the caller passed.
  */
-function install(answers, { files = {}, env = {} } = {}) {
+function install(answers, { files = {}, env = {}, owner = 'owner@example.com' } = {}) {
   const cwd = join(root, `run-${runs++}`)
   spawnSync('mkdir', ['-p', cwd])
   for (const [name, body] of Object.entries(files)) writeFileSync(join(cwd, name), body)
   const result = spawnSync('bash', [script], {
     cwd,
-    input: answers.join('\n') + '\n'.repeat(12),
+    input: [owner, ...answers].join('\n') + '\n'.repeat(12),
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env },
     encoding: 'utf8',
   })
@@ -169,6 +171,40 @@ test('a value with a single quote is refused before anything is written', () => 
   const run = install(['http://localhost:8080', '', "postgresql://u:it's@db/a"])
   assert.equal(run.status, 1)
   assert.match(run.output, /DATABASE_URL contains a single quote/)
+  assert.equal(run.env, null)
+})
+
+test('a value ending in a backslash is refused before anything is written', () => {
+  const run = install(['http://localhost:8080'], { owner: 'you@example.com\\' })
+  assert.equal(run.status, 1)
+  assert.match(run.output, /INSTANCE_OWNER_EMAIL ends with a backslash/)
+  assert.equal(run.env, null)
+})
+
+test('a backslash inside a value is written as typed', () => {
+  const run = install(['http://localhost:8080', '', 'postgresql://u:p\\ss@db/a'])
+  assert.equal(run.status, 0, run.output)
+  assert.ok(run.env.includes("DATABASE_URL='postgresql://u:p\\ss@db/a'\n"), run.env)
+})
+
+test('writes INSTANCE_OWNER_EMAIL from the owner prompt', () => {
+  const run = install(['http://localhost:8080'], { owner: 'you@example.com' })
+  assert.equal(run.status, 0, run.output)
+  assert.ok(run.env.includes("INSTANCE_OWNER_EMAIL='you@example.com'\n"), run.env)
+})
+
+test('asks for the owner again until the answer is an email address', () => {
+  const run = install(['http://localhost:8080'], { owner: 'not-an-email\n\nyou@example.com' })
+  assert.equal(run.status, 0, run.output)
+  assert.equal(run.output.match(/Enter an email address/g)?.length, 2, run.output)
+  assert.ok(run.env.includes("INSTANCE_OWNER_EMAIL='you@example.com'\n"), run.env)
+  assert.ok(run.env.includes('BETTER_AUTH_URL=http://localhost:8080\n'), run.env)
+})
+
+test('an owner email with a single quote is refused before anything is written', () => {
+  const run = install(['http://localhost:8080'], { owner: "o'connor@example.com" })
+  assert.equal(run.status, 1)
+  assert.match(run.output, /INSTANCE_OWNER_EMAIL contains a single quote/)
   assert.equal(run.env, null)
 })
 

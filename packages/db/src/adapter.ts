@@ -10,6 +10,7 @@ import type {
   CancelDeploymentAnswer,
   SettleDeploymentData,
   StartDeploymentData,
+  StartDeploymentResult,
 } from './deployment-status.js'
 import type {
   CreateLibraryItemData,
@@ -52,10 +53,13 @@ import type {
   Workflow,
   WorkflowVersion,
   WorkflowVersionListItem,
+  DeploymentInFlightRow,
   DeploymentListItem,
   Connection,
   DeployConfigLookup,
   DeployedConnection,
+  TakedownTarget,
+  WorkflowDeleteOutcome,
   LiveService,
   RunControlTarget,
   RunStepListRow,
@@ -268,7 +272,6 @@ export interface WorkflowUpdate {
   triggerCode?: string | null
   dependencies?: string | null
   deployConfig?: string | null
-  projectId?: string
 }
 
 export interface ResolvedEnvVar {
@@ -616,9 +619,8 @@ export interface DatabaseAdapter
     data: WorkflowUpdate,
     guard?: { storedEnvVars: string | null },
   ): Promise<Workflow | null>
-  deleteWorkflow(id: string): Promise<void>
-  /** Into the target project's oldest workspace, in one statement; null when nothing moved. */
-  moveWorkflowToProject(id: string, targetProjectId: string): Promise<Workflow | null>
+  /** Deletes it unless a locked version is live on one of its accounts; `missing` when it is gone. */
+  deleteWorkflow(id: string): Promise<WorkflowDeleteOutcome>
   /**
    * Shares it to its project or stops, while it is still in `workspaceId` (the
    * one the caller was judged on); sharing again keeps the first sharer. Null
@@ -854,6 +856,15 @@ export interface DatabaseAdapter
     organizationId: string,
     workflowId: string,
   ): Promise<LiveService | null>
+  /**
+   * The org's connection, only if the workflow has a successful deployment made with it, with the
+   * version live there and its lock. A null `id` is not accepted: a take down names its account.
+   */
+  getTakedownTarget(
+    connectionId: string,
+    organizationId: string,
+    workflowId: string,
+  ): Promise<TakedownTarget | null>
   /**
    * The org's connection, only if the workflow has a successful deployment made with it. A null
    * `id` means the account of its newest successful deploy.
@@ -1261,9 +1272,10 @@ export interface DatabaseAdapter
   }): Promise<Deployment>
   /**
    * Records a deploy as it starts (`deploying`); settles this workflow's
-   * running rows started before `staleBefore` as interrupted.
+   * running rows started before `staleBefore` as interrupted. `busy` names the
+   * running deploy when one already holds the workflow.
    */
-  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<void>
+  startDeployment(data: StartDeploymentData, staleBefore: string): Promise<StartDeploymentResult>
   /** `deploying` → `uploading`; false when a cancel was asked for first. */
   markDeploymentUploading(id: string): Promise<boolean>
   /** Settles a deploy as `success`, `failed` or `cancelled`. */
@@ -1276,8 +1288,12 @@ export interface DatabaseAdapter
   ): Promise<CancelDeploymentAnswer>
   /** A deployment's status, or null when the row is gone. */
   readDeploymentStatus(id: string): Promise<string | null>
+  /** The workflow's running deploy (version, account, who, when); null with none in flight. */
+  readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null>
   /** The version live on that account (its newest successful deploy) is locked. */
   isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean>
+  /** A locked version is live on any of its accounts. */
+  hasLockedLiveVersion(workflowId: string): Promise<boolean>
   listDeploymentsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -1293,14 +1309,16 @@ export interface DatabaseAdapter
    * A takedown on one account: that account's successful rows made up to `before`
    * read `taken_down` (a deploy finishing during the takedown stays live); the rows
    * stay as history, and the other accounts' are untouched. With no deploy left there, its
-   * report key goes too; its active runs there become due.
+   * report key goes too; its active runs there become due. It records a worker already
+   * destroyed, so it never refuses: the lock is checked before the destroy
+   * (`getTakedownTarget`). Answers whether anything was taken down.
    */
   takeDownDeploymentsOnConnection(
     workflowId: string,
     connectionId: string,
     before: string,
     takenDownBy: string | null,
-  ): Promise<void>
+  ): Promise<boolean>
 
   // Deployment Configs
   getDeploymentConfig(workflowId: string, connectionId: string): Promise<DeploymentConfig | null>

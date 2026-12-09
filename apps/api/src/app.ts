@@ -24,7 +24,7 @@ import {
   type ReleaseNote,
 } from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
-import { newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
+import { checkReleaseNote, newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -43,9 +43,11 @@ import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
   compileClientIpPolicy,
+  hasMismatchedProof,
   headersForAuth,
   IGNORED_FORWARDING_WARNING,
   ignoresForwarding,
+  MISMATCHED_PROOF_WARNING,
   resolveClientIp,
   type ClientIpPolicy,
 } from './lib/client-ip.js'
@@ -167,7 +169,12 @@ export function createApp(deps: AppDeps) {
   const policy = appPolicyOf(extensions)
   const releaseNotes = newestReleaseNotes([
     deps.releaseNotes ?? RELEASE_NOTES,
-    ...extensions.map((extension) => extension.releaseNotes ?? []),
+    // Typed, but not checked by a parser as fragments are: check them here, at startup.
+    ...extensions.map((extension) =>
+      (extension.releaseNotes ?? []).map((note) =>
+        checkReleaseNote(note, `extension "${extension.id}"`),
+      ),
+    ),
   ])
   const features = extensions.map((extension) => extension.id)
   const informing = extensions.filter((extension) => extension.settings?.publicInfo)
@@ -191,10 +198,18 @@ export function createApp(deps: AppDeps) {
     deps.clientIpPolicy ?? { mode: 'proxied', proxySecrets: [], trustedProxies: [] },
   )
   let warnedIgnoredForwarding = false
+  let warnedMismatchedProof = false
   app.use('*', async (c, next) => {
     const peer = deps.connectionAddress?.(c)
     c.set('clientIp', resolveClientIp(c.req, peer, clientIpPolicy))
-    if (!warnedIgnoredForwarding && ignoresForwarding(c.req, peer, clientIpPolicy)) {
+    // A proof that matches nothing is the more specific story: the proxy was
+    // told a different secret. Don't also call that a proxy with no proof.
+    if (hasMismatchedProof(c.req, clientIpPolicy)) {
+      if (!warnedMismatchedProof) {
+        warnedMismatchedProof = true
+        log.warn(MISMATCHED_PROOF_WARNING)
+      }
+    } else if (!warnedIgnoredForwarding && ignoresForwarding(c.req, peer, clientIpPolicy)) {
       warnedIgnoredForwarding = true
       log.warn(IGNORED_FORWARDING_WARNING)
     }

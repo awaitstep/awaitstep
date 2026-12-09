@@ -60,51 +60,6 @@ export function generateSubWorkflow(
   return lines.join('\n')
 }
 
-/**
- * Provider bindings a workflow's `Env` needs for its sub-workflow calls: one
- * per distinct target, derived from the provider export name (a Cloudflare
- * binding is named after the exported class) unless `params.<provider>.binding`
- * names it explicitly.
- */
-export function getSubWorkflowBindings(
-  nodes: readonly { type: string; data: Record<string, unknown> }[],
-  provider: string,
-): SubWorkflowBinding[] {
-  const seen = new Set<string>()
-  const bindings: SubWorkflowBinding[] = []
-  for (const node of nodes) {
-    if (node.type !== 'sub_workflow') continue
-    const exportName = String(node.data.workflowName ?? '').trim()
-    const params = recordOf(node.data.params)?.[provider]
-    const explicit =
-      params && typeof params === 'object' ? (params as Record<string, unknown>).binding : undefined
-    const binding =
-      typeof explicit === 'string' && explicit.trim()
-        ? explicit.trim()
-        : exportName && classNameToUpperSnake(exportName)
-    if (!binding || seen.has(binding)) continue
-    seen.add(binding)
-    bindings.push({
-      binding,
-      name: classNameToKebab(exportName),
-      className: exportName,
-      scriptName: String(node.data.workflowId ?? ''),
-    })
-  }
-  return bindings
-}
-
-export interface SubWorkflowBinding {
-  /** Env binding name, e.g. ONBOARDING_WORKFLOW */
-  binding: string
-  /** Provider workflow name, e.g. onboarding-workflow */
-  name: string
-  /** Exported workflow class name, e.g. OnboardingWorkflow */
-  className: string
-  /** The user-provided deployed name */
-  scriptName: string
-}
-
 function callOptions(entries: Array<[string, string | undefined | false]>): string {
   return `{ ${entries
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
@@ -122,15 +77,4 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined
-}
-
-function classNameToUpperSnake(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
-    .toUpperCase()
-}
-
-function classNameToKebab(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
 }

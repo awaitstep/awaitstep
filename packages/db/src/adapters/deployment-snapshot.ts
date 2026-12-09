@@ -24,8 +24,8 @@ function latestOfRunVersion(column: AnyTable, deployments: AnyTable, runs: AnyTa
 
 /**
  * The name the run's version was deployed under, which its runs are found
- * by. Null when that row is from before it was recorded; the workflow's own
- * name stands in then.
+ * by. Null only for a row from before it was recorded; run control then
+ * refuses rather than guess the name.
  */
 export function latestDeployedName(deployments: AnyTable, runs: AnyTable): SQL {
   return latestOfRunVersion(deployments.deployedName, deployments, runs)

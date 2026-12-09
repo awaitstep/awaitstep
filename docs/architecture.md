@@ -200,7 +200,6 @@ Key routes are listed below. See [api-reference.md](api-reference.md) for the co
 | `GET /api/workflows/:id`                            | Fetch workflow                           |
 | `GET /api/workflows/:id/full`                       | Workflow + version + deploy              |
 | `PATCH /api/workflows/:id`                          | Update workflow                          |
-| `PATCH /api/workflows/:id/move`                     | Move to another project                  |
 | `DELETE /api/workflows/:id`                         | Delete workflow                          |
 | `GET/POST/PATCH/DELETE /api/workflows/:id/versions` | Version CRUD + lock                      |
 | `POST /api/workflows/:id/versions/:vid/revert`      | Revert to version                        |

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ItemHead, ItemRemoval } from '@awaitstep/ir'
 import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
+import { deleteLocks } from '../../lib/workflows/delete-choice'
 import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
 import type { useWorkflowActions } from '../dashboard/use-workflow-actions'
@@ -13,6 +14,7 @@ import { ModalDialog } from '../ui/modal-dialog'
 import { Bone } from '../ui/skeletons'
 import { Tile } from '../ui/tile'
 import { FailureLine } from './failure-line'
+import { LockedLiveBanner } from './locked-live-banner'
 
 type Actions = ReturnType<typeof useWorkflowActions>
 
@@ -35,13 +37,16 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
   const [choice, setChoice] = useState<string | null>(null)
   // The newest as of opening, until another is picked.
   if (choice === null && live[0]) setChoice(live[0].accountId)
-  const { target, choosing } = takeDownChoice(live, choice)
-  const options = live.map((l) => ({
-    value: l.accountId,
-    title: l.account,
-    description:
-      l.version !== null ? `v${l.version} · ${timeAgo(l.deployedAt)}` : timeAgo(l.deployedAt),
-  }))
+  const { target, choosing, lockedReason } = takeDownChoice(live, choice)
+  const options = live.map((l) => {
+    const when =
+      l.version !== null ? `v${l.version} · ${timeAgo(l.deployedAt)}` : timeAgo(l.deployedAt)
+    return {
+      value: l.accountId,
+      title: l.account,
+      description: l.locked ? `${when} · Locked` : when,
+    }
+  })
 
   function handleConfirm() {
     if (target) takedown.mutate(target.accountId, { onSuccess: onClose })
@@ -75,7 +80,7 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
             className="bg-status-warning text-background hover:bg-status-warning/90"
             onClick={handleConfirm}
             loading={takedown.isPending}
-            disabled={!target}
+            disabled={!target || target.locked}
           >
             Take down
           </Button>
@@ -92,10 +97,16 @@ export function TakeDownDialog({ item, takedown, onClose }: TakeDownDialogProps)
             options={options}
           />
         )}
-        <p className="text-sm text-muted-foreground">
-          The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
-          finish. You can deploy it again any time.
-        </p>
+        {target && lockedReason ? (
+          <LockedLiveBanner workflowId={item.id} versionId={target.versionId}>
+            {lockedReason}
+          </LockedLiveBanner>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            The worker stops answering{target ? ` on ${target.account}` : ''}. Runs already going
+            finish. You can deploy it again any time.
+          </p>
+        )}
         <FailureLine error={query.error} general="Couldn’t read where it’s live" />
         <FailureLine error={takedown.error} general="Couldn’t take it down" />
       </div>
@@ -126,6 +137,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
   // Counted as of opening; without it the line says less, and Delete still works.
   const removal = useQuery(queries.itemPage.removal(item.id))
   const word = item.kind === 'script' ? 'function' : 'workflow'
+  const locks = deleteLocks(removal.data)
 
   function handleConfirm() {
     remove.mutate()
@@ -156,6 +168,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             variant="destructive"
             onClick={handleConfirm}
             loading={remove.isPending || remove.isSuccess}
+            disabled={locks.length > 0}
           >
             Delete {word}
           </Button>
@@ -164,6 +177,11 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{deleteLine(item.kind, removal.data)}</p>
+        {locks.map((l) => (
+          <LockedLiveBanner key={l.accountId} workflowId={item.id} versionId={l.versionId}>
+            {l.reason}
+          </LockedLiveBanner>
+        ))}
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>

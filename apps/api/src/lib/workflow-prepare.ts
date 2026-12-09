@@ -207,6 +207,14 @@ export interface WorkflowPrepareInput {
    * deploy artifacts and never reach this view.
    */
   presentation?: boolean
+  /**
+   * Refuse once the fold shows the bundle reaches an item the project owns.
+   * The source read sets this for a workspace key, which cannot read the
+   * project's Library: the answer cannot drop that item's code (a custom
+   * node's template is generated into the workflow's own files), so it
+   * refuses instead of answering with a partial bundle.
+   */
+  refuseProjectLibrary?: boolean
 }
 
 export async function prepareWorkflow(
@@ -297,6 +305,18 @@ export async function prepareWorkflow(
     foldLibrary(db, { projectId: workflow.projectId, workspaceId: workflow.workspaceId }, ir),
   ])
   checked.push('library')
+  if (input.refuseProjectLibrary && libraryFold.projectItemCount > 0) {
+    const items =
+      libraryFold.projectItemCount === 1
+        ? '1 Library item'
+        : `${libraryFold.projectItemCount} Library items`
+    // Before any diagnostic or generation error: those can be derived from
+    // the project's Library code, which this caller must not see.
+    return {
+      error: `A workspace key can’t read this workflow’s source: it uses ${items} from the project`,
+      status: 403,
+    }
+  }
   if (libraryFold.diagnostics.length > 0) {
     if (!lenient) {
       const [first, ...rest] = libraryFold.diagnostics

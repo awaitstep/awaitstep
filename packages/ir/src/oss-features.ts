@@ -10,6 +10,8 @@ export const OSS_FEATURES = {
     'The Connections pages and their nav entries. Connections themselves stay: deploys still use them.',
   'connections.apiTokens':
     'Connecting or re-keying a Cloudflare account with a pasted API token. OAuth is unaffected.',
+  'connections.ownAccounts':
+    'Connecting a Cloudflare account of your own, by OAuth or pasted API token. Accounts already connected keep working.',
   docs: 'The Docs link in the rail and the account menu.',
   landing: 'The landing page at the app root: / opens the dashboard, or sign-in when signed out.',
 } as const satisfies Record<string, string>

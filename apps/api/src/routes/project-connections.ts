@@ -23,7 +23,7 @@ import {
 } from '../lib/connection-fields.js'
 import { instanceOperatedProviders, isInstanceOperated } from '../lib/provider-registry.js'
 import { revokeConnectionGrant } from '../lib/connection-oauth.js'
-import { featureOff, requireFeature, switchedOff } from '../lib/feature-switches.js'
+import { pastedTokenRefusal, requirePastedTokens } from '../lib/feature-switches.js'
 import type { AppEnv } from '../types.js'
 
 // A project's Cloudflare accounts (23a–23c), under `/projects/:id` (the
@@ -201,7 +201,7 @@ projectConnectionRoutes.post('/connections', zValidator('json', addSchema), asyn
 /** Connects a new Cloudflare account from the project, its token checked first. */
 projectConnectionRoutes.post(
   '/connections/new',
-  requireFeature('connections.apiTokens'),
+  requirePastedTokens(),
   zValidator('json', createSchema),
   async (c) => {
     const { projectId, organizationId } = projectOf(c)
@@ -298,7 +298,8 @@ projectConnectionRoutes.patch(
       return c.json({ error: MANAGED_CONNECTION }, 403)
     }
     // A rename alone needs no token, so it stays open on an OAuth-only instance.
-    if (featureOff(c, 'connections.apiTokens')) return switchedOff(c, 'connections.apiTokens')
+    const refusal = pastedTokenRefusal(c)
+    if (refusal) return refusal
     if (!owned) return c.json({ error: PROJECT_CONNECTION_REASONS.ownedOnly }, 404)
     if (authKindOf(owned.credentials) === 'oauth') {
       return c.json(

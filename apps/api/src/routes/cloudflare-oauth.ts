@@ -24,6 +24,7 @@ import { recordAudit } from '../lib/audit.js'
 import { parseCredentials } from '../lib/connection-token.js'
 import { noticeGroup } from '../lib/notify.js'
 import { authKindOf, MANAGED_CONNECTION } from '../lib/connection-fields.js'
+import { featureOff, requireFeature } from '../lib/feature-switches.js'
 import { isInstanceOperated } from '../lib/provider-registry.js'
 import { DEFAULT_OAUTH_RETURN_PATH, oauthReturnUrl } from '../lib/oauth-return-path.js'
 import { orgCapabilities, projectCapabilities, resolveRoles, UNLOCKED_PROJECT } from '@awaitstep/ir'
@@ -74,10 +75,13 @@ interface Options {
  * Whether this deployment can start an OAuth connection, for the page to
  * choose between "Connect with Cloudflare" and the API-token dialog. Always
  * mounted; the start/callback routes only exist when a client is configured.
+ * An instance that connects no accounts of its own answers false here too.
  */
 export function createCloudflareOAuthStatusRoutes(config?: CloudflareOAuthRuntime) {
   const routes = new Hono<AppEnv>()
-  routes.get('/status', (c) => c.json({ enabled: Boolean(config) }))
+  routes.get('/status', (c) =>
+    c.json({ enabled: Boolean(config) && !featureOff(c, 'connections.ownAccounts') }),
+  )
   return routes
 }
 
@@ -214,6 +218,8 @@ export function createCloudflareOAuthRoutes(options: Options) {
   // A POST, not a link: starting records a pending authorization, and a
   // cross-site page must not be able to make one with the user's session.
   // The page sends it, then sends the browser to the `url` it gets back.
+  // An instance that connects no accounts of its own refuses every start.
+  routes.use('/start', requireFeature('connections.ownAccounts'))
   routes.post('/start', zValidator('json', startSchema), async (c) => {
     const {
       org: orgSlug,
@@ -333,6 +339,11 @@ export function createCloudflareOAuthRoutes(options: Options) {
   })
 
   routes.get('/callback', async (c) => {
+    // A flow started before the switch was turned off must not land a
+    // connection after it: checked before the state, so every callback refuses.
+    if (featureOff(c, 'connections.ownAccounts')) {
+      return c.html(errorPage('Connecting a Cloudflare account is turned off on this server.'), 403)
+    }
     const state = c.req.query('state')
     const entry = state ? pending.get(state) : undefined
     if (!state || !entry) {

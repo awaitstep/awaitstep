@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
 import type { WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
@@ -15,7 +15,6 @@ import {
 } from '@awaitstep/ir'
 import { inheritedWorkspaceRole, workspaceCapabilities } from '@awaitstep/ir'
 import { wideWorkflow } from '../lib/workflow-row.js'
-import { unresolvableEnvRefs } from '../lib/env-resolve.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
 import { apiKeyLevel, apiKeyWorkspaceScopes } from '../middleware/auth.js'
@@ -371,75 +370,29 @@ workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
   return c.json(shareResponse(row))
 })
 
-workflows.patch(
-  '/:id/move',
-  zValidator('json', z.object({ targetProjectId: z.string().min(1) })),
-  async (c) => {
-    const db = c.get('db')
-    const organizationId = c.get('organizationId')
-    const workflow = c.get('workflow')
-    if (!workflow) return c.json({ error: 'Not found' }, 404)
+/** Why Delete is refused; the dashboard names each locked version. */
+const DELETE_LOCKED = 'A live version is locked. Unlock it before deleting.'
 
-    // A move always crosses a project boundary, so a project- or workspace-
-    // scoped key has no legitimate move to make.
-    if (apiKeyLevel(c) === 'project' || apiKeyLevel(c) === 'workspace') {
-      return c.json(
-        { error: 'A project-scoped API key cannot move workflows between projects' },
-        403,
-      )
-    }
-
-    const { targetProjectId } = c.req.valid('json')
-
-    // The target is read with the caller's roles there: moving into a
-    // project is a project admin's act, and a hidden one is not found.
-    // Beside it, the workflow's own variables: what the move may leave unresolved.
-    const [target, moving] = await Promise.all([
-      db.getProjectIfMember(c.get('userId'), { id: targetProjectId }),
-      wideWorkflow(c),
-    ])
-    if (!moving) return c.json({ error: 'Not found' }, 404)
-    if (!target || target.project.organizationId !== organizationId) {
-      return c.json({ error: 'Target project not found' }, 404)
-    }
-    if (rolesOf(target).projectRole !== 'admin') {
-      return c.json({ error: 'Only project admins can move workflows into a project' }, 403)
-    }
-
-    if (targetProjectId === workflow.projectId) {
-      return c.json({ error: 'Workflow is already in this project' }, 400)
-    }
-
-    // Check for env var warnings
-    // What the destination cannot supply, judged the way a deploy judges it:
-    // one query, both project and org scope, no page limit. Listing the
-    // first 100 project variables per reference missed org-level ones and
-    // warned about variables that resolve perfectly well.
-    const warnings = await unresolvableEnvRefs(db, organizationId, targetProjectId, moving)
-
-    // Into the target's oldest workspace in the same statement: a workflow
-    // left in a workspace of its old project would be read and deleted there.
-    const updated = await db.moveWorkflowToProject(workflow.id, targetProjectId)
-    if (!updated) return c.json({ error: 'Not found' }, 404)
-    // Moving decides who can open and deploy it: recorded where it came from.
-    await recordAudit(c, {
-      event: 'workflow.move',
-      facts: { name: workflow.name, place: target.project.name },
-      projectId: workflow.projectId,
-      workspaceId: workflow.workspaceId,
-    })
-
-    return c.json({
-      workflow: workflowRecord(updated),
-      warnings:
-        warnings.length > 0 ? `Missing env vars in target project: ${warnings.join(', ')}` : null,
-    })
-  },
-)
+/** A refused delete leaves a row in the audit log, as a blocked project or workspace delete does. */
+async function refuseLockedDelete(c: Context<AppEnv>, workflowId: string) {
+  const workflow = c.get('workflow')
+  await recordAudit(c, {
+    event: 'workflow.delete.blocked',
+    facts: { name: workflow?.name ?? workflowId, reason: 'A live version is locked' },
+    projectId: workflow?.projectId ?? c.get('projectId'),
+    workspaceId: workflow?.workspaceId ?? c.get('workspaceId'),
+  })
+  return c.json({ error: DELETE_LOCKED }, 400)
+}
 
 workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
+
+  // Read first so a refusal leaves the test sessions running. The conditional
+  // delete below repeats the check in its own statement, so a lock set in
+  // between still refuses the delete; only then have the sessions been stopped.
+  if (await db.hasLockedLiveVersion(workflowId)) return refuseLockedDelete(c, workflowId)
 
   // Every session for this workflow, not just the caller's: a colleague's
   // container would otherwise keep running with no route left to stop it —
@@ -454,7 +407,10 @@ workflows.delete('/:id', async (c) => {
     )
   }
 
-  await db.deleteWorkflow(workflowId)
+  const outcome = await db.deleteWorkflow(workflowId)
+  if (outcome === 'locked') return refuseLockedDelete(c, workflowId)
+  // Another delete won; there is nothing left to report as deleted.
+  if (outcome === 'missing') return c.json({ error: 'Not found' }, 404)
   const workflow = c.get('workflow')
   await recordAudit(c, {
     event: 'workflow.delete',

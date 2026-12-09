@@ -55,6 +55,11 @@ export interface InstanceRules {
   get(): Promise<InstanceRulesRow>
   /** Forget the cached rules: the next read is from the database. */
   clear(): void
+  /**
+   * Whether `INSTANCE_OWNER_EMAIL` is set while no account owns the install,
+   * read past the cache: another process may have granted an owner since.
+   */
+  ownerMissing(): Promise<boolean>
   /** Who may come in and what they do first: what `createAuth` and the app run by. */
   readonly access: AccessPolicy
   /** The switches, audit log and registry an owner set, as the app reads them. */
@@ -94,12 +99,19 @@ export function createInstanceRules(
   let cached: { rules: InstanceRulesRow; at: number } | null = null
   // Once true it stays true: the last owner can't be removed or deleted.
   let ownerKnown = false
+  // Warned once that INSTANCE_OWNER_EMAIL has no owner behind it yet: a typo
+  // is one clear line per process, not one per sign-in.
+  let warnedNoOwner = false
   const withSecondStep = new Map<string, number>()
   // The switches as of the rules last read, kept while the saved list is the same one.
   let switches: { from: readonly string[]; applied: SelfHostSwitch[] } | null = null
 
   async function get(): Promise<InstanceRulesRow> {
     if (cached && now() - cached.at < RULES_CACHE_MS) return cached.rules
+    return read()
+  }
+
+  async function read(): Promise<InstanceRulesRow> {
     const rules = (await store.getRules()) ?? OPEN_RULES
     cached = { rules, at: now() }
     if (rules.hasOwner) ownerKnown = true
@@ -107,6 +119,11 @@ export function createInstanceRules(
   }
 
   const isNamedOwner = (email: string) => ownerEmails.includes(email.trim().toLowerCase())
+
+  async function ownerMissing(): Promise<boolean> {
+    if (ownerEmails.length === 0 || ownerKnown) return false
+    return !(await read()).hasOwner
+  }
 
   /** A new owner, in every organization's log (none yet for an install's first account). */
   const joined = (userId: string, how: string) =>
@@ -147,6 +164,14 @@ export function createInstanceRules(
           if (await store.grantOwnerByEmail(userId, ownerEmails)) {
             cached = null
             await joined(userId, 'Named in INSTANCE_OWNER_EMAIL')
+          } else if (!warnedNoOwner && (await ownerMissing())) {
+            // Someone else signed in first, the named account isn't verified,
+            // or the address is mistyped: the log can't tell which, so it
+            // says what the operator checks.
+            warnedNoOwner = true
+            log.warn(
+              'INSTANCE_OWNER_EMAIL is set, but no account has become owner yet, so this install has no owner. The named address becomes owner when it signs in verified; if it already has, check INSTANCE_OWNER_EMAIL and sign in again.',
+            )
           }
           return
         }
@@ -243,6 +268,7 @@ export function createInstanceRules(
     clear: () => {
       cached = null
     },
+    ownerMissing,
     access,
     settings,
   }

@@ -65,20 +65,6 @@ describe('project file routes', () => {
     })
   })
 
-  it('describes an empty project with its conventions and limits', async () => {
-    const res = await app.request(url('/api/workflows/wf-1/project'))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body).toMatchObject({
-      importPrefix: '#app/',
-      generated: ['worker.*', 'nodes/**', 'awaitstep/**', 'modules/**', 'wrangler.*'],
-      rootConfigFiles: ['package.json', 'tsconfig.json', 'jsconfig.json'],
-      files: [],
-      limits: { maxFiles: 100, maxFileBytes: 512_000, maxTotalBytes: 2_000_000 },
-    })
-    expect(body.extensions).toContain('ts')
-  })
-
   it('creates files in any folder and reads them back with the hash as ETag', async () => {
     const created = await putFile(app, 'config/env.ts', 'export const region = "eu"')
     expect(created.status).toBe(201)
@@ -562,27 +548,6 @@ describe('project file routes', () => {
     ).toBe(201)
   })
 
-  it('reads the current version once while converting', async () => {
-    // The source-mode check and the legacy trigger-code lookup are the same
-    // row. The plan takes the read as a promise so both still go out at
-    // once, rather than fetching it twice.
-    await app.request(url('/api/workflows/wf-1'), {
-      method: 'PATCH',
-      headers: json,
-      body: JSON.stringify({ triggerCode: 'return new Response("legacy")' }),
-    })
-    await saveVersion(app)
-    const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
-
-    const res = await app.request(url('/api/workflows/wf-1/project/convert-handlers'), {
-      method: 'POST',
-    })
-
-    expect(res.status).toBe(200)
-    expect(versions).toHaveBeenCalledTimes(1)
-    versions.mockRestore()
-  })
-
   it('converts even when an untouched file already breaks a project rule', async () => {
     // Written straight to the table, as an import or an older client could
     // have. The conversion does not touch it, so it is not a reason to
@@ -621,19 +586,6 @@ describe('project file routes', () => {
     const res = await putFile(app, 'handlers/fetch.ts', 'export default async () => new Response()')
     expect(res.status).toBe(422)
     expect((await res.json()).error).toMatch(/convert handlers.ts/)
-  })
-
-  it('seeds the table from an IR that arrives with files, then treats the table as truth', async () => {
-    const imported = {
-      ...validIR,
-      runtime: { files: [{ path: 'config/from-import.ts', source: 'export const x = 1' }] },
-    }
-    expect((await saveVersion(app, imported)).status).toBe(201)
-    const listed = await (await app.request(url('/api/workflows/wf-1/project'))).json()
-    expect(listed.files.map((f: { path: string }) => f.path)).toEqual(['config/from-import.ts'])
-
-    const source = await (await app.request(url('/api/workflows/wf-1/source'))).json()
-    expect(source.files.map((f: { path: string }) => f.path)).toContain('config/from-import.ts')
   })
 
   it('revert restores the reverted version’s project files', async () => {

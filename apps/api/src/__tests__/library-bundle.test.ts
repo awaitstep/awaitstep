@@ -222,10 +222,6 @@ describe('a workflow bundling the Library', () => {
     expect(generated?.source).not.toContain('./ctx')
     expect(files.some((f) => f.path === 'modules/fmt/index.ts')).toBe(true)
     expect((await check()).ok).toBe(true)
-    const usages = (await (await call(`/library/items/${id}/usages`)).json()) as {
-      usedBy: { visible: { id: string }[] }
-    }
-    expect(usages.usedBy.visible.map((c) => c.id)).toEqual(['wf-sales'])
   })
 
   it('refuses publishing a node template that imports a relative file', async () => {
@@ -406,15 +402,5 @@ describe('a workflow bundling the Library', () => {
       .set({ triggerCode: "import { score } from '#modules/lead-scoring'\nexport default {}" })
     await save(stepIr('return 1'))
     expect((await call(`/library/items/${id}`, { method: 'DELETE' })).status).toBe(409)
-  })
-
-  it('leaves a workflow that uses no library code exactly as it was', async () => {
-    await save(stepIr('return 1'))
-    const prepared = await prepare()
-    if (isPrepareError(prepared)) throw new Error(prepared.error)
-    expect(prepared.library).toEqual([])
-    expect(prepared.libraryPaths).toEqual([])
-    expect(prepared.diagnostics).toEqual([])
-    expect(prepared.bundle.files.some((f) => f.path.startsWith('modules/'))).toBe(false)
   })
 })

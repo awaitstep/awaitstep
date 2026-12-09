@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, integer, text, index } from 'drizzle-orm/pg-core'
+import { pgTable, integer, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { workflows } from './workflows.js'
 import { workflowVersions } from './versions.js'
@@ -21,7 +21,7 @@ export const deployments = pgTable(
     serviceName: text('service_name').notNull(),
     serviceUrl: text('service_url'),
     // The provider's name for what was deployed, which its runs are found under (a Cloudflare
-    // Workflow's name). Null on rows from before it was recorded: the workflow's name stands in.
+    // Workflow's name). Null on rows from before it was recorded: runs there are refused, not guessed.
     deployedName: text('deployed_name'),
     status: text('status').notNull().default('success'),
     error: text('error'),
@@ -46,5 +46,10 @@ export const deployments = pgTable(
     index('idx_deployments_workflow_id').on(table.workflowId),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    // One deploy of a workflow at a time: a second running row would be a
+    // second deploy racing the first, so the index refuses it at the database.
+    uniqueIndex('uq_deployments_workflow_in_flight')
+      .on(table.workflowId)
+      .where(sql`status in ('deploying', 'uploading', 'cancelling')`),
   ],
 )

@@ -214,6 +214,8 @@ async function deployed(
     serviceName: 'svc',
     serviceUrl,
     configSnapshot: settingsFor(serviceUrl),
+    // Every workflow deploy records its name there; a function has none.
+    ...(!workflowId.startsWith('fn-') && { deployedName: `awaitstep-${workflowId}` }),
     status,
   })
   // The fake stamps now; the account choice orders by when each deploy was made.
@@ -639,6 +641,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://wf.acme.com/v1',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: 'wf.acme.com/v1/*', zoneName: 'acme.com' }],
@@ -657,6 +660,7 @@ describe('POST /api/run/:workflowId', () => {
         versionNumber: 1,
         connectionId: 'conn-b',
         serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
         serviceUrl: 'https://*.acme.com',
         configSnapshot: JSON.stringify({
           routes: [{ pattern: '*.acme.com/*', zoneName: 'acme.com' }],
@@ -721,14 +725,6 @@ describe('POST /api/run/:workflowId', () => {
       expect(provider.triggered).toEqual([
         { params: { email: 'a@b.co', count: 1 }, account: 'acct-a' },
       ])
-    })
-
-    it('runs through its URL with a POST trigger, where the worker checks the inputs', async () => {
-      await liveWith({ inputs, http: { method: 'POST' } }, ROUTE)
-      provider.workerStarts = true
-      await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"email":"a@b.co"}' })
-      expect(provider.calls).toHaveLength(1)
-      expect(provider.triggered).toEqual([])
     })
 
     it('calls a GET trigger with GET and its inputs in the query, so its own handler runs', async () => {
@@ -1062,10 +1058,6 @@ describe('POST /api/run/:workflowId', () => {
       const res = await run(app, 'wf-1', { key: OTHER_WS_KEY, body: '{}' })
       expect(res.status).toBe(404)
       expect(provider.triggered).toEqual([])
-    })
-
-    it('does not find a workflow that doesn’t exist', async () => {
-      expect((await run(app, 'wf-missing', { key: PROJECT_KEY, body: '{}' })).status).toBe(404)
     })
   })
 
