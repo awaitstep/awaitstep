@@ -85,6 +85,22 @@ describe('generateWranglerConfig', () => {
     })
   })
 
+  // With no `crons` key wrangler leaves the Worker's schedules as they are: a schedule removed here
+  // went on firing after the redeploy.
+  it.each([
+    ['none: an empty list, which takes the old ones off the Worker', undefined, []],
+    ['some', ['*/5 * * * *'], ['*/5 * * * *']],
+  ])('always says which schedules the Worker has, with %s', (_which, cronTriggers, crons) => {
+    const config = generateWranglerConfig({
+      workerName: 'awaitstep-my-workflow',
+      className: 'MyWorkflow',
+      workflowName: 'my-workflow',
+      main: './worker.js',
+      cronTriggers,
+    })
+    expect(JSON.parse(config).triggers).toEqual({ crons })
+  })
+
   it('merges static profile overrides but protects generated fields', () => {
     const config = generateWranglerConfig({
       workerName: 'awaitstep-my-workflow',
