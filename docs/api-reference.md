@@ -3989,6 +3989,8 @@ The key reaches a **set** of scopes, sized by where it is minted:
 - `level: "project"` — at `?org=&project=` the addressed project alone; at `?org=` a set named by `projectIds` (one, or several), all of that organization.
 - `level: "workspace"` — at `&workspace=` the addressed workspace alone; at `?org=&project=` a set named by `workspaceIds` (one, or several), all of that project.
 
+A set names at most 100 projects or workspaces (`422` past that).
+
 All-or-nothing: if any scope is outside the organization, or one the caller cannot open, the whole mint answers `403` — no partial key. The answer is the key as `GET` lists it — `level`, `permissions`, `keyPrefix`/`keySuffix`, `createdBy`/`createdByName`, and its `projects` or `workspaces` scope set — plus the secret, once, as `key`.
 
 ```json
