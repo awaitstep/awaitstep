@@ -1124,7 +1124,8 @@ export function buildQueueConsumers(
  * Returns the Cron Triggers to deploy: those of legacy `@scheduled` annotations
  * and those that drive the schedules in `deploymentConfig.cronTriggers`, deduped while preserving the
  * order in which they first appear. Returns undefined when neither source
- * contributes any cron, so the wrangler config omits `triggers` entirely.
+ * contributes any cron; the wrangler config then says so with an empty list,
+ * which is what takes a removed schedule off the Worker.
  *
  * Annotation parse errors are silently swallowed here — they're already
  * surfaced by the codegen path that runs first.

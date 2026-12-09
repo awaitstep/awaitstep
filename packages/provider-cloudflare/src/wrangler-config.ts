@@ -1,4 +1,4 @@
-import { deriveQueueName, toCFQueueName, type BindingRequirement } from './codegen/bindings.js'
+import { producerQueueName, type BindingRequirement } from './codegen/bindings.js'
 import type { SubWorkflowBinding } from './codegen/generators/sub-workflow.js'
 import type { SubScriptBinding } from './codegen/generators/sub-script.js'
 import {
@@ -190,9 +190,9 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
       custom_domain: true,
     }))
   }
-  if (config.cronTriggers && config.cronTriggers.length > 0) {
-    wranglerConfig.triggers = { crons: config.cronTriggers }
-  }
+  // Always written, empty included: with no `crons` key wrangler leaves the Worker's schedules as they
+  // are, so one removed here went on firing after the redeploy. An empty list is what removes them.
+  wranglerConfig.triggers = { crons: config.cronTriggers ?? [] }
   if (config.placement && config.placement.mode !== 'off') {
     wranglerConfig.placement = { mode: config.placement.mode }
   }
@@ -250,10 +250,7 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
           // function names so producer and consumer agree.
           // The `<NAME>_BINDING_ID` env var override is taken verbatim
           // (the user is responsible for using a CF-valid name).
-          queueProducers.push({
-            binding: b.name,
-            queue: b.resourceId ?? toCFQueueName(deriveQueueName(b.name)),
-          })
+          queueProducers.push({ binding: b.name, queue: producerQueueName(b) })
           break
         case 'service':
           serviceBindings.push({ binding: b.name, service: b.resourceId ?? b.name.toLowerCase() })
