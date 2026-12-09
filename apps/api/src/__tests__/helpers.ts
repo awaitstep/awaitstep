@@ -3280,6 +3280,7 @@ export function createTestApp(options?: {
   accountProviders?: AppDeps['accountProviders']
   runReports?: AppDeps['runReports']
   runInBackground?: AppDeps['runInBackground']
+  sharedLimits?: AppDeps['sharedLimits']
 }) {
   seedTestProject()
 
@@ -3293,6 +3294,7 @@ export function createTestApp(options?: {
     accountProviders: options?.accountProviders,
     runReports: options?.runReports,
     runInBackground: options?.runInBackground,
+    sharedLimits: options?.sharedLimits,
     remoteNodeRegistry: options?.remoteNodeRegistry,
     testSessionRunner: options?.testSessionRunner,
     testSessionLimits: options?.testSessionLimits,

@@ -23,6 +23,8 @@ import { isProviderImageUrl } from '@awaitstep/storage'
 import { createLogger } from '../lib/logger.js'
 import type { AccessPolicy } from '../lib/access-policy.js'
 import type { MagicLinkMail } from '../types.js'
+import type { SharedLimit } from '../lib/shared-limit.js'
+import { createBudget } from '../middleware/rate-limit.js'
 import {
   CHALLENGED_PATHS,
   CHALLENGE_FAILED_MESSAGE,
@@ -85,6 +87,11 @@ export interface AuthOptions {
   github?: { clientId: string; clientSecret: string }
   google?: { clientId: string; clientSecret: string }
   sendMagicLink?: (data: MagicLinkMail) => Promise<void>
+  /**
+   * Counts the sign-in links one caller has had sent to one email address across every copy of the app;
+   * absent, each copy counts on its own (`SIGN_IN_LINKS_PER_ADDRESS`).
+   */
+  signInAddressLimit?: SharedLimit
   /**
    * Keeps work going after the response, e.g. a Worker's `waitUntil`. Without
    * it the work runs on unawaited, which is fine for a long-running server.
@@ -302,6 +309,13 @@ export const betterAuthLogger = {
 export function createAuth(options: AuthOptions) {
   const trustedOrigins = options.trustedOrigins ?? [options.baseURL]
   const webUrl = options.webUrl ?? options.baseURL
+  const mayMailLink = signInLinkGate(options.signInAddressLimit, (inbox) => {
+    // Nothing tells the person asking: this line is how an operator learns why no mail went out. The
+    // domain alone, so the log names no one.
+    authLog.warn('A sign-in link was withheld: too many asked for one address', {
+      domain: inbox.slice(inbox.lastIndexOf('@') + 1),
+    })
+  })
   /**
    * The access policy refuses a sign-up or sign-in. Where a browser is following a
    * link (the emailed link, a provider's way back) it is sent to the sign-in
@@ -352,9 +366,12 @@ export function createAuth(options: AuthOptions) {
               sendMagicLink: (data, ctx) => {
                 // Read now: the request is gone by the time the mail is sent.
                 const asked = signInAsked(ctx?.request)
+                const caller =
+                  (ctx?.request?.headers ?? ctx?.headers)?.get(CLIENT_IP_HEADER) ?? null
                 ctx!.context.runInBackground(
                   (async () => {
                     if (await options.accessPolicy?.emailLinkWithheld(data.email)) return
+                    if (!(await mayMailLink(data.email, caller))) return
                     await options.sendMagicLink!({ ...data, ...asked })
                   })().catch((err: unknown) => {
                     authLog.error('Failed to send a sign-in link', {
@@ -823,5 +840,56 @@ export function accountProvidersOf(
     github: Boolean(options.github),
     google: Boolean(options.google),
     emailLink: Boolean(options.sendMagicLink),
+  }
+}
+
+/** Sign-in links one caller may have mailed to one email address within `SIGN_IN_LINKS_WINDOW_MS`. */
+export const SIGN_IN_LINKS_PER_ADDRESS = 3
+export const SIGN_IN_LINKS_WINDOW_MS = 10 * 60_000
+/** Sign-in links one email address is mailed in an hour, whoever asks and from where. */
+export const SIGN_IN_LINKS_PER_ADDRESS_HOURLY = 30
+
+/**
+ * The inbox an email address reaches, for the sign-in link counts and nothing else: lowercased, without
+ * a `+tag`, and without the dots Gmail ignores. `a.ma+1@gmail.com` and `ama@gmail.com` are one inbox,
+ * and would otherwise each have a count of their own. Accounts are never matched this way:
+ * `ama+billing@acme.com` stays an account of its own, and its mail goes to the address as given.
+ */
+export function inboxOf(email: string): string {
+  const address = email.trim().toLowerCase()
+  const at = address.lastIndexOf('@')
+  if (at < 1) return address
+  const domain = address.slice(at + 1)
+  let local = address.slice(0, at).split('+')[0]!
+  if (domain === 'gmail.com' || domain === 'googlemail.com') local = local.replaceAll('.', '')
+  return `${local}@${domain}`
+}
+
+/**
+ * Says whether one more sign-in link may be mailed to an email address. The request's own limit counts
+ * the caller, so anyone could have links mailed to any address as often as they changed theirs. Two
+ * counts of the inbox mailed stop that:
+ * - by caller, a few in ten minutes: one caller cannot use up what the inbox's owner needs to sign in
+ *   (a link lasts minutes, so an owner who is refused one is locked out);
+ * - in all, a larger number an hour: many callers together cannot flood one inbox.
+ * In memory and, where there is one, in the count every copy of the app shares. Past either nothing is
+ * sent and nothing is said to the caller, like every other reason not to mail; `onWithheld` hears of it.
+ */
+export function signInLinkGate(shared?: SharedLimit, onWithheld?: (inbox: string) => void) {
+  const byCaller = createBudget({
+    windowMs: SIGN_IN_LINKS_WINDOW_MS,
+    max: SIGN_IN_LINKS_PER_ADDRESS,
+  })
+  const inAll = createBudget({ windowMs: 60 * 60_000, max: SIGN_IN_LINKS_PER_ADDRESS_HOURLY })
+  return async (email: string, caller: string | null, now = Date.now()): Promise<boolean> => {
+    const inbox = inboxOf(email)
+    const asked = `${inbox}|${caller ?? ''}`
+    // The caller's own count first: one past it spends nothing of the inbox's.
+    const may =
+      byCaller.take(asked, 1, now) &&
+      inAll.take(inbox, 1, now) &&
+      (shared ? await shared.take(`link:${asked}`) : true)
+    if (!may) onWithheld?.(inbox)
+    return may
   }
 }

@@ -57,8 +57,34 @@ import registryData from '../../../../nodes/registry.json' with { type: 'json' }
 
 const DEFAULT_REGISTRY_URL = 'https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry'
 
+/** A Workers Rate Limiting binding: one count for every isolate. */
+interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>
+}
+
+/**
+ * A binding as a shared limit; none when the install has not bound it. A binding that fails lets the
+ * request through: each isolate's own count still holds.
+ */
+function sharedLimitOf(binding: RateLimitBinding | undefined): SharedLimit | undefined {
+  if (!binding) return undefined
+  return {
+    take: (key) =>
+      binding.limit({ key }).then(
+        (answer) => answer.success,
+        () => true,
+      ),
+  }
+}
+
 export interface Env extends WorkerDatabaseBindings {
   SANDBOX: DurableObjectNamespace<Sandbox>
+  /** Requests for a sign-in link, a minute, from one address. */
+  SIGN_IN_LIMIT?: RateLimitBinding
+  /** Sign-in links, a minute, to one email address. */
+  SIGN_IN_ADDRESS_LIMIT?: RateLimitBinding
+  /** Run deliveries, a minute, from one deploy. */
+  RUN_REPORT_LIMIT?: RateLimitBinding
   TOKEN_ENCRYPTION_KEY: string
   BETTER_AUTH_SECRET: string
   BETTER_AUTH_URL?: string
@@ -254,6 +280,7 @@ export async function buildWorkerDeps(
       hosts: parseAppOrigins(env.CORS_ORIGIN).map((origin) => new URL(origin).host),
     }),
     sendMagicLink,
+    signInAddressLimit: sharedLimitOf(env.SIGN_IN_ADDRESS_LIMIT),
     runInBackground,
     github: env.GITHUB_CLIENT_ID
       ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET! }
@@ -319,6 +346,10 @@ export async function buildWorkerDeps(
     ),
     runInBackground,
     imageStore,
+    sharedLimits: {
+      signIn: sharedLimitOf(env.SIGN_IN_LIMIT),
+      runReports: sharedLimitOf(env.RUN_REPORT_LIMIT),
+    },
   }
   return { deps, database }
 }

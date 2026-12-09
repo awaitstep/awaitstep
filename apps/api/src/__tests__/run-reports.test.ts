@@ -232,6 +232,33 @@ describe('POST /api/run-reports', () => {
     expect((await send(delivery(), { signedWith: other })).status).toBe(202)
   })
 
+  // The budget above is one copy's own count; on Workers every isolate has one, so a deploy was let through
+  // its limit once for each isolate that answered.
+  it('is limited by the count every copy of the app shares, by the deploy’s key', async () => {
+    const taken: string[] = []
+    const shared = {
+      take: async (key: string) => {
+        taken.push(key)
+        return taken.length <= 2
+      },
+    }
+    app = createTestApp({
+      runReports: REPORTS,
+      runInBackground: () => {},
+      sharedLimits: { runReports: shared },
+    })
+    expect((await send(delivery())).status).toBe(202)
+    expect((await send(delivery())).status).toBe(202)
+    const over = await send(delivery())
+    expect(over.status).toBe(429)
+    expect(over.headers.get('retry-after')).toBe('60')
+    expect(new Set(taken)).toEqual(new Set([mine.key]))
+    // One with no valid signature is refused before it is counted against anyone.
+    const anothers = await signReportToken('another', mine)
+    expect((await send(delivery(), { signedWith: anothers })).status).toBe(401)
+    expect(taken).toHaveLength(3)
+  })
+
   it('is not there when this install’s deploys report nothing', async () => {
     app = createTestApp()
     expect((await send(delivery())).status).toBe(404)
