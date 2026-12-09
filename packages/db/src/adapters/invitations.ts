@@ -40,6 +40,7 @@ import {
   jsonArrayOf,
   jsonArrayOfValues,
   jsonObjectOf,
+  listedRows,
   readJsonArray,
   readJsonObject,
   type Dialect,
@@ -153,16 +154,7 @@ export class InvitationsAdapter {
 
   /** A list of places as one bound JSON parameter, read as rows: `listed`, and its fields by key. */
   private listedPlaces(places: object[]): { listed: SQL; at: (key: string) => SQL } {
-    const pg = this.dialect === 'pg'
-    const json = JSON.stringify(places)
-    return {
-      listed: pg
-        ? sql`json_array_elements(${json}::json) as listed(value)`
-        : sql`json_each(${json}) as listed`,
-      // The keys are this adapter's own names, never input.
-      at: (key) =>
-        sql.raw(pg ? `listed.value->>'${key}'` : `json_extract(listed.value, '$.${key}')`),
-    }
+    return listedRows(this.dialect, places)
   }
 
   /**

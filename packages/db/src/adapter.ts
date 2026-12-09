@@ -1114,14 +1114,16 @@ export interface DatabaseAdapter
     organizationId: string,
   ): Promise<RunFailure | null>
   /**
-   * How one recorded run came out, with its workflow's kind, name and place, in one read; null when the run
-   * isn't that workflow's or the workflow isn't that organization's.
+   * How each recorded run came out, with its workflow's kind, name and place, for all of them in one read.
+   * In the order asked; null where the run isn't that workflow's or the workflow isn't that organization's.
    */
-  getRunOutcome(
-    runId: string,
-    workflowId: string,
-    organizationId: string,
-  ): Promise<RunOutcome | null>
+  getRunOutcomes(
+    refs: readonly { runId: string; workflowId: string; organizationId: string }[],
+  ): Promise<Array<RunOutcome | null>>
+  /** `getWorkflowFailurePlace` for several workflows in one read, in the order asked. */
+  getWorkflowFailurePlaces(
+    refs: readonly { workflowId: string; organizationId: string }[],
+  ): Promise<Array<FailurePlace | null>>
   /** A workflow's name and place, for a failure notice with no run behind it; null when it isn't that organization's. */
   getWorkflowFailurePlace(workflowId: string, organizationId: string): Promise<FailurePlace | null>
   /** One run of that workflow in the columns its page shows; null when it isn't that workflow's. */

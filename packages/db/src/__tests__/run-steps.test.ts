@@ -124,30 +124,40 @@ describe('RunStepsAdapter', () => {
   })
 })
 
-describe('getRunOutcome', () => {
+describe('getRunOutcomes', () => {
   it('answers how a run came out with its workflow’s kind, name and place, only for its workflow and organization', async () => {
     const { adapter, sqlite } = createTestDb()
     seedRun(sqlite, 'run-1', 'errored')
     sqlite.exec(`UPDATE workflow_runs SET error = '{"name":"E","message":"m"}' WHERE id = 'run-1'`)
-    expect(await adapter.getRunOutcome('run-1', 'wf-1', 'org-1')).toEqual({
-      status: 'errored',
-      error: '{"name":"E","message":"m"}',
-      workflowKind: 'workflow',
-      workflowName: 'My Flow',
-      place: {
-        organizationId: 'org-1',
-        orgSlug: 'acme',
-        projectId: 'p-1',
-        projectSlug: 'project-101',
-        projectName: 'Project 101',
-        workspaceId: 'ws-1',
-        workspaceSlug: 'sales',
-        workspaceName: 'Sales',
+    const ref = { runId: 'run-1', workflowId: 'wf-1', organizationId: 'org-1' }
+    expect(
+      await adapter.getRunOutcomes([
+        ref,
+        { ...ref, workflowId: 'other-wf' },
+        { ...ref, runId: 'run-none' },
+        { ...ref, organizationId: 'org-other' },
+      ]),
+    ).toEqual([
+      {
+        status: 'errored',
+        error: '{"name":"E","message":"m"}',
+        workflowKind: 'workflow',
+        workflowName: 'My Flow',
+        place: {
+          organizationId: 'org-1',
+          orgSlug: 'acme',
+          projectId: 'p-1',
+          projectSlug: 'project-101',
+          projectName: 'Project 101',
+          workspaceId: 'ws-1',
+          workspaceSlug: 'sales',
+          workspaceName: 'Sales',
+        },
       },
-    })
-    expect(await adapter.getRunOutcome('run-1', 'other-wf', 'org-1')).toBeNull()
-    expect(await adapter.getRunOutcome('run-none', 'wf-1', 'org-1')).toBeNull()
-    expect(await adapter.getRunOutcome('run-1', 'wf-1', 'org-other')).toBeNull()
+      null,
+      null,
+      null,
+    ])
   })
 })
 

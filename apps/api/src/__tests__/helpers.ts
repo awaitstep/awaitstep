@@ -1985,19 +1985,26 @@ const mockDb: DatabaseAdapter = {
     store.runs.set(r.id, r)
     return r
   },
-  async getRunOutcome(runId, workflowId, organizationId) {
-    const run = store.runs.get(runId)
-    const workflow = store.workflows.get(workflowId)
-    const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
-    if (!run || run.workflowId !== workflowId) return null
-    if (!workflow || project?.organizationId !== organizationId) return null
-    return {
-      status: run.status,
-      error: run.error,
-      workflowKind: workflow.kind ?? 'workflow',
-      workflowName: workflow.name,
-      place: syncPlace(workflowId),
-    }
+  async getRunOutcomes(refs) {
+    return refs.map(({ runId, workflowId, organizationId }) => {
+      const run = store.runs.get(runId)
+      const workflow = store.workflows.get(workflowId)
+      const project = workflow?.projectId ? store.projects.get(workflow.projectId) : undefined
+      if (!run || run.workflowId !== workflowId) return null
+      if (!workflow || project?.organizationId !== organizationId) return null
+      return {
+        status: run.status,
+        error: run.error,
+        workflowKind: workflow.kind ?? 'workflow',
+        workflowName: workflow.name,
+        place: syncPlace(workflowId),
+      }
+    })
+  },
+  async getWorkflowFailurePlaces(refs) {
+    return Promise.all(
+      refs.map((ref) => this.getWorkflowFailurePlace(ref.workflowId, ref.organizationId)),
+    )
   },
   async getWorkflowFailurePlace(workflowId, organizationId) {
     const workflow = store.workflows.get(workflowId)

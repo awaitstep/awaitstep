@@ -650,6 +650,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         organization: schema.organization,
       },
       schema.workflowRunSteps,
+      this._dialect,
     )
     this._runDeliveries = new RunDeliveriesAdapter(
       db,
@@ -1984,12 +1985,15 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<RunFailure | null> {
     return this._runs.getRunFailure(runId, workflowId, organizationId)
   }
-  getRunOutcome(
-    runId: string,
-    workflowId: string,
-    organizationId: string,
-  ): Promise<RunOutcome | null> {
-    return this._runs.getOutcome(runId, workflowId, organizationId)
+  getRunOutcomes(
+    refs: readonly { runId: string; workflowId: string; organizationId: string }[],
+  ): Promise<Array<RunOutcome | null>> {
+    return this._runs.getOutcomes(refs)
+  }
+  getWorkflowFailurePlaces(
+    refs: readonly { workflowId: string; organizationId: string }[],
+  ): Promise<Array<FailurePlace | null>> {
+    return this._runs.getFailurePlaces(refs)
   }
   getWorkflowFailurePlace(
     workflowId: string,

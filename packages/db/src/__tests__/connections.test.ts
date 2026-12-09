@@ -657,15 +657,61 @@ describe.each([
         instanceId: 'i-s',
         status: 'running',
       })
-      const found = await h.adapter.getRunOutcome('run-s', 'wf-enrich', 'org-acme')
+      await h.adapter.createRun({
+        id: 'run-t',
+        workflowId: 'wf-sync',
+        versionId: 'v-sync-1',
+        versionNumber: 1,
+        connectionId: null,
+        instanceId: 'i-t',
+        status: 'errored',
+        error: '{"name":"E","message":"m"}',
+      })
+      const ours = { runId: 'run-s', workflowId: 'wf-enrich', organizationId: 'org-acme' }
+      // Several at once, in one statement, each answered at its own place in the list.
+      // The D1 harness does not count statements.
+      const before = h.statements?.n
+      const [found, theirs, wrongWorkflow, other, again, missing] = await h.adapter.getRunOutcomes([
+        ours,
+        { ...ours, organizationId: 'org-globex' },
+        { ...ours, workflowId: 'wf-sync' },
+        { runId: 'run-t', workflowId: 'wf-sync', organizationId: 'org-acme' },
+        ours,
+        { ...ours, runId: 'run-none' },
+      ])
+      if (before !== undefined) expect(h.statements!.n - before).toBe(1)
       // What the workflow is comes with it: a function's runs are calls.
       expect(found).toMatchObject({ status: 'running', error: null, workflowKind: 'workflow', workflowName: 'Lead enrichment' }) // prettier-ignore
       expect(found?.place.organizationId).toBe('org-acme')
+      expect(found).not.toHaveProperty('position')
       // Telling of a failure needs no account: nothing of one is read.
       expect(JSON.stringify(found)).not.toContain(CREDS)
       expect(found).not.toHaveProperty('connection')
-      expect(await h.adapter.getRunOutcome('run-s', 'wf-enrich', 'org-globex')).toBeNull()
-      expect(await h.adapter.getRunOutcome('run-s', 'wf-sync', 'org-acme')).toBeNull()
+      // Another organization's ref, another workflow's, a run that is not there: null in their places.
+      expect([theirs, wrongWorkflow, missing]).toEqual([null, null, null])
+      expect(other).toMatchObject({ status: 'errored', error: '{"name":"E","message":"m"}' })
+      expect(again).toEqual(found)
+      expect(await h.adapter.getRunOutcomes([])).toEqual([])
+    })
+
+    it('reads several workflows’ names and places for failure notices in one statement', async () => {
+      // The D1 harness does not count statements.
+      const before = h.statements?.n
+      const places = await h.adapter.getWorkflowFailurePlaces([
+        { workflowId: 'wf-sync', organizationId: 'org-acme' },
+        { workflowId: 'wf-enrich', organizationId: 'org-globex' },
+        { workflowId: 'wf-none', organizationId: 'org-acme' },
+        { workflowId: 'wf-enrich', organizationId: 'org-acme' },
+      ])
+      if (before !== undefined) expect(h.statements!.n - before).toBe(1)
+      expect(places.map((found) => found?.workflowName ?? null)).toEqual([
+        (await h.adapter.getWorkflowFailurePlace('wf-sync', 'org-acme'))!.workflowName,
+        null,
+        null,
+        'Lead enrichment',
+      ])
+      // Each is what the single read answers.
+      expect(places[3]).toEqual(await h.adapter.getWorkflowFailurePlace('wf-enrich', 'org-acme'))
     })
 
     it('reads a run’s page in its own columns, only for its workflow', async () => {
