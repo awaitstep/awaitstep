@@ -2327,8 +2327,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {
     return this._deploymentConfigs.listByWorkflow(workflowId)
   }
-  hasDeploySettingList(workflowId: string, key: string): Promise<boolean> {
-    return this._deploymentConfigs.hasListSetting(workflowId, key)
+  hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean> {
+    return this._deploymentConfigs.hasListSetting(workflowId, keys)
   }
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
     return this._deploymentConfigs.delete(workflowId, connectionId)

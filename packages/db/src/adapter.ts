@@ -1408,8 +1408,8 @@ export interface DatabaseAdapter
     updatedBy?: string
   }): Promise<void>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
-  /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key` (old schedules). */
-  hasDeploySettingList(workflowId: string, key: string): Promise<boolean>
+  /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
+  hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
   deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void>
 
   // API keys (B3): one level each — organization, project or workspace — with

@@ -15,8 +15,8 @@ export async function hasDeploySchedules(
       ),
     ),
   ]
-  const found = await Promise.all(keys.map((key) => db.hasDeploySettingList(workflowId, key)))
-  return found.some(Boolean)
+  // One statement whatever the number of providers that keep schedules there.
+  return db.hasDeploySettingList(workflowId, keys)
 }
 
 /**

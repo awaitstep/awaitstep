@@ -335,10 +335,18 @@ describe.each([
         provider: 'cloudflare',
         config: '{"cronTriggers":[],"workersDev":true}',
       })
-      expect(await h.adapter.hasDeploySettingList('wf-enrich', 'cronTriggers')).toBe(true)
-      expect(await h.adapter.hasDeploySettingList('wf-sync', 'cronTriggers')).toBe(false)
-      expect(await h.adapter.hasDeploySettingList('wf-sync', 'workersDev')).toBe(false)
-      expect(await h.adapter.hasDeploySettingList('wf-none', 'cronTriggers')).toBe(false)
+      expect(await h.adapter.hasDeploySettingList('wf-enrich', ['cronTriggers'])).toBe(true)
+      expect(await h.adapter.hasDeploySettingList('wf-sync', ['cronTriggers'])).toBe(false)
+      expect(await h.adapter.hasDeploySettingList('wf-sync', ['workersDev'])).toBe(false)
+      expect(await h.adapter.hasDeploySettingList('wf-none', ['cronTriggers'])).toBe(false)
+      // Any one of several keys is enough; none asked for is none found.
+      expect(await h.adapter.hasDeploySettingList('wf-enrich', ['other', 'cronTriggers'])).toBe(
+        true,
+      )
+      expect(await h.adapter.hasDeploySettingList('wf-sync', ['workersDev', 'cronTriggers'])).toBe(
+        false,
+      )
+      expect(await h.adapter.hasDeploySettingList('wf-enrich', [])).toBe(false)
     })
 
     it('reads nothing for another organization', async () => {

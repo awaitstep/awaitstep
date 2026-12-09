@@ -1,4 +1,4 @@
-import { eq, and, sql } from 'drizzle-orm'
+import { eq, and, or, sql } from 'drizzle-orm'
 import type { DeploymentConfig } from '../types.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,16 +11,20 @@ export class DeploymentConfigsAdapter {
     private dialect: 'sqlite' | 'pg',
   ) {}
 
-  /** Whether any of the workflow's stored deploy settings holds a non-empty list under `key`. */
-  async hasListSetting(workflowId: string, key: string): Promise<boolean> {
-    const length =
-      this.dialect === 'pg'
-        ? sql`json_array_length(case when json_typeof((${this.table.config})::json->${key}) = 'array' then (${this.table.config})::json->${key} else '[]'::json end)`
-        : sql`json_array_length(${this.table.config}, '$.' || ${key})`
+  /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys`: one statement however many keys. */
+  async hasListSetting(workflowId: string, keys: readonly string[]): Promise<boolean> {
+    if (keys.length === 0) return false
+    const filled = keys.map((key) => {
+      const length =
+        this.dialect === 'pg'
+          ? sql`json_array_length(case when json_typeof((${this.table.config})::json->${key}) = 'array' then (${this.table.config})::json->${key} else '[]'::json end)`
+          : sql`json_array_length(${this.table.config}, '$.' || ${key})`
+      return sql`${length} > 0`
+    })
     const rows = await this.db
       .select({ one: sql`1` })
       .from(this.table)
-      .where(and(eq(this.table.workflowId, workflowId), sql`${length} > 0`))
+      .where(and(eq(this.table.workflowId, workflowId), or(...filled)))
       .limit(1)
     return rows.length > 0
   }

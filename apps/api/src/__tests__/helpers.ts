@@ -2399,11 +2399,14 @@ const mockDb: DatabaseAdapter = {
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)
   },
-  async hasDeploySettingList(workflowId, key) {
+  async hasDeploySettingList(workflowId, keys) {
     return [...store.deploymentConfigs.values()].some((c) => {
       if (c.workflowId !== workflowId) return false
-      const value = (JSON.parse(c.config) as Record<string, unknown>)[key]
-      return Array.isArray(value) && value.length > 0
+      const config = JSON.parse(c.config) as Record<string, unknown>
+      return keys.some((key) => {
+        const value = config[key]
+        return Array.isArray(value) && value.length > 0
+      })
     })
   },
   async deleteDeploymentConfig(workflowId, connectionId) {
