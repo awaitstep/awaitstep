@@ -119,16 +119,21 @@ account.post('/onboarding/complete', async (c) => {
 account.post('/orgs/:orgId/leave', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
-  const org = await db.getOrganizationIfMember(userId, { id: c.req.param('orgId') })
-  if (!org) return c.json({ error: 'Not found' }, 404)
-  // The unit refuses the only owner in its WHERE; on false, read back whether
-  // that was it or the row went in the meantime.
-  if (!(await db.removeOrgMember(org.id, userId, { callerIsOwner: true }))) {
-    return (await db.getOrgRole(org.id, userId)) === null
+  const organizationId = c.req.param('orgId')
+  // The unit takes only a member's row, refuses the only owner in its WHERE
+  // and names the organization left; when it removed nothing, read back
+  // whether they were never in it or are its only owner.
+  const left = await db.removeOrgMember(organizationId, userId, { callerIsOwner: true })
+  if (!left) {
+    return (await db.getOrgRole(organizationId, userId)) === null
       ? c.json({ error: 'Not found' }, 404)
       : c.json({ error: KEEP_AN_OWNER }, 409)
   }
-  await recordAudit(c, { event: 'member.leave', facts: { name: org.name }, organizationId: org.id })
+  await recordAudit(c, {
+    event: 'member.leave',
+    facts: { name: left.organizationName ?? organizationId },
+    organizationId,
+  })
   return c.json({ ok: true })
 })
 

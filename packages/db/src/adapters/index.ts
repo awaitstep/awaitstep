@@ -160,6 +160,7 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -1277,7 +1278,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     userId: string,
     caller: { callerIsOwner: boolean },
-  ): Promise<boolean> {
+  ): Promise<RemovedMember | null> {
     return this._access.removeMember(organizationId, userId, caller)
   }
   listWorkspacePeople(workspaceId: string): Promise<WorkspacePersonRow[]> {

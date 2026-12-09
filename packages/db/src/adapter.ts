@@ -127,6 +127,7 @@ import type {
   ReserveTestSessionLimits,
   ApiKeyAuth,
   ApiKeyListItem,
+  RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
@@ -478,14 +479,15 @@ export interface DatabaseAdapter
   /**
    * Removes them from the organization with every row of theirs and the
    * invitations they sent, as one unit — unless they are its only owner, or
-   * an owner and the caller is not, when nothing changes. Answers whether
-   * this call removed them; on false, `getOrgRole` says why.
+   * an owner and the caller is not, when nothing changes. Answers who this
+   * call removed and from where, as the audit names them; on null,
+   * `getOrgRole` says why.
    */
   removeOrgMember(
     organizationId: string,
     userId: string,
     caller: { callerIsOwner: boolean },
-  ): Promise<boolean>
+  ): Promise<RemovedMember | null>
   listWorkspacePeople(workspaceId: string): Promise<WorkspacePersonRow[]>
   listProjectMembers(projectId: string, viewerId: string): Promise<ProjectMemberRow[]>
   /** The rows behind one person's standing in a workspace; null for an unknown workspace. */

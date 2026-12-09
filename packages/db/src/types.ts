@@ -939,6 +939,13 @@ export interface ApiKeyWorkspaceScope {
   revokedAt: string | null
 }
 
+/** Someone a removal took out of an organization, as its audit row names them and it. */
+export interface RemovedMember {
+  /** Their name, or their email when the name is blank. */
+  personName: string | null
+  organizationName: string | null
+}
+
 /**
  * A key as its pages show it: never its hash, its organization, the key that
  * minted it or who did.

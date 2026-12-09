@@ -559,9 +559,9 @@ describe.each([
 
     it('never leaves the organization without an owner', async () => {
       expect(await h.adapter.setOrgRole('org-acme', 'u-ama', 'admin')).toBe(false)
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true }),
+      ).toBeNull()
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
       expect(await h.adapter.setOrgRole('org-acme', 'u-ben', 'owner')).toBe(true)
       expect(await h.adapter.setOrgRole('org-acme', 'u-ama', 'admin')).toBe(true)
@@ -634,20 +634,21 @@ describe.each([
       const demote = { orgRole: 'admin', projects: [], workspaces: [] }
       await h.adapter.saveAccess('org-acme', 'u-ama', demote, 'u-dan', { callerIsOwner: false })
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: false })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: false }),
+      ).toBeNull()
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('owner')
       await h.adapter.saveAccess('org-acme', 'u-ama', demote, 'u-ben', { callerIsOwner: true })
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBe('admin')
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        true,
+      // The removal names who went and from where: the audit row needs no read of its own.
+      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toEqual(
+        { personName: 'Ama Mensah', organizationName: 'Acme' },
       )
       expect(await h.adapter.getOrgRole('org-acme', 'u-ama')).toBeNull()
       // Already gone: nothing removed this time.
-      expect(await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true })).toBe(
-        false,
-      )
+      expect(
+        await h.adapter.removeOrgMember('org-acme', 'u-ama', { callerIsOwner: true }),
+      ).toBeNull()
     })
 
     it('cancels the invitations someone sent when they stop running the organization', async () => {
