@@ -17,11 +17,13 @@ function readable(credentials: string): Record<string, string> | null {
 
 /**
  * Derives what is not secret about the credentials of connections stored
- * before those facts were kept beside them, so the lists never decrypt to
- * show an account. A row whose credentials can't be read is left for a later
- * tick (it lists as it always did: a pasted token with no account named).
- * Once every row is derived the read finds none, from an index that is then
- * empty. Answers how many rows took their facts.
+ * without those facts beside them (before they were kept, or by a write that
+ * gave none), so the lists never decrypt to show an account. A row whose
+ * credentials can't be read is left as it is (it lists as it always did: a
+ * pasted token with no account named) and is read again each tick, until a
+ * write of its credentials stores its facts. Once every row is derived the
+ * read finds none, from an index that is then empty. Answers how many rows
+ * took their facts.
  */
 export async function deriveConnectionFacts(db: DatabaseAdapter): Promise<number> {
   let derived = 0

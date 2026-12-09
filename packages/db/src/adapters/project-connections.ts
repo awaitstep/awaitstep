@@ -32,7 +32,7 @@ import {
 import { liveOnItsAccount } from './live-deployment.js'
 import { mayBeRunning } from './still-deployed.js'
 import { servesProject } from './connection-reach.js'
-import { authKindField, factColumns, factFields, UNKNOWN_FACTS } from './connection-facts.js'
+import { authKindField, factColumns, factFields } from './connection-facts.js'
 import { ProjectAccountFields, type ProjectAccountTables } from './project-account-fields.js'
 import type { RoleFields } from './role-fields.js'
 
@@ -447,7 +447,7 @@ export class ProjectConnectionsAdapter {
       provider: input.provider,
       name: input.name,
       credentials: await this.encrypt(input.credentials),
-      ...factColumns(input.facts ?? UNKNOWN_FACTS),
+      ...factColumns(input.facts),
       allProjects: false,
       tokenStatus: input.token?.status ?? 'unchecked',
       tokenExpiresAt: input.token?.expiresAt ?? null,

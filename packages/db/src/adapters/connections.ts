@@ -54,7 +54,7 @@ import {
 } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import { isProjectsAccount, servesProject } from './connection-reach.js'
-import { factColumns, factFields, UNKNOWN_FACTS } from './connection-facts.js'
+import { factColumns, factFields } from './connection-facts.js'
 import { liveOnItsAccount } from './live-deployment.js'
 import { lockedLiveVersion } from './live-lock.js'
 import { mayBeRunning, stillDeployed, stillDeployedCount } from './still-deployed.js'
@@ -238,7 +238,7 @@ export class ConnectionsAdapter {
       provider: data.provider,
       name: data.name,
       credentials: await this.encrypt(data.credentials),
-      ...factColumns(data.facts ?? UNKNOWN_FACTS),
+      ...factColumns(data.facts),
       allProjects,
       tokenStatus: data.token?.status ?? 'unchecked',
       tokenExpiresAt: data.token?.expiresAt ?? null,

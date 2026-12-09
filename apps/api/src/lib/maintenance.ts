@@ -135,9 +135,9 @@ export async function runMaintenance(
         new Date(now.getTime() - RUN_NEVER_HEARD_MS).toISOString(),
         now.toISOString(),
       ),
+    'connection facts': () => deriveConnectionFacts(db),
     // The expiry warnings run after the re-check (a fresh expiry warns in the
     // same tick) but never depend on it: a failed re-check still warns.
-    'connection facts': () => deriveConnectionFacts(db),
     'token checks': async () => {
       await recheckConnectionTokens(db, now).catch((err: unknown) => {
         log.error('token re-check failed', {

@@ -25,25 +25,20 @@ export function authKindField(c: AnyTable): SQL<ConnectionFacts['authKind']> {
   return sql<ConnectionFacts['authKind']>`coalesce(${c.authKind}, 'api-token')`
 }
 
-/** The columns a write of credentials sets beside them. */
-export function factColumns(facts: ConnectionFacts): {
+/**
+ * The columns a write of credentials sets beside them. A new row whose write
+ * gave no facts is stored as not derived yet (no kind), like a row from before
+ * the columns: it lists as a pasted token that deploys, with no account named,
+ * until the maintenance pass reads its credentials and stores what they say.
+ */
+export function factColumns(facts: ConnectionFacts | undefined): {
   accountSuffix: string | null
-  authKind: string
+  authKind: string | null
   canDeploy: boolean
 } {
   return {
-    accountSuffix: facts.accountSuffix,
-    authKind: facts.authKind,
-    canDeploy: facts.canDeploy,
+    accountSuffix: facts?.accountSuffix ?? null,
+    authKind: facts?.authKind ?? null,
+    canDeploy: facts?.canDeploy ?? true,
   }
-}
-
-/**
- * For a new row whose write gave no facts (a fixture's; every route gives
- * them): it lists as a pasted token that deploys, with no account named.
- */
-export const UNKNOWN_FACTS: ConnectionFacts = {
-  accountSuffix: null,
-  authKind: 'api-token',
-  canDeploy: true,
 }

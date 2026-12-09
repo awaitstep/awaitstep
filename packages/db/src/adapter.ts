@@ -1437,7 +1437,8 @@ export interface DatabaseAdapter
   /**
    * Stores the workflow's settings for that account. With `replaces` (the stored settings the
    * caller merged over, null for none) it writes only while those are still what is stored, and
-   * answers false when another save got in between: nothing is written over unseen.
+   * answers false when another save got in between. A successful deploy stores the settings it
+   * went out with through its own statement, whatever is stored.
    */
   upsertDeploymentConfig(data: {
     id: string

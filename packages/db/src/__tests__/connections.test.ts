@@ -1216,6 +1216,15 @@ describe.each([
       expect(rows.find((row) => row.id === 'c-b')).toMatchObject(replaced)
       expect((await h.adapter.connectionsMissingFacts(10)).map((row) => row.id)).toEqual(['c-c'])
       expect(await h.adapter.storeConnectionFacts([])).toBe(0)
+      // A new account whose write gave no facts waits to be derived too, and lists the same way.
+      await h.adapter.createConnection({ ...write({ id: 'c-d' }), facts: undefined })
+      expect((await h.adapter.connectionsMissingFacts(10)).map((row) => row.id)).toEqual([
+        'c-c',
+        'c-d',
+      ])
+      expect(
+        (await h.adapter.listConnections('org-acme')).data.find((row) => row.id === 'c-d'),
+      ).toMatchObject({ accountSuffix: null, authKind: 'api-token', canDeploy: true })
     })
   })
 
