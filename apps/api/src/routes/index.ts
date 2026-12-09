@@ -238,7 +238,10 @@ export function createRouter(
   // membership checked either way, never an arbitrary id.
   router.use('/nodes/*', resolveOptionalOrganization)
 
-  // A signed-in request for a workflow item reads its project and the workflow
+  // A workflow's own page: its sections' reads (`routes/item-page.ts`). A
+  // person's alone, said before anything is read for a key that cannot use it.
+  router.use('/workflows/:workflowId/page/*', requireSessionAuth)
+  // A request for a workflow item reads the place it names and the workflow
   // in one statement; `requireProject` and `requireWorkflowAccess` below then
   // stand aside. Ahead of them, so nothing is read twice.
   for (const path of WORKFLOW_ITEM_PATHS) router.use(path, resolveWorkflowScope)
@@ -261,8 +264,6 @@ export function createRouter(
   // The dashboard's own reads answer for a person: session only.
   router.use('/providers', requireSessionAuth)
   router.use('/scope', requireSessionAuth)
-  // A workflow's own page: its sections' reads (`routes/item-page.ts`).
-  router.use('/workflows/:workflowId/page/*', requireSessionAuth)
   // A project's and a workspace's (`routes/place-pages.ts`).
   router.use('/projects/:id/page/*', requireSessionAuth)
   router.use('/workspaces/:id/page/*', requireSessionAuth)

@@ -1,11 +1,17 @@
 import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import type { WorkflowScope } from '@awaitstep/db'
+import type { WorkflowInProjectAccess, WorkflowScope } from '@awaitstep/db'
 import type { AppEnv } from '../types.js'
 import { apiKeyLevel, apiKeyProjectScopes, apiKeyWorkspaceScopes, isSession } from './auth.js'
 import { applyGrantRows } from './access.js'
 import { ORG_KEY_ON_PROJECT } from './key-permissions.js'
-import { MISSING_PROJECT, sessionProjectRef, workspaceParam } from './project.js'
+import {
+  MISSING_PROJECT,
+  keyProjectRef,
+  keyWorkspaceRef,
+  sessionProjectRef,
+  workspaceParam,
+} from './project.js'
 
 /**
  * Whether a scoped key reaches the workflow: a project-level key by the
@@ -19,24 +25,43 @@ function keyReaches(c: Context<AppEnv>, workflow: WorkflowScope): boolean {
 }
 
 /**
- * A signed-in request for a workflow item: the project it names and the
- * workflow, checked in one statement in place of `requireProject` then
- * `requireWorkflowAccess`, which both stand aside once `workflow` is set.
- * Mounted ahead of them on the same paths. A key is left to those two: how it
- * addresses a project is its own set of rules.
+ * A request for a workflow item: the place it names and the workflow, checked
+ * in one statement in place of `requireProject` then `requireWorkflowAccess`,
+ * which both stand aside once `workflow` is set. Mounted ahead of them on the
+ * same paths. A key addresses its place by its own rules (`keyProjectRef`,
+ * `keyWorkspaceRef`), and its set of projects or workspaces rides in the
+ * statement: a workflow outside it is not found, as one its creator cannot open.
  */
 export const resolveWorkflowScope = createMiddleware<AppEnv>(async (c, next) => {
-  if (!isSession(c)) return next()
   const workflowId = c.req.param('workflowId') ?? c.req.param('id')
   if (!workflowId) return c.json({ error: 'Not found' }, 404)
   // Two mounts can match one path (`/x` and `/x/*`): it is resolved once.
   if (c.get('workflow')?.id === workflowId) return next()
-  const ref = sessionProjectRef(c)
-  if (!ref) return c.json({ error: MISSING_PROJECT }, 400)
+  const db = c.get('db')
+  const userId = c.get('userId')
 
-  const found = await c
-    .get('db')
-    .getWorkflowInProject(c.get('userId'), workflowId, ref, workspaceParam(c))
+  let found: WorkflowInProjectAccess | null
+  if (isSession(c)) {
+    const ref = sessionProjectRef(c)
+    if (!ref) return c.json({ error: MISSING_PROJECT }, 400)
+    found = await db.getWorkflowInProject(userId, workflowId, ref, workspaceParam(c))
+  } else if (apiKeyLevel(c) === 'workspace') {
+    const named = keyWorkspaceRef(c)
+    if ('error' in named) return c.json({ error: named.error }, named.status)
+    found = await db.getWorkflowForWorkspaceKey(
+      userId,
+      workflowId,
+      apiKeyWorkspaceScopes(c),
+      named.ref,
+    )
+  } else {
+    const named = keyProjectRef(c)
+    if ('error' in named) return c.json({ error: named.error }, named.status)
+    found = await db.getWorkflowInProject(userId, workflowId, named.ref, workspaceParam(c), {
+      projectIds: apiKeyProjectScopes(c),
+      slug: named.slug,
+    })
+  }
   if (!found) return c.json({ error: 'Not found' }, 404)
 
   c.set('projectId', found.project.id)

@@ -359,6 +359,76 @@ describe.each([
       ).toMatchObject({ named: { slug: 'sales' }, projectGrant: 'member', workspaceGrant: null })
     })
 
+    it('holds a project key’s workflow read to the key’s projects and the slug it named', async () => {
+      const read = (heldTo: { projectIds: string[]; slug?: string }) =>
+        h.adapter.getWorkflowInProject('u-dan', 'wf-ops', { id: 'p-101' }, undefined, heldTo)
+      expect(await read({ projectIds: ['p-202', 'p-101'] })).toMatchObject({
+        workflow: { id: 'wf-ops' },
+        project: { id: 'p-101' },
+      })
+      expect(await read({ projectIds: ['p-101'], slug: 'project-101' })).not.toBeNull()
+      // Outside the key's set, a key that reaches nothing, a slug that is another project's.
+      expect(await read({ projectIds: ['p-202'] })).toBeNull()
+      expect(await read({ projectIds: [] })).toBeNull()
+      expect(await read({ projectIds: ['p-101', 'p-202'], slug: 'project-202' })).toBeNull()
+    })
+
+    it('finds a workspace key’s workflow only when it and the workspace addressed are the key’s and open to its creator', async () => {
+      const both = ['ws-sales', 'ws-ops']
+      const read = (userId: string, workflowId: string, ids: string[], named: object) =>
+        h.adapter.getWorkflowForWorkspaceKey(
+          userId,
+          workflowId,
+          ids,
+          named as { id: string } | { slug: string },
+        )
+      // The workspace addressed need not be the workflow's own: the roles are the workflow's.
+      expect(await read('u-dan', 'wf-ops', both, { slug: 'sales' })).toMatchObject({
+        workflow: { id: 'wf-ops' },
+        project: { id: 'p-101', organizationId: 'org-acme' },
+        named: { id: 'ws-sales', slug: 'sales' },
+        projectGrant: 'member',
+        workspaceGrant: null,
+      })
+      expect(await read('u-dan', 'wf-ops', both, { id: 'ws-ops' })).toMatchObject({
+        named: { id: 'ws-ops' },
+      })
+      // The workflow's workspace is not the key's; the workspace addressed is not the key's.
+      expect(await read('u-dan', 'wf-ops', ['ws-sales'], { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', ['ws-ops'], { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', ['ws-ops'], { slug: 'sales' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', [], { id: 'ws-ops' })).toBeNull()
+      // Another project's workspace, though the key (wrongly) lists it; a slug that is not there.
+      expect(await read('u-dan', 'wf-ops', [...both, 'ws-202'], { id: 'ws-202' })).toBeNull()
+      expect(await read('u-dan', 'wf-ops', both, { slug: 'nope' })).toBeNull()
+      // The creator cannot open the workflow's workspace, or the one addressed.
+      expect(await read('u-eve', 'wf-ops', both, { id: 'ws-sales' })).toBeNull()
+      expect(await read('u-eve', 'wf-sales', both, { id: 'ws-ops' })).toBeNull()
+      expect(await read('u-eve', 'wf-sales', both, { slug: 'sales' })).toMatchObject({
+        workspaceGrant: 'viewer',
+      })
+      // Someone outside the organization.
+      expect(await read('u-cleo', 'wf-sales', both, { id: 'ws-sales' })).toBeNull()
+    })
+
+    it('finds the workspace a workspace key names by slug only among the key’s own', async () => {
+      const read = (userId: string, among: string[], slug = 'sales') =>
+        h.adapter.getWorkspaceIfMember(userId, { slug, among })
+      expect(await read('u-dan', ['ws-ops', 'ws-sales'])).toMatchObject({
+        workspaceId: 'ws-sales',
+        projectId: 'p-101',
+        organizationId: 'org-acme',
+        projectGrant: 'member',
+      })
+      expect(await read('u-dan', ['ws-ops'])).toBeNull()
+      expect(await read('u-dan', [])).toBeNull()
+      // `default` is a slug in two projects: only the key's own workspace answers.
+      expect(await read('u-ama', ['ws-202'], 'default')).toMatchObject({ workspaceId: 'ws-202' })
+      // One its creator cannot open, and someone outside the organization.
+      expect(await read('u-eve', ['ws-ops', 'ws-sales'], 'ops')).toBeNull()
+      expect(await read('u-cleo', ['ws-sales'])).toBeNull()
+    })
+
     it('lists only workflows, runs and deployments in workspaces the viewer can open', async () => {
       const eve = await h.adapter.listWorkflowsWithStatus('p-101', undefined, {
         visibleTo: 'u-eve',

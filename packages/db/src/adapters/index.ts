@@ -221,6 +221,8 @@ import type {
   WorkspaceIds,
   WorkspaceRef,
   WorkspaceInProjectRef,
+  KeyWorkspaceRef,
+  KeyProjectHold,
   OrgListing,
   ScopeRows,
   ScopeSlugs,
@@ -852,7 +854,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<ProjectAccess | null> {
     return this._scope.getProjectIfMember(userId, ref, workspace)
   }
-  getWorkspaceIfMember(userId: string, ref: WorkspaceRef): Promise<WorkspaceAccess | null> {
+  getWorkspaceIfMember(
+    userId: string,
+    ref: WorkspaceRef | KeyWorkspaceRef,
+  ): Promise<WorkspaceAccess | null> {
     return this._scope.getWorkspaceIfMember(userId, ref)
   }
   getWorkflowForUser(userId: string, workflowId: string): Promise<WorkflowAccess | null> {
@@ -863,8 +868,17 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
+    heldTo?: KeyProjectHold,
   ): Promise<WorkflowInProjectAccess | null> {
-    return this._scope.getWorkflowInProject(userId, workflowId, ref, workspace)
+    return this._scope.getWorkflowInProject(userId, workflowId, ref, workspace, heldTo)
+  }
+  getWorkflowForWorkspaceKey(
+    userId: string,
+    workflowId: string,
+    workspaceIds: readonly string[],
+    named: WorkspaceInProjectRef,
+  ): Promise<WorkflowInProjectAccess | null> {
+    return this._scope.getWorkflowForWorkspaceKey(userId, workflowId, workspaceIds, named)
   }
   getWorkspaceInProject(
     projectId: string,

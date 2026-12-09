@@ -640,12 +640,16 @@ const mockDb: DatabaseAdapter = {
     const w =
       'id' in ref
         ? store.workspaces.get(ref.id)
-        : [...store.workspaces.values()].find(
-            (x) =>
-              ref.org === TEST_ORG_SLUG &&
-              store.projects.get(x.projectId)?.slug === ref.project &&
-              x.slug === ref.workspace,
-          )
+        : 'among' in ref
+          ? [...store.workspaces.values()].find(
+              (x) => x.slug === ref.slug && ref.among.includes(x.id),
+            )
+          : [...store.workspaces.values()].find(
+              (x) =>
+                ref.org === TEST_ORG_SLUG &&
+                store.projects.get(x.projectId)?.slug === ref.project &&
+                x.slug === ref.workspace,
+            )
     if (!w) return null
     const project = store.projects.get(w.projectId)
     if (!project || project.organizationId !== TEST_ORG_ID) return null
@@ -667,10 +671,21 @@ const mockDb: DatabaseAdapter = {
     const { envVars: _e, triggerCode: _t, dependencies: _d, deployConfig: _c, ...workflow } = stored
     return { workflow, organizationId: project.organizationId, ...testGrantRows() }
   },
-  async getWorkflowInProject(userId, workflowId, ref, workspace) {
+  async getWorkflowInProject(userId, workflowId, ref, workspace, heldTo) {
     const found = await this.getWorkflowForUser(userId, workflowId)
     const scope = await this.getProjectIfMember(userId, ref, workspace)
     if (!found || !scope || found.workflow.projectId !== scope.project.id) return null
+    // A project key's hold: one of its projects, with the slug it named beside an id.
+    if (heldTo && !heldTo.projectIds.includes(scope.project.id)) return null
+    if (heldTo?.slug !== undefined && scope.project.slug !== heldTo.slug) return null
+    const { id, organizationId, name } = scope.project
+    return { ...found, project: { id, organizationId, name }, named: scope.workspace }
+  },
+  async getWorkflowForWorkspaceKey(userId, workflowId, workspaceIds, named) {
+    const found = await this.getWorkflowForUser(userId, workflowId)
+    if (!found || !workspaceIds.includes(found.workflow.workspaceId)) return null
+    const scope = await this.getProjectIfMember(userId, { id: found.workflow.projectId }, named)
+    if (!scope?.workspace || !workspaceIds.includes(scope.workspace.id)) return null
     const { id, organizationId, name } = scope.project
     return { ...found, project: { id, organizationId, name }, named: scope.workspace }
   },

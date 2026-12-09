@@ -112,6 +112,8 @@ export type {
   WorkspaceIds,
   WorkspaceRef,
   WorkspaceInProjectRef,
+  KeyWorkspaceRef,
+  KeyProjectHold,
   ProjectRef,
   ProjectListItem,
   ProjectOverview,

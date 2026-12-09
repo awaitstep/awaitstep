@@ -151,6 +151,8 @@ import type {
   WorkspaceIds,
   WorkspaceRef,
   WorkspaceInProjectRef,
+  KeyWorkspaceRef,
+  KeyProjectHold,
   ProjectRef,
   ProjectListItem,
   ProjectLocks,
@@ -308,7 +310,11 @@ export interface DatabaseAdapter
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
   ): Promise<ProjectAccess | null>
-  getWorkspaceIfMember(userId: string, ref: WorkspaceRef): Promise<WorkspaceAccess | null>
+  /** A workspace the caller can open: by id, by its URL's slugs, or (a workspace key) by slug among the key's own. */
+  getWorkspaceIfMember(
+    userId: string,
+    ref: WorkspaceRef | KeyWorkspaceRef,
+  ): Promise<WorkspaceAccess | null>
   /** A workspace of a project, by id or slug, with no visibility check (a key's project pin). */
   getWorkspaceInProject(projectId: string, ref: WorkspaceInProjectRef): Promise<WorkspaceIds | null>
   /** The workflow with the caller's rows in its workspace, if they can open that workspace. */
@@ -317,12 +323,25 @@ export interface DatabaseAdapter
    * {@link getProjectIfMember} and {@link getWorkflowForUser} as one statement:
    * the workflow if it is that project's and the caller can open both, and,
    * with `workspace`, only if that workspace is the project's and theirs to open.
+   * A project key passes `heldTo`: the project must be one of the key's.
    */
   getWorkflowInProject(
     userId: string,
     workflowId: string,
     ref: ProjectRef,
     workspace?: WorkspaceInProjectRef,
+    heldTo?: KeyProjectHold,
+  ): Promise<WorkflowInProjectAccess | null>
+  /**
+   * The workflow a workspace key asks for, in one statement: it and the
+   * workspace the key addresses are both among the key's workspaces, in one
+   * project, and open to the key's creator.
+   */
+  getWorkflowForWorkspaceKey(
+    userId: string,
+    workflowId: string,
+    workspaceIds: readonly string[],
+    named: WorkspaceInProjectRef,
   ): Promise<WorkflowInProjectAccess | null>
   listOrganizationsForMember(userId: string): Promise<OrgListing[]>
   /** What `/{org}/{project}/{workspace}` names, with the rows the caller's roles come from. */

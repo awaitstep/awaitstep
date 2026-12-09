@@ -1158,6 +1158,18 @@ export type WorkspaceRef = { id: string } | { org: string; project: string; work
 /** A workspace within a project the caller already holds: by id or by slug. */
 export type WorkspaceInProjectRef = { id: string } | { slug: string }
 
+/** A workspace as a workspace key names it by slug: the one with that slug among the key's own. */
+export interface KeyWorkspaceRef {
+  slug: string
+  among: readonly string[]
+}
+
+/** What a project key holds a read to: its own projects, and the slug it named beside an id. */
+export interface KeyProjectHold {
+  projectIds: readonly string[]
+  slug?: string
+}
+
 export interface OrgMemberSummary {
   id: string
   name: string

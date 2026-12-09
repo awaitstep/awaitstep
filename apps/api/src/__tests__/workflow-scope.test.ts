@@ -105,15 +105,88 @@ describe('a workflow item’s access', () => {
     expect(res.status).toBe(status)
   })
 
-  it('leaves a key to the project it addresses, then the workflow', async () => {
+  it('is one read for a project key too, held to the key’s projects in the statement', async () => {
+    const hold = { projectIds: [TEST_PROJECT_ID], slug: undefined }
+    const found = await mockDb.getWorkflowInProject(
+      TEST_USER_ID,
+      'wf-1',
+      { id: TEST_PROJECT_ID },
+      undefined,
+      hold,
+    )
     const reads = accessReads()
-    const res = await app.request(`/api/workflows/wf-1?projectId=${TEST_PROJECT_ID}`, {
+    reads.merged.mockResolvedValue(found)
+    // The key reaches one project, so it need not name it.
+    const res = await app.request('/api/workflows/wf-1', {
       headers: { Authorization: `Bearer ${KEY}` },
     })
     expect(res.status).toBe(200)
-    expect(reads.merged).not.toHaveBeenCalled()
-    expect(reads.project).toHaveBeenCalledTimes(1)
-    expect(reads.workflow).toHaveBeenCalledTimes(1)
+    expect(reads.merged).toHaveBeenCalledTimes(1)
+    expect(reads.merged).toHaveBeenCalledWith(
+      TEST_USER_ID,
+      'wf-1',
+      { id: TEST_PROJECT_ID },
+      undefined,
+      hold,
+    )
+    expect(reads.project).not.toHaveBeenCalled()
+    expect(reads.workflow).not.toHaveBeenCalled()
+  })
+
+  it('is one read for a workspace key, held to the key’s workspaces', async () => {
+    const WORKSPACE_KEY = 'ask_workflow-scope-ws-key'
+    await mockDb.createApiKey({
+      id: 'key-ws',
+      level: 'workspace',
+      organizationId: TEST_ORG_ID,
+      projectId: TEST_PROJECT_ID,
+      workspaceIds: [TEST_WORKSPACE_ID],
+      createdBy: TEST_USER_ID,
+      name: 'workspace key',
+      keyHash: await hashApiKey(WORKSPACE_KEY),
+      keyPrefix: WORKSPACE_KEY.slice(0, 8),
+      scopes: '["read"]',
+      permissions: JSON.stringify(presetPermissions('workspace', 'full')),
+      expiresAt: null,
+    })
+    // The fake answers the one read from the two it stands for, so it is answered ahead of them.
+    const found = await mockDb.getWorkflowForWorkspaceKey(
+      TEST_USER_ID,
+      'wf-1',
+      [TEST_WORKSPACE_ID],
+      { id: TEST_WORKSPACE_ID },
+    )
+    const reads = {
+      ...accessReads(),
+      forKey: vi.spyOn(mockDb, 'getWorkflowForWorkspaceKey').mockResolvedValue(found),
+      workspace: vi.spyOn(mockDb, 'getWorkspaceIfMember'),
+    }
+    const ask = (query = '') =>
+      app.request(`/api/workflows/wf-1${query}`, {
+        headers: { Authorization: `Bearer ${WORKSPACE_KEY}` },
+      })
+    expect((await ask()).status).toBe(200)
+    expect((await ask('?workspace=default')).status).toBe(200)
+    expect(reads.forKey).toHaveBeenCalledTimes(2)
+    expect(reads.forKey).toHaveBeenLastCalledWith(TEST_USER_ID, 'wf-1', [TEST_WORKSPACE_ID], {
+      slug: 'default',
+    })
+    // A workspace outside the key's set is refused before anything is read.
+    expect((await ask('?workspaceId=ws-other')).status).toBe(404)
+    expect(reads.forKey).toHaveBeenCalledTimes(2)
+    for (const other of [reads.merged, reads.project, reads.workflow, reads.workspace]) {
+      expect(other).not.toHaveBeenCalled()
+    }
+  })
+
+  it('tells a key a workflow’s page is a person’s before reading anything', async () => {
+    const reads = accessReads()
+    const res = await app.request('/api/workflows/wf-nope/page/place?projectId=p-nope', {
+      headers: { Authorization: `Bearer ${KEY}` },
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'This endpoint requires session authentication' })
+    for (const read of Object.values(reads)) expect(read).not.toHaveBeenCalled()
   })
 })
 
