@@ -112,12 +112,9 @@ export function applyProbe(
       // The run's own last word, where there was one, is when it was stopped; the asking came some time after.
       // A pause already known keeps its time: a step the pause waited for may have moved the status meanwhile.
       if (!inPause(run)) run.pausedAt = Math.max(held?.at ?? now, run.resumedAt + 1)
-      if (!changed) {
-        run.statusAt = now
-        run.runRev = ++run.rev
-      }
+      const said = !changed && sayStillSo(run, now, cfg)
       if (changed || wasFinal) sendBy(run, now)
-      else sendPaced(run, now, cfg, rand)
+      else if (said) sendPaced(run, now, cfg, rand)
       backOff(run, now, cfg)
       return
     }
@@ -152,12 +149,9 @@ export function applyProbe(
         run.nextCheckAt = Math.min(run.expectBy, now + cfg.maxCheckEveryMs)
       } else backOff(run, now, cfg)
       // "Checked, still going": the app hears that the tracker is alive.
-      if (!changed) {
-        run.statusAt = now
-        run.runRev = ++run.rev
-      }
+      const said = !changed && sayStillSo(run, now, cfg)
       if (changed || wasFinal) sendBy(run, now)
-      else sendPaced(run, now, cfg, rand)
+      else if (said) sendPaced(run, now, cfg, rand)
       return
     }
     case 'gone': {
@@ -201,4 +195,16 @@ export function applyProbe(
       return
     }
   }
+}
+
+/**
+ * A check that found the run as it was is told to the app, so it knows the tracker is alive, but not at every
+ * check: an open run page has the tracker check every two seconds, and each one told was a delivery and a
+ * row written for nothing new. Whether it was told.
+ */
+function sayStillSo(run: RunState, now: number, cfg: TrackerConfig): boolean {
+  if (now - run.statusAt < cfg.stillSoEveryMs) return false
+  run.statusAt = now
+  run.runRev = ++run.rev
+  return true
 }

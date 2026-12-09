@@ -139,6 +139,35 @@ describe('deliveries', () => {
   })
 
   // Pace: the first word goes at once; steps of a run in progress go at most once a pace; the end at once.
+  // An app that is up and says no for a day will not say yes: the workflow or its account is gone, or its
+  // token was signed with a secret the app no longer has. Such a run was tried about 500 times over 30 days.
+  it('gives up a run the app has refused for a day, but not one it took a delivery of meanwhile', () => {
+    const DAY = TRACKER_DEFAULTS.maxRefusedMs
+    const t = tracker()
+    t.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
+    t.fail({ refused: true }, 1_000)
+    t.fail({ refused: true }, DAY + 999)
+    want(t.run.expiresAt > DAY + 999 && t.run.nextSendAt !== null, 'given up within the day')
+    // No answer is an app that may be down, not one that said no.
+    t.fail({}, 2 * DAY)
+    want(
+      t.run.expiresAt > 2 * DAY && t.run.nextSendAt !== null,
+      'given up for a send left unanswered',
+    )
+    t.fail({ refused: true }, 2 * DAY)
+    want(t.run.expiresAt === 2 * DAY, `refused for two days and kept until ${t.run.expiresAt}`)
+    want(!sendDue(t.run, 3 * DAY), 'a run given up is still sent')
+
+    const u = tracker()
+    u.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
+    u.fail({ refused: true }, 1_000)
+    const taken = u.delivery()
+    u.ack(taken.rev, 2_000, taken)
+    u.events([{ t: 'step-end', ...step, attempt: 1, status: 'complete', output: '1', at: 5, expectBy: 100 }], 3_000) // prettier-ignore
+    u.fail({ refused: true }, DAY + 1_000)
+    want(u.run.expiresAt > DAY + 1_000, 'the day did not start again after a delivery was taken')
+  })
+
   it('sends the first word at once, a step of a run in progress once a pace, the end at once', async () => {
     const t = tracker()
     t.events([{ t: 'step-start', ...step, attempt: 1, at: 0, expectBy: 100 }], 0)
