@@ -316,6 +316,38 @@ describe('workspace routes', () => {
       expect((await mockDb.getWorkflowById('wf-2'))?.workspaceId).toBe(TEST_WORKSPACE_ID)
     })
 
+    it('moves in one write, and reads the target only when nothing moved', async () => {
+      const ops = await (await app.request(byId('/api/workspaces'), json({ name: 'Ops' }))).json()
+      await mockDb.createWorkflow({
+        id: 'wf-1',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'A',
+      })
+      const targetReads = () =>
+        read.mock.calls.filter(([, ref]) => 'id' in ref && ref.id === ops.id).length
+      const read = vi.spyOn(mockDb, 'getWorkspaceIfMember')
+      const move = vi.spyOn(mockDb, 'moveWorkflowsToWorkspace')
+      const post = (workflowIds: string[]) =>
+        app.request(
+          `/api/workspaces/${TEST_WORKSPACE_ID}/move-workflows`,
+          json({ workflowIds, targetWorkspaceId: ops.id }),
+        )
+
+      expect(await (await post(['wf-1'])).json()).toEqual({ moved: ['wf-1'] })
+      // The write carries who is moving them: it checks their role in the target itself.
+      expect(move).toHaveBeenCalledWith(TEST_WORKSPACE_ID, ops.id, ['wf-1'], TEST_USER_ID)
+      expect(targetReads()).toBe(0)
+
+      // Already moved: nothing does, and only then is the target read to say why.
+      const again = await post(['wf-1'])
+      expect(again.status).toBe(200)
+      expect(await again.json()).toEqual({ moved: [] })
+      expect(targetReads()).toBe(1)
+      read.mockRestore()
+      move.mockRestore()
+    })
+
     it('is not found for a target in another project', async () => {
       await mockDb.createProject({
         id: 'p-other',

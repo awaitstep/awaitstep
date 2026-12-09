@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, ne, notExists, sql, aliasedTable, type SQL } from 'drizzle-orm'
 import type {
+  MovedWorkflow,
   CreateWorkspaceData,
   LockRow,
   WorkspaceLocks,
@@ -366,20 +367,24 @@ export class WorkspacesAdapter {
 
   /**
    * Moves `workflowIds` from one workspace to another in the same project.
-   * The target's project is checked by the statement, so a target elsewhere
-   * moves nothing. Returns the ids that moved.
+   * The statement carries its own checks, so nothing is read before it: the
+   * target is the source's project's, and `movedBy` may edit there (Editor or
+   * Admin). A target elsewhere, or one they cannot build in, moves nothing.
+   * Answers what moved, each with the target's name.
    */
   async moveWorkflows(
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]> {
+    movedBy: string,
+  ): Promise<MovedWorkflow[]> {
     if (workflowIds.length === 0) return []
     const wf = this.t.workflows
     const source = aliasedTable(this.t.workspaces, 'source')
     const target = aliasedTable(this.t.workspaces, 'target')
+    const named = aliasedTable(this.t.workspaces, 'moved_to')
     const sameProject = sql`exists (select 1 from ${aliasedFrom(source)} inner join ${aliasedFrom(target)} on ${target.projectId} = ${source.projectId} where ${source.id} = ${fromWorkspaceId} and ${target.id} = ${toWorkspaceId})`
-    const rows = await this.db
+    const rows: MovedWorkflow[] = await this.db
       .update(wf)
       .set({ workspaceId: toWorkspaceId, updatedAt: new Date().toISOString() })
       .where(
@@ -388,9 +393,14 @@ export class WorkspacesAdapter {
           sql`${wf.id} in ${idList(this.dialect, workflowIds)}`,
           eq(wf.workspaceId, fromWorkspaceId),
           sameProject,
+          this.fields.roles.workflowEditable(movedBy, toWorkspaceId),
         ),
       )
-      .returning({ id: wf.id, name: wf.name })
+      .returning({
+        id: wf.id,
+        name: wf.name,
+        movedTo: sql<string>`(select ${named.name} from ${aliasedFrom(named)} where ${named.id} = ${toWorkspaceId})`,
+      })
     return rows
   }
 }

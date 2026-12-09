@@ -110,6 +110,7 @@ import type {
   InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
+  MovedWorkflow,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -418,12 +419,19 @@ export interface DatabaseAdapter
    * project is locked (the project's lock decides for every workspace in it).
    */
   setWorkspaceLock(id: string, userId: string, locked: boolean): Promise<LockRow | null>
-  /** The workflows that moved, by id and name; a target outside the source's project moves none. */
+  /**
+   * Moves workflows to another workspace of the same project, in one
+   * statement that carries its own checks: the target is the source's
+   * project's, and `movedBy` may edit there (Editor or Admin). Answers what
+   * moved, each with the target's name; none when a check fails or no id is
+   * in the source.
+   */
   moveWorkflowsToWorkspace(
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]>
+    movedBy: string,
+  ): Promise<MovedWorkflow[]>
   /** `now` places `byHour`'s 24-hour window (tests pin it). */
   listWorkspaceRuns(
     workspaceId: string,

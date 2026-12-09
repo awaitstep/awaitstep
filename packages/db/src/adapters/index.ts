@@ -212,6 +212,7 @@ import type {
   InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
+  MovedWorkflow,
   Workspace,
   WorkspaceOverview,
   WorkspaceIds,
@@ -966,8 +967,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     fromWorkspaceId: string,
     toWorkspaceId: string,
     workflowIds: string[],
-  ): Promise<{ id: string; name: string }[]> {
-    return this._workspaces.moveWorkflows(fromWorkspaceId, toWorkspaceId, workflowIds)
+    movedBy: string,
+  ): Promise<MovedWorkflow[]> {
+    return this._workspaces.moveWorkflows(fromWorkspaceId, toWorkspaceId, workflowIds, movedBy)
   }
   listWorkspaceRuns(
     workspaceId: string,

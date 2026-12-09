@@ -43,6 +43,7 @@ import type {
 } from '@awaitstep/codegen'
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
+import { rolesOf } from '../lib/scope-records.js'
 
 const store = {
   workflows: new Map<string, Workflow>(),
@@ -807,16 +808,21 @@ const mockDb: DatabaseAdapter = {
       if (wf.workspaceId === id) store.workflows.delete(wfId)
     return true
   },
-  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds) {
+  async moveWorkflowsToWorkspace(fromWorkspaceId, toWorkspaceId, workflowIds, movedBy) {
     const from = store.workspaces.get(fromWorkspaceId)
     const to = store.workspaces.get(toWorkspaceId)
     if (!from || !to || from.projectId !== to.projectId) return []
-    const moved: { id: string; name: string }[] = []
+    // As the real statement: only someone who may edit in the target moves anything.
+    // Judged here rather than through `getWorkspaceIfMember`, which the route reads only on a miss.
+    const inTestOrg = store.projects.get(to.projectId)?.organizationId === TEST_ORG_ID
+    const role = memberOfTestOrg(movedBy) && inTestOrg && rolesOf(testGrantRows()).workspaceRole
+    if (role !== 'editor' && role !== 'admin') return []
+    const moved: { id: string; name: string; movedTo: string }[] = []
     for (const id of workflowIds) {
       const wf = store.workflows.get(id)
       if (!wf || wf.workspaceId !== fromWorkspaceId) continue
       store.workflows.set(id, { ...wf, workspaceId: toWorkspaceId, updatedAt: now() })
-      moved.push({ id, name: wf.name })
+      moved.push({ id, name: wf.name, movedTo: to.name })
     }
     return moved
   },

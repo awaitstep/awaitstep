@@ -1433,6 +1433,13 @@ export interface UpdateWorkspaceData {
   colour?: string
 }
 
+/** A workflow that moved to another workspace, with that workspace's name. */
+export interface MovedWorkflow {
+  id: string
+  name: string
+  movedTo: string
+}
+
 export type RunResultFilter = 'succeeded' | 'failed' | 'running'
 
 export interface WorkspaceRunFilter {

@@ -194,6 +194,7 @@ export type {
   InstalledNodeBundle,
   CreateVersionData,
   UpdateVersionData,
+  MovedWorkflow,
   WorkflowRunStep,
   RunStepKind,
   RunStepStatus,

@@ -349,7 +349,13 @@ describe('/api/members', () => {
       const asViewerThere = await move('u-eve')
       expect(asViewerThere.status).toBe(403)
       expect((await asViewerThere.json()).error).toBe(ACCESS_REASONS.needsEditor)
-      expect(await (await move('u-ama')).json()).toEqual({ moved: ['wf-sales'] })
+      // The move itself refused both: the workflow is where it was.
+      expect((await h.adapter.getWorkflowById('wf-sales'))!.workspaceId).toBe('ws-sales')
+      await h.adapter.setWorkspaceGrant('ws-ops', 'u-eve', 'editor')
+      expect(await (await move('u-eve')).json()).toEqual({ moved: ['wf-sales'] })
+      expect((await h.adapter.getWorkflowById('wf-sales'))!.workspaceId).toBe('ws-ops')
+      // Gone from Sales now: nothing moves, and that is not an error.
+      expect(await (await move('u-ama')).json()).toEqual({ moved: [] })
     })
   })
 

@@ -60,7 +60,7 @@ describe.each([
         updatedAt: '2026-10-20T00:00:00.000Z',
       })),
     )
-    const moved = await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ids)
+    const moved = await h.adapter.moveWorkflowsToWorkspace('ws-sales', 'ws-ops', ids, 'u-ama')
     expect(moved.map((w) => w.id).sort()).toEqual(ids.slice(0, 5).sort())
     expect(await h.count('workflows', "workspace_id = 'ws-ops'")).toBe(5)
   })
