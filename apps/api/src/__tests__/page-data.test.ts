@@ -110,11 +110,10 @@ describe('page summaries', () => {
       role: 'admin',
       inherited: true,
     })
+    // Only what the tiles draw: what is failing comes with `needsAttention`.
     expect(keys(body.counts)).toEqual([
       'deployed',
-      'failing',
       'functions',
-      'lastRunAt',
       'runs24h',
       'sharedOut',
       'workflows',
