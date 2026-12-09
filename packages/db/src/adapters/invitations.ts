@@ -53,20 +53,11 @@ export interface InvitationTables extends OverviewTables {
   invitationPlaces: unknown
 }
 
-type PendingRow = Omit<InvitationRow, 'role' | 'inviter' | 'places'> & {
-  role: string | null
-  inviterId: string
-  inviterName: string
-  places: unknown
-}
+/** A listed invitation as its statement answers it: shaped there, but for its places' JSON. */
+type PendingRow = Omit<InvitationRow, 'places'> & { places: unknown }
 
-function invitationRow({ inviterId, inviterName, ...row }: PendingRow): InvitationRow {
-  return {
-    ...row,
-    role: row.role ?? 'member',
-    inviter: { id: inviterId, name: inviterName },
-    places: readJsonArray<InvitationPlaceRow>(row.places),
-  }
+function invitationRow(row: PendingRow): InvitationRow {
+  return { ...row, places: readJsonArray<InvitationPlaceRow>(row.places) }
 }
 
 /**
@@ -439,13 +430,12 @@ export class InvitationsAdapter {
       fields: {
         id: i.id,
         email: i.email,
-        role: i.role,
-        status: i.status,
+        // An invitation written without a role is a Member's.
+        role: sql<string>`coalesce(${i.role}, 'member')`,
         expiresAt: i.expiresAt,
         createdAt: i.createdAt,
         askedForNewAt: i.askedForNewAt,
-        inviterId: u.id,
-        inviterName: u.name,
+        inviter: { id: u.id, name: u.name },
         places: this.places(i.id, viewerId),
       },
       pending: and(
@@ -715,7 +705,7 @@ export class InvitationsAdapter {
         id: i.id,
         org: { slug: o.slug, name: o.name, logo: o.logo },
         inviterName: u.name,
-        role: i.role,
+        role: sql<string>`coalesce(${i.role}, 'member')`,
         expiresAt: i.expiresAt,
         places: this.places(i.id),
       })
@@ -730,12 +720,9 @@ export class InvitationsAdapter {
         ),
       )
       .orderBy(sql`${i.createdAt} desc`, asc(i.id))
-    return rows.map(
-      (row: Omit<PendingInvitationRow, 'places'> & { role: string | null; places: unknown }) => ({
-        ...row,
-        role: row.role ?? 'member',
-        places: readJsonArray<InvitationPlaceRow>(row.places),
-      }),
-    )
+    return rows.map((row: Omit<PendingInvitationRow, 'places'> & { places: unknown }) => ({
+      ...row,
+      places: readJsonArray<InvitationPlaceRow>(row.places),
+    }))
   }
 }
