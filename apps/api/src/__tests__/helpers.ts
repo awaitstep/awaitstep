@@ -1161,6 +1161,9 @@ const mockDb: DatabaseAdapter = {
   async purgeNotifications() {
     return 0
   },
+  async purgeExpiredVerifications() {
+    return 0
+  },
   async getReleaseVisit() {
     return notMocked('getReleaseVisit')
   },
@@ -1740,6 +1743,17 @@ const mockDb: DatabaseAdapter = {
       })
     }
     return { taken: true, runId: run.id, becameErrored }
+  },
+  async purgeRuns(before, limit, skip = 0) {
+    const ended: string[] = [...TERMINAL_RUN_STATUSES, 'lost']
+    const old = [...store.runs.values()]
+      .filter(
+        (run) => run.createdAt < before && run.updatedAt < before && ended.includes(run.status),
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .slice(skip, skip + limit)
+    for (const run of old) store.runs.delete(run.id)
+    return old.length
   },
   async markRunsNotHeardFrom(before, neverBefore, at) {
     const ended: string[] = [...TERMINAL_RUN_STATUSES, 'lost']

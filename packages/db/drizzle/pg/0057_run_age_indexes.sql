@@ -1,0 +1,2 @@
+CREATE INDEX "idx_workflow_runs_created" ON "workflow_runs" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "idx_workflow_runs_open" ON "workflow_runs" USING btree ("created_at") WHERE status not in ('complete', 'errored', 'terminated', 'lost');

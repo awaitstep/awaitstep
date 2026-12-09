@@ -65,6 +65,13 @@ export const workflowRuns = pgTable(
   // One workflow's runs, newest first or since a time; also serves workflow-only lookups.
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
+    // Every run by age: what the retention purge deletes from the old end of.
+    index('idx_workflow_runs_created').on(table.createdAt),
+    // The runs still going, by age: the hourly "not heard from" sweep reads these and no others. The
+    // condition is the sweep's own, written the same way, so the planner can tell the index serves it.
+    index('idx_workflow_runs_open')
+      .on(table.createdAt)
+      .where(sql`status not in ('complete', 'errored', 'terminated', 'lost')`),
     // One run per instance of a workflow on an account: two requests that start
     // the same instance at once record it once.
     uniqueIndex('uq_workflow_runs_instance').on(
