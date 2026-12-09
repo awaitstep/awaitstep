@@ -26,7 +26,9 @@ export function tooManyRequests(windowMs: number): string {
  * between processes. That holds on the single-process Node deployment; on
  * Workers every isolate counts on its own, so these limits are loose there
  * and Cloudflare's own rate-limiting rules are the real brake (the Workers
- * install guide says so). Keyed by the address app.ts resolves — IPv6 by /64.
+ * install guide says so). The few that guard a cost (a mail sent, a run
+ * recorded) are counted again in one place for all isolates, where the entry
+ * supplies a `SharedLimit`. Keyed by the address app.ts resolves — IPv6 by /64.
  */
 export function createRateLimiter(config: {
   windowMs: number

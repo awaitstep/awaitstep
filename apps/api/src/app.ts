@@ -1,5 +1,8 @@
 import { runReportRoutes } from './routes/run-reports.js'
 import { RUN_REPORTS_PATH, type RunReports } from './lib/run-reports.js'
+import type { SharedLimits } from './lib/shared-limit.js'
+import { rateLimitKey } from './lib/client-ip.js'
+import { tooManyRequests } from './middleware/rate-limit.js'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
@@ -141,11 +144,16 @@ export interface AppDeps {
   releaseNotes?: readonly ReleaseNote[]
   /** Deploys report their runs' starts and ends here; absent, they report nothing. */
   runReports?: RunReports
+  /** Limits counted across every copy of the app; absent, each copy counts on its own. */
+  sharedLimits?: SharedLimits
   /** Keeps work going past the response it began in; absent, nothing cuts it off (Node). */
   runInBackground?: RunInBackground
 }
 
 const unheld: RunInBackground = (work) => void work.catch(() => {})
+
+/** Where a sign-in link is asked for: each request mails someone. */
+const SIGN_IN_LINK_PATH = '/api/auth/sign-in/magic-link'
 
 export function createApp(deps: AppDeps) {
   const log = deps.logger ?? createLogger('app')
@@ -313,7 +321,17 @@ export function createApp(deps: AppDeps) {
   // and OAuth callbacks included — removed for this one.
   // A keys-only entry signs no one in.
   if (acceptedAuth !== 'keys') {
-    app.on(['POST', 'GET'], '/api/auth/*', (c) => {
+    const signInLimit = deps.sharedLimits?.signIn
+    app.on(['POST', 'GET'], '/api/auth/*', async (c) => {
+      // better-auth's own count of these is per copy of the app: each request mails someone.
+      if (
+        signInLimit &&
+        c.req.method === 'POST' &&
+        c.req.path === SIGN_IN_LINK_PATH &&
+        !(await signInLimit.take(rateLimitKey(c.get('clientIp'))))
+      ) {
+        return c.json({ error: tooManyRequests(60_000) }, 429)
+      }
       const headers = headersForAuth(c.req.raw.headers, c.get('clientIp'))
       return deps.auth.handler(new Request(c.req.raw, { headers }))
     })
@@ -346,7 +364,9 @@ export function createApp(deps: AppDeps) {
   app.route('/api/images', images)
 
   // Before the router too: a deployed workflow has a token of its own, not a session or a key.
-  if (deps.runReports) app.route(RUN_REPORTS_PATH, runReportRoutes(deps.runReports))
+  if (deps.runReports) {
+    app.route(RUN_REPORTS_PATH, runReportRoutes(deps.runReports, deps.sharedLimits?.runReports))
+  }
 
   // The local Cloudflare OAuth stand-in. Development only: `isDev` is false in
   // both deployed entries, and a real client config never sets `stub`.

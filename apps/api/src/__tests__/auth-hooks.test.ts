@@ -1,8 +1,15 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
-import { createAuth, type AuthOptions } from '../auth/config.js'
+import {
+  createAuth,
+  inboxOf,
+  SIGN_IN_LINKS_PER_ADDRESS_HOURLY,
+  signInLinkGate,
+  type AuthOptions,
+} from '../auth/config.js'
+import { CLIENT_IP_HEADER } from '../lib/client-ip.js'
 import { deleteBlockedReason } from '@awaitstep/ir'
 import { recordAccountEvent, recordOrganizationUpdate, recordSignIn } from '../lib/audit.js'
 import { AUDIT_ON } from './fixtures/audit-switch.js'
@@ -41,6 +48,103 @@ const post = (path: string, body: unknown, cookie?: string) =>
     headers: { 'content-type': 'application/json', ...(cookie && { cookie }) },
     body: JSON.stringify(body),
   })
+
+// A request for a link is limited by who asks, so anyone could have links mailed to any address as often
+// as they changed theirs.
+describe('sign-in links to one address', () => {
+  let h: SqliteApp
+  beforeEach(() => {
+    h = createSqliteApp()
+  })
+  const ask = (auth: ReturnType<typeof authOn>, email: string, from = '203.0.113.7') =>
+    auth.api.signInMagicLink({
+      body: { email },
+      headers: new Headers({ [CLIENT_IP_HEADER]: from }),
+    })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  it('are mailed three times in ten minutes to one caller, however the address is written, and no more', async () => {
+    const mailed: string[] = []
+    const auth = authOn(h, (token) => mailed.push(token))
+    for (const email of ['ama@acme.test', 'Ama@Acme.test', 'ama+work@acme.test', 'AMA@ACME.TEST']) {
+      await ask(auth, email)
+    }
+    await vi.waitFor(() => expect(mailed).toHaveLength(3))
+    // Another address has its own count; the request is answered the same either way.
+    await ask(auth, 'ben@acme.test')
+    await vi.waitFor(() => expect(mailed).toHaveLength(4))
+    await ask(auth, 'ama@acme.test')
+    await settled()
+    expect(mailed).toHaveLength(4)
+  })
+
+  // A link lasts minutes: an owner refused one because a stranger asked first would be locked out.
+  it('are still mailed to the address’s owner after someone else used up their own', async () => {
+    const mailed: string[] = []
+    const auth = authOn(h, (token) => mailed.push(token))
+    for (let i = 0; i < 4; i++) await ask(auth, 'ama@acme.test', '198.51.100.9')
+    await vi.waitFor(() => expect(mailed).toHaveLength(3))
+    await ask(auth, 'ama@acme.test', '203.0.113.7')
+    await vi.waitFor(() => expect(mailed).toHaveLength(4))
+  })
+
+  it('are not mailed past the count every copy of the app shares, kept by caller and inbox', async () => {
+    const mailed: string[] = []
+    const counted: string[] = []
+    const auth = authOn(h, (token) => mailed.push(token), {
+      signInAddressLimit: {
+        take: async (key) => {
+          counted.push(key)
+          return counted.length <= 1
+        },
+      },
+    })
+    await ask(auth, 'Ama@acme.test')
+    await ask(auth, 'ama@acme.test')
+    const key = 'link:ama@acme.test|203.0.113.7'
+    await vi.waitFor(() => expect(counted).toEqual([key, key]))
+    expect(mailed).toHaveLength(1)
+  })
+})
+
+// Many callers together must not flood one inbox, and one inbox must not have many counts.
+describe('the count of links to one inbox', () => {
+  it.each([
+    ['Ama@Acme.test', 'ama@acme.test'],
+    ['ama+billing@acme.test', 'ama@acme.test'],
+    ['a.m.a+x@gmail.com', 'ama@gmail.com'],
+    ['a.ma@googlemail.com', 'ama@googlemail.com'],
+    // Dots mean something everywhere else.
+    ['a.ma@acme.test', 'a.ma@acme.test'],
+  ])('reads %s as the inbox %s', (email, inbox) => {
+    expect(inboxOf(email)).toBe(inbox)
+  })
+
+  // Only the count folds addresses together: who someone is here is the address as they gave it.
+  it('leaves a tagged address an account of its own', async () => {
+    const h = createSqliteApp()
+    await signIn(h, 'ama@acme.test')
+    await signIn(h, 'ama+billing@acme.test')
+    const people = await h.db.select({ email: h.schema.user.email }).from(h.schema.user)
+    expect(people.map((p) => p.email).sort()).toEqual(['ama+billing@acme.test', 'ama@acme.test'])
+  })
+
+  it('stops at thirty an hour for one inbox, whoever asks, and tells the operator', async () => {
+    const withheld: string[] = []
+    const may = signInLinkGate(undefined, (inbox) => withheld.push(inbox))
+    const now = Date.parse('2026-12-09T10:00:00Z')
+    let sent = 0
+    // Ten callers, three each: every one within their own count.
+    for (let caller = 0; caller < 11; caller++) {
+      for (let i = 0; i < 3; i++) {
+        if (await may(`ama+${i}@acme.test`, `198.51.100.${caller}`, now)) sent++
+      }
+    }
+    expect(sent).toBe(SIGN_IN_LINKS_PER_ADDRESS_HOURLY)
+    expect(withheld).toEqual(['ama@acme.test', 'ama@acme.test', 'ama@acme.test'])
+    expect(await may('ama@acme.test', '203.0.113.7', now + 61 * 60_000)).toBe(true)
+  })
+})
 
 /** A signed-in session's cookie, through the magic-link flow. */
 async function signIn(h: SqliteApp, email: string) {
