@@ -79,7 +79,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
-  ConnectionCoverage,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
@@ -868,12 +868,17 @@ export interface DatabaseAdapter
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null>
   /** Where the organization's connection sits (provider, name, owning project), credentials unread. */
   getConnectionPlace(id: string, organizationId: string): Promise<ConnectionPlace | null>
-  /** The organization's connection with whether it serves the project, in one read. */
-  getConnectionForProject(
+  /**
+   * What a deploy of the workflow reads about the organization's account, in
+   * one statement: its credentials, whether it serves the project, whether
+   * the version live on it is locked, and the settings saved for it.
+   */
+  getConnectionForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null>
+    workflowId: string,
+  ): Promise<DeployConnection | null>
   /** Deploy's settings for one account: provider, project coverage and the workflow's stored config, in one read. */
   getDeployConfigFor(
     id: string,
@@ -1315,8 +1320,6 @@ export interface DatabaseAdapter
   readDeploymentStatus(id: string): Promise<string | null>
   /** The workflow's running deploy (version, account, who, when); null with none in flight. */
   readDeploymentInFlight(workflowId: string): Promise<DeploymentInFlightRow | null>
-  /** The version live on that account (its newest successful deploy) is locked. */
-  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean>
   /** A locked version is live on any of its accounts. */
   hasLockedLiveVersion(workflowId: string): Promise<boolean>
   listDeploymentsByWorkflow(

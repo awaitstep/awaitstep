@@ -636,10 +636,15 @@ export interface ConnectionListRow extends Connection {
   deployments: { count: number; lastAt: string | null }
 }
 
-export interface ConnectionCoverage {
+/** An account as a deploy of one workflow reads it, in one statement. */
+export interface DeployConnection {
   connection: Connection
   /** Whether it is one of the project's accounts (added or owned, and still serving it). */
   covered: boolean
+  /** The version of the workflow live on it is locked: nothing replaces it there. */
+  liveLocked: boolean
+  /** The workflow's settings saved for it, as stored; null with none. */
+  storedConfig: string | null
 }
 
 /** Deploy's settings lookup for one account: no credentials, the stored config as saved. */

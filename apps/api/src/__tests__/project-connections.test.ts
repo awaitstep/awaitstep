@@ -573,7 +573,7 @@ describe('project connections on the API', () => {
       expect(await deployWith()).not.toEqual({ error: CONNECTION_NOT_SERVING, status: 403 })
       // Reading, saving and previewing the settings never read the account's credentials.
       const credentialReads = [
-        vi.spyOn(h.adapter, 'getConnectionForProject'),
+        vi.spyOn(h.adapter, 'getConnectionForDeploy'),
         vi.spyOn(h.adapter, 'getProviderConnectionById'),
         vi.spyOn(h.adapter, 'getDeploymentConfig'),
       ]

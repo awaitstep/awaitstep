@@ -111,8 +111,8 @@ describe.each([
       const created = await h.adapter.createConnection(write(over))
       expect(created?.tokenStatus).toBe('unchecked')
       await addToProjects(h)
-      const found101 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101')
-      const found202 = await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202')
+      const found101 = await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync')
+      const found202 = await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-202', 'wf-sync')
       expect(found101?.covered).toBe(serves101)
       expect(found202?.covered).toBe(serves202)
       if (serves101) expect(found101?.connection.credentials).toBe(CREDS)
@@ -130,21 +130,23 @@ describe.each([
 
     it('is no project’s account until the project adds it, however widely it serves', async () => {
       await h.adapter.createConnection(write())
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        false,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync'))?.covered,
+      ).toBe(false)
       await addToProjects(h, ['p-101'])
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        true,
-      )
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync'))?.covered,
+      ).toBe(true)
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-202', 'wf-sync'))?.covered,
+      ).toBe(false)
     })
 
     it('reads nothing for another organization', async () => {
       await h.adapter.createConnection(write())
-      expect(await h.adapter.getConnectionForProject('c-1', 'org-globex', 'p-g')).toBeNull()
+      expect(
+        await h.adapter.getConnectionForDeploy('c-1', 'org-globex', 'p-g', 'wf-sync'),
+      ).toBeNull()
     })
 
     it('replaces the list as one unit, and refuses a foreign project without changing it', async () => {
@@ -156,13 +158,13 @@ describe.each([
           projectIds: ['p-202', 'p-g'],
         }),
       ).toBeNull()
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        true,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync'))?.covered,
+      ).toBe(true)
       // Nothing of the refused list was written: p-202 isn't served and the list is as it was.
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202'))?.covered).toBe(
-        false,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-202', 'wf-sync'))?.covered,
+      ).toBe(false)
       expect(await h.count('connection_projects')).toBe(1)
 
       const updated = await h.adapter.updateConnection('c-1', {
@@ -174,18 +176,18 @@ describe.each([
         allProjects: false,
         projects: [{ id: 'p-202', name: 'Project 202', slug: 'project-202' }],
       })
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        false,
-      )
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-202'))?.covered).toBe(
-        true,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync'))?.covered,
+      ).toBe(false)
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-202', 'wf-sync'))?.covered,
+      ).toBe(true)
 
       await h.adapter.updateConnection('c-1', { organizationId: 'org-acme', allProjects: true })
       expect(await h.count('connection_projects')).toBe(0)
-      expect((await h.adapter.getConnectionForProject('c-1', 'org-acme', 'p-101'))?.covered).toBe(
-        true,
-      )
+      expect(
+        (await h.adapter.getConnectionForDeploy('c-1', 'org-acme', 'p-101', 'wf-sync'))?.covered,
+      ).toBe(true)
     })
 
     it('reads where one sits for its own organization only, and never its credentials', async () => {
@@ -1552,8 +1554,12 @@ describe('refreshing a connection on read', () => {
       refreshConnection: refresh,
     })
 
-    const read = (await adapter.getConnectionForProject('c-refresh', 'org-acme', 'p-101'))!
-      .connection
+    const read = (await adapter.getConnectionForDeploy(
+      'c-refresh',
+      'org-acme',
+      'p-101',
+      'wf-sync',
+    ))!.connection
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(JSON.parse(read.credentials)).toMatchObject({
       apiToken: 'new-access',
@@ -1622,7 +1628,7 @@ describe('refreshing a connection on read', () => {
       dialect: 'sqlite',
       refreshConnection: refresh,
     })
-    const read = await adapter.getConnectionForProject('c-plain', 'org-acme', 'p-101')
+    const read = await adapter.getConnectionForDeploy('c-plain', 'org-acme', 'p-101', 'wf-sync')
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(read!.connection.credentials).toBe(CREDS)
   })

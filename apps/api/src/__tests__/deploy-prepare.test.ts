@@ -508,8 +508,42 @@ describe('prepareDeploy', () => {
     expect(generated).toHaveLength(0)
   })
 
+  it('reads the account, its lock and its saved settings in one call, and the version once', async () => {
+    const account = vi.spyOn(mockDb, 'getConnectionForDeploy')
+    const settings = vi.spyOn(mockDb, 'getDeploymentConfig')
+    const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
+    const workflow = (await mockDb.getWorkflowById('wf-1'))!
+    const deployWith = (versionId?: string) =>
+      prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        ...(versionId && { versionId }),
+      })
+    // The current version, then one asked for by id: each is read once.
+    for (const versionId of [undefined, 'v-1']) {
+      account.mockClear()
+      versions.mockClear()
+      expect(isDeployError(await deployWith(versionId))).toBe(false)
+      expect(account).toHaveBeenCalledTimes(1)
+      expect(versions).toHaveBeenCalledTimes(1)
+    }
+    expect(settings).not.toHaveBeenCalled()
+  })
+
   it('refuses replacing a locked version only on the account that runs it', async () => {
     await mockDb.createVersion({ id: 'v-2', workflowId: 'wf-1', ir: JSON.stringify(validIR) })
+    // The lock is read with the account: only an account of the organization can hold one.
+    await mockDb.createConnection({
+      id: 'conn-2',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      name: 'CF two',
+      credentials: JSON.stringify({ accountId: 'acct-2', apiToken: 'token' }),
+    })
     await mockDb.createDeployment({
       id: 'dep-locked',
       workflowId: 'wf-1',

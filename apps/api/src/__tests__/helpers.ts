@@ -1528,10 +1528,17 @@ const mockDb: DatabaseAdapter = {
     const found = deployedWith(named, organizationId, workflowId)
     return found ? { id: found.connection.id, provider: found.connection.provider } : null
   },
-  async getConnectionForProject(id, organizationId) {
+  async getConnectionForDeploy(id, organizationId, _projectId, workflowId) {
     const connection = store.connections.get(id)
     if (!connection || connection.organizationId !== organizationId) return null
-    return { connection, covered: true }
+    // As the real query: the account's live row, then its version (gone: unlocked).
+    const live = liveByAccount(workflowId).find((d) => d.connectionId === id)
+    return {
+      connection,
+      covered: true,
+      liveLocked: !!live?.versionId && store.versions.get(live.versionId)?.locked === 1,
+      storedConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
+    }
   },
   async getLiveService(named, organizationId, workflowId) {
     const id = named ?? newestLiveAccount(workflowId)
@@ -2499,12 +2506,6 @@ const mockDb: DatabaseAdapter = {
       startedByName: running.createdBy ? TEST_MEMBER.name : null,
       startedAt: running.startedAt,
     }
-  },
-  async isLiveVersionLocked(workflowId, connectionId) {
-    // As the real query: the account's live row, then its version (gone: unlocked).
-    const live = liveByAccount(workflowId).find((d) => d.connectionId === connectionId)
-    if (!live?.versionId) return false
-    return store.versions.get(live.versionId)?.locked === 1
   },
   async hasLockedLiveVersion(workflowId) {
     return liveByAccount(workflowId).some(

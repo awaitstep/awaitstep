@@ -263,7 +263,7 @@ describe('connections on the API', () => {
       // Every read that decrypts (and, for an OAuth grant, refreshes) a connection.
       const decrypting = [
         vi.spyOn(h.adapter, 'getProviderConnectionById'),
-        vi.spyOn(h.adapter, 'getConnectionForProject'),
+        vi.spyOn(h.adapter, 'getConnectionForDeploy'),
         vi.spyOn(h.adapter, 'getProjectOwnedConnection'),
       ]
       // Ama owns Acme and is only a member of Globex.

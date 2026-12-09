@@ -119,7 +119,7 @@ import type {
   VersionSaveOutcome,
   LatestVersionForSave,
   LiveDeploymentRow,
-  ConnectionCoverage,
+  DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,
   ConnectionListRow,
@@ -1776,12 +1776,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getProviderConnectionById(id: string, organizationId?: string): Promise<Connection | null> {
     return this._connections.getById(id, organizationId)
   }
-  getConnectionForProject(
+  getConnectionForDeploy(
     id: string,
     organizationId: string,
     projectId: string,
-  ): Promise<ConnectionCoverage | null> {
-    return this._connections.getForProject(id, organizationId, projectId)
+    workflowId: string,
+  ): Promise<DeployConnection | null> {
+    return this._connections.getForDeploy(id, organizationId, projectId, workflowId)
   }
   getConnectionDeployedWith(
     id: string | null,
@@ -2244,9 +2245,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   hasLockedLiveVersion(workflowId: string): Promise<boolean> {
     return this._workflows.hasLockedLiveVersion(workflowId)
-  }
-  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
-    return this._workflows.isLiveVersionLocked(workflowId, connectionId)
   }
   listDeploymentsByWorkflow(
     workflowId: string,

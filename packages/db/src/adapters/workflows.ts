@@ -180,21 +180,11 @@ export class WorkflowsAdapter {
     return still.length > 0 ? 'locked' : 'missing'
   }
 
-  /** A locked version is live on any of its accounts. */
-  hasLockedLiveVersion(workflowId: string): Promise<boolean> {
-    return this.readLiveLock(workflowId)
-  }
-
-  /** The version live on that account (its newest successful deploy) is locked. */
-  isLiveVersionLocked(workflowId: string, connectionId: string): Promise<boolean> {
-    return this.readLiveLock(workflowId, connectionId)
-  }
-
-  /** The shared rule, read on its own: one statement, false for a workflow that is gone. */
-  private async readLiveLock(workflowId: string, connectionId?: string): Promise<boolean> {
+  /** A locked version is live on any of its accounts: the shared rule, read on its own. False for a workflow that is gone. */
+  async hasLockedLiveVersion(workflowId: string): Promise<boolean> {
     const rows = await this.db
       .select({
-        locked: lockedLiveVersion(this.lockTables, workflowId, connectionId),
+        locked: lockedLiveVersion(this.lockTables, workflowId),
       })
       .from(this.table)
       .where(eq(this.table.id, workflowId))
