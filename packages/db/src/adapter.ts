@@ -813,7 +813,8 @@ export interface DatabaseAdapter
 
   // Workflow Versions
   createVersion(data: CreateVersionData): Promise<WorkflowVersion>
-  getWorkflowVersionById(id: string): Promise<WorkflowVersion | null>
+  /** The workflow's version; another workflow's is not found, by the read itself. */
+  getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
   getNextVersionNumber(workflowId: string): Promise<number>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>

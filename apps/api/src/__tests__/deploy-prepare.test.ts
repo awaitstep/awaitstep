@@ -511,7 +511,7 @@ describe('prepareDeploy', () => {
   it('reads the account, its lock and its saved settings in one call, and the version once', async () => {
     const account = vi.spyOn(mockDb, 'getConnectionForDeploy')
     const settings = vi.spyOn(mockDb, 'getDeploymentConfig')
-    const versions = vi.spyOn(mockDb, 'getWorkflowVersionById')
+    const versions = vi.spyOn(mockDb, 'getWorkflowVersion')
     const workflow = (await mockDb.getWorkflowById('wf-1'))!
     const deployWith = (versionId?: string) =>
       prepareDeploy({

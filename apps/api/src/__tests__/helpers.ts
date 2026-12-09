@@ -554,7 +554,11 @@ export function storedRun(id: string): WorkflowRun | null {
   return store.runs.get(id) ?? null
 }
 
-/** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
+/** A stored version as it stands, for a test's assertions: the adapter reads one only through its workflow. */
+export function storedVersion(id: string): WorkflowVersion | null {
+  return store.versions.get(id) ?? null
+}
+
 /**
  * Rewrites a stored version in place, for a test's setup: no adapter method
  * does this, a save and a lock each write their own columns.
@@ -568,6 +572,7 @@ export function patchStoredVersion(
   store.versions.set(id, { ...version, ...patch })
 }
 
+/** Sets a stored run's status behind the app's back, as a delivery landing meanwhile would. */
 export function setStoredRunStatus(id: string, status: string): void {
   const run = store.runs.get(id)
   if (run) store.runs.set(id, { ...run, status })
@@ -1328,8 +1333,9 @@ const mockDb: DatabaseAdapter = {
     store.versions.set(v.id, v)
     return v
   },
-  async getWorkflowVersionById(id) {
-    return store.versions.get(id) ?? null
+  async getWorkflowVersion(workflowId, id) {
+    const version = store.versions.get(id)
+    return version?.workflowId === workflowId ? version : null
   },
   async getNextVersionNumber(workflowId) {
     const versions = [...store.versions.values()].filter((v) => v.workflowId === workflowId)

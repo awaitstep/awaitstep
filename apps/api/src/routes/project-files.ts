@@ -92,7 +92,7 @@ function currentVersion(
   workflow: WorkflowScope,
 ): Promise<WorkflowVersion | null> {
   if (!workflow.currentVersionId) return Promise.resolve(null)
-  return db.getWorkflowVersionById(workflow.currentVersionId)
+  return db.getWorkflowVersion(workflow.id, workflow.currentVersionId)
 }
 
 /**

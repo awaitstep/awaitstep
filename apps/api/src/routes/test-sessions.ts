@@ -312,7 +312,6 @@ testSessions.get(
 
 // ── One instance: send an event, terminate ─────────────
 
-/** Whether the version a session runs has a Wait for Event step to send to. */
 /**
  * Whether the session's build has a Wait for Event step to send to. The
  * version's graph is the build's only while it is the graph the session was
@@ -322,8 +321,9 @@ async function waitsForEvents(
   context: TestSessionDeps,
   session: TestSession,
 ): Promise<'yes' | 'no' | 'behind'> {
-  if (!session.versionId) return 'no'
-  const version = await context.db.getWorkflowVersionById(session.versionId)
+  // A session whose workflow is gone has no version left either: they go together.
+  if (!session.versionId || !session.workflowId) return 'no'
+  const version = await context.db.getWorkflowVersion(session.workflowId, session.versionId)
   if (!version) return 'no'
   let waits: boolean
   try {

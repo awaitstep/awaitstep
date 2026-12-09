@@ -84,7 +84,7 @@ export async function prepareDeploy(
   const [found, workflow, asked] = await Promise.all([
     db.getConnectionForDeploy(connectionId, organizationId, projectId, input.workflow.id),
     workflowRowOf(db, input.workflow),
-    versionRef ? db.getWorkflowVersionById(versionRef) : null,
+    versionRef ? db.getWorkflowVersion(input.workflow.id, versionRef) : null,
   ])
   if (!workflow) return { error: 'Workflow not found', status: 404 }
   // Only new deploys are held to the project's list: takedown and run controls are not.
@@ -106,8 +106,9 @@ export async function prepareDeploy(
   // Version lock check. The row is handed to the prepare below rather than
   // read twice — the lock and the IR are two questions about one row.
   const version = input.versionId ? (asked ?? undefined) : undefined
-  // Another workflow's version is not found, before anything is said about its lock.
-  if (input.versionId && (!version || version.workflowId !== input.workflow.id)) {
+  // Another workflow's version is not found (the read is held to this
+  // workflow), before anything is said about its lock.
+  if (input.versionId && !version) {
     return { error: 'Version not found', status: 404 }
   }
   if (version?.locked === 1) {

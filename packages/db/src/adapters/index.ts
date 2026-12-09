@@ -1723,8 +1723,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createVersion(data: CreateVersionData): Promise<WorkflowVersion> {
     return this._versions.create(data)
   }
-  getWorkflowVersionById(id: string): Promise<WorkflowVersion | null> {
-    return this._versions.getById(id)
+  getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null> {
+    return this._versions.getForWorkflow(workflowId, id)
   }
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)

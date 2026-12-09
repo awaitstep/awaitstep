@@ -180,14 +180,12 @@ source.post('/:workflowId/source/check', async (c) => {
   // The whole workflow row goes with them: candidates are judged against its
   // settings, and the prepare below is handed it rather than reading it again.
   const [version, stored, row] = await Promise.all([
-    db.getWorkflowVersionById(versionId),
+    db.getWorkflowVersion(workflow.id, versionId),
     isCurrentVersion ? db.listWorkflowFiles(workflow.id) : [],
     wideWorkflow(c),
   ])
   if (!row) return c.json({ error: 'Not found' }, 404)
-  if (!version || version.workflowId !== workflow.id) {
-    return c.json({ error: 'Version not found' }, 404)
-  }
+  if (!version) return c.json({ error: 'Version not found' }, 404)
 
   // The overlay is also where the candidates are judged — by the same rules
   // the matching write path applies, so a check cannot bless what a save

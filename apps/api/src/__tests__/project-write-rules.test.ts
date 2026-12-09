@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import type { Workflow } from '@awaitstep/db'
-import { mockDb, resetStore, TEST_PROJECT_ID, TEST_USER_ID } from './helpers.js'
+import { mockDb, resetStore, TEST_PROJECT_ID, TEST_USER_ID, storedVersion } from './helpers.js'
 import { projectWriteRuleErrors } from '../lib/project-write-rules.js'
 
 const ir = (runtime?: Record<string, unknown>) =>
@@ -121,7 +121,7 @@ describe('projectWriteRuleErrors', () => {
   })
 
   it('does not look for legacy code when a path rule has already refused the write', async () => {
-    const lookup = vi.spyOn(mockDb, 'getWorkflowVersionById')
+    const lookup = vi.spyOn(mockDb, 'getWorkflowVersion')
     const errors = await projectWriteRuleErrors({
       db: mockDb,
       workflow: await withLegacyVersion(),
@@ -137,8 +137,8 @@ describe('projectWriteRuleErrors', () => {
 
   it('uses the version row the caller already read instead of reading it again', async () => {
     const withVersion = await withLegacyVersion()
-    const version = await mockDb.getWorkflowVersionById('v-1')
-    const lookup = vi.spyOn(mockDb, 'getWorkflowVersionById')
+    const version = storedVersion('v-1')
+    const lookup = vi.spyOn(mockDb, 'getWorkflowVersion')
 
     const errors = await projectWriteRuleErrors({
       db: mockDb,

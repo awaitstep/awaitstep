@@ -184,17 +184,15 @@ workflows.get('/:id/full', async (c) => {
       versionId ? null : db.getLatestVersion(scope.id),
       db.listWorkflowFileSummaries(scope.id),
       db.getWorkflowFile(scope.id, PROJECT_HANDLERS_PATH),
-      versionId ? db.getWorkflowVersionById(versionId) : null,
+      versionId ? db.getWorkflowVersion(scope.id, versionId) : null,
     ])
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   const versions = versionsResult.data
 
   // The current version is the highest-numbered one — the row a save builds
   // on — so the graph hash handed out here is the one `POST /versions` checks.
-  let version: WorkflowVersion | null = latest
-  if (versionId) {
-    version = requested?.workflowId === workflow.id ? requested : null
-  }
+  // An asked version is read held to this workflow: another's is not found.
+  const version: WorkflowVersion | null = versionId ? requested : latest
 
   // A project handlers.ts is the live trigger code: the canvas hydrates it
   // (and its bindings panel reads it) in place of the legacy column. With

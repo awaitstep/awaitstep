@@ -63,7 +63,7 @@ describe.each([
         )
       expect(error).not.toBeNull()
       expect(isUniqueViolation(error)).toBe(true)
-      expect(await h.adapter.getWorkflowVersionById('v-sync-dup')).toBeNull()
+      expect(await h.adapter.getWorkflowVersion('wf-sync', 'v-sync-dup')).toBeNull()
     })
   })
 })

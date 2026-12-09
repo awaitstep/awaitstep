@@ -234,7 +234,7 @@ export async function prepareWorkflow(
   // versions deploy their snapshot, so their rows are never fetched.
   const isCurrentVersion = versionId === scope.currentVersionId
   const [version, loadedFiles, workflow] = await Promise.all([
-    input.version ?? db.getWorkflowVersionById(versionId),
+    input.version ?? db.getWorkflowVersion(scope.id, versionId),
     input.projectFiles ? [] : isCurrentVersion ? db.listWorkflowFiles(scope.id) : [],
     workflowRowOf(db, scope),
   ])

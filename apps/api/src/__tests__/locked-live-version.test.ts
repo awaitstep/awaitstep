@@ -12,6 +12,7 @@ import {
   TEST_PROJECT_ID,
   TEST_USER_ID,
   patchStoredVersion,
+  storedVersion,
 } from './helpers.js'
 
 // A locked live version protects what is live: take down is refused before the
@@ -208,7 +209,7 @@ describe('a locked live version', () => {
     })
     expect(runner.stopped).toEqual([])
     expect(await mockDb.getWorkflowById('wf-1')).not.toBeNull()
-    expect(await mockDb.getWorkflowVersionById('v-1')).not.toBeNull()
+    expect(storedVersion('v-1')).not.toBeNull()
     expect(recordedAuditEvents()).toEqual([
       expect.objectContaining({
         event: 'workflow.delete.blocked',
