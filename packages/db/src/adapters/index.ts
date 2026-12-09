@@ -1836,12 +1836,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<DeployConfigLookup | null> {
     return this._connections.getDeployConfigFor(id, organizationId, projectId, workflowId)
   }
-  listConnectionsByOrganization(
-    organizationId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Connection>> {
-    return this._connections.list(organizationId, { ...pagination, visibleTo: 'all' })
-  }
   listConnections(
     organizationId: string,
     options?: ConnectionListOptions,

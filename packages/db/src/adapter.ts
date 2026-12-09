@@ -953,10 +953,6 @@ export interface DatabaseAdapter
     organizationId: string,
     workflowId: string,
   ): Promise<{ id: string; provider: string } | null>
-  listConnectionsByOrganization(
-    organizationId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Connection>>
   /** The dashboard's list: who added each, the projects it serves, its deployments. */
   listConnections(
     organizationId: string,

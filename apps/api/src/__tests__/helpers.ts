@@ -1620,12 +1620,6 @@ const mockDb: DatabaseAdapter = {
       config: stored?.config ?? null,
     }
   },
-  async listConnectionsByOrganization(organizationId) {
-    return {
-      data: [...store.connections.values()].filter((c) => c.organizationId === organizationId),
-      nextCursor: null,
-    }
-  },
   async listConnections(organizationId) {
     return {
       data: [...store.connections.values()]
@@ -3286,8 +3280,10 @@ const mockDb: DatabaseAdapter = {
 
 /** A stored connection as the list shows it: the fake keeps no names, projects or deployments. */
 function listedConnection(c: Connection): ConnectionListRow {
+  // As the statement answers it: no organization, creator or owning-project id.
+  const { organizationId: _org, createdBy: _by, projectId: _project, ...listed } = c
   return {
-    ...c,
+    ...listed,
     createdByName: null,
     projects: [],
     hiddenProjects: 0,

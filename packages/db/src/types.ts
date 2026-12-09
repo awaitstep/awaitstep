@@ -628,7 +628,19 @@ export interface ConnectionAccountRow {
 }
 
 /** A connection as the dashboard lists it (credentials decrypted; the route redacts them). */
-export interface ConnectionListRow extends Connection {
+/** A connection as its list and its writes answer it: no organization or creator id, which no reader of the row uses. */
+export interface ConnectionListRow extends Pick<
+  Connection,
+  | 'id'
+  | 'provider'
+  | 'name'
+  | 'credentials'
+  | 'tokenStatus'
+  | 'tokenExpiresAt'
+  | 'tokenCheckedAt'
+  | 'createdAt'
+  | 'updatedAt'
+> {
   createdByName: string | null
   allProjects: boolean
   projects: { id: string; name: string; slug: string }[]
