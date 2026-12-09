@@ -72,6 +72,8 @@ import { canDeployWithCredentials } from './oauth.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
 import {
   detectBindings,
+  selfFedQueues,
+  selfFedQueueWarning,
   validateBindingDeclarations,
   validateSubScriptBindings,
   validateSubWorkflowBindings,
@@ -824,9 +826,13 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     report('WORKER_DEPLOYED', 'Worker deployed successfully', 80)
     report('UPDATING_WORKFLOW', 'Finalizing workflow configuration', 90)
     report('COMPLETED', 'Deployment complete', 100)
+    const warnings = selfFedQueues(resolvedBindings ?? [], queueConsumers ?? []).map(
+      selfFedQueueWarning,
+    )
     return {
       success: true,
       deploymentId: result.workerName,
+      ...(warnings.length > 0 && { warnings }),
       // The workflow's Cloudflare name as this deploy gave it: the id-based
       // `awaitstep-<id>`, the same rule as its Worker. Every later lookup
       // (start, events, status, pause/resume/terminate) applies

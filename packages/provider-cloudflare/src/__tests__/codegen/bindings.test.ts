@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   detectBindings,
+  selfFedQueues,
   validateSubWorkflowBindings,
   deriveQueueName,
   toCFQueueName,
@@ -69,6 +70,28 @@ function stepNode(code: string): WorkflowNode {
     data: { code },
   }
 }
+
+// A handler that sends each message back to the queue it reads starts itself again without end.
+describe('queues a Worker both consumes and can send to', () => {
+  const queue = (name: string, resourceId?: string) => ({ name, type: 'queue', resourceId })
+
+  it.each([
+    ['its name gives the consumed queue', [queue('QUEUE_JOBS')], ['jobs'], ['jobs']],
+    ['it is mapped to the consumed queue', [queue('QUEUE_OUT', 'jobs')], ['jobs'], ['jobs']],
+    ['two bindings reach it: said once', [queue('QUEUE_JOBS'), queue('QUEUE_X', 'jobs')], ['jobs'], ['jobs']], // prettier-ignore
+    ['it sends to another queue', [queue('QUEUE_DONE')], ['jobs'], []],
+    ['it is mapped away from the consumed queue', [queue('QUEUE_JOBS', 'elsewhere')], ['jobs'], []],
+    ['the binding is no queue', [{ name: 'JOBS', type: 'kv', resourceId: 'jobs' }], ['jobs'], []],
+    ['nothing is consumed', [queue('QUEUE_JOBS')], [], []],
+  ])('when %s', (_when, bindings, consumed, expected) => {
+    expect(
+      selfFedQueues(
+        bindings,
+        consumed.map((q) => ({ queue: q })),
+      ),
+    ).toEqual(expected)
+  })
+})
 
 describe('detectBindings', () => {
   it.each([
