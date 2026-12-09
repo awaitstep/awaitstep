@@ -276,7 +276,6 @@ export class LibraryItemsAdapter {
         description: i.description,
         owner: this.fields.ownerJson(i),
         latestVersion: this.fields.latestVersion(i),
-        publishedAt: this.fields.latestPublishedAt(i),
         usedBy: this.fields.usedByCount(i),
         updatedAt: this.fields.updatedAt(i),
         iconHash: this.iconHash(i),

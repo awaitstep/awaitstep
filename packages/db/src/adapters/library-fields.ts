@@ -113,14 +113,6 @@ export class LibraryFields {
     )
   }
 
-  /** When the newest version was published, as ISO text, or null. */
-  latestPublishedAt(i: AnyTable): SQL<string | null> {
-    const v = aliasedTable(this.t.libraryVersions, 'lfa')
-    return sql<
-      string | null
-    >`(select ${isoText(this.dialect, v.publishedAt)} from ${aliasedFrom(v)} where ${v.itemId} = ${i.id} order by ${v.seq} desc limit 1)`
-  }
-
   /** How many workflows and items use the item, each judged as a deploy resolves it. */
   usedByCount(i: AnyTable): SQL<number> {
     const u = aliasedTable(this.t.libraryUsages, 'lfu')
