@@ -375,18 +375,23 @@ export interface DatabaseAdapter
    * and the stamp whether this call is what moved it — and a slug the target already uses
    * surfaces as `isUniqueViolation`.
    */
-  /** Where a move left the project, with both organizations' names — one statement. */
-  getProjectMoveOutcome(
-    id: string,
-    fromOrganizationId: string,
-    toOrganizationId: string,
-  ): Promise<ProjectMoveOutcome | null>
   moveProjectToOrganization(
     projectId: string,
     fromOrganizationId: string,
     toOrganizationId: string,
     moverId: string,
   ): Promise<string>
+  /**
+   * Where a move left the project, with both organizations' names and the
+   * mover's role in the target (why a move that did not happen was refused) —
+   * one statement.
+   */
+  getProjectMoveOutcome(
+    id: string,
+    fromOrganizationId: string,
+    toOrganizationId: string,
+    moverId: string,
+  ): Promise<ProjectMoveOutcome | null>
   /** Updates only within the organization — null when no such row there. */
   updateProject(
     id: string,

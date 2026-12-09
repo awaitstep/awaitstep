@@ -909,8 +909,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     fromOrganizationId: string,
     toOrganizationId: string,
+    moverId: string,
   ): Promise<ProjectMoveOutcome | null> {
-    return this._projects.getMoveOutcome(id, fromOrganizationId, toOrganizationId)
+    return this._projects.getMoveOutcome(id, fromOrganizationId, toOrganizationId, moverId)
   }
   getProjectById(id: string): Promise<Project | null> {
     return this._projects.getById(id)

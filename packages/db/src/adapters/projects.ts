@@ -125,14 +125,17 @@ export class ProjectsAdapter {
 
   /**
    * Where a move left the project, with both organizations' names for the
-   * audit log — one statement. Null when the project is gone.
+   * audit log and the mover's role in the target, which says why a move that
+   * did not happen was refused — one statement. Null when the project is gone.
    */
   async getMoveOutcome(
     id: string,
     fromId: string,
     toId: string,
+    moverId: string,
   ): Promise<ProjectMoveOutcome | null> {
     const o = aliasedTable(this.t.organization, 'mo')
+    const m = aliasedTable(this.t.member, 'mom')
     const name = (orgId: string) =>
       sql<string | null>`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${orgId})`
     const rows = await this.db
@@ -142,6 +145,9 @@ export class ProjectsAdapter {
         updatedAt: this.table.updatedAt,
         fromName: name(fromId),
         toName: name(toId),
+        moverTargetRole: sql<
+          string | null
+        >`(select ${m.role} from ${aliasedFrom(m)} where ${m.organizationId} = ${toId} and ${m.userId} = ${moverId} limit 1)`,
       })
       .from(this.table)
       .where(eq(this.table.id, id))

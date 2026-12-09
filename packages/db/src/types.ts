@@ -1385,6 +1385,8 @@ export interface ProjectMoveOutcome {
   updatedAt: string
   fromName: string | null
   toName: string | null
+  /** The mover's role in the target organization; null when they are not a member of it. */
+  moverTargetRole: string | null
 }
 
 /** What stands in the way of deleting a project. */
