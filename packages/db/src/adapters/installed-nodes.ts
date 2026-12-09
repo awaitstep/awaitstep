@@ -1,5 +1,5 @@
 import { eq, and, desc, or, lt, sql, aliasedTable } from 'drizzle-orm'
-import type { InstalledNode, InstalledNodeBundle, NodeUsage } from '../types.js'
+import type { InstalledNodeBundle, InstalledNodeRow, NodeUsage } from '../types.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import { aliasedFrom, fieldOf, idList, type Dialect } from './json-array.js'
@@ -76,7 +76,7 @@ export class InstalledNodesAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode | null> {
+  }): Promise<InstalledNodeRow | null> {
     const now = new Date().toISOString()
     const row = {
       id: data.id,
@@ -93,7 +93,22 @@ export class InstalledNodesAdapter {
       .values(row)
       .onConflictDoNothing({ target: [this.table.organizationId, this.table.nodeId] })
       .returning({ id: this.table.id })
-    return written.length > 0 ? row : null
+    if (written.length === 0) return null
+    const { bundle: _bundle, organizationId: _organization, ...installed } = row
+    return installed
+  }
+
+  /** An install as its list and its writes answer it: never the bundle. */
+  private rowColumns() {
+    const t = this.table
+    return {
+      id: t.id,
+      nodeId: t.nodeId,
+      version: t.version,
+      installedBy: t.installedBy,
+      installedAt: t.installedAt,
+      updatedAt: t.updatedAt,
+    }
   }
 
   /** Removes the install and answers what it was, by its own name; null when there was none. */
@@ -111,7 +126,7 @@ export class InstalledNodesAdapter {
   async listByOrganization(
     organizationId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<InstalledNode>> {
+  ): Promise<PaginatedResult<InstalledNodeRow>> {
     const limit = clampLimit(pagination?.limit)
     const conditions = [eq(this.table.organizationId, organizationId)]
     if (pagination?.cursor) {
@@ -123,8 +138,8 @@ export class InstalledNodesAdapter {
         )!,
       )
     }
-    const rows = await this.db
-      .select()
+    const rows: InstalledNodeRow[] = await this.db
+      .select(this.rowColumns())
       .from(this.table)
       .where(and(...conditions))
       .orderBy(desc(this.table.installedAt), desc(this.table.id))
@@ -163,27 +178,18 @@ export class InstalledNodesAdapter {
     return rows[0]?.version ?? null
   }
 
-  /** Replaces the installed bundle and answers the row as written; null when the node is not installed. */
+  /** Replaces the installed bundle and answers the install, without the bundle; null when the node is not installed. */
   async updateBundle(
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode | null> {
+  ): Promise<InstalledNodeRow | null> {
     const t = this.table
     const rows = await this.db
       .update(t)
       .set({ version: data.version, bundle: data.bundle, updatedAt: new Date().toISOString() })
       .where(and(eq(t.organizationId, organizationId), eq(t.nodeId, nodeId)))
-      .returning({
-        id: t.id,
-        organizationId: t.organizationId,
-        nodeId: t.nodeId,
-        version: t.version,
-        bundle: t.bundle,
-        installedBy: t.installedBy,
-        installedAt: t.installedAt,
-        updatedAt: t.updatedAt,
-      })
+      .returning(this.rowColumns())
     return rows[0] ?? null
   }
 }

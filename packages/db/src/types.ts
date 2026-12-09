@@ -1150,6 +1150,8 @@ export type ResolvedWorkspaceVariable = ShownEnvVar & {
 export type Project = InferSelectModel<typeof projects>
 export type Workspace = InferSelectModel<typeof workspaces>
 export type InstalledNode = InferSelectModel<typeof installedNodes>
+/** An install as its list and its writes answer it: never the bundle, which the node reads fetch. */
+export type InstalledNodeRow = Omit<InstalledNode, 'bundle' | 'organizationId'>
 export type DeploymentConfig = InferSelectModel<typeof deploymentConfigs>
 
 // Dashboard scope (B1): what `/{org}/{project}/{workspace}` names, with the

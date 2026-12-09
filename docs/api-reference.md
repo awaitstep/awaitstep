@@ -3806,6 +3806,10 @@ Only the organization's owners and admins change its installed nodes (a key acts
 
 `version` is optional — defaults to the latest available version.
 
+Answers `201` with the install as `GET /marketplace/installed` lists it:
+`{ id, nodeId, version, installedBy, installedAt, updatedAt }`. The node's
+bundle is not part of the answer.
+
 ### `POST /marketplace/uninstall`
 
 Uninstall a previously installed node.
@@ -3836,6 +3840,8 @@ Only the organization's owners and admins change its installed nodes (a key acts
 ```
 
 `version` is optional — defaults to the latest available version.
+
+Answers the install with its new `version`, in the same shape as an install.
 
 ---
 

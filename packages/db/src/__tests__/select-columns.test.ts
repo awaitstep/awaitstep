@@ -21,7 +21,6 @@ const ALLOWED = new Map<string, string>([
   ['test-sessions.ts', 'session rows are consumed by the runner, not returned'],
   ['deployment-configs.ts', 'config rows are internal and returned whole by design'],
   ['connections.ts', 'rows feed writes and are summarized by connectionSummary'],
-  ['installed-nodes.ts', 'bundle rows are internal; the list maps explicit columns'],
   ['workspace-runs.ts', 'the page reads a CTE whose columns are listed where it is defined'],
 ])
 

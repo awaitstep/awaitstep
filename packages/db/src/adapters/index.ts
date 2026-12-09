@@ -214,7 +214,7 @@ import type {
   ReleaseVisitRow,
   FailureCount,
   ProjectRef,
-  InstalledNode,
+  InstalledNodeRow,
   InstalledNodeBundle,
   CreateVersionData,
   VersionLockRecord,
@@ -2471,7 +2471,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode | null> {
+  }): Promise<InstalledNodeRow | null> {
     return this._installedNodes.install(data)
   }
   uninstallNode(
@@ -2486,7 +2486,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listInstalledNodes(
     organizationId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<InstalledNode>> {
+  ): Promise<PaginatedResult<InstalledNodeRow>> {
     return this._installedNodes.listByOrganization(organizationId, pagination)
   }
   listInstalledNodeBundles(
@@ -2502,7 +2502,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode | null> {
+  ): Promise<InstalledNodeRow | null> {
     return this._installedNodes.updateBundle(organizationId, nodeId, data)
   }
 

@@ -201,6 +201,7 @@ export type {
   RunListRow,
   WorkspaceRunPage,
   InstalledNode,
+  InstalledNodeRow,
   InstalledNodeBundle,
   CreateVersionData,
   VersionLockRecord,

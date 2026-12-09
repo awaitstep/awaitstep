@@ -87,18 +87,8 @@ marketplace.get('/installed', zValidator('query', paginationQuerySchema), async 
   const organizationId = c.get('organizationId')
   const db = c.get('db')
   const { cursor, limit } = c.req.valid('query')
-  const result = await db.listInstalledNodes(organizationId, { cursor, limit })
-  return c.json({
-    ...result,
-    data: result.data.map((node) => ({
-      id: node.id,
-      nodeId: node.nodeId,
-      version: node.version,
-      installedBy: node.installedBy,
-      installedAt: node.installedAt,
-      updatedAt: node.updatedAt,
-    })),
-  })
+  // The statement reads the six columns a row shows, never the bundle.
+  return c.json(await db.listInstalledNodes(organizationId, { cursor, limit }))
 })
 
 marketplace.get('/', async (c) => {

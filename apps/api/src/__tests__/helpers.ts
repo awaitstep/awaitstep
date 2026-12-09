@@ -21,6 +21,7 @@ import type {
   VariablePlace,
   Project,
   InstalledNode,
+  InstalledNodeRow,
   Workspace,
   WorkspaceChip,
   WorkspaceOverview,
@@ -606,6 +607,12 @@ function bundleNodeName(bundle: string): string | null {
   } catch {
     return null
   }
+}
+
+/** An install as its list and its writes answer it: never the bundle. */
+function installedRow(node: InstalledNode): InstalledNodeRow {
+  const { bundle: _bundle, organizationId: _organization, ...row } = node
+  return row
 }
 
 /** A project or workspace as its own endpoints answer it: no lock columns. */
@@ -3067,7 +3074,7 @@ const mockDb: DatabaseAdapter = {
     const key = `${data.organizationId}:${data.nodeId}`
     if (store.installedNodes.has(key)) return null
     store.installedNodes.set(key, node)
-    return node
+    return installedRow(node)
   },
   async uninstallNode(organizationId, nodeId) {
     const key = `${organizationId}:${nodeId}`
@@ -3094,7 +3101,8 @@ const mockDb: DatabaseAdapter = {
     return {
       data: [...store.installedNodes.values()]
         .filter((n) => n.organizationId === organizationId)
-        .slice(0, limit),
+        .slice(0, limit)
+        .map(installedRow),
       nextCursor: null,
     }
   },
@@ -3113,7 +3121,7 @@ const mockDb: DatabaseAdapter = {
     if (!n) return null
     const updated = { ...n, ...data, updatedAt: now() }
     store.installedNodes.set(key, updated)
-    return updated
+    return installedRow(updated)
   },
 
   // The Library runs on the real database (sqlite-app.ts). Here one item

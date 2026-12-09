@@ -109,7 +109,7 @@ import type {
   Project,
   ProjectRecordRow,
   WorkspaceRecordRow,
-  InstalledNode,
+  InstalledNodeRow,
   InstalledNodeBundle,
   CreateVersionData,
   VersionLockRecord,
@@ -1577,7 +1577,7 @@ export interface DatabaseAdapter
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode | null>
+  }): Promise<InstalledNodeRow | null>
   /** Removes the install and answers what it was (its version, its own name); null when there was none. */
   uninstallNode(
     organizationId: string,
@@ -1588,7 +1588,7 @@ export interface DatabaseAdapter
   listInstalledNodes(
     organizationId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<InstalledNode>>
+  ): Promise<PaginatedResult<InstalledNodeRow>>
   /**
    * The bundles a node registry is built from, uncapped: all the
    * organization's installed nodes, or only those named in `nodeIds`.
@@ -1604,7 +1604,7 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode | null>
+  ): Promise<InstalledNodeRow | null>
 
   // Uploaded images: photos and logos (the `image` table)
   insertImage(row: ImageInsert): Promise<void>
