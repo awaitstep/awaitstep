@@ -1,6 +1,7 @@
 import { aliasedTable, sql, type SQL } from 'drizzle-orm'
 import { isProjectsAccount, type ReachTables } from './connection-reach.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
+import { liveProjectKeyCount } from './key-fields.js'
 import { reachesProject, type VariableReachTables } from './variable-reach.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,11 +45,7 @@ export class SetupFields {
 
   /** The project's live keys. */
   projectKeys(p: AnyTable, now: string): SQL<number> {
-    const k = aliasedTable(this.t.apiKeys, 'psk')
-    const akp = aliasedTable(this.t.apiKeyProjects, 'pskp')
-    return sql<number>`(select count(*) from ${aliasedFrom(k)} where ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))`.mapWith(
-      Number,
-    )
+    return sql<number>`${liveProjectKeyCount(this.t, p.id, now)}`.mapWith(Number)
   }
 
   private ownVariable(v: AnyTable, p: AnyTable): SQL {

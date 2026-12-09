@@ -407,20 +407,21 @@ workflows.delete('/:id', async (c) => {
   const db = c.get('db')
   const workflowId = c.req.param('id')
 
-  // Read first so a refusal leaves the test sessions running. The conditional
-  // delete below repeats both checks in its own statement, so a lock set or a
-  // deploy started in between still refuses the delete; only then have the
-  // sessions been stopped.
-  const block = await db.getWorkflowDeleteBlock(workflowId)
-  if (block === 'locked') return refuseLockedDelete(c, workflowId)
-  if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
-
-  // Every session for this workflow, not just the caller's: a colleague's
-  // container would otherwise keep running with no route left to stop it —
-  // their session answers 404 once the workflow is gone, while still
-  // holding their concurrency slot.
+  // With test sessions to stop, read first so a refusal leaves them running.
+  // The conditional delete below repeats both checks in its own statement, so
+  // a lock set or a deploy started in between still refuses the delete; only
+  // then have the sessions been stopped. With none to stop, the delete's own
+  // answer is the only read.
   const runner = c.get('testSessionRunner')
   if (runner) {
+    const block = await db.getWorkflowDeleteBlock(workflowId)
+    if (block === 'locked') return refuseLockedDelete(c, workflowId)
+    if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
+
+    // Every session for this workflow, not just the caller's: a colleague's
+    // container would otherwise keep running with no route left to stop it —
+    // their session answers 404 once the workflow is gone, while still
+    // holding their concurrency slot.
     await stopWorkflowTestSessions(
       { db, runner, limits: c.get('testSessionLimits') },
       workflowId,

@@ -7,7 +7,6 @@ import {
   lte,
   gte,
   notExists,
-  exists,
   inArray,
   isNull,
   isNotNull,
@@ -31,6 +30,8 @@ import {
 import { isUniqueViolation } from '../db-errors.js'
 import { atomically, atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
+import { aliasedFrom, type Dialect } from './json-array.js'
+import { joinsNewestOf } from './newest-per-parent.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
@@ -50,6 +51,7 @@ export class DeploymentsAdapter {
     private libraryVersions: AnyTable,
     private reportKeys: AnyTable,
     private configs: AnyTable,
+    private dialect: Dialect = 'sqlite',
   ) {}
 
   async create(data: {
@@ -113,7 +115,7 @@ export class DeploymentsAdapter {
     workflowId: string,
     pagination?: PaginationParams,
   ): Promise<PaginatedResult<DeploymentListItem>> {
-    return this.listed(() => [eq(this.table.workflowId, workflowId)], pagination)
+    return this.listed(() => [eq(this.table.workflowId, workflowId)], pagination, false)
   }
 
   /**
@@ -133,26 +135,41 @@ export class DeploymentsAdapter {
         scope.visible?.(sql`${wf.workspaceId}`),
       ],
       pagination,
+      true,
     )
   }
 
-  /** One page of deployments under `where`, which is given the workflow each belongs to. */
+  /**
+   * One page of deployments under `where`, which is given the workflow each belongs to. Over
+   * `manyWorkflows`, each gives only its own newest page's worth (`joinsNewestOf`).
+   */
   private async listed(
     where: (workflow: AnyTable) => (SQL | undefined)[],
-    pagination?: PaginationParams,
+    pagination: PaginationParams | undefined,
+    manyWorkflows: boolean,
   ): Promise<PaginatedResult<DeploymentListItem>> {
     const limit = clampLimit(pagination?.limit)
     const wf = aliasedTable(this.workflows, 'dlw')
     const conditions = where(wf)
-    if (pagination?.cursor) {
-      const { id: cursorId, timestamp } = decodeCursor(pagination.cursor)
+    const cursor = pagination?.cursor ? decodeCursor(pagination.cursor) : null
+    if (cursor) {
       conditions.push(
         or(
-          lt(this.table.createdAt, timestamp),
-          and(eq(this.table.createdAt, timestamp), lt(this.table.id, cursorId)),
+          lt(this.table.createdAt, cursor.timestamp),
+          and(eq(this.table.createdAt, cursor.timestamp), lt(this.table.id, cursor.id)),
         )!,
       )
     }
+    const ofWorkflow = manyWorkflows
+      ? joinsNewestOf(this.dialect, {
+          child: this.table,
+          alias: 'dln',
+          parentKey: 'workflowId',
+          parentId: wf.id,
+          take: limit + 1,
+          cursor,
+        })
+      : eq(wf.id, this.table.workflowId)
     // Who deployed it, which version (its number and lock) and its account's name — only
     // an account of the workflow's organization — in the same statement. A deleted
     // version's number comes from the row itself.
@@ -184,7 +201,7 @@ export class DeploymentsAdapter {
       .leftJoin(this.user, eq(this.user.id, this.table.createdBy))
       .leftJoin(canceller, eq(canceller.id, this.table.cancelledBy))
       .leftJoin(this.versions, eq(this.versions.id, this.table.versionId))
-      .innerJoin(wf, eq(wf.id, this.table.workflowId))
+      .innerJoin(wf, ofWorkflow)
       .innerJoin(p, eq(p.id, wf.projectId))
       .leftJoin(c, and(eq(c.id, this.table.connectionId), eq(c.organizationId, p.organizationId)))
       .where(and(...conditions))
@@ -339,17 +356,14 @@ export class DeploymentsAdapter {
           createdAt: new Date().toISOString(),
         })
         .where(eq(t.id, id))
-      // A takedown meanwhile left the key to this deploy, which didn't come to need it.
-      const its = this.db
-        .select({ one: sql`1` })
-        .from(settled)
-        .where(
-          and(
-            eq(settled.id, id),
-            eq(settled.workflowId, k.workflowId),
-            eq(settled.connectionId, k.connectionId),
-          ),
-        )
+      // A takedown meanwhile left the key to this deploy, which didn't come to need it. The key's row is
+      // named by its own primary key, read off the deploy, so only that row is looked at.
+      const ofDeploy = (column: AnyTable) =>
+        sql`(select ${column} from ${aliasedFrom(settled)} where ${settled.id} = ${id})`
+      const its = and(
+        eq(k.workflowId, ofDeploy(settled.workflowId)),
+        eq(k.connectionId, ofDeploy(settled.connectionId)),
+      )
       if (outcome.status === 'success') {
         const remembered = outcome.remember ? [this.rememberQuery(tx, id, outcome.remember)] : []
         if (!outcome.reports) return [update, ...remembered]
@@ -379,7 +393,7 @@ export class DeploymentsAdapter {
       const held = this.heldBy(eq(t.workflowId, k.workflowId), eq(t.connectionId, k.connectionId))
       // Not live: its own key reports no more from here on (a key holds only for a deploy on its way or
       // live). The row goes when no other deploy there has a use for it.
-      return [update, tx.delete(k).where(and(exists(its), notExists(held)))]
+      return [update, tx.delete(k).where(and(its, notExists(held)))]
     })
   }
 

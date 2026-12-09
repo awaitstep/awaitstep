@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, text, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 import { workflowRuns } from './runs.js'
 
@@ -41,7 +41,6 @@ export const workflowRunSteps = pgTable(
       .default(sql`now()`),
   },
   (table) => [
-    index('idx_workflow_run_steps_run_id').on(table.runId),
     uniqueIndex('idx_workflow_run_steps_identity').on(
       table.runId,
       table.stepName,

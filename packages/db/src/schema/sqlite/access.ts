@@ -63,7 +63,12 @@ export const invitationPlaces = sqliteTable(
     workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     role: text('role').notNull(),
   },
-  (table) => [index('idx_invitation_places_invitation_id').on(table.invitationId)],
+  (table) => [
+    index('idx_invitation_places_invitation_id').on(table.invitationId),
+    // A deleted project or workspace takes the places invited to with it: found here.
+    index('idx_invitation_places_project').on(table.projectId),
+    index('idx_invitation_places_workspace').on(table.workspaceId),
+  ],
 )
 
 /** A Viewer's "Ask for edit access", addressed to one of the workspace's admins. */

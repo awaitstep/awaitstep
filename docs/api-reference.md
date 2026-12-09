@@ -2261,7 +2261,9 @@ server). The worker's URL itself is never in a response.
 
 Update deployment settings. The request is merged over the stored settings, and
 `bindings` is merged separately, so a mapping save does not wipe routes, cron
-triggers or other mappings.
+triggers or other mappings. Two saves at once both land: one that finds the
+stored settings changed under it merges again over the new ones. If that keeps
+happening, nothing is written and the answer is `409`: retry.
 
 **Permission:** `workflows:deploy`
 

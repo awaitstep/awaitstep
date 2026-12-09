@@ -70,6 +70,45 @@ export class KeyFields {
     return sql`exists (select 1 from ${aliasedFrom(a)} inner join ${aliasedFrom(w)} on ${w.id} = ${a.workspaceId} where ${a.keyId} = ${kId} and ${w.projectId} = ${projectId})`
   }
 
+  /**
+   * Keys with a scope row (a revoked one too) in one of the places named: the
+   * project itself, the workspace itself, or any workspace of a project.
+   * Every key a place's list shows has such a row, so naming them beside the
+   * list's own condition changes no answer; it lets the statement reach its
+   * keys through the scope rows' indexes instead of passing over every key
+   * there is, in every organization.
+   */
+  scopedTo(
+    k: AnyTable,
+    places: {
+      projectId?: SQL | unknown
+      workspaceId?: SQL | unknown
+      workspacesOfProjectId?: SQL | unknown
+    },
+  ): SQL {
+    const rows: SQL[] = []
+    if (places.projectId !== undefined) {
+      const a = aliasedTable(this.t.apiKeyProjects, 'skp')
+      rows.push(
+        sql`select ${a.keyId} from ${aliasedFrom(a)} where ${a.projectId} = ${places.projectId}`,
+      )
+    }
+    if (places.workspaceId !== undefined) {
+      const a = aliasedTable(this.t.apiKeyWorkspaces, 'skw')
+      rows.push(
+        sql`select ${a.keyId} from ${aliasedFrom(a)} where ${a.workspaceId} = ${places.workspaceId}`,
+      )
+    }
+    if (places.workspacesOfProjectId !== undefined) {
+      const a = aliasedTable(this.t.apiKeyWorkspaces, 'skpw')
+      const w = aliasedTable(this.t.workspaces, 'skpp')
+      rows.push(
+        sql`select ${a.keyId} from ${aliasedFrom(a)} inner join ${aliasedFrom(w)} on ${w.id} = ${a.workspaceId} where ${w.projectId} = ${places.workspacesOfProjectId}`,
+      )
+    }
+    return sql`${k.id} in (${sql.join(rows, sql` union all `)})`
+  }
+
   /** The organization's own keys, and its multi-project keys. */
   homedAtOrganization(k: AnyTable): SQL {
     return or(
@@ -125,4 +164,18 @@ export class KeyFields {
   worksInProject(k: AnyTable, projectId: SQL | unknown): SQL {
     return and(eq(k.level, 'project'), this.liveProjectSlice(k.id, projectId))!
   }
+}
+
+/**
+ * How many live keys work in the project: its project-level keys with an
+ * unrevoked slice there, counted from the slices (one row a key).
+ */
+export function liveProjectKeyCount(
+  t: Pick<ApiKeyTables, 'apiKeys' | 'apiKeyProjects'>,
+  projectId: SQL | unknown,
+  now: string,
+): SQL {
+  const k = aliasedTable(t.apiKeys, 'psk')
+  const akp = aliasedTable(t.apiKeyProjects, 'pskp')
+  return sql`(select count(*) from ${aliasedFrom(akp)} inner join ${aliasedFrom(k)} on ${k.id} = ${akp.keyId} where ${akp.projectId} = ${projectId} and ${akp.revokedAt} is null and ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}))`
 }

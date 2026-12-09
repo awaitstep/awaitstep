@@ -65,7 +65,6 @@ export const testSessions = pgTable(
     schedulesUntil: bigint('schedules_until', { mode: 'number' }),
   },
   (table) => [
-    index('idx_test_sessions_workflow_id').on(table.workflowId),
     index('idx_test_sessions_user_status').on(table.userId, table.status),
     index('idx_test_sessions_status_last_used').on(table.status, table.lastUsedAt),
     // The per-project quota counts a window of a workflow's sessions on

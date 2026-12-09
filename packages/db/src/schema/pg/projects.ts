@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { pgTable, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 import { isoTimestamp } from './iso-timestamp.js'
 
 export const projects = pgTable(
@@ -19,8 +19,5 @@ export const projects = pgTable(
       .notNull()
       .default(sql`now()`),
   },
-  (table) => [
-    uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug),
-    index('idx_projects_org_id').on(table.organizationId),
-  ],
+  (table) => [uniqueIndex('idx_projects_org_slug').on(table.organizationId, table.slug)],
 )

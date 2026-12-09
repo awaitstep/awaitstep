@@ -135,7 +135,7 @@ export class EnvVarsAdapter {
         : sql`1 = 1`
     return {
       places: fieldOf(
-        sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: w.id, slug: w.slug, name: w.name }, w.name)} from ${aliasedFrom(w)} where exists (select 1 from ${aliasedFrom(vw)} where ${vw.envVarId} = ${v.id} and ${vw.workspaceId} = ${w.id}) and ${visible} and not ${owns})`,
+        sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: w.id, slug: w.slug, name: w.name }, w.name)} from ${aliasedFrom(vw)} inner join ${aliasedFrom(w)} on ${w.id} = ${vw.workspaceId} where ${vw.envVarId} = ${v.id} and ${visible} and not ${owns})`,
       ),
       blocked: fieldOf(
         sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: w.id }, w.id)} from ${aliasedFrom(w)} where ${w.projectId} = ${v.projectId} and ${visible} and ${owns})`,
@@ -158,7 +158,7 @@ export class EnvVarsAdapter {
         : sql`1 = 1`
     return {
       places: fieldOf(
-        sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: p.id, slug: p.slug, name: p.name }, p.name)} from ${aliasedFrom(p)} where exists (select 1 from ${aliasedFrom(vp)} where ${vp.envVarId} = ${v.id} and ${vp.projectId} = ${p.id}) and ${visible} and not ${owns})`,
+        sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: p.id, slug: p.slug, name: p.name }, p.name)} from ${aliasedFrom(vp)} inner join ${aliasedFrom(p)} on ${p.id} = ${vp.projectId} where ${vp.envVarId} = ${v.id} and ${visible} and not ${owns})`,
       ),
       blocked: fieldOf(
         sql<unknown>`(select ${jsonArrayOf(this.dialect, { id: p.id }, p.id)} from ${aliasedFrom(p)} where ${p.organizationId} = ${v.organizationId} and ${visible} and ${owns})`,

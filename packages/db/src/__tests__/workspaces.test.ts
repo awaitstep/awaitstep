@@ -123,6 +123,36 @@ describe.each([
       expect(hours.reduce((sum, hour) => sum + hour.runs, 0)).toBe(overview!.counts.runs24h)
     })
 
+    it('tallies a failing item over its last ten runs, however many it has', async () => {
+      const tallies = async () =>
+        (await h.adapter.workspacePageOverview('ws-sales', NOW))!.needsAttention.map((row) => [
+          row.item.id,
+          row.failures,
+          row.total,
+        ])
+      // Two runs so far, the newer one failed.
+      expect(await tallies()).toEqual([['wf-sync', 1, 2]])
+      // Eleven newer runs on another item, three of the last ten failed, the newest among them.
+      const failed = new Set([2, 5, 11])
+      for (let n = 1; n <= 11; n++) {
+        const createdAt = new Date(NOW.getTime() - (12 - n) * 60 * 1000).toISOString()
+        await h.db.insert(h.schema.workflowRuns).values({
+          id: `r-new-${n}`,
+          workflowId: 'wf-enrich',
+          versionId: null,
+          connectionId: null,
+          instanceId: `r-new-${n}`,
+          status: failed.has(n) ? (n === 5 ? 'terminated' : 'errored') : 'complete',
+          createdAt,
+          updatedAt: createdAt,
+        })
+      }
+      expect(await tallies()).toEqual([
+        ['wf-enrich', 3, 10],
+        ['wf-sync', 1, 2],
+      ])
+    })
+
     it('leaves the deepest level null when its slug matches nothing', async () => {
       const missingWorkspace = await h.adapter.getScopeBySlugs('u-ama', {
         org: 'acme',

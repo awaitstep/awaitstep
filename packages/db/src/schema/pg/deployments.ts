@@ -43,7 +43,8 @@ export const deployments = pgTable(
     cancelledAt: isoTimestamp('cancelled_at'),
   },
   (table) => [
-    index('idx_deployments_workflow_id').on(table.workflowId),
+    // One workflow's deploys, newest first: its history reads a page from the new end.
+    index('idx_deployments_workflow_created').on(table.workflowId, table.createdAt),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
     index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
     // An account's deploys by state, in the order they settled: the accounts list counts them and

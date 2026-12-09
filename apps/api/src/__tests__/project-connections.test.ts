@@ -645,5 +645,54 @@ describe('project connections on the API', () => {
       for (const read of credentialReads) expect(read).not.toHaveBeenCalled()
       vi.restoreAllMocks()
     })
+
+    it('keeps both parts when two settings saves land at once, and refuses one that keeps losing', async () => {
+      await add([prod])
+      const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`
+      const mapping = { config: { bindings: { KV_USERS: { kind: 'kv', resourceId: 'ns-1' } } } }
+      const read = h.adapter.getDeployConfigFor.bind(h.adapter)
+      let others = 0
+      // Another save lands between this one's read and its write.
+      const raced = async (...args: Parameters<typeof read>) => {
+        const found = await read(...args)
+        others += 1
+        await h.adapter.upsertDeploymentConfig({
+          id: `dc-other-${others}`,
+          workflowId: 'wf-sales',
+          connectionId: prod,
+          provider: 'cloudflare',
+          config: JSON.stringify({
+            routes: [{ pattern: `${others}.example.com/*`, zoneName: 'example.com' }],
+          }),
+        })
+        return found
+      }
+      const reads = vi.spyOn(h.adapter, 'getDeployConfigFor')
+      reads.mockImplementationOnce(raced)
+      const both = await send('u-ama', path, mapping, 'PUT')
+      expect(both.status).toBe(200)
+      // Read again, and merged over what the other save stored.
+      expect(
+        JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config),
+      ).toMatchObject({
+        routes: [{ pattern: '1.example.com/*', zoneName: 'example.com' }],
+        bindings: mapping.config.bindings,
+      })
+
+      reads.mockImplementation(raced)
+      const lost = await send(
+        'u-ama',
+        path,
+        { config: { bindings: { KV_LOST: { kind: 'kv', resourceId: 'ns-2' } } } },
+        'PUT',
+      )
+      expect(lost.status).toBe(409)
+      expect(((await lost.json()) as { error: string }).error).toBe(CHANGED_MEANWHILE)
+      // Nothing of the refused save was written over the last one that landed.
+      const left = JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config)
+      expect(left.routes).toEqual([{ pattern: '4.example.com/*', zoneName: 'example.com' }])
+      expect(left.bindings ?? {}).not.toHaveProperty('KV_LOST')
+      vi.restoreAllMocks()
+    })
   })
 })

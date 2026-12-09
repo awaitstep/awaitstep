@@ -73,10 +73,9 @@ export const workflowRuns = pgTable(
   // One workflow's runs, newest first or since a time; also serves workflow-only lookups.
   (table) => [
     index('idx_workflow_runs_workflow_created').on(table.workflowId, table.createdAt),
-    // A deleted version or account clears itself off its runs (the foreign keys' set null): found
-    // here, not by reading every run there is.
+    // A deleted version clears itself off its runs (the foreign key's set null): found here, not by
+    // reading every run there is.
     index('idx_workflow_runs_version').on(table.versionId),
-    index('idx_workflow_runs_connection').on(table.connectionId),
     // Every run by age: what the retention purge deletes from the old end of.
     index('idx_workflow_runs_created').on(table.createdAt),
     // The runs still going, by age: the hourly "not heard from" sweep reads these and no others. The
@@ -85,10 +84,12 @@ export const workflowRuns = pgTable(
       .on(table.createdAt)
       .where(sql`status not in ('complete', 'errored', 'terminated', 'lost')`),
     // One run per instance of a workflow on an account: two requests that start
-    // the same instance at once record it once.
+    // the same instance at once record it once. The account leads, so a deleted
+    // account also finds its runs here (its foreign key's set null) without an
+    // index of its own, which every run would pay a write for.
     uniqueIndex('uq_workflow_runs_instance').on(
-      table.workflowId,
       table.connectionId,
+      table.workflowId,
       table.instanceId,
     ),
   ],

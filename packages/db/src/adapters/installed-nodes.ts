@@ -40,11 +40,14 @@ export class InstalledNodesAdapter {
       category: fieldOf(this.definitionField('category')),
       description: fieldOf(this.definitionField('description')),
     }
+    // In the order they were installed, said outright: which index reads them must not decide it.
+    const oldestFirst = [i.installedAt, i.id]
     if (!counted) {
       const rows = await this.db
         .select({ ...fields, usage: sql<number>`0`.mapWith(Number) })
         .from(i)
         .where(eq(i.organizationId, organizationId))
+        .orderBy(...oldestFirst)
       return rows as NodeUsage[]
     }
     const w = aliasedTable(this.usageTables.workflows, 'nuw')
@@ -65,6 +68,7 @@ export class InstalledNodesAdapter {
       .from(i)
       .leftJoin(used, sql`nuu.node_type = ${i.nodeId}`)
       .where(eq(i.organizationId, organizationId))
+      .orderBy(...oldestFirst)
     return (rows as NodeUsage[]).map((row) => ({ ...row, usage: Number(row.usage) }))
   }
 

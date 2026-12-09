@@ -1,4 +1,5 @@
 import { eq, and, or, gt, asc, desc, sql, aliasedTable, inArray, type SQL } from 'drizzle-orm'
+import { aliasedFrom } from './json-array.js'
 import type { RoleFields } from './role-fields.js'
 import type {
   ExpiringTestSession,
@@ -68,17 +69,15 @@ export class TestSessionsAdapter {
   ) {}
 
   /**
-   * The workflows the user may still edit where they sit: starting a session
-   * takes that, so driving one does too. Losing the role, or the workspace,
-   * cuts a live session off at its next request. No column of the outer row
-   * is named inside, so an UPDATE's unqualified columns can't be captured.
+   * The session's workflow is one the user may still edit where it sits:
+   * starting a session takes that, so driving one does too. Losing the role,
+   * or the workspace, cuts a live session off at its next request. Asked of
+   * the session's own workflow (its column named with its table, so nothing
+   * inside can capture it), never of every workflow there is.
    */
-  private editableBy(userId: string) {
+  private stillEditableBy(userId: string): SQL {
     const wf = aliasedTable(this.workflows, 'tsw')
-    return this.db
-      .select({ id: wf.id })
-      .from(wf)
-      .where(this.roles.workflowEditable(userId, wf.workspaceId))
+    return sql`exists (select 1 from ${aliasedFrom(wf)} where ${wf.id} = ${this.table.workflowId} and ${this.roles.workflowEditable(userId, wf.workspaceId)})`
   }
 
   // A session that may still own a container: what the concurrency cap counts
@@ -355,7 +354,7 @@ export class TestSessionsAdapter {
           eq(this.table.userId, userId),
           eq(this.table.status, 'running'),
           this.live(cutoffs),
-          inArray(this.table.workflowId, this.editableBy(userId)),
+          this.stillEditableBy(userId),
         ),
       )
       .returning({ id: this.table.id })
@@ -382,7 +381,7 @@ export class TestSessionsAdapter {
           eq(this.table.userId, userId),
           eq(this.table.status, 'running'),
           this.live(cutoffs),
-          inArray(this.table.workflowId, this.editableBy(userId)),
+          this.stillEditableBy(userId),
         ),
       )
       .returning()

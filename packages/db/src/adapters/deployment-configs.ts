@@ -49,9 +49,18 @@ export class DeploymentConfigsAdapter {
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<void> {
+    replaces?: string | null
+  }): Promise<boolean> {
     const now = new Date().toISOString()
-    await this.db
+    // What the caller merged over: the settings it read, or none (null). Anything else stored by now
+    // is another save's, and writing over it would lose that save's part.
+    const unchanged =
+      data.replaces === undefined
+        ? undefined
+        : data.replaces === null
+          ? sql`1 = 0`
+          : eq(this.table.config, data.replaces)
+    const written: { id: string }[] = await this.db
       .insert(this.table)
       .values({
         id: data.id,
@@ -70,7 +79,10 @@ export class DeploymentConfigsAdapter {
           updatedAt: now,
           updatedBy: data.updatedBy ?? null,
         },
+        setWhere: unchanged,
       })
+      .returning({ id: this.table.id })
+    return written.length > 0
   }
 
   async listByWorkflow(workflowId: string): Promise<DeploymentConfig[]> {

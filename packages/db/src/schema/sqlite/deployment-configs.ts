@@ -22,6 +22,7 @@ export const deploymentConfigs = sqliteTable(
       table.workflowId,
       table.connectionId,
     ),
-    index('idx_deployment_configs_workflow_id').on(table.workflowId),
+    // A deleted account takes its settings with it: found here.
+    index('idx_deployment_configs_connection').on(table.connectionId),
   ],
 )

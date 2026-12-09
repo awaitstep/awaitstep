@@ -1826,6 +1826,13 @@ describe.each([
       expect(
         (await h.adapter.countApiKeysByWorkspace('p-101', 'u-eve')).map((c) => c.workspace.slug),
       ).toEqual(['sales'])
+      // The pills count the same live keys: a workspace's own and the project's that reach it,
+      // and the project's own; the expired one nowhere, another project's workspace none.
+      expect((await h.adapter.workspaceSettingsCounts('ws-sales', NOW))?.keys).toBe(2)
+      expect((await h.adapter.workspaceSettingsCounts('ws-ops', NOW))?.keys).toBe(2)
+      expect((await h.adapter.workspaceSettingsCounts('ws-202', NOW))?.keys).toBe(0)
+      expect((await h.adapter.projectSummary('org-acme', 'p-101', NOW))?.projectKeys).toBe(1)
+      expect((await h.adapter.projectSummary('org-acme', 'p-202', NOW))?.projectKeys).toBe(0)
     })
 
     it('revokes a key only at its own level’s place', async () => {
