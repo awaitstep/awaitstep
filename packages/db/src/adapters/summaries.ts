@@ -21,8 +21,10 @@ import {
   fieldOf,
   isoText,
   jsonArrayOfValues,
+  jsonObjectOf,
   nestedJson,
   readJsonArray,
+  readJsonObject,
   type Dialect,
 } from './json-array.js'
 import { FAILED_RUN_STATUSES, OverviewFields, type OverviewTables } from './overview-fields.js'
@@ -478,11 +480,14 @@ export class SummaryAdapter {
     const lastSuccess = deploy(
       sql`${d.status} = 'success' and ${d.connectionId} is not null and ${c.id} is not null`,
     )
-    const counts = {
-      all: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since})`,
-      succeeded: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} = 'complete')`,
-      failed: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since} and ${r.status} in ('errored', 'terminated'))`,
-    }
+    // The day's runs by result, one pass over them. The count of every run
+    // ever stays a read of its own: it needs no column of the rows.
+    const dayCounts = sql`(select ${jsonObjectOf(this.dialect, {
+      all: sql`count(*)`,
+      succeeded: sql`coalesce(sum(case when ${r.status} = 'complete' then 1 else 0 end), 0)`,
+      failed: sql`coalesce(sum(case when ${r.status} in ('errored', 'terminated') then 1 else 0 end), 0)`,
+      running: sql`coalesce(sum(case when ${r.status} not in ('complete', 'errored', 'terminated') then 1 else 0 end), 0)`,
+    })} from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id} and ${r.createdAt} >= ${since})`
     const rows = await this.db
       .select({
         libraryUpdates: libraryUpdatesOf(this.dialect, this.t, wf, p),
@@ -491,9 +496,7 @@ export class SummaryAdapter {
         lastSuccessfulDeploy: lastSuccess,
         latestDeploy: currentDeploy,
         deployCount: sql`(select count(*) from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id})`,
-        runAll: counts.all,
-        runSucceeded: counts.succeeded,
-        runFailed: counts.failed,
+        dayCounts,
         runTotal: sql`(select count(*) from ${aliasedFrom(r)} where ${r.workflowId} = ${wf.id})`,
         byHour: this.fields.runsByHour(w.id, now, wf.id),
         p50Ms: tookPercentile(this.t, wf, since, 50),
@@ -510,9 +513,9 @@ export class SummaryAdapter {
       readJsonArray<WorkflowPageSummary['currentVersion']>(row.currentVersion)[0] ?? null
     const last = readJsonArray<WorkflowDeploySummary>(row.lastSuccessfulDeploy)[0] ?? null
     const latest = readJsonArray<WorkflowDeploySummary>(row.latestDeploy)[0] ?? null
-    const all = Number(row.runAll)
-    const succeeded = Number(row.runSucceeded)
-    const failed = Number(row.runFailed)
+    const day = readJsonObject<Record<'all' | 'succeeded' | 'failed' | 'running', number>>(
+      row.dayCounts,
+    )
     return {
       currentVersion: current,
       versionCount: Number(row.versionCount),
@@ -520,7 +523,12 @@ export class SummaryAdapter {
       latestDeploy: latest,
       deployCount: Number(row.deployCount),
       runs: {
-        counts: { all, succeeded, failed, running: Math.max(0, all - succeeded - failed) },
+        counts: {
+          all: Number(day?.all ?? 0),
+          succeeded: Number(day?.succeeded ?? 0),
+          failed: Number(day?.failed ?? 0),
+          running: Number(day?.running ?? 0),
+        },
         total: Number(row.runTotal),
         byHour: readJsonArray(row.byHour),
         took: { p50Ms: msOrNull(row.p50Ms), p95Ms: msOrNull(row.p95Ms) },
