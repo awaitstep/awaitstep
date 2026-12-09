@@ -2484,6 +2484,7 @@ const mockDb: DatabaseAdapter = {
   async upsertDeploymentConfig(data) {
     const key = `${data.workflowId}|${data.connectionId}`
     const existing = store.deploymentConfigs.get(key)
+    if (data.replaces !== undefined && (existing?.config ?? null) !== data.replaces) return false
     const row = {
       id: existing?.id ?? data.id,
       workflowId: data.workflowId,
@@ -2494,6 +2495,7 @@ const mockDb: DatabaseAdapter = {
       updatedAt: now(),
     } satisfies DeploymentConfig
     store.deploymentConfigs.set(key, row)
+    return true
   },
   async listDeploymentConfigsByWorkflow(workflowId) {
     return [...store.deploymentConfigs.values()].filter((c) => c.workflowId === workflowId)

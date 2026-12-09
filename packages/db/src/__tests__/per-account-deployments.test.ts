@@ -174,6 +174,37 @@ describe.each([
     })
   })
 
+  describe('settings saved over what was read', () => {
+    it('are stored only while what was read is still what is stored', async () => {
+      const save = (config: string, replaces?: string | null) =>
+        h.adapter.upsertDeploymentConfig({
+          id: `dc-${config}`,
+          workflowId: 'wf-enrich',
+          connectionId: 'c-a',
+          provider: 'cloudflare',
+          config,
+          replaces,
+        })
+      const stored = async () =>
+        (await h.adapter.getDeploymentConfig('wf-enrich', 'c-a'))?.config ?? null
+      // Nothing was read and nothing is there: written.
+      expect(await save('{"a":1}', null)).toBe(true)
+      // Nothing was read, but another save got there first.
+      expect(await save('{"b":2}', null)).toBe(false)
+      expect(await stored()).toBe('{"a":1}')
+      // Merged over settings that are no longer the stored ones.
+      expect(await save('{"c":3}', '{"old":0}')).toBe(false)
+      expect(await stored()).toBe('{"a":1}')
+      // Merged over the stored ones.
+      expect(await save('{"a":1,"c":3}', '{"a":1}')).toBe(true)
+      expect(await stored()).toBe('{"a":1,"c":3}')
+      // A write that read nothing to hold to stores whatever is there.
+      expect(await save('{"d":4}')).toBe(true)
+      expect(await stored()).toBe('{"d":4}')
+      expect(await h.count('deployment_configs')).toBe(1)
+    })
+  })
+
   describe('one rule for live, everywhere', () => {
     it('counts a deploy on a deleted account as live nowhere, in the lists as on the page', async () => {
       await deploy('d-a2', 'v-enrich-2', 'c-a', '2026-10-21T00:00:00.000Z')

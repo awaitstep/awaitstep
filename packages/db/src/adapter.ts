@@ -1434,6 +1434,11 @@ export interface DatabaseAdapter
 
   // Deployment Configs
   getDeploymentConfig(workflowId: string, connectionId: string): Promise<DeploymentConfig | null>
+  /**
+   * Stores the workflow's settings for that account. With `replaces` (the stored settings the
+   * caller merged over, null for none) it writes only while those are still what is stored, and
+   * answers false when another save got in between: nothing is written over unseen.
+   */
   upsertDeploymentConfig(data: {
     id: string
     workflowId: string
@@ -1441,7 +1446,8 @@ export interface DatabaseAdapter
     provider: string
     config: string
     updatedBy?: string
-  }): Promise<void>
+    replaces?: string | null
+  }): Promise<boolean>
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
