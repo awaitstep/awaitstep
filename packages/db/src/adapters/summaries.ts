@@ -28,6 +28,7 @@ import {
   type Dialect,
 } from './json-array.js'
 import { FAILED_RUN_STATUSES, OverviewFields, type OverviewTables } from './overview-fields.js'
+import { KeyFields, liveProjectKeyCount } from './key-fields.js'
 import { reachesProject, reachesWorkspace } from './variable-reach.js'
 import { settledAttempt } from './live-deployment.js'
 import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
@@ -218,8 +219,6 @@ export class SummaryAdapter {
     now: string,
   ): Promise<ProjectSummary | null> {
     const p = aliasedTable(this.t.projects, 'psp')
-    const k = aliasedTable(this.t.apiKeys, 'psk')
-    const akp = aliasedTable(this.t.apiKeyProjects, 'psakp')
     const v = aliasedTable(this.t.envVars, 'psv')
     const shadow = aliasedTable(this.t.envVars, 'pssh')
     const pv = aliasedTable(this.t.envVars, 'pspv')
@@ -227,7 +226,7 @@ export class SummaryAdapter {
     const w = aliasedTable(this.t.workspaces, 'psw')
 
     const admins = this.fields.projectAdmins(p.id, p.organizationId, 5)
-    const projectKeys = sql`(select count(*) from ${aliasedFrom(k)} where ${k.level} = 'project' and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))`
+    const projectKeys = liveProjectKeyCount(this.t, p.id, now)
     const resolvedNames = sql`select ${v.name} as name from ${aliasedFrom(v)} where ${v.organizationId} = ${p.organizationId} and ${v.workspaceId} is null and (${v.projectId} = ${p.id} or (${v.projectId} is null and ${reachesProject(this.dialect, this.t, v, p.id)} and not exists (select 1 from ${aliasedFrom(shadow)} where ${shadow.projectId} = ${p.id} and ${shadow.workspaceId} is null and ${shadow.name} = ${v.name})))`
     const total = sql`(select count(*) from (${resolvedNames}) rn)`
     const own = sql`(select count(*) from ${aliasedFrom(pv)} where ${pv.projectId} = ${p.id} and ${pv.workspaceId} is null)`
@@ -298,7 +297,9 @@ export class SummaryAdapter {
     const v = aliasedTable(this.t.envVars, 'wsv')
     const visible = sql`${m.organizationId} = ${p.organizationId} and (${m.role} in ${ORG_ADMINS} or ${this.fields.roles.projectGrantOf(m.userId, p.id)} is not null or ${this.fields.roles.workspaceGrantOf(m.userId, w.id)} is not null)`
     const members = sql`(select count(*) from ${aliasedFrom(m)} where ${visible})`
-    const keys = sql`(select count(distinct ${k.id}) from ${aliasedFrom(k)} where ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and ((exists (select 1 from ${aliasedFrom(akw)} where ${akw.keyId} = ${k.id} and ${akw.workspaceId} = ${w.id} and ${akw.revokedAt} is null)) or (${k.level} = 'project' and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))))`
+    // Reached through their scope rows here, not by passing over every key there is.
+    const scoped = new KeyFields(this.t).scopedTo(k, { workspaceId: w.id, projectId: p.id })
+    const keys = sql`(select count(distinct ${k.id}) from ${aliasedFrom(k)} where ${scoped} and ${k.revokedAt} is null and (${k.expiresAt} is null or ${k.expiresAt} > ${now}) and ((exists (select 1 from ${aliasedFrom(akw)} where ${akw.keyId} = ${k.id} and ${akw.workspaceId} = ${w.id} and ${akw.revokedAt} is null)) or (${k.level} = 'project' and exists (select 1 from ${aliasedFrom(akp)} where ${akp.keyId} = ${k.id} and ${akp.projectId} = ${p.id} and ${akp.revokedAt} is null))))`
     // Each name once: the workspace's own, the project's that reaches it, the org's that reaches the project.
     const names = sql`select ${v.name} as name from ${aliasedFrom(v)} where ${v.organizationId} = ${p.organizationId} and ((${v.workspaceId} = ${w.id}) or (${v.projectId} = ${p.id} and ${v.workspaceId} is null and ${reachesWorkspace(this.dialect, this.t, v, w.id)}) or (${v.projectId} is null and ${reachesProject(this.dialect, this.t, v, p.id)}))`
     const variables = sql`(select count(distinct rn.name) from (${names}) rn)`
@@ -330,7 +331,9 @@ export class SummaryAdapter {
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
 
     const latestId = sql`(select ${rl.id} from ${aliasedFrom(rl)} where ${rl.workflowId} = ${wf.id} order by ${rl.createdAt} desc, ${rl.id} desc limit 1)`
-    const attentionInner = sql`select ${wf.id} as item_id, ${wf.name} as item_name, ${wf.kind} as item_kind, ${r.id} as run_id, ${r.workflowId} as run_workflow_id, ${r.status} as run_status, ${r.createdAt} as run_created_at, ${r.error} as run_error, (select count(*) from (select ${r10.status} from ${aliasedFrom(r10)} where ${r10.workflowId} = ${wf.id} order by ${r10.createdAt} desc, ${r10.id} desc limit 10) last_ten) as total, (select count(*) from (select ${r10.status} from ${aliasedFrom(r10)} where ${r10.workflowId} = ${wf.id} order by ${r10.createdAt} desc, ${r10.id} desc limit 10) last_ten where last_ten.status in ('errored', 'terminated')) as failures from ${aliasedFrom(wf)} inner join ${aliasedFrom(r)} on ${r.id} = ${latestId} where ${wf.workspaceId} = ${w.id} and ${r.status} in ('errored', 'terminated') order by ${r.createdAt} desc, ${r.id} desc`
+    // Its last ten runs are read once: how many there were and how many failed come back as one
+    // number (`tally` = runs × 100 + failures, both ten at most), taken apart below.
+    const attentionInner = sql`select ${wf.id} as item_id, ${wf.name} as item_name, ${wf.kind} as item_kind, ${r.id} as run_id, ${r.workflowId} as run_workflow_id, ${r.status} as run_status, ${r.createdAt} as run_created_at, ${r.error} as run_error, (select count(*) * 100 + coalesce(sum(case when last_ten.status in ('errored', 'terminated') then 1 else 0 end), 0) from (select ${r10.status} from ${aliasedFrom(r10)} where ${r10.workflowId} = ${wf.id} order by ${r10.createdAt} desc, ${r10.id} desc limit 10) last_ten) as tally from ${aliasedFrom(wf)} inner join ${aliasedFrom(r)} on ${r.id} = ${latestId} where ${wf.workspaceId} = ${w.id} and ${r.status} in ('errored', 'terminated') order by ${r.createdAt} desc, ${r.id} desc`
     const attention = this.jsonList(
       [
         [
@@ -347,8 +350,8 @@ export class SummaryAdapter {
             sql`${sql.raw(this.dialect === 'pg' ? 'json_build_object' : 'json_object')}('id', x.run_id, 'workflowId', x.run_workflow_id, 'status', x.run_status, 'createdAt', ${isoText(this.dialect, sql`x.run_created_at`)}, 'error', x.run_error)`,
           ),
         ],
-        ['failures', sql`x.failures`],
-        ['total', sql`x.total`],
+        ['failures', sql`x.tally % 100`],
+        ['total', sql`x.tally / 100`],
       ],
       attentionInner,
       sql`x.run_created_at desc, x.run_id desc`,

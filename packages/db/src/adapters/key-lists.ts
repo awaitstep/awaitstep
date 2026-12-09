@@ -108,16 +108,35 @@ export class KeyListsAdapter {
         return where(
           and(eq(k.organizationId, of.organizationId), this.keys.homedAtOrganization(k))!,
         )
-      case 'project':
-        return where(this.keys.homedAtProject(k, of.projectId))
-      case 'reaching-project':
-        return reaching(this.keys.reachingProject(k, of.projectId))
-      case 'workspace':
-        return where(this.keys.homedAtWorkspace(k, of.workspaceId))
-      case 'shared-with-workspace':
-        return reaching(this.keys.sharedWithWorkspace(k, of.workspaceId))
-      case 'workspace-project':
-        return reaching(this.keys.worksInProject(k, this.projectOf(of.workspaceId)))
+      // Each place's keys are reached through their scope rows there (`scopedTo`).
+      case 'project': {
+        const here = { projectId: of.projectId, workspacesOfProjectId: of.projectId }
+        return where(and(this.keys.scopedTo(k, here), this.keys.homedAtProject(k, of.projectId))!)
+      }
+      case 'reaching-project': {
+        const here = { projectId: of.projectId }
+        return reaching(
+          and(this.keys.scopedTo(k, here), this.keys.reachingProject(k, of.projectId))!,
+        )
+      }
+      case 'workspace': {
+        const here = { workspaceId: of.workspaceId }
+        return where(
+          and(this.keys.scopedTo(k, here), this.keys.homedAtWorkspace(k, of.workspaceId))!,
+        )
+      }
+      case 'shared-with-workspace': {
+        const here = { workspaceId: of.workspaceId }
+        return reaching(
+          and(this.keys.scopedTo(k, here), this.keys.sharedWithWorkspace(k, of.workspaceId))!,
+        )
+      }
+      case 'workspace-project': {
+        const projectId = this.projectOf(of.workspaceId)
+        return reaching(
+          and(this.keys.scopedTo(k, { projectId }), this.keys.worksInProject(k, projectId))!,
+        )
+      }
     }
   }
 

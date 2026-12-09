@@ -620,7 +620,14 @@ export class ApiKeysAdapter {
     // workspace bundle, and only this project's slice of a reaching project key.
     const restrict = fullReach ? undefined : { projectId: projectOf, workspaceId }
     const rows: ListedRow[] = await this.listedFrom(restrict, isOwn)
-      .where(and(isNull(k.revokedAt), or(isOwn, reachesAsWorkspace, reachesAsProject)))
+      .where(
+        and(
+          isNull(k.revokedAt),
+          // Reached through their scope rows here, not by passing over every key there is.
+          this.keys.scopedTo(k, { workspaceId, projectId: projectOf }),
+          or(isOwn, reachesAsWorkspace, reachesAsProject),
+        ),
+      )
       .orderBy(desc(k.createdAt), desc(k.id))
     // Own = this workspace's sole-workspace keys; reaching = the multi-workspace
     // bundles and the inherited project keys: which, the statement says of each row.

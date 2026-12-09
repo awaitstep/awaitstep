@@ -713,7 +713,8 @@ export class ProjectConnectionsAdapter {
     const projectWorkspaces = this.db.select({ id: w.id }).from(w).where(eq(w.projectId, projectId))
     // Workflows whose workers went out with this account and haven't been taken down, or are going out
     // now: a deploy still on its way ends live, with no credentials left to take it down.
-    const live = sql`from ${aliasedFrom(wf)} where exists (select 1 from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${connectionId} and ${mayBeRunning(d)})`
+    // Found from the account's deploys, not by asking every workflow there is whether it has one.
+    const live = sql`from ${aliasedFrom(wf)} where ${wf.id} in (select ${d.workflowId} from ${aliasedFrom(d)} where ${d.connectionId} = ${connectionId} and ${mayBeRunning(d)})`
     const fixedProviders = options.fixedProviders ?? []
     // A connection of a provider the caller fixed in place: nothing below touches it.
     const fixed =

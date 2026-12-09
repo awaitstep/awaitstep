@@ -265,6 +265,7 @@ import type {
 } from '../types.js'
 import type { PaginationParams, PaginatedResult } from '../pagination.js'
 import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
+import { joinsNewestOf } from './newest-per-parent.js'
 import type { TokenCrypto } from '../crypto.js'
 import { is } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -700,6 +701,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.deploymentLibraryVersions,
       schema.runReportKeys,
       schema.deploymentConfigs,
+      this._dialect,
     )
     const keyTables = {
       apiKeys: schema.apiKeys,
@@ -2211,10 +2213,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         this._roles().workflowVisible(visibleTo, sql.raw('"workflows"."workspace_id"')),
       )
     }
-    if (pagination?.cursor) {
-      const { id: cursorId, timestamp } = decodeCursor(pagination.cursor)
+    const cursor = pagination?.cursor ? decodeCursor(pagination.cursor) : null
+    if (cursor) {
       conditions.push(
-        or(lt(r.createdAt, timestamp), and(eq(r.createdAt, timestamp), lt(r.id, cursorId)))!,
+        or(
+          lt(r.createdAt, cursor.timestamp),
+          and(eq(r.createdAt, cursor.timestamp), lt(r.id, cursor.id)),
+        )!,
       )
     }
 
@@ -2229,7 +2234,17 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         updatedAt: r.updatedAt,
       })
       .from(r)
-      .innerJoin(w, eq(r.workflowId, w.id))
+      .innerJoin(
+        w,
+        joinsNewestOf(this._dialect, {
+          child: r,
+          alias: 'rnw',
+          parentKey: 'workflowId',
+          parentId: w.id,
+          take: limit + 1,
+          cursor,
+        }),
+      )
       .where(and(...conditions))
       .orderBy(desc(r.createdAt), desc(r.id))
       .limit(limit + 1)
