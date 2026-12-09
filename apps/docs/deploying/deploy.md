@@ -109,7 +109,7 @@ When it finishes, the card reads "v4 is live" and shows the run URL with a copy 
 
 If it fails, the card reads "Deploy failed" and "Stopped at" the phase. Before the upload, the card says "What went wrong", that nothing changed on Cloudflare and which version is still serving. After it, the heading is "What Cloudflare said". **Retry deploy** tries again and **Back to settings** returns to the form.
 
-A first deploy that fails after the upload may have left its worker on the account. AwaitStep deletes it when the workflow is not live anywhere. If that fails, the error names the worker to delete in Cloudflare.
+A first deploy that fails after the upload may have left its worker on the account. AwaitStep deletes it unless the workflow is live on that same account. If that fails, the error names the worker to delete in Cloudflare.
 
 If the page loses its connection to the deploy, the card reads "Lost the connection". The deploy may still be running. Check the Deployments tab before you deploy again.
 

@@ -1,7 +1,7 @@
 ---
 kind: fixes
 tag: fixed
-date: 2026-12-09T06:09:04.000Z
+date: 2026-12-09T07:19:09.000Z
 title: Fixes to locked versions, API key access and workers left running
 ---
 
@@ -15,6 +15,7 @@ A locked live version now blocks take down and delete, API keys no longer read L
 - Runs are deleted 90 days after they end; a self-hosted install can change this with RUN_RETENTION_DAYS.
 - Loops stop at 10,000 iterations, steps retry at most 100 times, and a chain of workflows calling one another stops 5 deep.
 - A deploy warns when a queue handler sends to the queue it reads from.
+- Removing a queue handler and deploying again detaches the worker from that queue, and the deploy says so.
 
 ### Fixes
 
