@@ -157,6 +157,23 @@ export function providerCapabilities(): ProviderCapabilities[] {
   })
 }
 
+/**
+ * What a workflow or function is deployed as, by each provider's own naming rule, lowercased: the names
+ * that mean it and nothing else, before any deploy has written one down.
+ */
+export function deploymentNamesOf(workflowId: string): Set<string> {
+  const names = providerIds().flatMap((id) => {
+    try {
+      const name = createProvider(id, {}).deploymentName?.(workflowId)
+      return name ? [name.toLowerCase()] : []
+    } catch {
+      // An id a provider's rule cannot name is deployed as nothing there.
+      return []
+    }
+  })
+  return new Set(names)
+}
+
 export function createProvider(id: string, options: ProviderFactoryOptions): WorkflowProvider {
   if (!hasProvider(id)) throw new Error(`Unsupported provider: ${id}`)
   return all()[id]!(options)

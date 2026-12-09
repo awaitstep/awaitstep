@@ -1,4 +1,5 @@
 import type { NodeDefinition } from '../node-definition.js'
+import { DEFAULT_MAX_LOOP_ITERATIONS, MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS } from '../ceilings.js'
 
 export const loopDefinition: NodeDefinition = {
   id: 'loop',
@@ -48,7 +49,14 @@ export const loopDefinition: NodeDefinition = {
       label: 'Count',
       description: 'Number of iterations (times only).',
       default: 5,
-      validation: { min: 1 },
+      validation: { min: 1, max: MAX_LOOP_COUNT },
+    },
+    maxIterations: {
+      type: 'number',
+      label: 'Most Iterations',
+      description: 'The loop fails after this many iterations (while only).',
+      default: DEFAULT_MAX_LOOP_ITERATIONS,
+      validation: { min: 1, max: MAX_LOOP_ITERATIONS },
     },
   },
   // The value is the last one a body step returned, whatever its shape: the

@@ -1,6 +1,12 @@
-import { callTargets, unreachableCallMessage, type ArtifactIR } from '@awaitstep/ir'
+import {
+  callTargets,
+  selfCallMessage,
+  unreachableCallMessage,
+  type ArtifactIR,
+} from '@awaitstep/ir'
 import type { DatabaseAdapter } from '@awaitstep/db'
 import {
+  deploymentNamesOf,
   instanceOperatedProviders,
   isInstanceOperated,
   strictCallTargets,
@@ -46,8 +52,8 @@ async function refusesUnknown(
 
 /**
  * The call nodes of `ir` that name something out of the workflow's reach (its
- * own workspace, or shared to its project), and where calls are strict those
- * naming nothing the instance knows. Asked only when it calls something, in
+ * own workspace, or shared to its project), those that name the workflow
+ * itself, and where calls are strict those naming nothing the instance knows. Asked only when it calls something, in
  * one statement; a second only for an unknown name on a strict instance. A
  * save warns with these; a deploy, a test session and a local run refuse on
  * them.
@@ -61,12 +67,20 @@ export async function unreachableCalls(
 ): Promise<UnreachableCall[]> {
   const calls = callTargets(ir)
   if (calls.length === 0) return []
-  const { unreachable, unknown } = await db.listUnreachableCallTargets(
+  const found = await db.listUnreachableCallTargets(
     workflowId,
     organizationId,
     calls.map((call) => call.target),
   )
-  const refused = new Set(unreachable)
+  // What it will be deployed as names it too, before a first deploy has written that name down: until
+  // then the database knows no such name.
+  const own = deploymentNamesOf(workflowId)
+  const ownName = (name: string) => own.has(name.toLowerCase())
+  const self = [...found.self, ...found.unknown.filter(ownName)]
+  const unknown = found.unknown.filter((name) => !ownName(name))
+  const { unreachable } = found
+  const itself = new Set(self)
+  const refused = new Set([...unreachable, ...self])
   if (strictCallTargets()) {
     // Never one named as ours: what that names is gone, or another instance's.
     for (const name of unknown) if (OURS.test(name)) refused.add(name)
@@ -82,6 +96,8 @@ export async function unreachableCalls(
     .map((call) => ({
       nodeId: call.nodeId,
       nodeName: names.get(call.nodeId) ?? '',
-      message: unreachableCallMessage(call.target),
+      message: itself.has(call.target)
+        ? selfCallMessage(call.target)
+        : unreachableCallMessage(call.target),
     }))
 }

@@ -125,20 +125,92 @@ describe('loop validation', () => {
     expect(result.ok).toBe(true)
   })
 
-  it('accepts valid while loop', () => {
-    const result = validateIR({
+  const looping = (data: Record<string, unknown>, config?: Record<string, unknown>) =>
+    validateIR({
       metadata: meta,
-      nodes: [
-        node('loop', {
-          type: 'loop',
-          data: { loopType: 'while' },
-        }),
-        node('body-step'),
-      ],
+      nodes: [node('loop', { type: 'loop', data }), node('body-step', config ? { config } : {})],
       edges: [{ id: 'e1', source: 'loop', target: 'body-step', label: 'body' }],
       entryNodeId: 'loop',
     })
-    expect(result.ok).toBe(true)
+  const refusal = (result: ReturnType<typeof validateIR>) =>
+    result.ok ? null : result.errors.map((e) => `${e.path}: ${e.message}`)
+
+  it('accepts valid while loop', () => {
+    expect(looping({ loopType: 'while', condition: 'status !== "done"' }).ok).toBe(true)
+    // Blank repeats until a Break node; the generated loop stops itself after its most iterations.
+    expect(looping({ loopType: 'while' }).ok).toBe(true)
+    expect(looping({ loopType: 'while', condition: 'true', maxIterations: 500 }).ok).toBe(true)
+  })
+
+  // Each of these ran, and was billed, for as long as the provider let it: nothing bounded them.
+  it.each([
+    [
+      'a while loop allowed more iterations than any may have',
+      { loopType: 'while', condition: 'true', maxIterations: 10_000_001 },
+      'nodes.loop.data.maxIterations: while loop "loop" takes a whole number of iterations from 1 to 10000000',
+    ],
+    [
+      'a while loop allowed no iterations',
+      { loopType: 'while', condition: 'true', maxIterations: 0 },
+      'nodes.loop.data.maxIterations: while loop "loop" takes a whole number of iterations from 1 to 10000000',
+    ],
+    [
+      'a times loop past the most turns',
+      { loopType: 'times', count: 10_001 },
+      'nodes.loop.data.count: times loop "loop" takes a whole count of at most 10000',
+    ],
+    [
+      'a times loop whose count, stored as text, is past the most turns',
+      { loopType: 'times', count: '50000' },
+      'nodes.loop.data.count: times loop "loop" takes a whole count of at most 10000',
+    ],
+    [
+      'a times loop with a fraction of a turn',
+      { loopType: 'times', count: 2.5 },
+      'nodes.loop.data.count: times loop "loop" takes a whole count of at most 10000',
+    ],
+    [
+      // Written into the loop as it stands, it would run a hundred million times.
+      'a times loop whose count is code',
+      { loopType: 'times', count: '1e4*1e4' },
+      'nodes.loop.data.count: times loop "loop" takes a whole count of at most 10000',
+    ],
+  ])('rejects %s', (_name, data, message) => {
+    expect(refusal(looping(data))).toEqual([message])
+  })
+
+  it('accepts a times loop at the most turns', () => {
+    expect(looping({ loopType: 'times', count: 10_000 }).ok).toBe(true)
+  })
+
+  it('rejects a step given more retries than any may have, on its config or its own field', () => {
+    const times = { loopType: 'times', count: 2 }
+    expect(looping(times, { retries: { limit: 100, delay: '1 second' } }).ok).toBe(true)
+    expect(refusal(looping(times, { retries: { limit: 101, delay: '1 second' } }))).toEqual([
+      'nodes.body-step.config.retries.limit: "body-step" may retry at most 100 times',
+    ])
+    const loose = validateIR({
+      metadata: meta,
+      nodes: [node('work', { data: { code: 'return 1;', retryLimit: 5000 } })],
+      edges: [],
+      entryNodeId: 'work',
+    })
+    expect(refusal(loose)).toEqual([
+      'nodes.work.data.retryLimit: "work" may retry at most 100 times',
+    ])
+  })
+
+  it.each([
+    ['5000', false],
+    ['3', true],
+  ])('reads a retry limit saved as text (%s) as its number', (retryLimit, ok) => {
+    const saved = validateIR({
+      metadata: meta,
+      nodes: [node('work', { data: { code: 'return 1;', retryLimit } })],
+      edges: [],
+      entryNodeId: 'work',
+    })
+    expect(saved.ok).toBe(ok)
   })
 
   it('accepts valid times loop', () => {

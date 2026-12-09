@@ -1187,6 +1187,7 @@ const mockDb: DatabaseAdapter = {
     const asked = [...new Set(names)]
     const known = (name: string) => (caller ? store.workflows.get(name) : undefined)
     return {
+      self: asked.filter((name) => name === workflowId && caller !== undefined),
       unknown: asked.filter((name) => !known(name)),
       unreachable: asked.filter((name) => {
         const target = known(name)

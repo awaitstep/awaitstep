@@ -592,11 +592,13 @@ ${cases}
           : ''
       }`
     : ''
+  // A function that calls other artifacts keeps its caller's place in the chain (`awaitstepCalled`).
+  const [open, close] = hasSubCalls ? ['awaitstepCalled({', '});'] : ['{', '};']
   const exportDefault = `${scheduledHelpers}${
-    callsItself ? 'const awaitstepHandlers = {' : 'export default {'
+    callsItself ? `const awaitstepHandlers = ${open}` : `export default ${open}`
   }
 ${handlerBlocks.join('\n')}
-};${callsItself ? '\n\nexport default awaitstepHandlers;' : ''}${
+${close}${callsItself ? '\n\nexport default awaitstepHandlers;' : ''}${
     wiring && wiring.reexports.length > 0 ? `\n\n${wiring.reexports.join('\n')}` : ''
   }`
 
@@ -620,6 +622,9 @@ ${runGraphBlock}
     {
       statement: `import { ${[...graphNames, 'type Env'].join(', ')} } from "#awaitstep/function";`,
     },
+    ...(hasSubCalls
+      ? [{ statement: 'import { awaitstepCalled } from "#awaitstep/platform";' }]
+      : []),
     ...collectedImports.map((statement) => ({ statement, origin: 'The trigger code' })),
     ...wiringImports.map((statement) => ({ statement })),
     ...(scheduled?.imports ?? []).map((statement) => ({ statement })),

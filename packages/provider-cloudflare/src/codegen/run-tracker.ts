@@ -82,7 +82,7 @@ export function journaledRunBody(): string {
       { workflow: ${JSON.stringify(TRACKED_WORKFLOW)}, runId: workflowEvent.instanceId, createdAt: new Date(workflowEvent.timestamp).getTime() },
       (promise) => this.ctx.waitUntil(promise),
     );
-    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env), journal) });
+    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId), journal) });
     return awaitstepJournaledRun(journal, async () => workflow.run(flow));`
 }
 

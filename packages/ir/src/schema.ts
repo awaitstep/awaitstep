@@ -108,6 +108,7 @@ const loopNodeDataSchema = z
     indexVar: z.string().optional(),
     condition: z.string().optional(),
     count: z.number().optional(),
+    maxIterations: z.number().optional(),
   })
   .catchall(z.unknown())
 

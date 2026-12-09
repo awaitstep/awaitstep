@@ -2006,8 +2006,12 @@ export interface InlineImageRow {
   value: string
 }
 
-/** The names a workflow's call nodes use that it may not call, and those that name no workflow at all. */
+/**
+ * The names a workflow's call nodes use that it may not call, those that name no workflow at all, and
+ * those that name the workflow itself.
+ */
 export interface CallTargetsOutOfReach {
   unreachable: string[]
   unknown: string[]
+  self: string[]
 }

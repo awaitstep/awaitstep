@@ -1,4 +1,5 @@
 import type { NodeDefinition } from '../node-definition.js'
+import { MAX_STEP_RETRIES } from '../ceilings.js'
 
 export const httpRequestDefinition: NodeDefinition = {
   id: 'http_request',
@@ -44,7 +45,7 @@ export const httpRequestDefinition: NodeDefinition = {
       label: 'Retry Limit',
       default: 2,
       placeholder: '2',
-      validation: { min: 0 },
+      validation: { min: 0, max: MAX_STEP_RETRIES },
     },
     timeout: {
       type: 'string',

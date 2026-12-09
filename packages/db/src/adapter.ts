@@ -589,7 +589,7 @@ export interface DatabaseAdapter
    * not call: another workspace's that is not shared to its project, or
    * another project's (`unreachable`), and which are no workflow of the
    * organization at all (`unknown`). A name something within reach also
-   * answers to is in neither.
+   * answers to is in neither. `self`: the names that are the workflow itself.
    */
   listUnreachableCallTargets(
     workflowId: string,
