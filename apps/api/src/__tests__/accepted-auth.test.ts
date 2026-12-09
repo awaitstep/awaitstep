@@ -1,13 +1,50 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { KEY_REQUIRED, KEYS_NOT_ACCEPTED } from '../middleware/auth.js'
+import { presetPermissions } from '@awaitstep/ir'
+import { hashApiKey } from '../lib/api-key-hash.js'
+import { KEY_REQUIRED, KEY_USE_NOTED_EVERY_MS, KEYS_NOT_ACCEPTED } from '../middleware/auth.js'
 import { checkPublicRunUrl } from '../lib/public-run-url.js'
-import { createTestApp, mockDb, resetStore, TEST_ORG_ID } from './helpers.js'
+import { createTestApp, mockDb, resetStore, TEST_ORG_ID, TEST_USER_ID } from './helpers.js'
 
 // An entry can let in people only, or keys only: a dashboard's API and an
 // API for other systems are then two addresses with one set of routes.
 
 const PROJECTS = `/api/projects?organizationId=${TEST_ORG_ID}`
 const asKey = { headers: { Authorization: 'Bearer ask_some-key' } }
+
+describe('a key’s last use', () => {
+  beforeEach(() => resetStore())
+
+  it('is written by the first request of a window, and by none after it', async () => {
+    const app = createTestApp()
+    const key = 'ask_last-use-key'
+    await mockDb.createApiKey({
+      id: 'key-used',
+      level: 'organization',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      name: 'key',
+      keyHash: await hashApiKey(key),
+      keyPrefix: key.slice(0, 8),
+      scopes: '["read"]',
+      permissions: JSON.stringify(presetPermissions('organization', 'full')),
+      expiresAt: null,
+    })
+    const write = vi.spyOn(mockDb, 'updateApiKeyLastUsed')
+    const call = () => app.request(PROJECTS, { headers: { Authorization: `Bearer ${key}` } })
+    vi.useFakeTimers({ now: new Date('2026-12-09T10:00:00.000Z'), toFake: ['Date'] })
+    try {
+      expect((await call()).status).toBe(200)
+      expect((await call()).status).toBe(200)
+      expect(write).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Date.now() + KEY_USE_NOTED_EVERY_MS + 1)
+      expect((await call()).status).toBe(200)
+      expect(write).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+      write.mockRestore()
+    }
+  })
+})
 
 describe('who an entry lets in', () => {
   beforeEach(() => resetStore())

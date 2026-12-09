@@ -1026,6 +1026,7 @@ export type ApiKeyAuth = Pick<
   | 'level'
   | 'permissions'
   | 'expiresAt'
+  | 'lastUsedAt'
   | 'organizationId'
   | 'createdBy'
   | 'parentKeyId'
