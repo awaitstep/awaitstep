@@ -202,7 +202,8 @@ invitations.post('/:id/resend', async (c) => {
   const organizationId = c.get('organizationId')
   const now = new Date()
   const expiresAt = expiresFrom(now)
-  if (!c.get('emailBudget')?.take(c.get('userId'), 1)) {
+  const budget = c.get('emailBudget')
+  if (!budget?.take(c.get('userId'), 1)) {
     return c.json({ error: TOO_MANY_EMAILS }, 429)
   }
   const floor = expiresFrom(new Date(now.getTime() - RESEND_FLOOR_MS))
@@ -213,6 +214,8 @@ invitations.post('/:id/resend', async (c) => {
   if (!resent) {
     const view = await db.getInvitation(id)
     if (!view || view.invitation.organizationId !== organizationId) {
+      // Nothing of this organization's was asked for: the attempt costs the sender nothing.
+      budget.giveBack(c.get('userId'), 1)
       return c.json({ error: 'Not found' }, 404)
     }
     if (view.invitation.status === 'pending' && view.invitation.expiresAt > floor) {

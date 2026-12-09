@@ -77,6 +77,11 @@ export function createBudget(config: { windowMs: number; max: number }) {
       bucket.used += cost
       return true
     },
+    /** Returns `cost` to the key's window: for a spend that turned out to send nothing it should count. */
+    giveBack(key: string, cost: number, now = Date.now()): void {
+      const bucket = buckets.get(key)
+      if (bucket && bucket.resetAt > now) bucket.used = Math.max(0, bucket.used - cost)
+    },
   }
 }
 
