@@ -16,7 +16,6 @@ import type {
   MemberRole,
   OrgListing,
   OrgGrants,
-  Project,
   ProjectAccess,
   ProjectRef,
   ScopeRows,
@@ -131,7 +130,7 @@ export class ScopeAdapter {
     if (!row) return null
     if (workspace !== undefined && row.workspaceId === null) return null
     return {
-      project: row.project as Project,
+      project: row.project,
       workspace:
         row.workspaceId === null
           ? null

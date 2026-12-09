@@ -14,7 +14,7 @@ import type {
 } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
-import { aliasedFrom, idList, readJsonArray, type Dialect } from './json-array.js'
+import { aliasedFrom, fieldOf, idList, readJsonArray, type Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { lockReturning, lockState, lockValues, writeChanging } from './projects.js'
 import { holdingProjectRow } from './project-row.js'
@@ -443,7 +443,10 @@ export class WorkspacesAdapter {
       .returning({
         id: wf.id,
         name: wf.name,
-        movedTo: sql<string>`(select ${named.name} from ${aliasedFrom(named)} where ${named.id} = ${toWorkspaceId})`,
+        // fieldOf: a RETURNING of one table would strip the subquery's qualifiers.
+        movedTo: fieldOf(
+          sql<string>`(select ${named.name} from ${aliasedFrom(named)} where ${named.id} = ${toWorkspaceId})`,
+        ),
       })
     return rows
   }

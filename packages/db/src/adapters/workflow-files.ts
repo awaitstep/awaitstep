@@ -25,7 +25,6 @@ export class WorkflowFilesAdapter {
       .orderBy(asc(this.table.path))
   }
 
-  /** Every file's metadata, no text — a listing must not pull 2 MB of source. */
   /**
    * The paths of the workflow's files inside one folder (`handlers/`), and
    * nothing else about them: what a reader that only needs file names asks.
@@ -44,6 +43,7 @@ export class WorkflowFilesAdapter {
       .orderBy(asc(this.table.path))
   }
 
+  /** Every file's metadata, no text — a listing must not pull 2 MB of source. */
   async listSummariesByWorkflow(workflowId: string): Promise<WorkflowFileSummary[]> {
     return this.db
       .select({
