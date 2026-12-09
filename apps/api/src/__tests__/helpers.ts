@@ -46,6 +46,7 @@ import type {
 import { createApp, type AppDeps } from '../app.js'
 import type { Auth } from '../auth/config.js'
 import { rolesOf } from '../lib/scope-records.js'
+import { isCallRun } from '@awaitstep/ir'
 
 const store = {
   workflows: new Map<string, Workflow>(),
@@ -930,8 +931,9 @@ const mockDb: DatabaseAdapter = {
   async getItemRunGraph(workflowId, runId) {
     const run = store.runs.get(runId)
     const version = run?.versionId ? store.versions.get(run.versionId) : undefined
-    const ir = run?.workflowId === workflowId && version ? version.ir : null
-    return { ir, types: [], installed: [], custom: [] }
+    // As the real read: a call has no graph to show, so none is read for it.
+    const shown = run?.workflowId === workflowId && !isCallRun(run)
+    return { ir: shown && version ? version.ir : null, types: [], installed: [], custom: [] }
   },
   async getItemNodes() {
     return { installed: [], custom: [] }
