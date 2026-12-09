@@ -57,7 +57,8 @@ export class KeyListsAdapter {
         level: k.level,
         name: k.name,
         keyPrefix: k.keyPrefix,
-        keySuffix: k.keySuffix,
+        // Read only for someone who manages keys there.
+        keySuffix: query.withSuffix ? k.keySuffix : sql<null>`null`,
         permissions: k.permissions,
         expiresAt: k.expiresAt,
         lastUsedAt: k.lastUsedAt,

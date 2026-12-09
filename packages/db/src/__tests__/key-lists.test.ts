@@ -63,8 +63,12 @@ describe.each([
     await h.dispose?.()
   })
 
-  const list = (of: KeyListOf, query: { limit?: number; cursor?: string } = {}, all = true) =>
-    h.adapter.listKeyRows(of, { ...query, now: AT, everyPlace: all })
+  const list = (
+    of: KeyListOf,
+    query: { limit?: number; cursor?: string } = {},
+    all = true,
+    withSuffix = true,
+  ) => h.adapter.listKeyRows(of, { ...query, now: AT, everyPlace: all, withSuffix })
   const ids = async (of: KeyListOf) => (await list(of)).data.map((row) => row.id).sort()
 
   describe('creating a scoped key', () => {
@@ -155,6 +159,13 @@ describe.each([
       createdByName: 'Ama Mensah',
       reaches: { count: 1, first: ['Sales'] },
     })
+  })
+
+  it('reads a secret’s last characters only for someone who manages keys there', async () => {
+    const of: KeyListOf = { list: 'workspace', workspaceId: 'ws-sales' }
+    const row = (await list(of, {}, true, false)).data.find((key) => key.id === 'sales')!
+    expect(row.keySuffix).toBeNull()
+    expect(row.keyPrefix).toBe('ask_test')
   })
 
   it('names the first two live places a key reaches and counts the rest', async () => {

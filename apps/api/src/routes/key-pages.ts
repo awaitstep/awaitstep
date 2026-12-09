@@ -26,12 +26,13 @@ async function keyTable(
     ...page,
     now: new Date().toISOString(),
     everyPlace: orgRole !== null && orgCapabilities(orgRole).manageSettings.allowed,
+    // Not read at all for anyone else.
+    withSuffix: levelCan(c, 'manageKeys').allowed,
   })
-  const withSuffix = levelCan(c, 'manageKeys').allowed
   return {
     data: data.map(({ keySuffix, ...row }) => ({
       ...row,
-      ...(withSuffix && keySuffix ? { keySuffix } : {}),
+      ...(keySuffix ? { keySuffix } : {}),
       permissions: parseKeyPermissions(row.permissions) ?? {},
     })),
     nextCursor,
