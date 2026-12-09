@@ -3223,7 +3223,7 @@ const mockDb: DatabaseAdapter = {
   async clearOwnerImage() {
     return notMocked('clearOwnerImage')
   },
-  async listOwnerImages() {
+  async claimOwnerImages() {
     return []
   },
   async listUnreferencedImages() {

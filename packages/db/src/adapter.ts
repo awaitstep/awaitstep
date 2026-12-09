@@ -1596,7 +1596,8 @@ export interface DatabaseAdapter
   setOwnerImage(owner: ImageOwner, imageId: string): Promise<{ set: boolean; others: string[] }>
   /** Clears the owner's column; every image the owner had stored, for the caller to delete. */
   clearOwnerImage(owner: ImageOwner): Promise<string[]>
-  listOwnerImages(owner: ImageOwner): Promise<string[]>
+  /** Claims every image the owner has stored and does not name, for deletion: the ids claimed. */
+  claimOwnerImages(owner: ImageOwner, at: string): Promise<string[]>
   /** Rows written before `before` that no owner names, oldest first. */
   listUnreferencedImages(before: string, limit: number): Promise<string[]>
   /**

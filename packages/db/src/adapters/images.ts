@@ -221,14 +221,25 @@ export class ImagesAdapter {
     return (stored ?? []).map((r) => r.id)
   }
 
-  /** Every image an owner has stored: what deleting the account or organization removes. */
-  async listOwnerImages(owner: ImageOwner): Promise<string[]> {
+  /**
+   * Claims every image an owner has stored, except one it names: what
+   * deleting the account or organization removes. The owner's row is locked
+   * first on Postgres, as a swap locks it, so the claim's check reads what a
+   * swap running at once wrote. The ids claimed.
+   */
+  async claimOwnerImages(owner: ImageOwner, at: string): Promise<string[]> {
     const i = this.t.images
-    const rows: { id: string }[] = await this.db
-      .select({ id: i.id })
-      .from(i)
-      .where(and(eq(i.ownerKind, owner.kind), eq(i.ownerId, owner.id)))
-    return rows.map((r) => r.id)
+    const results = await atomicallyReturning<{ id: string }>(this.db, (tx) => [
+      ...this.lockOwner(tx, owner),
+      tx
+        .update(i)
+        .set({ discardedAt: at })
+        .where(
+          and(eq(i.ownerKind, owner.kind), eq(i.ownerId, owner.id), sql`not ${this.referenced()}`),
+        )
+        .returning({ id: i.id }),
+    ])
+    return (results[results.length - 1] ?? []).map((r) => r.id)
   }
 
   /** Images written before `before` that no owner names: the reaper's batch, oldest first. */

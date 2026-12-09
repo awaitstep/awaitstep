@@ -2541,8 +2541,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   clearOwnerImage(owner: ImageOwner): Promise<string[]> {
     return this._images.clearOwnerImage(owner)
   }
-  listOwnerImages(owner: ImageOwner): Promise<string[]> {
-    return this._images.listOwnerImages(owner)
+  claimOwnerImages(owner: ImageOwner, at: string): Promise<string[]> {
+    return this._images.claimOwnerImages(owner, at)
   }
   listUnreferencedImages(before: string, limit: number): Promise<string[]> {
     return this._images.listUnreferencedImages(before, limit)

@@ -62,9 +62,12 @@ export async function discardOwnerImages(
   owner: ImageOwner,
 ): Promise<void> {
   try {
-    await discardImages(db, store, await db.listOwnerImages(owner))
+    const claimed = await db.claimOwnerImages(owner, new Date().toISOString())
+    if (claimed.length === 0) return
+    await store.delete(claimed)
+    await db.deleteImages(claimed)
   } catch (err) {
-    log.error('Failed to list a deleted owner’s images; the reaper will remove them', {
+    log.error('Failed to delete a deleted owner’s images; the reaper will remove them', {
       kind: owner.kind,
       error: err instanceof Error ? err.message : String(err),
     })

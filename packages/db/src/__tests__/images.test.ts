@@ -160,11 +160,24 @@ describe.each([
     expect(await imageOf('u-ama')).toBeNull()
   })
 
-  it('lists the images an owner has, for deleting the account or org', async () => {
+  it('claims the images an owner has and does not name, for deleting the account or org', async () => {
     await h.adapter.insertImage(row('img_a', { ownerKind: 'org', ownerId: 'org-acme' }))
+    await h.adapter.insertImage(row('img_old', { ownerKind: 'org', ownerId: 'org-acme' }))
     await h.adapter.insertImage(row('img_b', { ownerKind: 'org', ownerId: 'org-globex' }))
-    expect(await h.adapter.listOwnerImages({ kind: 'org', id: 'org-acme' })).toEqual(['img_a'])
-    expect(await h.adapter.listOwnerImages({ kind: 'user', id: 'org-acme' })).toEqual([])
+    // A user with the organization's id is another owner.
+    expect(await h.adapter.claimOwnerImages({ kind: 'user', id: 'org-acme' }, LATE)).toEqual([])
+    // The image a still-present owner names is not claimed.
+    await h.adapter.setOwnerImage({ kind: 'org', id: 'org-acme' }, 'img_a')
+    expect(await h.adapter.claimOwnerImages({ kind: 'org', id: 'org-acme' }, LATE)).toEqual([
+      'img_old',
+    ])
+    // An owner that is gone names nothing: every image of its own goes, and no one else's.
+    await h.adapter.insertImage(row('img_gone_1', { ownerId: 'u-gone' }))
+    await h.adapter.insertImage(row('img_gone_2', { ownerId: 'u-gone' }))
+    const claimed = await h.adapter.claimOwnerImages({ kind: 'user', id: 'u-gone' }, LATE)
+    expect(claimed.sort()).toEqual(['img_gone_1', 'img_gone_2'])
+    expect(await h.count('image', 'discarded_at IS NOT NULL')).toBe(3)
+    expect(await h.count('image', "id = 'img_b' AND discarded_at IS NULL")).toBe(1)
   })
 
   it('finds images nothing names that are older than the cutoff, oldest first', async () => {
