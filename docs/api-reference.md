@@ -3178,8 +3178,10 @@ Credentials that name another `accountId` are refused with `409` and nothing
 changed while a workflow or function is still deployed with the connection
 ("1 workflow or function on this account is still deployed. Take it down first,
 before it is pointed at another account."): a take down deletes the Worker on
-the account the connection names. A new token for the same account is always
-accepted.
+the account the connection names. A new token for the same account is
+accepted, unless the connection was written while the token was being checked
+(a reconnect, say): `409` "Something changed meanwhile. Reload and try again",
+and nothing changed.
 
 ### `DELETE /connections/:id`
 
@@ -3337,7 +3339,8 @@ Rename an account the project owns (`{ "name" }`), or replace its token
 alone touches no credentials. An `accountId` without a `token`, or a body with
 neither `name` nor `token`, answers `422`. A shared account answers `404` — it's
 changed on the organization's page. Another `accountId` while a workflow is still
-deployed with the account answers `409`, as on `PATCH /connections/:id`.
+deployed with the account answers `409`, as on `PATCH /connections/:id`, and so
+does a token for an account that was written while the token was being checked.
 Answers `{ "id", "name", "tokenStatus", "tokenExpiresAt" }`.
 
 **Permission:** `connections:write` — project admins
