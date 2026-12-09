@@ -54,7 +54,8 @@ export interface WorkspaceOverviewData {
   /** The last 24 hours' runs, oldest first. */
   runsByHour: RunHour[]
   people: WorkspaceFace[]
-  counts: WorkspaceCounts
+  /** What its tiles draw: what is failing comes with `needsAttention`. */
+  counts: Omit<WorkspaceCounts, 'failing' | 'lastRunAt'>
   needsAttention: WorkspaceAttention[]
   recent: WorkspaceRun[]
   shared: { out: { id: string; name: string }[]; in: SharedItem[] }

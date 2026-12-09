@@ -1618,7 +1618,8 @@ export interface WorkspacePageOverview {
   description: string | null
   /** The project's first workspace, the one it was made with. */
   firstInProject: boolean
-  counts: WorkspaceCounts
+  /** The counts its tiles draw: what is failing comes with `needsAttention`. */
+  counts: Omit<WorkspaceCounts, 'failing' | 'lastRunAt'>
   /** The last 24 hours, oldest first. */
   runsByHour: RunHour[]
   /** Everyone who can open it, by name, with the rows their role comes from. */
