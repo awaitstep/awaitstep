@@ -44,6 +44,14 @@ export const workflowRuns = sqliteTable(
     // The tracker's revision of the run as a whole (its steps included) the stored record is at: it moves
     // with every delivery that brings something, so a page knows when to read the steps again.
     stepsRev: integer('steps_rev').notNull().default(0),
+    // What the run's deliveries have said of its steps in all: how many rows, and the characters of their
+    // names, outputs, and errors and tries. Each is at least what its steps hold, so a delivery that keeps
+    // one within its limit fits without the steps being read. Null on a run from before these were kept,
+    // and on any row written without them (there is no default): its steps are counted, as every run's were.
+    stepsSaid: integer('steps_said'),
+    stepNamesSaid: integer('step_names_said'),
+    stepOutputsSaid: integer('step_outputs_said'),
+    stepDetailsSaid: integer('step_details_said'),
     // When the stored status was established, and when a button last set it: a status from before a press
     // does not undo the press.
     statusAt: integer('status_at').notNull().default(0),
