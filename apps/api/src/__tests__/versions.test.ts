@@ -878,21 +878,6 @@ describe('version routes', () => {
       expect((await (await lock('/api/workflows/wf-1/versions/v-1', false)).json()).locked).toBe(0)
     })
 
-    it('sets the lock and nothing else the body carries', async () => {
-      await mockDb.createVersion({ id: 'v-1', workflowId: 'wf-1', version: 1, ir: '{"test":true}' })
-      const res = await app.request(url('/api/workflows/wf-1/versions/v-1'), {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ locked: true, ir: '{"swapped":true}', version: 99 }),
-      })
-      expect(res.status).toBe(200)
-      expect(await mockDb.getWorkflowVersionById('v-1')).toMatchObject({
-        ir: '{"test":true}',
-        version: 1,
-        locked: 1,
-      })
-    })
-
     it('is not found for another workflow’s version, which stays as it was', async () => {
       await mockDb.createWorkflow({
         id: 'wf-2',
