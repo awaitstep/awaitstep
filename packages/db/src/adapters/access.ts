@@ -2,7 +2,6 @@ import {
   and,
   asc,
   eq,
-  getTableColumns,
   inArray,
   isNull,
   ne,
@@ -611,7 +610,7 @@ export class AccessAdapter {
             ),
           ),
       )
-      .returning({ ...getTableColumns(wm), personName: this.personLabel(data.userId) })
+      .returning({ ...this.workspaceGrantColumns(), personName: this.personLabel(data.userId) })
     return (rows[0] as NamedWorkspaceMember | undefined) ?? null
   }
 
@@ -650,7 +649,12 @@ export class AccessAdapter {
             ),
           ),
       )
-      .returning({ ...getTableColumns(pm), personName: this.personLabel(data.userId) })
+      .returning({
+        projectId: pm.projectId,
+        userId: pm.userId,
+        role: pm.role,
+        personName: this.personLabel(data.userId),
+      })
     return (rows[0] as NamedProjectMember | undefined) ?? null
   }
 
@@ -704,7 +708,7 @@ export class AccessAdapter {
           ),
       )
       .returning({
-        ...getTableColumns(wm),
+        ...this.workspaceGrantColumns(),
         personName: this.personLabel(data.userId),
         // fieldOf: a single-table returning would leave the outer `wm.workspaceId` bare.
         workspaceName: fieldOf(
@@ -782,8 +786,14 @@ export class AccessAdapter {
             match === 'changing' ? ne(wm.role, role) : eq(wm.role, role),
           ),
         )
-        .returning({ ...getTableColumns(wm), personName: this.personLabel(userId) }),
+        .returning({ ...this.workspaceGrantColumns(), personName: this.personLabel(userId) }),
     )
+  }
+
+  /** A workspace grant as its write answers it: where, who and the role, not the row's bookkeeping. */
+  private workspaceGrantColumns() {
+    const wm = this.t.workspaceMembers
+    return { workspaceId: wm.workspaceId, userId: wm.userId, role: wm.role }
   }
 
   /** The removed grant with the person's name; null when there was none. */

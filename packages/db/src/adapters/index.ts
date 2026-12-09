@@ -141,6 +141,7 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
+  RunListRow,
   WorkflowFile,
   WorkflowFileSummary,
   UpsertWorkflowFileData,
@@ -181,6 +182,8 @@ import type {
   ResolvedWorkspaceVariable,
   VariablePlace,
   Project,
+  ProjectRecordRow,
+  WorkspaceRecordRow,
   ProjectListItem,
   ProjectLocks,
   WorkspaceLocks,
@@ -211,7 +214,7 @@ import type {
   ReleaseVisitRow,
   FailureCount,
   ProjectRef,
-  InstalledNode,
+  InstalledNodeRow,
   InstalledNodeBundle,
   CreateVersionData,
   VersionLockRecord,
@@ -230,7 +233,6 @@ import type {
   UpdateWorkspaceData,
   WorkspaceRunFilter,
   WorkspaceRunPage,
-  FailingWorkflow,
   MemberRole,
   ProjectAccess,
   WorkspaceAccess,
@@ -240,6 +242,7 @@ import type {
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
   ProjectMemberRow,
   OrgMemberRow,
   PersonAccessRows,
@@ -830,17 +833,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
 
   // Membership
-  async isOrgMember(userId: string, organizationId: string): Promise<boolean> {
-    if (!this._schema.member) return true
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const m = this._schema.member as any
-    const rows = await this._db
-      .select({ id: m.id })
-      .from(m)
-      .where(and(eq(m.userId, userId), eq(m.organizationId, organizationId)))
-      .limit(1)
-    return rows.length > 0
-  }
 
   getOrganizationIfMember(
     userId: string,
@@ -939,7 +931,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     id: string,
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
-  ): Promise<Project | null> {
+  ): Promise<ProjectRecordRow | null> {
     return this._projects.update(id, organizationId, data)
   }
   deleteProject(id: string, organizationId: string): Promise<boolean> {
@@ -958,8 +950,12 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
 
   // Workspaces
-  listWorkspacesByProject(projectId: string, userId: string): Promise<WorkspaceOverview[]> {
-    return this._workspaces.listByProject(projectId, userId)
+  listWorkspacesByProject(
+    projectId: string,
+    userId: string,
+    people?: WorkspacePeopleRead,
+  ): Promise<WorkspaceOverview[]> {
+    return this._workspaces.listByProject(projectId, userId, people)
   }
   createWorkspace(
     data: CreateWorkspaceData,
@@ -967,10 +963,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<Workspace | null> {
     return this._workspaces.create(data, members)
   }
-  getWorkspaceById(id: string): Promise<Workspace | null> {
+  getWorkspaceById(id: string): Promise<WorkspaceRecordRow | null> {
     return this._workspaces.getById(id)
   }
-  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<Workspace | null> {
+  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null> {
     return this._workspaces.update(id, data)
   }
   deleteWorkspaceUnlessBlocked(id: string): Promise<boolean> {
@@ -996,9 +992,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     now?: Date,
   ): Promise<WorkspaceRunPage> {
     return this._workspaceRuns.listByWorkspace(workspaceId, filter, now)
-  }
-  listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]> {
-    return this._workspaceRuns.listFailing(organizationId, viewerId)
   }
   orgHomeSummary(
     ref: { id: string } | { slug: string },
@@ -1449,12 +1442,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null> {
     return this._workflows.getBuildColumns(id)
   }
-  listWorkflowsByProject(
-    projectId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Workflow>> {
-    return this._workflows.listByProject(projectId, pagination)
-  }
 
   async listWorkflowsWithStatus(
     projectId: string,
@@ -1751,10 +1738,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   saveVersion(save: VersionSave): Promise<VersionSaveOutcome> {
     return this._versionSaves.save(save)
   }
-  async getNextVersionNumber(workflowId: string): Promise<number> {
-    const max = await this._versions.getMaxVersionNumber(workflowId)
-    return max + 1
-  }
   listVersionsByWorkflow(
     workflowId: string,
     pagination?: PaginationParams,
@@ -1838,12 +1821,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
   ): Promise<DeployConfigLookup | null> {
     return this._connections.getDeployConfigFor(id, organizationId, projectId, workflowId)
-  }
-  listConnectionsByOrganization(
-    organizationId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Connection>> {
-    return this._connections.list(organizationId, { ...pagination, visibleTo: 'all' })
   }
   listConnections(
     organizationId: string,
@@ -2045,7 +2022,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     workflowId: string,
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
-  ): Promise<PaginatedResult<WorkflowRun>> {
+  ): Promise<PaginatedResult<RunListRow>> {
     return this._runs.listByWorkflow(workflowId, pagination, filter)
   }
   recordRunControl(id: string, status: string, at: number): Promise<boolean> {
@@ -2194,7 +2171,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     projectId: string,
     pagination?: PaginationParams,
     visibleTo?: string,
-  ): Promise<PaginatedResult<WorkflowRun>> {
+  ): Promise<PaginatedResult<RunListRow>> {
     const limit = clampLimit(pagination?.limit)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = this._schema.workflows as any
@@ -2220,11 +2197,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         workflowId: r.workflowId,
         versionId: r.versionId,
         versionNumber: r.versionNumber,
-        connectionId: r.connectionId,
-        instanceId: r.instanceId,
         status: r.status,
-        output: r.output,
-        error: r.error,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })
@@ -2329,9 +2302,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean> {
     return this._deploymentConfigs.hasListSetting(workflowId, keys)
-  }
-  deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void> {
-    return this._deploymentConfigs.delete(workflowId, connectionId)
   }
 
   // API Keys
@@ -2453,11 +2423,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     return this._envVars.isSecretAt(id, place)
   }
 
-  async getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]> {
-    const workflow = await this._workflows.getById(workflowId)
-    return workflow ? this.decodeWorkflowEnvVars(workflow) : []
-  }
-
   async decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]> {
     if (!workflow.envVars) return []
     try {
@@ -2506,7 +2471,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode | null> {
+  }): Promise<InstalledNodeRow | null> {
     return this._installedNodes.install(data)
   }
   uninstallNode(
@@ -2515,13 +2480,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<{ version: string; name: string | null } | null> {
     return this._installedNodes.uninstall(organizationId, nodeId)
   }
-  listNodeUsage(organizationId: string): Promise<NodeUsage[]> {
-    return this._installedNodes.usage(organizationId)
+  listNodeUsage(organizationId: string, counted?: boolean): Promise<NodeUsage[]> {
+    return this._installedNodes.usage(organizationId, counted)
   }
   listInstalledNodes(
     organizationId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<InstalledNode>> {
+  ): Promise<PaginatedResult<InstalledNodeRow>> {
     return this._installedNodes.listByOrganization(organizationId, pagination)
   }
   listInstalledNodeBundles(
@@ -2537,7 +2502,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode | null> {
+  ): Promise<InstalledNodeRow | null> {
     return this._installedNodes.updateBundle(organizationId, nodeId, data)
   }
 

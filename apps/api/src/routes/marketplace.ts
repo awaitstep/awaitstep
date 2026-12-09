@@ -16,12 +16,14 @@ const NOT_INSTALLED = 'Node not installed'
 
 /**
  * The registry's nodes joined with the org's installs (and how many workflows
- * use each, from one statement), and the registry chosen while running. A
+ * use each, from one statement, unless `usage` is false: a reader that shows
+ * no usage has none counted), and the registry chosen while running. A
  * registry it can't reach is a 503 the pages read as "can't reach the
  * registry"; installed nodes keep working.
  */
 export async function readCatalog(
   c: Context<AppEnv>,
+  { usage = true }: { usage?: boolean } = {},
 ): Promise<
   { catalog: CatalogEntry[]; chosenRegistry: string | null } | { error: string; status: 503 }
 > {
@@ -29,7 +31,7 @@ export async function readCatalog(
   if (!remoteRegistry) return { error: 'Node registry not configured', status: 503 }
   const [fetched, installed, chosen] = await Promise.all([
     fromRegistry(() => remoteRegistry.getIndex()),
-    c.get('db').listNodeUsage(c.get('organizationId')),
+    c.get('db').listNodeUsage(c.get('organizationId'), usage),
     c.get('policy').registryUrl(),
   ])
   if ('refusal' in fetched) return { error: fetched.refusal, status: 503 }
@@ -87,18 +89,8 @@ marketplace.get('/installed', zValidator('query', paginationQuerySchema), async 
   const organizationId = c.get('organizationId')
   const db = c.get('db')
   const { cursor, limit } = c.req.valid('query')
-  const result = await db.listInstalledNodes(organizationId, { cursor, limit })
-  return c.json({
-    ...result,
-    data: result.data.map((node) => ({
-      id: node.id,
-      nodeId: node.nodeId,
-      version: node.version,
-      installedBy: node.installedBy,
-      installedAt: node.installedAt,
-      updatedAt: node.updatedAt,
-    })),
-  })
+  // The statement reads the six columns a row shows, never the bundle.
+  return c.json(await db.listInstalledNodes(organizationId, { cursor, limit }))
 })
 
 marketplace.get('/', async (c) => {

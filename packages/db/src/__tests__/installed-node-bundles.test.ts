@@ -88,7 +88,7 @@ describe.each([
     expect(await install('org-globex', 'slack')).not.toBeNull()
   })
 
-  it('updates only this organization’s install and answers the row written', async () => {
+  it('updates only this organization’s install and answers it without the bundle', async () => {
     await install('org-acme', 'slack')
     await install('org-globex', 'slack')
     const bundle = JSON.stringify({ definition: { id: 'slack', name: 'Slack' } })
@@ -96,14 +96,18 @@ describe.each([
       version: '1.1.0',
       bundle,
     })
-    expect(updated).toMatchObject({
+    expect(updated).toEqual({
       id: 'i-slack-org-acme',
-      organizationId: 'org-acme',
       nodeId: 'slack',
       version: '1.1.0',
-      bundle,
       installedBy: 'u-ama',
+      installedAt: expect.any(String),
+      updatedAt: expect.any(String),
     })
+    // The bundle is written, and read where a node is built from it.
+    expect(await h.adapter.listInstalledNodeBundles('org-acme', ['slack'])).toEqual([{ bundle }])
+    // The list answers the same six columns.
+    expect((await h.adapter.listInstalledNodes('org-acme')).data).toEqual([updated])
     expect(await h.adapter.getInstalledNodeVersion('org-globex', 'slack')).toBe('1.0.0')
     // Not installed: nothing is written, and it says so.
     expect(

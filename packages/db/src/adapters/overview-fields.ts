@@ -95,7 +95,7 @@ export class OverviewFields {
     workspaceId: SQL | unknown,
     projectId: SQL | unknown,
     organizationId: SQL | unknown,
-    { activity = true }: { activity?: boolean } = {},
+    { activity = true, emailOnlyOf }: { activity?: boolean; emailOnlyOf?: string } = {},
   ): SQL {
     const m = aliasedTable(this.t.member, 'wp_m')
     const u = aliasedTable(this.t.user, 'wp_u')
@@ -107,7 +107,11 @@ export class OverviewFields {
       {
         id: u.id,
         name: u.name,
-        email: u.email,
+        // With `emailOnlyOf`, nobody's address but that person's own is read.
+        email:
+          emailOnlyOf === undefined
+            ? u.email
+            : sql`case when ${u.id} = ${emailOnlyOf} then ${u.email} end`,
         image: u.image,
         orgRole: m.role,
         projectGrant,

@@ -21,11 +21,13 @@ import type {
   VariablePlace,
   Project,
   InstalledNode,
+  InstalledNodeRow,
   Workspace,
   WorkspaceChip,
   WorkspaceOverview,
   ProjectOverview,
   WorkspaceRunRow,
+  RunListRow,
   AuditEventInsert,
   PersonAuditInsert,
   NotificationInsert,
@@ -607,11 +609,40 @@ function bundleNodeName(bundle: string): string | null {
   }
 }
 
+/** An install as its list and its writes answer it: never the bundle. */
+function installedRow(node: InstalledNode): InstalledNodeRow {
+  const { bundle: _bundle, organizationId: _organization, ...row } = node
+  return row
+}
+
+/** A project or workspace as its own endpoints answer it: no lock columns. */
+function withoutLock<T extends { lockedBy: string | null; lockedAt: string | null }>(
+  row: T,
+): Omit<T, 'lockedBy' | 'lockedAt'> {
+  const { lockedBy: _by, lockedAt: _at, ...record } = row
+  return record
+}
+
+/** A run as the lists answer it: no input, output or error. */
+function runListRow(run: WorkflowRun): RunListRow {
+  return {
+    id: run.id,
+    workflowId: run.workflowId,
+    versionId: run.versionId,
+    versionNumber: run.versionNumber,
+    status: run.status,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+  }
+}
+
+/** A workflow's recorded runs, whole: what a test reads to see what was written. */
+export function recordedRuns(workflowId: string): WorkflowRun[] {
+  return [...store.runs.values()].filter((run) => run.workflowId === workflowId)
+}
+
 const mockDb: DatabaseAdapter = {
   // Membership
-  async isOrgMember(userId, organizationId) {
-    return memberOfTestOrg(userId) && organizationId === TEST_ORG_ID
-  },
   async getOrganizationIfMember(userId, ref) {
     if (!memberOfTestOrg(userId) || !isTestOrg(ref)) return null
     return { id: TEST_ORG_ID, slug: TEST_ORG_SLUG, name: 'Test Org', role: testOrgRole }
@@ -633,7 +664,8 @@ const mockDb: DatabaseAdapter = {
       if (!found) return null
       chip = { id: found.id, slug: found.slug, name: found.name, colour: found.colour }
     }
-    return { project, workspace: chip, ...testGrantRows() }
+    const { id, organizationId, name, slug } = project
+    return { project: { id, organizationId, name, slug }, workspace: chip, ...testGrantRows() }
   },
   async getWorkspaceIfMember(userId, ref) {
     if (!memberOfTestOrg(userId)) return null
@@ -837,7 +869,8 @@ const mockDb: DatabaseAdapter = {
     return w
   },
   async getWorkspaceById(id) {
-    return store.workspaces.get(id) ?? null
+    const w = store.workspaces.get(id)
+    return w ? withoutLock(w) : null
   },
   async updateWorkspace(id, data) {
     const w = store.workspaces.get(id)
@@ -858,7 +891,7 @@ const mockDb: DatabaseAdapter = {
         : {}
     const updated = { ...w, ...fields, ...fromName, updatedAt: now() }
     store.workspaces.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteWorkspaceUnlessBlocked(id) {
     const w = store.workspaces.get(id)
@@ -897,7 +930,7 @@ const mockDb: DatabaseAdapter = {
       .filter((r) => !filter.workflowId || r.workflowId === filter.workflowId)
       .map((r) => {
         const wf = store.workflows.get(r.workflowId)!
-        return { ...r, workflowName: wf.name, kind: wf.kind }
+        return { ...runListRow(r), workflowName: wf.name, kind: wf.kind }
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const counts = {
@@ -1002,9 +1035,6 @@ const mockDb: DatabaseAdapter = {
   async resourceCounts() {
     return { installedNodes: 0, variables: 0 }
   },
-  async listFailingWorkflows() {
-    return []
-  },
 
   // Access, invitations and requests: the sqlite harness covers these.
   async listOrgMembers() {
@@ -1102,7 +1132,7 @@ const mockDb: DatabaseAdapter = {
     if (!p || p.organizationId !== organizationId) return null
     const updated = { ...p, ...data, updatedAt: now() }
     store.projects.set(id, updated)
-    return updated
+    return withoutLock(updated)
   },
   async deleteProject(id, organizationId) {
     const p = store.projects.get(id)
@@ -1144,12 +1174,6 @@ const mockDb: DatabaseAdapter = {
     if (!stored) return null
     const { envVars, triggerCode, dependencies, deployConfig } = stored
     return { envVars, triggerCode, dependencies, deployConfig }
-  },
-  async listWorkflowsByProject(projectId) {
-    return {
-      data: [...store.workflows.values()].filter((w) => w.projectId === projectId),
-      nextCursor: null,
-    }
   },
   async listWorkflowsWithStatus(projectId, _pagination, filter) {
     return {
@@ -1363,10 +1387,6 @@ const mockDb: DatabaseAdapter = {
   async getWorkflowVersion(workflowId, id) {
     const version = store.versions.get(id)
     return version?.workflowId === workflowId ? version : null
-  },
-  async getNextVersionNumber(workflowId) {
-    const versions = [...store.versions.values()].filter((v) => v.workflowId === workflowId)
-    return versions.length > 0 ? Math.max(...versions.map((v) => v.version)) + 1 : 1
   },
   async getLatestVersion(workflowId) {
     return (
@@ -1602,12 +1622,6 @@ const mockDb: DatabaseAdapter = {
       name: connection.name,
       covered: true,
       config: stored?.config ?? null,
-    }
-  },
-  async listConnectionsByOrganization(organizationId) {
-    return {
-      data: [...store.connections.values()].filter((c) => c.organizationId === organizationId),
-      nextCursor: null,
     }
   },
   async listConnections(organizationId) {
@@ -2084,9 +2098,9 @@ const mockDb: DatabaseAdapter = {
   async listRunsByWorkflow(workflowId, _pagination, filter) {
     const failed = new Set(['errored', 'terminated'])
     return {
-      data: [...store.runs.values()].filter(
-        (r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)),
-      ),
+      data: [...store.runs.values()]
+        .filter((r) => r.workflowId === workflowId && (!filter?.failed || failed.has(r.status)))
+        .map(runListRow),
       nextCursor: null,
     }
   },
@@ -2102,7 +2116,7 @@ const mockDb: DatabaseAdapter = {
       [...store.workflows.values()].filter((w) => w.projectId === projectId).map((w) => w.id),
     )
     return {
-      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)),
+      data: [...store.runs.values()].filter((r) => wfIds.has(r.workflowId)).map(runListRow),
       nextCursor: null,
     }
   },
@@ -2409,9 +2423,6 @@ const mockDb: DatabaseAdapter = {
       })
     })
   },
-  async deleteDeploymentConfig(workflowId, connectionId) {
-    store.deploymentConfigs.delete(`${workflowId}|${connectionId}`)
-  },
 
   // Deployments
   async createDeployment({ libraryVersions, ...data }) {
@@ -2682,7 +2693,7 @@ const mockDb: DatabaseAdapter = {
       organizationId: key.organizationId,
       createdBy: key.createdBy,
       parentKeyId: key.parentKeyId,
-      // The same membership rule as the isOrgMember mock above.
+      // The same membership rule as the scope reads above.
       createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
       createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
       projectScopes: liveKeyProjects(key.id),
@@ -3019,10 +3030,6 @@ const mockDb: DatabaseAdapter = {
     store.envVarReach.delete(id)
     return v.name
   },
-  async getWorkflowEnvVars(workflowId) {
-    const workflow = store.workflows.get(workflowId)
-    return workflow ? mockDb.decodeWorkflowEnvVars(workflow) : []
-  },
   async decodeWorkflowEnvVars(workflow) {
     // Stored as the real adapter stores them (without encryption here).
     if (!workflow.envVars) return []
@@ -3067,7 +3074,7 @@ const mockDb: DatabaseAdapter = {
     const key = `${data.organizationId}:${data.nodeId}`
     if (store.installedNodes.has(key)) return null
     store.installedNodes.set(key, node)
-    return node
+    return installedRow(node)
   },
   async uninstallNode(organizationId, nodeId) {
     const key = `${organizationId}:${nodeId}`
@@ -3094,7 +3101,8 @@ const mockDb: DatabaseAdapter = {
     return {
       data: [...store.installedNodes.values()]
         .filter((n) => n.organizationId === organizationId)
-        .slice(0, limit),
+        .slice(0, limit)
+        .map(installedRow),
       nextCursor: null,
     }
   },
@@ -3113,7 +3121,7 @@ const mockDb: DatabaseAdapter = {
     if (!n) return null
     const updated = { ...n, ...data, updatedAt: now() }
     store.installedNodes.set(key, updated)
-    return updated
+    return installedRow(updated)
   },
 
   // The Library runs on the real database (sqlite-app.ts). Here one item
@@ -3270,8 +3278,10 @@ const mockDb: DatabaseAdapter = {
 
 /** A stored connection as the list shows it: the fake keeps no names, projects or deployments. */
 function listedConnection(c: Connection): ConnectionListRow {
+  // As the statement answers it: no organization, creator or owning-project id.
+  const { organizationId: _org, createdBy: _by, projectId: _project, ...listed } = c
   return {
-    ...c,
+    ...listed,
     createdByName: null,
     projects: [],
     hiddenProjects: 0,

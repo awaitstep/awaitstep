@@ -44,6 +44,8 @@ const LIKE_ESCAPE = '!'
 export const ACTOR_NAME_MAX = 200
 
 const PURGE_BATCH = 1000
+/** As many batches as one call deletes: a larger backlog waits for the next tick. */
+const MAX_PURGE_BATCHES = 20
 
 /** A listed row before it is shaped: every event column is null when the page is empty. */
 type ListedRow = { total: number } & {
@@ -273,14 +275,16 @@ export class AuditAdapter {
   }
 
   /**
-   * Deletes every row older than `before`, a bounded batch per statement so
-   * a first purge of a large log never holds it all; how many went.
+   * Deletes rows older than `before`, a bounded batch per statement and a
+   * bounded number of batches per call, so a first purge of a large log
+   * neither holds it all nor runs without end beside the other jobs: what is
+   * left goes on the next tick. How many went.
    */
   async purge(before: string): Promise<number> {
     const e = this.t.auditEvents
     const batch = aliasedTable(e, 'pb')
     let total = 0
-    for (;;) {
+    for (let batches = 0; batches < MAX_PURGE_BATCHES; batches++) {
       const ids = this.db
         .select({ id: batch.id })
         .from(batch)
@@ -288,7 +292,8 @@ export class AuditAdapter {
         .limit(PURGE_BATCH)
       const rows = await this.db.delete(e).where(inArray(e.id, ids)).returning({ id: e.id })
       total += rows.length
-      if (rows.length < PURGE_BATCH) return total
+      if (rows.length < PURGE_BATCH) break
     }
+    return total
   }
 }

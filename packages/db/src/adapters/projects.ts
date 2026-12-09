@@ -16,6 +16,7 @@ import type {
   LockRow,
   ProjectMoveOutcome,
   Project,
+  ProjectRecordRow,
   ProjectLocks,
   ProjectListItem,
   ProjectOverview,
@@ -119,8 +120,27 @@ export class ProjectsAdapter {
   }
 
   async getById(id: string): Promise<Project | null> {
-    const rows = await this.db.select().from(this.table).where(eq(this.table.id, id)).limit(1)
+    const p = this.table
+    const rows = await this.db
+      .select({ ...this.recordColumns(), lockedBy: p.lockedBy, lockedAt: p.lockedAt })
+      .from(p)
+      .where(eq(p.id, id))
+      .limit(1)
     return rows[0] ?? null
+  }
+
+  /** A project as its own endpoints answer it: each column by name, and no lock columns. */
+  private recordColumns() {
+    const p = this.table
+    return {
+      id: p.id,
+      organizationId: p.organizationId,
+      name: p.name,
+      slug: p.slug,
+      description: p.description,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    }
   }
 
   /**
@@ -236,14 +256,14 @@ export class ProjectsAdapter {
     id: string,
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
-  ): Promise<Project | null> {
+  ): Promise<ProjectRecordRow | null> {
     // Named columns, never the caller's object: an edit sets these three and no others.
     const { name, slug, description } = data
     const rows = await this.db
       .update(this.table)
       .set({ name, slug, description, updatedAt: new Date().toISOString() })
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
-      .returning()
+      .returning(this.recordColumns())
     return rows[0] ?? null
   }
 

@@ -6,9 +6,11 @@ import type {
   WorkspaceLocks,
   UpdateWorkspaceData,
   Workspace,
+  WorkspaceRecordRow,
   WorkspaceGrant,
   WorkspaceOverview,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
 } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields, insertWhereQuery } from './insert-where.js'
@@ -41,6 +43,7 @@ export class WorkspacesAdapter {
   async listByProject(
     projectId: string,
     userId: string,
+    people: WorkspacePeopleRead = 'addressed',
     now = new Date(),
   ): Promise<WorkspaceOverview[]> {
     const p = aliasedTable(this.t.projects, 'p')
@@ -61,7 +64,14 @@ export class WorkspacesAdapter {
         projectName: p.name,
         projectLockedAt: p.lockedAt,
         siblings: this.fields.workspaceCount(p.id),
-        members: this.fields.workspacePeople(w.id, p.id, p.organizationId),
+        // The roster is a list per workspace with a session read per person:
+        // built only for a reader who is sent it, with the addresses they may see.
+        members:
+          people === 'none'
+            ? sql`null`
+            : this.fields.workspacePeople(w.id, p.id, p.organizationId, {
+                ...(people === 'named' && { emailOnlyOf: userId }),
+              }),
         orgRole,
         projectGrant: pm.role,
         workspaceGrant: wm.role,
@@ -212,10 +222,26 @@ export class WorkspacesAdapter {
     return (results[0]?.length ?? 0) > 0 ? row : null
   }
 
-  async getById(id: string): Promise<Workspace | null> {
+  async getById(id: string): Promise<WorkspaceRecordRow | null> {
     const w = this.t.workspaces
-    const rows = await this.db.select().from(w).where(eq(w.id, id)).limit(1)
+    const rows = await this.db.select(this.recordColumns()).from(w).where(eq(w.id, id)).limit(1)
     return rows[0] ?? null
+  }
+
+  /** A workspace as its own endpoints answer it: each column by name, and no lock columns. */
+  private recordColumns() {
+    const w = this.t.workspaces
+    return {
+      id: w.id,
+      projectId: w.projectId,
+      name: w.name,
+      slug: w.slug,
+      description: w.description,
+      colour: w.colour,
+      createdBy: w.createdBy,
+      createdAt: w.createdAt,
+      updatedAt: w.updatedAt,
+    }
   }
 
   /**
@@ -223,7 +249,7 @@ export class WorkspacesAdapter {
    * A `slugFromName` replaces the slug only while it is still `default` and no
    * sibling has it; otherwise the slug stays and the rename goes through.
    */
-  async update(id: string, data: UpdateWorkspaceData): Promise<Workspace | null> {
+  async update(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null> {
     // Named columns, never the caller's object: an edit sets these four and no others.
     const { slugFromName, name, description, colour } = data
     const fields: Omit<UpdateWorkspaceData, 'slugFromName' | 'slug'> & { slug?: string | SQL } = {
@@ -260,7 +286,7 @@ export class WorkspacesAdapter {
       .update(w)
       .set({ ...fields, updatedAt: new Date().toISOString() })
       .where(and(...conditions))
-      .returning()
+      .returning(this.recordColumns())
     return rows[0] ?? null
   }
 

@@ -88,7 +88,7 @@ export class ScopeAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        project: p,
+        project: { id: p.id, organizationId: p.organizationId, name: p.name, slug: p.slug },
         workspaceId: w.id,
         workspaceSlug: w.slug,
         workspaceName: w.name,

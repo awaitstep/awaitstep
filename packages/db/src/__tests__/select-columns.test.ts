@@ -14,18 +14,14 @@ const ADAPTERS = fileURLToPath(new URL('../adapters', import.meta.url))
 /** Files whose no-argument reads are internal or explicit at the response edge. */
 const ALLOWED = new Map<string, string>([
   ['atomic.ts', 'doc comment, not a call'],
-  ['workflows.ts', 'row reads feed checks and are serialized by workflow-records'],
-  ['projects.ts', 'detail row for a write answer, serialized at the route'],
   ['versions.ts', 'detail row whose response maps explicit columns'],
-  ['workspaces.ts', 'detail row whose response maps explicit columns'],
   ['runs.ts', 'detail row and sync rows, consumed internally'],
   ['env-vars.ts', 'rows are decrypted then mapped by the route'],
   ['workflow-files.ts', 'file rows are written and read whole by the editor'],
   ['test-sessions.ts', 'session rows are consumed by the runner, not returned'],
   ['deployment-configs.ts', 'config rows are internal and returned whole by design'],
   ['connections.ts', 'rows feed writes and are summarized by connectionSummary'],
-  ['installed-nodes.ts', 'bundle rows are internal; the list maps explicit columns'],
-  ['workspace-runs.ts', 'CTE and page rows are mapped by run-records'],
+  ['workspace-runs.ts', 'the page reads a CTE whose columns are listed where it is defined'],
 ])
 
 const CALL = /\.(select|returning)\(\s*\)/g

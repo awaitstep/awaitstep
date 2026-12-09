@@ -260,7 +260,6 @@ export interface LibrarySummaryRow {
   description: string
   owner: LibraryOwner
   latestVersion: string | null
-  publishedAt: string | null
   usedBy: number
   /** The later of the item's own change and its newest file write. */
   updatedAt: string

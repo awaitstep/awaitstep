@@ -167,11 +167,12 @@ export type ScopeResponse =
     }
   | { found: false; notFound: NotFoundRecord }
 
-export function emailFor<T extends { id: string; email: string }>(
+export function emailFor<T extends { id: string; email: string | null }>(
   row: T,
   audience: RecordAudience,
 ): string | undefined {
-  return audience.withEmails || row.id === audience.viewerId ? row.email : undefined
+  if (!audience.withEmails && row.id !== audience.viewerId) return undefined
+  return row.email ?? undefined
 }
 
 function memberRecord(row: OrgMemberSummary, audience: RecordAudience): MemberRecord {

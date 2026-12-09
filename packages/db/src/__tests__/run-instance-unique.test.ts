@@ -49,8 +49,9 @@ describe.each([
       h.adapter.createRunForInstance(runOn('r-b', 'order-42')),
     ])
     expect([first, second].filter(Boolean)).toHaveLength(1)
-    const runs = (await h.adapter.listRunsByWorkflow('wf-enrich')).data
-    expect(runs.filter((r) => r.instanceId === 'order-42')).toHaveLength(1)
+    expect(
+      await h.count('workflow_runs', "workflow_id = 'wf-enrich' AND instance_id = 'order-42'"),
+    ).toBe(1)
   })
 
   it('takes the same instance id for another workflow', async () => {

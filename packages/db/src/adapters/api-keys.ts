@@ -55,10 +55,12 @@ interface ListedRow {
   createdByName: string | null
   projectScopes: unknown
   workspaceScopes: unknown
-  // The TRUE scope counts (restriction can truncate the sets above, so the
-  // own/reaching split reads these, never the possibly-narrowed scope arrays).
-  projectCount: number
-  workspaceCount: number
+  /**
+   * Whether the key lives at the place listed (1) or only reaches it (0): the
+   * statement's own home rule, never read off the scope sets above, which a
+   * restriction may have narrowed. Absent where a list has no such split.
+   */
+  own?: number
 }
 
 /**
@@ -348,8 +350,7 @@ export class ApiKeysAdapter {
    * minted it is still live, and the key's LIVE scope set (the project or
    * workspace ids it still reaches). The addressed place is matched against
    * that set by the scope middleware, which also resolves the creator's
-   * standing on the place; a key with no member table reads as a member, the
-   * same posture as isOrgMember.
+   * standing on the place; a key with no member table reads as a member.
    */
   async getAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     const k = this.table
@@ -409,7 +410,7 @@ export class ApiKeysAdapter {
 
   // ---- listing ------------------------------------------------------------
 
-  private listedSelect(restrict?: ScopeRestriction) {
+  private listedSelect(restrict?: ScopeRestriction, isOwn?: SQL) {
     const k = this.table
     const u = this.t.user ? aliasedTable(this.t.user, 'creator') : null
     return {
@@ -419,15 +420,16 @@ export class ApiKeysAdapter {
       // drizzle would leave `k.id` bare inside these subqueries.
       projectScopes: fieldOf(this.projectScopeSetJson(k.id, restrict?.projectId)),
       workspaceScopes: fieldOf(this.workspaceScopeSetJson(k.id, restrict?.workspaceId)),
-      projectCount: fieldOf(this.keys.totalProjectCount(k.id)),
-      workspaceCount: fieldOf(this.keys.totalWorkspaceCount(k.id)),
+      ...(isOwn && {
+        own: fieldOf(sql<number>`case when ${isOwn} then 1 else 0 end`.mapWith(Number)),
+      }),
     }
   }
 
-  private listedFrom(restrict?: ScopeRestriction) {
+  private listedFrom(restrict?: ScopeRestriction, isOwn?: SQL) {
     const k = this.table
     const u = this.t.user ? aliasedTable(this.t.user, 'creator') : null
-    let q = this.db.select(this.listedSelect(restrict)).from(k)
+    let q = this.db.select(this.listedSelect(restrict, isOwn)).from(k)
     if (u) q = q.leftJoin(u, eq(u.id, k.createdBy))
     return q
   }
@@ -524,7 +526,7 @@ export class ApiKeysAdapter {
     const isReaching = and(this.keys.reachingProject(k, projectId), unexpired)
     // A non-admin consumer sees only this project's slice of a reaching bundle.
     const restrict = fullReach ? undefined : { projectId }
-    const rows: ListedRow[] = await this.listedFrom(restrict)
+    const rows: ListedRow[] = await this.listedFrom(restrict, isOwn)
       .where(
         and(
           eq(k.organizationId, organizationId),
@@ -534,17 +536,16 @@ export class ApiKeysAdapter {
         ),
       )
       .orderBy(desc(k.createdAt), desc(k.id))
-    const items = rows.map(this.item)
     // Own = this project's single-project keys and its workspace keys; reaching
-    // = the multi-project bundles. Read the TRUE counts, not the scope arrays,
-    // which restriction may have narrowed to the one slice shown here.
-    const ownSet = new Set(
-      rows.filter((r) => r.key.level === 'workspace' || r.projectCount === 1).map((r) => r.key.id),
-    )
-    return {
-      own: items.filter((i) => ownSet.has(i.id)),
-      reaching: items.filter((i) => !ownSet.has(i.id)),
-    }
+    // = the multi-project bundles: which, the statement says of each row.
+    return this.split(rows)
+  }
+
+  /** The listed rows as the page's two lists, by the flag their statement set. */
+  private split(rows: ListedRow[]): ApiKeyScopedRows {
+    const scoped: ApiKeyScopedRows = { own: [], reaching: [] }
+    for (const row of rows) (row.own ? scoped.own : scoped.reaching).push(this.item(row))
+    return scoped
   }
 
   /**
@@ -617,22 +618,12 @@ export class ApiKeysAdapter {
     // A non-admin consumer sees only this workspace's slice of a reaching
     // workspace bundle, and only this project's slice of a reaching project key.
     const restrict = fullReach ? undefined : { projectId: projectOf, workspaceId }
-    const rows: ListedRow[] = await this.listedFrom(restrict)
+    const rows: ListedRow[] = await this.listedFrom(restrict, isOwn)
       .where(and(isNull(k.revokedAt), or(isOwn, reachesAsWorkspace, reachesAsProject)))
       .orderBy(desc(k.createdAt), desc(k.id))
     // Own = this workspace's sole-workspace keys; reaching = the multi-workspace
-    // bundles and the inherited project keys. Read the TRUE count, not the scope
-    // array, which restriction may have narrowed to the one slice shown here.
-    const ownSet = new Set(
-      rows
-        .filter((r) => r.key.level === 'workspace' && r.workspaceCount === 1)
-        .map((r) => r.key.id),
-    )
-    const items = rows.map(this.item)
-    return {
-      own: items.filter((i) => ownSet.has(i.id)),
-      reaching: items.filter((i) => !ownSet.has(i.id)),
-    }
+    // bundles and the inherited project keys: which, the statement says of each row.
+    return this.split(rows)
   }
 
   async updateLastUsed(id: string, lastUsedAt: string): Promise<void> {

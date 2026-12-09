@@ -229,6 +229,24 @@ describe.each([
       expect(orgs.map((o) => o.projectCount)).toEqual([0])
     })
 
+    it('reads a workspace’s roster only as far as its reader is sent it', async () => {
+      const sales = async (people?: 'none' | 'named' | 'addressed') =>
+        (await h.adapter.listWorkspacesByProject('p-101', 'u-eve', people)).find(
+          (w) => w.slug === 'sales',
+        )!
+      const everyone = (await sales()).members
+      expect(everyone.length).toBeGreaterThan(1)
+      expect(everyone.every((person) => typeof person.email === 'string')).toBe(true)
+      // The same people, but no address except the reader's own.
+      const named = (await sales('named')).members
+      expect(named.map((person) => person.id)).toEqual(everyone.map((person) => person.id))
+      expect(named.filter((person) => person.email !== null).map((person) => person.id)).toEqual([
+        'u-eve',
+      ])
+      // A key is sent no roster, so none is read.
+      expect((await sales('none')).members).toEqual([])
+    })
+
     it('lists each org with the caller’s own grants and the health of what they can open', async () => {
       const run = (id: string, workflowId: string, status: string, createdAt: string) => ({
         id,
@@ -456,10 +474,6 @@ describe.each([
       expect(
         (await h.adapter.listRecentRunsByProject('p-101', undefined, 'u-gus')).data,
       ).toHaveLength(1)
-      expect(await h.adapter.listFailingWorkflows('org-acme', 'u-eve')).toEqual([])
-      expect(
-        (await h.adapter.listFailingWorkflows('org-acme', 'u-gus')).map((f) => f.workflow.id),
-      ).toEqual(['wf-ops'])
     })
   })
 
@@ -852,13 +866,19 @@ describe.each([
     it('adds someone to the whole project once, never an org admin or an outsider', async () => {
       const add = (userId: string, projectId = 'p-101') =>
         h.adapter.addProjectMember({ projectId, userId, role: 'member', createdBy: 'u-ama' })
-      expect(await add('u-fay')).toMatchObject({
+      // The write answers where, who and the role with the person's name: not the row's bookkeeping.
+      expect(await add('u-fay')).toEqual({
         projectId: 'p-101',
         userId: 'u-fay',
         role: 'member',
-        createdBy: 'u-ama',
         personName: 'Fay Lund',
       })
+      expect(
+        await h.count(
+          'project_members',
+          "project_id = 'p-101' AND user_id = 'u-fay' AND created_by = 'u-ama'",
+        ),
+      ).toBe(1)
       // Already holds a project grant.
       expect(await add('u-fay')).toBeNull()
       expect(await add('u-dan')).toBeNull()
@@ -1525,7 +1545,6 @@ describe.each([
           from: { id: 'u-eve', name: 'Eve Park' },
           to: { id: 'u-ama', name: 'Ama Mensah' },
           status: 'pending',
-          alreadyEditing: false,
           createdAt: NOW,
         },
       })
@@ -1622,12 +1641,13 @@ describe.each([
       expect(await h.adapter.getWorkspaceIfMember('u-eve', { id: 'ws-sales' })).toMatchObject({
         workspaceGrant: 'editor',
       })
-      expect(
-        (await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request,
-      ).toMatchObject({
+      // Deciding reads only whose request it is and whether it is still open.
+      expect((await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request).toEqual({
+        id: 'req-1',
         status: 'approved',
-        decidedBy: 'u-ama',
+        userId: 'u-eve',
       })
+      expect(await h.count('access_requests', "id = 'req-1' AND decided_by = 'u-ama'")).toBe(1)
       expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toBeNull()
       expect(await h.adapter.getAccessRequestForDecision('nope', 'u-ama')).toBeNull()
     })

@@ -101,12 +101,15 @@ import type {
   NodeUsage,
   RunsByWorkflowFilter,
   WorkflowRun,
+  RunListRow,
   Deployment,
   DeploymentConfig,
   ApiKey,
   EnvVar,
   Project,
-  InstalledNode,
+  ProjectRecordRow,
+  WorkspaceRecordRow,
+  InstalledNodeRow,
   InstalledNodeBundle,
   CreateVersionData,
   VersionLockRecord,
@@ -168,7 +171,6 @@ import type {
   UpdateWorkspaceData,
   WorkspaceRunFilter,
   WorkspaceRunPage,
-  FailingWorkflow,
   MemberRole,
   ProjectAccess,
   WorkspaceAccess,
@@ -178,6 +180,7 @@ import type {
   WorkspaceGrant,
   WorkspaceGrantData,
   WorkspacePersonRow,
+  WorkspacePeopleRead,
   ProjectMemberRow,
   OrgMemberRow,
   PersonAccessRows,
@@ -296,7 +299,6 @@ export interface DatabaseAdapter
     PlacePageReads {
   // Membership and scope — each a single JOIN; a row the caller may not open
   // reads as null, exactly like one that does not exist.
-  isOrgMember(userId: string, organizationId: string): Promise<boolean>
   getOrganizationIfMember(
     userId: string,
     ref: { id: string } | { slug: string },
@@ -397,7 +399,7 @@ export interface DatabaseAdapter
     id: string,
     organizationId: string,
     data: { name?: string; slug?: string; description?: string },
-  ): Promise<Project | null>
+  ): Promise<ProjectRecordRow | null>
   /**
    * Deletes only within the organization, and only while neither the project
    * nor any workspace in it is locked (checked in the statement) — false
@@ -420,7 +422,11 @@ export interface DatabaseAdapter
 
   // Workspaces
   /** The project's workspaces the user can open, with counts and people. */
-  listWorkspacesByProject(projectId: string, userId: string): Promise<WorkspaceOverview[]>
+  listWorkspacesByProject(
+    projectId: string,
+    userId: string,
+    people?: WorkspacePeopleRead,
+  ): Promise<WorkspaceOverview[]>
   /**
    * Null when the slug is taken in the project (checked in the statement).
    * With `members`, they are written in the same unit; the caller checked
@@ -430,9 +436,9 @@ export interface DatabaseAdapter
     data: CreateWorkspaceData,
     members?: { userId: string; role: WorkspaceGrant }[],
   ): Promise<Workspace | null>
-  getWorkspaceById(id: string): Promise<Workspace | null>
+  getWorkspaceById(id: string): Promise<WorkspaceRecordRow | null>
   /** Null when gone, or when a given slug is a sibling's. */
-  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<Workspace | null>
+  updateWorkspace(id: string, data: UpdateWorkspaceData): Promise<WorkspaceRecordRow | null>
   /**
    * False when it is the project's last workspace, it or its project is
    * locked (checked in the statement), or it is gone; `getWorkspaceLocks`
@@ -466,7 +472,6 @@ export interface DatabaseAdapter
     now?: Date,
   ): Promise<WorkspaceRunPage>
   /** Across the organization's workspaces the viewer can open. */
-  listFailingWorkflows(organizationId: string, viewerId: string): Promise<FailingWorkflow[]>
 
   // Access: people, grants and the access editor (B2). Reads are one
   // statement; a refusal is the statement's own WHERE matching nothing.
@@ -649,10 +654,6 @@ export interface DatabaseAdapter
    * code, dependencies, legacy deploy config), by primary key.
    */
   getWorkflowBuildColumns(id: string): Promise<WorkflowBuildColumns | null>
-  listWorkflowsByProject(
-    projectId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Workflow>>
   listWorkflowsWithStatus(
     projectId: string,
     pagination?: PaginationParams,
@@ -846,7 +847,6 @@ export interface DatabaseAdapter
   createVersion(data: CreateVersionData): Promise<WorkflowVersion>
   /** The workflow's version; another workflow's is not found, by the read itself. */
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
-  getNextVersionNumber(workflowId: string): Promise<number>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
   /**
@@ -954,10 +954,6 @@ export interface DatabaseAdapter
     organizationId: string,
     workflowId: string,
   ): Promise<{ id: string; provider: string } | null>
-  listConnectionsByOrganization(
-    organizationId: string,
-    pagination?: PaginationParams,
-  ): Promise<PaginatedResult<Connection>>
   /** The dashboard's list: who added each, the projects it serves, its deployments. */
   listConnections(
     organizationId: string,
@@ -1176,7 +1172,7 @@ export interface DatabaseAdapter
     workflowId: string,
     pagination?: PaginationParams,
     filter?: RunsByWorkflowFilter,
-  ): Promise<PaginatedResult<WorkflowRun>>
+  ): Promise<PaginatedResult<RunListRow>>
   /**
    * Records what a control button did to a run: its status, and when it was pressed (milliseconds). False
    * when the run has already ended, or is not there, and nothing is written.
@@ -1187,7 +1183,7 @@ export interface DatabaseAdapter
     projectId: string,
     pagination?: PaginationParams,
     visibleTo?: string,
-  ): Promise<PaginatedResult<WorkflowRun>>
+  ): Promise<PaginatedResult<RunListRow>>
 
   // Run steps (per-step telemetry)
   /** One step's output and tries, only for that run of that workflow. */
@@ -1410,7 +1406,6 @@ export interface DatabaseAdapter
   listDeploymentConfigsByWorkflow(workflowId: string): Promise<DeploymentConfig[]>
   /** Whether any of the workflow's stored deploy settings holds a non-empty list under one of `keys` (old schedules). */
   hasDeploySettingList(workflowId: string, keys: readonly string[]): Promise<boolean>
-  deleteDeploymentConfig(workflowId: string, connectionId: string): Promise<void>
 
   // API keys (B3): one level each — organization, project or workspace — with
   // a grid of permissions; every list is one statement at its level.
@@ -1556,8 +1551,7 @@ export interface DatabaseAdapter
   deleteEnvVar(id: string, place: VariablePlace): Promise<string | null>
   /** Whether the row at the addressed place is a secret — the un-hide refusal's one check. */
   isSecretVariableAt(id: string, place: VariablePlace): Promise<boolean>
-  getWorkflowEnvVars(workflowId: string): Promise<WorkflowEnvVar[]>
-  /** A workflow row's own variables, decoded; `getWorkflowEnvVars` reads the row first. */
+  /** A workflow row's own variables, decoded. */
   decodeWorkflowEnvVars(workflow: Workflow): Promise<WorkflowEnvVar[]>
   /**
    * One row per name — the closest level's (workspace › project › org),
@@ -1583,18 +1577,21 @@ export interface DatabaseAdapter
     version: string
     bundle: string
     installedBy: string
-  }): Promise<InstalledNode | null>
+  }): Promise<InstalledNodeRow | null>
   /** Removes the install and answers what it was (its version, its own name); null when there was none. */
   uninstallNode(
     organizationId: string,
     nodeId: string,
   ): Promise<{ version: string; name: string | null } | null>
-  /** Each installed node, its version, and how many workflows use it in their current version. */
-  listNodeUsage(organizationId: string): Promise<NodeUsage[]>
+  /**
+   * Each installed node, its version, and how many workflows use it in their
+   * current version. With `counted` false nothing is counted and each usage is 0.
+   */
+  listNodeUsage(organizationId: string, counted?: boolean): Promise<NodeUsage[]>
   listInstalledNodes(
     organizationId: string,
     pagination?: PaginationParams,
-  ): Promise<PaginatedResult<InstalledNode>>
+  ): Promise<PaginatedResult<InstalledNodeRow>>
   /**
    * The bundles a node registry is built from, uncapped: all the
    * organization's installed nodes, or only those named in `nodeIds`.
@@ -1610,7 +1607,7 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeId: string,
     data: { version: string; bundle: string },
-  ): Promise<InstalledNode | null>
+  ): Promise<InstalledNodeRow | null>
 
   // Uploaded images: photos and logos (the `image` table)
   insertImage(row: ImageInsert): Promise<void>

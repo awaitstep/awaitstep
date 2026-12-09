@@ -1569,6 +1569,11 @@ describe.each([
           usage: 2,
         },
       ])
+      // A reader that shows no usage gets the same installs with none counted.
+      const uncounted = await h.adapter.listNodeUsage('org-acme', false)
+      expect(uncounted.sort((a, b) => a.nodeId.localeCompare(b.nodeId))).toEqual(
+        usage.map((node) => ({ ...node, usage: 0 })),
+      )
     })
   })
 })

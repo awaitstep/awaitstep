@@ -113,6 +113,15 @@ describe('marketplace', () => {
       const body = await res.json()
       expect(body.nodeId).toBe('test_node')
       expect(body.version).toBe('1.0.0')
+      // The install, never the bundle it was built from.
+      expect(Object.keys(body).sort()).toEqual([
+        'id',
+        'installedAt',
+        'installedBy',
+        'nodeId',
+        'updatedAt',
+        'version',
+      ])
     })
 
     it('returns 409 when already installed', async () => {

@@ -628,7 +628,19 @@ export interface ConnectionAccountRow {
 }
 
 /** A connection as the dashboard lists it (credentials decrypted; the route redacts them). */
-export interface ConnectionListRow extends Connection {
+/** A connection as its list and its writes answer it: no organization or creator id, which no reader of the row uses. */
+export interface ConnectionListRow extends Pick<
+  Connection,
+  | 'id'
+  | 'provider'
+  | 'name'
+  | 'credentials'
+  | 'tokenStatus'
+  | 'tokenExpiresAt'
+  | 'tokenCheckedAt'
+  | 'createdAt'
+  | 'updatedAt'
+> {
   createdByName: string | null
   allProjects: boolean
   projects: { id: string; name: string; slug: string }[]
@@ -1138,6 +1150,8 @@ export type ResolvedWorkspaceVariable = ShownEnvVar & {
 export type Project = InferSelectModel<typeof projects>
 export type Workspace = InferSelectModel<typeof workspaces>
 export type InstalledNode = InferSelectModel<typeof installedNodes>
+/** An install as its list and its writes answer it: never the bundle, which the node reads fetch. */
+export type InstalledNodeRow = Omit<InstalledNode, 'bundle' | 'organizationId'>
 export type DeploymentConfig = InferSelectModel<typeof deploymentConfigs>
 
 // Dashboard scope (B1): what `/{org}/{project}/{workspace}` names, with the
@@ -1511,7 +1525,13 @@ export interface WorkspaceRunFilter {
   limit?: number
 }
 
-export interface WorkspaceRunRow extends WorkflowRun {
+/** A run as a list shows it: no input, output or error, which its own page reads. */
+export type RunListRow = Pick<
+  WorkflowRun,
+  'id' | 'workflowId' | 'versionId' | 'versionNumber' | 'status' | 'createdAt' | 'updatedAt'
+>
+
+export interface WorkspaceRunRow extends RunListRow {
   workflowName: string
   kind: 'workflow' | 'script'
 }
@@ -1600,7 +1620,8 @@ export interface WorkspacePageOverview {
   description: string | null
   /** The project's first workspace, the one it was made with. */
   firstInProject: boolean
-  counts: WorkspaceCounts
+  /** The counts its tiles draw: what is failing comes with `needsAttention`. */
+  counts: Omit<WorkspaceCounts, 'failing' | 'lastRunAt'>
   /** The last 24 hours, oldest first. */
   runsByHour: RunHour[]
   /** Everyone who can open it, by name, with the rows their role comes from. */
@@ -1713,13 +1734,6 @@ export interface ResourceCounts {
 }
 
 /** A workflow whose latest run failed, with where it lives and that run. */
-export interface FailingWorkflow {
-  workflow: { id: string; name: string; kind: 'workflow' | 'script' }
-  project: { slug: string; name: string }
-  workspace: { slug: string; name: string; colour: string }
-  run: WorkflowRun
-}
-
 // Access below the organization (B2): the membership rows one person's
 // standing comes from, and what the people pages read. The role table that
 // turns rows into roles is `resolveRoles` in @awaitstep/ir; the adapters
@@ -1737,8 +1751,13 @@ export type WorkspaceGrant = WorkspaceMember['role']
 
 /** A workspace grant as a write left it, with the person's name for the audit log (B7). */
 /** `personName`: the person's name, or their email when the name is blank (for the audit log). */
-export type NamedWorkspaceMember = WorkspaceMember & { personName: string | null }
-export type NamedProjectMember = ProjectMember & { personName: string | null }
+/** A grant as its write answers it: where, who and the role, with the person's name for the audit log. */
+export type NamedWorkspaceMember = Pick<WorkspaceMember, 'workspaceId' | 'userId' | 'role'> & {
+  personName: string | null
+}
+export type NamedProjectMember = Pick<ProjectMember, 'projectId' | 'userId' | 'role'> & {
+  personName: string | null
+}
 
 /** The rows behind one person's standing at one place; null where there is no row. */
 export interface GrantRows {
@@ -1750,7 +1769,8 @@ export interface GrantRows {
 
 /** A project the caller can open, with their rows there; `workspace` when one was asked for. */
 export interface ProjectAccess extends GrantRows {
-  project: Project
+  /** What a request's scope reads of its project: read on every project-scoped request. */
+  project: Pick<Project, 'id' | 'organizationId' | 'name' | 'slug'>
   workspace: WorkspaceChip | null
 }
 
@@ -1800,11 +1820,23 @@ export interface WorkflowInProjectAccess extends WorkflowAccess {
 export interface WorkspacePersonRow extends GrantRows {
   id: string
   name: string
-  email: string
+  /** Null where the read was asked for the reader's own address only, and this is someone else. */
+  email: string | null
   image: string | null
   /** Their latest session's activity, or null. */
   lastActiveAt: string | null
 }
+
+/**
+ * How much of each workspace's roster a list reads: none of it, everyone with
+ * only the reader's own address, or everyone with their address.
+ */
+export type WorkspacePeopleRead = 'none' | 'named' | 'addressed'
+
+/** A project as its own endpoints answer it: no lock columns, which its lock endpoint answers. */
+export type ProjectRecordRow = Omit<Project, 'lockedBy' | 'lockedAt'>
+/** A workspace as its own endpoints answer it: no lock columns. */
+export type WorkspaceRecordRow = Omit<Workspace, 'lockedBy' | 'lockedAt'>
 
 /** One row of Project settings → Members: everyone who can open any of its workspaces. */
 export interface ProjectMemberRow {
@@ -1915,7 +1947,6 @@ export interface InvitationRow {
   id: string
   email: string
   role: string
-  status: string
   expiresAt: string
   createdAt: string
   askedForNewAt: string | null
@@ -1996,13 +2027,13 @@ export interface AccessRequestRow {
   from: { id: string; name: string }
   to: { id: string; name: string }
   status: AccessRequest['status']
-  alreadyEditing: boolean
   createdAt: string
 }
 
 /** A request as the person it was sent to decides it: with where it is and the asker's standing now. */
 export interface AccessRequestDecision {
-  request: AccessRequest
+  /** Whose request it is, and whether it is still open. */
+  request: Pick<AccessRequest, 'id' | 'status' | 'userId'>
   workspace: { id: string; name: string; projectId: string; organizationId: string }
   asker: GrantRows & { name: string }
   /** The rows of whoever is deciding, in the same workspace: whether they may. */

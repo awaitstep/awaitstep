@@ -851,8 +851,6 @@ export class ConnectionsAdapter {
     const query = tx
       .select({
         id: c.id,
-        organizationId: c.organizationId,
-        createdBy: c.createdBy,
         provider: c.provider,
         name: c.name,
         credentials: c.credentials,

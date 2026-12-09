@@ -506,9 +506,10 @@ describe.each([
       latestVersion: '1.0.0',
       usedBy: 0,
     })
-    expect(sales.own[0]!.publishedAt).toMatch(/Z$/)
     expect(sales.own[0]!.updatedAt).toMatch(/Z$/)
-    expect(sales.own[1]).toMatchObject({ latestVersion: null, publishedAt: null })
+    expect(sales.own[1]).toMatchObject({ latestVersion: null })
+    // A row carries no publish time: the page shows none (the version list has its own).
+    expect(sales.own[0]).not.toHaveProperty('publishedAt')
     // The project's own items, never another workspace's.
     expect(sales.fromProject.map((r) => r.id)).toEqual(['p-mod'])
     expect(sales.marketplace).toEqual([])

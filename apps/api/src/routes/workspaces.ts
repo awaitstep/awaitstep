@@ -51,8 +51,12 @@ export const workspaces = new Hono<AppEnv>()
 const SLUG_TAKEN = 'Another workspace in this project already uses that URL'
 
 workspaces.get('/', async (c) => {
-  const rows = await c.get('db').listWorkspacesByProject(c.get('projectId'), c.get('userId'))
   const audience = isSession(c) ? forSession(c.get('userId'), c.get('orgRole')) : FOR_KEY
+  // The roster is read only for a reader who is sent it, with the addresses they may see.
+  const people = !audience.withMembers ? 'none' : audience.withEmails ? 'addressed' : 'named'
+  const rows = await c
+    .get('db')
+    .listWorkspacesByProject(c.get('projectId'), c.get('userId'), people)
   return c.json({ data: rows.map((row) => workspaceRecord(row, audience)) })
 })
 

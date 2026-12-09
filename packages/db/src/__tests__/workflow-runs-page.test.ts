@@ -60,6 +60,33 @@ describe.each([
     expect(summary?.runs.took).toEqual({ p50Ms: 100, p95Ms: 190 })
   })
 
+  it('counts the day’s runs by result, and every run ever beside them', async () => {
+    const before = (await h.adapter.workflowPageSummary('wf-enrich', NOW))!.runs
+    const day = '2026-10-28T10:00:00.000Z'
+    const rows = [
+      run('c-1', 'complete', 10, day),
+      run('c-2', 'complete', 10, day),
+      run('c-3', 'errored', 10, day),
+      run('c-4', 'terminated', 10, day),
+      run('c-5', 'running', null, day),
+      // Older than a day: in the total, not in the day.
+      run('c-old', 'errored', 10, '2026-10-26T10:00:00.000Z'),
+    ]
+    for (const row of rows) await h.db.insert(h.schema.workflowRuns).values(row)
+    const after = (await h.adapter.workflowPageSummary('wf-enrich', NOW))!.runs
+    expect({
+      all: after.counts.all - before.counts.all,
+      succeeded: after.counts.succeeded - before.counts.succeeded,
+      failed: after.counts.failed - before.counts.failed,
+      running: after.counts.running - before.counts.running,
+      total: after.total - before.total,
+    }).toEqual({ all: 5, succeeded: 2, failed: 2, running: 1, total: 6 })
+    // Numbers on every driver, and the parts add up to the whole.
+    expect(after.counts.all).toBe(
+      after.counts.succeeded + after.counts.failed + after.counts.running,
+    )
+  })
+
   it('gives no time when no run of the day finished well', async () => {
     await h.db
       .insert(h.schema.workflowRuns)
@@ -74,5 +101,15 @@ describe.each([
     expect(failed.data.map((r) => r.id)).toEqual(['r-2'])
     const all = await h.adapter.listRunsByWorkflow('wf-enrich')
     expect(all.data.map((r) => r.id)).toEqual(['r-3', 'r-2', 'r-1'])
+    // A list row carries no input, output or error: the run's own page reads those.
+    expect(Object.keys(all.data[0]!).sort()).toEqual([
+      'createdAt',
+      'id',
+      'status',
+      'updatedAt',
+      'versionId',
+      'versionNumber',
+      'workflowId',
+    ])
   })
 })

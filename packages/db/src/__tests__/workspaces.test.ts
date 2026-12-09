@@ -450,8 +450,20 @@ describe.each([
       }
       const updated = await h.adapter.updateWorkspace('ws-ops', smuggled)
       expect(updated).toMatchObject({ id: 'ws-ops', name: 'Renamed', projectId: 'p-101' })
-      expect(updated!.lockedAt).toBeNull()
       expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+      expect(await h.count('workspaces', "id = 'ws-ops' AND locked_at IS NULL")).toBe(1)
+      // The answer is the workspace as its endpoints show it: no lock columns.
+      expect(Object.keys(updated!).sort()).toEqual([
+        'colour',
+        'createdAt',
+        'createdBy',
+        'description',
+        'id',
+        'name',
+        'projectId',
+        'slug',
+        'updatedAt',
+      ])
     })
 
     it('an edit sets a project’s own fields and nothing else the caller hands it', async () => {
@@ -463,8 +475,17 @@ describe.each([
       }
       const updated = await h.adapter.updateProject('p-101', 'org-acme', smuggled)
       expect(updated).toMatchObject({ id: 'p-101', name: 'Renamed', organizationId: 'org-acme' })
-      expect(updated!.lockedAt).toBeNull()
       expect(updated!.createdAt).not.toBe('2000-01-01T00:00:00.000Z')
+      expect(await h.count('projects', "id = 'p-101' AND locked_at IS NULL")).toBe(1)
+      expect(Object.keys(updated!).sort()).toEqual([
+        'createdAt',
+        'description',
+        'id',
+        'name',
+        'organizationId',
+        'slug',
+        'updatedAt',
+      ])
     })
   })
 
@@ -753,6 +774,18 @@ describe.each([
       })
       expect(page.data.map((r) => r.id)).toEqual(['r-6', 'r-5', 'r-4', 'r-3', 'r-2'])
       expect(page.data[0]).toMatchObject({ workflowName: 'Webhook relay', kind: 'script' })
+      // No output or error on a list row: the run's own page reads those.
+      expect(Object.keys(page.data[0]!).sort()).toEqual([
+        'createdAt',
+        'id',
+        'kind',
+        'status',
+        'updatedAt',
+        'versionId',
+        'versionNumber',
+        'workflowId',
+        'workflowName',
+      ])
       expect(page.counts).toEqual({ all: 5, succeeded: 2, failed: 2, running: 1 })
       expect(page.nextCursor).toBeNull()
     })
@@ -879,21 +912,6 @@ describe.each([
       const wildcard = await h.adapter.listWorkspaceRuns('ws-sales', { search: '%' })
       expect(wildcard.data).toEqual([])
       expect(wildcard.counts).toEqual({ all: 0, succeeded: 0, failed: 0, running: 0 })
-    })
-
-    it('lists the workflows whose latest run failed across the org', async () => {
-      const failing = await h.adapter.listFailingWorkflows('org-acme', 'u-ama')
-      expect(failing.map((f) => [f.workflow.id, f.workspace.slug, f.run.id])).toEqual([
-        ['wf-202', 'default', 'r-7'],
-        ['wf-sync', 'sales', 'r-5'],
-      ])
-      expect(failing[1]).toMatchObject({
-        project: { slug: 'project-101', name: 'Project 101' },
-        workspace: { colour: 'blue' },
-      })
-      expect(await h.adapter.listFailingWorkflows('org-globex', 'u-cleo')).toEqual([])
-      // A plain member with no grant in Globex sees nothing failing there either.
-      expect(await h.adapter.listFailingWorkflows('org-globex', 'u-ama')).toEqual([])
     })
   })
 
