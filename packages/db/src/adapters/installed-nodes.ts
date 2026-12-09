@@ -25,33 +25,45 @@ export class InstalledNodesAdapter {
   /**
    * Each installed node, its version, and how many of the organization's workflows use it
    * in their current version — one statement. Drafts saved after the current
-   * version don't count.
+   * version don't count. The count reads every current version's graph once,
+   * whatever the number of installed nodes; with `counted` false it is not
+   * made at all and every usage is 0 (the filter bar shows none).
    */
-  async usage(organizationId: string): Promise<NodeUsage[]> {
+  async usage(organizationId: string, counted = true): Promise<NodeUsage[]> {
     if (!this.usageTables) throw new Error('Node usage needs the workflow tables')
     const i = this.table
+    const fields = {
+      nodeId: i.nodeId,
+      version: i.version,
+      // What the installed bundle calls itself: a node gone from the registry still shows.
+      name: fieldOf(this.definitionField('name')),
+      category: fieldOf(this.definitionField('category')),
+      description: fieldOf(this.definitionField('description')),
+    }
+    if (!counted) {
+      const rows = await this.db
+        .select({ ...fields, usage: sql<number>`0`.mapWith(Number) })
+        .from(i)
+        .where(eq(i.organizationId, organizationId))
+      return rows as NodeUsage[]
+    }
     const w = aliasedTable(this.usageTables.workflows, 'nuw')
     const v = aliasedTable(this.usageTables.workflowVersions, 'nuv')
     const p = aliasedTable(this.usageTables.projects, 'nup')
-    const usesNode =
+    // Each current version's nodes as rows, and the type of each.
+    const [nodes, type] =
       this.dialect === 'pg'
-        ? sql`exists (select 1 from jsonb_array_elements(${v.ir}::jsonb -> 'nodes') as un where un ->> 'type' = ${i.nodeId})`
-        : sql`exists (select 1 from json_each(${v.ir}, '$.nodes') as un where json_extract(un.value, '$.type') = ${i.nodeId})`
+        ? [
+            sql`cross join lateral jsonb_array_elements(${v.ir}::jsonb -> 'nodes') as un`,
+            sql`un ->> 'type'`,
+          ]
+        : [sql`, json_each(${v.ir}, '$.nodes') as un`, sql`json_extract(un.value, '$.type')`]
+    // How many workflows place each node type: a workflow counts once however often it does.
+    const used = sql`(select ${type} as node_type, count(distinct ${w.id}) as workflows from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} inner join ${aliasedFrom(v)} on ${v.id} = ${w.currentVersionId}${nodes} where ${p.organizationId} = ${organizationId} group by 1) nuu`
     const rows = await this.db
-      .select({
-        nodeId: i.nodeId,
-        version: i.version,
-        // What the installed bundle calls itself: a node gone from the registry still shows.
-        name: fieldOf(this.definitionField('name')),
-        category: fieldOf(this.definitionField('category')),
-        description: fieldOf(this.definitionField('description')),
-        usage: fieldOf(
-          sql<number>`(select count(*) from ${aliasedFrom(w)} inner join ${aliasedFrom(p)} on ${p.id} = ${w.projectId} inner join ${aliasedFrom(v)} on ${v.id} = ${w.currentVersionId} where ${p.organizationId} = ${i.organizationId} and ${usesNode})`.mapWith(
-            Number,
-          ),
-        ),
-      })
+      .select({ ...fields, usage: sql<number>`coalesce(nuu.workflows, 0)`.mapWith(Number) })
       .from(i)
+      .leftJoin(used, sql`nuu.node_type = ${i.nodeId}`)
       .where(eq(i.organizationId, organizationId))
     return (rows as NodeUsage[]).map((row) => ({ ...row, usage: Number(row.usage) }))
   }

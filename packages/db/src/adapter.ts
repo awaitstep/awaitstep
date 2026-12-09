@@ -1583,8 +1583,11 @@ export interface DatabaseAdapter
     organizationId: string,
     nodeId: string,
   ): Promise<{ version: string; name: string | null } | null>
-  /** Each installed node, its version, and how many workflows use it in their current version. */
-  listNodeUsage(organizationId: string): Promise<NodeUsage[]>
+  /**
+   * Each installed node, its version, and how many workflows use it in their
+   * current version. With `counted` false nothing is counted and each usage is 0.
+   */
+  listNodeUsage(organizationId: string, counted?: boolean): Promise<NodeUsage[]>
   listInstalledNodes(
     organizationId: string,
     pagination?: PaginationParams,

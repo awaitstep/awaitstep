@@ -2480,8 +2480,8 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   ): Promise<{ version: string; name: string | null } | null> {
     return this._installedNodes.uninstall(organizationId, nodeId)
   }
-  listNodeUsage(organizationId: string): Promise<NodeUsage[]> {
-    return this._installedNodes.usage(organizationId)
+  listNodeUsage(organizationId: string, counted?: boolean): Promise<NodeUsage[]> {
+    return this._installedNodes.usage(organizationId, counted)
   }
   listInstalledNodes(
     organizationId: string,
