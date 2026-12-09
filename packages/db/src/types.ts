@@ -1737,8 +1737,13 @@ export type WorkspaceGrant = WorkspaceMember['role']
 
 /** A workspace grant as a write left it, with the person's name for the audit log (B7). */
 /** `personName`: the person's name, or their email when the name is blank (for the audit log). */
-export type NamedWorkspaceMember = WorkspaceMember & { personName: string | null }
-export type NamedProjectMember = ProjectMember & { personName: string | null }
+/** A grant as its write answers it: where, who and the role, with the person's name for the audit log. */
+export type NamedWorkspaceMember = Pick<WorkspaceMember, 'workspaceId' | 'userId' | 'role'> & {
+  personName: string | null
+}
+export type NamedProjectMember = Pick<ProjectMember, 'projectId' | 'userId' | 'role'> & {
+  personName: string | null
+}
 
 /** The rows behind one person's standing at one place; null where there is no row. */
 export interface GrantRows {
@@ -1996,13 +2001,13 @@ export interface AccessRequestRow {
   from: { id: string; name: string }
   to: { id: string; name: string }
   status: AccessRequest['status']
-  alreadyEditing: boolean
   createdAt: string
 }
 
 /** A request as the person it was sent to decides it: with where it is and the asker's standing now. */
 export interface AccessRequestDecision {
-  request: AccessRequest
+  /** Whose request it is, and whether it is still open. */
+  request: Pick<AccessRequest, 'id' | 'status' | 'userId'>
   workspace: { id: string; name: string; projectId: string; organizationId: string }
   asker: GrantRows & { name: string }
   /** The rows of whoever is deciding, in the same workspace: whether they may. */

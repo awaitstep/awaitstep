@@ -1,5 +1,5 @@
 import { and, eq, sql, aliasedTable, type SQL } from 'drizzle-orm'
-import type { AccessRequest, AccessRequestDecision, AccessRequestRow } from '../types.js'
+import type { AccessRequestDecision, AccessRequestRow } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { boundFields } from './insert-where.js'
 import { aliasedFrom, fieldOf } from './json-array.js'
@@ -43,7 +43,6 @@ export class AccessRequestsAdapter {
         from: { id: from.id, name: from.name },
         to: { id: to.id, name: to.name },
         status: r.status,
-        alreadyEditing: r.alreadyEditing,
         createdAt: r.createdAt,
       })
       .from(r)
@@ -115,7 +114,6 @@ export class AccessRequestsAdapter {
         toId: this.table.toUserId,
         toName: this.nameOf('to_user', sql`${this.table.toUserId}`),
         status: this.table.status,
-        alreadyEditing: this.table.alreadyEditing,
         createdAt: this.table.createdAt,
       })
     const written = inserted[0]
@@ -153,7 +151,8 @@ export class AccessRequestsAdapter {
     const roles = this.fields.roles
     const rows = await this.db
       .select({
-        request: r,
+        // What deciding reads of the request: whose it is and whether it is still open.
+        request: { id: r.id, status: r.status, userId: r.userId },
         workspace: { id: w.id, name: w.name, projectId: p.id, organizationId: p.organizationId },
         asker: {
           name: u.name,
@@ -176,7 +175,7 @@ export class AccessRequestsAdapter {
     const row = rows[0]
     if (!row) return null
     return {
-      request: row.request as AccessRequest,
+      request: row.request,
       workspace: row.workspace,
       asker: row.asker,
       decider: row.decider,

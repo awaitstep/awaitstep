@@ -852,13 +852,19 @@ describe.each([
     it('adds someone to the whole project once, never an org admin or an outsider', async () => {
       const add = (userId: string, projectId = 'p-101') =>
         h.adapter.addProjectMember({ projectId, userId, role: 'member', createdBy: 'u-ama' })
-      expect(await add('u-fay')).toMatchObject({
+      // The write answers where, who and the role with the person's name: not the row's bookkeeping.
+      expect(await add('u-fay')).toEqual({
         projectId: 'p-101',
         userId: 'u-fay',
         role: 'member',
-        createdBy: 'u-ama',
         personName: 'Fay Lund',
       })
+      expect(
+        await h.count(
+          'project_members',
+          "project_id = 'p-101' AND user_id = 'u-fay' AND created_by = 'u-ama'",
+        ),
+      ).toBe(1)
       // Already holds a project grant.
       expect(await add('u-fay')).toBeNull()
       expect(await add('u-dan')).toBeNull()
@@ -1525,7 +1531,6 @@ describe.each([
           from: { id: 'u-eve', name: 'Eve Park' },
           to: { id: 'u-ama', name: 'Ama Mensah' },
           status: 'pending',
-          alreadyEditing: false,
           createdAt: NOW,
         },
       })
@@ -1622,12 +1627,13 @@ describe.each([
       expect(await h.adapter.getWorkspaceIfMember('u-eve', { id: 'ws-sales' })).toMatchObject({
         workspaceGrant: 'editor',
       })
-      expect(
-        (await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request,
-      ).toMatchObject({
+      // Deciding reads only whose request it is and whether it is still open.
+      expect((await h.adapter.getAccessRequestForDecision('req-1', 'u-ama'))!.request).toEqual({
+        id: 'req-1',
         status: 'approved',
-        decidedBy: 'u-ama',
+        userId: 'u-eve',
       })
+      expect(await h.count('access_requests', "id = 'req-1' AND decided_by = 'u-ama'")).toBe(1)
       expect(await h.adapter.getOwnAccessRequest('ws-sales', 'u-eve')).toBeNull()
       expect(await h.adapter.getAccessRequestForDecision('nope', 'u-ama')).toBeNull()
     })
