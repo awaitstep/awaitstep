@@ -29,6 +29,8 @@ export interface NotificationTables extends OverviewTables {
 }
 
 const PURGE_BATCH = 1000
+/** As many batches as one call deletes: a larger backlog waits for the next tick. */
+const MAX_PURGE_BATCHES = 20
 /** `noticeGroup.invitation('invitation.ask_again', id)` in the API: the id follows it. */
 const ASK_AGAIN_PREFIX = 'invitation.ask_again:'
 
@@ -482,7 +484,8 @@ export class NotificationsAdapter {
 
   /**
    * Deletes rows last touched before `before`, a bounded batch per
-   * statement; how many. A row still waiting on someone stays: a pending
+   * statement and a bounded number of batches per call (the rest goes on the
+   * next tick); how many. A row still waiting on someone stays: a pending
    * request's however old (asking again can't bring it back), and an ask for
    * a new invite while that invite is pending and expired less than the
    * retention ago (it can be asked only once; past that, it goes).
@@ -496,7 +499,7 @@ export class NotificationsAdapter {
     const askedAbout = sql`substr(${batch.groupKey}, ${ASK_AGAIN_PREFIX.length + 1})`
     const waiting = sql`(exists (select 1 from ${aliasedFrom(r)} where ${r.id} = ${batch.accessRequestId} and ${r.status} = 'pending') or (${batch.event} = 'invitation.ask_again' and exists (select 1 from ${aliasedFrom(i)} where ${i.id} = ${askedAbout} and ${i.status} = 'pending' and ${i.expiresAt} >= ${before})))`
     let total = 0
-    for (;;) {
+    for (let batches = 0; batches < MAX_PURGE_BATCHES; batches++) {
       const ids = this.db
         .select({ id: batch.id })
         .from(batch)
@@ -504,8 +507,9 @@ export class NotificationsAdapter {
         .limit(PURGE_BATCH)
       const rows = await this.db.delete(n).where(inArray(n.id, ids)).returning({ id: n.id })
       total += rows.length
-      if (rows.length < PURGE_BATCH) return total
+      if (rows.length < PURGE_BATCH) break
     }
+    return total
   }
 
   /** When the person last closed What's new, and which notes they had seen; null if never. */
