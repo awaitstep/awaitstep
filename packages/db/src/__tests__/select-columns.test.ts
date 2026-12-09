@@ -14,7 +14,6 @@ const ADAPTERS = fileURLToPath(new URL('../adapters', import.meta.url))
 /** Files whose no-argument reads are internal or explicit at the response edge. */
 const ALLOWED = new Map<string, string>([
   ['atomic.ts', 'doc comment, not a call'],
-  ['insert-where.ts', 'shared INSERT helper; the caller picks the returned columns'],
   ['workflows.ts', 'row reads feed checks and are serialized by workflow-records'],
   ['projects.ts', 'detail row for a write answer, serialized at the route'],
   ['versions.ts', 'detail row whose response maps explicit columns'],
@@ -23,7 +22,6 @@ const ALLOWED = new Map<string, string>([
   ['env-vars.ts', 'rows are decrypted then mapped by the route'],
   ['workflow-files.ts', 'file rows are written and read whole by the editor'],
   ['test-sessions.ts', 'session rows are consumed by the runner, not returned'],
-  ['api-keys.ts', 'rows are mapped by keyRecord before the response'],
   ['deployment-configs.ts', 'config rows are internal and returned whole by design'],
   ['connections.ts', 'rows feed writes and are summarized by connectionSummary'],
   ['installed-nodes.ts', 'bundle rows are internal; the list maps explicit columns'],

@@ -12,6 +12,8 @@ import type {
   TestSessionExpiry,
   ApiKey,
   ApiKeyListItem,
+  ApiKeyRecord,
+  RevokedApiKey,
   Deployment,
   DeploymentListItem,
   DeploymentConfig,
@@ -93,8 +95,23 @@ const keyWorkspaceProject = (keyId: string): string | null => {
   const first = totalKeyWorkspaces(keyId)[0]
   return first ? (store.workspaces.get(first.workspaceId)?.projectId ?? null) : null
 }
+// As the adapter's reads: a key's record never carries its hash, its
+// organization, the key that minted it or who did.
+const keyRecordOf = (k: ApiKey): ApiKeyRecord => ({
+  id: k.id,
+  level: k.level,
+  name: k.name,
+  keyPrefix: k.keyPrefix,
+  keySuffix: k.keySuffix,
+  permissions: k.permissions,
+  expiresAt: k.expiresAt,
+  lastUsedAt: k.lastUsedAt,
+  revokedAt: k.revokedAt,
+  createdAt: k.createdAt,
+})
+const revokedKeyOf = (k: ApiKey): RevokedApiKey => ({ ...keyRecordOf(k), keyHash: k.keyHash })
 const toKeyListItem = (k: ApiKey): ApiKeyListItem => ({
-  ...k,
+  ...keyRecordOf(k),
   createdByName: null,
   projects: store.apiKeyProjects
     .filter((r) => r.keyId === k.id)
@@ -2586,16 +2603,23 @@ const mockDb: DatabaseAdapter = {
     }
     return key
   },
-  async getApiKeyById(id) {
-    return store.apiKeys.get(id) ?? null
-  },
   async getApiKeyAuthByHash(keyHash) {
     const key =
       [...store.apiKeys.values()].find((k) => k.keyHash === keyHash && !k.revokedAt) ?? null
     if (!key) return null
     const parent = key.parentKeyId ? store.apiKeys.get(key.parentKeyId) : undefined
     return {
-      ...key,
+      // As the real read: what a request is judged by, never the hash or the rest of the row.
+      id: key.id,
+      name: key.name,
+      keyPrefix: key.keyPrefix,
+      keySuffix: key.keySuffix,
+      level: key.level,
+      permissions: key.permissions,
+      expiresAt: key.expiresAt,
+      organizationId: key.organizationId,
+      createdBy: key.createdBy,
+      parentKeyId: key.parentKeyId,
       // The same membership rule as the isOrgMember mock above.
       createdByIsMember: key.createdBy === TEST_USER_ID && key.organizationId === TEST_ORG_ID,
       createdByRole: key.organizationId === TEST_ORG_ID ? testOrgRole : null,
@@ -2715,7 +2739,7 @@ const mockDb: DatabaseAdapter = {
     if (!at) return null
     const revoked = { ...k, revokedAt: now() }
     store.apiKeys.set(id, revoked)
-    return revoked
+    return revokedKeyOf(revoked)
   },
   async revokeApiKeyScope(target) {
     const rows = target.level === 'project' ? store.apiKeyProjects : store.apiKeyWorkspaces
@@ -2732,7 +2756,8 @@ const mockDb: DatabaseAdapter = {
     const live = rows.filter((r) => r.keyId === target.keyId && !r.revokedAt).length
     const k = store.apiKeys.get(target.keyId)
     if (k && !k.revokedAt && live === 0) store.apiKeys.set(target.keyId, { ...k, revokedAt: now() })
-    return store.apiKeys.get(target.keyId) ?? null
+    const after = store.apiKeys.get(target.keyId)
+    return after ? revokedKeyOf(after) : null
   },
 
   // Env Vars — store-backed, mirroring the real adapter: one row per level

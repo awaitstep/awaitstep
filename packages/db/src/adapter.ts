@@ -127,6 +127,7 @@ import type {
   ReserveTestSessionLimits,
   ApiKeyAuth,
   ApiKeyListItem,
+  RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -1346,7 +1347,6 @@ export interface DatabaseAdapter
   // a grid of permissions; every list is one statement at its level.
   /** Null when the creator cannot open every scope in the set (all-or-nothing). */
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null>
-  getApiKeyById(id: string): Promise<ApiKey | null>
   /**
    * The key, whether its creator is still a member of its organization,
    * whether the key that minted it is live, and the key's live scope set —
@@ -1385,9 +1385,9 @@ export interface DatabaseAdapter
   ): Promise<ApiKeyScopedRows>
   updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void>
   /** The whole-key kill-switch, from the key's home; null when no such live key there. */
-  revokeApiKey(id: string, target: ApiKeyTarget): Promise<ApiKey | null>
+  revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null>
   /** Per-consumer revoke: one place drops its own slice; the last to go stamps the key dead. Null when no live slice. */
-  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<ApiKey | null>
+  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null>
 
   // Environment Variables (B4): one row per level, pinned to its place
   /**

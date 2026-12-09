@@ -84,7 +84,7 @@ describe('pg timestamps round-trip', () => {
 
   it('returns a stored expiry and a defaulted createdAt as UTC ISO', async () => {
     await db.adapter.createApiKey(keyData('k-1', { expiresAt: '2099-01-01T00:00:00Z' }))
-    const stored = await db.adapter.getApiKeyById('k-1')
+    const stored = (await db.adapter.listApiKeysByOrganization('org-1')).data[0]
     expect(stored?.expiresAt).toBe('2099-01-01T00:00:00.000Z')
     expect(stored?.createdAt).toMatch(ISO_UTC)
   })

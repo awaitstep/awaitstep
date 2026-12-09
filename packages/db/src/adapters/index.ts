@@ -160,6 +160,7 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  RevokedApiKey,
   ApiKeyScopedRows,
   ApiKeyScopeTarget,
   ApiKeyTarget,
@@ -2294,9 +2295,6 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   createApiKey(data: CreateApiKeyData): Promise<ApiKey | null> {
     return this._apiKeys.create(data)
   }
-  getApiKeyById(id: string): Promise<ApiKey | null> {
-    return this._apiKeys.getById(id)
-  }
   getApiKeyAuthByHash(keyHash: string): Promise<ApiKeyAuth | null> {
     return this._apiKeys.getAuthByHash(keyHash)
   }
@@ -2328,11 +2326,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   updateApiKeyLastUsed(id: string, lastUsedAt: string): Promise<void> {
     return this._apiKeys.updateLastUsed(id, lastUsedAt)
   }
-  revokeApiKey(id: string, target: ApiKeyTarget): Promise<ApiKey | null> {
+  revokeApiKey(id: string, target: ApiKeyTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revoke(id, target)
   }
   /** Per-consumer revoke: one project or workspace drops its own slice of a shared key. */
-  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<ApiKey | null> {
+  revokeApiKeyScope(target: ApiKeyScopeTarget): Promise<RevokedApiKey | null> {
     return this._apiKeys.revokeScope(target)
   }
 

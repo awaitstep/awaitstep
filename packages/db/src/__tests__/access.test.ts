@@ -1644,8 +1644,7 @@ describe.each([
           workspaceIds: ['ws-sales', 'ws-ops'],
         }),
       ).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-ops')).toBeNull()
-      expect(await h.adapter.getApiKeyById('k-mix')).toBeNull()
+      expect(await h.count('api_keys', "id IN ('k-ops', 'k-mix')")).toBe(0)
     })
 
     it('lists a workspace’s own keys and the live keys reaching it, and counts keys per workspace the viewer can open', async () => {
@@ -1745,7 +1744,7 @@ describe.each([
         workspaceIds: ['ws-202'],
       })
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-202')).toBe(false)
-      expect(await h.adapter.getApiKeyById('k-202')).not.toBeNull()
+      expect(await h.count('api_keys', "id = 'k-202'")).toBe(1)
       // One statement, its answer from the rows it removed: a workspace that
       // never existed is not "deleted".
       expect(await h.adapter.deleteWorkspaceUnlessBlocked('ws-nowhere')).toBe(false)

@@ -940,15 +940,49 @@ export interface ApiKeyWorkspaceScope {
 }
 
 /**
- * An API key as request-time auth reads it: the row (its organization is
- * always set now), whether its creator is still a member of that
+ * A key as its pages show it: never its hash, its organization, the key that
+ * minted it or who did.
+ */
+export type ApiKeyRecord = Pick<
+  ApiKey,
+  | 'id'
+  | 'level'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'permissions'
+  | 'expiresAt'
+  | 'lastUsedAt'
+  | 'revokedAt'
+  | 'createdAt'
+>
+
+/** A key as a revoke answers it: the record, and the hash anything caching keys forgets it by. */
+export type RevokedApiKey = ApiKeyRecord & Pick<ApiKey, 'keyHash'>
+
+/**
+ * An API key as request-time auth reads it: what a request is judged by (its
+ * organization is always set now; the hash is the caller's own, and is not
+ * read back), whether its creator is still a member of that
  * organization, whether the key that minted it is still live, and the key's
  * LIVE scope set — the project or workspace ids it still reaches. The
  * addressed place is matched against that set; the creator's standing on the
  * place is resolved per-request by the scope middleware, so no per-scope
  * grant travels on this shape.
  */
-export type ApiKeyAuth = ApiKey & {
+export type ApiKeyAuth = Pick<
+  ApiKey,
+  | 'id'
+  | 'name'
+  | 'keyPrefix'
+  | 'keySuffix'
+  | 'level'
+  | 'permissions'
+  | 'expiresAt'
+  | 'organizationId'
+  | 'createdBy'
+  | 'parentKeyId'
+> & {
   createdByIsMember: boolean
   /** The creator's role in the key's organization: a key acts with the standing of whoever minted it. */
   createdByRole: string | null
@@ -966,7 +1000,7 @@ export type ApiKeyAuth = ApiKey & {
  * project or workspace with its own revoked state, so a page can show which
  * slices are live and offer to revoke the ones it owns.
  */
-export type ApiKeyListItem = ApiKey & {
+export type ApiKeyListItem = ApiKeyRecord & {
   createdByName: string | null
   /** The project scope set (project-level keys); empty for the other levels. */
   projects: ApiKeyProjectScope[]

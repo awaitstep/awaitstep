@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  type Harness,
+  d1Harness,
+  pgHarness,
+  seed,
+  sqliteHarness,
+} from './fixtures/workspaces-db.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+// A key's hash is read back only by a revoke, which hands it to whatever
+// caches keys. Lists and request-time auth never carry it.
+
+const RECORD = [
+  'createdAt',
+  'expiresAt',
+  'id',
+  'keyPrefix',
+  'keySuffix',
+  'lastUsedAt',
+  'level',
+  'name',
+  'permissions',
+  'revokedAt',
+]
+
+describe.each([
+  ['sqlite', sqliteHarness],
+  ['pg', pgHarness],
+  ['d1', d1Harness],
+] as const)('key reads and revokes on %s', (_name, makeHarness) => {
+  let h: Harness & { dispose?: () => Promise<void> }
+
+  beforeEach(async () => {
+    h = await makeHarness()
+    await seed(h)
+  })
+
+  afterEach(async () => {
+    await h.dispose?.()
+  })
+
+  const mint = (
+    id: string,
+    at:
+      | { level: 'organization' }
+      | { level: 'project'; projectIds: string[] }
+      | { level: 'workspace'; projectId: string; workspaceIds: string[] },
+  ) =>
+    h.adapter.createApiKey({
+      id,
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      name: id,
+      keyHash: `hash-${id}`,
+      keyPrefix: 'ask_abcd',
+      keySuffix: 'a71d',
+      scopes: '["read"]',
+      permissions: '{"workflows":["read"]}',
+      ...at,
+    })
+
+  const alive = (id: string) => h.count('api_keys', `id = '${id}' AND revoked_at IS NULL`)
+
+  it('lists keys without their hash, organization, parent or creator', async () => {
+    await mint('k-org', { level: 'organization' })
+    await mint('k-proj', { level: 'project', projectIds: ['p-101'] })
+    await mint('k-ws', { level: 'workspace', projectId: 'p-101', workspaceIds: ['ws-sales'] })
+
+    const listed = [
+      ...(await h.adapter.listApiKeysByOrganization('org-acme')).data,
+      ...(await h.adapter.listApiKeysByProject('org-acme', 'p-101')).own,
+      ...(await h.adapter.listApiKeysByWorkspace('ws-sales', new Date().toISOString())).own,
+    ]
+    expect(listed.map((k) => k.id).sort()).toEqual(['k-org', 'k-proj', 'k-ws'])
+    for (const key of listed) {
+      expect(Object.keys(key).sort()).toEqual(
+        [...RECORD, 'createdByName', 'projects', 'workspaces'].sort(),
+      )
+    }
+  })
+
+  it('reads a request’s key without its hash, and still judges it by level, grid, expiry and creator', async () => {
+    await mint('k-proj', { level: 'project', projectIds: ['p-101', 'p-202'] })
+    const auth = await h.adapter.getApiKeyAuthByHash('hash-k-proj')
+    expect(auth).toMatchObject({
+      id: 'k-proj',
+      name: 'k-proj',
+      level: 'project',
+      keyPrefix: 'ask_abcd',
+      keySuffix: 'a71d',
+      permissions: '{"workflows":["read"]}',
+      expiresAt: null,
+      organizationId: 'org-acme',
+      createdBy: 'u-ama',
+      parentKeyId: null,
+      createdByIsMember: true,
+      createdByRole: 'owner',
+      parentKeyLive: true,
+    })
+    expect(auth?.projectScopes.sort()).toEqual(['p-101', 'p-202'])
+    expect(Object.keys(auth ?? {})).not.toContain('keyHash')
+    expect(Object.keys(auth ?? {})).not.toContain('scopes')
+  })
+
+  it('answers a revoke with the key’s record and its hash, nothing else', async () => {
+    await mint('k-org', { level: 'organization' })
+    await mint('k-two', { level: 'project', projectIds: ['p-101', 'p-202'] })
+
+    const killed = await h.adapter.revokeApiKey('k-org', {
+      level: 'organization',
+      organizationId: 'org-acme',
+    })
+    expect(Object.keys(killed ?? {}).sort()).toEqual([...RECORD, 'keyHash'].sort())
+    expect(killed).toMatchObject({ id: 'k-org', keyHash: 'hash-k-org' })
+    expect(killed?.revokedAt).not.toBeNull()
+
+    // One slice of two: the key lives on, and the answer says so.
+    const sliced = await h.adapter.revokeApiKeyScope({
+      level: 'project',
+      keyId: 'k-two',
+      projectId: 'p-101',
+    })
+    expect(Object.keys(sliced ?? {}).sort()).toEqual([...RECORD, 'keyHash'].sort())
+    expect(sliced).toMatchObject({ id: 'k-two', keyHash: 'hash-k-two', revokedAt: null })
+    expect(await alive('k-two')).toBe(1)
+
+    // Its last slice: the same unit stamps the key dead and answers it dead.
+    const last = await h.adapter.revokeApiKeyScope({
+      level: 'project',
+      keyId: 'k-two',
+      projectId: 'p-202',
+    })
+    expect(last?.revokedAt).not.toBeNull()
+    expect(await alive('k-two')).toBe(0)
+  })
+})

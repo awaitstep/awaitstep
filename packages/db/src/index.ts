@@ -80,6 +80,8 @@ export type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  ApiKeyRecord,
+  RevokedApiKey,
   ApiKeyProjectScope,
   ApiKeyWorkspaceScope,
   ApiKeyScopedRows,
