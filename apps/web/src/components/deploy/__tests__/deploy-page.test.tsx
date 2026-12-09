@@ -479,11 +479,12 @@ describe('DeployPage while another deploy runs', () => {
       startedAt: new Date().toISOString(),
     })
     const { queryClient } = renderPage()
-    expect(await screen.findByText('A deploy is running')).toBeVisible()
+    expect(await screen.findByText('A deployment is running...')).toBeVisible()
     expect(
       screen.getByText('Wait for it to finish, or cancel it on the Deployments tab.'),
     ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
+    // The running card stands where Deploy was: nothing to start a second deploy with.
+    expect(screen.queryByRole('button', { name: 'Deploy v13' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View deployments' })).toBeVisible()
 
     // The running deploy settles elsewhere: the read returns null, Deploy is back.
@@ -491,7 +492,9 @@ describe('DeployPage while another deploy runs', () => {
     await act(async () => {
       await queryClient.invalidateQueries({ queryKey: itemPageKeys.deployInFlight('wf-1') })
     })
-    await waitFor(() => expect(screen.queryByText('A deploy is running')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByText('A deployment is running...')).not.toBeInTheDocument(),
+    )
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeEnabled()
   })
 })
