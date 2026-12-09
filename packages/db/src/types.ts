@@ -1933,6 +1933,22 @@ export interface InvitationChecks {
   workspaces: number
   members: string[]
   pending: string[]
+  /** The words the invitations' emails share, when the caller named who sends them and where to. */
+  wording: InvitationWording | null
+}
+
+/** What an invitation's email says besides its own address and link. */
+export interface InvitationWording {
+  orgName: string
+  inviterName: string
+  /** The first place it opens, by project then workspace name; null for an org-wide invite. */
+  firstPlace: InvitationPlaceRow | null
+}
+
+/** An invitation given a fresh week, as its email reads. */
+export interface ResentInvitation extends InvitationWording {
+  email: string
+  role: string | null
 }
 
 /** An invitation waiting for the session's address, for /dashboard's "Waiting for you". */

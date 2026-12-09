@@ -327,6 +327,9 @@ describe('/api/invitations', () => {
       )
       expect(resend.status).toBe(200)
       expect(h.sent.invitations).toHaveLength(3)
+      // The email again, with the words the first one had.
+      const { expiresAt: _first, ...words } = h.sent.invitations[0]!
+      expect(h.sent.invitations[2]).toMatchObject(words)
       expect(
         (await (await h.app.request(`/api/invitations/${id}`, h.as('u-hal'))).json()).state,
       ).toBe('open')

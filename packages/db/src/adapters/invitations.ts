@@ -22,6 +22,7 @@ import type {
   InvitationRow,
   InvitationView,
   PendingInvitationRow,
+  ResentInvitation,
 } from '../types.js'
 import {
   clampLimit,
@@ -35,9 +36,12 @@ import { boundFields } from './insert-where.js'
 import {
   aliasedFrom,
   idList,
+  fieldOf,
   jsonArrayOf,
   jsonArrayOfValues,
+  jsonObjectOf,
   readJsonArray,
+  readJsonObject,
   type Dialect,
 } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
@@ -123,9 +127,49 @@ export class InvitationsAdapter {
   }
 
   /**
+   * The first of some places as an invitation's email names it: the same
+   * names and the same order (project, then workspace) as `places`. `from`
+   * is where the places are read from, `at` its columns.
+   */
+  private firstPlace(
+    from: SQL,
+    at: { projectId: SQL | unknown; workspaceId: SQL | unknown; role: SQL | unknown },
+    where?: SQL,
+  ): SQL {
+    const p = aliasedTable(this.t.projects, 'fpp')
+    const w = aliasedTable(this.t.workspaces, 'fpw')
+    const place = jsonObjectOf(this.dialect, {
+      projectId: p.id,
+      projectName: p.name,
+      projectSlug: p.slug,
+      workspaceId: w.id,
+      workspaceName: w.name,
+      workspaceSlug: w.slug,
+      role: at.role,
+    })
+    const only = where ? sql` where ${where}` : sql``
+    return sql`(select ${place} from ${from} inner join ${aliasedFrom(p)} on ${p.id} = ${at.projectId} left join ${aliasedFrom(w)} on ${w.id} = ${at.workspaceId}${only} order by ${p.name}, ${w.name} limit 1)`
+  }
+
+  /** A list of places as one bound JSON parameter, read as rows: `listed`, and its fields by key. */
+  private listedPlaces(places: object[]): { listed: SQL; at: (key: string) => SQL } {
+    const pg = this.dialect === 'pg'
+    const json = JSON.stringify(places)
+    return {
+      listed: pg
+        ? sql`json_array_elements(${json}::json) as listed(value)`
+        : sql`json_each(${json}) as listed`,
+      // The keys are this adapter's own names, never input.
+      at: (key) =>
+        sql.raw(pg ? `listed.value->>'${key}'` : `json_extract(listed.value, '$.${key}')`),
+    }
+  }
+
+  /**
    * One read before inviting: how many of the places' projects and
    * workspaces are the organization's, and which of the addresses are
-   * already in it or already invited — in one statement.
+   * already in it or already invited — in one statement, which also reads
+   * the words the emails will share when the caller names the sender.
    */
   async checks(
     organizationId: string,
@@ -136,6 +180,10 @@ export class InvitationsAdapter {
       now: string
       /** Counts only the workspaces of this project: an invite sent from a project or workspace. */
       inProject?: string
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks> {
     const o = this.t.organization
@@ -180,23 +228,49 @@ export class InvitationsAdapter {
     const pending = lowered.length
       ? sql`(select ${jsonArrayOfValues(this.dialect, sql.raw('ci.email'))} from (${pendingEmails}) as ci)`
       : empty
+    const sender = aliasedTable(this.t.user, 'cs')
+    const sent = this.listedPlaces(refs.wording?.places ?? [])
     const rows = await this.db
       .select({
         projects: projects.mapWith(Number),
         workspaces: workspaces.mapWith(Number),
         members,
         pending,
+        orgName: o.name,
+        inviterName: refs.wording
+          ? fieldOf(
+              sql<
+                string | null
+              >`(select ${sender.name} from ${aliasedFrom(sender)} where ${sender.id} = ${refs.wording.inviterId})`,
+            )
+          : sql<string | null>`null`,
+        firstPlace: refs.wording?.places.length
+          ? fieldOf(
+              this.firstPlace(sent.listed, {
+                projectId: sent.at('projectId'),
+                workspaceId: sent.at('workspaceId'),
+                role: sent.at('role'),
+              }),
+            )
+          : sql`null`,
       })
       .from(o)
       .where(eq(o.id, organizationId))
       .limit(1)
     const row = rows[0]
-    if (!row) return { projects: 0, workspaces: 0, members: [], pending: [] }
+    if (!row) return { projects: 0, workspaces: 0, members: [], pending: [], wording: null }
     return {
       projects: row.projects,
       workspaces: row.workspaces,
       members: readJsonArray<string>(row.members),
       pending: readJsonArray<string>(row.pending),
+      wording: refs.wording
+        ? {
+            orgName: row.orgName,
+            inviterName: row.inviterName ?? '',
+            firstPlace: readJsonObject<InvitationPlaceRow>(row.firstPlace),
+          }
+        : null,
     }
   }
 
@@ -296,14 +370,7 @@ export class InvitationsAdapter {
       role: string
     }[],
   ) {
-    const pg = this.dialect === 'pg'
-    const json = JSON.stringify(places)
-    const listed = pg
-      ? sql`json_array_elements(${json}::json) as listed(value)`
-      : sql`json_each(${json}) as listed`
-    // The keys are this method's own names, never input.
-    const at = (key: string) =>
-      sql.raw(pg ? `listed.value->>'${key}'` : `json_extract(listed.value, '$.${key}')`)
+    const { listed, at } = this.listedPlaces(places)
     const written = aliasedTable(this.inv, 'nw')
     return tx
       .insert(this.placesTable)
@@ -577,24 +644,63 @@ export class InvitationsAdapter {
   }
 
   /**
-   * A fresh week for an open invitation; clears "asked for a new one".
-   * False when not pending, or when it was sent more recently than the
-   * caller allows: `unlessExpiresAfter` is the expiry a send at the floor
-   * would have, so a row expiring later than that was sent after it.
+   * A fresh week for an open invitation of the organization; clears "asked
+   * for a new one". The write answers what its email reads, so nothing is
+   * read before or after it. Null when it is not the organization's, not
+   * pending, or was sent more recently than the caller allows:
+   * `unlessExpiresAfter` is the expiry a send at the floor would have, so a
+   * row expiring later than that was sent after it.
    */
-  async resend(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean> {
+  async resend(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null> {
+    const o = aliasedTable(this.t.organization, 'ro')
+    const u = aliasedTable(this.t.user, 'ru')
+    const sent = aliasedTable(this.inv, 'rs')
+    const ip = aliasedTable(this.placesTable, 'rip')
+    // Every name is found from the bound ids: a RETURNING list renders the row's own columns bare.
     const rows = await this.db
       .update(this.inv)
       .set({ expiresAt, askedForNewAt: null })
       .where(
         and(
           eq(this.inv.id, id),
+          eq(this.inv.organizationId, organizationId),
           eq(this.inv.status, 'pending'),
           lte(this.inv.expiresAt, unlessExpiresAfter),
         ),
       )
-      .returning({ id: this.inv.id })
-    return rows.length > 0
+      .returning({
+        email: this.inv.email,
+        role: this.inv.role,
+        orgName: fieldOf(
+          sql<string>`(select ${o.name} from ${aliasedFrom(o)} where ${o.id} = ${organizationId})`,
+        ),
+        inviterName: fieldOf(
+          sql<
+            string | null
+          >`(select ${u.name} from ${aliasedFrom(sent)} inner join ${aliasedFrom(u)} on ${u.id} = ${sent.inviterId} where ${sent.id} = ${id})`,
+        ),
+        firstPlace: fieldOf(
+          this.firstPlace(
+            aliasedFrom(ip),
+            { projectId: ip.projectId, workspaceId: ip.workspaceId, role: ip.role },
+            sql`${ip.invitationId} = ${id}`,
+          ),
+        ),
+      })
+    const row = rows[0]
+    if (!row) return null
+    return {
+      email: row.email,
+      role: row.role,
+      orgName: row.orgName,
+      inviterName: row.inviterName ?? '',
+      firstPlace: readJsonObject<InvitationPlaceRow>(row.firstPlace),
+    }
   }
 
   /** Records that the person asked for a new invite, once. False when they already had. */

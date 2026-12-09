@@ -1124,6 +1124,7 @@ describe.each([
         workspaces: 0,
         members: ['dan@acme.test'],
         pending: ['hal@example.test'],
+        wording: null,
       })
       // An expired one is not pending.
       expect(
@@ -1133,7 +1134,50 @@ describe.each([
           emails: ['hal@example.test'],
           now: '2026-12-01T00:00:00.000Z',
         }),
-      ).toEqual({ projects: 0, workspaces: 0, members: [], pending: [] })
+      ).toEqual({ projects: 0, workspaces: 0, members: [], pending: [], wording: null })
+    })
+
+    it('reads an email’s words with the checks and with a resend, as the stored invitation has them', async () => {
+      const places = [
+        { id: 'ip-1', projectId: 'p-202', workspaceId: null, role: 'member' },
+        { id: 'ip-2', projectId: 'p-101', workspaceId: 'ws-sales', role: 'editor' },
+        { id: 'ip-3', projectId: 'p-101', workspaceId: 'ws-ops', role: 'viewer' },
+      ]
+      const checked = await h.adapter.invitationChecks('org-acme', {
+        projectIds: ['p-101', 'p-202'],
+        workspaceIds: ['ws-sales', 'ws-ops'],
+        emails: ['hal@example.test'],
+        now: NOW,
+        wording: { inviterId: 'u-ama', places },
+      })
+      await h.adapter.createInvitations([invite('inv-1', 'hal@example.test', places)])
+      const stored = (await h.adapter.getInvitation('inv-1'))!
+      expect(stored.places).toHaveLength(3)
+      const words = {
+        orgName: stored.org.name,
+        inviterName: stored.inviter.name,
+        firstPlace: stored.places[0],
+      }
+      expect(words).toMatchObject({ orgName: 'Acme', inviterName: 'Ama Mensah' })
+      expect(checked.wording).toEqual(words)
+
+      // An org-wide invite opens no place.
+      const orgWide = await h.adapter.invitationChecks('org-acme', {
+        projectIds: [],
+        workspaceIds: [],
+        emails: [],
+        now: NOW,
+        wording: { inviterId: 'u-ama', places: [] },
+      })
+      expect(orgWide.wording).toEqual({ ...words, firstPlace: null })
+
+      // A resend holds the invitation to its organization and answers the same words.
+      expect(await h.adapter.resendInvitation('inv-1', 'org-globex', LATER, LATER)).toBeNull()
+      expect(await h.adapter.resendInvitation('inv-1', 'org-acme', LATER, LATER)).toEqual({
+        email: 'hal@example.test',
+        role: 'member',
+        ...words,
+      })
     })
 
     it('counts only the named project’s workspaces for an invite sent from a project', async () => {
@@ -1332,20 +1376,21 @@ describe.each([
       expect(
         await h.adapter.resendInvitation(
           'inv-1',
+          'org-acme',
           '2026-11-11T00:00:00.000Z',
           '2026-11-04T11:00:00.000Z',
         ),
-      ).toBe(false)
-      expect(await h.adapter.resendInvitation('inv-1', '2026-11-11T00:00:00.000Z', LATER)).toBe(
-        true,
-      )
+      ).toBeNull()
+      expect(
+        await h.adapter.resendInvitation('inv-1', 'org-acme', '2026-11-11T00:00:00.000Z', LATER),
+      ).toMatchObject({ email: 'hal@example.test', firstPlace: null })
       const after = (await h.adapter.getInvitation('inv-1'))!.invitation
       expect(after.expiresAt).toBe('2026-11-11T00:00:00.000Z')
       expect(after.askedForNewAt).toBeNull()
       expect(await h.adapter.cancelInvitation('inv-1', 'org-globex')).toBeNull()
       expect(await h.adapter.cancelInvitation('inv-1', 'org-acme')).toEqual(expect.any(String))
       expect(await h.adapter.cancelInvitation('inv-1', 'org-acme')).toBeNull()
-      expect(await h.adapter.resendInvitation('inv-1', LATER, LATER)).toBe(false)
+      expect(await h.adapter.resendInvitation('inv-1', 'org-acme', LATER, LATER)).toBeNull()
       // A declined one can be cancelled too: it stops waiting for an undo.
       await h.adapter.createInvitations([invite('inv-2', 'new@example.test', [])])
       expect(await h.adapter.setInvitationStatus('inv-2', 'pending', 'rejected')).toBe(true)

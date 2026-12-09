@@ -160,6 +160,7 @@ import type {
   ApiKey,
   ApiKeyAuth,
   ApiKeyListItem,
+  ResentInvitation,
   RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
@@ -1338,6 +1339,10 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       emails: string[]
       now: string
       inProject?: string
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks> {
     return this._invitations.checks(organizationId, refs)
@@ -1363,8 +1368,13 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   cancelInvitation(id: string, organizationId: string): Promise<string | null> {
     return this._invitations.cancel(id, organizationId)
   }
-  resendInvitation(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean> {
-    return this._invitations.resend(id, expiresAt, unlessExpiresAfter)
+  resendInvitation(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null> {
+    return this._invitations.resend(id, organizationId, expiresAt, unlessExpiresAfter)
   }
   askForNewInvitation(id: string, at: string): Promise<boolean> {
     return this._invitations.askAgain(id, at)

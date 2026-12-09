@@ -127,6 +127,7 @@ import type {
   ReserveTestSessionLimits,
   ApiKeyAuth,
   ApiKeyListItem,
+  ResentInvitation,
   RemovedMember,
   RevokedApiKey,
   ApiKeyScopedRows,
@@ -536,6 +537,11 @@ export interface DatabaseAdapter
       emails: string[]
       now: string
       inProject?: string
+      /** Also read the words the emails share: who sends them, and the places they open. */
+      wording?: {
+        inviterId: string
+        places: { projectId: string; workspaceId: string | null; role: string }[]
+      }
     },
   ): Promise<InvitationChecks>
   /**
@@ -559,8 +565,17 @@ export interface DatabaseAdapter
   setInvitationStatus(id: string, from: string, to: string): Promise<boolean>
   /** Cancels an open or declined invitation of the organization: its address, or null when there is none to cancel. */
   cancelInvitation(id: string, organizationId: string): Promise<string | null>
-  /** False when not pending, or sent more recently than `unlessExpiresAfter` allows. */
-  resendInvitation(id: string, expiresAt: string, unlessExpiresAfter: string): Promise<boolean>
+  /**
+   * A fresh week for an open invitation of the organization, answered as its
+   * email reads. Null when it is not the organization's, not pending, or was
+   * sent more recently than `unlessExpiresAfter` allows.
+   */
+  resendInvitation(
+    id: string,
+    organizationId: string,
+    expiresAt: string,
+    unlessExpiresAfter: string,
+  ): Promise<ResentInvitation | null>
   /** False when they already asked. */
   askForNewInvitation(id: string, at: string): Promise<boolean>
   listInvitationsForEmail(email: string, now: string): Promise<PendingInvitationRow[]>

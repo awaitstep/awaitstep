@@ -198,34 +198,41 @@ invitations.post('/:id/ask-again', async (c) => {
  */
 invitations.post('/:id/resend', async (c) => {
   const db = c.get('db')
+  const id = c.req.param('id')
+  const organizationId = c.get('organizationId')
   const now = new Date()
   const expiresAt = expiresFrom(now)
-  const view = await db.getInvitation(c.req.param('id'))
-  if (!view || view.invitation.organizationId !== c.get('organizationId')) {
-    return c.json({ error: 'Not found' }, 404)
-  }
   if (!c.get('emailBudget')?.take(c.get('userId'), 1)) {
     return c.json({ error: TOO_MANY_EMAILS }, 429)
   }
   const floor = expiresFrom(new Date(now.getTime() - RESEND_FLOOR_MS))
-  if (!(await db.resendInvitation(view.invitation.id, expiresAt, floor))) {
+  // The write holds the invitation to this organization, to being open and
+  // to the floor, and answers what the email reads; why it wrote nothing is
+  // read only then.
+  const resent = await db.resendInvitation(id, organizationId, expiresAt, floor)
+  if (!resent) {
+    const view = await db.getInvitation(id)
+    if (!view || view.invitation.organizationId !== organizationId) {
+      return c.json({ error: 'Not found' }, 404)
+    }
     if (view.invitation.status === 'pending' && view.invitation.expiresAt > floor) {
       return c.json({ error: 'This invite was sent less than ten minutes ago' }, 429)
     }
     return c.json({ error: 'This invite is no longer open' }, 409)
   }
   // Resending answers "asked for a new invite".
-  await clearInviterNotice(c, view, 'invitation.ask_again')
+  await clearNotice(db, organizationId, noticeGroup.invitation('invitation.ask_again', id))
   const emails = c.get('emails')
   if (emails) {
+    const firstPlace = resent.firstPlace ?? undefined
     await emails.sendInvitation({
-      to: view.invitation.email,
-      url: emails.inviteUrl(view.invitation.id),
-      orgName: view.org.name,
-      inviterName: view.inviter.name,
-      role: view.invitation.role ?? 'member',
-      place: describePlace(view.places[0]),
-      ...placeNames(view.places[0]),
+      to: resent.email,
+      url: emails.inviteUrl(id),
+      orgName: resent.orgName,
+      inviterName: resent.inviterName,
+      role: resent.role ?? 'member',
+      place: describePlace(firstPlace),
+      ...placeNames(firstPlace),
       expiresAt,
     })
   }

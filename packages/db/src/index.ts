@@ -81,6 +81,8 @@ export type {
   ApiKeyAuth,
   ApiKeyListItem,
   ApiKeyRecord,
+  InvitationWording,
+  ResentInvitation,
   RemovedMember,
   RevokedApiKey,
   ApiKeyProjectScope,
