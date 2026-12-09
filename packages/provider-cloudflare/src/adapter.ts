@@ -67,6 +67,7 @@ import {
 import { workerName, sanitizedWorkflowName, cloudflareWorkflowName } from './naming.js'
 import { CloudflareAPI } from './api.js'
 import { CloudflareApiError, goneFrom } from './api-error.js'
+import { detachDroppedQueueConsumers, detachedQueueNote } from './queue-consumers.js'
 import { checkCloudflareToken } from './token-check.js'
 import { canDeployWithCredentials } from './oauth.js'
 import { WRANGLER_BASE_CONFIG, defaultCompatibilityDate } from './wrangler-config.js'
@@ -825,14 +826,24 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
     report('WORKER_DEPLOYED', 'Worker deployed successfully', 80)
     report('UPDATING_WORKFLOW', 'Finalizing workflow configuration', 90)
-    report('COMPLETED', 'Deployment complete', 100)
-    const warnings = selfFedQueues(resolvedBindings ?? [], queueConsumers ?? []).map(
-      selfFedQueueWarning,
+    // wrangler attaches the consumers this deploy names and leaves the rest: a handler removed since the
+    // last deploy would go on being sent its queue's messages.
+    const tidied = await detachDroppedQueueConsumers(
+      new CloudflareAPI({ accountId, apiToken }),
+      result.workerName,
+      (queueConsumers ?? []).map((consumer) => consumer.queue),
     )
+    const warnings = [
+      ...selfFedQueues(resolvedBindings ?? [], queueConsumers ?? []).map(selfFedQueueWarning),
+      ...tidied.detached.map(detachedQueueNote),
+      ...tidied.warnings,
+    ]
+    report('COMPLETED', 'Deployment complete', 100)
     return {
       success: true,
       deploymentId: result.workerName,
       ...(warnings.length > 0 && { warnings }),
+      ...(tidied.detached.length > 0 && { detachedQueues: tidied.detached }),
       // The workflow's Cloudflare name as this deploy gave it: the id-based
       // `awaitstep-<id>`, the same rule as its Worker. Every later lookup
       // (start, events, status, pause/resume/terminate) applies
