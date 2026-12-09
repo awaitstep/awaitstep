@@ -144,26 +144,30 @@ describe('workspace routes', () => {
     })
 
     it('creates with people in one write, and reads who is missing only when it was refused', async () => {
-      const people = { members: [{ userId: 'u-fay', role: 'editor' }] }
+      const people = { members: [{ userId: TEST_USER_ID, role: 'editor' }] }
       const check = vi.spyOn(mockDb, 'checkInOrganization')
       const ok = await app.request(byId('/api/workspaces'), json({ name: 'Floor', ...people }))
       expect(ok.status).toBe(201)
       expect(check).not.toHaveBeenCalled()
 
       // The write itself refused: someone named is not in the organization…
-      const refused = vi.spyOn(mockDb, 'createWorkspace').mockResolvedValue(null)
       check.mockResolvedValueOnce({ users: 0, projects: 0, workspaces: 0, role: null, name: null })
-      const outsider = await app.request(byId('/api/workspaces'), json({ name: 'Out', ...people }))
+      const outsider = await app.request(
+        byId('/api/workspaces'),
+        json({ name: 'Out', members: [{ userId: 'u-fay', role: 'editor' }] }),
+      )
       expect(outsider.status).toBe(409)
       expect((await outsider.json()).error).toBe(
         'Everyone you add must already be in the organization',
       )
+      expect(
+        await mockDb.listWorkspacesByProject(TEST_PROJECT_ID, TEST_USER_ID),
+      ).not.toContainEqual(expect.objectContaining({ name: 'Out' }))
       // …or everyone is, and it was the URL.
       check.mockResolvedValueOnce({ users: 1, projects: 0, workspaces: 0, role: null, name: null })
       const taken = await app.request(byId('/api/workspaces'), json({ name: 'Floor', ...people }))
       expect(taken.status).toBe(409)
       expect((await taken.json()).error).toMatch(/already uses that URL/)
-      refused.mockRestore()
       check.mockRestore()
     })
   })

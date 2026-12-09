@@ -51,7 +51,7 @@ export async function legacyTriggerCode(
     version?.id === workflow.currentVersionId
       ? version
       : await db.getWorkflowVersion(workflow.id, workflow.currentVersionId)
-  if (!current || current.workflowId !== workflow.id) return null
+  if (!current) return null
   const loaded = loadArtifact(current.ir)
   const source = loaded.ok ? loaded.value.runtime?.triggerCode : undefined
   return source?.trim() ? { source, origin: 'version' } : null

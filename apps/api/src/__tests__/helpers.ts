@@ -874,8 +874,10 @@ const mockDb: DatabaseAdapter = {
   async listWorkspacesByProject(projectId, _userId) {
     return workspacesOf(projectId).map(workspaceOverview)
   },
-  async createWorkspace(data, _members) {
+  async createWorkspace(data, members) {
     if (workspacesOf(data.projectId).some((w) => w.slug === data.slug)) return null
+    // As the real insert: nothing is written unless everyone named is in the organization.
+    if ((members ?? []).some((m) => !memberOfTestOrg(m.userId))) return null
     const w: Workspace = {
       id: data.id,
       projectId: data.projectId,

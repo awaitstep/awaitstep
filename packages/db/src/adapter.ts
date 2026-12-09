@@ -429,9 +429,9 @@ export interface DatabaseAdapter
     people?: WorkspacePeopleRead,
   ): Promise<WorkspaceOverview[]>
   /**
-   * Null when the slug is taken in the project (checked in the statement).
-   * With `members`, they are written in the same unit; the caller checked
-   * they are in the organization.
+   * Null when nothing was written: the slug is taken in the project, or
+   * one of `members` is not in the project's organization (both checked in
+   * the insert itself). With `members`, they are written in the same unit.
    */
   createWorkspace(
     data: CreateWorkspaceData,
