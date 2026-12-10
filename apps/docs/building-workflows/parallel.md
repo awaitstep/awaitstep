@@ -22,6 +22,8 @@ With no connections the canvas shows an error. With one connection it warns you 
 
 A path cannot lead straight into a step that another path, or something outside the block, also reaches. That is refused when you save.
 
+At the top level, paths may meet again at a step, which then runs after the Parallel. Inside a loop they may not: that step would run once, after the loop, so Check refuses it. Inside one path of a branch or a try/catch it is refused too, as the step would run whichever way the run went. Connect it to the Parallel's `then` connection instead.
+
 ### Generated code
 
 Each path is a function, and the call is `Promise.allSettled`. Each step in a path is a step of its own, never one inside another, as Cloudflare's [rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) ask. `flow.block` is not a step: it tells the run's page where the parallel began and ended.

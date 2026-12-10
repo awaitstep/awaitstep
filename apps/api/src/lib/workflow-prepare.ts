@@ -12,6 +12,7 @@ import {
   GenerateInputError,
   nestedStepProblem,
   generatedNameProblems,
+  placementProblems,
   bundleCodeFiles,
   callsTrigger,
   bundleDeployFiles,
@@ -352,9 +353,12 @@ export async function prepareWorkflow(
   // step inside it, inline code declaring `step` — breaks the generated file
   // with an error that doesn't say why; refuse it here with one that does.
   // So is a step whose code calls `step`: one saved while a step was still
-  // handed it would fail at run time, on `undefined`.
+  // handed it would fail at run time, on `undefined`. And so is a node joined
+  // to paths inside a loop or a branch that the generated code would run
+  // after the container instead: the run would go wrong without an error.
   const nameClashes: PrepareDiagnostic[] = [
     ...generatedNameProblems(ir),
+    ...placementProblems(ir),
     ...ir.nodes.flatMap((node) => {
       const message = nestedStepProblem(node)
       return message ? [{ nodeId: node.id, message }] : []

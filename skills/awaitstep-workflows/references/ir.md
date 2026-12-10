@@ -116,6 +116,13 @@ Labels are not decoration:
 An arm may lead into a chain of single-entry nodes. It may not lead straight
 into a node that another path also reaches: put a step inside the arm first.
 
+A node an arm's chain stops at (a join, or a node after a fan-out) runs after
+the outermost container. So inside a loop's body every node must stay in the
+chain, and elsewhere such a node must be reached by every way through that
+container: every branch arm (with an else arm), both try and catch. Otherwise
+it is refused. Continue after a nested block through its `then` edge. The arms
+of a top-level parallel or try/catch may meet at a node, which runs after it.
+
 ## Entry node
 
 `entryNodeId` must name a node in `nodes`. The canvas picks the node no edge

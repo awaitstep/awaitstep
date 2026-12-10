@@ -15,7 +15,7 @@ import {
   type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import { generatedNameProblems, nestedStepProblem } from '@awaitstep/codegen'
+import { generatedNameProblems, nestedStepProblem, placementProblems } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
 import { findEntryNodeId } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
@@ -497,7 +497,7 @@ export function validateWorkflowForPublish(
     }
   }
 
-  // ── Names the generated code also binds ──
+  // ── Names the generated code also binds, and nodes it would run outside their container ──
   if (!hasCycle(nodes, edges)) {
     const irNodes = nodes.map((node) => node.data.irNode)
     const irEdges = edges.map((edge) => ({
@@ -507,12 +507,11 @@ export function validateWorkflowForPublish(
       ...(edge.label ? { label: String(edge.label) } : {}),
     }))
     const entryNodeId = findEntryNodeId(irNodes, irEdges)
-    for (const problem of generatedNameProblems({
-      nodes: irNodes,
-      edges: irEdges,
-      entryNodeId,
-      kind,
-    })) {
+    const graph = { nodes: irNodes, edges: irEdges, entryNodeId }
+    for (const problem of [
+      ...generatedNameProblems({ ...graph, kind }),
+      ...placementProblems(graph),
+    ]) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }
