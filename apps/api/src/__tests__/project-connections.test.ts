@@ -646,6 +646,160 @@ describe('project connections on the API', () => {
       vi.restoreAllMocks()
     })
 
+    it('saves a workflow’s logging only when it is not the default', async () => {
+      await add([prod])
+      const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`
+      const storedLogging = async () =>
+        JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config).observability
+      // Read, edit, save: the read carries the default logging, which the save leaves to the default.
+      const read = (await (await call('u-ama', path)).json()) as {
+        config: Record<string, unknown>
+        defaults: { observability: { logs: Record<string, unknown> } }
+      }
+      const echoed = { ...read.config, routes: [{ pattern: 'a.example.com/*', zoneName: 'a.com' }] }
+      expect((await send('u-ama', path, { config: echoed }, 'PUT')).status).toBe(200)
+      expect(await storedLogging()).toBeUndefined()
+
+      const kept = {
+        ...read.defaults.observability,
+        logs: { ...read.defaults.observability.logs, persist: true },
+      }
+      expect((await send('u-ama', path, { config: { observability: kept } }, 'PUT')).status).toBe(
+        200,
+      )
+      expect(await storedLogging()).toEqual(kept)
+
+      // Set back to the default: the workflow follows the default again.
+      const reset = { observability: read.defaults.observability }
+      expect((await send('u-ama', path, { config: reset }, 'PUT')).status).toBe(200)
+      expect(await storedLogging()).toBeUndefined()
+    })
+
+    it('previews the settings sent over the saved ones, and a save of null hands one back to the default', async () => {
+      await add([prod])
+      const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`
+      const route = { pattern: 'example.com/*', zoneName: 'example.com' }
+      const config = { routes: [route], customDomains: ['hooks.example.com'] }
+      expect((await send('u-ama', path, { config }, 'PUT')).status).toBe(200)
+
+      const preview = async (sent: Record<string, unknown>) => {
+        const res = await send(
+          'u-ama',
+          '/workflows/wf-sales/deploy-config-preview?projectId=p-101',
+          {
+            connectionId: prod,
+            config: sent,
+          },
+        )
+        expect(res.status).toBe(200)
+        return ((await res.json()) as { content: { routes?: unknown[]; workers_dev?: boolean } })
+          .content
+      }
+      // One setting sent: the saved routes are still in what the deploy would write.
+      expect(await preview({ workersDev: true })).toMatchObject({
+        workers_dev: true,
+        routes: [
+          { pattern: 'example.com/*', zone_name: 'example.com' },
+          { pattern: 'hooks.example.com', custom_domain: true },
+        ],
+      })
+      expect((await preview({ customDomains: null })).routes).toEqual([
+        { pattern: 'example.com/*', zone_name: 'example.com' },
+      ])
+
+      // A setting the deploy would refuse is left out of the file, as its default, not
+      // drawn as sent: a string is no list of routes, and a number none at all.
+      const drawn = await preview({
+        workersDev: true,
+        routes: 'a'.repeat(5_000),
+        customDomains: 5,
+        notASetting: 1,
+      })
+      expect(drawn.workers_dev).toBe(true)
+      expect(drawn.routes).toBeUndefined()
+      expect(JSON.stringify(drawn).length).toBeLessThan(2_000)
+
+      // Null for a setting with a default deploys the default, as the deploy resolves it.
+      expect((await send('u-ama', path, { config: { workersDev: true } }, 'PUT')).status).toBe(200)
+      expect((await preview({})).workers_dev).toBe(true)
+      expect((await preview({ workersDev: null })).workers_dev).toBe(false)
+
+      const cleared = await send('u-ama', path, { config: { customDomains: null } }, 'PUT')
+      expect(cleared.status).toBe(200)
+      const stored = JSON.parse((await h.adapter.getDeploymentConfig('wf-sales', prod))!.config)
+      expect(stored.routes).toEqual([route])
+      expect(stored).not.toHaveProperty('customDomains')
+    })
+
+    it('reads, previews and deploys a legacy route while the account has no settings stored', async () => {
+      await add([prod])
+      const route = { pattern: 'legacy.example.com/*', zoneName: 'example.com' }
+      const patched = await send(
+        'u-ama',
+        '/workflows/wf-sales?projectId=p-101',
+        { deployConfig: { route } },
+        'PATCH',
+      )
+      expect(patched.status).toBe(200)
+      const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`
+      const read = (await (await call('u-ama', path)).json()) as {
+        config: { routes?: unknown }
+        preview: { content: { routes?: unknown } }
+      }
+      expect(read.config.routes).toEqual([route])
+      expect(read.preview.content.routes).toEqual([
+        { pattern: route.pattern, zone_name: route.zoneName },
+      ])
+      // The Deploy page's null clears it, as for a saved route.
+      const cleared = await send(
+        'u-ama',
+        '/workflows/wf-sales/deploy-config-preview?projectId=p-101',
+        { connectionId: prod, config: { routes: null } },
+      )
+      expect(((await cleared.json()) as { content: { routes?: unknown } }).content.routes).toBe(
+        undefined,
+      )
+    })
+
+    it('lets only a key that may deploy change the legacy route, and keeps it through a write key’s save', async () => {
+      const route = { pattern: 'legacy.example.com/*', zoneName: 'example.com' }
+      const patch = (auth: RequestInit, body: unknown) =>
+        h.app.request('/api/workflows/wf-sales?projectId=p-101', {
+          ...auth,
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        })
+      const writer = await h.seed.key(
+        'k-write',
+        'u-ama',
+        { level: 'project', projectId: 'p-101' },
+        { workflows: ['read', 'write'] },
+      )
+      const deployer = await h.seed.key(
+        'k-deploy',
+        'u-ama',
+        { level: 'project', projectId: 'p-101' },
+        { workflows: ['read', 'write', 'deploy'] },
+      )
+      const legacy = async () => (await h.adapter.getWorkflowById('wf-sales'))!.deployConfig ?? null
+
+      const refused = await patch(writer, { deployConfig: { route } })
+      expect(refused.status).toBe(403)
+      expect((await refused.json()).error).toMatch(/workflows:deploy/)
+      expect(await legacy()).toBeNull()
+
+      expect((await patch(deployer, { deployConfig: { route } })).status).toBe(200)
+      expect(JSON.parse((await legacy())!)).toEqual({ route })
+      // A whole-workflow save sends the route back unchanged: the rest saves, the route stays.
+      const saved = await patch(writer, { name: 'Renamed', deployConfig: { route } })
+      expect(saved.status).toBe(200)
+      expect((await h.adapter.getWorkflowById('wf-sales'))!.name).toBe('Renamed')
+      expect(JSON.parse((await legacy())!)).toEqual({ route })
+      // Taking it away is a change too.
+      expect((await patch(writer, { deployConfig: {} })).status).toBe(403)
+      expect(JSON.parse((await legacy())!)).toEqual({ route })
+    })
+
     it('keeps both parts when two settings saves land at once, and refuses one that keeps losing', async () => {
       await add([prod])
       const path = `/workflows/wf-sales/deploy-config/${prod}?projectId=p-101`

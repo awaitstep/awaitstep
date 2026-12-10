@@ -167,15 +167,17 @@ export async function runDeploy(
       deployedName: result.deployedName,
       error,
       reports: prepared.reports,
-      // The settings it went out with, stored with the success itself.
-      ...(status === 'success' && {
-        remember: {
-          id: nanoid(),
-          provider: prepared.connectionProvider,
-          config: configSnapshot,
-          updatedBy: c.get('userId'),
-        },
-      }),
+      // The settings it went out with, stored with the success itself when
+      // the deploy was asked to keep them; otherwise they were for it alone.
+      ...(status === 'success' &&
+        configSnapshot !== undefined && {
+          remember: {
+            id: nanoid(),
+            provider: prepared.connectionProvider,
+            config: configSnapshot,
+            updatedBy: c.get('userId'),
+          },
+        }),
     })
   try {
     await settle(result.error)
@@ -215,22 +217,23 @@ export async function runDeploy(
 }
 
 /**
- * The two config texts a deploy writes: `configSnapshot`, the settings alone
- * for the reusable deployment-config row, and `deploymentSnapshot`, the same
- * settings with the step manifest of the code actually shipped pinned in —
- * run telemetry joins step labels to nodes through it.
+ * The two config texts a deploy writes: `configSnapshot`, the settings to keep
+ * in the reusable deployment-config row (only when the deploy was asked to),
+ * and `deploymentSnapshot`, the settings it went out with, with the step
+ * manifest of the code actually shipped pinned in — run telemetry joins step
+ * labels to nodes through it, and runs started through the API read it.
  */
 function deploymentConfigSnapshots(prepared: DeployContext): {
-  configSnapshot: string
+  configSnapshot: string | undefined
   deploymentSnapshot: string
 } {
-  const configSnapshot = JSON.stringify(prepared.resolvedDeploymentConfig)
-  const deploymentSnapshot = prepared.bundle.manifest
-    ? JSON.stringify({
-        ...(prepared.resolvedDeploymentConfig as Record<string, unknown>),
-        stepManifest: prepared.bundle.manifest,
-      })
-    : configSnapshot
+  // The reusable settings leave out what only the default supplied, so the next
+  // deploy follows the instance's default when it changes.
+  const configSnapshot = prepared.rememberedConfig && JSON.stringify(prepared.rememberedConfig)
+  const deploymentSnapshot = JSON.stringify({
+    ...(prepared.resolvedDeploymentConfig as Record<string, unknown>),
+    ...(prepared.bundle.manifest && { stepManifest: prepared.bundle.manifest }),
+  })
   return { configSnapshot, deploymentSnapshot }
 }
 

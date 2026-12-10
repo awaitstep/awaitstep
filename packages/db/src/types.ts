@@ -187,6 +187,12 @@ export interface HandlerConversionWrite {
   files: UpsertWorkflowFileData[]
   /** The workflow's stored deploy settings the declarations were folded into, by row id. */
   configs: { id: string; config: string }[]
+  /**
+   * Settings to store for accounts the workflow is live on with none stored
+   * (a deploy keeps its own settings only when asked), so the declarations
+   * reach their next deploy too. A row stored there meanwhile is left as it is.
+   */
+  seeds?: { id: string; connectionId: string; provider: string; config: string }[]
 }
 
 /** A stored project file a save replaces — or, with no `file`, removes — while it still has `expectedHash`. */
@@ -245,8 +251,6 @@ export type DeployedConnection = Connection & {
   deployedVersionNumber: number | null
   /** The provider's name for what is live there; null on rows from before it was recorded. */
   deployedName: string | null
-  /** The workflow's stored deploy settings for that account (JSON), or null. */
-  deploymentConfig: string | null
   /** The URL its newest successful deploy there answers at; null when it recorded none. */
   serviceUrl: string | null
   /** The settings that deploy went out with (JSON), the URL is judged against; null on old rows. */
@@ -714,6 +718,8 @@ export interface DeployConfigLookup {
   covered: boolean
   /** The workflow's stored deployment config on this account (JSON text), if any. */
   config: string | null
+  /** The workflow's legacy `deployConfig` (JSON text), what it deploys with when nothing is stored. */
+  legacy: string | null
 }
 
 /** One of a project's accounts as its Connections page lists it; its credentials are not read. */

@@ -108,7 +108,8 @@ export function useDeployStream({ workflowId, versionId }: UseDeployStreamOption
             body: JSON.stringify({
               connectionId,
               ...(versionId && { versionId }),
-              ...(config && { config }),
+              // The page's settings are the workflow's: kept once the deploy succeeds.
+              ...(config && { config, saveConfig: true }),
             }),
           },
         )

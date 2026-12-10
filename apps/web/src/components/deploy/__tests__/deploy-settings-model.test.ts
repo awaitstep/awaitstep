@@ -5,6 +5,7 @@ import {
 } from '@awaitstep/provider-cloudflare'
 import {
   buildHints,
+  deployOverride,
   groupChanged,
   resetToDefaults,
   settingChanges,
@@ -61,5 +62,32 @@ describe('deploy settings', () => {
     const reset = resetToDefaults(schema, edited, defaults)
     expect(reset).toEqual({ ...defaults, bindings: edited.bindings })
     for (const g of schema.groups) expect(groupChanged(g, reset, defaults, objects)).toBe(false)
+  })
+
+  it('sends only the form’s settings, and one cleared since editing began as null', () => {
+    const saved = {
+      ...defaults,
+      routes: [{ pattern: 'a.com/*', zoneName: 'a.com' }],
+      customDomains: ['a.com'],
+      bindings: { KV: { kind: 'kv', resourceId: 'ns' } },
+      queueConsumers: [{ queue: 'jobs' }],
+    }
+    // Bindings and queue consumers are not the form's: they stay as saved on the server.
+    expect(deployOverride(schema, saved, saved)).toEqual({
+      ...defaults,
+      routes: saved.routes,
+      customDomains: saved.customDomains,
+    })
+    const reset = resetToDefaults(schema, saved, defaults)
+    expect(deployOverride(schema, reset, saved)).toEqual({
+      ...defaults,
+      routes: null,
+      customDomains: null,
+    })
+    const emptied = withoutBlankItems(schema, { ...saved, customDomains: [''] }, objects)
+    expect(deployOverride(schema, emptied, saved)).toMatchObject({ customDomains: null })
+    // A setting saved after editing began was not cleared here: it is left to the server.
+    expect(deployOverride(schema, defaults, defaults)).toEqual(defaults)
+    expect(deployOverride(schema, defaults, defaults)).not.toHaveProperty('routes')
   })
 })

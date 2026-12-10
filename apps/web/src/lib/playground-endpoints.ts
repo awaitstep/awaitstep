@@ -730,6 +730,17 @@ export const endpoints: EndpointDef[] = [
     ),
   },
   {
+    id: 'deploy-config-preview',
+    group: 'Deployments',
+    method: 'POST',
+    path: '/api/workflows/:workflowId/deploy-config-preview',
+    label: 'Preview the deploy config file',
+    permission: 'workflows:read',
+    params: [{ name: 'workflowId', in: 'path', required: true }],
+    hasBody: true,
+    bodyExample: JSON.stringify({ connectionId: '', config: { workersDev: true } }, null, 2),
+  },
+  {
     id: 'deploy-workflow',
     group: 'Deployments',
     method: 'POST',

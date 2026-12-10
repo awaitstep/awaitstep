@@ -14,8 +14,9 @@ import type {
 } from '@awaitstep/ir'
 import { deployConnections } from '../lib/connection-fields.js'
 import { canCall } from '../lib/live-deployments.js'
-import { resolveProvider } from '../lib/provider-resolver.js'
-import { storedDeployConfig } from '../lib/stored-deploy-config.js'
+import { resolveProvider, resolveProviderForInstall } from '../lib/provider-resolver.js'
+import { deployPreview } from '../lib/deploy-preview.js'
+import { deployedSettings, shownSettings, storedDeployConfig } from '../lib/stored-deploy-config.js'
 import { zValidator } from '../lib/validation.js'
 import { declaredEnvVars, maskedWorkflowEnvVars } from '../lib/workflow-records.js'
 import type { AppEnv } from '../types.js'
@@ -73,16 +74,49 @@ itemDeploy.get(
     const row = await c.get('db').getItemDeployAccount(workflow.id, { asked: account || null })
     // No account chosen: there is nothing to set until one is picked.
     if (!row) return c.json(null)
-    const provider = resolveProvider(row.provider)
-    const { config, defaults } = storedDeployConfig(provider, workflow.kind, row.config)
+    const provider = await resolveProviderForInstall(row.provider, c.get('policy'))
+    const { config, defaults } = storedDeployConfig(provider, workflow.kind, row.config, row.legacy)
+    const uiSchema = provider.deploymentConfigUiSchema
+    const live = deployedSettings(provider, row.liveConfig)
+    // The page shows, compares and sends only its form's settings; the rest
+    // (bindings, queue consumers) stay on the server as saved.
     const settings: ItemDeploySettings = {
       accountId: row.accountId,
-      config,
-      defaults,
+      config: shownSettings(config, uiSchema),
+      defaults: shownSettings(defaults, uiSchema),
+      live: live && shownSettings(live, uiSchema),
       previewFilename: provider.buildDeploymentConfigPreview(config).filename,
-      uiSchema: provider.deploymentConfigUiSchema,
+      uiSchema,
     }
     return c.json(settings)
+  },
+)
+
+// The settings card's file preview, asked for once it is opened: the page's
+// own read, backed by the same code as the public deploy-config preview.
+itemDeploy.post(
+  '/:workflowId/page/deploy/preview',
+  zValidator(
+    'json',
+    z.object({
+      account: z.string().min(1).max(128),
+      config: z.record(z.string(), z.unknown()),
+      versionId: optionalId,
+    }),
+  ),
+  async (c) => {
+    const body = c.req.valid('json')
+    const answer = await deployPreview({
+      db: c.get('db'),
+      workflow: c.get('workflow')!,
+      organizationId: c.get('organizationId'),
+      projectId: c.get('projectId'),
+      connectionId: body.account,
+      config: body.config,
+      ...(body.versionId && { versionId: body.versionId }),
+      deployLogging: c.get('policy').deployLogging(),
+    })
+    return c.json(answer.body, answer.status)
   },
 )
 
@@ -118,7 +152,8 @@ itemDeploy.get('/:workflowId/page/bindings', async (c) => {
   ])
   const handlers = projectHandlerModules(handlerPaths)
   const stored = row
-    ? storedDeployConfig(resolveProvider(row.provider), workflow.kind, row.config).config.bindings
+    ? storedDeployConfig(resolveProvider(row.provider), workflow.kind, row.config, row.legacy)
+        .config.bindings
     : undefined
   const bindings: ItemBindings = {
     account: row ? { id: row.accountId, name: row.account } : null,

@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { MAX_PROJECT_FILES } from '@awaitstep/ir'
-import { createTestApp, resetStore, TEST_USER_ID, TEST_PROJECT_ID, mockDb } from './helpers.js'
+import {
+  createTestApp,
+  resetStore,
+  TEST_ORG_ID,
+  TEST_USER_ID,
+  TEST_PROJECT_ID,
+  mockDb,
+} from './helpers.js'
 
 const validIR = {
   metadata: {
@@ -454,6 +461,41 @@ describe('project file routes', () => {
       method: 'POST',
     })
     expect(again.status).toBe(409)
+  })
+
+  it('folds the facts into an account the workflow is live on with no settings stored', async () => {
+    await putFile(
+      app,
+      'handlers.ts',
+      '@queue function orders(batch, env, ctx) {\n  @config { max_retries: 2 }\n  batch.ackAll();\n}\n',
+    )
+    await mockDb.createConnection({
+      id: 'conn-api',
+      organizationId: TEST_ORG_ID,
+      createdBy: TEST_USER_ID,
+      provider: 'cloudflare',
+      name: 'Deployed through the API',
+      credentials: '{}',
+    })
+    // Deployed with settings for that deploy alone: nothing stored for the account.
+    await mockDb.createDeployment({
+      id: 'dep-api',
+      workflowId: 'wf-1',
+      versionId: 'v-1',
+      versionNumber: 1,
+      connectionId: 'conn-api',
+      serviceName: 'svc',
+      status: 'success',
+    })
+    const res = await app.request(url('/api/workflows/wf-1/project/convert-handlers'), {
+      method: 'POST',
+    })
+    expect(res.status).toBe(200)
+    expect((await res.json()).deploymentConfigUpdated).toBe(true)
+    const seeded = await mockDb.getDeploymentConfig('wf-1', 'conn-api')
+    expect(JSON.parse(seeded!.config)).toEqual({
+      queueConsumers: [{ queue: 'orders', maxRetries: 2 }],
+    })
   })
 
   it('converts nothing when handlers.ts is edited between the plan and the write', async () => {

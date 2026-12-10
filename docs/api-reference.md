@@ -267,6 +267,8 @@ Update a workflow's name, description, environment variables, trigger code, depe
 
 To avoid overwriting someone else's change, also send `envVarsBase`: the `envVars` string exactly as you last read it. If the stored variables are different now, the call answers `409` and saves nothing.
 
+`deployConfig.route` is deployed to every account that has no deployment settings stored, so changing it takes `workflows:deploy` as well. A key without it may send the stored route back unchanged (the rest of the update saves); any other route, or none, answers `403` and saves nothing.
+
 ### `PUT /workflows/:id/share`
 
 Share a workflow or function to its project, or stop. A shared item is
@@ -1778,22 +1780,23 @@ that modules cannot carry (for Cloudflare: `crons`, `queueConfigs`,
 
 Splits the annotated `handlers.ts` — or, when the project has no such
 file, the legacy `triggerCode` setting or the current version's inline
-`runtime.triggerCode` — into handler modules, in one request: the
-declarations are folded first (applying them twice changes nothing, so a
-later failure costs only a retry), then the modules are written together,
-then the file is removed (optional `If-Match` against its hash). Module-level
-code the handlers shared becomes `handlers/shared.ts`. The legacy setting
-is left as it is: versions saved before the conversion still deploy from
-it, while the current version uses the modules. The `@crons` /
-`@config` facts the annotations carried are folded into the stored
-deployment configs of the workflow by the provider (for Cloudflare:
-`cronTriggers`, `queueConsumers`; overrides keyed by a handler's old JS name
-are renamed to its queue; declared settings win). Should `handlers.ts`
-change between the writes, the modules are withdrawn again and the
-response is `409` — the project never holds both models. Returns
-`{ source, files, declarations, deploymentConfigUpdated }`;
-`deploymentConfigUpdated` is false when no deployment config is stored yet,
-in which case declare the facts before deploying. `409` when the hash does
+`runtime.triggerCode` — into handler modules, in one request and one write:
+the folded deployment settings, the modules and the removal of the file land
+together, and only while the file still holds the hash read (optional
+`If-Match` against it). Module-level code the handlers shared becomes
+`handlers/shared.ts`. The legacy setting is left as it is: versions saved
+before the conversion still deploy from it, while the current version uses
+the modules. The `@crons` / `@config` facts the annotations carried are
+folded by the provider into the workflow's deployment settings on each
+account — those stored, and, for an account the workflow is live on with
+none stored, what it deploys with now (for Cloudflare: `cronTriggers`,
+`queueConsumers`; overrides keyed by a handler's old JS name are renamed to
+its queue; declared settings win). Should `handlers.ts` change meanwhile,
+nothing is written and the response is `409` — the project never holds both
+models. Returns `{ source, files, declarations, deploymentConfigUpdated }`;
+`deploymentConfigUpdated` is false when there was nothing to fold into (no
+settings stored and the workflow live nowhere), in which case declare the
+facts before deploying. `409` when the hash does
 not match, or when the project already uses handler modules; `422` when the annotations do not parse or
 the resulting set breaks a project rule.
 
@@ -2197,19 +2200,29 @@ still has it; a taken-down account drops out.
 
 Read the deployment settings for one workflow and connection. The response is
 normalized by the provider schema; a legacy `triggerCode` field is removed.
-`config` is what is stored for this workflow on this account (saved by each
-successful deploy and by `PUT` below), else the provider's defaults; `defaults`
+`config` is what is stored for this workflow on this account (saved by `PUT`
+below, and by a successful deploy sent with `saveConfig: true`), else the route
+of the workflow's legacy `deployConfig`, on the provider's defaults; `defaults`
 is always the provider's defaults, so a client can tell which settings were
-changed and reset them. Cloudflare's `observability` is always present: a config
-that leaves it out deploys logs and traces on, and reads back that way.
+changed and reset them. A setting the stored config leaves out reads back as its
+default, which is what the deploy uses for it. `preview` is the file a deploy
+of the current version would write, with its Trigger node's schedules.
+
+Cloudflare's `observability` is the install's logging default unless the workflow
+chose its own: logs and traces on and not kept (`persist: false`, since Cloudflare
+charges for what it keeps), one event per request. A self-hosted install's owner
+can change that default (Instance settings → Platform settings). A `PUT`, or a deploy
+that keeps its settings, whose `observability` equals the default doesn't store it, so
+the workflow follows the default when it changes; `observability: true` means the
+default too.
 
 A workflow's defaults turn `workersDev` and `previewUrls` **off**: its worker's
 generated `fetch` would let anyone start instances, and AwaitStep runs it
 through the provider's API (see [`POST /run/:workflowId`](#post-runworkflowid)).
 Setting `workersDev: true` keeps it on. A function's defaults keep both on: it
-is called at its `workers.dev` URL. A deploy's config — sent with it, stored,
-or a legacy one — sits on these defaults, so a setting it leaves out deploys as
-the default says. A workflow deployed before this default changed has
+is called at its `workers.dev` URL. A deploy uses the stored config (or a
+legacy one), with any `config` sent with it laid over that, all on these
+defaults, so a setting none of them names deploys as the default says. A workflow deployed before this default changed has
 `workersDev: true` stored and keeps it until it is turned off.
 
 `deployedWith[].callable` says whether AwaitStep can call a function there (its
@@ -2223,6 +2236,18 @@ server). The worker's URL itself is never in a response.
   "config": {
     "workersDev": true,
     "previewUrls": true,
+    "retention": { "successRetention": "7 days", "errorRetention": "7 days" },
+    "observability": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "logs": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "persist": false,
+        "invocation_logs": true
+      },
+      "traces": { "enabled": true, "persist": false, "head_sampling_rate": 1 }
+    },
     "cronTriggers": [
       "0 */6 * * *",
       { "cron": "0 8 * * MON-FRI", "timezone": "Europe/Amsterdam", "params": { "shift": "day" } }
@@ -2233,15 +2258,15 @@ server). The worker's URL itself is never in a response.
     "previewUrls": true,
     "retention": { "successRetention": "7 days", "errorRetention": "7 days" },
     "observability": {
-      "enabled": false,
+      "enabled": true,
       "head_sampling_rate": 1,
       "logs": {
         "enabled": true,
         "head_sampling_rate": 1,
-        "persist": true,
+        "persist": false,
         "invocation_logs": true
       },
-      "traces": { "enabled": true, "persist": true, "head_sampling_rate": 1 }
+      "traces": { "enabled": true, "persist": false, "head_sampling_rate": 1 }
     }
   },
   "provider": "cloudflare",
@@ -2259,9 +2284,11 @@ server). The worker's URL itself is never in a response.
 
 ### `PUT /workflows/:workflowId/deploy-config/:connectionId`
 
-Update deployment settings. The request is merged over the stored settings, and
+Update deployment settings. The request is merged over the stored settings
+(with none stored, over the defaults and the workflow's legacy route), and
 `bindings` is merged separately, so a mapping save does not wipe routes, cron
-triggers or other mappings. Two saves at once both land: one that finds the
+triggers or other mappings. A setting sent as `null` is removed, which hands it
+back to the default. Two saves at once both land: one that finds the
 stored settings changed under it merges again over the new ones. If that keeps
 happening, nothing is written and the answer is `409`: retry.
 
@@ -2285,6 +2312,28 @@ happening, nothing is written and the answer is `409`: retry.
 Declarations live in the project (`providers/cloudflare.ts` or binding accessor
 usage); only physical resource IDs live in this per-connection mapping.
 
+### `POST /workflows/:workflowId/deploy-config-preview`
+
+The provider's config file a deploy to the connection would write, resolved as
+the deploy resolves it: the settings sent laid over the ones stored there (or
+the legacy route), `null` going back to the default, with the Trigger node's
+schedules of `versionId` (default: the current version). A setting the provider
+refuses, which a deploy would answer `422` for, is left out of the file as its
+default. Nothing is stored and no credentials are read.
+
+**Permission:** `workflows:read`
+
+```json
+{
+  "connectionId": "connection-id",
+  "config": { "workersDev": true },
+  "versionId": "optional-version-id"
+}
+```
+
+Answers `{ "filename": "wrangler.json", "content": { … } }`. A connection the
+project can't deploy to is refused with `403`, an unknown one with `404`.
+
 ### `POST /workflows/:workflowId/deploy`
 
 Deploy a workflow version to a connection. Validates environment variables and credentials before deploying.
@@ -2298,9 +2347,22 @@ Deploy a workflow version to a connection. Validates environment variables and c
 ```json
 {
   "connectionId": "connection-id",
-  "versionId": "optional-version-id"
+  "versionId": "optional-version-id",
+  "config": { "workersDev": true },
+  "saveConfig": false
 }
 ```
+
+The deploy uses the settings stored for the workflow on that connection (see
+[`GET …/deploy-config/:connectionId`](#get-workflowsworkflowiddeploy-configconnectionid)).
+`config` is optional and overrides them for this deploy only: each setting it
+names replaces that setting, one it leaves out keeps its stored value, a
+setting sent as `null` goes back to the default, and `bindings` is merged by
+binding name. The stored settings stay as they were unless `saveConfig` is
+`true`. Then a successful deploy stores what it went out with, which is what the
+dashboard's Deploy page does. An invalid `config` is refused with `422`
+`{ "error": "Invalid deployment config", "details": … }` before anything is
+deployed.
 
 Answers `200` with `{ "success": true, "deploymentId": "<worker name>", "id": "<deployment id>" }`,
 `500` with `success: false` and `error` when it failed, `422` with `"refused": true` when the provider
@@ -2596,7 +2658,7 @@ body without a URL of its own answers `200` `{ "ok": true }`. Run again sends
 the run's payload again; a payload `instanceId` is replaced with a new id, so
 the new run doesn't collide with the one it repeats.
 
-Created instances use the **instance retention** settings from the workflow's stored deployment config for that connection (`retention.successRetention` / `retention.errorRetention`, a duration like `"7 days"` or milliseconds). When unset, AwaitStep applies a 7-day default for both instead of the Cloudflare account maximum — retained instance state bills at $0.20/GB-month past the included 1 GB. Cloudflare caps retention at the plan maximum (3 days Free, 30 days Paid).
+Created instances use the **instance retention** settings the deploy live on that connection went out with (`retention.successRetention` / `retention.errorRetention`, a duration like `"7 days"` or milliseconds). When unset, AwaitStep applies a 7-day default for both instead of the Cloudflare account maximum — retained instance state bills at $0.20/GB-month past the included 1 GB. Cloudflare caps retention at the plan maximum (3 days Free, 30 days Paid).
 
 > **Scripts (kind: "script")** have no instance lifecycle — they are stateless fetch-only Workers. Calling this endpoint on a script returns 400. Call it with [`POST /run/:workflowId`](#post-runworkflowid) (or, from the dashboard, [`POST /workflows/:workflowId/call`](#post-workflowsworkflowidcall)). See [Scripts → Invocation](#invocation) for the request/response shape.
 
@@ -4065,7 +4127,7 @@ account on the install (or the addresses in `INSTANCE_OWNER_EMAIL`), and
 anyone an owner adds. They are the `instance` extension's routes, under
 `/ext/instance`, with a session. No `?org=`. Anyone else gets `403`
 `{ "error": "Only instance owners can do this" }` (but `GET /ext/instance/me` and `GET /ext/instance/owner-missing`);
-a hosted instance has none of these routes (`404`). The four writes
+a hosted instance has none of these routes (`404`). The five writes
 ask to [confirm it's you](#your-account) first and allow 30 a minute.
 
 Every change here, and every new owner (by invite, by `INSTANCE_OWNER_EMAIL`,
@@ -4166,6 +4228,52 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
 - `setupDone: true` marks first-run setup as done; it can't be undone.
 
 Answers `{ "ok": true }`. Other API processes follow within 30 seconds.
+
+#### `GET /ext/instance/platform`
+
+What the Cloudflare Workers this install deploys record when a workflow's own
+deploy settings say nothing (Instance settings → Platform settings):
+
+```json
+{
+  "cloudflare": {
+    "logging": {
+      "logs": true,
+      "traces": true,
+      "keepLogs": false,
+      "keepTraces": false,
+      "invocationLogs": true
+    }
+  }
+}
+```
+
+Until an owner saves it, this is the built-in default shown above: logs and
+traces on, neither kept in the Cloudflare dashboard (where Cloudflare charges
+for them), one event per request.
+
+#### `PATCH /ext/instance/platform`
+
+All five switches, every time; a switch left out, one that isn't `true` or
+`false`, or an unknown field is `400`.
+
+```json
+{
+  "cloudflare": {
+    "logging": {
+      "logs": true,
+      "traces": true,
+      "keepLogs": true,
+      "keepTraces": false,
+      "invocationLogs": false
+    }
+  }
+}
+```
+
+It applies to each workflow's next deploy; Workers already live are left alone.
+Saving the built-in values goes back to the built-in default. Answers
+`{ "ok": true }`. Other API processes follow within 30 seconds.
 
 #### `GET /ext/instance/owners`
 

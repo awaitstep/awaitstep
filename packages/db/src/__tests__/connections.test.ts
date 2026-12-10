@@ -308,18 +308,26 @@ describe.each([
         provider: 'cloudflare',
         config: '{"cronTriggers":["0 * * * *"]}',
       })
+      const route = '{"route":{"pattern":"a.com/*","zoneName":"a.com"}}'
+      await h.db
+        .update(h.schema.workflows)
+        .set({ deployConfig: route })
+        .where(eq(h.schema.workflows.id, 'wf-sync'))
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-enrich')).toEqual({
         provider: 'cloudflare',
         name: 'Acme production',
         covered: true,
         config: '{"cronTriggers":["0 * * * *"]}',
+        // Another workflow's legacy route is its own.
+        legacy: null,
       })
-      // Another workflow has none stored; another project isn't served.
+      // Another workflow has none stored, only its legacy route; another project isn't served.
       expect(await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-101', 'wf-sync')).toEqual({
         provider: 'cloudflare',
         name: 'Acme production',
         covered: true,
         config: null,
+        legacy: route,
       })
       expect(
         (await h.adapter.getDeployConfigFor('c-1', 'org-acme', 'p-202', 'wf-enrich'))?.covered,
@@ -466,23 +474,10 @@ describe.each([
           createdAt: '2026-10-24T00:00:00.000Z',
         },
       ])
-      await h.adapter.upsertDeploymentConfig({
-        id: 'dc-2',
-        workflowId: 'wf-enrich',
-        connectionId: 'c-2',
-        provider: 'cloudflare',
-        config: '{"workersDev":false}',
-      })
       const newest = await h.adapter.getConnectionDeployedWith(null, 'org-acme', 'wf-enrich')
       expect(newest?.id).toBe('c-2')
       expect((await h.adapter.getLiveAccount(null, 'org-acme', 'wf-enrich'))?.id).toBe('c-2')
       expect(newest?.deployedVersionId).toBe('v-enrich-1')
-      // The workflow's settings on that account come with it, for the run's retention.
-      expect(newest?.deploymentConfig).toBe('{"workersDev":false}')
-      expect(
-        (await h.adapter.getConnectionDeployedWith('c-1', 'org-acme', 'wf-enrich'))
-          ?.deploymentConfig,
-      ).toBeNull()
       // Taken down there, the account before it is the live one.
       await h.db
         .update(h.schema.deployments)

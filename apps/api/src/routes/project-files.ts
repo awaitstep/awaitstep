@@ -38,6 +38,7 @@ import { graphHash } from '../lib/graph-hash.js'
 import { newProjectFileProblems } from '../lib/source-check.js'
 import { legacyTriggerCode, projectWriteRuleErrors } from '../lib/project-write-rules.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
+import { accountDeploymentConfig } from '../lib/stored-deploy-config.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
@@ -270,6 +271,8 @@ async function planConversion(
       stored: WorkflowFile | null
       origin: 'file' | 'setting' | 'version'
       conversion: HandlerConversionResult
+      /** The workflow's legacy `deployConfig`, what an account with no settings stored deploys with. */
+      deployConfig: string | null
     }
 > {
   // The files, and the trigger-code setting a project without handlers.ts converts from.
@@ -316,7 +319,7 @@ async function planConversion(
   if (problems.length > 0) {
     return { error: `Conversion would break a project rule: ${problems[0]!.message}`, status: 422 }
   }
-  return { stored, origin: legacy.origin, conversion }
+  return { stored, origin: legacy.origin, conversion, deployConfig: row.deployConfig ?? null }
 }
 
 projectFiles.get('/:workflowId/project/convert-handlers', async (c) => {
@@ -354,10 +357,11 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
   // beside the provider lookup and the deployment-config read.
   const providerRead = conversionAdapter(db, workflow)
   const versionRead = currentVersion(db, workflow)
-  const [plan, deploymentConfigs, adapter] = await Promise.all([
+  const [plan, deploymentConfigs, adapter, live] = await Promise.all([
     planConversion(db, providerRead, workflow, versionRead),
     db.listDeploymentConfigsByWorkflow(workflow.id),
     providerRead,
+    db.listItemRunTargets(workflow.id),
   ])
   if ('error' in plan) return c.json({ error: plan.error }, plan.status)
   const { stored, conversion } = plan
@@ -371,19 +375,36 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
   }
 
   const apply = adapter.applyHandlerDeclarations?.bind(adapter)
-  const configs = apply
-    ? deploymentConfigs.flatMap((row) => {
-        const current = parseStoredConfig(row.config)
-        const next = apply(current, conversion.declarations)
-        return next === current ? [] : [{ id: row.id, config: JSON.stringify(next) }]
-      })
-    : []
+  // The declarations go over what a deploy to each account reads now: its
+  // saved settings, else the legacy route. Both are the schema's already, and
+  // the parser checked the declarations, so the result is too.
+  const fold = (stored: string | null): string | null => {
+    if (!apply) return null
+    const current = accountDeploymentConfig(adapter, stored, plan.deployConfig) ?? {}
+    const next = apply(current, conversion.declarations)
+    return next === current ? null : JSON.stringify(next)
+  }
+  const configs = deploymentConfigs.flatMap((row) => {
+    const config = fold(row.config)
+    return config ? [{ id: row.id, config }] : []
+  })
+  // An account the workflow is live on may have no settings stored: a deploy
+  // keeps its own only when asked. Its next deploy needs the declarations too.
+  const storedOn = new Set(deploymentConfigs.map((row) => row.connectionId))
+  const seeds = live.flatMap((target) => {
+    if (storedOn.has(target.accountId) || target.provider !== adapter.name) return []
+    const config = fold(null)
+    return config
+      ? [{ id: nanoid(), connectionId: target.accountId, provider: target.provider, config }]
+      : []
+  })
 
   const files = await db.convertWorkflowHandlers({
     workflowId: workflow.id,
     ...(stored && { replaces: { path: PROJECT_HANDLERS_PATH, hash: stored.hash } }),
     files: toWorkflowFileRows(workflow.id, conversion.files),
     configs,
+    seeds,
   })
   if (!files) {
     return c.json(
@@ -400,18 +421,9 @@ projectFiles.post('/:workflowId/project/convert-handlers', async (c) => {
     source: plan.origin,
     files: files.map(summarize),
     declarations: conversion.declarations,
-    deploymentConfigUpdated: configs.length > 0,
+    deploymentConfigUpdated: configs.length + seeds.length > 0,
   })
 })
-
-function parseStoredConfig(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
-}
 
 projectFiles.delete('/:workflowId/files/:path{.+}', async (c) => {
   const db = c.get('db')
