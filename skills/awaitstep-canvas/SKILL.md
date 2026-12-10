@@ -123,8 +123,9 @@ still fans its arms down under it in both.
   byte-identical.
 - **Check before saving:** no two boxes closer than 240 across and 90 down,
   every node on an edge, every edge either beside its source or below it, and
-  no straight line of more than three nodes, across or down (an arm or a
-  loop's body running down is the exception).
+  no chain of more than three nodes, each leading to the next, in one straight
+  line (an arm or a loop's body running down is the exception). The tops of a
+  wave's columns line up across, but they do not lead into each other.
 
 ### Edges that mean something
 
