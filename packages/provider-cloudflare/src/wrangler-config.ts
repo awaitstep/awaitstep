@@ -6,6 +6,7 @@ import {
   RUN_TRACKER_CLASS,
   RUN_TRACKER_MIGRATION_TAG,
 } from './codegen/run-tracker.js'
+import { DEFAULT_OBSERVABILITY, type ObservabilityConfig } from './config-schema.js'
 
 /**
  * The newest compatibility date the local runtime of the pinned wrangler
@@ -29,21 +30,9 @@ export function defaultCompatibilityDate(options: { localDev?: boolean; now?: Da
 
 export const WRANGLER_BASE_CONFIG = {
   compatibility_flags: ['nodejs_compat'],
-  observability: {
-    enabled: false,
-    head_sampling_rate: 1,
-    logs: {
-      enabled: true,
-      head_sampling_rate: 1,
-      persist: true,
-      invocation_logs: true,
-    },
-    traces: {
-      enabled: true,
-      persist: true,
-      head_sampling_rate: 1,
-    },
-  },
+  // What a Worker records when its deploy settings say nothing: logs and traces
+  // on, not kept (Cloudflare bills for what it keeps), one event per request.
+  observability: DEFAULT_OBSERVABILITY,
 } as const
 
 export interface WranglerWorkflowConfig {
@@ -80,21 +69,7 @@ export interface WranglerWorkflowConfig {
   cronTriggers?: string[]
   placement?: { mode: string }
   limits?: { cpuMs?: number }
-  observability?: {
-    enabled?: boolean
-    head_sampling_rate?: number
-    logs?: {
-      enabled?: boolean
-      head_sampling_rate?: number
-      persist?: boolean
-      invocation_logs?: boolean
-    }
-    traces?: {
-      enabled?: boolean
-      persist?: boolean
-      head_sampling_rate?: number
-    }
-  }
+  observability?: ObservabilityConfig
   logpush?: boolean
   /** Static provider-profile `wrangler` overrides. Generated fields are protected. */
   overrides?: Record<string, unknown>

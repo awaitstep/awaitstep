@@ -122,11 +122,20 @@ export {
   cloudflareRouteSchema,
   cloudflareDeploymentConfigSchema,
   cloudflareDefaultDeploymentConfig,
+  cloudflareDeploymentConfigSchemaFor,
   cloudflareDeploymentConfigUiSchema,
+  cloudflareDeploymentConfigUiSchemaFor,
+  DEFAULT_OBSERVABILITY,
+  isObservabilityDefault,
+  observabilityFor,
   WORKFLOW_DEFAULT_ACCESS,
 } from './config-schema.js'
 export { cloudflareRetentionDurationSchema } from './config-schema.js'
-export type { CloudflareRoute, CloudflareDeploymentConfig } from './config-schema.js'
+export type {
+  CloudflareRoute,
+  CloudflareDeploymentConfig,
+  ObservabilityConfig,
+} from './config-schema.js'
 export { DEFAULT_RETENTION, resolveRetention } from './codegen/retention.js'
 export type { CloudflareRetention } from './codegen/retention.js'
 export { splitEnvVars } from './env.js'

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
+import type { DeployLogging } from '@awaitstep/ir'
 import type {
   ApiAddInstanceOwner,
   ApiInstanceFeatures,
   ApiInstanceOwnerMissing,
   ApiInstanceOwners,
+  ApiInstancePlatform,
   ApiInstanceSettings,
   InstanceSettingsChange,
 } from '@awaitstep/ir/self-host'
@@ -23,6 +25,7 @@ const keys = {
   settings: () => ['ext', INSTANCE_EXTENSION_ID, 'settings'] as const,
   features: () => ['ext', INSTANCE_EXTENSION_ID, 'features'] as const,
   owners: () => ['ext', INSTANCE_EXTENSION_ID, 'owners'] as const,
+  platform: () => ['ext', INSTANCE_EXTENSION_ID, 'platform'] as const,
   ownerMissing: () => ['ext', INSTANCE_EXTENSION_ID, 'owner-missing'] as const,
 }
 
@@ -37,6 +40,14 @@ export function useInstanceFeatures() {
   return useQuery({
     queryKey: keys.features(),
     queryFn: () => request<ApiInstanceFeatures>(`${base}/features`),
+  })
+}
+
+/** The Platform settings tab: what the Workers this install deploys record by default. */
+export function useInstancePlatform() {
+  return useQuery({
+    queryKey: keys.platform(),
+    queryFn: () => request<ApiInstancePlatform>(`${base}/platform`),
   })
 }
 
@@ -75,6 +86,24 @@ export function useUpdateInstanceSettings(
         client.invalidateQueries({ queryKey: keys.features() }),
         router.invalidate(),
       ])
+    },
+  })
+}
+
+/** Save the Platform settings tab's Cloudflare logging switches. */
+export function useUpdateInstancePlatform() {
+  const client = useQueryClient()
+  return useMutation({
+    meta: {
+      toast: { success: 'Platform settings saved', error: 'Couldn’t save platform settings' },
+    },
+    mutationFn: (logging: DeployLogging) =>
+      request<{ ok: true }>(`${base}/platform`, {
+        method: 'PATCH',
+        body: JSON.stringify({ cloudflare: { logging } }),
+      }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: keys.platform() })
     },
   })
 }

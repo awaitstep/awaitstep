@@ -134,6 +134,14 @@ export interface WorkflowProvider {
    */
   getDefaultDeploymentConfig(kind?: 'workflow' | 'script'): unknown
 
+  /**
+   * What of a deploy's resolved settings the workflow keeps as its own, saved
+   * for its next deploy. A provider leaves out what only repeats an install-wide
+   * default, so the workflow follows that default when it changes. Absent, all
+   * of it is kept.
+   */
+  ownDeploymentConfig?(config: Record<string, unknown>): Record<string, unknown>
+
   buildDeploymentConfigPreview(config: unknown): DeploymentConfigPreview
 
   /**

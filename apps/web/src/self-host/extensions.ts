@@ -5,6 +5,7 @@ import { AuditRecordingOff } from './components/audit-recording-off'
 import { InstanceFeaturesPage } from './components/instance-features-page'
 import { InstanceGeneralPage } from './components/instance-general-page'
 import { InstanceOwnersPage } from './components/instance-owners-page'
+import { InstancePlatformPage } from './components/instance-platform-page'
 import { InstanceSetupStep } from './components/instance-setup-step'
 import { OwnerMissingNotice } from './components/owner-missing-notice'
 import { INSTANCE_EXTENSION_ID } from './extension-id'
@@ -22,6 +23,7 @@ const instance: WebExtension = {
   accountPages: [
     { path: '', title: TITLE, component: InstanceGeneralPage },
     { path: 'features', title: TITLE, component: InstanceFeaturesPage },
+    { path: 'platform', title: TITLE, component: InstancePlatformPage },
     { path: 'owners', title: TITLE, component: InstanceOwnersPage },
   ],
   session: readInstanceSession,

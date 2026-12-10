@@ -35,6 +35,7 @@ const OPEN_RULES: InstanceRulesRow = {
   disabledFeatures: [],
   auditLog: true,
   registryUrl: null,
+  cloudflareObservability: null,
   setupAt: null,
   hasOwner: false,
 }
@@ -250,6 +251,9 @@ export function createInstanceRules(
     },
     async registryUrl() {
       return (await get()).registryUrl
+    },
+    async deployLogging() {
+      return (await get()).cloudflareObservability
     },
     async publicInfo() {
       const rules = await get()

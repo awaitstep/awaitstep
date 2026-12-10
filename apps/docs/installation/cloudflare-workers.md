@@ -130,9 +130,18 @@ Set these under **Variables**:
 | `CF_SANDBOX_SLEEP_AFTER`     | `5m`                          | How long an idle Sandbox stays up                                                                                                                                                |
 | `CF_COMPATIBILITY_DATE`      | the committed one             |                                                                                                                                                                                  |
 | `CF_REGISTRY_URL`            | the public registry           | A custom node registry                                                                                                                                                           |
+| `CF_LOGS_PERSIST`            | `true`                        | Keep the two Workers' logs in the Cloudflare dashboard, where Cloudflare bills for them. `false` records them without keeping them                                               |
+| `CF_TRACES_PERSIST`          | `true`                        | The same for traces                                                                                                                                                              |
+| `CF_INVOCATION_LOGS`         | `false`                       | Record one log event per request the Workers answer                                                                                                                              |
 | `CF_RUN_REPORT_URL`          | the value of `CF_PUBLIC_URL`  | Where deployed workflows tell AwaitStep that a run started or ended                                                                                                              |
 
 `CF_API_WORKER_URL` is no longer read: the API Worker has no address. Set `CF_PUBLIC_URL` instead.
+
+### Logs and what they cost
+
+The API and web Workers keep their logs and traces in the Cloudflare dashboard for as long as your plan keeps them, and Cloudflare charges for what it keeps. They do not record one event per request. A kept trace records the URL of each request a Worker answers and each request it makes, so query strings are left out of logs and traces (`redact_query_string`): sign-in links and OAuth codes travel in them. `CF_LOGS_PERSIST`, `CF_TRACES_PERSIST` and `CF_INVOCATION_LOGS` change both Workers' settings; the install script reads the same three from its environment.
+
+That is the logging of AwaitStep's own Workers. The Workers it deploys for your workflows have their own default, which an instance owner can change under **Instance settings → Platform settings**. See [Instance Settings](./instance-settings#platform-settings).
 
 ### Settings without a `CF_*` variable
 

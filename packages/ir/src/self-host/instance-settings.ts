@@ -3,6 +3,7 @@
 // which shows and edits them.
 
 import type { OssFeature } from '../oss-features.js'
+import type { DeployLogging } from '../deploy-logging.js'
 
 export type InstanceSignups = 'open' | 'invited'
 export type InstanceOrgCreation = 'anyone' | 'owners'
@@ -63,6 +64,16 @@ export interface ApiInstanceFeatures extends InstanceFeatures {
   lockedSwitches: Partial<Record<SelfHostSwitch, SwitchLock>>
   /** The registry the install is configured with (`REGISTRY_URL`), used while `registryUrl` is null. */
   defaultRegistryUrl: string
+}
+
+/**
+ * The Platform settings tab: what the Workers this install deploys record when
+ * their own deploy settings say nothing.
+ */
+export interface ApiInstancePlatform {
+  cloudflare: {
+    logging: DeployLogging
+  }
 }
 
 /** `PATCH /api/instance/settings`: any setting of either tab, and `setupDone` to finish first-run setup. */

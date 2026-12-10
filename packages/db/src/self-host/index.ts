@@ -7,6 +7,7 @@ import * as sqlite from './schema/sqlite.js'
 
 export { InstanceStore } from './store.js'
 export type {
+  InstanceDeployLoggingRow,
   InstanceSettingsRow,
   InstanceRulesRow,
   SignUpFactsRow,

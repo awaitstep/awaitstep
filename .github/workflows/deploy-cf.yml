@@ -99,6 +99,11 @@ on:
 #     CF_SANDBOX_DEPLOY_TIMEOUT     Max deploy time in seconds (default: 300)
 #     CF_SANDBOX_SLEEP_AFTER        Sandbox idle sleep duration (default: 5m)
 #
+#   Optional — what this install's own Workers record (Cloudflare charges for what it keeps):
+#     CF_LOGS_PERSIST               Keep the API and web Workers' logs (default: true)
+#     CF_TRACES_PERSIST             Keep their traces (default: true)
+#     CF_INVOCATION_LOGS            Record one event per request (default: false)
+#
 #   Optional — advanced:
 #     CF_COMPATIBILITY_DATE         Wrangler compat date
 #     CF_REGISTRY_URL               Custom node registry URL
@@ -196,6 +201,9 @@ jobs:
           CF_WEB_ROUTE_ZONE: ${{ vars.CF_WEB_ROUTE_ZONE }}
           CF_CONTAINER_INSTANCE_TYPE: ${{ vars.CF_CONTAINER_INSTANCE_TYPE }}
           CF_CONTAINER_MAX_INSTANCES: ${{ vars.CF_CONTAINER_MAX_INSTANCES }}
+          CF_LOGS_PERSIST: ${{ vars.CF_LOGS_PERSIST }}
+          CF_TRACES_PERSIST: ${{ vars.CF_TRACES_PERSIST }}
+          CF_INVOCATION_LOGS: ${{ vars.CF_INVOCATION_LOGS }}
           CF_COMPATIBILITY_DATE: ${{ vars.CF_COMPATIBILITY_DATE }}
           CF_REGISTRY_URL: ${{ vars.CF_REGISTRY_URL }}
           CF_RUN_REPORT_URL: ${{ vars.CF_RUN_REPORT_URL }}

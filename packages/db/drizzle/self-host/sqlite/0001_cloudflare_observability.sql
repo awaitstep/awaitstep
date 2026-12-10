@@ -1,0 +1,1 @@
+ALTER TABLE `instance_settings` ADD `cloudflare_observability` text;

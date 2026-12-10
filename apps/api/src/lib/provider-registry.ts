@@ -1,10 +1,12 @@
 import type { ProviderCapabilities, TemplateResolver, WorkflowProvider } from '@awaitstep/codegen'
-import type { ArtifactIR } from '@awaitstep/ir'
+import type { ArtifactIR, DeployLogging } from '@awaitstep/ir'
 import { CloudflareWorkflowsAdapter, type WranglerDeployer } from '@awaitstep/provider-cloudflare'
 
 export interface ProviderFactoryOptions {
   templateResolver?: TemplateResolver
   deployer?: WranglerDeployer
+  /** What a deployed Worker records unless its own settings say (self-host's instance default). */
+  deployLogging?: DeployLogging | null
 }
 
 /** Builds a provider for one use; the API passes its template resolver and deployer. */
@@ -16,6 +18,7 @@ const BUILT_IN: Readonly<Record<string, ProviderFactory>> = {
     new CloudflareWorkflowsAdapter({
       templateResolver: options.templateResolver,
       deployer: options.deployer,
+      deployLogging: options.deployLogging,
     }),
 }
 

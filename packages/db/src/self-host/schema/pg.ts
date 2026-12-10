@@ -24,6 +24,9 @@ export const instanceSettings = pgTable('instance_settings', {
   auditLog: boolean('audit_log').notNull().default(true),
   // Where node templates and icons come from; null uses REGISTRY_URL.
   registryUrl: text('registry_url'),
+  // What a deployed Worker records unless its workflow says: JSON of the five
+  // switches; null uses the built-in default (logs and traces on, not kept).
+  cloudflareObservability: text('cloudflare_observability'),
   // When the first-run instance setup was saved or skipped; null until then.
   setupAt: isoTimestamp('setup_at'),
   updatedAt: isoTimestamp('updated_at'),
