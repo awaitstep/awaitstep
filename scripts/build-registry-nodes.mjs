@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Regenerates skills/awaitstep-workflows/references/registry-nodes.md from
+// registry/nodes/*/base.json plus each node's latest version overrides.
+// Usage (repo root): node scripts/build-registry-nodes.mjs
+import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+
+const NODES = 'registry/nodes'
+const OUT = 'skills/awaitstep-workflows/references/registry-nodes.md'
+const BT = String.fromCharCode(96)
+const PIPE = String.fromCharCode(124)
+const BS = String.fromCharCode(92)
+const T = (s) => BT + s + BT
+
+const cmp = (a, b) => {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0)
+  return 0
+}
+const merge = (base, over) => {
+  const out = { ...base }
+  for (const [k, v] of Object.entries(over ?? {})) {
+    out[k] =
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      base[k] &&
+      typeof base[k] === 'object' &&
+      !Array.isArray(base[k])
+        ? merge(base[k], v)
+        : v
+  }
+  return out
+}
+
+const rows = []
+for (const dir of readdirSync(NODES).sort()) {
+  const basePath = join(NODES, dir, 'base.json')
+  if (!existsSync(basePath)) continue
+  const base = JSON.parse(readFileSync(basePath, 'utf8'))
+  const versions = readdirSync(join(NODES, dir))
+    .filter((v) => /^\d+\.\d+\.\d+$/.test(v))
+    .sort(cmp)
+  const latest = versions.length ? versions[versions.length - 1] : ''
+  const overPath = latest ? join(NODES, dir, latest, 'overrides.json') : null
+  const def =
+    overPath && existsSync(overPath)
+      ? merge(base, JSON.parse(readFileSync(overPath, 'utf8')))
+      : base
+  const schema = def.configSchema ?? {}
+  const required = []
+  const optional = []
+  const env = []
+  for (const [field, spec] of Object.entries(schema)) {
+    if (spec && spec.envVarName) env.push(spec.envVarName)
+    if (spec && spec.required) {
+      const options = Array.isArray(spec.options) ? ' (' + spec.options.join(' | ') + ')' : ''
+      required.push(field + options)
+    } else optional.push(field)
+  }
+  rows.push({
+    id: def.id ?? dir,
+    version: latest,
+    required,
+    optional,
+    env,
+    output: Object.keys(def.outputSchema ?? {}),
+  })
+}
+
+const cell = (s) => s.split(PIPE).join(BS + PIPE)
+const tick = (list) => (list.length ? list.map((f) => T(f)).join(', ') : '—')
+const reqCell = (row) =>
+  row.required.length
+    ? row.required
+        .map((part) => {
+          const m = /^(\w+)( \(.*\))?$/.exec(part)
+          return m ? T(m[1]) + '*' + (m[2] ?? '') : part
+        })
+        .join('; ')
+    : '—'
+
+const head = [
+  '# Registry nodes: data fields',
+  '',
+  'A registry (marketplace) node is placed with ' + T('type') + ' = the node id below and',
+  T('version') + ' = an installed version. This table is generated from the node',
+  'definitions; ' + T('GET /nodes') + ' is still the live answer, and it carries the full',
+  T('configSchema') + ' for anything this table abbreviates.',
+  '',
+  'Regenerate it with ' + T('node scripts/build-registry-nodes.mjs') + ' after a node',
+  'changes; do not edit it by hand.',
+  '',
+  '| Column | Meaning |',
+  '| --- | --- |',
+  '| Required | fields marked ' +
+    T('*') +
+    ' must be set; an ' +
+    T('action') +
+    ' field also lists its exact options |',
+  '| Optional | other fields the schema accepts; anything else is passed to the node and ignored |',
+  '| Env | the variable the secret field reads at deploy (declare it in ' +
+    T('runtime.env') +
+    ') |',
+  '| Output | what downstream ' + T('{{nodeId.field}}') + ' can read |',
+  '',
+  'Rules that bite:',
+  '',
+  '- **' +
+    T('action') +
+    ' options are exact labels** (' +
+    T('Send Message') +
+    ', not ' +
+    T('send_message') +
+    ').',
+  '- **A secret field carries no value.** Leave it out of ' +
+    T('data') +
+    ': the node reads the env',
+  '  var in the Env column itself. Declare that name in ' + T('runtime.env') + '; a required',
+  '  secret left out saves with a warning (' + T('Node: Field is required') + '), never an error.',
+  '  Never paste a key into ' + T('data') + '.',
+  '- **' +
+    T('version') +
+    ' must be one the instance has installed.** ' +
+    T('GET /nodes') +
+    ' lists them;',
+  '  a save against an uninstalled version is refused.',
+  '- **Some fields are picky in a way the type does not show.** Slack ' + T('channel') + ' is a',
+  '  channel **ID** (' + T('C01234ABCDE') + '), not ' + T('#name') + '.',
+  '',
+  '| Node | Ver | Required ' + T('data') + ' | Optional ' + T('data') + ' | Env | Output |',
+  '| --- | --- | --- | --- | --- | --- |',
+]
+const body = rows.map(
+  (r) =>
+    '| ' +
+    T(r.id) +
+    ' | ' +
+    r.version +
+    ' | ' +
+    cell(reqCell(r)) +
+    ' | ' +
+    cell(tick(r.optional)) +
+    ' | ' +
+    tick(r.env) +
+    ' | ' +
+    tick(r.output) +
+    ' |',
+)
+writeFileSync(OUT, head.concat(body).concat(['']).join('\n'))
+console.log('wrote', OUT, rows.length, 'nodes')
