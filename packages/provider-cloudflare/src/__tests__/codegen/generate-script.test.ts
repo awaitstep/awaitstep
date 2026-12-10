@@ -916,7 +916,7 @@ describe('generateScript', () => {
     ir.edges = [{ id: 'e1', source: 'send', target: 'inner', label: 'body' }]
     const code = generateScript(ir)
 
-    // The loop itself is not wrapped — the body doesn't capture _output.
+    // The loop itself is not wrapped: the body gives no value.
     expect(code).not.toMatch(/const send = await \(async/)
     expect(code).not.toMatch(/await \(async \(\) => \{\s*for \(const email/)
     // The child is a step, inlined in the non-module form, inside the loop.
@@ -930,7 +930,7 @@ describe('generateScript', () => {
     expect(code).toContain('for (const email of event.payload.recipients) {')
   })
 
-  it('keeps the IIFE for a script-mode loop that captures _output', () => {
+  it('keeps the IIFE for a script-mode loop that gives a value', () => {
     const ir = makeScript([
       {
         id: 'find',
@@ -946,13 +946,13 @@ describe('generateScript', () => {
     ir.edges = [{ id: 'e1', source: 'find', target: 'check', label: 'body' }]
     const code = generateScript(ir)
 
-    // A body step's return becomes the loop's value: the IIFE scopes
-    // `_output` and hands it to the const the export pass keeps.
+    // A body step's return becomes its round's value: the IIFE scopes the
+    // list and hands it to the const the export pass keeps.
     expect(code).toMatch(
-      /const FirstMatch = await \(async \(\) => \{[\s\S]*let _output;[\s\S]*return _output;\s*\}\)\(\);/,
+      /const FirstMatch = await \(async \(\) => \{[\s\S]*const _results = \[\];[\s\S]*return _results;\s*\}\)\(\);/,
     )
     expect(code).toContain('$check(stepArgs({ env, event, inputs: { item }, ctx }))')
-    expect(code).toContain('if (check !== undefined) _output = check;')
+    expect(code).toContain('if (check !== undefined) _round = check;')
   })
 
   it('script-mode times loop keeps the _loop_i iterator (it IS the loop counter)', () => {
@@ -973,7 +973,7 @@ describe('generateScript', () => {
 
     expect(code).toContain('for (let _loop_i = 0; _loop_i < 3; _loop_i++)')
     expect(code).toContain('inputs: { index: _loop_i }')
-    // No outer IIFE since body doesn't capture _output; the child step inside
+    // No outer IIFE since the body gives no value; the child step inside
     // still sees the counter, since it is inlined in the loop's scope.
     expect(code).not.toMatch(/await \(async \(\) => \{\s*for \(let _loop_i/)
     expect(code).toMatch(/_loop_i\+\+\) \{\n\s+await flow\.step\("work \(work\)"/)
@@ -1021,7 +1021,7 @@ describe('generateScript', () => {
     expect(code).toMatch(/return \{\s*Ping\s*\}/)
   })
 
-  it('emits parallel/race in script mode without an outer IIFE wrap', () => {
+  it('emits a parallel in script mode without an outer IIFE wrap', () => {
     const ir = makeScript([
       {
         id: 'fan',
@@ -1081,30 +1081,6 @@ describe('generateScript', () => {
     expect(code).not.toMatch(/^\s*await Promise\.allSettled\(/m)
     // Not returned to the caller: only an explicit export does that.
     expect(code).not.toMatch(/return \{[^}]*Fan[^}]*\}/)
-  })
-
-  it('keeps a race result bound when nothing reads it yet', () => {
-    const ir = makeScript([
-      {
-        id: 'winner',
-        type: 'race',
-        name: 'Winner',
-        position: { x: 0, y: 0 },
-        version: '1.0.0',
-        provider: 'cloudflare',
-        data: {},
-      },
-      stepNode('a', 'return 1;'),
-      stepNode('b', 'return 2;'),
-    ])
-    ir.edges = [
-      { id: 'e1', source: 'winner', target: 'a' },
-      { id: 'e2', source: 'winner', target: 'b' },
-    ]
-    const { source: code } = workerOf(ir)
-
-    expect(code).toMatch(/const Winner = await Promise\.race\(\[/)
-    expect(code).not.toMatch(/^\s*await Promise\.race\(/m)
   })
 
   it('keeps a yielding loop result bound when nothing reads it yet', () => {
@@ -1481,7 +1457,7 @@ describe('generateScript — code review round 1 of the step-module batch', () =
     expect(graph).toContain('$b(stepArgs({ env, event, inputs: {}, ctx }))')
   })
 
-  it('gives a loop no value when the returning step sits in a branch inside its body', () => {
+  it('gives a loop the value of a step in a branch inside its body', () => {
     const loop = {
       id: 'each',
       type: 'loop',
@@ -1509,8 +1485,11 @@ describe('generateScript — code review round 1 of the step-module batch', () =
       { id: 'e2', source: 'pick', target: 'deep', label: 'yes' },
     ]
     const graph = workerOf(ir).source
-    expect(graph).not.toContain('_output')
-    expect(graph).not.toContain('const Each =')
+    expect(graph).toContain('const Each =')
+    // Set right after the arm step's own line, inside the arm.
+    expect(graph).toMatch(
+      /if \(true\) \{[\s\S]*const deep = [\s\S]*if \(deep !== undefined\) _round = deep;/,
+    )
   })
 
   it('passes every bound name when a module uses inputs whole', () => {

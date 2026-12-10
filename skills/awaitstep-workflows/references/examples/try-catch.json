@@ -26,7 +26,7 @@
       "type": "step",
       "name": "charge",
       "position": {
-        "x": -320,
+        "x": -260,
         "y": 180
       },
       "version": "1.0.0",
@@ -54,7 +54,7 @@
       "type": "step",
       "name": "cleanup",
       "position": {
-        "x": 320,
+        "x": 260,
         "y": 180
       },
       "version": "1.0.0",

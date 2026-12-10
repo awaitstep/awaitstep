@@ -111,6 +111,10 @@ export function mergeStep(
       })
       break
     case 'mark': {
+      if (e.kind === 'block') {
+        mergeBlockMark(next, base, e, startedAt)
+        break
+      }
       // Not durable: an inline node runs again every time the run's code does, and its marks land in any
       // order. The step keeps its first start and its first end, how often it ran, and how the run-through
       // that began last came out: each a fact about the marks heard so far, whatever order they came in.
@@ -148,4 +152,33 @@ export function mergeStep(
   }
   const same = (Object.keys(next) as (keyof StepRow)[]).every((k) => next[k] === base[k])
   return prev && same ? null : next
+}
+
+/**
+ * A block's mark (a loop or parallel run as code around its own steps). Its code runs again from the top after
+ * every sleep, wait and restart, and says start, and often end, again each time: but it is one run of the
+ * block. It began at its first start and ended at its first end, and how that end came out stands; of two
+ * ends in the same millisecond, the failure. A start heard after its end is a replay passing it again.
+ */
+function mergeBlockMark(
+  next: StepRow,
+  base: StepRow,
+  e: StepEvent & { t: 'mark' },
+  startedAt: number,
+) {
+  next.started_at = startedAt
+  next.attempt = 1
+  if (e.what === 'start') {
+    if (base.ended_at === null) next.status = 'running'
+    return
+  }
+  const failed = e.what === 'failed'
+  const sooner =
+    base.ended_at === null ||
+    e.at < base.ended_at ||
+    (e.at === base.ended_at && failed && base.status !== 'errored')
+  if (!sooner) return
+  next.ended_at = e.at
+  next.status = failed ? 'errored' : 'complete'
+  next.error = failed && e.error ? JSON.stringify(e.error) : null
 }

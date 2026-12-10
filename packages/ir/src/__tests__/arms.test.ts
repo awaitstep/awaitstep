@@ -222,11 +222,11 @@ describe('openArmSlots', () => {
     ])
   })
 
-  it('always offers a parallel or race a new arm', () => {
+  it('always offers a parallel a new arm', () => {
     expect(
       openArmSlots({ type: 'parallel', data: {} }, [{}, {}, { label: 'then' }], exists),
     ).toEqual([{ label: null }])
-    expect(openArmSlots({ type: 'race', data: {} }, [], exists)).toEqual([
+    expect(openArmSlots({ type: 'parallel', data: {} }, [], exists)).toEqual([
       { label: null },
       { label: 'then' },
     ])

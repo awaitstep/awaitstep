@@ -1,5 +1,10 @@
 import type { WorkflowNode } from '@awaitstep/ir'
-import { derivedStepLabel, type GenerateMode, type GenerationContext } from '@awaitstep/codegen'
+import {
+  derivedStepLabel,
+  subWorkflowInstanceVar,
+  type GenerateMode,
+  type GenerationContext,
+} from '@awaitstep/codegen'
 import { awaitstepWorkerName } from '../../naming.js'
 
 /**
@@ -18,7 +23,7 @@ export function generateSubWorkflow(
   const bindingLiteral = JSON.stringify(bindingName)
   const input = node.data.input as string | undefined
   const waitForCompletion = node.data.waitForCompletion !== false
-  const instanceVar = `${ctx.varName(node.id)}_instance`
+  const instanceVar = subWorkflowInstanceVar(ctx.varName(node.id))
   const paramsArg = input ? `, params: ${input}` : ''
 
   if (mode === 'script') {

@@ -119,7 +119,7 @@ describe('validateNodeData: a loop item name is a plain identifier', () => {
     expect(loop('row')).toEqual([])
     expect(loop(undefined)).toEqual([])
     const taken = ['inputs', 'index', 'flow', 'stepArgs', 'waitForEventOrTimeout', '_loop_i', 'err']
-    const hidesGenerated = ['_output', 'Promise', '$Process_item']
+    const hidesGenerated = ['_results', '_round', 'Promise', '$Process_item']
     for (const bad of [
       '(?:a+)+!',
       '[key, value]',

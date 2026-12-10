@@ -163,9 +163,11 @@ describe('a workflow whose host Worker tracks its runs', () => {
     expect(bundleSource(hosted, 'awaitstep/env.ts')).not.toContain(RUN_TRACKER_BINDING)
   })
 
-  it('says an inline node’s marks to the step object its host handed it, in a call that cannot fail the run', () => {
+  it('says an inline node’s and a block’s marks to the step object its host handed it, in a call that cannot fail the run', () => {
     expect(entry).toContain('mark(name: string, what: "start" | "end" | "failed", error?: unknown): void {') // prettier-ignore
-    expect(entry).toMatch(/\.mark\(name, what, said\);\n\s+Promise\.resolve\(told\)\.catch\(\(\) => \{\}\);\n\s+\} catch \{/) // prettier-ignore
+    expect(entry).toMatch(/\.mark\?\.\(name, what, said\);\n\s+Promise\.resolve\(told\)\.catch\(\(\) => \{\}\);\n\s+\} catch \{/) // prettier-ignore
+    // A runner without a block's call yet is not called: nothing of it can fail the run.
+    expect(entry).toMatch(/\.markBlock\?\.\(name, what, said\);\n\s+Promise\.resolve\(told\)\.catch\(\(\) => \{\}\);\n\s+\} catch \{/) // prettier-ignore
     // Only an error's name and message cross to the host, never the thrown value itself.
     expect(entry).toContain('said = {')
   })

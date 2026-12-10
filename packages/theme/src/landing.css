@@ -92,7 +92,7 @@
   --scene-edge: #e1ff41;
   --scene-shadow: oklch(0.06 0 0);
 
-  /* Node kinds: --node-* (code, timing, flow, parallel, network, event, error-handling, race). */
+  /* Node kinds: --node-* (code, timing, flow, parallel, network, event, error-handling). */
   --kind-step: oklch(0.7 0.12 250);
   --kind-sleep: oklch(0.78 0.14 75);
   --kind-branch: oklch(0.7 0.15 300);
@@ -100,7 +100,6 @@
   --kind-http: oklch(0.72 0.14 155);
   --kind-event: oklch(0.7 0.15 15);
   --kind-try: oklch(0.75 0.14 55);
-  --kind-race: oklch(0.8 0.14 90);
 
   /* Run states: --status-info, -success, -error, -warning; waits take --node-flow, sleeps --node-timing. */
   --run-running: oklch(0.7 0.1 230);

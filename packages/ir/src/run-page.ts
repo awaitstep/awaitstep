@@ -11,7 +11,7 @@ export interface RunPageRecord {
   updatedAt: string
 }
 
-export type RunPageStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
+export type RunPageStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline' | 'block'
 export type RunPageStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
 /** A step as the page lists it; its output and tries are read when it is selected. */

@@ -108,8 +108,8 @@ describe('orderSteps', () => {
     ])
   })
 
-  it.each(['parallel', 'race'])('treats a %s then edge as what runs after it', (type) => {
-    const nodes = [n('p', type), n('a'), n('b'), n('after')]
+  it('treats a parallel then edge as what runs after it', () => {
+    const nodes = [n('p', 'parallel'), n('a'), n('b'), n('after')]
     const edges = [e('p', 'a'), e('p', 'b'), e('p', 'after', 'then')]
     expect(shape(orderSteps(nodes, edges))).toEqual(['p', '  a', '  b', 'after'])
   })

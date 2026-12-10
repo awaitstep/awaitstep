@@ -5,6 +5,26 @@ import { blockChain, type ArmBlock } from './dag.js'
 export const LOOP_COUNTER_VAR = '_loop_i'
 /** The name a generated catch block binds the thrown error to, read by a step as `inputs.error`. */
 export const CATCH_ERROR_VAR = 'err'
+/** A `while` loop's own count of its turns, in generated code. */
+export const LOOP_TURNS_VAR = '_loop_turns'
+/** The loop's value: one entry per round. */
+export const LOOP_RESULTS_VAR = '_results'
+/** The value of the round under way: the last one a node in the body gave, or null. */
+export const LOOP_ROUND_VAR = '_round'
+/** Set by an Exit inside a parallel's arm: the round's last, the loop stops after it. */
+export const LOOP_EXIT_VAR = '_loop_exit'
+
+// Each loop name above is listed in `LOOP_LOCAL_NAMES` (`@awaitstep/ir`), which
+// refuses them in inline code inside a loop: a new one goes there too.
+
+/**
+ * The variable a sub-workflow node's started instance is held in. A node's
+ * own variable never has two underscores in a row (`sanitizeIdentifier`
+ * folds them), so no node's name can take this one.
+ */
+export function subWorkflowInstanceVar(varName: string): string {
+  return `${varName}__instance`
+}
 
 /**
  * What a loop binds for the steps in its body, as `inputs` key → the

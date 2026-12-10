@@ -128,7 +128,7 @@ No output.
 ### `parallel`
 
 No data. Every edge except `then` starts an arm; all run concurrently. A `then`
-edge continues after all arms.
+edge continues after all arms. Each step in an arm is its own step.
 
 **Reading the arms afterwards.** An arm's own steps are scoped inside the arm:
 a step after the block cannot read `inputs.<arm_step>`. The only thing that
@@ -155,27 +155,22 @@ const signals = signals_result.value // a step arm: the object it returned
 const mx = JSON.parse(mx_result?.value ?? '{}').Answer ?? [] // dns-json: text
 ```
 
-In a workflow the parallel runs inside one durable step, so the array is stored
-as JSON; keep arm values JSON-safe.
+In a workflow whose arms hold only inline code, the parallel runs as one durable
+step, so the array is stored as JSON; keep arm values JSON-safe.
 
 Code inside an arm still reads upstream nodes (before the parallel) from
 `inputs` as usual. If one result must be read in a clean, typed way, do not use
 a parallel: chain the nodes, or have a single step run both reads with
 `Promise.all` and return one object.
 
-### `race`
-
-No data. Every edge except `then` starts an arm; the first to finish wins and
-the others are abandoned (their current step still completes). The node's value
-is the winner's; a `then` edge continues after it.
-As with `parallel`, arm steps are scoped to their arm: read the winner through
-`inputs.<race_var>`, never `inputs.<arm_step>`.
+There is no `race` node, and a stored one is refused on save. To take the first
+answer, write one `step` whose code uses `Promise.race`.
 
 ### `try_catch`
 
 No data. Arms are labelled `try`, `catch` and `finally`; `then` continues after
 the block. A step in the catch arm reads the error as `inputs.error` (or
-`error` in inline code). Use it for failures the graph should handle rather
+`err` in inline code). Use it for failures the graph should handle rather
 than fail the run.
 
 **Scope: arm values do not cross.** A step sees only what ran before the block
@@ -211,14 +206,18 @@ and later nodes can read it, at the price of putting its value in the response.
 - `condition` — JS condition (`while`); make sure the body can make it false.
 - `count` — number of iterations (`times`), at least 1.
 - The body is the edge labelled `body`; the way on is `then`.
-- Output: the **last value a body step returned** (a later body step wins),
-  not a collected array; read a field of the object your body returns with
-  `{{loop.<field>}}`.
+- Output: a **list with one entry per round**: the value of the last node in
+  the body that gave one that round (inside a branch arm or try/catch too), or
+  `null` when none did. A round that ends in a `break` still adds its entry.
+  Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
+- Each step, sleep or wait in the body is its own step, named per round. A body
+  of inline code only makes the loop one step.
 
 ### `break`
 
 `data.condition` — JS expression; empty breaks unconditionally. Place inside a
-loop (usually in a branch). No output.
+loop (usually in a branch). In a parallel's arm inside a loop it ends that arm,
+and the loop stops after the other arms finish this round. No output.
 
 ### `wait_for_event`
 
@@ -340,17 +339,16 @@ yet confirmed. When a shape matters, add a test run and read it.
 | `step`                          | whatever the module returns (JSON types only)                                                                                    | documented                                  |
 | `http_request`                  | parsed body for `application/json` or `+json`; any other content type is text; `null` when empty; throws on non-2xx              | **observed** (`dns-json` came back as text) |
 | `parallel`                      | `Promise.allSettled` array of `{ status, value \| reason }`; in arm-edge order; every entry `{ status, value }` (see `parallel`) | **observed**                                |
-| `race`                          | the winner's value (arm steps are not readable after the block)                                                                  | documented                                  |
 | `try_catch`                     | none; arm steps are not readable from the other arms or after the block (Function exports excepted)                              | **read from codegen**                       |
 | `branch`                        | none; a step after the join reads the arm that ran, `inputs.a ?? inputs.b`                                                       | documented                                  |
-| `loop`                          | the last value a body step returned, not a list                                                                                  | documented                                  |
+| `loop`                          | a list, one entry per round (see `loop`)                                                                                         | documented                                  |
 | `wait_for_event`                | `{ payload }` (the event body)                                                                                                   | documented                                  |
 | `sub_workflow` / `sub_script`   | child output / instance handle / parsed body                                                                                     | documented                                  |
 | `sleep`, `sleep_until`, `break` | none                                                                                                                             | documented                                  |
 | registry / custom node          | its `outputSchema`                                                                                                               | documented                                  |
 
-Rule of thumb: a value that crosses a container boundary (out of a `parallel`,
-`race` or `try_catch` arm) can change shape. Read it defensively, and prefer one
+Rule of thumb: a value that crosses a container boundary (out of a `parallel`
+or `try_catch` arm) can change shape. Read it defensively, and prefer one
 `step` that returns exactly what the next step needs.
 
 ## Arms at a glance
@@ -359,7 +357,6 @@ Rule of thumb: a value that crosses a container boundary (out of a `parallel`,
 | ---------------- | ------------------------------------------- | ------ |
 | `branch`         | each `data.branches[].label`, in order      | `then` |
 | `parallel`       | any label except `then`, any number         | `then` |
-| `race`           | any label except `then`, any number         | `then` |
 | `try_catch`      | `try`, `catch`, `finally`                   | `then` |
 | `loop`           | `body`                                      | `then` |
 | `wait_for_event` | `onEvent`, `onTimeout` (or the node fields) | `then` |

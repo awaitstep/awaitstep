@@ -1,5 +1,6 @@
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
+  blockChain,
   computeVarNames,
   containerArms,
   isExportedNode,
@@ -15,11 +16,11 @@ import { inlineStepNames } from '../inline-declarations.js'
 const VALUELESS_TYPES = new Set(['branch', 'try_catch', 'sleep', 'sleep_until', 'break'])
 /**
  * Whether the generated code binds a value to this node's variable: a step
- * only when its code has a `return`, a loop only when a step directly in its
- * body returns a value (the loop's value is the last one such a step
- * returned; a step nested deeper, in a branch inside the body, is scoped to
- * that block and cannot be captured), branches and the other flow-only kinds
- * never, every other kind always. An inline step binds nothing the generator
+ * only when its code has a `return`, a loop only when a node anywhere in its
+ * body gives a value (the loop's value is a list with one entry per round:
+ * the last value a node in the body gave that round, in a branch's arm or a
+ * try/catch too, or null), branches and the other flow-only kinds never,
+ * every other kind always. An inline step binds nothing the generator
  * knows of. `arms` is `containerArms(ir)`, computed once by the caller when
  * it asks about several nodes.
  */
@@ -35,15 +36,26 @@ export function nodeYieldsValue(
   }
   if (node.type === 'step') return stepReturnsValue(String(node.data.code ?? ''))
   if (node.type === 'loop') {
-    return ir.nodes.some(
+    // Remembered per graph: a loop inside a loop is asked about again by every
+    // loop around it, which made nested loops cost 2^depth.
+    let known = LOOP_YIELDS.get(arms)
+    if (!known) LOOP_YIELDS.set(arms, (known = new Map()))
+    const cached = known.get(node.id)
+    if (cached !== undefined) return cached
+    const yields = ir.nodes.some(
       (candidate) =>
-        candidate.type === 'step' &&
-        arms.get(candidate.id)?.owner === node.id &&
+        candidate.id !== node.id &&
+        blockChain(arms, candidate.id).some((block) => block.owner === node.id) &&
         nodeYieldsValue(ir, candidate, arms),
     )
+    known.set(node.id, yields)
+    return yields
   }
   return true
 }
+
+/** Each loop's answer, per graph (its `containerArms`, cached per document). */
+const LOOP_YIELDS = new WeakMap<Map<string, ArmBlock>, Map<string, boolean>>()
 
 /**
  * The names each node binds in the generated body, for a call site to pass

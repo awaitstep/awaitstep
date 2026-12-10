@@ -161,7 +161,7 @@ export function applyEvents(
       !!stored &&
       ((restartedAt > 0 && e.at > restartedAt && lastHeardAt(stored) <= restartedAt) || again)
     const prev: StepRow | undefined = past
-      ? { ...stored, status: stored.kind === 'do' || stored.kind === 'inline' ? 'running' : 'waiting', attempt: 0, output: null, error: null, started_at: null, ended_at: null, wait_until: null, attempts: null, paused_for: 0 } // prettier-ignore
+      ? { ...stored, status: stored.kind === 'do' || stored.kind === 'inline' || stored.kind === 'block' ? 'running' : 'waiting', attempt: 0, output: null, error: null, started_at: null, ended_at: null, wait_until: null, attempts: null, paused_for: 0 } // prettier-ignore
       : stored
     const pause = e.t === 'wait-start' ? pauseBefore(run, e.at) : undefined
     const merged = mergeStep(prev, e, pause) ?? (past ? prev : null)

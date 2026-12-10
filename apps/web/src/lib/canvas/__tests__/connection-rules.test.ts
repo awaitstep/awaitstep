@@ -46,9 +46,8 @@ describe('exitConnection', () => {
     expect(exitConnection(node('branch'), [{ label: 'then' }])).toEqual({ allowed: false })
   })
 
-  it('lets parallel and race fan out without labels', () => {
+  it('lets a parallel fan out without labels', () => {
     expect(exitConnection(node('parallel'), [{}, {}])).toEqual({ allowed: true })
-    expect(exitConnection(node('race'), [{}])).toEqual({ allowed: true })
   })
 
   // Regression: break is not a multi-edge type, and onConnect read its

@@ -86,9 +86,10 @@ curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
       steps and a non-durable HTTP Request have no entry.
     - A top-level step's entry holds its value only when a later node reads
       it (or its name starts with `EXPORT_`), else `null`. A step inside a
-      branch, wait, try/catch or loop always keeps its value. A loop records
-      each body run, then its own entry (the last body value): two items give
-      three entries.
+      branch, wait, try/catch or loop always keeps its value. A loop or
+      parallel with steps inside has no entry of its own, only its steps' (one
+      per round): two items give two entries. One of inline code only is one
+      step, and so one entry.
     - The `flow.step("<name> (<id>)", …)` calls in `awaitstep/workflow.ts`
       (`GET /workflows/$WF/source`) show the durable steps. To check one
       node's value, `console.log` it and read the `logs` event.

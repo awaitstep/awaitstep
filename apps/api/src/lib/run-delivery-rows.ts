@@ -5,7 +5,13 @@ import { MAX_RUN_STEPS, type DeliveredStep, type RunDelivery, type StepTry } fro
 import { STEP_OUTPUTS_PER_RUN_LIMIT } from './run-step-limits.js'
 import type { ReportClaims } from './run-report-token.js'
 
-const KIND = { do: 'do', sleep: 'sleep', event: 'waitForEvent', inline: 'inline' } as const
+const KIND = {
+  do: 'do',
+  sleep: 'sleep',
+  event: 'waitForEvent',
+  inline: 'inline',
+  block: 'block',
+} as const
 
 /**
  * The characters of step errors and tries one run stores in all. A delivery is its tenant's own word, sent

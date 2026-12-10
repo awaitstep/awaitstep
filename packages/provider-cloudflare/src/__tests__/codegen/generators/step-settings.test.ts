@@ -137,7 +137,7 @@ describe('appliedStepSettings agrees with what the generators emit', () => {
     expect(applied).toEqual({ retries: false, timeout: true, config: { timeout: '48 hours' } })
   })
 
-  it.each(['sub_workflow', 'sleep', 'branch', 'loop', 'try_catch', 'parallel', 'race', 'break'])(
+  it.each(['sub_workflow', 'sleep', 'branch', 'loop', 'try_catch', 'parallel', 'break'])(
     '%s takes neither',
     (type) => {
       expect(appliedStepSettings(node(type, LOOSE, CONFIG))).toEqual({

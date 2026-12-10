@@ -162,6 +162,7 @@ When review feedback is shared, work through **every** comment in it — in full
 
 Agents notice problems that have nothing to do with the task at hand. Don't let them derail the task, and don't let them get lost.
 
+- **Gaps found while fixing an issue are part of the fix.** When the task is a fix (a bug story, a review finding, an issue from `issues/`), close every gap you find in the same area on the same branch. That includes a missing check, an unhandled case, the same mistake in a neighbouring path, or a guard that was already missing before the change. The usual review and regression-test rules apply. Never leave such a gap as a "left alone" line in the summary or as a follow-up. Only problems outside the area the fix touches fall under the rules below.
 - **Assess first.** Is it real? How bad is it, on the Priority scale in `/new-story`? Does it block the current task?
 - **It blocks the task:** fix it on the current branch, with the usual review and regression-test rules, and mention it in the summary.
 - **It doesn't block the task:** don't fix it in this run.

@@ -97,7 +97,7 @@ a destructure of `inputs`), and only if that node is in scope: ran earlier on
 the same path or in the same arm. Dynamic access such as `inputs[name]` is not
 traced, so read names literally.
 
-**Steps inside a `try_catch`, `parallel` or `race` arm are not in `inputs`
+**Steps inside a `try_catch` or `parallel` arm are not in `inputs`
 after the block** (nor in a sibling arm, such as `catch`).
 Only the container's own variable is: `inputs.<parallel_var>` is an array of
 settled results, one `{ status, value }` per arm, in arm-edge order, every entry `{ status, value }` (see `node-data.md`). See
@@ -109,8 +109,9 @@ Inside a container the block adds bindings:
 - a loop body: `inputs.<itemVar>` (the loop's `itemVar`, default `item`) and
   `inputs.index`; the loop's `indexVar` field does not rename the input;
 - a catch arm: `inputs.error`;
-- inline code inside those blocks uses the loop's item name and `index`, and
-  `error` in a catch arm.
+- inline code inside those blocks reads the loop's item by its name and the
+  error as `err` in a catch arm. It has no index: a body that needs the round's
+  number is a module step reading `inputs.index`.
 
 An upstream step named like a binding loses to the binding, by design.
 
@@ -120,10 +121,14 @@ An upstream step named like a binding loses to the binding, by design.
 
 ```ts
 const total = items.reduce((sum, item) => sum + item.price, 0)
-return { total }
 ```
 
-Inline code runs in the surrounding body. It has no retry, no timeout and no
+Inline code runs in the surrounding body, and what it declares stays in scope
+for the nodes after it. A `return` in it leaves the function it lands in: the run,
+a loop's body or a parallel's path. So it may return only where nothing runs
+after it: the last step of the run (its value is the run's output), or the
+last of a parallel's path (the path's value). Anywhere else, and anywhere in a
+loop's body, it is refused. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 
@@ -205,10 +210,24 @@ Set these on the node's `data`, not in the code:
 
 - `retryLimit` is the number of retries after the first attempt.
 - `backoff` is `exponential`, `linear` or `constant`.
-- `timeout` is per attempt; keep it short (the provider's step limits apply). Work that needs longer is
-  split into steps, or waits in a `sleep` or `wait_for_event` node.
+- `timeout` is per attempt, at most `30 minutes` (Cloudflare's default is 10
+  minutes). A longer or unreadable timeout is refused on save. To wait longer,
+  use `wait_for_event`, or a `while` loop with a `sleep` in its body.
 - `export` / `exportAs` put this step's value in a Function's JSON response.
   A workflow ignores them.
+
+## Rules of Workflows
+
+Cloudflare runs the workflow's code again from the top after every sleep, wait
+and restart; finished steps answer from their records. So:
+
+- A branch, loop or break `condition` and a loop `collection` may not call
+  `Date.now()`, `new Date()` with no argument, `Math.random()` or
+  `crypto.randomUUID()`: a save refuses it. Compute the value in a step and test
+  its result. `new Date(inputs.date)` is fine.
+- Code inside a step may use them: its result is recorded once.
+- A step never runs another step inside it. Loops and parallels with steps in
+  them are plain code; each step is its own, named per loop round.
 
 Throw on failure. A caught error is a step that succeeded with a value; an
 uncaught error is a retry and then a failed run, which is usually what you want.

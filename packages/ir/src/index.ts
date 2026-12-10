@@ -22,7 +22,6 @@ export type {
   BreakNodeData,
   SubWorkflowNodeData,
   SubScriptNodeData,
-  RaceNodeData,
   CustomNodeData,
   BuiltinNodeDataMap,
   TypedWorkflowNode,
@@ -85,6 +84,7 @@ export {
   validateArtifact,
   validateNodeData,
   buildContainmentMap,
+  graphHasCycle,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'
@@ -245,6 +245,17 @@ export {
   stableStringify,
 } from './node-bundle.js'
 export {
+  DEFAULT_STEP_TIMEOUT_HINT,
+  MAX_STEP_TIMEOUT_MS,
+  MAX_STEP_TIMEOUT_TEXT,
+  RACE_REMOVED_MESSAGE,
+  replayUnsafeCall,
+  stepTimeoutProblem,
+  workflowRuleProblems,
+} from './workflow-rules.js'
+export { maskNonCode } from './code-mask.js'
+export { durationToMs } from '@awaitstep/sdk'
+export {
   stepDefinition,
   sleepDefinition,
   sleepUntilDefinition,
@@ -257,7 +268,6 @@ export {
   breakDefinition,
   subWorkflowDefinition,
   subScriptDefinition,
-  raceDefinition,
   bundledNodeDefinitions,
 } from './bundled-nodes/index.js'
 export {
@@ -465,7 +475,12 @@ export {
   SECOND_STEP_SETUP_MESSAGE,
 } from './account.js'
 export { JS_RESERVED_WORDS, isIdentifierName } from './identifiers.js'
-export { GENERATED_BODY_NAMES, GENERATED_NAMES, INLINE_TAKEN_NAMES } from './generated-names.js'
+export {
+  GENERATED_BODY_NAMES,
+  GENERATED_NAMES,
+  INLINE_TAKEN_NAMES,
+  LOOP_LOCAL_NAMES,
+} from './generated-names.js'
 export {
   CUSTOM_NODE_TYPE_PREFIX,
   FIRST_LIBRARY_VERSION,

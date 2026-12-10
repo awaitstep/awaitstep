@@ -80,12 +80,12 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 
 **Config:** none. Paths are the outgoing edges from this node.
 
-**Output:** none.
+**Output:** the `Promise.allSettled` array: one `{ status, value }` or `{ status, reason }` entry per path, in the order they were connected.
 
-**Generated code:** the whole fan-out is one step in a workflow.
+**Generated code:** each step in a path is a step of its own; `flow.block` tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead.
 
 ```typescript
-const Fan_out = await flow.step('Fan out (c)', async () => {
+const Fan_out = await flow.block('Fan out (c)', async () => {
   return await Promise.allSettled(
     [
       async () => {
@@ -118,22 +118,27 @@ Repeat a set of steps using one of three loop modes. Nested loops are not suppor
 | `condition`  | `expression` | no       | none      | Continue condition for `while` mode.       |
 | `count`      | `number`     | no       | `5`       | Iteration count for `times` mode. Min: 1.  |
 
-**Output:** the last value a step in the loop body returned.
+**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
 
 **Generated code (forEach):**
 
 ```typescript
-const Each_order = await flow.step('Each order (lp)', async (ctx) => {
-  let _output // the last value a body step returned
+const Each_order = await flow.block('Each order (lp)', async () => {
+  const _results = []
   for (const [_loop_i, item] of Get.orders.entries()) {
-    const Process = await flow.step(
-      `Process (body) [${_loop_i}]`,
-      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-      (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
-    )
-    if (Process !== undefined) _output = Process
+    let _round = null
+    try {
+      const Process = await flow.step(
+        `Process (body) [${_loop_i}]`,
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
+      )
+      if (Process !== undefined) _round = Process
+    } finally {
+      _results.push(_round)
+    }
   }
-  return _output
+  return _results
 })
 ```
 
@@ -141,7 +146,7 @@ const Each_order = await flow.step('Each order (lp)', async (ctx) => {
 
 ## break
 
-Exit a loop early. The node is called **Exit** on the canvas. Outside a loop it ends the run of the surrounding body.
+Exit a loop early. The node is called **Exit** on the canvas. In a Parallel's path inside a loop it ends that path, and the loop stops once the other paths finish. Outside a loop it ends the run of the surrounding body.
 
 **Config:**
 
@@ -156,18 +161,6 @@ Exit a loop early. The node is called **Exit** on the canvas. Outside a loop it 
 ```typescript
 if (Check.done) break
 ```
-
----
-
-## race
-
-Run several paths at once. The node's value is the result of the first path to finish.
-
-**Config:** none. Paths are the outgoing edges from this node.
-
-**Output:** the first path's result.
-
-**Generated code:** one step around a `Promise.race`, with the same shape as the parallel sample above.
 
 ---
 
@@ -359,7 +352,7 @@ Call another deployed workflow, optionally waiting for it to complete.
 **Generated code:**
 
 ```typescript
-const Onboard_instance = await flow.step('Onboard (sub)--create', () =>
+const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
     workflow: 'onboarding',
     exportName: 'OnboardingWorkflow',
@@ -371,7 +364,7 @@ const Onboard = await flow.step(
   'Onboard (sub)--await',
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const status = await flow.workflowStatus(Onboard_instance.instanceId, {
+    const status = await flow.workflowStatus(Onboard__instance.instanceId, {
       workflow: 'onboarding',
       exportName: 'OnboardingWorkflow',
       waitForCompletion: true,

@@ -76,10 +76,10 @@ Run several paths at once. Execution resumes after every path has finished. A pa
 | -------- | ---- | -------- | -------------------------------------------- |
 | _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
 
-In a workflow the whole fan-out is one `flow.step`, and each path runs inside it:
+In a workflow each path is a function and each step in it is a step of its own. `flow.block` is not a step: it tells the run's page where the fan-out began and ended. Paths of inline code only are one `flow.step` instead:
 
 ```typescript
-const Fan_out = await flow.step('Fan out (c)', async () => {
+const Fan_out = await flow.block('Fan out (c)', async () => {
   return await Promise.allSettled(
     [
       async () => {
@@ -110,33 +110,38 @@ Repeat a set of steps with `forEach`, `while`, or a fixed count. Nested loops ar
 | `condition`  | `expression` | no       | none      | Continue condition (`while` only).                    |
 | `count`      | `number`     | no       | `5`       | Number of iterations (`times` only).                  |
 
-**Output:** the last value a step in the loop body returned.
+**Output:** a list with one entry per pass: the value of the last node in the body that gave one back in that pass (in a branch's arm or a try/catch too), or `null` when none did.
 
-In a workflow the loop is one `flow.step` with the body's steps inside it. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
+In a workflow a loop with a step, sleep or wait in its body is plain code around them: each is a step of its own, never one inside another, and `flow.block` tells the run's page where the loop began and ended. A loop of inline code only is one `flow.step`. Each body step's label gets the iteration number as a suffix, `Name (id) [0]`, `[1]`, and so on:
 
 ```typescript
 // forEach
-const Each_order = await flow.step('Each order (lp)', async (ctx) => {
-  let _output // the last value a body step returned
+const Each_order = await flow.block('Each order (lp)', async () => {
+  const _results = []
   for (const [_loop_i, item] of Get.orders.entries()) {
-    const Process = await flow.step(
-      `Process (body) [${_loop_i}]`,
-      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-      (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
-    )
-    if (Process !== undefined) _output = Process
+    let _round = null
+    try {
+      const Process = await flow.step(
+        `Process (body) [${_loop_i}]`,
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        (ctx) => $Process(stepArgs({ env, event, inputs: { item }, ctx })),
+      )
+      if (Process !== undefined) _round = Process
+    } finally {
+      _results.push(_round)
+    }
   }
-  return _output
+  return _results
 })
 ```
 
-A `times` loop uses `for (let _loop_i = 0; _loop_i < 3; _loop_i++)`, and a `while` loop uses `while (<condition>)` with `_loop_i++` at the end of each pass.
+A `times` loop uses `for (let _loop_i = 0; _loop_i < 3; _loop_i++)`, and a `while` loop uses `for (let _loop_turns = 1; <condition>; _loop_turns++)` with `_loop_i++` at the end of each pass. A condition or collection may not use `Date.now()`, `new Date()`, `Math.random()` or `crypto.randomUUID()`: they change when Cloudflare replays the run.
 
 ---
 
 ## break
 
-Exit a loop early, optionally based on a condition. The node is called **Exit** on the canvas. Outside a loop it ends the run of the surrounding body.
+Exit a loop early, optionally based on a condition. The node is called **Exit** on the canvas. In a Parallel's path inside a loop it ends that path, and the loop stops once the other paths finish. Outside a loop it ends the run of the surrounding body.
 
 | Field       | Type         | Required | Description                                                      |
 | ----------- | ------------ | -------- | ---------------------------------------------------------------- |
@@ -145,18 +150,6 @@ Exit a loop early, optionally based on a condition. The node is called **Exit** 
 ```typescript
 if (Check.done) break
 ```
-
----
-
-## race
-
-Run several paths at once. The node's value is the result of the first path to finish.
-
-| Field    | Type | Required | Description                                  |
-| -------- | ---- | -------- | -------------------------------------------- |
-| _(none)_ | -    | -        | Paths are the outgoing edges from this node. |
-
-In a workflow it is one `flow.step` around a `Promise.race`, with the same shape as the parallel sample above.
 
 ---
 
@@ -322,7 +315,7 @@ Call another deployed workflow, optionally waiting for it to finish.
 **Value:** with `waitForCompletion` on, the child's output. With it off, the started instance (`{ instanceId }`). In a function the call is always fire-and-forget and the value is the instance handle.
 
 ```typescript
-const Onboard_instance = await flow.step('Onboard (sub)--create', () =>
+const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
     workflow: 'onboarding',
     exportName: 'OnboardingWorkflow',
@@ -333,7 +326,7 @@ const Onboard = await flow.step(
   'Onboard (sub)--await',
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const status = await flow.workflowStatus(Onboard_instance.instanceId, {
+    const status = await flow.workflowStatus(Onboard__instance.instanceId, {
       workflow: 'onboarding',
       exportName: 'OnboardingWorkflow',
       waitForCompletion: true,

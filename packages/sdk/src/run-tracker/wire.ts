@@ -4,8 +4,10 @@
 /**
  * `inline`: code of the run's body that is not a step of the platform's (an inline node). Nothing keeps its
  * result, so it runs again every time the run's code does.
+ * `block`: a loop or parallel run as code around steps of its own. It runs again with the code too, but it is
+ * one run of the block however often it is replayed: its first start and first end are when it began and ended.
  */
-export type StepKind = 'do' | 'sleep' | 'event' | 'inline'
+export type StepKind = 'do' | 'sleep' | 'event' | 'inline' | 'block'
 
 /** `unknown`: the run ended and this step's end never reached the tracker. */
 export type StepStatus = 'running' | 'retrying' | 'waiting' | 'complete' | 'errored' | 'unknown'
@@ -73,7 +75,7 @@ export type JournalEvent =
       at: number
       expectBy: number
     } & StepRef)
-  /** An inline node began, ended or threw. `kind` is always `inline`. */
+  /** An inline node or a block began, ended or threw. `kind` is `inline` or `block`. */
   | ({
       t: 'mark'
       what: 'start' | 'end' | 'failed'
@@ -165,7 +167,7 @@ export const stepKey = (s: StepRef) => `${s.kind}:${s.index}:${s.name}`
 /** The longest a step's name is kept. */
 export const STEP_NAME_CHARS = 512
 /** What a step's key may be: the one rule for the journal, the tracker and the app. */
-export const STEP_KEY = /^(do|sleep|event|inline):\d{1,9}:[^]{1,512}$/
+export const STEP_KEY = /^(do|sleep|event|inline|block):\d{1,9}:[^]{1,512}$/
 
 /** A step's name as it is kept: text, never empty, cut at the limit. Never throws. */
 export function stepName(name: unknown): string {

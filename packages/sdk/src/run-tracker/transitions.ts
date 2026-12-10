@@ -51,7 +51,7 @@ export function reopenStepsOf(run: RunState, store: TrackerStore): void {
       continue
     }
     // Its attempts start over: the platform may count them from 1 again when the run goes on.
-    const status = s.kind === 'do' ? 'running' : 'waiting'
+    const status = s.kind === 'do' || s.kind === 'block' ? 'running' : 'waiting'
     store.saveStep({ ...s, status, attempt: 0, ended_at: null, error: null, rev: ++run.rev })
   }
 }
@@ -117,6 +117,11 @@ function closeInline(
   at: number,
   error: ErrorInfo | undefined,
 ): void {
+  if (status === 'complete') {
+    // A block reports its end by reaching it too: in a run that completed, one still open ended with it.
+    for (const s of store.openSteps().filter((row) => row.kind === 'block'))
+      store.saveStep({ ...s, status, error: null, ended_at: s.ended_at ?? at, rev: ++run.rev })
+  }
   const open = store.openSteps().filter((s) => s.kind === 'inline')
   if (!open.length) return
   if (status === 'complete') {
@@ -130,7 +135,7 @@ function closeInline(
   const failure = JSON.stringify(error ?? { name: 'Error', message: '' })
   // In the same instant as a step that ended with this very error: the failure is that step's.
   const theirs = (s: StepRow) =>
-    s.key !== last.key && s.kind !== 'inline' && (s.ended_at ?? 0) >= began
+    s.key !== last.key && s.kind !== 'inline' && s.kind !== 'block' && (s.ended_at ?? 0) >= began
   if (store.stepsWithError(failure).some(theirs)) return
   store.saveStep({ ...closedInline(last, at, { status, error: failure }), rev: ++run.rev })
 }

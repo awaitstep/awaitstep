@@ -456,11 +456,12 @@ describe('generateWorkflow', () => {
     }
 
     const code = programOf(ir)
-    // The loop's step.do appears before update's step.do — i.e. update is
-    // emitted inside the loop body, not after the loop has closed.
-    const loopIdx = code.indexOf('await flow.step("iterate (loop)"')
+    // The loop's block opens before update's step.do, which comes before the
+    // block closes: update is emitted inside the loop body, not after the
+    // loop has closed.
+    const loopIdx = code.indexOf('await flow.block("iterate (loop)"')
     const updateIdx = code.indexOf('await flow.step(`update (update)')
-    const closeIdx = code.indexOf('return _output;')
+    const closeIdx = code.indexOf('\n    });\n  },', loopIdx)
     expect(loopIdx).toBeGreaterThan(-1)
     expect(updateIdx).toBeGreaterThan(loopIdx)
     expect(updateIdx).toBeLessThan(closeIdx)

@@ -29,7 +29,7 @@ Three `parallel` arms with one node each, or a `try_catch` around a call that
 cannot fail, adds steps, arms and indirection for nothing.
 
 **Instead:** chain the nodes. Add a container when behaviour differs per arm
-(branch), when arms must overlap (parallel, race) or when a failure needs its
+(branch), when arms must overlap (parallel) or when a failure needs its
 own path (try_catch).
 
 ## Steps
@@ -102,7 +102,7 @@ goes out for a shipped order. **Instead:** do the follow-up work inside the arm
 that has the value, make recovery work from values known before the block, or
 fetch with a primary-then-backup inside one step (both reads are cheap).
 
-### Reading an arm's step after a `parallel` or `race`
+### Reading an arm's step after a `parallel`
 
 `inputs.domain_signals` in the step after a parallel whose arm holds
 `domain_signals`: the arm variable is not in scope there, so it is `undefined`,
@@ -143,20 +143,11 @@ waits up to the timeout (as long as 365 days) and then has nowhere to go.
 **Instead:** always give it a timeout that fits the business case and an
 `onTimeout` arm that escalates, retries or closes the run.
 
-### `race` used as a cancel button
-
-Whichever arm finishes first wins and the others are **abandoned** - but a
-running step still completes. A race does not undo the losing arm's charge, send
-or write.
-
-**Instead:** race only arms that are safe to half-finish, and make the losing
-side idempotent.
-
 ### Polling with a `while` loop
 
-`while` over an external system with a `sleep` between polls: every poll is a
-billed step, the sleeps are nested in the loop's step, and a slow system holds
-the instance.
+`while` over an external system with a `sleep` between polls: every poll and
+every sleep is a billed step of its own, named per round, and a slow system
+holds the instance.
 
 **Instead:** `wait_for_event` when something can tell you it is done, or a
 schedule that re-checks and exits early.
@@ -216,7 +207,7 @@ fails outright.
 
 ## Before you save
 
-0. Does any step read a node from another arm, or from inside an arm after the block? Only the container's own value (`parallel`/`race`) crosses.
+0. Does any step read a node from another arm, or from inside an arm after the block? Only the container's own value (`parallel`) crosses.
 1. Does any loop body sleep, wait, or hold a side effect that cannot repeat?
 2. Is every side effect its own step, and is it the last thing that step does?
 3. Is anything durable written as an `inline` step?

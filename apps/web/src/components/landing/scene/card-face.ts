@@ -26,7 +26,6 @@ export const KIND_TOKENS: Record<SceneNodeKind, string> = {
   http_request: '--kind-http',
   wait_for_event: '--kind-event',
   try_catch: '--kind-try',
-  race: '--kind-race',
 }
 
 /** The token each run state paints a card's outline and status line with. */

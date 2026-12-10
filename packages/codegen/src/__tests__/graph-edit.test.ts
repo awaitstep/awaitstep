@@ -555,18 +555,16 @@ describe('insertStep — empty arms of every branching node', () => {
     expect(insertStep(ir, { after: 'g', arm: 'maybe' }, NEW).ok).toBe(false)
   })
 
-  it('adds an unlabelled arm to a parallel or race, however many it has', () => {
-    for (const type of ['parallel', 'race']) {
-      const ir = graph(
-        [node('p', 'Fan', type), node('x', 'X'), node('y', 'Y')],
-        [
-          { id: 'e1', source: 'p', target: 'x' },
-          { id: 'e2', source: 'p', target: 'y' },
-        ],
-      )
-      const next = insert(ir, { after: 'p', arm: null })
-      expect(next.edges.at(-1)).toEqual({ id: `${NEW.id}-in`, source: 'p', target: NEW.id })
-    }
+  it('adds an unlabelled arm to a parallel, however many it has', () => {
+    const ir = graph(
+      [node('p', 'Fan', 'parallel'), node('x', 'X'), node('y', 'Y')],
+      [
+        { id: 'e1', source: 'p', target: 'x' },
+        { id: 'e2', source: 'p', target: 'y' },
+      ],
+    )
+    const next = insert(ir, { after: 'p', arm: null })
+    expect(next.edges.at(-1)).toEqual({ id: `${NEW.id}-in`, source: 'p', target: NEW.id })
   })
 
   it('refuses a plain after on an empty container: it would make an edge the code ignores', () => {

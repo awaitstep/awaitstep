@@ -161,7 +161,6 @@ export const builtinNodeDataSchemas = {
   break: breakNodeDataSchema,
   sub_workflow: subWorkflowNodeDataSchema,
   sub_script: subScriptNodeDataSchema,
-  race: openRecordSchema,
 } as const
 
 export const workflowNodeSchema = z.object({

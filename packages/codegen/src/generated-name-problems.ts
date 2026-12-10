@@ -1,5 +1,6 @@
 import type { ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { INLINE_TAKEN_NAMES } from '@awaitstep/ir'
+import { INLINE_TAKEN_NAMES, LOOP_LOCAL_NAMES } from '@awaitstep/ir'
+import { CATCH_ERROR_VAR, subWorkflowInstanceVar } from './block-bindings.js'
 import { computeVarNames } from './context.js'
 import { bindersAcrossMerges, blockChain, containerArms } from './dag.js'
 import { boundVarNames, exportPlan } from './graph/export-plan.js'
@@ -19,9 +20,12 @@ const INLINE_TAKEN = new Set(INLINE_TAKEN_NAMES)
  *   binds in its scope — before it, around it, or after it in the same
  *   block ({@link scopeClashes}). The same name in a sibling arm is fine;
  * - an inline step that declares or imports, at its top level, a name the
- *   generated code binds around it ({@link INLINE_TAKEN_NAMES}). Inline code
- *   runs in the graph's own scope, so the declaration breaks every
- *   generated line after it. Importing a runtime name from
+ *   generated code binds around it ({@link INLINE_TAKEN_NAMES}, and inside a
+ *   loop or a catch block the names that block binds: {@link LOOP_LOCAL_NAMES},
+ *   {@link CATCH_ERROR_VAR}). Inline code runs in the graph's own scope, so
+ *   the declaration breaks every generated line after it. The same goes for
+ *   a module node's import (`$<name>`) and a sub-workflow's instance
+ *   (`<name>__instance`). Importing a runtime name from
  *   `#awaitstep/runtime` under its own name is fine: it merges with the
  *   generated import.
  */
@@ -51,6 +55,29 @@ export function generatedNameProblems(
 
   problems.push(...scopeClashes(ir, varNames))
 
+  // What generated code binds per node beside inline code: a module node's
+  // import (`$<name>`), and a sub-workflow's started instance in a workflow.
+  const perNode = new Set<string>()
+  for (const other of ir.nodes) {
+    const name = varNames.get(other.id)
+    if (!name) continue
+    perNode.add(`$${name}`)
+    if (other.type === 'sub_workflow') perNode.add(subWorkflowInstanceVar(name))
+  }
+  const labels = new Map(ir.edges.map((edge) => [`${edge.source}\0${edge.target}`, edge.label]))
+  /** The names the blocks around a node bind beside it. */
+  const blockTaken = (nodeId: string): Set<string> => {
+    const taken = new Set<string>()
+    for (const block of blockChain(arms, nodeId)) {
+      const owner = nodes.get(block.owner)
+      if (owner?.type === 'loop') for (const name of LOOP_LOCAL_NAMES) taken.add(name)
+      if (owner?.type === 'try_catch' && labels.get(`${owner.id}\0${block.arm}`) === 'catch') {
+        taken.add(CATCH_ERROR_VAR)
+      }
+    }
+    return taken
+  }
+
   for (const node of ir.nodes) {
     if (node.type !== 'step' || node.data.inline !== true) continue
     const { imports, body } = extractImports(String(node.data.code ?? ''))
@@ -64,8 +91,9 @@ export function generatedNameProblems(
         if (!merges) declared.set(binding.local, binding.specifier)
       }
     }
+    const aroundIt = declared.size > 0 ? blockTaken(node.id) : new Set<string>()
     for (const [name, specifier] of declared) {
-      if (!INLINE_TAKEN.has(name)) continue
+      if (!INLINE_TAKEN.has(name) && !aroundIt.has(name) && !perNode.has(name)) continue
       problems.push({
         path: `nodes.${node.id}.data.code`,
         nodeId: node.id,

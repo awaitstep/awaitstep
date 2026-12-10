@@ -1,7 +1,7 @@
 import type { WorkflowNode } from '@awaitstep/ir'
 
 /** Nodes with more than one way out; every other node has exactly one exit. */
-export const MULTI_EDGE_TYPES = new Set(['branch', 'parallel', 'try_catch', 'loop', 'race'])
+export const MULTI_EDGE_TYPES = new Set(['branch', 'parallel', 'try_catch', 'loop'])
 
 export type ExitConnection = { allowed: false } | { allowed: true; label?: string }
 

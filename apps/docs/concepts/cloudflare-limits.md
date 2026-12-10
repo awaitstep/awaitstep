@@ -6,23 +6,24 @@ AwaitStep does not set or check any of these numbers itself. A limit that is hit
 
 ## Core limits
 
-| Limit                       | Value                                                                   | Notes                                                                  |
-| --------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Steps per workflow instance | 1,024 on Workers Free. On Workers Paid, 10,000 by default, up to 25,000 | Sleeps do not count. The Paid ceiling is set in the worker's `limits`. |
-| Step result size            | 1 MiB                                                                   | Applies to a step's returned value (not to streams).                   |
-| Event payload size          | 1 MiB                                                                   | The payload a run starts with, and an event sent to a waiting run.     |
-| State kept per instance     | 100 MB on Workers Free, 1 GB on Workers Paid                            | Includes the stored output of every step.                              |
-| Sleep duration              | 365 days                                                                | The longest a `sleep` can last.                                        |
-| Wait for event timeout      | 1 second to 365 days                                                    |                                                                        |
-| Wall time per step          | Unlimited                                                               | A step is bound by Cloudflare's CPU time limit, not by elapsed time.   |
-| Concurrent instances        | 50,000 on Workers Paid                                                  | Instances that are waiting or paused do not count.                     |
-| New instances per second    | 300 per account, 100 per workflow on Workers Paid                       |                                                                        |
+| Limit                       | Value                                                                   | Notes                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Steps per workflow instance | 1,024 on Workers Free. On Workers Paid, 10,000 by default, up to 25,000 | Sleeps do not count. The Paid ceiling is set in the worker's `limits`.                                 |
+| Step result size            | 1 MiB                                                                   | Applies to a step's returned value (not to streams).                                                   |
+| Event payload size          | 1 MiB                                                                   | The payload a run starts with, and an event sent to a waiting run.                                     |
+| State kept per instance     | 100 MB on Workers Free, 1 GB on Workers Paid                            | Includes the stored output of every step.                                                              |
+| Sleep duration              | 365 days                                                                | The longest a `sleep` can last.                                                                        |
+| Wait for event timeout      | 1 second to 365 days                                                    |                                                                                                        |
+| Wall time per step          | Unlimited                                                               | A step is bound by Cloudflare's CPU time limit, not by elapsed time.                                   |
+| Step timeout                | 30 minutes in AwaitStep (Cloudflare's default is 10 minutes)            | A longer timeout is refused on save. Wait longer with Wait for Event, or check in a loop with a Sleep. |
+| Concurrent instances        | 50,000 on Workers Paid                                                  | Instances that are waiting or paused do not count.                                                     |
+| New instances per second    | 300 per account, 100 per workflow on Workers Paid                       |                                                                                                        |
 
 CPU time per step is the Workers CPU limit. See [Cloudflare's Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) for the current figure. A deploy setting, **CPU limit (ms)**, sets the limit per invocation for a deployment.
 
 ## Steps
 
-Every `flow.step` becomes one Cloudflare step. A step node is one step. A Loop is one step with its body's steps inside it, and each body step counts too, so a loop over N items takes about N steps. Parallel and Race are one step each, plus the steps inside them. Cloudflare does not count sleeps (`sleep` and `sleep_until`) toward the step limit.
+Every `flow.step` becomes one Cloudflare step. A step node is one step. A Loop or Parallel with steps inside is no step itself: each body or arm step counts, so a loop over N items takes about N steps. A Loop or Parallel of inline code only is one step. Cloudflare does not count sleeps (`sleep` and `sleep_until`) toward the step limit.
 
 To process a long list without using a step for each item, do the work for a batch of items inside one step. Step code is a module, so it can loop and use `Promise.all` itself:
 

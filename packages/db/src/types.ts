@@ -868,7 +868,7 @@ export type WorkflowRunStep = InferSelectModel<typeof workflowRunSteps>
 
 /** Provider step record kinds persisted per run ('do' covers plain steps). */
 /** `inline`: code of the run's body that is not a step (an inline node); it runs again on every replay. */
-export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
+export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline' | 'block'
 
 export type RunStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 

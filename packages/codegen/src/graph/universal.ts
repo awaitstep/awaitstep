@@ -5,6 +5,7 @@ import { validateBundle, projectBundleFiles } from '../bundle.js'
 import { triggerBundleFiles } from '../trigger-module.js'
 import { computeVarNames, createGenerationContext } from '../context.js'
 import { topologicalSort, upstreamVarNames } from '../dag.js'
+import { assertGenerationLimits } from '../generation-limits.js'
 import { indent } from '../format.js'
 import type { StepManifest, StepManifestEntry } from '../manifest.js'
 import { contentHash } from '../manifest.js'
@@ -128,6 +129,8 @@ export function generatePortableWorkflow(
 
 function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWorkflow {
   assertStepPathsFree(ir)
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir)
   const { templateResolver, envVarNames } = options
   const generators = options.generators ?? builtinGenerators
   const workflowId = sanitizeIdentifier(ir.metadata.name)
@@ -147,8 +150,14 @@ function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWo
       }
     : normalizedIR
 
+  // A loop is one too: its list is built only when something reads it, so a
+  // loop of inline code (one step) does not store a value nobody uses.
   const leanCandidates = new Set(
-    ir.nodes.filter((node) => node.type === 'step' && !inlineTargets.has(node.id)).map((n) => n.id),
+    ir.nodes
+      .filter(
+        (node) => (node.type === 'step' || node.type === 'loop') && !inlineTargets.has(node.id),
+      )
+      .map((n) => n.id),
   )
   const consumption = buildOutputConsumption(resolvedIR, varNameFor, upstream)
   const mustStore = (nodeId: string): boolean =>
@@ -300,7 +309,7 @@ function moduleImportFor(file: GeneratedFile): string {
 export const UNIVERSAL_FUNCTION_PATH = 'awaitstep/function.ts'
 
 /** Kinds whose value is always bound, whether or not anything reads it. */
-const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'race', 'loop'])
+const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'loop'])
 
 export type UniversalFunctionOptions = UniversalGenerateOptions
 
@@ -350,6 +359,8 @@ function generateFunction(
   manifest: StepManifest
 } {
   assertStepPathsFree(ir)
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir as unknown as WorkflowIR)
   const { templateResolver, envVarNames } = options
   const generators = options.generators ?? builtinGenerators
   // A Call Workflow / Call Function node, or code calling another artifact

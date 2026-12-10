@@ -1,5 +1,6 @@
 import type { NodeDefinition } from '../node-definition.js'
 import { MAX_STEP_RETRIES } from '../ceilings.js'
+import { DEFAULT_STEP_TIMEOUT_HINT, MAX_STEP_TIMEOUT_TEXT } from '../workflow-rules.js'
 
 /**
  * Calls another deployed function/script through the provider adapter. The
@@ -61,7 +62,8 @@ export const subScriptDefinition: NodeDefinition = {
     timeout: {
       type: 'string',
       label: 'Timeout',
-      placeholder: '5 minutes',
+      placeholder: DEFAULT_STEP_TIMEOUT_HINT,
+      description: `Per-attempt timeout, at most ${MAX_STEP_TIMEOUT_TEXT}.`,
       validation: { format: 'duration' },
     },
     params: {

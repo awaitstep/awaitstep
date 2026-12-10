@@ -56,11 +56,7 @@ export function buildContainerEdgeColors(nodes: FlowNode[], edges: Edge[]): Map<
       if (!type) break
 
       const isContainer =
-        type === 'branch' ||
-        type === 'parallel' ||
-        type === 'loop' ||
-        type === 'try_catch' ||
-        type === 'race'
+        type === 'branch' || type === 'parallel' || type === 'loop' || type === 'try_catch'
       const successors: { target: string; edgeId: string }[] = adj.get(currentId) ?? []
 
       for (const succ of successors) {

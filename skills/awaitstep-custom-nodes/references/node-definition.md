@@ -140,7 +140,8 @@ array, so a later field addition is not a breaking output change.
 ```
 
 A placed node with no explicit retry/timeout config uses these. Keep
-`defaultRetries` at 2 unless the integration needs otherwise.
+`defaultRetries` at 2 unless the integration needs otherwise. `defaultTimeout`
+is per attempt and at most `30 minutes`; a longer or unreadable one is refused.
 
 ## Validation
 

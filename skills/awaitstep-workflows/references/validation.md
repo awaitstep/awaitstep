@@ -77,10 +77,11 @@ which means the API accepts the document and the editor then blocks it.
 - The last entry should be the empty-condition `else`. Otherwise the Publish
   Check warns: "Add a last branch with no condition to cover every other case."
 
-### `parallel` and `race`
+### `parallel`
 
 - A `parallel` with no outgoing edge is refused. With one it warns: connect at
   least two arms, or use a plain chain.
+- There is no `race` node: a stored one is refused on save.
 
 ### `wait_for_event`
 

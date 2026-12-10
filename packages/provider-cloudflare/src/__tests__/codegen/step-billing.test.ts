@@ -49,9 +49,6 @@ const ir: WorkflowIR = {
       workflowName: 'ChildFlow',
       waitForCompletion: true,
     }),
-    node('rc', 'race', {}),
-    node('fast', 'step', { code: 'return "fast";' }),
-    node('slow', 'step', { code: 'return "slow";' }),
   ],
   edges: [
     { id: 'e1', source: 'fetch', target: 'work' },
@@ -66,9 +63,6 @@ const ir: WorkflowIR = {
     { id: 'e10', source: 'guard', target: 'risky', label: 'try' },
     { id: 'e11', source: 'guard', target: 'rescue', label: 'catch' },
     { id: 'e12', source: 'guard', target: 'child', label: 'then' },
-    { id: 'e13', source: 'child', target: 'rc' },
-    { id: 'e14', source: 'rc', target: 'fast' },
-    { id: 'e15', source: 'rc', target: 'slow' },
   ],
 }
 
@@ -96,7 +90,7 @@ describe('step billing audit', () => {
   const nodeIds = new Set(ir.nodes.map((n) => n.id))
 
   it('emits at least one durable step per billable node kind in the fixture', () => {
-    expect(labels.length).toBeGreaterThanOrEqual(10)
+    expect(labels.length).toBeGreaterThanOrEqual(9)
   })
 
   it('every emitted durable-step label maps to a user-visible node', () => {
@@ -111,8 +105,9 @@ describe('step billing audit', () => {
 
   it('the manifest claims every top-level labeled step', () => {
     for (const step of bundle.manifest!.steps) {
-      // An inline node reports under its label and is no step: nothing is billed for it.
-      if (step.stepName === undefined || step.kind === 'inline') continue
+      // An inline node or a block (a loop or parallel around steps of its own) reports under its label and
+      // is no step: nothing is billed for it.
+      if (step.stepName === undefined || step.kind === 'inline' || step.kind === 'block') continue
       // A loop body's label carries the iteration suffix in the text.
       expect(labels.map(withoutLoopSuffix)).toContain(step.stepName)
     }

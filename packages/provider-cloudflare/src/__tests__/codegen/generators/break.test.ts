@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { generateBreak, enterLoop, exitLoop } from '@awaitstep/codegen'
+import { generateBreak } from '@awaitstep/codegen'
 import type { WorkflowNode } from '@awaitstep/ir'
 
 const V = '1.0.0'
@@ -33,28 +33,15 @@ describe('generateBreak', () => {
     })
   })
 
-  describe('inside loop (break)', () => {
-    it('generates unconditional break', () => {
-      enterLoop()
-      expect(generateBreak(exitNode())).toBe('break;')
-      exitLoop()
-    })
-
-    it('generates conditional break', () => {
-      enterLoop()
-      const code = generateBreak(exitNode('poll_result.status === "complete"'))
-      expect(code).toBe('if (poll_result.status === "complete") break;')
-      exitLoop()
-    })
-
-    it('tracks nested loop depth', () => {
-      enterLoop()
-      enterLoop()
-      expect(generateBreak(exitNode())).toBe('break;')
-      exitLoop()
-      expect(generateBreak(exitNode())).toBe('break;')
-      exitLoop()
-      expect(generateBreak(exitNode())).toBe('return;')
+  describe('inside a loop', () => {
+    it.each([
+      ["in the loop's body", { leave: 'break;', setsFlag: false }, 'if (done) break;', false],
+      ["in a parallel's arm", { leave: '{ _loop_exit = true; return; }', setsFlag: true }, 'if (done) { _loop_exit = true; return; }', true], // prettier-ignore
+    ])('leaves the loop the way its context says: %s', (_where, exit, expected, marksUse) => {
+      const loopExit = { ...exit, flag: '_loop_exit', use: { used: false } }
+      expect(generateBreak(exitNode('done'), { loopExit })).toBe(expected)
+      // In an arm the Exit marks the flag as used, so the loop declares it.
+      expect(loopExit.use.used).toBe(marksUse)
     })
   })
 })

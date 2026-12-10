@@ -373,8 +373,6 @@ function createDefaultNode(
       }
     case 'break':
       return { ...base, name: 'New exit', data: { condition: '' } }
-    case 'race':
-      return { ...base, data: {} }
     case 'sub_workflow':
       return {
         ...base,

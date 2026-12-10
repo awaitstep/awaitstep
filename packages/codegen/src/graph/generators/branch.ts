@@ -86,7 +86,7 @@ export function collectBranchInlineTargets(ir: WorkflowIR): Set<string> {
   const inlineTargets = new Set<string>()
 
   const inlineLabels = new Set(['body', 'try', 'catch', 'finally'])
-  const containerTypes = new Set(['branch', 'parallel', 'try_catch', 'loop', 'race'])
+  const containerTypes = new Set(['branch', 'parallel', 'try_catch', 'loop'])
 
   for (const node of ir.nodes) {
     if (!containerTypes.has(node.type) && node.type !== 'wait_for_event') continue

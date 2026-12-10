@@ -172,6 +172,14 @@ export type {
 export { GENERATED_GRAPH_MODULES } from './runtime.js'
 export { extractImports, importBindings, importOrigin, mergeImports } from './imports.js'
 export { generatedNameProblems } from './generated-name-problems.js'
+export { placementProblems } from './placement-problems.js'
+export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'
+export {
+  MAX_CONTAINER_NESTING,
+  MAX_REPEATED_NODES,
+  assertGenerationLimits,
+  generationLimitProblems,
+} from './generation-limits.js'
 export { inlineStepNames, topLevelDeclarations } from './inline-declarations.js'
 export {
   expressionDiagnostics,
@@ -219,6 +227,11 @@ export { moduleInputReads, moduleInputNames } from './module-inputs.js'
 export type { ModuleInputReads } from './module-inputs.js'
 export {
   LOOP_COUNTER_VAR,
+  LOOP_TURNS_VAR,
+  LOOP_RESULTS_VAR,
+  LOOP_ROUND_VAR,
+  LOOP_EXIT_VAR,
+  subWorkflowInstanceVar,
   CATCH_ERROR_VAR,
   CATCH_BINDINGS,
   loopBindings,
@@ -261,8 +274,7 @@ export { generateHttp } from './graph/generators/http.js'
 export { generateWaitForEvent } from './graph/generators/wait-for-event.js'
 export { generateTryCatch } from './graph/generators/try-catch.js'
 export { generateLoop } from './graph/generators/loop.js'
-export { generateBreak, enterLoop, exitLoop } from './graph/generators/break.js'
-export { generateRace } from './graph/generators/race.js'
+export { generateBreak } from './graph/generators/break.js'
 export { generateParallel } from './graph/generators/parallel.js'
 export { isJsonLiteralBody } from './graph/generators/http-body.js'
 export {

@@ -1,6 +1,7 @@
 import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
+  graphHasCycle,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
   missingRequiredFields,
@@ -10,11 +11,18 @@ import {
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
   triggerProblems,
   validateArmsIntoJoins,
+  workflowRuleProblems,
   type NodeRegistry,
   type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import { generatedNameProblems, nestedStepProblem } from '@awaitstep/codegen'
+import {
+  generatedNameProblems,
+  nestedStepProblem,
+  generationLimitProblems,
+  inlineReturnProblems,
+  placementProblems,
+} from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
 import { findEntryNodeId } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
@@ -86,31 +94,10 @@ function parseDurationToSeconds(value: string | number): number {
 }
 
 function hasCycle(nodes: FlowNode[], edges: Edge[]): boolean {
-  const adj = new Map<string, string[]>()
-  for (const node of nodes) adj.set(node.id, [])
-  for (const edge of edges) {
-    adj.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const stack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    if (stack.has(nodeId)) return true
-    if (visited.has(nodeId)) return false
-    visited.add(nodeId)
-    stack.add(nodeId)
-    for (const neighbor of adj.get(nodeId) ?? []) {
-      if (dfs(neighbor)) return true
-    }
-    stack.delete(nodeId)
-    return false
-  }
-
-  for (const node of nodes) {
-    if (dfs(node.id)) return true
-  }
-  return false
+  return graphHasCycle(
+    nodes.map((node) => node.id),
+    edges,
+  )
 }
 
 function findEntryNode(nodes: FlowNode[], edges: Edge[]): string {
@@ -282,8 +269,22 @@ export function validateWorkflowForPublish(
     const name = ir.name
     const id = node.id
 
-    // Missing node definition check
-    if (!isBuiltinNodeType(ir.type) && nodeRegistry && !nodeRegistry.has(ir.type)) {
+    // Cloudflare's rules of Workflows, as the server's save refuses them: a
+    // Race node, and in a workflow a condition that changes on a replay or a
+    // step timeout over the cap.
+    const ruleProblems = workflowRuleProblems(ir as WorkflowNode, kind)
+    for (const problem of ruleProblems) {
+      // The issue list names the node already.
+      add('error', id, name, problem.message.replace(`${name}: `, ''))
+    }
+
+    // Missing node definition check (a removed Race node has its own message above)
+    if (
+      !isBuiltinNodeType(ir.type) &&
+      ir.type !== 'race' &&
+      nodeRegistry &&
+      !nodeRegistry.has(ir.type)
+    ) {
       add('error', id, name, `Node type "${ir.type}" isn’t installed.`)
     }
 
@@ -482,7 +483,7 @@ export function validateWorkflowForPublish(
     }
   }
 
-  // ── Names the generated code also binds ──
+  // ── Names the generated code also binds, and nodes it would run outside their container ──
   if (!hasCycle(nodes, edges)) {
     const irNodes = nodes.map((node) => node.data.irNode)
     const irEdges = edges.map((edge) => ({
@@ -492,12 +493,17 @@ export function validateWorkflowForPublish(
       ...(edge.label ? { label: String(edge.label) } : {}),
     }))
     const entryNodeId = findEntryNodeId(irNodes, irEdges)
-    for (const problem of generatedNameProblems({
-      nodes: irNodes,
-      edges: irEdges,
-      entryNodeId,
-      kind,
-    })) {
+    const graph = { nodes: irNodes, edges: irEdges, entryNodeId }
+    // A graph past the generator's limits is reported alone: the other
+    // checks walk it as the generator would, and can take as long on it.
+    const limits = generationLimitProblems(graph)
+    for (const problem of limits.length > 0
+      ? limits
+      : [
+          ...generatedNameProblems({ ...graph, kind }),
+          ...placementProblems(graph),
+          ...inlineReturnProblems({ ...graph, kind }),
+        ]) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }

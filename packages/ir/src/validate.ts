@@ -16,6 +16,7 @@ import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
+import { workflowRuleProblems } from './workflow-rules.js'
 
 /**
  * Names a loop item cannot take: the step module's own parameters, the
@@ -183,9 +184,11 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
 
   // Type-specific validation
   errors.push(...validateTryCatchNodes(ir))
-  errors.push(...validateLoopAndBreakNodes(ir))
+  for (const error of validateLoopAndBreakNodes(ir)) errors.push(error)
+  const kind = ir.kind === 'script' ? 'script' : 'workflow'
   for (const node of ir.nodes) {
     errors.push(...validateNodeData(node))
+    errors.push(...workflowRuleProblems(node, kind))
   }
 
   return errors
@@ -392,6 +395,7 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
   const nodeMap = new Map(ir.nodes.map((n) => [n.id, n]))
   const edgesBySource = groupEdgesBySource(ir)
+  const reportedInner = new Set<string>()
 
   for (const node of ir.nodes) {
     if (node.type !== 'loop') continue
@@ -408,11 +412,20 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
 
     // Data rules (loopType variants) live in validateNodeData.
 
-    // v1: disallow nested loops
-    const bodyNodes = collectContainedNodes(node.id, 'body', ir)
+    // v1: disallow nested loops. Each inner loop is reported once, against
+    // the first loop found around it, and the walk skips that loop's body
+    // (the inner loop's own walk covers it): n nested loops make n errors,
+    // in linear time.
+    const bodyNodes = collectContainedNodes(
+      node.id,
+      'body',
+      ir,
+      (edge) => edge.label === 'body' && nodeMap.get(edge.source)?.type === 'loop',
+    )
     for (const bodyNodeId of bodyNodes) {
       const bodyNode = nodeMap.get(bodyNodeId)
-      if (bodyNode?.type === 'loop') {
+      if (bodyNode?.type === 'loop' && !reportedInner.has(bodyNodeId)) {
+        reportedInner.add(bodyNodeId)
         errors.push({
           path: `nodes.${bodyNodeId}`,
           message: `Nested loops are not supported — loop "${bodyNode.name}" is inside loop "${node.name}"`,
@@ -468,33 +481,58 @@ export function buildContainmentMap(ir: ArtifactIR): Map<string, ContainerInfo> 
   return containment
 }
 
+interface GraphShape {
+  adj: Map<string, string[]>
+  inDegree: Map<string, number>
+  bySource: Map<string, ArtifactIR['edges']>
+}
+
+/** Built once per document: every container's walk reads the same graph. */
+const SHAPES = new WeakMap<ArtifactIR, GraphShape>()
+function graphShape(ir: ArtifactIR): GraphShape {
+  const known = SHAPES.get(ir)
+  if (known) return known
+  const adj = new Map<string, string[]>()
+  const inDegree = new Map<string, number>()
+  for (const node of ir.nodes) {
+    adj.set(node.id, [])
+    inDegree.set(node.id, 0)
+  }
+  for (const edge of ir.edges) {
+    adj.get(edge.source)?.push(edge.target)
+    inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  }
+  const shape = { adj, inDegree, bySource: groupEdgesBySource(ir) }
+  SHAPES.set(ir, shape)
+  return shape
+}
+
+/**
+ * The nodes inside a container's arms (those behind `label`, or all). The
+ * walk does not follow an edge `skip` accepts.
+ */
 function collectContainedNodes(
   containerId: string,
   label: string | undefined,
   ir: ArtifactIR,
+  skip?: (edge: ArtifactIR['edges'][number]) => boolean,
 ): Set<string> {
-  const adj = new Map<string, string[]>()
-  for (const node of ir.nodes) adj.set(node.id, [])
-  for (const edge of ir.edges) adj.get(edge.source)?.push(edge.target)
-
-  const labeledEdges = ir.edges.filter(
-    (e) => e.source === containerId && (label === undefined || e.label === label),
-  )
-  const startIds = labeledEdges.map((e) => e.target)
-
-  const inDegree = new Map<string, number>()
-  for (const node of ir.nodes) inDegree.set(node.id, 0)
-  for (const edge of ir.edges) inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  const { adj, inDegree, bySource } = graphShape(ir)
+  const startIds = (bySource.get(containerId) ?? [])
+    .filter((e) => label === undefined || e.label === label)
+    .map((e) => e.target)
 
   const contained = new Set<string>()
   const queue = [...startIds]
 
-  while (queue.length > 0) {
-    const id = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]!
     if (contained.has(id) || id === containerId) continue
     contained.add(id)
 
-    const successors = adj.get(id) ?? []
+    const successors = skip
+      ? (bySource.get(id) ?? []).filter((edge) => !skip(edge)).map((edge) => edge.target)
+      : (adj.get(id) ?? [])
     for (const succ of successors) {
       // Stop at nodes with in-degree > 1 that aren't direct targets (join nodes)
       if ((inDegree.get(succ) ?? 0) > 1 && !startIds.includes(succ)) continue
@@ -546,45 +584,46 @@ function topoSort(ir: ArtifactIR): string[] {
 }
 
 function detectCycle(ir: ArtifactIR): ValidationError | null {
-  const adjacency = new Map<string, string[]>()
-  for (const node of ir.nodes) {
-    adjacency.set(node.id, [])
+  if (
+    !graphHasCycle(
+      ir.nodes.map((node) => node.id),
+      ir.edges,
+    )
+  )
+    return null
+  return { path: 'edges', message: 'Workflow graph contains a cycle' }
+}
+
+/**
+ * Whether the edges between the given nodes form a cycle: a topological sort
+ * that can't place every node. Without recursion, so a long chain can't
+ * exhaust the stack. Edges to or from other ids are ignored.
+ */
+export function graphHasCycle(
+  nodeIds: readonly string[],
+  edges: readonly { source: string; target: string }[],
+): boolean {
+  const inDegree = new Map(nodeIds.map((id) => [id, 0]))
+  const next = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (!inDegree.has(edge.source) || !inDegree.has(edge.target)) continue
+    inDegree.set(edge.target, inDegree.get(edge.target)! + 1)
+    const list = next.get(edge.source)
+    if (list) list.push(edge.target)
+    else next.set(edge.source, [edge.target])
   }
-  for (const edge of ir.edges) {
-    adjacency.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const inStack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    visited.add(nodeId)
-    inStack.add(nodeId)
-
-    for (const neighbor of adjacency.get(nodeId) ?? []) {
-      if (!visited.has(neighbor)) {
-        if (dfs(neighbor)) return true
-      } else if (inStack.has(neighbor)) {
-        return true
-      }
+  const ready = [...inDegree].filter(([, count]) => count === 0).map(([id]) => id)
+  let placed = 0
+  while (ready.length > 0) {
+    const id = ready.pop()!
+    placed++
+    for (const target of next.get(id) ?? []) {
+      const left = inDegree.get(target)! - 1
+      inDegree.set(target, left)
+      if (left === 0) ready.push(target)
     }
-
-    inStack.delete(nodeId)
-    return false
   }
-
-  for (const node of ir.nodes) {
-    if (!visited.has(node.id)) {
-      if (dfs(node.id)) {
-        return {
-          path: 'edges',
-          message: 'Workflow graph contains a cycle',
-        }
-      }
-    }
-  }
-
-  return null
+  return placed < inDegree.size
 }
 
 function findUnreachableNodes(ir: ArtifactIR): string[] {

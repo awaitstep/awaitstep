@@ -334,6 +334,14 @@ export interface WorkflowContext<Env = Record<string, unknown>, Payload = unknow
    * failure. Not a step: `fn` runs again on every replay.
    */
   inline<T>(name: string, fn: () => T | Promise<T>): Promise<T>
+  /**
+   * Runs `fn` as the block `name`: a loop or parallel whose steps, sleeps and
+   * waits run as steps of their own, never inside another step. Notes the
+   * block's start and its end or failure so the run's page can show it once.
+   * Not a step: `fn` runs again on every replay, its steps answered from
+   * their records.
+   */
+  block<T>(name: string, fn: () => Promise<T>): Promise<T>
 }
 
 /** One generated workflow. */
@@ -361,6 +369,11 @@ export interface WorkflowHost extends PlatformHost {
    * a host that keeps no account of a run's steps has nothing to note. It must never throw.
    */
   mark?(name: string, what: InlineMark | 'failed', error?: unknown): void
+  /**
+   * Notes that a block (a loop or parallel run as plain code around its own
+   * steps) began, ended or threw. Optional, like {@link mark}, and must never throw.
+   */
+  markBlock?(name: string, what: InlineMark | 'failed', error?: unknown): void
   do<T>(name: string, config: StepConfig | undefined, fn: StepCallback<T>): Promise<T>
   sleep(name: string, duration: Duration): Promise<void>
   sleepUntil(name: string, at: Date | number): Promise<void>
@@ -415,11 +428,30 @@ export function createWorkflowContext<Env, Payload>(
     }
   }
 
+  const markBlock = (name: string, what: InlineMark | 'failed', error?: unknown): void => {
+    try {
+      host?.markBlock?.(name, what, error)
+    } catch {
+      // A run never fails over what is noted about it.
+    }
+  }
+
   return {
     env,
     event,
     step,
     mark,
+    async block(name, fn) {
+      markBlock(name, 'start')
+      try {
+        const out = await fn()
+        markBlock(name, 'end')
+        return out
+      } catch (err) {
+        markBlock(name, 'failed', err)
+        throw err
+      }
+    },
     async inline(name, fn) {
       mark(name, 'start')
       try {
@@ -637,19 +669,29 @@ const UNIT_MS: Record<string, number> = {
   w: 604_800_000,
 }
 
-/** A duration as the step config spells it (`"10 seconds"`, `500`), in milliseconds. */
-function durationMs(name: string, value: Duration): number {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value < 0) {
-      throw new TypeError(`Step "${name}": invalid duration ${value}`)
-    }
-    return value
-  }
+/**
+ * A duration as the step config spells it (`"10 seconds"`, `500`), in
+ * milliseconds; a number is milliseconds already. Null for one that can't be
+ * read (a negative or non-finite number, text in no known unit).
+ */
+export function durationToMs(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null
+  if (typeof value !== 'string') return null
   const match = DURATION.exec(value)
-  if (!match) throw new TypeError(`Step "${name}": unrecognised duration "${value}"`)
+  if (!match) return null
   const unit = match[2]!.toLowerCase()
   const key = unit.startsWith('m') && (unit === 'ms' || unit.startsWith('milli')) ? 'ms' : unit[0]!
   return Number(match[1]) * UNIT_MS[key]!
+}
+
+function durationMs(name: string, value: Duration): number {
+  const ms = durationToMs(value)
+  if (ms !== null) return ms
+  throw new TypeError(
+    typeof value === 'number'
+      ? `Step "${name}": invalid duration ${value}`
+      : `Step "${name}": unrecognised duration "${value}"`,
+  )
 }
 
 /**

@@ -152,12 +152,6 @@ export const SubScriptNode = memo(function SubScriptNode({ data, selected }: Nod
   )
 })
 
-export const RaceNode = memo(function RaceNode({ data, selected }: NodeProps<FlowNode>) {
-  const node = data.irNode
-  if (node.type !== 'race') return null
-  return <NodeBase label={node.name} nodeType={node.type} selected={selected} />
-})
-
 export const CustomNodeComponent = memo(function CustomNodeComponent({
   data,
   selected,
@@ -196,7 +190,6 @@ export const nodeTypes = {
   break: BreakNode,
   sub_workflow: SubWorkflowNode,
   sub_script: SubScriptNode,
-  race: RaceNode,
   custom: CustomNodeComponent,
   trigger: TriggerNode,
 }

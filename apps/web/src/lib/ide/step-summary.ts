@@ -135,8 +135,6 @@ export function nodeMeta(node: SummaryNode, options: NodeMetaOptions = {}): stri
       return armLine === null ? 'branch' : `branch · ${armLine}`
     case 'parallel':
       return armLine === null ? 'parallel' : `parallel · ${armLine}`
-    case 'race':
-      return armLine === null ? 'race' : `race · ${armLine}`
     case 'loop':
       return `loop ${text(node.data.loopType, 'forEach')}`
     case 'http_request':

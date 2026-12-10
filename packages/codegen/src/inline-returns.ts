@@ -1,0 +1,191 @@
+import {
+  isArmEdgeOf,
+  type ValidationError,
+  type WorkflowIR,
+  type WorkflowNode,
+} from '@awaitstep/ir'
+import { maskNonCode } from './code-text.js'
+import { containerArms, topologicalSort } from './dag.js'
+import { GenerateInputError } from './errors.js'
+import { exportPlan } from './graph/export-plan.js'
+import { maskRegexLiterals } from './inline-declarations.js'
+
+/** How far before a `{` a TypeScript return type is looked for. */
+const RETURN_TYPE_REACH = 200
+
+/** Words before `(…) {` that open a plain block, not a function's body. */
+const BLOCK_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'await'])
+
+/**
+ * Whether inline code has a `return` outside any function it defines: one
+ * that, pasted into the generated body, returns from the run itself. One
+ * pass over the code with strings, comments and regular expressions blanked.
+ */
+export function returnsFromBody(code: string): boolean {
+  if (!/\breturn\b/.test(code)) return false
+  const text = maskRegexLiterals(maskNonCode(code))
+  // Each `)` → its `(`, so the word before a `(…) {` is found in one step.
+  const openOf = new Map<number, number>()
+  const parens: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') parens.push(i)
+    else if (text[i] === ')' && parens.length > 0) openOf.set(i, parens.pop()!)
+  }
+  const wordBefore = (end: number): string => {
+    let i = end
+    while (i >= 0 && /\s/.test(text[i]!)) i -= 1
+    const last = i
+    while (i >= 0 && /[\w$]/.test(text[i]!)) i -= 1
+    return text.slice(i + 1, last + 1)
+  }
+  /** Whether the `{` at `at` opens a function's body. */
+  const opensFunction = (at: number): boolean => {
+    let i = at - 1
+    while (i >= 0 && /\s/.test(text[i]!)) i -= 1
+    if (text[i] === '>' && text[i - 1] === '=') return true
+    if (text[i] !== ')') {
+      // A TypeScript return type between the parameters and the body:
+      // `): Promise<T> {`. Looked for in a short stretch, so it stays linear.
+      const from = Math.max(0, at - RETURN_TYPE_REACH)
+      const typed = /\)\s*:[^;{}()=]*$/.exec(text.slice(from, at))
+      if (!typed) return false
+      const open = openOf.get(from + typed.index)
+      if (open === undefined) return false
+      // Only a named function or method has a return type there: a `(…) :`
+      // with no name before it is a ternary's branch (`c ? (a) : b`).
+      let before = open - 1
+      while (before >= 0 && /\s/.test(text[before]!)) before -= 1
+      const word = wordBefore(open - 1)
+      return text[before] === '>' || (word !== '' && !BLOCK_KEYWORDS.has(word))
+    }
+    const open = openOf.get(i)
+    if (open === undefined) return false
+    return !BLOCK_KEYWORDS.has(wordBefore(open - 1))
+  }
+  /** A `return` used as a name: `it.return()`, `{ return: 1 }`. */
+  const isName = (at: number): boolean => {
+    let before = at - 1
+    while (before >= 0 && /\s/.test(text[before]!)) before -= 1
+    let after = at + 6
+    while (after < text.length && /\s/.test(text[after]!)) after += 1
+    return text[before] === '.' || text[after] === ':'
+  }
+  const functions: boolean[] = []
+  let inFunction = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '{') {
+      const fn = opensFunction(i)
+      functions.push(fn)
+      if (fn) inFunction += 1
+    } else if (char === '}') {
+      if (functions.pop()) inFunction -= 1
+    } else if (
+      inFunction === 0 &&
+      char === 'r' &&
+      text.startsWith('return', i) &&
+      !/[\w$]/.test(text[i - 1] ?? '') &&
+      !/[\w$]/.test(text[i + 6] ?? '') &&
+      !isName(i)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Inline steps whose `return` would cut something short. Inline code is
+ * pasted into the generated body, so its `return` leaves the function it
+ * lands in: the run, a loop's body or a parallel's path. It may return only
+ * where nothing runs after it in that function — the last step of the run
+ * (its value is the output), or the last of a parallel's path (the path's
+ * value) — and never in a loop's body. In a Function the output it returns
+ * replaces the values marked "Return this value", so it may not return when
+ * any node is marked.
+ */
+export function inlineReturnProblems(
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'> & { kind?: string },
+): ValidationError[] {
+  const returning = ir.nodes.filter(
+    (node: WorkflowNode) =>
+      node.type === 'step' &&
+      node.data.inline === true &&
+      returnsFromBody(String(node.data.code ?? '')),
+  )
+  if (returning.length === 0) return []
+  let sorted: WorkflowNode[]
+  try {
+    sorted = topologicalSort(ir as WorkflowIR)
+  } catch (err) {
+    // A cycle is reported by validation; nothing runs in order here.
+    if (err instanceof GenerateInputError) return []
+    throw err
+  }
+  const arms = containerArms(ir as WorkflowIR)
+  const emitted = new Set(sorted.map((node) => node.id))
+  const lastTopLevel = sorted.filter((node) => !arms.has(node.id)).at(-1)?.id
+  const nodeById = new Map(ir.nodes.map((node) => [node.id, node]))
+  /** Where a node goes on to, beside its own arms: its chain, a join, `then`. */
+  const onward = new Map<string, string[]>()
+  for (const edge of ir.edges) {
+    const source = nodeById.get(edge.source)
+    if (!source || isArmEdgeOf(source.type, edge.label)) continue
+    const list = onward.get(edge.source)
+    if (list) list.push(edge.target)
+    else onward.set(edge.source, [edge.target])
+  }
+  /**
+   * What `id`'s return ends with nothing left to run in it: the run, a
+   * parallel's path, or `null` when something would still run after it.
+   */
+  const endsItsFunction = (id: string): 'run' | 'path' | null => {
+    let current = id
+    for (;;) {
+      const block = arms.get(current)
+      if (!block) return current === lastTopLevel ? 'run' : null
+      const owner = nodeById.get(block.owner)!
+      const next = onward.get(current) ?? []
+      // A parallel's path is a function of its own: a join after it runs
+      // after the whole parallel, not after this return.
+      if (owner.type === 'parallel') {
+        const continues = next.some((target) => {
+          const at = arms.get(target)
+          return at?.owner === block.owner && at.arm === block.arm
+        })
+        return continues ? null : 'path'
+      }
+      if (owner.type === 'loop') return null
+      // A branch, wait or try/catch: a plain block, so whatever follows
+      // the container follows this return too.
+      if (next.length > 0) return null
+      current = owner.id
+    }
+  }
+  const exportsValues = ir.kind === 'script' && exportPlan(ir).size > 0
+  return returning
+    .filter((node) => emitted.has(node.id))
+    .flatMap((node) => {
+      const path = `nodes.${node.id}.data.code`
+      const ends = endsItsFunction(node.id)
+      if (ends === null) {
+        return [
+          {
+            path,
+            nodeId: node.id,
+            message: `Inline step "${node.name}" returns while more is still to run: the \`return\` ends the run (or the loop or parallel path it is in) there and skips the rest. Remove the \`return\`, or make it a module step.`,
+          },
+        ]
+      }
+      if (exportsValues && ends === 'run') {
+        return [
+          {
+            path,
+            nodeId: node.id,
+            message: `Inline step "${node.name}" returns the Function's response, so the values marked "Return this value" would not be sent. Remove the \`return\`, or turn those switches off.`,
+          },
+        ]
+      }
+      return []
+    })
+}

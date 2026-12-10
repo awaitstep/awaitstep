@@ -38,7 +38,13 @@ const MAX_INSTANCE_ID = 100
 /** An error's name as kept. */
 const MAX_ERROR_NAME = 100
 
-const KIND = { do: 'do', sleep: 'sleep', event: 'waitForEvent', inline: 'inline' } as const
+const KIND = {
+  do: 'do',
+  sleep: 'sleep',
+  event: 'waitForEvent',
+  inline: 'inline',
+  block: 'block',
+} as const
 
 /**
  * One of the journal's events as a test session's entry printed it: whose run it is, the event, and whether

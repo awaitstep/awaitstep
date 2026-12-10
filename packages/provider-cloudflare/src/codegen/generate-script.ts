@@ -28,6 +28,7 @@ import {
   stepLabel,
   maskStepLabels,
   topologicalSort,
+  assertGenerationLimits,
   validateBundle,
   withoutComments,
   boundVarNames,
@@ -186,12 +187,12 @@ export interface ExportPlanEntry {
  * Container results that always bind, whether or not anything reads them.
  * A plain step's or custom node's unused value may be dropped, but a
  * container's awaited value is the node's output — the combined `allSettled`
- * array, the winning race value, the loop's last body return — and the
+ * array, the loop's list of round values — and the
  * generated graph should show it on the node's variable. Dropping the const
  * leaves the `await` with no handle in the code a person reads; a downstream
  * reference would keep it anyway, so this only changes what the preview shows.
  */
-const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'race', 'loop'])
+const RESULT_CONTAINERS: ReadonlySet<string> = new Set(['parallel', 'loop'])
 
 function generateScriptInternal(
   ir: ScriptIR,
@@ -204,6 +205,8 @@ function generateScriptInternal(
     : {}
   const { templateResolver, envVarNames, preview, triggerCode, retention, schedules } = opts
   const generators = opts.generators ?? builtinGenerators
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir as unknown as WorkflowIR)
   // A Call Workflow / Call Function node, or code calling another artifact
   // through `flow`: either way the context needs the platform adapter.
   const hasSubCalls = callsPlatform(ir.nodes)
@@ -292,7 +295,7 @@ function generateScriptInternal(
   //      decl to `X = ...` so the value escapes the block.
   //   3. Not exported, not referenced anywhere else: drop the assignment so
   //      the call becomes a bare `await ...;` — except a result container
-  //      (parallel/race/loop), whose bound value is the node's output.
+  //      (parallel/loop), whose bound value is the node's output.
   //   4. Not exported, referenced elsewhere: keep `const X = ...` (downstream
   //      nodes need the var) but don't include in return.
   //

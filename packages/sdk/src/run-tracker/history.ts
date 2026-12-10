@@ -44,16 +44,16 @@ const HISTORY_TRIES = 3
 /**
  * Whether the platform's own record is worth reading: the run is over and the tracker does not have all of it
  * (the platform ended it, a step is still open, or one never reported), or a reading has begun and is not done.
- * An inline node is no step to the platform, so one left open or never heard of is no reason to read: the
- * record has nothing of it.
+ * An inline node or a block is no step to the platform, so one left open or never heard of is no reason to
+ * read: the record has nothing of it.
  */
 export function wantsHistory(run: RunState, store: TrackerStore): boolean {
   if (!FINAL.has(run.status)) return false
   if (run.history) return !run.history.done
   return (
     run.endedBy === 'platform' ||
-    store.openSteps().some((s) => s.kind !== 'inline') ||
-    missingSteps(run, store).some((key) => !key.startsWith('inline:'))
+    store.openSteps().some((s) => s.kind !== 'inline' && s.kind !== 'block') ||
+    missingSteps(run, store).some((key) => !key.startsWith('inline:') && !key.startsWith('block:'))
   )
 }
 

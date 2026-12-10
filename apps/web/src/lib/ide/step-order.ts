@@ -44,7 +44,7 @@ export interface StepRow {
  * after the block, and the generated code treats it the same way (it is left
  * out of the arms and followed after them).
  */
-const FAN_OUT = new Set(['branch', 'parallel', 'race'])
+const FAN_OUT = new Set(['branch', 'parallel'])
 /** Nesting past this is not walked, so a pathological graph cannot overflow the stack. */
 const MAX_DEPTH = 100
 

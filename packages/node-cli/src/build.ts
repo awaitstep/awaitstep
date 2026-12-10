@@ -29,7 +29,7 @@ export async function build(nodesDir: string): Promise<BuildResult> {
     const bundles = JSON.parse(raw) as NodeBundle[]
 
     // `generate` refuses these, but nodes.local.json can be older than a
-    // builtin: a node bundled as `race` before `race` was built in would
+    // builtin: a node bundled as `trigger` before `trigger` was built in would
     // replace the builtin's definition while the builtin generator still ran.
     const clash = bundles.find((bundle) => isBuiltinNodeType(bundle.definition.id))
     if (clash) {

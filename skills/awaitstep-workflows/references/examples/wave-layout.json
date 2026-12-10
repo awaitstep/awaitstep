@@ -1,0 +1,102 @@
+{
+  "irVersion": 3,
+  "metadata": {
+    "name": "Wave order digest",
+    "description": "Two groups, load and report, each a column; the second starts at the top again, one column right.",
+    "version": 1,
+    "createdAt": "2026-12-09T19:00:00.000Z",
+    "updatedAt": "2026-12-09T19:00:00.000Z"
+  },
+  "entryNodeId": "parse",
+  "nodes": [
+    {
+      "id": "parse",
+      "type": "step",
+      "name": "parse",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function parse({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return { account_id: payload.accountId, since: payload.since ?? null }\n}\n"
+      }
+    },
+    {
+      "id": "read_orders",
+      "type": "http_request",
+      "name": "read_orders",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "method": "GET",
+        "url": "https://api.example.com/accounts/{{parse.account_id}}/orders?since={{parse.since}}",
+        "durable": true,
+        "retryLimit": 1,
+        "timeout": "30 seconds"
+      }
+    },
+    {
+      "id": "summarize",
+      "type": "step",
+      "name": "summarize",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function summarize({ inputs }) {\n  const orders = Array.isArray(inputs.read_orders) ? inputs.read_orders : []\n  const total = orders.reduce((sum, order) => sum + Number(order.total ?? 0), 0)\n  return { count: orders.length, total }\n}\n"
+      }
+    },
+    {
+      "id": "post_digest",
+      "type": "slack",
+      "name": "post_digest",
+      "position": {
+        "x": 300,
+        "y": 180
+      },
+      "version": "1.1.0",
+      "provider": "cloudflare",
+      "data": {
+        "action": "Send Message",
+        "channel": "C01234BILL",
+        "text": "{{summarize.count}} orders, {{summarize.total}} total since {{parse.since}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "h-e1",
+      "source": "parse",
+      "target": "read_orders"
+    },
+    {
+      "id": "h-e2",
+      "source": "read_orders",
+      "target": "summarize"
+    },
+    {
+      "id": "h-e3",
+      "source": "summarize",
+      "target": "post_digest"
+    }
+  ],
+  "runtime": {
+    "provider": "cloudflare",
+    "env": [
+      {
+        "name": "SLACK_BOT_TOKEN",
+        "secret": true,
+        "required": true
+      }
+    ]
+  }
+}

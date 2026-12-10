@@ -1,5 +1,10 @@
 import type { WorkflowNode } from '@awaitstep/ir'
-import { derivedStepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
+import {
+  derivedStepLabel,
+  subWorkflowInstanceVar,
+  type GenerateMode,
+  type GenerationContext,
+} from '../internal.js'
 
 /**
  * A call to another deployed workflow, provider-neutrally. The generated code
@@ -35,7 +40,7 @@ export function generateSubWorkflow(
     return `const ${varName} = await flow.startWorkflow(${options});`
   }
 
-  const instanceVar = `${varName}_instance`
+  const instanceVar = subWorkflowInstanceVar(varName)
   const lines = [
     `const ${instanceVar} = await flow.step("${derivedStepLabel(node, 'create')}", () => flow.startWorkflow(${options}));`,
   ]

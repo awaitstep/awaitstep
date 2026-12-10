@@ -11,7 +11,6 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   sleep_until: 'Sleep Until',
   branch: 'Branch',
   parallel: 'Parallel',
-  race: 'Race',
   loop: 'Loop',
   try_catch: 'Try/Catch',
   break: 'Exit',

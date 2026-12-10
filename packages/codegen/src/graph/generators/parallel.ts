@@ -9,5 +9,5 @@ export function generateParallel(
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
   mode: GenerateMode = 'workflow',
 ): string {
-  return generatePromiseContainer(node, ir, ctx, 'allSettled', generateNode, mode)
+  return generatePromiseContainer(node, ir, ctx, generateNode, mode)
 }

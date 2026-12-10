@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  declaresBinding,
   deepestBracket,
   defaultFunctionHeader,
   maskNonCode,
@@ -88,5 +89,26 @@ describe('mentionsIdentifier', () => {
     expect(mentionsIdentifier('$users + a$user + user_2', '$user')).toBe(false)
     expect(mentionsIdentifier('username', 'user')).toBe(false)
     expect(mentionsIdentifier('anything', '')).toBe(false)
+  })
+})
+
+describe('declaresBinding', () => {
+  it.each([
+    ['a const at the start', 'const Fetch = await flow.step("Fetch")', true],
+    ['an indented let on a later line', 'await x;\n  let Fetch = 1;', true],
+    ['a longer name that starts the same', 'const Fetch_2 = 1', false],
+    ['the name only read', 'return Fetch;', false],
+    ['the declaration inside a string on one line', 'log("const Fetch = 1")', false],
+  ])('answers %s', (_what, code, expected) => {
+    expect(declaresBinding(code, 'Fetch')).toBe(expected)
+  })
+
+  it('answers in linear time on a long run of newlines from user text', () => {
+    // A Call Workflow's input is emitted raw (a save allows about 500k escaped newlines). A
+    // pattern quadratic in the run takes seconds on 50k; a linear one takes milliseconds.
+    const code = `const Run_instance = await start({ a: 1${'\n'.repeat(50_000)}});\nconst Run = 1;`
+    const started = performance.now()
+    expect(declaresBinding(code, 'Run')).toBe(true)
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

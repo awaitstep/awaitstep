@@ -73,21 +73,28 @@ export function journaledHost(
     if (!replayed) journal.waiting(ref, until)
     return replayed
   }
-  /** The inline nodes that have begun and not ended, by name: an end is the end of the one begun last. */
+  /**
+   * The inline nodes and blocks that have begun and not ended, by kind and name: an end is the end of the one
+   * begun last.
+   */
   const begun = new Map<string, StepRef[]>()
-  return {
-    mark(name, what, error) {
+  const marker =
+    (kind: 'inline' | 'block') =>
+    (name: string, what: 'start' | 'end' | 'failed', error?: unknown): void => {
       if (what === 'start') {
-        const ref = journal.ref(nameOf(name), 'inline')
-        const open = begun.get(ref.name) ?? []
-        begun.set(ref.name, open)
+        const ref = journal.ref(nameOf(name), kind)
+        const open = begun.get(`${kind}:${ref.name}`) ?? []
+        begun.set(`${kind}:${ref.name}`, open)
         open.push(ref)
         journal.marked(ref, 'start')
         return
       }
-      const ref = begun.get(stepName(nameOf(name)))?.pop()
+      const ref = begun.get(`${kind}:${stepName(nameOf(name))}`)?.pop()
       if (ref) journal.marked(ref, what, error === undefined ? undefined : errorOf(error))
-    },
+    }
+  return {
+    mark: marker('inline'),
+    markBlock: marker('block'),
     startWorkflow: (options) => host.startWorkflow(options),
     workflowStatus: (instanceId, options) => host.workflowStatus(instanceId, options),
     getInstance: (instanceId, options) => host.getInstance(instanceId, options),

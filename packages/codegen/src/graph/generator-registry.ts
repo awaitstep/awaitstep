@@ -10,7 +10,6 @@ import { generateWaitForEvent } from './generators/wait-for-event.js'
 import { generateTryCatch } from './generators/try-catch.js'
 import { generateLoop } from './generators/loop.js'
 import { generateBreak } from './generators/break.js'
-import { generateRace } from './generators/race.js'
 import { generateSubWorkflow } from './generators/sub-workflow.js'
 import { generateSubScript } from './generators/sub-script.js'
 
@@ -33,10 +32,9 @@ const builtinGeneratorFns: Record<BuiltinNodeType, (args: NodeGeneratorArgs) => 
   wait_for_event: ({ node, ir, ctx, recurse }) => generateWaitForEvent(node, ir, ctx, recurse),
   try_catch: ({ node, ir, ctx, recurse }) => generateTryCatch(node, ir, ctx, recurse),
   loop: ({ node, ir, ctx, recurse, mode }) => generateLoop(node, ir, ctx, recurse, mode),
-  break: ({ node }) => generateBreak(node),
+  break: ({ node, ctx }) => generateBreak(node, ctx),
   sub_workflow: ({ node, ctx, mode }) => generateSubWorkflow(node, ctx, mode),
   sub_script: ({ node, ctx, mode }) => generateSubScript(node, ctx, mode),
-  race: ({ node, ir, ctx, recurse, mode }) => generateRace(node, ir, ctx, recurse, mode),
 }
 
 /** Builds a registry preloaded with the provider-neutral builtin set. */

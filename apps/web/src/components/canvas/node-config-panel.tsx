@@ -399,9 +399,7 @@ function NodeConfigBody({
         {irNode.type === 'branch' ? (
           <BranchFields node={irNode} onUpdateField={updateData} />
         ) : irNode.type === 'parallel' ? (
-          <ForkFields hint="Connect several nodes to this output to run them at the same time. Branches aren’t durable on their own. Use separate Workflow instances for durable parallelism." />
-        ) : irNode.type === 'race' ? (
-          <ForkFields hint="Connect several nodes to this output to run them at the same time. The first to finish wins, and the other branches are abandoned." />
+          <ForkFields hint="Connect several nodes to this output to run them at the same time. Each step in an arm runs as its own step." />
         ) : irNode.type === 'wait_for_event' ? (
           <>
             {definition && (
@@ -781,7 +779,7 @@ function BranchFields({
   )
 }
 
-// ── Parallel / Race — continuation edge management ──
+// ── Parallel — continuation edge management ──
 
 function ForkFields({ hint }: { hint: string }) {
   const { targetOptions, getTargetForLabel, setTargetForLabel } = useEdgeManagement()

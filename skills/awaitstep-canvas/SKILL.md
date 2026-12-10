@@ -57,17 +57,28 @@ each edge's sides from where its two nodes sit, and it can only draw two:
   but to the left has no side of its own and is drawn as a hook underneath -
   which is why a run never steps back left.
 
-A straight line of nine nodes runs off the screen, so walk the graph in runs of
-**two or three**, then turn: right, right, down, right, right, down. A turn only
-ever goes **right or down**. A serpentine that comes back left cannot be drawn;
-the staircase is what reads - and it stays a staircase when the run has arms: a
-container still fans its arms down, the spine just turns beside it.
+**Group by what the nodes do.** Split the flow into its actions - load the
+order, decide, charge, tell the customer - and lay each action out as one
+group of two or three nodes. A reader then sees the steps of the flow, not a
+line of boxes. Turn between groups, not at a fixed count. Arrange the groups
+so the whole graph fits on about one screen, with no long scroll across or
+down. A straight line of nine nodes does neither. Two arrangements read:
+
+- **Staircase** - each group a row going right, the next group one step down.
+- **Wave** - each group a column going down, the next group starting at the
+  top again, one column to the right: down, up, down, like a W.
+
+Pick the one that keeps this graph compact; either is fine. Within a group a
+step goes only **right** (staircase) or **down** (wave). The step up to the
+next wave column is drawn right -> left, since the target sits to the right
+and above. A serpentine that comes back left cannot be drawn. A container
+still fans its arms down under it in both.
 
 **Down** (three nodes or fewer)
 
 - The entry at `{ "x": 0, "y": 0 }`; each next node 180 lower, same `x`.
 - A lone node takes a column 260 wide (220 plus a gap). A node with arms
-  (`branch`, `parallel`, `race`, `try_catch`) is as wide as its arms side by
+  (`branch`, `parallel`, `try_catch`) is as wide as its arms side by
   side, and an arm is as wide as its widest node.
 - **Arms** sit left to right in edge order, centred under their parent, one row
   below it: lay their widths side by side from `parent.x - total/2`, and put
@@ -77,19 +88,32 @@ container still fans its arms down, the spine just turns beside it.
   that ends in a `parallel`, `try_catch` or `loop` reaches the join through
   that node's `then` edge.
 
-**Staircase** (the default)
+**Staircase**
 
-- Runs of two or three nodes to the right, `x` stepping 300, the same `y`.
-  Then one step down, `y` stepping 180, same `x`. Repeat.
+- Each group runs to the right, `x` stepping 300, the same `y`. Then one step
+  down, `y` stepping 180, same `x`, for the next group. Repeat.
 - The turn is what keeps it on screen: three right, one down, three right reads
   as a block; nine right reads as a runway.
 - A block at the end of a run fans its arms **down** under it, exactly as in
   **Down**; its join returns to the run at `x: block.x + 300`.
+- Its arms sit side by side on one line under it, so they count in the run: a
+  branch with two arms takes two of the run's three places, and the next block
+  starts the next run rather than putting four arms on one line.
+
+**Wave**
+
+- Each group runs down, `y` stepping 180, the same `x`.
+- The next group starts on the top row of the previous one, one column to the
+  right: `x` + 300, or past the widest arm of a block in the previous group.
+- A block fans its arms down under it, exactly as in **Down**; its join comes
+  below the deepest arm, at the block's `x`.
 
 **Either layout**
 
 - **A loop's** body goes below the loop in the same column; its `then`
   continues below the deepest body node.
+- **A group is one action.** Do not split one action across a turn, and do not
+  run two actions together in one line to save a turn.
 - **Inserting** a node into a chain: give it the old node's spot and move
   everything after it, and below the join, one step on - 180 down, 300 across.
 - **Adding an arm:** put it in its place in `data.branches` (before the
@@ -99,17 +123,19 @@ container still fans its arms down, the spine just turns beside it.
   byte-identical.
 - **Check before saving:** no two boxes closer than 240 across and 90 down,
   every node on an edge, every edge either beside its source or below it, and
-  no run of more than three nodes on one line.
+  no chain of more than three nodes, each leading to the next, in one straight
+  line (an arm or a loop's body running down is the exception). The tops of a
+  wave's columns line up across, but they do not lead into each other.
 
 ### Edges that mean something
 
-| Node              | Arms                                                  | Way on |
-| ----------------- | ----------------------------------------------------- | ------ |
-| `branch`          | one per `data.branches[].label`, in order             | `then` |
-| `parallel`/`race` | any label except `then`, any number                   | `then` |
-| `try_catch`       | `try`, `catch`, `finally`                             | `then` |
-| `loop`            | `body`                                                | `then` |
-| `wait_for_event`  | `onEvent`, `onTimeout` (or the node's `*Node` fields) | `then` |
+| Node             | Arms                                                  | Way on |
+| ---------------- | ----------------------------------------------------- | ------ |
+| `branch`         | one per `data.branches[].label`, in order             | `then` |
+| `parallel`       | any label except `then`, any number                   | `then` |
+| `try_catch`      | `try`, `catch`, `finally`                             | `then` |
+| `loop`           | `body`                                                | `then` |
+| `wait_for_event` | `onEvent`, `onTimeout` (or the node's `*Node` fields) | `then` |
 
 A branch arm's edge label must equal a branch label. An arm may not lead
 straight into a step another path reaches; put a step inside the arm first. A
