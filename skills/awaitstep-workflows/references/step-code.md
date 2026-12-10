@@ -109,8 +109,9 @@ Inside a container the block adds bindings:
 - a loop body: `inputs.<itemVar>` (the loop's `itemVar`, default `item`) and
   `inputs.index`; the loop's `indexVar` field does not rename the input;
 - a catch arm: `inputs.error`;
-- inline code inside those blocks uses the loop's item name and `index`, and
-  `error` in a catch arm.
+- inline code inside those blocks reads the loop's item by its name and the
+  error as `err` in a catch arm. It has no index: a body that needs the round's
+  number is a module step reading `inputs.index`.
 
 An upstream step named like a binding loses to the binding, by design.
 
@@ -120,10 +121,14 @@ An upstream step named like a binding loses to the binding, by design.
 
 ```ts
 const total = items.reduce((sum, item) => sum + item.price, 0)
-return { total }
 ```
 
-Inline code runs in the surrounding body. It has no retry, no timeout and no
+Inline code runs in the surrounding body, and what it declares stays in scope
+for the nodes after it. A `return` in it leaves the function it lands in: the run,
+a loop's body or a parallel's path. So it may return only where nothing runs
+after it: the last step of the run (its value is the run's output), or the
+last of a parallel's path (the path's value). Anywhere else, and anywhere in a
+loop's body, it is refused. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 

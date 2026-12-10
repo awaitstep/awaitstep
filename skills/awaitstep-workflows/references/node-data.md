@@ -170,7 +170,7 @@ answer, write one `step` whose code uses `Promise.race`.
 
 No data. Arms are labelled `try`, `catch` and `finally`; `then` continues after
 the block. A step in the catch arm reads the error as `inputs.error` (or
-`error` in inline code). Use it for failures the graph should handle rather
+`err` in inline code). Use it for failures the graph should handle rather
 than fail the run.
 
 **Scope: arm values do not cross.** A step sees only what ran before the block
