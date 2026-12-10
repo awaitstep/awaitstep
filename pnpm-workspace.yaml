@@ -77,3 +77,5 @@ minimumReleaseAgeExclude:
   - '@better-auth/prisma-adapter@1.7.29'
   - '@better-auth/telemetry@1.7.29'
   - better-auth@1.7.29
+  - '@tanstack/react-virtual@3.14.34'
+  - '@tanstack/virtual-core@3.20.0'

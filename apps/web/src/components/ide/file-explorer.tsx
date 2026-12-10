@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { STEP_SOURCE_DIR } from '@awaitstep/ir'
 import {
@@ -23,6 +23,7 @@ import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeExplorerStore } from '../../stores/ide-explorer-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useIdeStepsStore } from '../../stores/ide-steps-store'
+import { useWindowedRows } from '../../hooks/use-windowed-rows'
 import { appendsAfter } from '../../lib/ide/step-placements'
 import { RenameRow } from './file-explorer-rename'
 import { CreateRow } from './file-explorer-create'
@@ -185,14 +186,31 @@ export function FileExplorer({
       ? activeKey
       : (rows[0]?.key ?? null)
 
+  // Only the rows in view are drawn: a project with 2,000 step files would
+  // otherwise put every row in the page. The rows focus or menus need stay drawn.
+  const rowKeys = useMemo(() => rows.map((row) => row.key), [rows])
+  const windowed = useWindowedRows({
+    keys: rowKeys,
+    scrollRef: treeRef,
+    pinned: [
+      tabKey,
+      focusedKey,
+      menuKey,
+      createAnchor?.key,
+      renaming ? rowKey('project', renaming) : null,
+    ],
+  })
+
   function focusRow(key: string) {
-    const nodes = treeRef.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []
-    for (const node of nodes) {
-      if (node.dataset.rowKey === key) {
-        node.focus()
-        return
+    windowed.reveal(key, () => {
+      const nodes = treeRef.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []
+      for (const node of nodes) {
+        if (node.dataset.rowKey === key) {
+          node.focus()
+          return
+        }
       }
-    }
+    })
   }
 
   // The tree is kept mounted but hidden while Search shows, and a hidden row
@@ -518,55 +536,68 @@ export function FileExplorer({
         role="tree"
         aria-label="Project files"
         onKeyDown={handleKeyDown}
-        className="min-h-0 flex-1 overflow-auto py-1"
+        className="min-h-0 flex-1 overflow-auto"
       >
-        {rows.map((row) => (
-          <Fragment key={row.key}>
-            {canEdit && row.kind === 'file' && row.path === renaming ? (
-              <RenameRow
-                path={row.path}
-                role={row.node!.role}
-                existing={existing}
-                depth={row.depth}
-                onSubmit={(to) => submitRename(row.path, to)}
-                onCancel={handleCancelRename}
-              />
-            ) : (
-              <ExplorerRow
-                row={row}
-                tabbable={row.key === tabKey}
-                active={row.section === 'project' && row.path === activePath && row.kind === 'file'}
-                selected={
-                  row.kind !== 'section' &&
-                  selected?.path === row.path &&
-                  selected.section === row.section
-                }
-                dirty={row.kind === 'file' && dirty.has(row.path)}
-                virtual={row.kind === 'file' && virtual.has(row.path)}
-                step={
-                  row.section === 'project' &&
-                  (row.kind === 'file' ? stepPaths.has(row.path) : row.path === STEP_SOURCE_DIR)
-                }
-                actions={rowActions}
-                newMenu={newMenu}
-                onNewStepAfter={handleNewStepAfter}
-                onOpenStepPicker={canEdit ? handleOpenStepPicker : undefined}
-                stepNode={stepNodeForRow(row, stepNodeByPath, sync)}
-                menuOpen={menuKey === row.key}
-                onMenuOpenChange={handleMenuOpenChange}
-                onActivate={handleActivate}
-                onFocusRow={handleFocusRow}
-              />
-            )}
-            {createAnchor?.key === row.key && createRow}
-            {row.key === sectionKey('project') && project.length === 0 && !create && (
-              <ProjectEmptyState canEdit={canEdit} onCreate={handleNewFile} />
-            )}
-            {row.key === sectionKey('generated') &&
-              generated.length === 0 &&
-              !collapsed.has(row.key) && <GeneratedEmptyState />}
-          </Fragment>
-        ))}
+        <div className="relative w-full" style={{ height: windowed.totalSize }}>
+          {windowed.items.map((item) => {
+            const row = rows[item.index]!
+            return (
+              <div
+                key={row.key}
+                data-index={item.index}
+                ref={windowed.measureElement}
+                className="absolute left-0 top-0 w-full"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                {canEdit && row.kind === 'file' && row.path === renaming ? (
+                  <RenameRow
+                    path={row.path}
+                    role={row.node!.role}
+                    existing={existing}
+                    depth={row.depth}
+                    onSubmit={(to) => submitRename(row.path, to)}
+                    onCancel={handleCancelRename}
+                  />
+                ) : (
+                  <ExplorerRow
+                    row={row}
+                    tabbable={row.key === tabKey}
+                    active={
+                      row.section === 'project' && row.path === activePath && row.kind === 'file'
+                    }
+                    selected={
+                      row.kind !== 'section' &&
+                      selected?.path === row.path &&
+                      selected.section === row.section
+                    }
+                    dirty={row.kind === 'file' && dirty.has(row.path)}
+                    virtual={row.kind === 'file' && virtual.has(row.path)}
+                    step={
+                      row.section === 'project' &&
+                      (row.kind === 'file' ? stepPaths.has(row.path) : row.path === STEP_SOURCE_DIR)
+                    }
+                    actions={rowActions}
+                    newMenu={newMenu}
+                    onNewStepAfter={handleNewStepAfter}
+                    onOpenStepPicker={canEdit ? handleOpenStepPicker : undefined}
+                    stepNode={stepNodeForRow(row, stepNodeByPath, sync)}
+                    menuOpen={menuKey === row.key}
+                    onMenuOpenChange={handleMenuOpenChange}
+                    onActivate={handleActivate}
+                    onFocusRow={handleFocusRow}
+                  />
+                )}
+                {createAnchor?.key === row.key && createRow}
+                {row.key === sectionKey('project') && project.length === 0 && !create && (
+                  <ProjectEmptyState canEdit={canEdit} onCreate={handleNewFile} />
+                )}
+                {row.key === sectionKey('generated') &&
+                  generated.length === 0 &&
+                  !collapsed.has(row.key) && <GeneratedEmptyState />}
+              </div>
+            )
+          })}
+        </div>
       </div>
       <LimitsFooter usage={usage} />
     </div>
