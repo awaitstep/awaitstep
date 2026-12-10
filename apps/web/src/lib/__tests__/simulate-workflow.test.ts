@@ -88,6 +88,34 @@ describe('simulateWorkflow', () => {
     expect(result.paths.every((p) => p.completed)).toBe(true)
   })
 
+  it('keeps the branch arms in order, each path labelled with its arm', () => {
+    const nodes = [
+      makeBranchNode(),
+      makeStepNode('t1', 'Yes Target'),
+      makeStepNode('t2', 'No Target'),
+      makeStepNode('end', 'End'),
+    ]
+    const edges = [
+      makeEdge('b1', 't1', 'yes'),
+      makeEdge('b1', 't2', 'no'),
+      makeEdge('t1', 'end'),
+      makeEdge('t2', 'end'),
+    ]
+    const result = simulateWorkflow(nodes, edges)
+    expect(result.paths.map((p) => [p.label, p.steps.map((step) => step.index)])).toEqual([
+      ['Check → [yes] → Yes Target → End', [0, 1, 2]],
+      ['Check → [no] → No Target → End', [0, 1, 2]],
+    ])
+  })
+
+  it('walks a 20,000-node chain without running out of stack', () => {
+    const nodes = Array.from({ length: 20_000 }, (_, i) => makeStepNode(`n${i}`))
+    const edges = nodes.slice(1).map((node, i) => makeEdge(`n${i}`, node.id))
+    const result = simulateWorkflow(nodes, edges)
+    expect(result.paths).toHaveLength(1)
+    expect(result.paths[0]!.steps).toHaveLength(20_000)
+  })
+
   it('treats parallel forks as one path with every fork reached', () => {
     const nodes = [makeNode('p1', 'parallel', 'Fan Out'), makeStepNode('t1'), makeStepNode('t2')]
     const edges = [makeEdge('p1', 't1'), makeEdge('p1', 't2')]

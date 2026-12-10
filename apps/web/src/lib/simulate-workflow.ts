@@ -94,8 +94,8 @@ function findSimulationEntry(nodes: FlowNode[], edges: Edge[]): string {
   for (const root of roots) {
     const visited = new Set<string>()
     const queue = [root.id]
-    while (queue.length > 0) {
-      const id = queue.shift()!
+    for (let head = 0; head < queue.length; head++) {
+      const id = queue[head]!
       if (!visited.has(id)) {
         visited.add(id)
         for (const n of adj.get(id) ?? []) queue.push(n)
@@ -121,8 +121,8 @@ function walkForReachability(
   visited: Set<string>,
 ): void {
   const queue = [startId]
-  while (queue.length > 0) {
-    const id = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]!
     if (visited.has(id)) continue
     visited.add(id)
     for (const edge of outEdges.get(id) ?? []) {
@@ -156,51 +156,73 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
 
   let pathCount = 0
 
-  function dfs(
-    nodeId: string,
-    steps: SimulationStep[],
-    labelParts: string[],
-    visited: Set<string>,
-    continuationId?: string,
-  ) {
-    if (pathCount >= MAX_PATHS) return
+  // One path at a time, depth first, without recursion so a long chain can't
+  // exhaust the stack. The path so far (its nodes, steps and label) is shared
+  // and undone when a branch's path is finished, instead of copied per node.
+  type Task =
+    | { kind: 'visit'; nodeId: string; continuationId?: string; branchLabel?: string }
+    | { kind: 'leave'; nodeId: string; labels: number }
+  const onPath = new Set<string>()
+  const steps: SimulationStep[] = []
+  const labelParts: string[] = []
+  const tasks: Task[] = []
+  const visit = (nodeId: string, continuationId?: string, branchLabel?: string) =>
+    tasks.push({ kind: 'visit', nodeId, continuationId, branchLabel })
+  const finish = (completed: boolean) => {
+    pathCount++
+    if (pathCount <= MAX_PATHS) {
+      paths.push({
+        id: `path-${pathCount}`,
+        label: labelParts.join(' → '),
+        steps: [...steps],
+        completed,
+      })
+    }
+  }
+
+  visit(findSimulationEntry(nodes, edges))
+  while (tasks.length > 0) {
+    const task = tasks.pop()!
+    if (task.kind === 'leave') {
+      onPath.delete(task.nodeId)
+      steps.pop()
+      labelParts.length -= task.labels
+      continue
+    }
+    if (pathCount >= MAX_PATHS) continue
+    const { nodeId, continuationId } = task
 
     const node = nodeMap.get(nodeId)
-    if (!node) return
+    if (!node) continue
 
-    if (visited.has(nodeId)) {
+    if (onPath.has(nodeId)) {
       issues.push({
         nodeId,
         nodeName: node.data.irNode.name,
         message: `"${node.data.irNode.name}" loops back on itself. Remove a connection to break the loop.`,
       })
       // Finalize incomplete path
-      pathCount++
-      if (pathCount <= MAX_PATHS) {
-        paths.push({
-          id: `path-${pathCount}`,
-          label: labelParts.join(' → '),
-          steps: [...steps],
-          completed: false,
-        })
-      }
-      return
+      if (task.branchLabel !== undefined) labelParts.push(task.branchLabel)
+      finish(false)
+      if (task.branchLabel !== undefined) labelParts.pop()
+      continue
     }
 
-    visited.add(nodeId)
+    onPath.add(nodeId)
     allVisitedNodeIds.add(nodeId)
-
     const { status, detail } = getStepDetail(node)
-    const step: SimulationStep = {
+    steps.push({
       nodeId,
       nodeName: node.data.irNode.name,
       nodeType: node.data.irNode.type,
       status,
       detail,
       index: steps.length,
-    }
-    const newSteps = [...steps, step]
-    const newLabel = [...labelParts, node.data.irNode.name]
+    })
+    if (task.branchLabel !== undefined) labelParts.push(task.branchLabel)
+    labelParts.push(node.data.irNode.name)
+    // Undone after everything this node leads to (pushed below, so popped first).
+    tasks.push({ kind: 'leave', nodeId, labels: task.branchLabel !== undefined ? 2 : 1 })
 
     const ir = node.data.irNode
     const nodeOutEdges = outEdges.get(nodeId) ?? []
@@ -219,28 +241,12 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
             message: `Branch "${ir.name}" has no connections out. Connect it or remove it.`,
           })
         }
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: false,
-          })
-        }
+        finish(false)
       } else {
-        for (const branch of connectedBranches) {
-          if (pathCount >= MAX_PATHS) break
+        // Last pushed runs first: push in reverse to keep the branches' order.
+        for (const branch of [...connectedBranches].reverse()) {
           const edge = nodeOutEdges.find((e) => e.label === branch.label)
-          if (edge) {
-            dfs(
-              edge.target,
-              newSteps,
-              [...newLabel, `[${branch.label}]`],
-              new Set(visited),
-              continuationId,
-            )
-          }
+          if (edge) visit(edge.target, continuationId, `[${branch.label}]`)
         }
       }
     } else if (ir.type === 'parallel') {
@@ -264,41 +270,17 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
       }
 
       // Continue the current path from "then" (or finalize if no continuation)
-      if (thenEdge) {
-        dfs(thenEdge.target, newSteps, newLabel, new Set(visited))
-      } else {
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: true,
-          })
-        }
-      }
+      if (thenEdge) visit(thenEdge.target)
+      else finish(true)
     } else if (ir.type === 'loop') {
-      // Walk body with dfs (handles branches inside), then continue from "then".
+      // Walk body (handles branches inside), then continue from "then".
       // Body paths that hit dead ends jump to the "then" continuation.
       const bodyEdge = nodeOutEdges.find((e) => e.label === 'body')
-      const thenEdge = nodeOutEdges.find((e) => e.label === 'then')
-      const thenTarget = thenEdge?.target
+      const thenTarget = nodeOutEdges.find((e) => e.label === 'then')?.target
 
-      if (bodyEdge) {
-        dfs(bodyEdge.target, newSteps, newLabel, new Set(visited), thenTarget)
-      } else if (thenTarget) {
-        dfs(thenTarget, newSteps, newLabel, new Set(visited), continuationId)
-      } else {
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: true,
-          })
-        }
-      }
+      if (bodyEdge) visit(bodyEdge.target, thenTarget)
+      else if (thenTarget) visit(thenTarget, continuationId)
+      else finish(true)
     } else if (ir.type === 'try_catch') {
       // Walk try/catch/finally for reachability, then continue from "then"
       for (const label of ['try', 'catch', 'finally']) {
@@ -308,58 +290,16 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
         }
       }
       const thenEdge = nodeOutEdges.find((e) => e.label === 'then')
-      if (thenEdge) {
-        dfs(thenEdge.target, newSteps, newLabel, new Set(visited))
-      } else {
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: true,
-          })
-        }
-      }
-    } else if (ir.type === 'break') {
-      // Break/exit node — follow outgoing edge (the "else" continuation)
-      if (nodeOutEdges.length > 0) {
-        dfs(nodeOutEdges[0]!.target, newSteps, newLabel, new Set(visited), continuationId)
-      } else if (continuationId) {
-        dfs(continuationId, newSteps, newLabel, new Set(visited))
-      } else {
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: true,
-          })
-        }
-      }
+      if (thenEdge) visit(thenEdge.target)
+      else finish(true)
     } else {
-      // Linear node — follow single outgoing edge, or jump to continuation, or finalize
-      if (nodeOutEdges.length > 0) {
-        dfs(nodeOutEdges[0]!.target, newSteps, newLabel, new Set(visited), continuationId)
-      } else if (continuationId) {
-        dfs(continuationId, newSteps, newLabel, new Set(visited))
-      } else {
-        pathCount++
-        if (pathCount <= MAX_PATHS) {
-          paths.push({
-            id: `path-${pathCount}`,
-            label: newLabel.join(' → '),
-            steps: newSteps,
-            completed: true,
-          })
-        }
-      }
+      // A linear node or an Exit: follow the first outgoing edge, or jump to
+      // the continuation, or finalize.
+      if (nodeOutEdges.length > 0) visit(nodeOutEdges[0]!.target, continuationId)
+      else if (continuationId) visit(continuationId)
+      else finish(true)
     }
   }
-
-  const entryId = findSimulationEntry(nodes, edges)
-  dfs(entryId, [], [], new Set())
 
   if (pathCount >= MAX_PATHS) {
     issues.push({
