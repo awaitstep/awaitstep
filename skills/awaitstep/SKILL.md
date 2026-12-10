@@ -125,6 +125,13 @@ reference are (`source/check`, `source: "env"`). You may add a reference to a
 workflow; shared values, above all secrets, are the user's to set. See
 `references/variables.md`.
 
+## Before you design
+
+The checks are not a design review. Read
+`awaitstep-workflows/references/anti-patterns.md` before building a
+graph: it lists the shapes that save, pass `source/check` and still fail at
+run time, each with what to build instead. It applies to Functions too.
+
 ## Which skill to use
 
 | The user wants                                                                   | Skill                    |

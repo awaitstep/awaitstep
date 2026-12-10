@@ -4,6 +4,11 @@
 definition's `configSchema` / `outputSchema` before writing `data`. A field the
 schema does not have is not passed to codegen.
 
+A field's `validation` is part of the contract, not decoration: a `pattern`,
+`maxLength`, `min` or `format` (`duration`, `url`, `date-time`) is checked in
+the form and is what the field accepts. Read it before inventing a value, as
+with a wait's `eventType` below.
+
 ## Built-in nodes
 
 ### `step`
@@ -27,6 +32,11 @@ schema does not have is not passed to codegen.
 - `code` — a module (see `step-code.md`) or, with `inline: true`, raw statements.
 - `retryLimit` / `retryDelay` / `backoff` / `timeout` — retry and per-attempt
   timeout. Leave them out for the defaults (2 retries, 5 seconds, exponential).
+  **Keep timeouts short.** A `timeout` is per attempt on a `step`,
+  `http_request`, `sub_workflow`, `sub_script` or a registry node's
+  `config.timeout`; AwaitStep enforces no fixed cap on them, but the provider's
+  own step limits apply. Only `wait_for_event` is built to wait for days (up to
+  365 days); for a long pause use a `sleep` or a wait, not a long timeout.
 - `export` / `exportAs` — put this step's value in a Function's response. The
   key defaults to the step's variable name.
 
@@ -51,8 +61,14 @@ Output: whatever the code returns, which downstream nodes reach as
 }
 ```
 
-Output: the **parsed body** when the reply is JSON, its text when it is not,
-or `null` when empty. It is not a `{ status, body }` envelope, and a non-2xx
+Output: the **parsed body only when the reply's `Content-Type` is
+`application/json` or ends in `+json`**; any other type comes back as its
+**text, a string**; an empty reply is `null`. Many JSON-speaking APIs use a
+custom type and so return text: Cloudflare DNS-over-HTTPS answers
+`application/dns-json`, and the node's value was `'{"Status":0,...}'`. When the
+type is not plain JSON, `JSON.parse` the value yourself
+(`typeof v === 'string' ? JSON.parse(v) : v` is safe either way), or make the
+call in a `step`, which returns exactly the object you need. It is not a `{ status, body }` envelope, and a non-2xx
 reply **throws** (`HttpError`) rather than returning. `body` is only used for
 POST/PUT/PATCH; it accepts an expression or a JSON/JS literal. A secret is not
 an expression: to send an authenticated request, use a `step` that reads
@@ -63,12 +79,16 @@ record apply only with `"durable": true`. `durable` is not in the catalog's
 `configSchema`; set it in `data` anyway. Without it the request runs in the
 surrounding body and a failure throws there.
 
-Read the body's own fields (`{{fetch_order.id}}`); there is no `.body`,
-`.status` or `.headers` on the value.
+There is no `.body`, `.status` or `.headers` on the value. Because the value is
+the reply text, a field expression such as `{{fetch_order.id}}` is only safe
+after the text has been parsed: when later nodes need fields, make the call in a
+`step` that returns the parsed object.
 
 ### `sleep`
 
-`data.duration` — e.g. `"10 seconds"`, `"2 days"`; up to 365 days. No output.
+`data.duration` — a whole number and one unit of `second(s)`, `minute(s)`,
+`hour(s)` or `day(s)`, e.g. `"10 seconds"`, `"2 days"`; up to 365 days. `"1 week"`
+reads as zero and is refused. No output.
 Refused in a Function.
 
 ### `sleep_until`
@@ -107,14 +127,49 @@ No output.
 
 ### `parallel`
 
-No data. Every edge except `then` starts an arm; all run concurrently, and the
-node's value is their settled results. A `then` edge continues after all arms.
+No data. Every edge except `then` starts an arm; all run concurrently. A `then`
+edge continues after all arms.
+
+**Reading the arms afterwards.** An arm's own steps are scoped inside the arm:
+a step after the block cannot read `inputs.<arm_step>`. The only thing that
+comes out is the parallel node's own value, `inputs.<parallel_var>`: the
+`Promise.allSettled` array in arm-edge order (a failed arm is
+`{ status: 'rejected', reason }`).
+
+What a later step receives (read from codegen, and confirmed on a deployed
+Function):
+
+- **Every entry is `{ status, value }`**, whatever the arm holds: a `step`, an
+  `http_request`, a chain. `value` is the arm's last node's value; an arm whose
+  last node binds nothing resolves to `undefined`. Read `entry.value`, never the
+  entry itself. A failed arm is `{ status: 'rejected', reason }`.
+- **The array follows the arm edges' order**: wire `mx` first and `signals`
+  second, and `inputs.enrich` is `[mx, signals]`.
+- **`value` is the node's own value**, so an `http_request` arm whose reply is
+  not `application/json` is still a string (see `http_request`).
+
+```ts
+const [mx_result, signals_result] = inputs.enrich // edge order: mx, signals
+if (signals_result?.status !== 'fulfilled') throw new Error('signals unavailable')
+const signals = signals_result.value // a step arm: the object it returned
+const mx = JSON.parse(mx_result?.value ?? '{}').Answer ?? [] // dns-json: text
+```
+
+In a workflow the parallel runs inside one durable step, so the array is stored
+as JSON; keep arm values JSON-safe.
+
+Code inside an arm still reads upstream nodes (before the parallel) from
+`inputs` as usual. If one result must be read in a clean, typed way, do not use
+a parallel: chain the nodes, or have a single step run both reads with
+`Promise.all` and return one object.
 
 ### `race`
 
 No data. Every edge except `then` starts an arm; the first to finish wins and
 the others are abandoned (their current step still completes). The node's value
 is the winner's; a `then` edge continues after it.
+As with `parallel`, arm steps are scoped to their arm: read the winner through
+`inputs.<race_var>`, never `inputs.<arm_step>`.
 
 ### `try_catch`
 
@@ -122,6 +177,17 @@ No data. Arms are labelled `try`, `catch` and `finally`; `then` continues after
 the block. A step in the catch arm reads the error as `inputs.error` (or
 `error` in inline code). Use it for failures the graph should handle rather
 than fail the run.
+
+**Scope: arm values do not cross.** A step sees only what ran before the block
+and what ran earlier in its own arm (`error` in `catch`). It does not see the
+`try` arm's steps from `catch` or `finally`, and nothing after the block sees
+any arm step: `inputs.charge_payment` in a `catch`, or `inputs.book_shipment`
+in a step after the `try_catch`, is `undefined` (no error, wrong result). So
+finish the work inside the arm - the success path in `try` (email, CRM sync),
+the recovery in `catch` - and make recovery steps work from what is known
+before the block (refund by order reference, not by a charge id from `try`).
+The one exception is a **Function**: an arm node with `export: true` is hoisted
+and later nodes can read it, at the price of putting its value in the response.
 
 ### `loop`
 
@@ -162,16 +228,29 @@ loop (usually in a branch). No output.
   "data": {
     "eventType": "user-approval",
     "timeout": "365 days",
-    "onEventNode": "",
-    "onTimeoutNode": ""
+    "onEventNode": "approved_step",
+    "onTimeoutNode": "escalate_step"
   }
 }
 ```
+
+`eventType` is **letters, digits, `-` and `_` only, 100 characters at most**
+(`^[a-zA-Z0-9_-]+$`): no dots, spaces or colons. Write `refund-decision`, not
+`refund.decision`. A sender names the event by the same string
+(`sendEvent(env, instanceId, 'refund-decision', …)`).
 
 Pauses the run until an event arrives or the timeout expires. Arms are labelled
 `onEvent` and `onTimeout`; a non-empty `onEventNode`/`onTimeoutNode` field wins
 over the matching edge target. Output: `payload` (the event body). Refused in a
 Function.
+
+**Set both `onEventNode` and `onTimeoutNode`, to the ids of the nodes the two
+arm edges point at.** The edges alone are enough for codegen, but the editor's
+Publish Check refuses a wait whose fields are empty ("Choose the node to run
+when the event arrives / the wait times out"), so an imported document that
+leaves them out cannot be saved. The two must name existing nodes and differ.
+Its outgoing edges are only `onEvent`, `onTimeout` and `then`, one of each at
+most.
 
 ### `sub_workflow`
 
@@ -199,6 +278,20 @@ after `workflowName` in kebab case (`VendorPayments` → `Vendor-Payments`).
 `{ instanceId }`. Set `export: true` (optionally `exportAs`) to return the
 handle from a Function; it defaults to exported there.
 
+**A workflow has no output unless a step returns one.** A workflow's
+`export`/`exportAs` are ignored: its output is what `run()` returns, and no
+ordinary step does. The one way back is a top-level inline step
+(`"inline": true`) whose statements end with `return { … }`; that return is
+the workflow's output, so a caller with `waitForCompletion: true` receives it.
+Without one the call resolves to `undefined`: use `waitForCompletion: false`
+when you only need the handle, or call a Function (`sub_script`) when you want
+a documented response.
+
+`params` carries provider settings the adapter reads: a Cloudflare binding name
+arrives as `params.cf.binding`, and other providers read their own key. Leave
+it out when the target is an AwaitStep workflow (`workflowId` names its Worker,
+`awaitstep-<id>`).
+
 A call reaches what is in the caller's own workspace, and what another
 workspace of the same project has shared. It never reaches another project.
 Naming anything else saves with a warning and is refused at deploy, in a test
@@ -220,7 +313,14 @@ default.
 
 - **Registry / marketplace node** — `type` is the definition id (for example
   `slack`), `version` its installed version, and `data` the fields its
-  `configSchema` declares. `GET /nodes` returns them.
+  `configSchema` declares. `GET /nodes` returns them; `registry-nodes.md`
+  (generated from the definitions) lists each node's required fields, `action`
+  options, env vars and outputs so a file can be written without a live call.
+  `action` is required on most nodes and its options are exact labels
+  (`Send Message`, not `send_message`).
+  Retries and timeouts for a registry node are `config.retries` /
+  `config.timeout`, never `data.retryLimit`; with neither, the node's own
+  `defaultRetries`/`defaultTimeout` applies.
 - **Custom node** — `type` is `custom:<itemId>` (from
   `GET /workflows/:id/custom-nodes`), `version` is the latest published
   definition's version, and `data` uses its `configSchema`. See
@@ -228,6 +328,30 @@ default.
 
 A custom or registry node is exportable from a Function with `export: true` and
 `exportAs`; its own config never receives those two keys.
+
+## What each node returns
+
+How a later step or expression reads each node's value. **Observed** means seen
+in a real run; **documented** means taken from the node's description and not
+yet confirmed. When a shape matters, add a test run and read it.
+
+| Node                            | Value                                                                                                                            | Status                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `step`                          | whatever the module returns (JSON types only)                                                                                    | documented                                  |
+| `http_request`                  | parsed body for `application/json` or `+json`; any other content type is text; `null` when empty; throws on non-2xx              | **observed** (`dns-json` came back as text) |
+| `parallel`                      | `Promise.allSettled` array of `{ status, value \| reason }`; in arm-edge order; every entry `{ status, value }` (see `parallel`) | **observed**                                |
+| `race`                          | the winner's value (arm steps are not readable after the block)                                                                  | documented                                  |
+| `try_catch`                     | none; arm steps are not readable from the other arms or after the block (Function exports excepted)                              | **read from codegen**                       |
+| `branch`                        | none; a step after the join reads the arm that ran, `inputs.a ?? inputs.b`                                                       | documented                                  |
+| `loop`                          | the last value a body step returned, not a list                                                                                  | documented                                  |
+| `wait_for_event`                | `{ payload }` (the event body)                                                                                                   | documented                                  |
+| `sub_workflow` / `sub_script`   | child output / instance handle / parsed body                                                                                     | documented                                  |
+| `sleep`, `sleep_until`, `break` | none                                                                                                                             | documented                                  |
+| registry / custom node          | its `outputSchema`                                                                                                               | documented                                  |
+
+Rule of thumb: a value that crosses a container boundary (out of a `parallel`,
+`race` or `try_catch` arm) can change shape. Read it defensively, and prefer one
+`step` that returns exactly what the next step needs.
 
 ## Arms at a glance
 
@@ -242,3 +366,14 @@ A custom or registry node is exportable from a Function with `export: true` and
 
 An arm's node may be a chain of nodes with one way in each. It may not lead
 straight into a node another path also reaches; insert a step inside the arm.
+
+Containers nest: a loop body may hold a branch, a branch arm may hold a
+`try_catch`, and a `try_catch` arm may hold a loop. **A loop may not sit inside
+another loop's body**, even through a branch: Save refuses it ("Nested loops are
+not supported"). Two rules keep nesting predictable:
+
+- **Join inside the innermost container.** A branch inside a loop body joins on
+  a step that is itself in the body (see `examples/branch-and-loop.json`); a
+  join outside the body belongs to a different block.
+- **Each container owns its `then`.** A nested `try_catch` continues on its own
+  `then` edge and the loop continues on its own; never reuse one edge for both.
