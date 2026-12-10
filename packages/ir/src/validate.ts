@@ -184,7 +184,7 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
 
   // Type-specific validation
   errors.push(...validateTryCatchNodes(ir))
-  errors.push(...validateLoopAndBreakNodes(ir))
+  for (const error of validateLoopAndBreakNodes(ir)) errors.push(error)
   const kind = ir.kind === 'script' ? 'script' : 'workflow'
   for (const node of ir.nodes) {
     errors.push(...validateNodeData(node))
@@ -395,6 +395,7 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
   const errors: ValidationError[] = []
   const nodeMap = new Map(ir.nodes.map((n) => [n.id, n]))
   const edgesBySource = groupEdgesBySource(ir)
+  const reportedInner = new Set<string>()
 
   for (const node of ir.nodes) {
     if (node.type !== 'loop') continue
@@ -411,11 +412,20 @@ function validateLoopAndBreakNodes(ir: ArtifactIR): ValidationError[] {
 
     // Data rules (loopType variants) live in validateNodeData.
 
-    // v1: disallow nested loops
-    const bodyNodes = collectContainedNodes(node.id, 'body', ir)
+    // v1: disallow nested loops. Each inner loop is reported once, against
+    // the first loop found around it, and the walk skips that loop's body
+    // (the inner loop's own walk covers it): n nested loops make n errors,
+    // in linear time.
+    const bodyNodes = collectContainedNodes(
+      node.id,
+      'body',
+      ir,
+      (edge) => edge.label === 'body' && nodeMap.get(edge.source)?.type === 'loop',
+    )
     for (const bodyNodeId of bodyNodes) {
       const bodyNode = nodeMap.get(bodyNodeId)
-      if (bodyNode?.type === 'loop') {
+      if (bodyNode?.type === 'loop' && !reportedInner.has(bodyNodeId)) {
+        reportedInner.add(bodyNodeId)
         errors.push({
           path: `nodes.${bodyNodeId}`,
           message: `Nested loops are not supported — loop "${bodyNode.name}" is inside loop "${node.name}"`,
@@ -471,33 +481,58 @@ export function buildContainmentMap(ir: ArtifactIR): Map<string, ContainerInfo> 
   return containment
 }
 
+interface GraphShape {
+  adj: Map<string, string[]>
+  inDegree: Map<string, number>
+  bySource: Map<string, ArtifactIR['edges']>
+}
+
+/** Built once per document: every container's walk reads the same graph. */
+const SHAPES = new WeakMap<ArtifactIR, GraphShape>()
+function graphShape(ir: ArtifactIR): GraphShape {
+  const known = SHAPES.get(ir)
+  if (known) return known
+  const adj = new Map<string, string[]>()
+  const inDegree = new Map<string, number>()
+  for (const node of ir.nodes) {
+    adj.set(node.id, [])
+    inDegree.set(node.id, 0)
+  }
+  for (const edge of ir.edges) {
+    adj.get(edge.source)?.push(edge.target)
+    inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  }
+  const shape = { adj, inDegree, bySource: groupEdgesBySource(ir) }
+  SHAPES.set(ir, shape)
+  return shape
+}
+
+/**
+ * The nodes inside a container's arms (those behind `label`, or all). The
+ * walk does not follow an edge `skip` accepts.
+ */
 function collectContainedNodes(
   containerId: string,
   label: string | undefined,
   ir: ArtifactIR,
+  skip?: (edge: ArtifactIR['edges'][number]) => boolean,
 ): Set<string> {
-  const adj = new Map<string, string[]>()
-  for (const node of ir.nodes) adj.set(node.id, [])
-  for (const edge of ir.edges) adj.get(edge.source)?.push(edge.target)
-
-  const labeledEdges = ir.edges.filter(
-    (e) => e.source === containerId && (label === undefined || e.label === label),
-  )
-  const startIds = labeledEdges.map((e) => e.target)
-
-  const inDegree = new Map<string, number>()
-  for (const node of ir.nodes) inDegree.set(node.id, 0)
-  for (const edge of ir.edges) inDegree.set(edge.target, (inDegree.get(edge.target) ?? 0) + 1)
+  const { adj, inDegree, bySource } = graphShape(ir)
+  const startIds = (bySource.get(containerId) ?? [])
+    .filter((e) => label === undefined || e.label === label)
+    .map((e) => e.target)
 
   const contained = new Set<string>()
   const queue = [...startIds]
 
-  while (queue.length > 0) {
-    const id = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]!
     if (contained.has(id) || id === containerId) continue
     contained.add(id)
 
-    const successors = adj.get(id) ?? []
+    const successors = skip
+      ? (bySource.get(id) ?? []).filter((edge) => !skip(edge)).map((edge) => edge.target)
+      : (adj.get(id) ?? [])
     for (const succ of successors) {
       // Stop at nodes with in-degree > 1 that aren't direct targets (join nodes)
       if ((inDegree.get(succ) ?? 0) > 1 && !startIds.includes(succ)) continue

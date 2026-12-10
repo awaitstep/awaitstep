@@ -343,6 +343,49 @@ describe('loop validation', () => {
       expect(result.errors.some((e) => e.message.includes('Nested loops'))).toBe(true)
     }
   })
+
+  it('reports a loop that follows another inner loop in the same body', () => {
+    const loop = (id: string) => node(id, { type: 'loop', data: { loopType: 'times', count: 2 } })
+    const result = validateIR({
+      metadata: meta,
+      nodes: [loop('outer'), loop('first'), node('step'), loop('second'), node('last')],
+      edges: [
+        { id: 'e1', source: 'outer', target: 'first', label: 'body' },
+        { id: 'e2', source: 'first', target: 'step', label: 'body' },
+        { id: 'e3', source: 'first', target: 'second', label: 'then' },
+        { id: 'e4', source: 'second', target: 'last', label: 'body' },
+      ],
+      entryNodeId: 'outer',
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(
+        result.errors.filter((e) => e.message.includes('Nested loops')).map((e) => e.nodeId),
+      ).toEqual(['first', 'second'])
+    }
+  })
+
+  it('reports each nested loop once, so thousands of them stay quick', () => {
+    const count = 3000
+    const result = validateIR({
+      metadata: meta,
+      nodes: Array.from({ length: count }, (_, i) =>
+        node(`l${i}`, { type: 'loop', data: { loopType: 'times', count: 2 } }),
+      ),
+      edges: Array.from({ length: count - 1 }, (_, i) => ({
+        id: `e${i}`,
+        source: `l${i}`,
+        target: `l${i + 1}`,
+        label: 'body',
+      })),
+      entryNodeId: 'l0',
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      const nested = result.errors.filter((e) => e.message.includes('Nested loops'))
+      expect(nested).toHaveLength(count - 1)
+    }
+  })
 })
 
 describe('exit (break/return) validation', () => {
