@@ -145,7 +145,7 @@ When review feedback is shared, work through **every** comment in it — in full
   - **Open questions**
   - **Done when**
 
-  Technical detail goes in a story comment, not the description: the files and packages each slice touches, schemas and SQL.
+  Technical detail goes in the description too, never in a comment: agents can't read story comments. Put it in a **Technical notes** section after "Done when", below a `---` rule: the files and packages each slice touches, schemas and SQL. When the design changes, edit that section in place rather than adding a correcting note, so it is always the current version.
 
 - Every story carries a type, an epic, a Priority and a repo label (`oss` / `cloud`).
 - **One plan item per chat.** Start a new chat (or `/clear`) before beginning a planned item. A long chat carries the previous item's assumptions, half-reverted decisions and stale file contents, and those leak into the next one as confident mistakes.
