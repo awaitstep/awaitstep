@@ -46,35 +46,60 @@ diff is one version, not a rewrites-everything version.
 
 ### Layout
 
-The canvas draws top-to-bottom: source handles at the bottom, target handles at
-the top. Every node is a box 120 wide and under 70 tall, drawn flat (a
-container does not enclose its children). `position` is the box's top-left;
-all boxes are the same width, so give every node in a column the same `x`.
+Boxes are 220 wide and about 80 tall, drawn flat (a container does not
+enclose its children); `position` is the box's top-left. The canvas works out
+each edge's sides from where its two nodes sit, and it can only draw two:
 
-- **Rows:** the entry at `{ "x": 0, "y": 0 }`; each next node 180 lower.
-- **Columns:** a lone node takes a column 200 wide. A node with arms (`branch`,
-  `parallel`, `race`, `try_catch`) is as wide as its arms side by side, and
-  an arm is as wide as its widest node. So an arm that holds a parallel of two
-  needs 400, not 200.
-- **Arms** sit left to right in edge order, centred under their parent, one
-  row below it: lay their widths side by side from `parent.x - total/2`, and
-  put each arm's column at the middle of its own width. Three single-step
-  arms: `x: -200, 0, 200`; arms of 400 and 200: `x: -100, 200`. The examples'
-  320 spacing is fine too; 200 is the least.
-- **A loop's** body goes below the loop in the same column; its `then`
-  continues below the deepest body node.
+- **right -> left** - the target starts at least 220 to the right of the source
+  and its top is above the source's bottom;
+- **bottom -> top** - everything else: the normal arm fan (one row down,
+  slightly left or right) and every step down. A target **beside** its source
+  but to the left has no side of its own and is drawn as a hook underneath -
+  which is why a run never steps back left.
+
+A straight line of nine nodes runs off the screen, so walk the graph in runs of
+**two or three**, then turn: right, right, down, right, right, down. A turn only
+ever goes **right or down**. A serpentine that comes back left cannot be drawn;
+the staircase is what reads - and it stays a staircase when the run has arms: a
+container still fans its arms down, the spine just turns beside it.
+
+**Down** (three nodes or fewer)
+
+- The entry at `{ "x": 0, "y": 0 }`; each next node 180 lower, same `x`.
+- A lone node takes a column 260 wide (220 plus a gap). A node with arms
+  (`branch`, `parallel`, `race`, `try_catch`) is as wide as its arms side by
+  side, and an arm is as wide as its widest node.
+- **Arms** sit left to right in edge order, centred under their parent, one row
+  below it: lay their widths side by side from `parent.x - total/2`, and put
+  each arm's column at the middle of its own width. Three single-step arms:
+  `x: -260, 0, 260`; arms of 520 and 260: `x: -130, 260`.
 - **A join** goes at its parent's `x`, one row below the deepest arm. An arm
   that ends in a `parallel`, `try_catch` or `loop` reaches the join through
   that node's `then` edge.
+
+**Staircase** (the default)
+
+- Runs of two or three nodes to the right, `x` stepping 300, the same `y`.
+  Then one step down, `y` stepping 180, same `x`. Repeat.
+- The turn is what keeps it on screen: three right, one down, three right reads
+  as a block; nine right reads as a runway.
+- A block at the end of a run fans its arms **down** under it, exactly as in
+  **Down**; its join returns to the run at `x: block.x + 300`.
+
+**Either layout**
+
+- **A loop's** body goes below the loop in the same column; its `then`
+  continues below the deepest body node.
 - **Inserting** a node into a chain: give it the old node's spot and move
-  everything below it, in that column and after the join, down 180.
+  everything after it, and below the join, one step on - 180 down, 300 across.
 - **Adding an arm:** put it in its place in `data.branches` (before the
   `else`, which stays last), then lay that node's arms out again with the rule
   above, so they stay centred. Only that node's arms and what sits below them
   move; nodes above it and outside it keep their ids and positions
   byte-identical.
-- **Check before saving:** no two nodes closer than 140 across and 90 down,
-  every node on an edge, and every edge pointing down.
+- **Check before saving:** no two boxes closer than 240 across and 90 down,
+  every node on an edge, every edge either beside its source or below it, and
+  no run of more than three nodes on one line.
 
 ### Edges that mean something
 

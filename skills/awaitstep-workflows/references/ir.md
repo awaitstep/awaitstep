@@ -4,6 +4,48 @@ The IR is the version's source of truth. The canvas, Code, codegen and deploy
 all read it. A workflow is a JSON document; project files sit beside it and are
 folded into the version on save.
 
+## The smallest complete document
+
+```json
+{
+  "irVersion": 3,
+  "metadata": {
+    "name": "Order follow-up",
+    "description": "Fetch an order and notify",
+    "version": 1,
+    "createdAt": "2026-11-20T00:00:00.000Z",
+    "updatedAt": "2026-11-20T00:00:00.000Z"
+  },
+  "entryNodeId": "fetch_order",
+  "nodes": [
+    {
+      "id": "fetch_order",
+      "type": "step",
+      "name": "fetch_order",
+      "position": { "x": 0, "y": 0 },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
+      }
+    },
+    {
+      "id": "notify",
+      "type": "http_request",
+      "name": "Notify",
+      "position": { "x": 0, "y": 180 },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "method": "GET",
+        "url": "https://api.example.com/notify?id={{fetch_order.id}}"
+      }
+    }
+  ],
+  "edges": [{ "id": "e1", "source": "fetch_order", "target": "notify" }]
+}
+```
+
 ## Shape
 
 ```ts
@@ -42,6 +84,11 @@ interface WorkflowIR {
 A Function adds `"kind": "script"`. Both kinds are described by the same node
 graph; the wrapper and the allowed nodes differ (see `awaitstep-functions`).
 
+- `metadata.description` is **one short line**, not a summary of the flow: what
+  the artifact does, in the words a person would put under the title
+  ("Nightly dunning for overdue invoices"). Six to eight words is plenty - the
+  graph already says how.
+
 ## A node
 
 ```ts
@@ -67,11 +114,11 @@ interface WorkflowNode {
 - `id` is what expressions name. Renaming a node's display name does not change
   its id; codegen's variable name does follow the display name.
 - `position` is cosmetic for execution but the canvas draws it. Put the entry at
-  `{ "x": 0, "y": 0 }` and move down by 180 per step; branch arms at
-  `x: -320` / `x: 320`; return to `x: 0` at a join. Do not overlap nodes.
-  Arms that hold parallels or other arms need more width; the
-  `awaitstep-canvas` skill's Layout section has the rule, and wins where the
-  two differ.
+  `{ "x": 0, "y": 0 }` and step 180 down, or 300 across for a long straight
+  run; branch arms at `x: -260` / `x: 260`; return to the parent's `x` at a
+  join. Boxes are 220 wide and 80 tall - do not overlap them. The
+  `awaitstep-canvas` skill's Layout section has the full rule, including when
+  across reads better, and wins where the two differ.
 - `data` holds the node's own fields. The built-in shapes are in
   `node-data.md`; a registry or custom node's fields come from its
   `configSchema` (`GET /nodes`, `GET /workflows/:id/custom-nodes`).
@@ -230,5 +277,9 @@ dropped on save. Use the files API in `awaitstep-ide`.
 4. Save, then `POST /source/check`.
 5. On `400`, read every `details[].path` and fix it; on `409`, re-read.
 
-The examples beside this reference are complete documents: `webhook-order.json`,
-`branch-and-loop.json`, `try-catch.json`.
+`references/examples/` holds complete documents. Most of them show the vertical
+("Down") layout, with arms at `x: ±320`; follow the canvas skill's staircase for a
+new graph of more than three nodes: `webhook-order.json`,
+`branch-and-loop.json`, `try-catch.json`, `parallel-and-wait.json`,
+`sub-workflow-call.json` and `staircase-layout.json` (runs of three, then a
+turn - see the canvas skill's Layout section).

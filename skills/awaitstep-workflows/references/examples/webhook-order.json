@@ -2,7 +2,7 @@
   "irVersion": 3,
   "metadata": {
     "name": "Webhook order follow-up",
-    "description": "Parse a webhook, look the order up, charge it or skip it, then confirm.",
+    "description": "Charge or skip an order from a webhook.",
     "version": 1,
     "createdAt": "2026-11-20T00:00:00.000Z",
     "updatedAt": "2026-11-20T00:00:00.000Z"

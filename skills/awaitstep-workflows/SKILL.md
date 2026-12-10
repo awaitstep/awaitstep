@@ -11,6 +11,15 @@ compatibility: Needs an AwaitStep instance and an API key with workflows:read (w
 A workflow is a JSON document (the IR) plus project files. The canvas and Code
 are two views of the same version. The provider runs the compiled graph.
 
+Read `references/validation.md` before you save. The API accepts documents the
+editor's Publish Check then blocks (a wait with empty `onEventNode` /
+`onTimeoutNode`, a dotted event type, a loop inside a loop).
+
+Read `references/anti-patterns.md` before designing. It lists the shapes that
+pass `source/check` and still fail at run time - a sleep inside a loop, two
+side effects in one step, a key in `data`, a parent waiting on a workflow that
+returns nothing - each with the shape to build instead.
+
 ## Setup
 
 ```bash
@@ -69,49 +78,13 @@ one.
 
 ## 3. Build the IR
 
-The smallest complete document:
-
-```json
-{
-  "irVersion": 3,
-  "metadata": {
-    "name": "Order follow-up",
-    "description": "Fetch an order and notify",
-    "version": 1,
-    "createdAt": "2026-11-20T00:00:00.000Z",
-    "updatedAt": "2026-11-20T00:00:00.000Z"
-  },
-  "entryNodeId": "fetch_order",
-  "nodes": [
-    {
-      "id": "fetch_order",
-      "type": "step",
-      "name": "fetch_order",
-      "position": { "x": 0, "y": 0 },
-      "version": "1.0.0",
-      "provider": "cloudflare",
-      "data": {
-        "code": "export default async function fetch_order({ event }) {\n  const id = event.payload?.orderId\n  if (!id) throw new Error('orderId is required')\n  const response = await fetch(`https://api.example.com/orders/${id}`)\n  if (!response.ok) throw new Error(`Order API ${response.status}`)\n  return await response.json()\n}\n"
-      }
-    },
-    {
-      "id": "notify",
-      "type": "http_request",
-      "name": "Notify",
-      "position": { "x": 0, "y": 180 },
-      "version": "1.0.0",
-      "provider": "cloudflare",
-      "data": {
-        "method": "GET",
-        "url": "https://api.example.com/notify?id={{fetch_order.id}}"
-      }
-    }
-  ],
-  "edges": [{ "id": "e1", "source": "fetch_order", "target": "notify" }]
-}
-```
+The smallest complete document is in `references/ir.md`.
 
 Rules that matter:
+
+- **`metadata.description` is one short line** - what it does, not how
+  ("Nightly dunning for overdue invoices"). It sits under the title in every
+  list, so a sentence describing the graph is noise.
 
 - `id` is stable and unique, `name` is the human label. The generated variable
   name comes from `name` (sanitized; reserved names get `_node`; duplicates get
@@ -140,6 +113,7 @@ Deep references:
 - `references/step-code.md` — step modules, `inputs`, inline steps, step size,
   retries, exports.
 - `references/expressions.md` — the expression grammar and scope.
+- `references/validation.md` — what Save and the editor refuse, per node.
 - `references/operate.md` — triggers, runs, deploy cancel, rollback, take-down,
   rename, share, delete.
 
@@ -185,32 +159,12 @@ the files are judged in memory and not stored.
 
 ## 6. Run it before deploying
 
-A test session runs the entry in a local runtime with no deploy. It runs the real code with the project's variables and secrets, so its HTTP
-calls and writes are real: ask the user before triggering one that charges,
-sends or changes anything outside AwaitStep.
-
-```bash
-SESSION=$(curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/test-sessions$SCOPE" \
-  -H "$AUTH" -H 'Content-Type: application/json' -d '{}' | jq -r '.session.id')
-# 201 { "session": { "id": "…", "status": "running", … }, "reused": false }
-
-INSTANCE=$(curl -sS -X POST "$AWAITSTEP_API_URL/test-sessions/$SESSION/trigger$SCOPE" \
-  -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"payload":{"orderId":"ord_1"}}' | jq -r '.body.instanceId')
-
-# Logs and that instance's status and output; the stream stays open
-curl -sS -N --max-time 30 \
-  "$AWAITSTEP_API_URL/test-sessions/$SESSION/stream?instanceId=$INSTANCE" -H "$AUTH"
-curl -sS -X DELETE "$AWAITSTEP_API_URL/test-sessions/$SESSION$SCOPE" -H "$AUTH"
-```
-
-- Start a session again after a save, a file write or a rename. The live one
-  is handed back (`reused: true`) only while it runs the current code;
-  otherwise it is replaced (`reused: false`).
-- One live session per person: a `409` "…stop it…" means another runs, maybe
-  the user's. Ask first (`references/verify.md`).
-- A test run is not a run: it never appears under `/runs`. Read its result from
-  the stream's `instance` events. See `references/verify.md`.
+A test session runs the entry in a local runtime with no deploy, using the
+project's real variables and secrets, so its HTTP calls and writes are real: ask
+the user before triggering one that charges, sends or changes anything outside
+AwaitStep. Start a session again after any save or file write. A test run never
+appears under `/runs`. Commands, the `409` one-session rule and reading the
+stream are in `references/verify.md`.
 
 ## 7. Deploy and inspect runs — only when asked
 
@@ -243,7 +197,26 @@ the workflow are in `references/operate.md`. Read
 it before any of them: a delete does not take the worker down, and a rollback
 does not pin Library code.
 
+## 9. Call another artifact
+
+`sub_workflow` starts another deployed workflow; `sub_script` calls a Function.
+Both reach only the caller's workspace or what is shared into it from the same
+project. A workflow returns nothing by default, so pass `waitForCompletion:
+false` or call a Function. Target names, import order and the return rule are in
+`references/calling-artifacts.md`.
+
+## 10. Import and export a document
+
+A workflow travels as its bare IR JSON. Over the API, import is two calls:
+create the artifact (`kind` comes from the create body), then save the document
+as its first version with `ir` and no `baseGraphHash`. The editor's Import then
+applies the Publish Check, which the API does not (`references/validation.md`).
+The calls are in `references/import-export.md`.
+
 ## Common traps
+
+- **A loop is one durable step.** Its body's steps and sleeps are nested inside
+  it, so pacing belongs outside a loop. See `references/anti-patterns.md`.
 
 - **Expressions use the node id, code uses the variable name.** Mixing them is
   the most common "Cannot find name" or wrong-value bug.
@@ -251,8 +224,11 @@ does not pin Library code.
   another label runs nowhere.
 - **A loop body is label `body`; its way on is `then`.** A loop without `then`
   cannot continue after the loop.
-- **A wait uses both edges and fields.** `onEventNode`/`onTimeoutNode` win over
-  the edge target when set.
+- **A wait uses both edges and fields, and the editor needs both.**
+  `onEventNode`/`onTimeoutNode` win over the edge target when set, and must be
+  set (to the two arm targets) or the editor's Publish Check refuses the save.
+- **A wait's `eventType` allows only letters, digits, `-` and `_`.** The editor
+  blocks a dot: `refund-decision`, not `refund.decision`.
 - **An arm that leads straight into a node another path also reaches is
   refused.** Add a step inside the arm first.
 - **Do not edit generated files.** `worker.*`, `nodes/**`, `awaitstep/**`,

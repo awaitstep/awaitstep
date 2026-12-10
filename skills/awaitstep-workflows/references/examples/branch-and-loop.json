@@ -2,7 +2,7 @@
   "irVersion": 3,
   "metadata": {
     "name": "Order review loop",
-    "description": "Loop over orders, flag large ones, then continue after the loop.",
+    "description": "Flag large orders in a loop.",
     "version": 1,
     "createdAt": "2026-11-20T00:00:00.000Z",
     "updatedAt": "2026-11-20T00:00:00.000Z"

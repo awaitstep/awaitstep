@@ -51,6 +51,16 @@ function must be exactly that. A save whose function name differs answers `400`
 with "The function must be named `…`". The variable is also what downstream
 steps read, and what `{{…}}` resolves to.
 
+## Validate input in the trigger, not the step
+
+If the artifact takes an HTTP body or a schedule's params, declare each field in
+the `trigger` block (`ir.md`) and read the checked values from `event.payload`.
+A first step that re-checks types, required fields, emails or ranges duplicates
+the trigger, costs a step per request and answers `500` where the trigger
+answers `422` with the failing paths. Keep a step for what a rule cannot say
+(a non-empty list, a value that depends on another field) and for deriving
+values the graph reuses.
+
 ## Reading upstream values
 
 Only nodes that run before this one are in `inputs`.
@@ -81,6 +91,19 @@ const { fetch_order: order } = inputs
 // or, in a body-shaped step, `fetch_order` is destructured for you.
 ```
 
+**`inputs` holds only what the module reads and the call site can bind.** The
+generator passes a name only when the module's text reads it (`inputs.name`, or
+a destructure of `inputs`), and only if that node is in scope: ran earlier on
+the same path or in the same arm. Dynamic access such as `inputs[name]` is not
+traced, so read names literally.
+
+**Steps inside a `try_catch`, `parallel` or `race` arm are not in `inputs`
+after the block** (nor in a sibling arm, such as `catch`).
+Only the container's own variable is: `inputs.<parallel_var>` is an array of
+settled results, one `{ status, value }` per arm, in arm-edge order, every entry `{ status, value }` (see `node-data.md`). See
+`node-data.md`. A step that reads `inputs.<arm_step>` after the block gets
+`undefined` and fails with "Cannot read properties of undefined".
+
 Inside a container the block adds bindings:
 
 - a loop body: `inputs.<itemVar>` (the loop's `itemVar`, default `item`) and
@@ -104,25 +127,46 @@ Inline code runs in the surrounding body. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
 
-## One step node or several
+## How many steps: cost
 
-Every step node is its own durable step: it retries on its own, shows as its
-own row in a run, and once it succeeds its value is kept, so a later failure
-never runs it again. Each one is also a billed step. Steps are never merged
-for you; decide by what a retry would rerun.
+A step node is billed every time it runs, and it is also a journal entry and a
+row in the run. Fewer, well-chosen steps are cheaper and read better; the
+question is never "how little code", it is "what would a retry rerun".
 
-- **Merge into one step node** when rerunning all of the work together is cheap
-  and safe: reads, lookups and pure computation, e.g. fetch the order, fetch the
-  customer and compute the total. One retry repeats a few GETs, which costs
-  less than the extra steps.
-- **Keep separate step nodes** when a failure in one would rerun something
-  expensive or with side effects: charging a card, sending an email or message,
-  writing a record, a slow, paid or rate-limited call. If `send_receipt` shares
-  a step with `charge_card` and the send fails, the retry charges the card again.
-- When a combined step must end with one side effect, put it last, so nothing
-  after it can fail and rerun it. Two side effects belong in two steps.
-- Glue between steps (renaming fields, a small sum) is an inline step, not a
-  step of its own.
+**Merge when all three hold**
+
+- rerunning the combined work is cheap - reads, lookups, pure computation;
+- nothing in it is a side effect you would mind repeating;
+- what the rest of the graph needs is returned from the merged step.
+
+Two GETs where the second needs the first's id are one step, not two:
+
+```ts
+export default async function load_account({ env, inputs }) {
+  const account = await (await fetch(`${env.CRM_URL}/accounts/${inputs.parse.id}`)).json()
+  const seats = await (await fetch(`${env.CRM_URL}/accounts/${account.id}/seats`)).json()
+  return { account, seats }
+}
+```
+
+Three chained `http_request` nodes are three steps; one step with those two
+`fetch` calls is one. When every call is a read, prefer the step.
+
+**Keep them apart when any holds**
+
+- a side effect (charge, send, write): a retry repeats it;
+- a paid, slow or rate-limited call;
+- work whose failure must stop the run before the next thing happens.
+
+`charge_card` and `send_receipt` in one step means a failed send charges the
+card again. Two side effects are two steps, and a step that both reads and
+sends ends with the send.
+
+**Pure packaging does not need a node.** A step whose only job is to reshape
+values for the next node is usually removable: put the object in the
+consumer's own expression - `input` on a call node, `body` on an HTTP node - or
+return the extra fields from the step that already computed them. One fewer
+step, the same graph.
 
 ## Returning a value
 
@@ -161,7 +205,8 @@ Set these on the node's `data`, not in the code:
 
 - `retryLimit` is the number of retries after the first attempt.
 - `backoff` is `exponential`, `linear` or `constant`.
-- `timeout` is per attempt.
+- `timeout` is per attempt; keep it short (the provider's step limits apply). Work that needs longer is
+  split into steps, or waits in a `sleep` or `wait_for_event` node.
 - `export` / `exportAs` put this step's value in a Function's JSON response.
   A workflow ignores them.
 
