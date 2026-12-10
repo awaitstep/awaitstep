@@ -121,9 +121,9 @@ const WORKFLOW_ITEM_PATHS = [
   '/workflows/:workflowId/deploy',
   '/workflows/:workflowId/deploy-config/*',
   '/workflows/:workflowId/deploy-connections',
-  // The preview reads nothing of the workflow yet, but it is addressed by
-  // one: a hidden workflow — another workspace's, for a workspace key — is
-  // not found here as everywhere else.
+  // The preview reads the workflow's kind, its settings and its version's
+  // schedules: a hidden workflow — another workspace's, for a workspace key —
+  // is not found here as everywhere else.
   '/workflows/:workflowId/deploy-config-preview',
   '/workflows/:workflowId/deploy-stream',
   '/workflows/:workflowId/trigger',

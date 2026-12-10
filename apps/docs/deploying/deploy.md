@@ -51,7 +51,7 @@ Each group is one row with a short summary and a badge, **Default** or **Changed
 | Compatibility      | **Compatibility date** and **Flags**.                                                                   |
 | Performance        | **Smart Placement** and **CPU limit (ms)**.                                                             |
 | Instance retention | **Successful runs** and **Failed runs**.                                                                |
-| Observability      | **Logs and traces**, with sampling and log options once it is on, and **Logpush**.                      |
+| Observability      | **Logs and traces**, with what is kept, what is recorded per request, sampling, and **Logpush**.        |
 
 Schedules are not a deploy setting. They live on the workflow's Trigger node, and every deploy writes them to the account. See [Schedules](./schedules.md).
 
@@ -61,9 +61,9 @@ A few settings are worth knowing:
 - **Flags** turn on runtime features, for example `nodejs_compat`.
 - **workers.dev subdomain** and **Preview URLs** are off by default for a workflow, which has no public URL until you add a route, a custom domain or turn `workers.dev` on. A function keeps both on. The Run URL on the Overview works either way.
 - **Instance retention** is how long Cloudflare keeps a run's state after it ends. AwaitStep defaults to 7 days for successful and failed runs, because stored state is billed past 1 GB. Cloudflare caps it at your plan's maximum: 3 days on Workers Free and 30 days on Workers Paid.
-- **Logs and traces** are on by default.
+- **Logs and traces** are on by default, and not kept: Cloudflare charges for the logs and traces it keeps. **Keep logs** and **Keep traces** make them searchable in the Cloudflare dashboard, and **Invocation events** records one event per request. A workflow whose logging is the install's default keeps following that default on every deploy, so setting it back (or **Reset to defaults**) hands it back. The default is set under **Instance settings → Platform settings** on a self-hosted install; on AwaitStep Cloud it is the built-in one (logs and traces on, not kept, invocation events on).
 
-What you set here is kept for the account once a deploy succeeds, so the next deploy starts from it. A closed card under the settings, named after the generated config file, opens to show **What gets sent**: a read-only preview of that file for the settings as they are now, with a **Copy** button.
+What you set here is kept for the account once a deploy succeeds, so the next deploy starts from it. A deploy through the API can change settings for that deploy alone: they are laid over the saved ones, which stay as they are unless the deploy asks to keep them (see [Deploy in the REST API](../api/rest.md#deployments)). A closed card under the settings, named after the generated config file, opens to show **What gets sent**: a read-only preview of that file for the settings as they are now, with a **Copy** button. A setting the workflow doesn't name is shown as the default it deploys with, logging included.
 
 Bindings to Cloudflare resources such as KV and D1 are mapped per account, not here. See [Binding detection](../concepts/deploy-pipeline.md#binding-detection).
 

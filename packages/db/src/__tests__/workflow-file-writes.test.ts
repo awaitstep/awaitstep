@@ -221,6 +221,45 @@ describe.each([
       expect((await h.adapter.getDeploymentConfig(WF, 'c-seed'))!.updatedBy).toBe('u-ama')
     })
 
+    it('stores settings for an account with none, and leaves a row stored meanwhile as it is', async () => {
+      const seed = { id: 'dc-new', connectionId: 'c-seed', provider: 'cloudflare' }
+      await h.db.delete(h.schema.deploymentConfigs)
+      const stale = await h.adapter.convertWorkflowHandlers({
+        workflowId: WF,
+        replaces: { path: 'handlers.ts', hash: 'hash-of-stale' },
+        files: modules,
+        configs: [],
+        seeds: [{ ...seed, config: '{"seeded":true}' }],
+      })
+      expect(stale).toBeNull()
+      expect(await configOf()).toBeUndefined()
+
+      const files = await h.adapter.convertWorkflowHandlers({
+        workflowId: WF,
+        replaces: { path: 'handlers.ts', hash: 'hash-of-annotated' },
+        files: modules,
+        configs: [],
+        seeds: [{ ...seed, config: '{"seeded":true}' }],
+      })
+      // The modules come back past the seeds' own results.
+      expect(files!.map((f) => f.path)).toEqual(['handlers/fetch.ts', 'handlers/queue/orders.ts'])
+      expect(await configOf()).toBe('{"seeded":true}')
+    })
+
+    it('leaves a row another save stored first, whatever the seed says', async () => {
+      const files = await h.adapter.convertWorkflowHandlers({
+        workflowId: WF,
+        replaces: { path: 'handlers.ts', hash: 'hash-of-annotated' },
+        files: modules,
+        configs: [],
+        seeds: [
+          { id: 'dc-new', connectionId: 'c-seed', provider: 'cloudflare', config: '{"x":1}' },
+        ],
+      })
+      expect(files!.map((f) => f.path)).toEqual(['handlers/fetch.ts', 'handlers/queue/orders.ts'])
+      expect(await configOf()).toBe('{"before":true}')
+    })
+
     it('writes nothing at all when the file changed since it was read', async () => {
       // A module path that already exists must keep its content too.
       await write('handlers/fetch.ts', 'mine')

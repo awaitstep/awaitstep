@@ -1,24 +1,19 @@
 import { nanoid } from 'nanoid'
 import type { WorkflowProvider, ProviderConfig, GeneratedBundle } from '@awaitstep/codegen'
+import { ownDeploymentConfig, resolveDeploymentConfig } from './stored-deploy-config.js'
 import {
   PROJECT_CONNECTION_REASONS,
   REPORT_TOKEN_VAR,
   REPORT_URL_VAR,
-  migrateArtifact,
   type ArtifactIR,
-  type ScheduleEntry,
+  type DeployLogging,
 } from '@awaitstep/ir'
-import type {
-  DatabaseAdapter,
-  DeploymentLibraryVersion,
-  Workflow,
-  WorkflowScope,
-} from '@awaitstep/db'
+import type { DatabaseAdapter, DeploymentLibraryVersion, WorkflowScope } from '@awaitstep/db'
 import { workflowRowOf } from './workflow-row.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
-import { withTriggerSchedules } from './schedule-config.js'
+import { triggerSchedulesFromIr } from './schedule-config.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
 import { reportWarnings } from './run-report-address.js'
@@ -38,6 +33,14 @@ export interface DeployContext {
   connectionName: string
   resolvedDeploymentConfig: unknown
   connectionProvider: string
+  /**
+   * What a successful deploy asked to keep its settings remembers as this
+   * workflow's settings on the account: the resolved config, less what the
+   * provider says only repeats the install's default (its logging) — storing
+   * that would pin the workflow to the default of the day. Absent when the
+   * deploy's settings are for it alone.
+   */
+  rememberedConfig?: Record<string, unknown>
   /** The library versions the bundle carries, recorded with the deployment. */
   library: DeploymentLibraryVersion[]
   /** What the person deploying should know of a deploy that goes ahead all the same. */
@@ -64,9 +67,14 @@ interface DeployPrepareInput {
   versionId?: string
   nodeRegistry?: AppNodeRegistry
   appName?: string
-  deploymentConfig?: unknown
+  /** Settings for this deploy, laid over the ones saved for the account. */
+  deploymentConfig?: Record<string, unknown>
+  /** Keep this deploy's settings as the account's once it succeeds. */
+  saveConfig?: boolean
   deployer?: WranglerDeployer
   runReports?: RunReports
+  /** What a deployed Worker records unless the config says (self-host's instance default). */
+  deployLogging?: DeployLogging | null
 }
 
 export async function prepareDeploy(
@@ -125,14 +133,17 @@ export async function prepareDeploy(
   // Initial adapter for config schema validation (no installed-node templates yet)
   const initialAdapter = resolveProvider(connection.provider, {
     deployer: input.deployer,
+    ...(input.deployLogging && { deployLogging: input.deployLogging }),
   })
 
-  // Resolve deployment config: request body → stored → legacy → defaults
+  // Resolve deployment config: the request's settings over the saved (else
+  // legacy) ones, over the defaults.
   const resolvedConfig = resolveDeploymentConfig({
-    provided: input.deploymentConfig,
+    provider: initialAdapter,
+    kind: workflow.kind,
     stored: found.storedConfig,
-    workflow,
-    adapter: initialAdapter,
+    legacy: workflow.deployConfig,
+    ...(input.deploymentConfig !== undefined && { override: input.deploymentConfig }),
     schedules,
   })
   if ('error' in resolvedConfig) {
@@ -195,6 +206,7 @@ export async function prepareDeploy(
   const adapter = resolveProvider(connection.provider, {
     templateResolver: prepared.nodeRegistry.templateResolver,
     deployer: input.deployer,
+    ...(input.deployLogging && { deployLogging: input.deployLogging }),
   })
 
   // Provider config with credentials
@@ -230,6 +242,12 @@ export async function prepareDeploy(
     connectionId,
     connectionName: connection.name,
     resolvedDeploymentConfig: resolvedConfig.config,
+    ...(input.saveConfig && {
+      rememberedConfig: ownDeploymentConfig(
+        adapter,
+        resolvedConfig.config as Record<string, unknown>,
+      ),
+    }),
     connectionProvider: connection.provider,
     library: prepared.library,
     warnings: reports ? reportWarnings(reports) : [],
@@ -242,83 +260,4 @@ export function isDeployError(
   result: DeployContext | DeployPrepareError,
 ): result is DeployPrepareError {
   return 'error' in result
-}
-
-// --- Config resolution ---
-
-interface ResolveConfigInput {
-  provided?: unknown
-  /** The settings saved for this workflow on this account, as stored; null with none. */
-  stored: string | null
-  workflow: Workflow
-  adapter: WorkflowProvider
-  schedules: ScheduleEntry[]
-}
-
-type ResolvedConfig = { config: unknown } | DeployPrepareError
-
-function resolveDeploymentConfig(input: ResolveConfigInput): ResolvedConfig {
-  const { provided, stored, workflow, adapter } = input
-  // Each source sits on the kind's defaults: a setting it leaves out deploys as
-  // the default says (a workflow's workers.dev is off, D-9), not as wrangler's.
-  const defaults = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-  const onDefaults = (config: unknown) => ({ ...defaults, ...(config as Record<string, unknown>) })
-
-  // 1. Request body config (highest priority)
-  if (provided !== undefined) {
-    const parsed = adapter.deploymentConfigSchema.safeParse(provided)
-    if (!parsed.success) {
-      return { error: 'Invalid deployment config', status: 422, details: parsed.error }
-    }
-    return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
-  }
-
-  // 2. Stored deployment config
-  if (stored !== null) {
-    const storedConfig = JSON.parse(stored) as Record<string, unknown>
-    // Strip legacy `triggerCode` written by older deploys before it moved to
-    // workflow.triggerCode. Without this, strict() rejects the whole row and
-    // the user loses their saved routes/flags.
-    delete storedConfig.triggerCode
-    const parsed = adapter.deploymentConfigSchema.safeParse(storedConfig)
-    if (parsed.success) {
-      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
-    }
-    // Stored config is stale/invalid — fall through to legacy/defaults
-  }
-
-  // 3. Legacy workflow fields (backward compat during migration)
-  const legacyConfig = normalizeLegacyConfig(workflow)
-  if (legacyConfig) {
-    const parsed = adapter.deploymentConfigSchema.safeParse(legacyConfig)
-    if (parsed.success) {
-      return { config: withTriggerSchedules(onDefaults(parsed.data), adapter, input.schedules) }
-    }
-  }
-
-  // 4. Provider defaults
-  return { config: withTriggerSchedules(defaults, adapter, input.schedules) }
-}
-
-function normalizeLegacyConfig(workflow: Workflow): unknown | undefined {
-  const legacy = workflow.deployConfig ? JSON.parse(workflow.deployConfig) : undefined
-  if (!legacy) return undefined
-
-  return {
-    ...(legacy?.route && {
-      routes: [{ pattern: legacy.route.pattern, zoneName: legacy.route.zoneName }],
-    }),
-  }
-}
-
-/** The schedules a stored version's Trigger node declares; none without a trigger. */
-export function triggerSchedulesFromIr(irText: string | undefined): ScheduleEntry[] {
-  if (!irText) return []
-  try {
-    const doc = migrateArtifact(JSON.parse(irText)) as { trigger?: { schedules?: unknown } }
-    const schedules = doc.trigger?.schedules
-    return Array.isArray(schedules) ? (schedules as ScheduleEntry[]) : []
-  } catch {
-    return []
-  }
 }

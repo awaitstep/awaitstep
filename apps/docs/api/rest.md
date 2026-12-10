@@ -152,7 +152,7 @@ Create a workflow or function. Answers `201`.
 
 ### <span class="api-method patch">PATCH</span> <span class="api-endpoint">/workflows/:id</span> <span class="api-scope">workflows:write</span>
 
-Update `name`, `description`, `envVars`, `dependencies` or `deployConfig`.
+Update `name`, `description`, `envVars`, `dependencies` or `deployConfig`. Changing `deployConfig` also takes `workflows:deploy`, since its route is deployed to accounts with no settings stored; the stored route sent back unchanged is fine.
 
 ```json
 {
@@ -271,11 +271,11 @@ The accounts Deploy offers this workflow, the one already chosen (`defaultId`), 
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/workflows/:workflowId/deploy-config/:connectionId</span> <span class="api-scope">workflows:read</span>
 
-The deployment settings for one workflow on one account: `config` (what is stored, else the provider's defaults), `defaults`, `provider`, `preview` and `uiSchema`. A workflow's defaults turn `workersDev` and `previewUrls` off. A function's keep them on.
+The deployment settings for one workflow on one account: `config` (what is stored, else the workflow's legacy `deployConfig` route, on the provider's defaults; saved by `PUT` below or by a deploy sent with `saveConfig: true`), `defaults`, `provider`, `preview` and `uiSchema`. A workflow's defaults turn `workersDev` and `previewUrls` off. A function's keep them on.
 
 ### <span class="api-method put">PUT</span> <span class="api-endpoint">/workflows/:workflowId/deploy-config/:connectionId</span> <span class="api-scope">workflows:deploy</span>
 
-Update the settings. The body is merged over what is stored, and `bindings` merge separately, so saving one mapping keeps routes and other mappings. Cron triggers are not set here: every deploy writes them from the Trigger node's schedules, over anything stored.
+Update the settings. The body is merged over what is stored, and `bindings` merge separately, so saving one mapping keeps routes and other mappings. A setting sent as `null` is removed, which hands it back to the default. Cron triggers are not set here: every deploy writes them from the Trigger node's schedules, over anything stored.
 
 ```json
 { "config": { "bindings": { "KV_USERS": { "kind": "kv", "resourceId": "namespace-id" } } } }
@@ -283,17 +283,22 @@ Update the settings. The body is merged over what is stored, and `bindings` merg
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/deploy-config-preview</span> <span class="api-scope">workflows:read</span>
 
-Preview the provider config a settings object would produce. Body `{ "connectionId", "config" }`. Writes nothing.
+Preview the provider config a deploy would write with these settings, resolved as the deploy resolves them: laid over the ones stored for that account, with the Trigger node's schedules of `versionId` (default: the current version). Body `{ "connectionId", "config", "versionId"? }`. Writes nothing.
 
 ### <span class="api-method post">POST</span> <span class="api-endpoint">/workflows/:workflowId/deploy</span> <span class="api-scope">workflows:deploy</span>
 
 Deploy a version to an account.
 
 ```json
-{ "connectionId": "con_1", "versionId": "ver_5", "config": {} }
+{
+  "connectionId": "con_1",
+  "versionId": "ver_5",
+  "config": { "workersDev": true },
+  "saveConfig": false
+}
 ```
 
-`connectionId` is required. `versionId` defaults to the current version. `config` is a deployment config for this deploy.
+`connectionId` is required. `versionId` defaults to the current version. `config` is optional and overrides the settings stored for that account, for this deploy only. Each setting it names replaces that setting, one it leaves out keeps its stored value, `null` sends a setting back to the default, and `bindings` merge by name. The stored settings stay as they were unless `saveConfig` is `true`. Then a successful deploy stores the settings it went out with, as the dashboard's Deploy page does. An invalid `config` answers `422` `{ "error": "Invalid deployment config" }` before anything deploys.
 
 | Status | Body                                                     | When                                                          |
 | ------ | -------------------------------------------------------- | ------------------------------------------------------------- |

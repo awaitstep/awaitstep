@@ -6,7 +6,7 @@ import type {
   WorkflowFileWrite,
 } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
-import { boundFields } from './insert-where.js'
+import { boundFields, insertWhereQuery } from './insert-where.js'
 import { aliasedFrom, type Dialect } from './json-array.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +95,7 @@ export class WorkflowFileWritesAdapter {
   async convertHandlers(data: HandlerConversionWrite): Promise<WorkflowFileSummary[] | null> {
     const { workflows: w, workflowFiles: f, deploymentConfigs: d } = this.t
     const { workflowId, replaces } = data
+    const seeds = data.seeds ?? []
     const now = new Date().toISOString()
     const unchanged = replaces ? this.stored(workflowId, replaces.path, replaces.hash) : undefined
     const results = await atomicallyReturning<WorkflowFileSummary>(this.db, (tx) => [
@@ -105,6 +106,16 @@ export class WorkflowFileWritesAdapter {
           .set({ config: config.config, updatedAt: now })
           .where(and(eq(d.id, config.id), eq(d.workflowId, workflowId), unchanged))
           .returning({ id: d.id }),
+      ),
+      ...seeds.map((seed) =>
+        insertWhereQuery(
+          tx,
+          d,
+          { ...seed, workflowId, updatedAt: now },
+          w,
+          and(eq(w.id, workflowId), unchanged)!,
+          { skipExisting: true },
+        ),
       ),
       ...data.files.map((file) =>
         tx
@@ -135,7 +146,7 @@ export class WorkflowFileWritesAdapter {
         : []),
     ])
     if (replaces && (results.at(-1)?.length ?? 0) === 0) return null
-    const first = (this.dialect === 'pg' ? 1 : 0) + data.configs.length
+    const first = (this.dialect === 'pg' ? 1 : 0) + data.configs.length + seeds.length
     return results.slice(first, first + data.files.length).flat()
   }
 

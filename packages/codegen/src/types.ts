@@ -415,6 +415,12 @@ export interface ItemDeploySettings extends Pick<
   'config' | 'defaults' | 'uiSchema'
 > {
   accountId: string
+  /**
+   * The settings the deploy live on the account went out with, which the page
+   * lists its changes against; null with none live there (or none it can read).
+   * A deploy's own settings can differ from the ones saved for the account.
+   */
+  live: Record<string, unknown> | null
   /** The generated file's name; its content is asked for when the preview opens. */
   previewFilename: string
 }

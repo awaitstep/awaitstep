@@ -1,3 +1,4 @@
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { basePath } from 'hono/route'
 import { RegExpRouter } from 'hono/router/reg-exp-router'
@@ -36,6 +37,17 @@ function refusal(level: KeyLevel, [resource, action]: KeyCell): string {
 }
 
 /**
+ * Why the request's key may not do `cell`, or null: a session, or a key that
+ * may. For a route whose body decides what it needs, past the cell its gate
+ * already checked.
+ */
+export function keyRefusal(c: Context<AppEnv>, cell: KeyCell): string | null {
+  const key = c.get('apiKey')
+  if (key === null || keyMay(key.level, key.permissions, cell[0], cell[1])) return null
+  return refusal(key.level, cell)
+}
+
+/**
  * The gate a route carries: the cell a key needs, and — where a lower level
  * reaches the same thing through another cell (a project key reads the
  * connections and nodes it deploys with through `workflows:read`) — the cell
@@ -52,10 +64,8 @@ export function requireKeyPermission(
     c.set('keyPermissionChecked', true)
     const cell: KeyCell =
       key.level === 'organization' ? [resource, action] : (below[key.level] ?? [resource, action])
-    if (!keyMay(key.level, key.permissions, cell[0], cell[1])) {
-      return c.json({ error: refusal(key.level, cell) }, 403)
-    }
-    return next()
+    const refused = keyRefusal(c, cell)
+    return refused ? c.json({ error: refused }, 403) : next()
   })
 }
 

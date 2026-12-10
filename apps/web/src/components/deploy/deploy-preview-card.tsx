@@ -11,7 +11,9 @@ import { useCopyStatus } from '../ui/use-copy-status'
 interface DeployPreviewCardProps {
   workflowId: string
   connectionId: string
-  /** The settings as edited, unsaved: the preview shows what would be sent. */
+  /** The version being deployed, whose schedules the file carries; absent: the current one. */
+  versionId?: string
+  /** The settings as the deploy sends them, laid over the account's: the preview shows what it would write. */
   config: Record<string, unknown>
   /** The provider's file name, shown while closed. */
   filename: string
@@ -23,6 +25,7 @@ const COPY_LABEL = { idle: 'Copy', copied: 'Copied', failed: 'Couldn’t copy' }
 export function DeployPreviewCard({
   workflowId,
   connectionId,
+  versionId,
   config,
   filename,
 }: DeployPreviewCardProps) {
@@ -32,8 +35,8 @@ export function DeployPreviewCard({
   // Asked again once typing pauses, not on every keystroke.
   const settled = useDebouncedValue(config, 400)
   const preview = useQuery({
-    queryKey: ['deploy-config-preview', workflowId, connectionId, settled],
-    queryFn: () => api.getDeployConfigPreview(workflowId, connectionId, settled),
+    queryKey: ['deploy-config-preview', workflowId, connectionId, settled, versionId],
+    queryFn: () => api.getItemDeployPreview(workflowId, connectionId, settled, versionId),
     enabled: ready && open && !!connectionId,
     // The last file stays up while the next loads — only for the same account.
     placeholderData: (previous, previousQuery) =>

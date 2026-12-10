@@ -366,6 +366,7 @@ export class ConnectionsAdapter {
     workflowId: string,
   ): Promise<DeployConfigLookup | null> {
     const dc = aliasedTable(this.t.deploymentConfigs, 'cdc')
+    const w = aliasedTable(this.t.workflows, 'cdw')
     const rows = await this.db
       .select({
         provider: this.table.provider,
@@ -377,18 +378,29 @@ export class ConnectionsAdapter {
         config: sql<
           string | null
         >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${id} limit 1)`,
+        legacy: sql<
+          string | null
+        >`(select ${w.deployConfig} from ${aliasedFrom(w)} where ${w.id} = ${workflowId} limit 1)`,
       })
       .from(this.table)
       .where(and(eq(this.table.id, id), eq(this.table.organizationId, organizationId)))
       .limit(1)
     const row = rows[0] as
-      { provider: string; name: string; covered: unknown; config: string | null } | undefined
+      | {
+          provider: string
+          name: string
+          covered: unknown
+          config: string | null
+          legacy: string | null
+        }
+      | undefined
     if (!row) return null
     return {
       provider: row.provider,
       name: row.name,
       covered: truthy(row.covered),
       config: row.config ?? null,
+      legacy: row.legacy ?? null,
     }
   }
 
@@ -451,7 +463,6 @@ export class ConnectionsAdapter {
     workflowId: string,
   ): Promise<DeployedConnection | null> {
     const live = aliasedTable(this.t.deployments, 'cdv')
-    const dc = aliasedTable(this.t.deploymentConfigs, 'cdwc')
     const account = accountOf(this.t.deployments, id, workflowId)
     const newestDeploy = (column: SQL | AnyTable) =>
       sql`select ${column} from ${aliasedFrom(live)} where ${live.connectionId} = ${account} and ${live.workflowId} = ${workflowId} and ${live.status} = 'success' order by ${live.createdAt} desc, ${live.id} desc limit 1`
@@ -478,10 +489,6 @@ export class ConnectionsAdapter {
         deploySettings: sql<string | null>`(${newestDeploy(live.configSnapshot)})`,
         // The Trigger node of the version live there (JSON), which a run's params are checked against.
         deployedTrigger: deployedTrigger,
-        // The workflow's stored deploy settings there (retention for the runs it starts).
-        deploymentConfig: sql<
-          string | null
-        >`(select ${dc.config} from ${aliasedFrom(dc)} where ${dc.workflowId} = ${workflowId} and ${dc.connectionId} = ${account} limit 1)`,
       })
       .from(this.table)
       .where(this.deployedWith(id, organizationId, workflowId))

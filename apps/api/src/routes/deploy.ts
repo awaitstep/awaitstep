@@ -23,6 +23,15 @@ import {
 } from '../lib/run-start.js'
 import { withFreshInstanceId } from '../lib/run-request.js'
 import { resolveProvider } from '../lib/provider-resolver.js'
+import {
+  layerDeploymentConfig,
+  ownDeploymentConfig,
+  previewDeploymentConfig,
+  savedDeploymentConfig,
+  storedDeployConfig,
+} from '../lib/stored-deploy-config.js'
+import { deployPreview } from '../lib/deploy-preview.js'
+import { triggerSchedulesFromIr } from '../lib/schedule-config.js'
 import { prepareDeploy, isDeployError, CONNECTION_NOT_SERVING } from '../lib/deploy-prepare.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
 import { createDeployRecord, runDeploy } from '../lib/deploy-run.js'
@@ -34,7 +43,10 @@ export { unexpectedDeployFailure } from '../lib/deploy-run.js'
 const deploySchema = z.object({
   connectionId: z.string().min(1),
   versionId: z.string().min(1).optional(),
+  /** Settings for this deploy, laid over the ones saved for the account. */
   config: z.record(z.string(), z.unknown()).optional(),
+  /** Keep this deploy's settings as the account's, once it succeeds. */
+  saveConfig: z.boolean().optional(),
 })
 
 const triggerSchema = z.object({
@@ -105,7 +117,9 @@ deploy.post('/:workflowId/deploy', zValidator('json', deploySchema), async (c) =
     nodeRegistry: c.get('nodeRegistry'),
     appName: c.get('appName'),
     deploymentConfig: body.config,
+    saveConfig: body.saveConfig === true,
     deployer: c.get('deployer'),
+    deployLogging: await c.get('policy').deployLogging(),
   })
 
   if (isDeployError(prepared)) {
@@ -143,7 +157,9 @@ deploy.post('/:workflowId/deploy-stream', zValidator('json', deploySchema), asyn
     nodeRegistry: c.get('nodeRegistry'),
     appName: c.get('appName'),
     deploymentConfig: body.config,
+    saveConfig: body.saveConfig === true,
     deployer: c.get('deployer'),
+    deployLogging: await c.get('policy').deployLogging(),
   })
 
   if (isDeployError(prepared)) {
@@ -236,29 +252,38 @@ deploy.get('/:workflowId/deploy-config/:connectionId', async (c) => {
   if (!workflow) return c.json({ error: 'Not found' }, 404)
   const connectionId = c.req.param('connectionId')
 
-  const found = await db.getDeployConfigFor(
-    connectionId,
-    c.get('organizationId'),
-    workflow.projectId,
-    workflow.id,
-  )
+  // The account and its settings, and the current version whose schedules a
+  // deploy writes: read together.
+  const [found, deployLogging, version] = await Promise.all([
+    db.getDeployConfigFor(connectionId, c.get('organizationId'), workflow.projectId, workflow.id),
+    c.get('policy').deployLogging(),
+    workflow.currentVersionId
+      ? db.getWorkflowVersion(workflow.id, workflow.currentVersionId)
+      : null,
+  ])
   if (!found) return c.json({ error: 'Connection not found' }, 404)
   if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
 
-  const adapter = resolveProvider(found.provider)
-  const defaults = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-  let config: Record<string, unknown> = defaults
-  if (found.config) {
-    const raw = JSON.parse(found.config) as Record<string, unknown>
-    delete raw.triggerCode
-    const parsed = adapter.deploymentConfigSchema.safeParse(raw)
-    if (parsed.success) config = parsed.data as Record<string, unknown>
-  }
+  const adapter = resolveProvider(found.provider, { deployLogging })
+  const { config, defaults } = storedDeployConfig(
+    adapter,
+    workflow.kind,
+    found.config,
+    found.legacy,
+  )
+  // What a deploy with no settings of its own would write.
+  const deploys = previewDeploymentConfig({
+    provider: adapter,
+    kind: workflow.kind,
+    stored: found.config,
+    legacy: found.legacy,
+    schedules: triggerSchedulesFromIr(version?.ir),
+  })
   const body: DeployConfigResponse = {
     config,
     defaults,
     provider: found.provider,
-    preview: adapter.buildDeploymentConfigPreview(config),
+    preview: adapter.buildDeploymentConfigPreview(deploys),
     uiSchema: adapter.deploymentConfigUiSchema,
   }
   return c.json(body)
@@ -283,6 +308,7 @@ deploy.put(
     const organizationId = c.get('organizationId')
 
     const incoming = c.req.valid('json').config
+    const deployLogging = await c.get('policy').deployLogging()
     // Read, merge, store; the store lands only while what was read is still
     // what is there, so two saves at once can't each drop the other's part.
     // A save that lost reads again and merges over the winner's settings.
@@ -299,36 +325,28 @@ deploy.put(
       if (!found) return c.json({ error: 'Connection not found' }, 404)
       if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
 
-      const adapter = resolveProvider(found.provider)
-      let base = adapter.getDefaultDeploymentConfig(workflow.kind) as Record<string, unknown>
-      if (found.config) {
-        const raw = JSON.parse(found.config) as Record<string, unknown>
-        delete raw.triggerCode
-        const existing = adapter.deploymentConfigSchema.safeParse(raw)
-        if (existing.success) base = existing.data as Record<string, unknown>
-      }
-      const merged = {
-        ...base,
-        ...incoming,
-        bindings: {
-          ...((base.bindings as Record<string, unknown> | undefined) ?? {}),
-          ...((incoming.bindings as Record<string, unknown> | undefined) ?? {}),
-        },
-      }
-      const parsed = adapter.deploymentConfigSchema.safeParse(merged)
+      const adapter = resolveProvider(found.provider, { deployLogging })
+      // The saved settings, else the defaults with the workflow's legacy route.
+      const base =
+        savedDeploymentConfig(adapter, found.config) ??
+        storedDeployConfig(adapter, workflow.kind, null, found.legacy).config
+      const parsed = adapter.deploymentConfigSchema.safeParse(layerDeploymentConfig(base, incoming))
       if (!parsed.success) {
         return c.json({ error: 'Invalid deployment config', details: parsed.error }, 422)
       }
+      // Logging equal to the install's default is left to it, as a deploy does:
+      // saving it would freeze today's default for this workflow.
+      const own = ownDeploymentConfig(adapter, parsed.data as Record<string, unknown>)
       const saved = await db.upsertDeploymentConfig({
         id: nanoid(),
         workflowId: workflow.id,
         connectionId,
         provider: found.provider,
-        config: JSON.stringify(parsed.data),
+        config: JSON.stringify(own),
         updatedBy: c.get('userId'),
         replaces: found.config,
       })
-      if (saved) stored = { found, data: parsed.data as Record<string, unknown> }
+      if (saved) stored = { found, data: own }
     }
     if (!stored) return c.json({ error: CHANGED_MEANWHILE }, 409)
     const { found, data } = stored
@@ -358,28 +376,24 @@ deploy.post(
     z.object({
       connectionId: z.string().min(1),
       config: z.record(z.string(), z.unknown()),
+      versionId: z.string().min(1).optional(),
     }),
   ),
   async (c) => {
-    const organizationId = c.get('organizationId')
+    const workflow = c.get('workflow')
+    if (!workflow) return c.json({ error: 'Not found' }, 404)
     const body = c.req.valid('json')
-    const db = c.get('db')
-
-    // Only the provider is needed to draw a preview: no credentials are read for it.
-    const found = await db.getDeployConfigFor(
-      body.connectionId,
-      organizationId,
-      c.get('projectId'),
-      c.req.param('workflowId'),
-    )
-    if (!found) {
-      return c.json({ error: 'Connection not found' }, 404)
-    }
-    if (!found.covered) return c.json({ error: CONNECTION_NOT_SERVING }, 403)
-
-    const adapter = resolveProvider(found.provider)
-    const preview = adapter.buildDeploymentConfigPreview(body.config)
-    return c.json(preview)
+    const answer = await deployPreview({
+      db: c.get('db'),
+      workflow,
+      organizationId: c.get('organizationId'),
+      projectId: c.get('projectId'),
+      connectionId: body.connectionId,
+      config: body.config,
+      ...(body.versionId && { versionId: body.versionId }),
+      deployLogging: c.get('policy').deployLogging(),
+    })
+    return c.json(answer.body, answer.status)
   },
 )
 

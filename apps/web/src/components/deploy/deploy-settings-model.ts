@@ -204,3 +204,24 @@ export function withoutBlankItems(
   }
   return out
 }
+
+/**
+ * The settings as a deploy sends them: only those the form shows (bindings
+ * and queue consumers stay as saved on the server), each as it is now, and one
+ * the page cleared since editing began (a list emptied, Reset to defaults) as
+ * `null`, which hands it back to the default. A deploy's settings are laid over
+ * the saved ones, so a setting left out keeps its saved value.
+ */
+export function deployOverride(
+  schema: DeploymentConfigUiSchema,
+  config: Config,
+  base: Config,
+): Config {
+  const out: Config = {}
+  const shown = new Set(schema.groups.flatMap((g) => g.fields.map((f) => f.path.split('.')[0]!)))
+  for (const key of shown) {
+    if (config[key] !== undefined) out[key] = config[key]
+    else if (base[key] !== undefined) out[key] = null
+  }
+  return out
+}

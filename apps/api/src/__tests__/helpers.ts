@@ -1002,8 +1002,21 @@ const mockDb: DatabaseAdapter = {
   async getItemDeploy() {
     return null
   },
-  async listItemRunTargets() {
-    return []
+  async listItemRunTargets(workflowId) {
+    // As the real read: each account's newest successful deploy, newest first.
+    return liveByAccount(workflowId).flatMap((d) => {
+      const connection = store.connections.get(d.connectionId!)
+      if (!connection) return []
+      return [
+        {
+          accountId: connection.id,
+          account: connection.name,
+          version: d.versionNumber ?? null,
+          serviceUrl: d.serviceUrl ?? null,
+          provider: connection.provider,
+        },
+      ]
+    })
   },
   async getItemDeployAccount() {
     return null
@@ -1604,7 +1617,7 @@ const mockDb: DatabaseAdapter = {
   async getConnectionDeployedWith(named, organizationId, workflowId) {
     const found = deployedWith(named, organizationId, workflowId)
     if (!found) return null
-    const { id, connection, newest } = found
+    const { connection, newest } = found
     return newest
       ? {
           ...connection,
@@ -1613,7 +1626,6 @@ const mockDb: DatabaseAdapter = {
           deployedName: newest.deployedName ?? null,
           serviceUrl: newest.serviceUrl ?? null,
           deploySettings: newest.configSnapshot ?? null,
-          deploymentConfig: store.deploymentConfigs.get(`${workflowId}|${id}`)?.config ?? null,
           deployedTrigger: liveTriggerOf(newest.versionId),
         }
       : null
@@ -1663,6 +1675,7 @@ const mockDb: DatabaseAdapter = {
       name: connection.name,
       covered: true,
       config: stored?.config ?? null,
+      legacy: store.workflows.get(workflowId)?.deployConfig ?? null,
     }
   },
   async listConnections(organizationId) {
@@ -2296,7 +2309,7 @@ const mockDb: DatabaseAdapter = {
     if (retire && workflow) store.workflows.set(workflowId, { ...workflow, ...retire })
     return store.files.delete(key)
   },
-  async convertWorkflowHandlers({ workflowId, replaces, files, configs }) {
+  async convertWorkflowHandlers({ workflowId, replaces, files, configs, seeds = [] }) {
     if (replaces) {
       const key = `${workflowId}|${replaces.path}`
       if (store.files.get(key)?.hash !== replaces.hash) return null
@@ -2308,6 +2321,17 @@ const mockDb: DatabaseAdapter = {
           store.deploymentConfigs.set(key, { ...row, config })
         }
       }
+    }
+    for (const seed of seeds) {
+      const key = `${workflowId}|${seed.connectionId}`
+      // A row stored there meanwhile is left as it is.
+      if (store.deploymentConfigs.has(key)) continue
+      store.deploymentConfigs.set(key, {
+        ...seed,
+        workflowId,
+        updatedAt: new Date().toISOString(),
+        updatedBy: null,
+      })
     }
     return (await this.upsertWorkflowFiles(files)).map(({ source: _source, ...rest }) => rest)
   },

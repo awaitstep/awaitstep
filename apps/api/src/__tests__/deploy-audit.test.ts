@@ -240,28 +240,86 @@ describe('deploys in the audit log', () => {
 
   it('keeps the settings a deploy went out with only when it went live, and with the row that says so', async () => {
     const stored = async () => (await mockDb.getDeploymentConfig('wf-1', 'conn-1'))?.config ?? null
+    const keeping = { connectionId: 'conn-1', saveConfig: true }
     outcome.success = false
-    await post(app, '/deploy', { connectionId: 'conn-1', config: { route: 'failed.example.com' } })
+    await post(app, '/deploy', { ...keeping, config: { customDomains: ['failed.example.com'] } })
     expect(await stored()).toBeNull()
 
     // The row could not be settled: the settings are not stored without it.
     outcome.success = true
     const unsettled = vi.spyOn(mockDb, 'settleDeployment').mockRejectedValueOnce(new Error('down'))
-    expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(200)
+    expect((await post(app, '/deploy', keeping)).status).toBe(200)
     unsettled.mockRestore()
     expect(await stored()).toBeNull()
     // That row still reads as running, and a workflow deploys one at a time:
     // the next deploy waits for it to settle (here), or to go stale.
-    expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(409)
+    expect((await post(app, '/deploy', keeping)).status).toBe(409)
     const running = storedDeployments('wf-1').find(
       (d) => d.status !== 'success' && d.status !== 'failed',
     )!
     await mockDb.settleDeployment(running.id, { status: 'failed', serviceName: '', error: 'down' })
     expect(await stored()).toBeNull()
 
-    expect((await post(app, '/deploy', { connectionId: 'conn-1' })).status).toBe(200)
+    expect((await post(app, '/deploy', keeping)).status).toBe(200)
     expect(await stored()).not.toBeNull()
     expect(storedDeployments('wf-1').map((d) => d.status)).toContain('success')
+  })
+
+  it('lays a deploy’s settings over the saved ones, for that deploy alone unless asked to keep them', async () => {
+    const saved = {
+      routes: [{ pattern: 'api.example.com/*', zoneName: 'example.com' }],
+      customDomains: ['hooks.example.com'],
+      bindings: { KV_USERS: { kind: 'kv', resourceId: 'ns-1' } },
+    }
+    await mockDb.upsertDeploymentConfig({
+      id: 'dc-1',
+      workflowId: 'wf-1',
+      connectionId: 'conn-1',
+      provider: 'cloudflare',
+      config: JSON.stringify(saved),
+    })
+    const stored = async () =>
+      JSON.parse((await mockDb.getDeploymentConfig('wf-1', 'conn-1'))!.config) as Record<
+        string,
+        unknown
+      >
+    // The settings the deploy the response names went out with.
+    const wentOut = async (res: Response) => {
+      const { id } = (await res.json()) as { id: string }
+      const row = storedDeployments('wf-1').find((d) => d.id === id)!
+      return JSON.parse(row.configSnapshot!) as Record<string, unknown>
+    }
+
+    // One setting sent: the saved routes, domains and mappings still go out, and stay saved as they were.
+    const once = await post(app, '/deploy', {
+      connectionId: 'conn-1',
+      config: { workersDev: true },
+    })
+    expect(once.status).toBe(200)
+    expect(await wentOut(once)).toMatchObject({ ...saved, workersDev: true })
+    expect(await stored()).toEqual(saved)
+
+    // Null hands a setting back to the default, here for this deploy alone.
+    const unset = await post(app, '/deploy', {
+      connectionId: 'conn-1',
+      config: { customDomains: null },
+    })
+    const unsetWent = await wentOut(unset)
+    expect(unsetWent).not.toHaveProperty('customDomains')
+    expect(unsetWent).toMatchObject({ routes: saved.routes, bindings: saved.bindings })
+    expect(await stored()).toEqual(saved)
+
+    // Asked to keep them, the account's settings become what went out.
+    await post(app, '/deploy', {
+      connectionId: 'conn-1',
+      saveConfig: true,
+      config: { customDomains: null, bindings: { KV_CACHE: { kind: 'kv', resourceId: 'ns-2' } } },
+    })
+    expect(await stored()).toMatchObject({
+      routes: saved.routes,
+      bindings: { ...saved.bindings, KV_CACHE: { kind: 'kv', resourceId: 'ns-2' } },
+    })
+    expect(await stored()).not.toHaveProperty('customDomains')
   })
 
   it('records nothing for a deploy that failed', async () => {
