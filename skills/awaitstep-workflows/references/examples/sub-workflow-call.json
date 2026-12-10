@@ -1,0 +1,69 @@
+{
+  "irVersion": 3,
+  "metadata": {
+    "name": "Billing sync",
+    "description": "Start billing detached and keep the handle.",
+    "version": 1,
+    "createdAt": "2026-12-09T19:00:00.000Z",
+    "updatedAt": "2026-12-09T19:00:00.000Z"
+  },
+  "entryNodeId": "prepare",
+  "nodes": [
+    {
+      "id": "prepare",
+      "type": "step",
+      "name": "prepare",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function prepare({ event }) {\n  const payload = event.payload ?? {}\n  if (!payload.accountId) throw new Error('accountId is required')\n  return {\n    params: { accountId: payload.accountId, since: payload.since ?? null },\n  }\n}\n"
+      }
+    },
+    {
+      "id": "call_billing",
+      "type": "sub_workflow",
+      "name": "call_billing",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "workflowId": "awaitstep-billing-sync",
+        "input": "prepare.params",
+        "waitForCompletion": false
+      }
+    },
+    {
+      "id": "record_handle",
+      "type": "step",
+      "name": "record_handle",
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function record_handle({ inputs }) {\n  return {\n    account_id: inputs.prepare.params.accountId,\n    instance_id: inputs.call_billing.instanceId,\n  }\n}\n"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "s-e1",
+      "source": "prepare",
+      "target": "call_billing"
+    },
+    {
+      "id": "s-e2",
+      "source": "call_billing",
+      "target": "record_handle"
+    }
+  ]
+}

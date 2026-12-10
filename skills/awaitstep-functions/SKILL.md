@@ -92,8 +92,20 @@ Rules:
   and Library custom nodes — **except** `sleep`, `sleep_until` and
   `wait_for_event`, which are refused with a `400` naming the node.
   `sub_workflow` is fire-and-forget here.
-- There is no trigger block. The artifact's HTTP entry is its handler module
-  (`handlers/fetch.ts`), seeded on the first save.
+- **Put input validation in a `trigger` block, not in a step.** A Function may
+  carry the same `trigger` as a workflow (see the workflow skill's
+  [IR reference](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/ir.md)):
+  `{ "inputs": [...], "http": { "method": "POST" } }`. The HTTP entry then checks
+  the body before the graph runs, answers `422 { error, fields: [{ path, message }] }`
+  for bad input, applies `default`s, and hands the checked values to the steps as
+  `event.payload`. Use `required`, `enum`, `format` (`email`, `url`, `uuid`,
+  `datetime`), `minLength`/`maxLength`/`pattern`, `min`/`max`, `items` for a list
+  and `fields` for an object. A step then only derives what the graph reuses, and
+  a bad request costs no step. There is no minimum-length rule for a list, so an
+  empty-list check still belongs in a step.
+- Without a trigger, the artifact's HTTP entry is its handler module
+  (`handlers/fetch.ts`), seeded on the first save, and nothing is validated:
+  the body arrives as-is as `event.payload`.
 - `export` / `exportAs` on a node put its value in the response object. See
   `references/script-ir.md`.
 
@@ -182,6 +194,53 @@ Function's own (by default `Response.json(graph)` of exported nodes, unless the
 handler overrides it). The run id is in `X-AwaitStep-Run-Id`. Deploying needs a
 Cloudflare connection; Functions are Cloudflare-only today. The Worker URL is
 never returned by the API, and a route has no callable `workers.dev` address.
+
+## Import a Function from a file
+
+The dashboard's Import accepts the bare IR document and reads `kind` from it
+(`"script"`), so a Function file imports the same way a workflow does. From a
+key there is no upload route: create the artifact with `kind: "script"`, then
+save the document as its first version — the same call as any other save:
+
+```bash
+WF=$(curl -sS -X POST "$AWAITSTEP_API_URL/workflows$SCOPE" -H "$AUTH" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"dunning-notifier","kind":"script"}' | jq -r '.id')
+
+curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/versions$SCOPE" -H "$AUTH" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -c '{ir: .}' dunning-notifier.function.json)"
+```
+
+A Function's id is generated, so a `sub_script` that calls it before it exists
+uses the Worker name `awaitstep-<function-name>` and saves with a warning;
+the call resolves once the target is created and deployed.
+
+## Anti-patterns - build it somewhere else
+
+A Function is one HTTP request. These belong in a workflow, and the shape below
+is what goes wrong when they are not. The workflow skill's anti-patterns
+reference covers the step, container and I/O shapes, which apply here as well:
+
+- **Work that outlives a request.** A batch that takes minutes, a retry over
+  hours, a sleep between steps: there is no durable instance, so the request is
+  cut off and nothing resumes it.
+- **A loop over an unbounded list.** Every iteration runs inside the one request;
+  a hundred API calls is a timeout, not a batch. Paginate outside, or build a
+  workflow that loops.
+- **Retries written in code.** A hand-rolled `for (let attempt = 0; attempt < 5; ...)`
+  around a fetch holds the request open and dies with it. A step's retry is the
+  only one that survives a restart - and in a Function even that lasts one request.
+- **State kept between calls.** Module scope is not a cache: each call gets a
+  fresh isolate, and none is guaranteed to be the same one.
+- **Work done in `handlers/fetch.ts`.** Routing and shaping the response are its
+  job; anything else answers before the graph runs, so nothing is recorded and no
+  `export` applies.
+
+Before you save, walk the workflow skill's
+[validation reference](https://docs.awaitstep.dev/skills/awaitstep-workflows/references/validation.md):
+the editor refuses documents the API accepts, and a Function follows the same
+rules plus the ones above.
 
 ## Common traps
 

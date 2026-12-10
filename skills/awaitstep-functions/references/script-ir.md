@@ -63,7 +63,7 @@ sanitized display name). Only `step`, `http_request`, `sub_workflow`,
 
 The default handler returns `Response.json(graph)`: the body is
 `{ "order": … }` for the example, where the value is what the node produced.
-For an `http_request` that is the reply's parsed body (JSON, else text), not a
+For an `http_request` that is the reply's parsed body for a JSON content type (text for any other type), not a
 `{ status, body }` wrapper. A custom handler may
 return any response it likes; `runGraph` stays the same.
 
