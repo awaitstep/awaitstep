@@ -20,6 +20,7 @@ import {
   generatedNameProblems,
   nestedStepProblem,
   generationLimitProblems,
+  inlineReturnProblems,
   placementProblems,
 } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
@@ -498,7 +499,11 @@ export function validateWorkflowForPublish(
     const limits = generationLimitProblems(graph)
     for (const problem of limits.length > 0
       ? limits
-      : [...generatedNameProblems({ ...graph, kind }), ...placementProblems(graph)]) {
+      : [
+          ...generatedNameProblems({ ...graph, kind }),
+          ...placementProblems(graph),
+          ...inlineReturnProblems({ ...graph, kind }),
+        ]) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }

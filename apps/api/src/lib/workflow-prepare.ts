@@ -13,6 +13,7 @@ import {
   nestedStepProblem,
   generatedNameProblems,
   placementProblems,
+  inlineReturnProblems,
   generationLimitProblems,
   bundleCodeFiles,
   callsTrigger,
@@ -361,7 +362,9 @@ export async function prepareWorkflow(
   // walk it as the generator would, and can take as long on it.
   const limits = generationLimitProblems(ir)
   const nameClashes: PrepareDiagnostic[] = [
-    ...(limits.length > 0 ? limits : [...generatedNameProblems(ir), ...placementProblems(ir)]),
+    ...(limits.length > 0
+      ? limits
+      : [...generatedNameProblems(ir), ...placementProblems(ir), ...inlineReturnProblems(ir)]),
     ...ir.nodes.flatMap((node) => {
       const message = nestedStepProblem(node)
       return message ? [{ nodeId: node.id, message }] : []

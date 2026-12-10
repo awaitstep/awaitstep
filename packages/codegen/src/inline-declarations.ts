@@ -26,7 +26,7 @@ const REGEX_KEYWORD_RE = /\b(?:return|typeof|case|in|of|yield|await|void|delete|
  * line with an unclosed one is left as it is from there on, so each
  * character is scanned once.
  */
-function maskRegexLiterals(masked: string): string {
+export function maskRegexLiterals(masked: string): string {
   if (!masked.includes('/')) return masked
   const out = masked.split('')
   for (let i = 0; i < masked.length; i++) {
