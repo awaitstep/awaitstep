@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { DEFAULT_DEPLOY_LOGGING } from '@awaitstep/ir'
 import {
   cloudflareDefaultDeploymentConfig,
   cloudflareDeploymentConfigSchema,
@@ -178,26 +179,94 @@ describe('getDefaultDeploymentConfig', () => {
   })
 
   it('defaults observability to exactly what an unset config deploys', () => {
-    // Shown as on (logs and traces) because that is what WRANGLER_BASE_CONFIG sends.
+    // Shown as on (logs and traces), not kept, one event per request: what WRANGLER_BASE_CONFIG sends.
     expect(cloudflareDefaultDeploymentConfig.observability).toEqual(
       WRANGLER_BASE_CONFIG.observability,
     )
+    expect(cloudflareDefaultDeploymentConfig.observability?.logs?.persist).toBe(false)
+    expect(cloudflareDefaultDeploymentConfig.observability?.traces?.persist).toBe(false)
+    expect(cloudflareDefaultDeploymentConfig.observability?.logs?.invocation_logs).toBe(true)
+  })
+
+  it('uses what the install says a deployed Worker records, when it says', () => {
+    const kept = new CloudflareWorkflowsAdapter({
+      deployLogging: {
+        logs: true,
+        traces: false,
+        keepLogs: true,
+        keepTraces: false,
+        invocationLogs: false,
+      },
+    })
+    const observability = kept.getDefaultDeploymentConfig('workflow').observability
+    expect(observability?.enabled).toBe(true)
+    expect(observability?.logs).toEqual({
+      enabled: true,
+      head_sampling_rate: 1,
+      persist: true,
+      invocation_logs: false,
+    })
+    expect(observability?.traces).toEqual({
+      enabled: false,
+      persist: false,
+      head_sampling_rate: 1,
+    })
+  })
+
+  it('shows the install’s default in the preview when the settings say nothing', () => {
+    const adapter = new CloudflareWorkflowsAdapter({
+      deployLogging: { ...DEFAULT_DEPLOY_LOGGING, keepLogs: true },
+    })
+    const preview = adapter.buildDeploymentConfigPreview({})
+    expect(preview.content.observability).toMatchObject({ logs: { persist: true } })
+  })
+
+  it('shows a workflow’s own logging in the preview, over the default', () => {
+    const adapter = new CloudflareWorkflowsAdapter({
+      deployLogging: { ...DEFAULT_DEPLOY_LOGGING, keepLogs: true },
+    })
+    const preview = adapter.buildDeploymentConfigPreview({
+      observability: { logs: { enabled: true, persist: false } },
+    })
+    // What the deploy writes: the workflow's block as it is, nothing of the default's merged in.
+    expect(preview.content.observability).toEqual({ logs: { enabled: true, persist: false } })
+  })
+
+  it('turns the logging switch on as the install’s default, in the schema and the form', () => {
+    const logging = { ...DEFAULT_DEPLOY_LOGGING, keepLogs: true, invocationLogs: false }
+    const adapter = new CloudflareWorkflowsAdapter({ deployLogging: logging })
+    const parsed = adapter.deploymentConfigSchema.safeParse({ observability: true })
+    expect(parsed.success && parsed.data.observability).toEqual(
+      adapter.getDefaultDeploymentConfig('workflow').observability,
+    )
+    const toggle = adapter.deploymentConfigUiSchema.groups
+      .flatMap((group) => group.fields)
+      .find((field) => field.path === 'observability')
+    expect(toggle?.defaultObject).toEqual(parsed.success && parsed.data.observability)
+  })
+
+  it('turns the logging switch on as the built-in default when the install’s records nothing', () => {
+    const adapter = new CloudflareWorkflowsAdapter({
+      deployLogging: { ...DEFAULT_DEPLOY_LOGGING, logs: false, traces: false },
+    })
+    const parsed = adapter.deploymentConfigSchema.safeParse({ observability: true })
+    expect(parsed.success && parsed.data.observability).toEqual(WRANGLER_BASE_CONFIG.observability)
   })
 })
 
 describe('cloudflareDeploymentConfigSchema — observability toggle', () => {
-  it('maps boolean true to the full logs+traces config', () => {
+  it('maps boolean true to the built-in logs+traces config', () => {
     const parsed = cloudflareDeploymentConfigSchema.safeParse({ observability: true })
     expect(parsed.success).toBe(true)
     if (!parsed.success) return
     const obs = parsed.data.observability
     expect(obs?.logs?.enabled).toBe(true)
-    expect(obs?.logs?.persist).toBe(true)
+    expect(obs?.logs?.persist).toBe(false)
     expect(obs?.logs?.invocation_logs).toBe(true)
     expect(obs?.traces?.enabled).toBe(true)
-    expect(obs?.traces?.persist).toBe(true)
-    // Legacy top-level flag should be off — we use the new system
-    expect(obs?.enabled).toBe(false)
+    expect(obs?.traces?.persist).toBe(false)
+    // `enabled` is Cloudflare's shorthand for `logs.enabled`, so it agrees with it.
+    expect(obs?.enabled).toBe(true)
   })
 
   it('maps boolean false to a fully-disabled config', () => {
@@ -218,11 +287,11 @@ describe('cloudflareDeploymentConfigSchema — observability toggle', () => {
     expect(parsed.data.observability?.logs?.persist).toBe(false)
   })
 
-  it('reads an unset observability as what it deploys (WRANGLER_BASE_CONFIG), not off', () => {
+  it('leaves an unset observability unset, so the install’s default applies', () => {
     const parsed = cloudflareDeploymentConfigSchema.safeParse({})
     expect(parsed.success).toBe(true)
     if (!parsed.success) return
-    expect(parsed.data.observability).toEqual(WRANGLER_BASE_CONFIG.observability)
+    expect(parsed.data.observability).toBeUndefined()
   })
 
   it('names the stored form of off, so the switch reads it back as off', () => {

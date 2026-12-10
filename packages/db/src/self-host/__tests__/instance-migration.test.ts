@@ -28,6 +28,7 @@ const SETTINGS_ROW = {
   org_creation: 'anyone',
   disabled_features: '[]',
   registry_url: null,
+  cloudflare_observability: null,
   setup_at: null,
   updated_at: null,
   updated_by: null,
@@ -67,7 +68,7 @@ describe('instance track (sqlite)', () => {
       { ...SETTINGS_ROW, require_second_step: 0, audit_log: 1 },
     ])
     expect(sqlite.prepare('SELECT * FROM instance_owners').all()).toEqual([])
-    expect(sqlite.prepare('SELECT hash FROM __drizzle_migrations_instance').all()).toHaveLength(1)
+    expect(sqlite.prepare('SELECT hash FROM __drizzle_migrations_instance').all()).toHaveLength(2)
   })
 
   it('applies over tables an earlier build made, keeping their row', () => {

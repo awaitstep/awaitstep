@@ -4,7 +4,15 @@
   "compatibility_date": "2026-04-14",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/worker.ts",
-  "observability": { "enabled": true },
+  // Logs and traces on and kept, one event per request off: Cloudflare charges for
+  // what it keeps. CF_LOGS_PERSIST, CF_TRACES_PERSIST and CF_INVOCATION_LOGS change these.
+  // Query strings are left out of logs and traces: sign-in links and OAuth codes travel in them.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "persist": true, "invocation_logs": false },
+    "traces": { "enabled": true, "persist": true },
+  },
   "services": [{ "binding": "API", "service": "awaitstep-api" }],
 
   // ── GitHub Variables → wrangler config (patched by scripts/patch-wrangler-config.mjs) ──
@@ -16,4 +24,7 @@
   //   CF_WEB_ROUTE             → routes[0]  (pattern + zone_name)
   //   CF_WEB_ROUTE_ZONE        → routes[0].zone_name  (used with CF_WEB_ROUTE)
   //   CF_REGISTRY_URL          → vars.REGISTRY_URL  (optional; node icons from that host may load)
+  //   CF_LOGS_PERSIST          → observability.logs.persist  (default true: kept, and billed)
+  //   CF_TRACES_PERSIST        → observability.traces.persist  (default true)
+  //   CF_INVOCATION_LOGS       → observability.logs.invocation_logs  (default false)
 }

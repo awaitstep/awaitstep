@@ -24,14 +24,27 @@ async function install(options: Options = {}) {
 const patch = (h: SqliteApp, who: string, body: unknown) =>
   h.app.request('/api/ext/instance/settings', h.as(who, h.json(body, 'PATCH')))
 
+const patchPlatform = (h: SqliteApp, who: string, body: unknown) =>
+  h.app.request('/api/ext/instance/platform', h.as(who, h.json(body, 'PATCH')))
+
+const LOGGING = {
+  logs: true,
+  traces: true,
+  keepLogs: false,
+  keepTraces: false,
+  invocationLogs: true,
+}
+
 const WRITES: [string, string, unknown][] = [
   ['PATCH', '/api/ext/instance/settings', { signups: 'invited' }],
+  ['PATCH', '/api/ext/instance/platform', { cloudflare: { logging: LOGGING } }],
   ['POST', '/api/ext/instance/owners', { email: 'ben@acme.test' }],
   ['DELETE', '/api/ext/instance/owners/u-ama', undefined],
 ]
 const READS: [string, string, unknown][] = [
   ['GET', '/api/ext/instance/settings', undefined],
   ['GET', '/api/ext/instance/features', undefined],
+  ['GET', '/api/ext/instance/platform', undefined],
   ['GET', '/api/ext/instance/owners', undefined],
 ]
 
@@ -165,6 +178,65 @@ describe('the General tab', () => {
       'docs',
       'playground',
     ])
+  })
+})
+
+describe('the Platform settings tab', () => {
+  it('reads the built-in logging default before an owner changes it', async () => {
+    const h = await install()
+    const res = await h.app.request('/api/ext/instance/platform', h.as('u-ama'))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      cloudflare: {
+        logging: {
+          logs: true,
+          traces: true,
+          keepLogs: false,
+          keepTraces: false,
+          invocationLogs: true,
+        },
+      },
+    })
+  })
+
+  it('saves the five switches for every deploy, at once', async () => {
+    const h = await install()
+    // The rules are cached: the save must not wait the cache out.
+    await h.rules.settings.deployLogging!()
+    const logging = {
+      logs: true,
+      traces: false,
+      keepLogs: true,
+      keepTraces: false,
+      invocationLogs: false,
+    }
+    expect((await patchPlatform(h, 'u-ama', { cloudflare: { logging } })).status).toBe(200)
+    expect(await h.rules.settings.deployLogging!()).toEqual(logging)
+    const read = await (await h.app.request('/api/ext/instance/platform', h.as('u-ama'))).json()
+    expect(read.cloudflare.logging).toEqual(logging)
+    // Kept in the row, so another process reads them after its cache expires.
+    expect((await h.store.getRules())?.cloudflareObservability).toEqual(logging)
+  })
+
+  it('goes back to the built-in default when its values are saved', async () => {
+    const h = await install()
+    const kept = { ...LOGGING, keepLogs: true }
+    expect((await patchPlatform(h, 'u-ama', { cloudflare: { logging: kept } })).status).toBe(200)
+    expect((await patchPlatform(h, 'u-ama', { cloudflare: { logging: LOGGING } })).status).toBe(200)
+    // Stored as "the built-in default", so a release that changes it reaches this install.
+    expect((await h.store.getRules())?.cloudflareObservability).toBeNull()
+    expect(await h.rules.settings.deployLogging!()).toBeNull()
+  })
+
+  it.each([
+    ['a switch left out', { logs: true, traces: true, keepLogs: false, keepTraces: false }],
+    ['a switch that is not on or off', { ...LOGGING, logs: 'yes' }],
+    ['a key it does not have', { ...LOGGING, sampling: 1 }],
+  ])('refuses %s', async (_label, logging) => {
+    const h = await install()
+    const res = await patchPlatform(h, 'u-ama', { cloudflare: { logging } })
+    expect(res.status).toBe(400)
+    expect((await h.store.getRules())?.cloudflareObservability).toBeNull()
   })
 })
 

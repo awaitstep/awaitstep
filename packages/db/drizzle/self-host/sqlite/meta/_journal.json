@@ -8,6 +8,13 @@
       "when": 1795995539834,
       "tag": "0000_instance",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796866011181,
+      "tag": "0001_cloudflare_observability",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,17 @@
   "main": "src/entry/worker.ts",
   "compatibility_date": "2026-04-14",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  // Logs and traces on and kept, one event per request off: Cloudflare charges for
+  // what it keeps, and the Worker's own log line says enough about each request.
+  // CF_LOGS_PERSIST, CF_TRACES_PERSIST and CF_INVOCATION_LOGS change these (§ Variables).
+  // Query strings are left out of logs and traces: sign-in links, OAuth codes and a run's
+  // forwarded query travel in them, and a kept trace records every request's URL.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "persist": true, "invocation_logs": false },
+    "traces": { "enabled": true, "persist": true },
+  },
   "triggers": { "crons": ["* * * * *"] },
   "alias": {
     "react-dom/server": "react-dom/server.edge",
@@ -75,6 +85,9 @@
   //   CF_COMPATIBILITY_DATE        → compatibility_date
   //   CF_CONTAINER_INSTANCE_TYPE   → containers[0].instance_type
   //   CF_CONTAINER_MAX_INSTANCES   → containers[0].max_instances
+  //   CF_LOGS_PERSIST              → observability.logs.persist  (default true: kept, and billed)
+  //   CF_TRACES_PERSIST            → observability.traces.persist  (default true)
+  //   CF_INVOCATION_LOGS           → observability.logs.invocation_logs  (default false)
 
   // ── GitHub Secrets → Worker secrets (set via `wrangler secret put` in CI) ──
   //
