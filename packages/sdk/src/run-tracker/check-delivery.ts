@@ -180,7 +180,11 @@ export function checkDelivery(value: unknown, now: number): RunDelivery | null {
         short(s.key, 600) &&
         STEP_KEY.test(s.key) &&
         short(s.name, STEP_NAME_CHARS) &&
-        (s.kind === 'do' || s.kind === 'sleep' || s.kind === 'event' || s.kind === 'inline') &&
+        (s.kind === 'do' ||
+          s.kind === 'sleep' ||
+          s.kind === 'event' ||
+          s.kind === 'inline' ||
+          s.kind === 'block') &&
         count(s.index, 999_999_999) &&
         s.key === `${s.kind}:${s.index}:${s.name}` &&
         STEP_STATUS.has(s.status) &&

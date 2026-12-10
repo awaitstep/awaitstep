@@ -299,8 +299,8 @@ export class RunJournal {
   }
 
   /**
-   * An inline node began, ended or threw. It waits for the next event to take it along ({@link RIDE_MS}).
-   * `ref`: the place `ref(name, 'inline')` gave when the node began.
+   * An inline node or a block began, ended or threw. It waits for the next event to take it along
+   * ({@link RIDE_MS}). `ref`: the place `ref(name, 'inline' | 'block')` gave when it began.
    */
   marked(ref: StepRef, what: 'start' | 'end' | 'failed', error?: unknown): void {
     this.guarded(() => {

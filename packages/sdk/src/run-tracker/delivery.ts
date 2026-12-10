@@ -26,8 +26,8 @@ function delivered(s: StepRow, runOver: boolean): DeliveredStep {
     startedAt: s.started_at,
     endedAt: s.ended_at,
     waitUntil: s.wait_until,
-    // An inline node's are the tracker's own count of the times it ran, not tries of a step.
-    attempts: s.kind === 'inline' ? [] : parseAttempts(s.attempts),
+    // An inline node's are the tracker's own count of the times it ran, not tries of a step; a block has none.
+    attempts: s.kind === 'inline' || s.kind === 'block' ? [] : parseAttempts(s.attempts),
     rev: s.rev,
   }
 }

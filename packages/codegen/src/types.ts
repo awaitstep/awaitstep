@@ -222,7 +222,7 @@ export type WorkflowStatus =
  * The kinds of step record a run has ('do' = plain step; `inline` = code of the
  * run's body that is not a step, an inline node).
  */
-export type RunStepDetailKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
+export type RunStepDetailKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline' | 'block'
 
 export type RunStepDetailStatus = 'running' | 'waiting' | 'complete' | 'errored'
 

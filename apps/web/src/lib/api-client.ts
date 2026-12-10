@@ -591,7 +591,7 @@ export interface RunSummary {
   updatedAt: string
 }
 
-export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline'
+export type RunStepKind = 'do' | 'sleep' | 'waitForEvent' | 'rollback' | 'inline' | 'block'
 export type RunStepStatus = 'running' | 'waiting' | 'complete' | 'errored'
 
 /** One provider-reported durable step occurrence within a run (F8 telemetry). */

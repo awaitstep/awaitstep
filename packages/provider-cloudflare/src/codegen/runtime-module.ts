@@ -215,8 +215,11 @@ export function createAwaitstepPlatform(env: Env, instanceId?: string): Platform
 export function cloudflareHostHelper(stepMarks = false): string {
   // Where the Worker that runs this code keeps the run's journal, an inline node's marks go to it through
   // the step object it handed over. Nothing of it can fail the run: not a throw, not a call that is refused.
-  const mark = stepMarks
-    ? `    mark(name: string, what: "start" | "end" | "failed", error?: unknown): void {
+  // A block (a loop or parallel run as code around its own steps) is told the same way, by its own call,
+  // when the runner has one.
+  const tell = (
+    method: 'mark' | 'markBlock',
+  ) => `    ${method}(name: string, what: "start" | "end" | "failed", error?: unknown): void {
       try {
         let said: { name: string; message: string } | undefined;
         if (error !== undefined) {
@@ -229,14 +232,14 @@ export function cloudflareHostHelper(stepMarks = false): string {
             // A thrown value that cannot be read still marks the node as failed.
           }
         }
-        const told = (step as unknown as { mark(name: string, what: string, error?: { name: string; message: string }): unknown }).mark(name, what, said);
+        const told = (step as unknown as { ${method}?(name: string, what: string, error?: { name: string; message: string }): unknown }).${method}?.(name, what, said);
         Promise.resolve(told).catch(() => {});
       } catch {
         // The journal is not this code's to keep.
       }
     },
 `
-    : ''
+  const mark = stepMarks ? tell('mark') + tell('markBlock') : ''
   return `function createAwaitstepHost(step: WorkflowStep, env: Env, instanceId?: string): WorkflowHost {
   return {
     ...createAwaitstepPlatform(env, instanceId),

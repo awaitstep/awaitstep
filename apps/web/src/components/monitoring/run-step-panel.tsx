@@ -112,6 +112,7 @@ export function StepDetail({ item, extras, failed = false, cutAt }: StepDetailPr
           <Badge variant={chip.variant}>{chip.label}</Badge>
           <Badge variant="neutral">{formatDurationMs(row.durationMs)}</Badge>
           {step.kind === 'inline' && <Badge variant="neutral">Inline</Badge>}
+          {step.kind === 'block' && <Badge variant="neutral">Block</Badge>}
           {step.attemptCount > 1 && (
             <Badge variant={step.kind === 'inline' ? 'neutral' : 'warning'}>
               {attemptsLabel(step)}

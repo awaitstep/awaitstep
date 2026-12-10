@@ -1,9 +1,10 @@
 /**
- * Which primitive a manifest entry's label belongs to: a durable one, or
+ * Which primitive a manifest entry's label belongs to: a durable one,
  * `inline` for code of the run's body that reports under the label without
- * being a step (`flow.inline`, a pair of `flow.mark`).
+ * being a step (`flow.inline`, a pair of `flow.mark`), or `block` for a loop
+ * or parallel run as code around steps of its own (`flow.block`).
  */
-export type StepKind = 'do' | 'sleep' | 'waitForEvent' | 'inline'
+export type StepKind = 'do' | 'sleep' | 'waitForEvent' | 'inline' | 'block'
 
 /**
  * Maps one workflow node to its generated identity: the durable-step label
