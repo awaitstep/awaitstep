@@ -6,6 +6,7 @@ import { graphShapeOf, mapRunStepsToNodeStatuses } from '../../lib/run-steps'
 import { timeAgo } from '../../lib/time'
 import { useRunOverlayStore } from '../../stores/run-overlay-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { Button } from '../ui/button'
 
 /**
@@ -17,7 +18,7 @@ import { Button } from '../ui/button'
 export function LastRunOverlay({ workflowId }: { workflowId: string }) {
   const [on, setOn] = useState(false)
   const lastRun = useLastRunSteps(workflowId, on)
-  const nodes = useWorkflowStore((s) => s.nodes)
+  const irNodes = useIrNodes()
   const edges = useWorkflowStore((s) => s.edges)
   const setOverlay = useRunOverlayStore((s) => s.setOverlay)
   const clearOverlay = useRunOverlayStore((s) => s.clearOverlay)
@@ -26,7 +27,7 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
   const statuses = useMemo(() => {
     if (!on || !lastRun.run) return null
     const graph = {
-      nodes: nodes.map((n) => n.data.irNode),
+      nodes: irNodes,
       edges: edges.map((e): IREdge => ({
         id: e.id,
         source: e.source,
@@ -40,7 +41,7 @@ export function LastRunOverlay({ workflowId }: { workflowId: string }) {
       lastRun.run.status,
       graphShapeOf(graph),
     )
-  }, [on, lastRun.run, lastRun.steps, nodes, edges])
+  }, [on, lastRun.run, lastRun.steps, irNodes, edges])
 
   // The overlay store is shared by every canvas: owned while this is on, and released after.
   useEffect(() => {

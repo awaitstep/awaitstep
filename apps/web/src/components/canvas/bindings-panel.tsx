@@ -25,6 +25,7 @@ import {
   toCFQueueName,
 } from '@awaitstep/provider-cloudflare/codegen'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useIrNodes } from '../../hooks/use-ir-nodes'
 import {
   ApiError,
   ProjectFileConflictError,
@@ -157,7 +158,8 @@ export function BindingsPanel() {
   const [expanded, setExpanded] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [mapTarget, setMapTarget] = useState<ClientBinding | null>(null)
-  const nodes = useWorkflowStore((s) => s.nodes)
+  // Code only: a drag does not scan every node's code again.
+  const irNodes = useIrNodes()
   const triggerCode = useWorkflowStore((s) => s.triggerCode)
   const workflowId = useWorkflowStore((s) => s.workflowId)
   const runtimeResources = useWorkflowStore((s) => s.runtimeResources)
@@ -195,17 +197,17 @@ export function BindingsPanel() {
       const row = rows.get(key)
       return row?.source === 'code' || row?.usedInCode === true
     }
-    if (nodes.length > 0 && supportedKinds.size > 0) {
+    if (irNodes.length > 0 && supportedKinds.size > 0) {
       for (const binding of detectBindingsFromNodes(
-        nodes as Parameters<typeof detectBindingsFromNodes>[0],
+        irNodes.map((irNode) => ({ data: { irNode } })),
       )) {
         if (supportedKinds.has(binding.type)) {
           rows.set(`${binding.type}:${binding.name}`, { ...binding, source: 'code' })
         }
       }
     }
-    for (const node of nodes) {
-      const code = node.data.irNode?.data.code
+    for (const irNode of irNodes) {
+      const code = irNode?.data.code
       if (typeof code !== 'string') continue
       for (const binding of extractCloudflareSource(code).usage) {
         if (!supportedKinds.has(binding.kind)) continue
@@ -252,7 +254,7 @@ export function BindingsPanel() {
       })
     }
     return [...rows.values()]
-  }, [nodes, profileFile, runtimeResources, supportedKinds, triggerCode])
+  }, [irNodes, profileFile, runtimeResources, supportedKinds, triggerCode])
 
   // A consumer is a handler module (handlers/queue/<name>.ts) — the file
   // is the declaration. A project still on the annotation model (a stored

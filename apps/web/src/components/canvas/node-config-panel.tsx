@@ -45,6 +45,7 @@ import { customAlphabet } from 'nanoid'
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
 import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
+import { asFlowNodes, useIrNodes } from '../../hooks/use-ir-nodes'
 import {
   isBuiltinNodeType,
   isSleepUntilTimestamp,
@@ -240,29 +241,31 @@ function NodeConfigBody({
   /** Embedded: closes the panel where it is shown (Code's settings sheet). */
   onClose?: () => void
 }) {
+  // What the nodes are and hold, not where they sit: a drag does not re-render the panel.
+  const irNodes = useIrNodes()
   const {
-    nodes,
     edges,
     kind,
     readOnly: storeReadOnly,
   } = useWorkflowStore(
     useShallow((s) => ({
-      nodes: s.nodes,
       edges: s.edges,
       kind: s.kind,
       readOnly: s.readOnly,
     })),
   )
   const readOnly = readOnlyOverride ?? storeReadOnly
-  const { removeNode, selectNode } = useWorkflowStore()
+  // Actions only: never re-rendered by a graph change.
+  const { removeNode, selectNode } = useWorkflowStore(
+    useShallow((s) => ({ removeNode: s.removeNode, selectNode: s.selectNode })),
+  )
   const writer = useNodeWriter()
   const { registry, customNodes, customNodesStatus } = useNodeRegistry()
   // 'collapsed' is 'fields' after a visit to the enlarged editor, so focus returns to Enlarge.
   const [editorView, setEditorView] = useState<'fields' | 'enlarged' | 'collapsed'>('fields')
   const nameId = useId()
 
-  const selectedNode = nodes.find((n) => n.id === selectedNodeId)
-  const irNode = selectedNode?.data.irNode ?? null
+  const irNode = irNodes.find((n) => n.id === selectedNodeId) ?? null
   // What this node's body can read and the names its value travels under —
   // from the same graph codegen will read.
   // The graph as the scope reads it: ids, kinds, names, the flags and
@@ -270,7 +273,7 @@ function NodeConfigBody({
   const graphSignature = useMemo(
     () =>
       JSON.stringify({
-        nodes: nodes.map(({ data: { irNode } }) => [
+        nodes: irNodes.map((irNode) => [
           irNode.id,
           irNode.type,
           irNode.name,
@@ -283,11 +286,11 @@ function NodeConfigBody({
         ]),
         edges: edges.map((edge) => [edge.source, edge.target, edge.label ?? null]),
       }),
-    [nodes, edges],
+    [irNodes, edges],
   )
   // What this node's body can read and the names its value travels under —
   // from the same graph codegen will read. Keyed on the signature above:
-  // `nodes` and `edges` inside are the ones it was built from.
+  // `irNodes` and `edges` inside are the ones it was built from.
   const scope = useMemo(() => {
     if (!selectedNodeId) return null
     const { metadata, workflowEnvVars, runtimeResources, runtimeProvider } =
@@ -300,7 +303,7 @@ function NodeConfigBody({
         runtimeProvider,
         // A step's scope is the graph's; the Trigger node adds nothing to it.
         trigger: null,
-        nodes,
+        nodes: asFlowNodes(irNodes),
         edges,
         kind,
       }),
@@ -326,7 +329,7 @@ function NodeConfigBody({
     selectNode(null)
   }, [selectedNodeId, selectNode])
 
-  if (!selectedNode || !irNode || !scope) return null
+  if (!irNode || !scope) return null
 
   const definition = registry.get(irNode.type)
   const visuals = getNodeVisuals(irNode.type, definition?.icon)
@@ -340,7 +343,7 @@ function NodeConfigBody({
   // Merged at write time by the store: a debounced edit landing after a
   // reload must not put this render's snapshot of the node back.
   const updateData = (fieldId: string, value: unknown) => {
-    writer.setField(selectedNode.id, fieldId, value)
+    writer.setField(irNode.id, fieldId, value)
   }
 
   function handleEnlarge() {
@@ -352,11 +355,11 @@ function NodeConfigBody({
   }
 
   const handleDelete = () => {
-    removeNode(selectedNode.id)
+    removeNode(irNode.id)
   }
 
   const handleNameChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    writer.rename(selectedNode.id, event.target.value.slice(0, 256))
+    writer.rename(irNode.id, event.target.value.slice(0, 256))
   }
 
   if (!embedded && editorView === 'enlarged' && irNode.type === 'step') {
@@ -374,7 +377,7 @@ function NodeConfigBody({
   }
 
   const form = (
-    <PanelNodeContext.Provider value={selectedNode.id}>
+    <PanelNodeContext.Provider value={irNode.id}>
       {/* A disabled fieldset disables every control in it, so a read-only version is read-only here too. */}
       <fieldset disabled={readOnly} className="min-w-0 space-y-4">
         {customSource && <CustomNodeSourceLine source={customSource} />}
@@ -538,7 +541,7 @@ function NodeConfigBody({
       <div className="flex-1 overflow-y-auto p-4 scrollbar-none">{form}</div>
 
       <div className="border-t border-border px-4 py-2.5">
-        <span className="font-mono text-xs text-muted-foreground/40">ID {selectedNode.id}</span>
+        <span className="font-mono text-xs text-muted-foreground/40">ID {irNode.id}</span>
       </div>
     </div>
   )
