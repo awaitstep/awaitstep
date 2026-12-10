@@ -2,7 +2,7 @@
   "irVersion": 3,
   "metadata": {
     "name": "Staircase order digest",
-    "description": "Runs of three, then a turn.",
+    "description": "Two groups, load and report, each a row; the second one step down.",
     "version": 1,
     "createdAt": "2026-12-09T19:00:00.000Z",
     "updatedAt": "2026-12-09T19:00:00.000Z"
@@ -46,8 +46,8 @@
       "type": "step",
       "name": "summarize",
       "position": {
-        "x": 600,
-        "y": 0
+        "x": 300,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",

@@ -28,8 +28,8 @@
       "type": "http_request",
       "name": "fetch_order",
       "position": {
-        "x": 0,
-        "y": 180
+        "x": 300,
+        "y": 0
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -43,8 +43,8 @@
       "type": "branch",
       "name": "decide",
       "position": {
-        "x": 0,
-        "y": 360
+        "x": 300,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -66,8 +66,8 @@
       "type": "step",
       "name": "charge",
       "position": {
-        "x": -320,
-        "y": 540
+        "x": 170,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -80,8 +80,8 @@
       "type": "step",
       "name": "skip",
       "position": {
-        "x": 320,
-        "y": 540
+        "x": 430,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -94,8 +94,8 @@
       "type": "step",
       "name": "notify",
       "position": {
-        "x": 0,
-        "y": 720
+        "x": 680,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",

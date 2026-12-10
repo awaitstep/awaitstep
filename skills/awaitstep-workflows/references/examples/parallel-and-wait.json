@@ -28,8 +28,8 @@
       "type": "parallel",
       "name": "settle",
       "position": {
-        "x": 0,
-        "y": 180
+        "x": 380,
+        "y": 0
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -40,8 +40,8 @@
       "type": "http_request",
       "name": "issue_receipt",
       "position": {
-        "x": -320,
-        "y": 360
+        "x": 250,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -57,8 +57,8 @@
       "type": "slack",
       "name": "notify_ops",
       "position": {
-        "x": 320,
-        "y": 360
+        "x": 510,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -73,8 +73,8 @@
       "type": "wait_for_event",
       "name": "await_shipment",
       "position": {
-        "x": 0,
-        "y": 540
+        "x": 380,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -90,8 +90,8 @@
       "type": "step",
       "name": "confirm_shipped",
       "position": {
-        "x": -320,
-        "y": 720
+        "x": 250,
+        "y": 540
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -104,8 +104,8 @@
       "type": "step",
       "name": "flag_delayed",
       "position": {
-        "x": 320,
-        "y": 720
+        "x": 510,
+        "y": 540
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -118,8 +118,8 @@
       "type": "step",
       "name": "close_order",
       "position": {
-        "x": 0,
-        "y": 900
+        "x": 760,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",

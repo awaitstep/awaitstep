@@ -28,8 +28,8 @@
       "type": "loop",
       "name": "each_order",
       "position": {
-        "x": 0,
-        "y": 180
+        "x": 380,
+        "y": 0
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -44,8 +44,8 @@
       "type": "branch",
       "name": "check_order",
       "position": {
-        "x": 0,
-        "y": 360
+        "x": 380,
+        "y": 180
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -67,8 +67,8 @@
       "type": "step",
       "name": "flag_large",
       "position": {
-        "x": -320,
-        "y": 540
+        "x": 250,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -81,8 +81,8 @@
       "type": "step",
       "name": "note_small",
       "position": {
-        "x": 320,
-        "y": 540
+        "x": 510,
+        "y": 360
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -95,8 +95,8 @@
       "type": "step",
       "name": "collect",
       "position": {
-        "x": 0,
-        "y": 720
+        "x": 380,
+        "y": 540
       },
       "version": "1.0.0",
       "provider": "cloudflare",
@@ -109,8 +109,8 @@
       "type": "step",
       "name": "after",
       "position": {
-        "x": 0,
-        "y": 900
+        "x": 380,
+        "y": 720
       },
       "version": "1.0.0",
       "provider": "cloudflare",

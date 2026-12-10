@@ -113,12 +113,18 @@ interface WorkflowNode {
 
 - `id` is what expressions name. Renaming a node's display name does not change
   its id; codegen's variable name does follow the display name.
-- `position` is cosmetic for execution but the canvas draws it. Put the entry at
-  `{ "x": 0, "y": 0 }` and step 180 down, or 300 across for a long straight
-  run; branch arms at `x: -260` / `x: 260`; return to the parent's `x` at a
-  join. Boxes are 220 wide and 80 tall - do not overlap them. The
-  `awaitstep-canvas` skill's Layout section has the full rule, including when
-  across reads better, and wins where the two differ.
+- `position` is cosmetic for execution but the canvas draws it. Lay out a
+  graph of more than three nodes in **groups, one per action** (load, decide,
+  charge, notify), two or three nodes each, so the flow reads by what it does
+  and fits on one screen. Arrange the groups as a **staircase** (each group a
+  row going right, `x` + 300, the next one step down, `y` + 180) or a **wave**
+  (each group a column going down, the next starting at the top again one
+  column right). Never a long straight line, never back to the left. Start at
+  `{ "x": 0, "y": 0 }`. A container fans its arms down one row below it,
+  centred under it (two arms at its `x` ± 130, three at - 260, 0, + 260). Only
+  a graph of three nodes or fewer goes straight down. Boxes are 220 wide and
+  80 tall; keep them 240 apart across or 90 down. The `awaitstep-canvas`
+  skill's Layout section has the full rule and wins where the two differ.
 - `data` holds the node's own fields. The built-in shapes are in
   `node-data.md`; a registry or custom node's fields come from its
   `configSchema` (`GET /nodes`, `GET /workflows/:id/custom-nodes`).
@@ -287,9 +293,8 @@ dropped on save. Use the files API in `awaitstep-ide`.
 4. Save, then `POST /source/check`.
 5. On `400`, read every `details[].path` and fix it; on `409`, re-read.
 
-`references/examples/` holds complete documents. Most of them show the vertical
-("Down") layout, with arms at `x: ±320`; follow the canvas skill's staircase for a
-new graph of more than three nodes: `webhook-order.json`,
-`branch-and-loop.json`, `try-catch.json`, `parallel-and-wait.json`,
-`sub-workflow-call.json` and `staircase-layout.json` (runs of three, then a
-turn - see the canvas skill's Layout section).
+`references/examples/` holds complete documents, grouped by action:
+`webhook-order.json`, `branch-and-loop.json`, `try-catch.json`,
+`parallel-and-wait.json` and `sub-workflow-call.json`. `staircase-layout.json`
+and `wave-layout.json` are the same flow in each arrangement: a load group
+(parse, read orders) and a report group (summarize, post).
