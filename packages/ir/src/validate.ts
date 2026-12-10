@@ -549,45 +549,46 @@ function topoSort(ir: ArtifactIR): string[] {
 }
 
 function detectCycle(ir: ArtifactIR): ValidationError | null {
-  const adjacency = new Map<string, string[]>()
-  for (const node of ir.nodes) {
-    adjacency.set(node.id, [])
+  if (
+    !graphHasCycle(
+      ir.nodes.map((node) => node.id),
+      ir.edges,
+    )
+  )
+    return null
+  return { path: 'edges', message: 'Workflow graph contains a cycle' }
+}
+
+/**
+ * Whether the edges between the given nodes form a cycle: a topological sort
+ * that can't place every node. Without recursion, so a long chain can't
+ * exhaust the stack. Edges to or from other ids are ignored.
+ */
+export function graphHasCycle(
+  nodeIds: readonly string[],
+  edges: readonly { source: string; target: string }[],
+): boolean {
+  const inDegree = new Map(nodeIds.map((id) => [id, 0]))
+  const next = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (!inDegree.has(edge.source) || !inDegree.has(edge.target)) continue
+    inDegree.set(edge.target, inDegree.get(edge.target)! + 1)
+    const list = next.get(edge.source)
+    if (list) list.push(edge.target)
+    else next.set(edge.source, [edge.target])
   }
-  for (const edge of ir.edges) {
-    adjacency.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const inStack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    visited.add(nodeId)
-    inStack.add(nodeId)
-
-    for (const neighbor of adjacency.get(nodeId) ?? []) {
-      if (!visited.has(neighbor)) {
-        if (dfs(neighbor)) return true
-      } else if (inStack.has(neighbor)) {
-        return true
-      }
+  const ready = [...inDegree].filter(([, count]) => count === 0).map(([id]) => id)
+  let placed = 0
+  while (ready.length > 0) {
+    const id = ready.pop()!
+    placed++
+    for (const target of next.get(id) ?? []) {
+      const left = inDegree.get(target)! - 1
+      inDegree.set(target, left)
+      if (left === 0) ready.push(target)
     }
-
-    inStack.delete(nodeId)
-    return false
   }
-
-  for (const node of ir.nodes) {
-    if (!visited.has(node.id)) {
-      if (dfs(node.id)) {
-        return {
-          path: 'edges',
-          message: 'Workflow graph contains a cycle',
-        }
-      }
-    }
-  }
-
-  return null
+  return placed < inDegree.size
 }
 
 function findUnreachableNodes(ir: ArtifactIR): string[] {

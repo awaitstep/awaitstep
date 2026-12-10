@@ -84,6 +84,7 @@ export {
   validateArtifact,
   validateNodeData,
   buildContainmentMap,
+  graphHasCycle,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
 } from './validate.js'
 export type { ValidateNodeDataOptions } from './validate.js'

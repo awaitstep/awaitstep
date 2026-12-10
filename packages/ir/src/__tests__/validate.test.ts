@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validateIR } from '../validate.js'
+import { graphHasCycle, validateIR } from '../validate.js'
 import simpleWorkflow from './fixtures/simple-workflow.json'
 import branchingWorkflow from './fixtures/branching-workflow.json'
 
@@ -207,5 +207,26 @@ describe('validateIR node id control characters', () => {
   it('still accepts ids with quotes, brackets, spaces and non-ASCII text', () => {
     const result = validateIR(withNodeId('a"] [b] \'é 日本'))
     expect(result.ok).toBe(true)
+  })
+})
+
+describe('graphHasCycle', () => {
+  const chain = (length: number) => ({
+    ids: Array.from({ length }, (_, i) => `n${i}`),
+    edges: Array.from({ length: length - 1 }, (_, i) => ({ source: `n${i}`, target: `n${i + 1}` })),
+  })
+
+  it('checks a 50,000-node chain without running out of stack', () => {
+    const { ids, edges } = chain(50_000)
+    expect(graphHasCycle(ids, edges)).toBe(false)
+    expect(graphHasCycle(ids, [...edges, { source: 'n49999', target: 'n0' }])).toBe(true)
+  })
+
+  it.each([
+    ['a self-loop', [{ source: 'a', target: 'a' }], true],
+    ['a diamond', [{ source: 'a', target: 'b' }, { source: 'a', target: 'c' }, { source: 'b', target: 'd' }, { source: 'c', target: 'd' }], false], // prettier-ignore
+    ['an edge to a node that does not exist', [{ source: 'a', target: 'missing' }], false],
+  ])('reads %s', (_shape, edges, cyclic) => {
+    expect(graphHasCycle(['a', 'b', 'c', 'd'], edges)).toBe(cyclic)
   })
 })

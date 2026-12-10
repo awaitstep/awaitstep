@@ -1,6 +1,7 @@
 import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
+  graphHasCycle,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
   missingRequiredFields,
@@ -87,31 +88,10 @@ function parseDurationToSeconds(value: string | number): number {
 }
 
 function hasCycle(nodes: FlowNode[], edges: Edge[]): boolean {
-  const adj = new Map<string, string[]>()
-  for (const node of nodes) adj.set(node.id, [])
-  for (const edge of edges) {
-    adj.get(edge.source)?.push(edge.target)
-  }
-
-  const visited = new Set<string>()
-  const stack = new Set<string>()
-
-  function dfs(nodeId: string): boolean {
-    if (stack.has(nodeId)) return true
-    if (visited.has(nodeId)) return false
-    visited.add(nodeId)
-    stack.add(nodeId)
-    for (const neighbor of adj.get(nodeId) ?? []) {
-      if (dfs(neighbor)) return true
-    }
-    stack.delete(nodeId)
-    return false
-  }
-
-  for (const node of nodes) {
-    if (dfs(node.id)) return true
-  }
-  return false
+  return graphHasCycle(
+    nodes.map((node) => node.id),
+    edges,
+  )
 }
 
 function findEntryNode(nodes: FlowNode[], edges: Edge[]): string {
