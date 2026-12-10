@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CodeTriggerEntry } from '../trigger/code-trigger-entry'
 import { Map as MapIcon, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -26,6 +26,10 @@ import { StepFlowDialog } from './step-flow-dialog'
 import { StepRowItem } from './step-row'
 import type { StepOpenArm, StepOutgoingEdge } from './step-row-menu'
 import { useStepSync } from './step-sync-context'
+import { useWindowedRows } from '../../hooks/use-windowed-rows'
+
+/** A step row before it is drawn: its name and meta lines (`step-row.tsx`). */
+const STEP_ROW_HEIGHT = 44
 
 interface StepsViewProps {
   /** The side bar's view switch. */
@@ -164,10 +168,23 @@ export function StepsView({
     closePicker()
   }, [canEdit, closePicker])
 
+  // Only the rows in view are drawn: 2,000 steps would otherwise put every
+  // row in the page. The row Tab lands on and the picked one stay drawn.
+  const listRef = useRef<HTMLDivElement>(null)
+  const shownKeys = useMemo(() => shown.map((row) => row.nodeId), [shown])
+  const windowed = useWindowedRows({
+    keys: shownKeys,
+    scrollRef: listRef,
+    pinned: [tabbableId, focusedId, selectedNodeId],
+    rowHeight: STEP_ROW_HEIGHT,
+  })
+
   function focusRow(nodeId: string) {
     setFocusedId(nodeId)
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-step-id="${escapeCss(nodeId)}"]`)?.focus()
+    windowed.reveal(nodeId, () => {
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(`[data-step-id="${escapeCss(nodeId)}"]`)?.focus()
+      })
     })
   }
 
@@ -303,64 +320,76 @@ export function StepsView({
           role="tree"
           aria-label="Steps"
           onKeyDown={handleKeyDown}
-          className="min-h-0 flex-1 overflow-auto py-1"
+          ref={listRef}
+          className="min-h-0 flex-1 overflow-auto"
         >
-          {shown.map((row, at) => {
-            const node = nodes.get(row.nodeId)
-            if (!node) return null
-            const summary: SummaryNode = node
-            const info = map.byNode.get(row.nodeId)
-            const outgoing = outgoingByNode.get(row.nodeId) ?? []
-            const meta =
-              node.type === 'step'
-                ? metaLine(
-                    stepMeta(summary, { kind }),
-                    info?.uses.length ?? 0,
-                    info?.filePath ?? null,
-                    map.hasManifest,
-                    workflowFile,
-                  )
-                : nodeMeta(summary, {
-                    kind,
-                    arms: outgoing.filter((edge) => edge.label !== 'then').length,
-                    template: {
-                      library: customNodes.get(node.type),
-                      registryVersion: registry.get(node.type)?.version,
-                    },
-                  })
-            return (
-              <StepRowItem
-                key={row.nodeId}
-                row={row}
-                name={node.name}
-                icon={getNodeVisuals(node.type, registry.get(node.type)?.icon).icon}
-                meta={meta}
-                thenRuns={
-                  row.thenRuns
-                    ? row.thenRuns.map((id) => nodes.get(id)?.name ?? id).join(' → ')
-                    : null
-                }
-                entry={entryNodeId !== null && row.nodeId === entryNodeId}
-                unreachable={entryNodeId !== null && !reachable.has(row.nodeId)}
-                rail={rail[at]!}
-                folded={collapsed.has(row.nodeId)}
-                tabbable={row.nodeId === tabbableId}
-                active={activeIds.has(row.nodeId)}
-                selected={row.nodeId === selectedNodeId}
-                unsaved={pendingNodes.has(row.nodeId)}
-                outgoing={outgoing}
-                branching={isArmContainerType(node.type)}
-                openArms={openArmsByNode.get(row.nodeId)}
-                canCreate={canEdit}
-                readOnlyMessage={readOnlyMessage}
-                onPick={handlePick}
-                onFold={handleFold}
-                onFocusRow={setFocusedId}
-                onCreate={handlePlacement}
-                onRemove={handleRemove}
-              />
-            )
-          })}
+          <div className="relative w-full" style={{ height: windowed.totalSize }}>
+            {windowed.items.map((item) => {
+              const at = item.index
+              const row = shown[at]!
+              const node = nodes.get(row.nodeId)
+              if (!node) return null
+              const summary: SummaryNode = node
+              const info = map.byNode.get(row.nodeId)
+              const outgoing = outgoingByNode.get(row.nodeId) ?? []
+              const meta =
+                node.type === 'step'
+                  ? metaLine(
+                      stepMeta(summary, { kind }),
+                      info?.uses.length ?? 0,
+                      info?.filePath ?? null,
+                      map.hasManifest,
+                      workflowFile,
+                    )
+                  : nodeMeta(summary, {
+                      kind,
+                      arms: outgoing.filter((edge) => edge.label !== 'then').length,
+                      template: {
+                        library: customNodes.get(node.type),
+                        registryVersion: registry.get(node.type)?.version,
+                      },
+                    })
+              return (
+                <div
+                  key={row.nodeId}
+                  data-index={at}
+                  ref={windowed.measureElement}
+                  className="absolute left-0 top-0 w-full"
+                  style={{ transform: `translateY(${item.start}px)` }}
+                >
+                  <StepRowItem
+                    row={row}
+                    name={node.name}
+                    icon={getNodeVisuals(node.type, registry.get(node.type)?.icon).icon}
+                    meta={meta}
+                    thenRuns={
+                      row.thenRuns
+                        ? row.thenRuns.map((id) => nodes.get(id)?.name ?? id).join(' → ')
+                        : null
+                    }
+                    entry={entryNodeId !== null && row.nodeId === entryNodeId}
+                    unreachable={entryNodeId !== null && !reachable.has(row.nodeId)}
+                    rail={rail[at]!}
+                    folded={collapsed.has(row.nodeId)}
+                    tabbable={row.nodeId === tabbableId}
+                    active={activeIds.has(row.nodeId)}
+                    selected={row.nodeId === selectedNodeId}
+                    unsaved={pendingNodes.has(row.nodeId)}
+                    outgoing={outgoing}
+                    branching={isArmContainerType(node.type)}
+                    openArms={openArmsByNode.get(row.nodeId)}
+                    canCreate={canEdit}
+                    readOnlyMessage={readOnlyMessage}
+                    onPick={handlePick}
+                    onFold={handleFold}
+                    onFocusRow={setFocusedId}
+                    onCreate={handlePlacement}
+                    onRemove={handleRemove}
+                  />
+                </div>
+              )
+            })}
+          </div>
         </div>
       ) : null}
       <StepFlowDialog
