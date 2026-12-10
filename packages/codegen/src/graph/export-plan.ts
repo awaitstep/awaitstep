@@ -36,15 +36,26 @@ export function nodeYieldsValue(
   }
   if (node.type === 'step') return stepReturnsValue(String(node.data.code ?? ''))
   if (node.type === 'loop') {
-    return ir.nodes.some(
+    // Remembered per graph: a loop inside a loop is asked about again by every
+    // loop around it, which made nested loops cost 2^depth.
+    let known = LOOP_YIELDS.get(arms)
+    if (!known) LOOP_YIELDS.set(arms, (known = new Map()))
+    const cached = known.get(node.id)
+    if (cached !== undefined) return cached
+    const yields = ir.nodes.some(
       (candidate) =>
         candidate.id !== node.id &&
         blockChain(arms, candidate.id).some((block) => block.owner === node.id) &&
         nodeYieldsValue(ir, candidate, arms),
     )
+    known.set(node.id, yields)
+    return yields
   }
   return true
 }
+
+/** Each loop's answer, per graph (its `containerArms`, cached per document). */
+const LOOP_YIELDS = new WeakMap<Map<string, ArmBlock>, Map<string, boolean>>()
 
 /**
  * The names each node binds in the generated body, for a call site to pass
