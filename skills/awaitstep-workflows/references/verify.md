@@ -136,6 +136,11 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/deploy$SCOPE" -H "$AUTH" \
   `deploy-connections` first: an empty `connections` list means the user must
   add one in the dashboard. Say that instead of calling deploy; a body without
   `connectionId` is only a `422 Validation failed`.
+- An optional `config` changes deploy settings for this deploy only. It is laid
+  over the settings saved for that connection: a setting it leaves out keeps
+  its saved value, and `null` sends one back to the default. The saved settings
+  stay as they are unless you also send `"saveConfig": true`. Do that only when
+  the user asks to keep the change.
 - `200 { "success": true, "deploymentId": "…", "id": "…" }` is the only answer
   that means live.
 - `500 { "success": false, "error": "…" }` is a failed deploy; report the error.

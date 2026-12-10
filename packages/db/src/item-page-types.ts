@@ -161,6 +161,10 @@ export interface ItemDeployAccountRow {
   provider: string
   /** The stored settings, as saved; null when the item has none there. */
   config: string | null
+  /** The item's legacy `deployConfig` (JSON), what it deploys with when nothing is stored. */
+  legacy: string | null
+  /** The settings the deploy live there went out with (JSON); null with none live. */
+  liveConfig: string | null
 }
 
 /** The item's variables, and the graph that may declare some while it has none stored. */

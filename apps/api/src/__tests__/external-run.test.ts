@@ -21,6 +21,8 @@ import { settingsFor } from './fixtures/deploy-settings.js'
 
 const provider = vi.hoisted(() => ({
   triggered: [] as Array<{ params: unknown; account: string; instanceId?: string }>,
+  /** The retention each started run was given, from the settings it was started with. */
+  retention: [] as unknown[],
   triggerFails: false,
   /** Seconds the provider asks a caller to wait: it is at a limit. */
   busyFor: 0,
@@ -63,9 +65,13 @@ vi.mock('../lib/provider-resolver.js', async (importOriginal) => {
             return (
               _id: string,
               params: unknown,
-              config: { credentials: { accountId: string } },
+              config: {
+                credentials: { accountId: string }
+                options?: { deploymentConfig?: { retention?: unknown } }
+              },
               options?: { instanceId?: string },
             ) => {
+              provider.retention.push(config.options?.deploymentConfig?.retention)
               if (provider.triggerFails) {
                 return Promise.reject(
                   Object.assign(new Error('Could not route to /client/v4/accounts/acct-a/x'), {
@@ -250,6 +256,7 @@ describe('POST /api/run/:workflowId', () => {
   beforeEach(async () => {
     resetStore()
     provider.triggered = []
+    provider.retention = []
     provider.triggerFails = false
     provider.calls = []
     provider.fail = false
@@ -290,6 +297,34 @@ describe('POST /api/run/:workflowId', () => {
   })
 
   describe('a workflow', () => {
+    it('starts a run with the retention of the deploy live there, not the settings saved since', async () => {
+      const live = { successRetention: '1 day', errorRetention: '2 days' }
+      await mockDb.createDeployment({
+        id: 'dep-live',
+        workflowId: 'wf-1',
+        versionId: 'v-1',
+        versionNumber: 1,
+        connectionId: 'conn-a',
+        serviceName: 'svc',
+        deployedName: 'awaitstep-wf-1',
+        // As a deploy records it: the settings it went out with, and its step manifest.
+        configSnapshot: JSON.stringify({ retention: live, stepManifest: { steps: [] } }),
+        status: 'success',
+      })
+      // Saved for the next deploy, or sent with this one alone: not what is running there.
+      await mockDb.upsertDeploymentConfig({
+        id: 'dc-a',
+        workflowId: 'wf-1',
+        connectionId: 'conn-a',
+        provider: 'cloudflare',
+        config: JSON.stringify({
+          retention: { successRetention: '30 days', errorRetention: '30 days' },
+        }),
+      })
+      expect((await run(app, 'wf-1', { key: PROJECT_KEY, body: '{}' })).status).toBe(201)
+      expect(provider.retention).toEqual([live])
+    })
+
     it('starts a run with the body as its params and answers 201', async () => {
       await deployed('wf-1', 'conn-a', '2026-11-01T00:00:00.000Z')
       const res = await run(app, 'wf-1', { key: PROJECT_KEY, body: '{"a":1}' })

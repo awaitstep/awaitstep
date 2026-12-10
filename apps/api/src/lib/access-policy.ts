@@ -1,4 +1,4 @@
-import type { OssFeature } from '@awaitstep/ir'
+import type { OssFeature, DeployLogging } from '@awaitstep/ir'
 import type { AppExtension } from '../types.js'
 import { signInChallengeOf, type SignInChallenge } from './sign-in-challenge.js'
 
@@ -51,8 +51,9 @@ export const OPEN_ACCESS: AccessPolicy = {
 
 /**
  * What an extension may change while the app runs: switches turned off since
- * startup, whether audit events are written, the node registry, and what it
- * tells the dashboard. Read on every request, so each answers from a cache.
+ * startup, whether audit events are written, the node registry, what a
+ * deployed Worker records, and what it tells the dashboard. Read on every
+ * request, so each answers from a cache.
  */
 export interface ExtensionSettings {
   /** Open-source features switched off now, on top of startup's. */
@@ -61,6 +62,11 @@ export interface ExtensionSettings {
   auditOn?(): Promise<boolean>
   /** The node registry to use over the configured one, or null for it. */
   registryUrl?(): Promise<string | null>
+  /**
+   * What a Worker this install deploys records when its workflow's settings
+   * say nothing, or null for the provider's built-in default.
+   */
+  deployLogging?(): Promise<DeployLogging | null>
   /** Shown in `GET /api/instance` → `ext[<id>]`; no session, so nothing about people. */
   publicInfo?(): Promise<Record<string, unknown>>
 }
@@ -73,6 +79,7 @@ export interface AppPolicy {
   disabledFeatures(): Promise<readonly OssFeature[]>
   auditOn(): Promise<boolean>
   registryUrl(): Promise<string | null>
+  deployLogging(): Promise<DeployLogging | null>
 }
 
 /** The one extension's access policy: two would leave no single answer, so that is refused. */
@@ -97,6 +104,10 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
   if (registries.length > 1) {
     throw new Error('Only one extension may choose the node registry')
   }
+  const logging = settings.filter((s) => s.deployLogging)
+  if (logging.length > 1) {
+    throw new Error('Only one extension may choose what a deployed Worker records')
+  }
   // The combined list, kept while every extension answers with the same list:
   // the caller caches by identity, so an unchanged answer is the same array.
   let combined: { from: readonly (readonly OssFeature[])[]; list: readonly OssFeature[] } | null =
@@ -118,6 +129,9 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
     },
     async registryUrl() {
       return (await registries[0]?.registryUrl?.()) ?? null
+    },
+    async deployLogging() {
+      return (await logging[0]?.deployLogging?.()) ?? null
     },
   }
 }

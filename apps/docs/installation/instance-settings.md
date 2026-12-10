@@ -4,7 +4,7 @@ title: Instance Settings
 
 # Instance Settings
 
-Instance settings are the rules for everyone on a self-hosted install: who can sign up, who can create organizations, which features are on, and who owns the install. Only instance owners see them, under the account menu → **Instance settings**.
+Instance settings are the rules for everyone on a self-hosted install: who can sign up, who can create organizations, which features are on, what the deployed Workers record, and who owns the install. Only instance owners see them, under the account menu → **Instance settings**.
 
 ## Who owns the install
 
@@ -39,6 +39,24 @@ The owner's first sign-in ends with **Set up this instance**, before the dashboa
 | Landing page          | The landing page at the app's root. Off, visitors go straight to sign-in.                                                                                             |
 | Record audit events   | Sign-ins and changes in every organization. Off keeps past entries.                                                                                                   |
 | Registry URL          | Where the Marketplace gets nodes. Empty, or **Use configured**, goes back to `REGISTRY_URL` or the public registry. Only `https` addresses on public hosts.           |
+
+## Platform settings
+
+What the Workers AwaitStep deploys record, unless a workflow's own deploy settings say otherwise. Cloudflare charges for the logs and traces it keeps, so the default keeps neither.
+
+| Setting           | Default | What it does                                                            |
+| ----------------- | ------- | ----------------------------------------------------------------------- |
+| Logs              | On      | Console output and uncaught errors.                                     |
+| Keep logs         | Off     | Keep them in the Cloudflare dashboard, where Cloudflare bills for them. |
+| Invocation events | On      | One event per request.                                                  |
+| Traces            | On      | What each invocation did, span by span.                                 |
+| Keep traces       | Off     | Keep them in the Cloudflare dashboard, where Cloudflare bills for them. |
+
+A change applies on each workflow's next deploy; Workers already live are left alone. A workflow that sets its own logging on its Deploy page keeps it, whatever this page says. Saving the values in the table above goes back to the built-in default, which a later release may change.
+
+This is a default, not a rule: anyone who can deploy a workflow can choose its own logging. A change here also reaches workflows deployed to a member's own Cloudflare account, where Cloudflare bills that account for what is kept.
+
+These are the Workers deployed for your workflows. AwaitStep's own Workers — this dashboard and its API — have their own logging, set with GitHub Variables when you deploy them. See [Cloudflare Workers](./cloudflare-workers#logs-and-what-they-cost).
 
 ## Owners
 

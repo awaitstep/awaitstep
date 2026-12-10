@@ -23,6 +23,8 @@ import { wideWorkflow } from '../lib/workflow-row.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { rolesOf } from '../lib/scope-records.js'
 import { apiKeyLevel, apiKeyWorkspaceScopes } from '../middleware/auth.js'
+import { keyRefusal } from '../middleware/key-permissions.js'
+import { sameLegacyRoute } from '../lib/stored-deploy-config.js'
 import type { AppEnv } from '../types.js'
 
 const NO_FACTS = {
@@ -336,7 +338,20 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
     dbData.dependencies = JSON.stringify(dependencies)
   }
   if (deployConfig !== undefined) {
-    dbData.deployConfig = JSON.stringify(deployConfig)
+    // The legacy route ships with every deploy to an account with no settings
+    // stored, so changing it takes what changing those settings takes. A key
+    // that may only write never writes it: the same route sent back, as a save
+    // of the whole workflow does, is left out rather than judged and written.
+    const refused = keyRefusal(c, ['workflows', 'deploy'])
+    if (refused) {
+      const current = await wideWorkflow(c)
+      if (!current) return c.json({ error: 'Not found' }, 404)
+      if (!sameLegacyRoute(current.deployConfig, deployConfig)) {
+        return c.json({ error: refused }, 403)
+      }
+    } else {
+      dbData.deployConfig = JSON.stringify(deployConfig)
+    }
   }
   // One statement for every field, the variables with the rest, so a save is whole or not at all.
   const updated = await db.updateWorkflow(

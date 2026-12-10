@@ -53,6 +53,30 @@ function readList(value: unknown): string[] {
   }
 }
 
+/** The five logging switches as saved; null when none were, or what is stored is not them. */
+function readDeployLogging(value: unknown): InstanceSettingsRow['cloudflareObservability'] {
+  if (typeof value !== 'string') return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object') return null
+  const logging = parsed as Record<string, unknown>
+  const keys = ['logs', 'traces', 'keepLogs', 'keepTraces', 'invocationLogs'] as const
+  return Object.keys(logging).length === keys.length &&
+    keys.every((key) => typeof logging[key] === 'boolean')
+    ? {
+        logs: logging.logs as boolean,
+        traces: logging.traces as boolean,
+        keepLogs: logging.keepLogs as boolean,
+        keepTraces: logging.keepTraces as boolean,
+        invocationLogs: logging.invocationLogs as boolean,
+      }
+    : null
+}
+
 function tablesFor(dialect: Dialect): Tables {
   const core = dialect === 'pg' ? pgCore : sqliteCore
   const own = dialect === 'pg' ? pgInstance : sqliteInstance
@@ -131,6 +155,7 @@ export class InstanceStore {
       disabledFeatures: s.disabledFeatures,
       auditLog: s.auditLog,
       registryUrl: s.registryUrl,
+      cloudflareObservability: s.cloudflareObservability,
       setupAt: isoText(this.dialect, s.setupAt),
     }
   }
@@ -144,6 +169,7 @@ export class InstanceStore {
       disabledFeatures: readList(row.disabledFeatures),
       auditLog: row.auditLog !== false && row.auditLog !== 0,
       registryUrl: typeof row.registryUrl === 'string' ? row.registryUrl : null,
+      cloudflareObservability: readDeployLogging(row.cloudflareObservability),
       setupAt: (row.setupAt as string | null) ?? null,
     }
   }
@@ -311,6 +337,12 @@ export class InstanceStore {
     }
     if (patch.auditLog !== undefined) set.auditLog = patch.auditLog
     if (patch.registryUrl !== undefined) set.registryUrl = patch.registryUrl
+    if (patch.cloudflareObservability !== undefined) {
+      set.cloudflareObservability =
+        patch.cloudflareObservability === null
+          ? null
+          : JSON.stringify(patch.cloudflareObservability)
+    }
     if (patch.setupDone) set.setupAt = sql`coalesce(${s.setupAt}, ${stamp})`
     const rows = await this.db
       .update(s)

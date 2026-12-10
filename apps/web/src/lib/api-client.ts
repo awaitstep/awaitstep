@@ -757,6 +757,19 @@ export function createApiClient(scope: () => ApiScope) {
       return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/settings${query}`))
     },
 
+    /** The Deploy page's file preview: the settings sent over the account's, for the version deployed. */
+    getItemDeployPreview(
+      id: string,
+      accountId: string,
+      config: Record<string, unknown>,
+      versionId?: string,
+    ): Promise<{ filename: string; content: Record<string, unknown> }> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/deploy/preview`), {
+        method: 'POST',
+        body: JSON.stringify({ account: accountId, config, ...(versionId && { versionId }) }),
+      })
+    },
+
     listItemRunTargets(id: string): Promise<ItemRunTarget[]> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/run-targets`))
     },
@@ -1092,17 +1105,6 @@ export function createApiClient(scope: () => ApiScope) {
         ),
         { method: 'PUT', body: JSON.stringify({ config }) },
       )
-    },
-
-    getDeployConfigPreview(
-      workflowId: string,
-      connectionId: string,
-      config: Record<string, unknown>,
-    ): Promise<{ filename: string; content: Record<string, unknown> }> {
-      return request(withProject(`/workflows/${pathSegment(workflowId)}/deploy-config-preview`), {
-        method: 'POST',
-        body: JSON.stringify({ connectionId, config }),
-      })
     },
 
     listAllDeployments(opts?: PaginationOptions): Promise<PaginatedResponse<DeploymentSummary>> {

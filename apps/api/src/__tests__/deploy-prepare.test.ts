@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { GeneratedBundle, ProviderConfig } from '@awaitstep/codegen'
+import type { DeployLogging } from '@awaitstep/ir'
 import { contentHash, handlerModuleScaffold, triggerFetchScaffold } from '@awaitstep/codegen'
 import type * as ProviderResolver from '../lib/provider-resolver.js'
 import { isDeployError, prepareDeploy } from '../lib/deploy-prepare.js'
@@ -477,6 +478,216 @@ describe('prepareDeploy', () => {
       compatibilityDate: '2026-01-01',
       workersDev: false,
     })
+  })
+
+  describe('what a deployed Worker records', () => {
+    // Cloudflare bills for the logs and traces it keeps, so a deploy that says
+    // nothing must not need someone to turn that off per workflow.
+    const BUILT_IN = {
+      enabled: true,
+      head_sampling_rate: 1,
+      logs: {
+        enabled: true,
+        head_sampling_rate: 1,
+        persist: false,
+        invocation_logs: true,
+      },
+      traces: { enabled: true, persist: false, head_sampling_rate: 1 },
+    }
+
+    // Deployed as the Deploy page does: its settings are kept once the deploy succeeds.
+    async function deploy(
+      extra: { deployLogging?: DeployLogging; deploymentConfig?: Record<string, unknown> } = {},
+    ) {
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        saveConfig: true,
+        ...extra,
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      return prepared
+    }
+
+    function observabilityOf(prepared: {
+      rememberedConfig?: Record<string, unknown>
+      resolvedDeploymentConfig: unknown
+    }) {
+      const resolved = prepared.resolvedDeploymentConfig as { observability?: unknown }
+      if (!prepared.rememberedConfig) throw new Error('The deploy was asked to keep its settings')
+      return {
+        resolved: resolved.observability,
+        remembered: prepared.rememberedConfig.observability,
+      }
+    }
+
+    it('records logs and traces without keeping them, when nothing says otherwise', async () => {
+      const prepared = await deploy()
+      expect(observabilityOf(prepared).resolved).toEqual(BUILT_IN)
+      // Remembered without it: the workflow keeps following the instance's default.
+      expect(observabilityOf(prepared).remembered).toBeUndefined()
+    })
+
+    it('uses what the instance says when it chose a default', async () => {
+      const logging = {
+        logs: true,
+        traces: false,
+        keepLogs: true,
+        keepTraces: false,
+        invocationLogs: false,
+      }
+      const prepared = await deploy({ deployLogging: logging })
+      expect(observabilityOf(prepared).resolved).toEqual({
+        enabled: true,
+        head_sampling_rate: 1,
+        logs: {
+          enabled: true,
+          head_sampling_rate: 1,
+          persist: true,
+          invocation_logs: false,
+        },
+        traces: { enabled: false, persist: false, head_sampling_rate: 1 },
+      })
+      expect(observabilityOf(prepared).remembered).toBeUndefined()
+    })
+
+    it('keeps a workflow’s own logging over the instance default', async () => {
+      await mockDb.upsertDeploymentConfig({
+        id: 'dc-1',
+        workflowId: 'wf-1',
+        connectionId: 'conn-1',
+        provider: 'cloudflare',
+        config: JSON.stringify({
+          observability: {
+            logs: {
+              enabled: true,
+              head_sampling_rate: 1,
+              persist: false,
+              invocation_logs: false,
+            },
+            traces: { enabled: true, persist: true, head_sampling_rate: 1 },
+          },
+        }),
+      })
+      const logging = {
+        logs: true,
+        traces: true,
+        keepLogs: true,
+        keepTraces: true,
+        invocationLogs: true,
+      }
+      const prepared = await deploy({ deployLogging: logging })
+      expect(observabilityOf(prepared).resolved).toEqual({
+        logs: {
+          enabled: true,
+          head_sampling_rate: 1,
+          persist: false,
+          invocation_logs: false,
+        },
+        traces: { enabled: true, persist: true, head_sampling_rate: 1 },
+      })
+      // Its own logging is remembered, so a later default change leaves it alone.
+      expect(observabilityOf(prepared).remembered).toEqual(observabilityOf(prepared).resolved)
+    })
+
+    it('does not remember logging a request only echoed from the default', async () => {
+      // The settings page sends the defaults it showed, so a deploy that changed
+      // nothing must not turn today's default into this workflow's own setting.
+      const prepared = await deploy({ deploymentConfig: { observability: BUILT_IN } })
+      expect(observabilityOf(prepared).resolved).toEqual(BUILT_IN)
+      expect(observabilityOf(prepared).remembered).toBeUndefined()
+    })
+
+    it('deploys the job’s logging when the deploy sends it', async () => {
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+        saveConfig: true,
+        deploymentConfig: {
+          observability: { logs: { enabled: false }, traces: { enabled: false } },
+        },
+        deployLogging: {
+          logs: true,
+          traces: true,
+          keepLogs: true,
+          keepTraces: true,
+          invocationLogs: true,
+        },
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      const logging = { logs: { enabled: false }, traces: { enabled: false } }
+      expect(observabilityOf(prepared).resolved).toEqual(logging)
+      // Logging the deploy sent itself is the workflow's, not the default's.
+      expect(observabilityOf(prepared).remembered).toEqual(logging)
+    })
+
+    it('hands a workflow back to the default when its logging is set back to it', async () => {
+      await mockDb.upsertDeploymentConfig({
+        id: 'dc-1',
+        workflowId: 'wf-1',
+        connectionId: 'conn-1',
+        provider: 'cloudflare',
+        config: JSON.stringify({
+          observability: { logs: { enabled: true, persist: true }, traces: { enabled: false } },
+        }),
+      })
+      // Reset to defaults on the Deploy page sends the default it showed.
+      const prepared = await deploy({ deploymentConfig: { observability: BUILT_IN } })
+      expect(observabilityOf(prepared).resolved).toEqual(BUILT_IN)
+      expect(observabilityOf(prepared).remembered).toBeUndefined()
+    })
+
+    it('reads the logging switch turned on as the install’s default, and leaves it to it', async () => {
+      const logging = {
+        logs: true,
+        traces: true,
+        keepLogs: true,
+        keepTraces: false,
+        invocationLogs: false,
+      }
+      // The Deploy page's "Logs and traces" switch sends `true` when turned back on.
+      const prepared = await deploy({
+        deployLogging: logging,
+        deploymentConfig: { observability: true },
+      })
+      expect(observabilityOf(prepared).resolved).toEqual({
+        enabled: true,
+        head_sampling_rate: 1,
+        logs: { enabled: true, head_sampling_rate: 1, persist: true, invocation_logs: false },
+        traces: { enabled: true, persist: false, head_sampling_rate: 1 },
+      })
+      expect(observabilityOf(prepared).remembered).toBeUndefined()
+    })
+  })
+
+  it('deploys on the defaults when the saved settings can’t be read', async () => {
+    for (const config of ['not json', 'null', '[]']) {
+      await mockDb.upsertDeploymentConfig({
+        id: 'dc-1',
+        workflowId: 'wf-1',
+        connectionId: 'conn-1',
+        provider: 'cloudflare',
+        config,
+      })
+      const workflow = (await mockDb.getWorkflowById('wf-1'))!
+      const prepared = await prepareDeploy({
+        db: mockDb,
+        workflow,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      expect(prepared.resolvedDeploymentConfig).toMatchObject({ workersDev: false })
+    }
   })
 
   it('keeps workers.dev on when the deploy asks for it', async () => {

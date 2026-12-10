@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { DeploymentConfigUiSchema } from '@awaitstep/codegen'
+import { DEFAULT_DEPLOY_LOGGING, type DeployLogging } from '@awaitstep/ir'
 import { DEFAULT_RETENTION } from './codegen/retention.js'
 
 /**
@@ -57,16 +58,129 @@ export const cloudflareBindingMappingSchema = z
 
 export type CloudflareBindingMapping = z.infer<typeof cloudflareBindingMappingSchema>
 
-/** Logs and traces on — `true`'s form, and what an unset config deploys (WRANGLER_BASE_CONFIG). */
-const OBSERVABILITY_ON = {
-  enabled: false,
-  head_sampling_rate: 1,
-  logs: { enabled: true, head_sampling_rate: 1, persist: true, invocation_logs: true },
-  traces: { enabled: true, persist: true, head_sampling_rate: 1 },
+/** The wrangler `observability` block, as a deploy writes it. */
+export type ObservabilityConfig = {
+  enabled?: boolean
+  head_sampling_rate?: number
+  logs?: {
+    enabled?: boolean
+    head_sampling_rate?: number
+    persist?: boolean
+    invocation_logs?: boolean
+  }
+  traces?: { enabled?: boolean; persist?: boolean; head_sampling_rate?: number }
+}
+
+/**
+ * The wrangler `observability` block the five switches describe. `enabled` is
+ * Cloudflare's shorthand for `logs.enabled`, so it follows the logs switch;
+ * sampling stays at 1, which is what AwaitStep deploys either way.
+ */
+export function observabilityFor(logging: DeployLogging): ObservabilityConfig {
+  return {
+    enabled: logging.logs,
+    head_sampling_rate: 1,
+    logs: {
+      enabled: logging.logs,
+      head_sampling_rate: 1,
+      persist: logging.keepLogs,
+      invocation_logs: logging.invocationLogs,
+    },
+    traces: { enabled: logging.traces, persist: logging.keepTraces, head_sampling_rate: 1 },
+  }
+}
+
+/** Frozen, so a later edit to one deploy's copy can't change every deploy's default. */
+function frozen(config: ObservabilityConfig): ObservabilityConfig {
+  if (config.logs) Object.freeze(config.logs)
+  if (config.traces) Object.freeze(config.traces)
+  return Object.freeze(config)
+}
+
+/**
+ * What a Worker deployed to someone's account records unless its own deploy
+ * settings say: logs and traces on, not kept (Cloudflare bills for what it
+ * keeps), one event per request.
+ */
+export const DEFAULT_OBSERVABILITY = frozen(observabilityFor(DEFAULT_DEPLOY_LOGGING))
+
+/**
+ * What the deploy settings' "Logs and traces" switch turns on (`true`): the
+ * install's default, or the built-in one when that default records nothing,
+ * so switching it on always records something.
+ */
+function observabilityOnFor(logging: DeployLogging): ObservabilityConfig {
+  return logging.logs || logging.traces
+    ? observabilityFor(logging)
+    : observabilityFor(DEFAULT_DEPLOY_LOGGING)
 }
 
 /** `false`'s form: everything off. */
 const OBSERVABILITY_OFF = { enabled: false, logs: { enabled: false }, traces: { enabled: false } }
+
+/** A JSON value with its keys sorted and unset keys left out, to compare two by their JSON. */
+function canonicalJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalJson)
+  if (!value || typeof value !== 'object') return value
+  const object = value as Record<string, unknown>
+  return Object.fromEntries(
+    Object.keys(object)
+      .filter((key) => object[key] !== undefined)
+      .sort()
+      .map((key) => [key, canonicalJson(object[key])]),
+  )
+}
+
+/** Whether a deploy's `observability` is the given default, key order aside. */
+export function isObservabilityDefault(value: unknown, logging: DeployLogging): boolean {
+  return (
+    JSON.stringify(canonicalJson(value)) ===
+    JSON.stringify(canonicalJson(observabilityFor(logging)))
+  )
+}
+
+/**
+ * The `observability` setting. The deploy settings show it as a switch:
+ *   true  → `on`, the install's logs + traces config
+ *   false → everything disabled
+ *   object → passed through as-is for advanced overrides
+ * Unset stays unset: what it deploys is the provider's default, which self-host
+ * lets an instance change (Instance settings → Platform settings), or the
+ * built-in one.
+ */
+function observabilityField(on: ObservabilityConfig) {
+  return z
+    .preprocess(
+      (v) => {
+        if (v === true) return structuredClone(on)
+        if (v === false) return structuredClone(OBSERVABILITY_OFF)
+        return v
+      },
+      z
+        .object({
+          enabled: z.boolean().optional(),
+          head_sampling_rate: z.number().min(0).max(1).optional(),
+          headSamplingRate: z.number().min(0).max(1).optional(),
+          logs: z
+            .object({
+              enabled: z.boolean().optional(),
+              head_sampling_rate: z.number().min(0).max(1).optional(),
+              persist: z.boolean().optional(),
+              invocation_logs: z.boolean().optional(),
+            })
+            .optional(),
+          traces: z
+            .object({
+              enabled: z.boolean().optional(),
+              persist: z.boolean().optional(),
+              head_sampling_rate: z.number().min(0).max(1).optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    )
+    .optional()
+}
 
 export const cloudflareDeploymentConfigSchema = z
   .object({
@@ -115,43 +229,9 @@ export const cloudflareDeploymentConfigSchema = z
       )
       .optional(),
 
-    // Observability — the UI exposes a simple boolean toggle.
-    //   true  → full logs + traces config (persist, invocation_logs, head_sampling_rate)
-    //   false → everything disabled
-    //   object → passed through as-is for advanced overrides
-    // Unset is what the adapter deploys anyway (WRANGLER_BASE_CONFIG): logs
-    // and traces on. The default says so, so a read config shows it as on.
-    observability: z
-      .preprocess(
-        (v) => {
-          if (v === true) return structuredClone(OBSERVABILITY_ON)
-          if (v === false) return structuredClone(OBSERVABILITY_OFF)
-          return v
-        },
-        z
-          .object({
-            enabled: z.boolean().optional(),
-            head_sampling_rate: z.number().min(0).max(1).optional(),
-            headSamplingRate: z.number().min(0).max(1).optional(),
-            logs: z
-              .object({
-                enabled: z.boolean().optional(),
-                head_sampling_rate: z.number().min(0).max(1).optional(),
-                persist: z.boolean().optional(),
-                invocation_logs: z.boolean().optional(),
-              })
-              .optional(),
-            traces: z
-              .object({
-                enabled: z.boolean().optional(),
-                persist: z.boolean().optional(),
-                head_sampling_rate: z.number().min(0).max(1).optional(),
-              })
-              .optional(),
-          })
-          .optional(),
-      )
-      .default(() => structuredClone(OBSERVABILITY_ON)),
+    // Observability: see `observabilityField`. `true` is the built-in default here; an install
+    // with its own default reads it as that (`cloudflareDeploymentConfigSchemaFor`).
+    observability: observabilityField(DEFAULT_OBSERVABILITY),
     logpush: z.boolean().optional(),
 
     // Per-queue consumer settings — populated automatically from `@queue function NAME(...)`
@@ -176,6 +256,15 @@ export const cloudflareDeploymentConfigSchema = z
 export type CloudflareRoute = z.infer<typeof cloudflareRouteSchema>
 export type CloudflareDeploymentConfig = z.infer<typeof cloudflareDeploymentConfigSchema>
 
+/** The settings schema for an install whose own logging default `true` turns on. */
+export function cloudflareDeploymentConfigSchemaFor(
+  logging: DeployLogging,
+): typeof cloudflareDeploymentConfigSchema {
+  return cloudflareDeploymentConfigSchema.extend({
+    observability: observabilityField(observabilityOnFor(logging)),
+  })
+}
+
 /**
  * A workflow's worker serves no URL by default (D-9): its generated `fetch`
  * starts instances and reads their status for anyone who can reach it. Until
@@ -190,8 +279,9 @@ export const cloudflareDefaultDeploymentConfig: CloudflareDeploymentConfig = {
   workersDev: true,
   previewUrls: true,
   retention: { ...DEFAULT_RETENTION },
-  // The same logs/traces config WRANGLER_BASE_CONFIG deploys when it is unset.
-  observability: structuredClone(OBSERVABILITY_ON),
+  // The built-in logging a deployed Worker gets, and what `WRANGLER_BASE_CONFIG` deploys when it is
+  // unset. A self-hosted install can change it for its own deploys (Instance settings → Platform settings).
+  observability: structuredClone(DEFAULT_OBSERVABILITY),
 }
 
 export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
@@ -311,7 +401,7 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           // Mirrors the schema preprocess for `true` so sub-fields below display
           // the canonical defaults until the user overrides them, and so a
           // sub-field edit can materialize the parent without losing context.
-          defaultObject: OBSERVABILITY_ON,
+          defaultObject: DEFAULT_OBSERVABILITY,
           // `false` is stored in this form; it reads back as off.
           offObject: OBSERVABILITY_OFF,
         },
@@ -327,7 +417,7 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           path: 'observability.logs.persist',
           label: 'Keep logs',
           widget: 'boolean',
-          help: 'Searchable in the Cloudflare dashboard for 7 days',
+          help: 'Searchable in the Cloudflare dashboard for 7 days. Cloudflare charges for what it keeps',
           visibleWhen: { path: 'observability', truthy: true },
         },
         {
@@ -335,6 +425,21 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
           label: 'Invocation events',
           widget: 'boolean',
           help: 'One event per request',
+          visibleWhen: { path: 'observability', truthy: true },
+        },
+        {
+          path: 'observability.traces.enabled',
+          label: 'Traces',
+          widget: 'boolean',
+          help: 'What each invocation did, span by span',
+          summaryLabel: 'Traces',
+          visibleWhen: { path: 'observability', truthy: true },
+        },
+        {
+          path: 'observability.traces.persist',
+          label: 'Keep traces',
+          widget: 'boolean',
+          help: 'Searchable in the Cloudflare dashboard. Cloudflare charges for what it keeps',
           visibleWhen: { path: 'observability', truthy: true },
         },
         {
@@ -372,4 +477,23 @@ export const cloudflareDeploymentConfigUiSchema: DeploymentConfigUiSchema = {
       ],
     },
   ],
+}
+
+/**
+ * The settings form for an install with its own logging default: the "Logs and
+ * traces" switch shows, and turns on, what `true` deploys there.
+ */
+export function cloudflareDeploymentConfigUiSchemaFor(
+  logging: DeployLogging,
+): DeploymentConfigUiSchema {
+  const on = observabilityOnFor(logging)
+  return {
+    ...cloudflareDeploymentConfigUiSchema,
+    groups: cloudflareDeploymentConfigUiSchema.groups.map((group) => ({
+      ...group,
+      fields: group.fields.map((field) =>
+        field.path === 'observability' ? { ...field, defaultObject: on } : field,
+      ),
+    })),
+  }
 }

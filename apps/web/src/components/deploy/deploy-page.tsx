@@ -28,6 +28,7 @@ import { deployViewDecision } from './deploy-page-model'
 import { DeploySettings } from './deploy-settings'
 import {
   buildHints,
+  deployOverride,
   resetToDefaults,
   settingChanges,
   withoutBlankItems,
@@ -86,7 +87,10 @@ export function DeployPage({
   const linked = accounts?.some((c) => c.id === linkedConnectionId) ? linkedConnectionId : undefined
   const connectionId = settings.data?.accountId ?? picked ?? linked ?? targets.data?.defaultId ?? ''
   // Edits belong to the account they were made for; another account starts from its own.
-  const [edits, setEdits] = useState<{ connectionId: string; config: Config } | null>(null)
+  // `base` is the saved settings they started from: what a cleared setting is judged against.
+  const [edits, setEdits] = useState<{ connectionId: string; config: Config; base: Config } | null>(
+    null,
+  )
   const [confirmingRollBack, setConfirmingRollBack] = useState(false)
 
   const stream = useDeployStream({ workflowId, versionId })
@@ -107,15 +111,25 @@ export function DeployPage({
   )
   const hints = useMemo(() => buildHints(schema ?? NO_SETTINGS), [schema])
   const stored = settings.data?.config
-  const edited = edits?.connectionId === connectionId ? edits.config : (stored ?? {})
+  const ownEdits = edits?.connectionId === connectionId ? edits : null
+  const edited = ownEdits ? ownEdits.config : (stored ?? {})
+  const base = ownEdits ? ownEdits.base : (stored ?? {})
   // What is sent, compared and previewed: list items left blank are dropped.
   const config = useMemo(
     () => (schema ? withoutBlankItems(schema, edited, hints) : edited),
     [schema, edited, hints],
   )
+  // What the deploy and its preview are sent: the form's settings, a cleared one as null.
+  const sent = useMemo(
+    () => (schema ? deployOverride(schema, config, base) : config),
+    [schema, config, base],
+  )
   const selected = accounts?.find((c) => c.id === connectionId)
   const live = liveOnAccounts?.find((d) => d.accountId === connectionId)
-  const changes = schema && stored ? settingChanges(schema, config, stored, hints) : null
+  // Listed against what is live there: a deploy's own settings may not be the saved ones.
+  const liveSettings = settings.data?.live ?? stored
+  const changes =
+    schema && liveSettings ? settingChanges(schema, config, liveSettings, hints) : null
   // An older version than the one live there: its code goes back, but the
   // variables are read as they are now, so Deploy asks first.
   const rollsBack = version !== undefined && live?.version != null && version < live.version
@@ -125,17 +139,21 @@ export function DeployPage({
   }
 
   function handleChange(next: Config) {
-    setEdits({ connectionId, config: next })
+    setEdits({ connectionId, config: next, base })
   }
 
   function handleReset() {
     if (schema && settings.data) {
-      setEdits({ connectionId, config: resetToDefaults(schema, edited, settings.data.defaults) })
+      setEdits({
+        connectionId,
+        config: resetToDefaults(schema, edited, settings.data.defaults),
+        base,
+      })
     }
   }
 
   function startDeploy() {
-    if (connectionId) void stream.startDeploy(connectionId, config)
+    if (connectionId) void stream.startDeploy(connectionId, sent)
   }
 
   function handleDeploy() {
@@ -308,7 +326,8 @@ export function DeployPage({
           <DeployPreviewCard
             workflowId={workflowId}
             connectionId={connectionId}
-            config={config}
+            versionId={versionId}
+            config={sent}
             filename={settings.data.previewFilename}
           />
         )}

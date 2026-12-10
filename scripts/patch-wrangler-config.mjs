@@ -91,6 +91,35 @@ function env(key) {
   return process.env[key] || undefined
 }
 
+/** A `true`/`false` variable, or `fallback` when it is not set; anything else is refused. */
+export function booleanVar(key, fallback) {
+  const value = env(key)
+  if (value === undefined) return fallback
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'true') return true
+  if (normalized === 'false') return false
+  throw new Error(`${key} must be true or false (got "${value}")`)
+}
+
+/**
+ * What this Worker records: logs and traces on and kept, one event per request
+ * off, unless CF_LOGS_PERSIST, CF_TRACES_PERSIST or CF_INVOCATION_LOGS say
+ * otherwise. Cloudflare charges for the logs and traces it keeps.
+ */
+function patchObservability(config) {
+  const observability = config.observability ?? {}
+  observability.logs = {
+    ...observability.logs,
+    persist: booleanVar('CF_LOGS_PERSIST', true),
+    invocation_logs: booleanVar('CF_INVOCATION_LOGS', false),
+  }
+  observability.traces = {
+    ...observability.traces,
+    persist: booleanVar('CF_TRACES_PERSIST', true),
+  }
+  config.observability = observability
+}
+
 // --- API Worker config ---
 
 function patchApiConfig() {
@@ -182,6 +211,8 @@ function patchApiConfig() {
     config.vars.SANDBOX_SLEEP_AFTER = sandboxSleepAfter
   }
 
+  patchObservability(config)
+
   const outPath = resolve(ROOT, 'apps/api/wrangler.json')
   writeJson(outPath, config)
   console.log(`[patch] API config written to ${outPath}`)
@@ -232,6 +263,8 @@ function patchWebConfig(apiWorkerName) {
   if (compatDate) {
     config.compatibility_date = compatDate
   }
+
+  patchObservability(config)
 
   // Beside the committed jsonc, never over it: wrangler and the Vite plugin
   // read wrangler.json first (gitignored), and the BUILD_TARGET=cf build turns

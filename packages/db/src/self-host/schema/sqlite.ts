@@ -23,6 +23,9 @@ export const instanceSettings = sqliteTable('instance_settings', {
   auditLog: integer('audit_log', { mode: 'boolean' }).notNull().default(true),
   // Where node templates and icons come from; null uses REGISTRY_URL.
   registryUrl: text('registry_url'),
+  // What a deployed Worker records unless its workflow says: JSON of the five
+  // switches; null uses the built-in default (logs and traces on, not kept).
+  cloudflareObservability: text('cloudflare_observability'),
   // When the first-run instance setup was saved or skipped; null until then.
   setupAt: text('setup_at'),
   updatedAt: text('updated_at'),

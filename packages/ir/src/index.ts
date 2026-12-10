@@ -683,3 +683,10 @@ export {
   MAX_STEP_RETRIES,
   maxLoopIterations,
 } from './ceilings.js'
+
+export {
+  DEFAULT_DEPLOY_LOGGING,
+  describeDeployLogging,
+  isDefaultDeployLogging,
+} from './deploy-logging.js'
+export type { DeployLogging } from './deploy-logging.js'

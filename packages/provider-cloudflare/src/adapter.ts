@@ -1,4 +1,5 @@
 import {
+  DEFAULT_DEPLOY_LOGGING,
   hasHandlerModules,
   isProjectCodePath,
   projectHandlerModules,
@@ -7,6 +8,7 @@ import {
 } from '@awaitstep/ir'
 import type {
   ArtifactIR,
+  DeployLogging,
   ProjectHandlerModules,
   ScriptIR,
   WorkflowIR,
@@ -54,6 +56,7 @@ import type {
   ProcessLogEntry,
   TemplateResolver,
   RuntimeRequirement,
+  DeploymentConfigUiSchema,
 } from '@awaitstep/codegen'
 import { splitEnvVars } from './env.js'
 import type { WranglerDeployer } from './deploy/deployer.js'
@@ -88,7 +91,11 @@ import { resolveRetention } from './codegen/retention.js'
 import {
   cloudflareDefaultDeploymentConfig,
   cloudflareDeploymentConfigSchema,
+  cloudflareDeploymentConfigSchemaFor,
   cloudflareDeploymentConfigUiSchema,
+  cloudflareDeploymentConfigUiSchemaFor,
+  isObservabilityDefault,
+  observabilityFor,
   WORKFLOW_DEFAULT_ACCESS,
   type CloudflareDeploymentConfig,
 } from './config-schema.js'
@@ -298,11 +305,14 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
   }
   readonly supportedBindingKinds = CLOUDFLARE_BINDING_KINDS
   readonly importSchemes = ['cloudflare', 'workerd'] as const
-  readonly deploymentConfigSchema = cloudflareDeploymentConfigSchema
-  readonly deploymentConfigUiSchema = cloudflareDeploymentConfigUiSchema
+  /** The settings schema; `observability: true` turns on this install's logging default. */
+  readonly deploymentConfigSchema: typeof cloudflareDeploymentConfigSchema
+  readonly deploymentConfigUiSchema: DeploymentConfigUiSchema
   private templateResolver?: TemplateResolver
   private deployer?: WranglerDeployer
   private hostTracksRuns: boolean
+  /** What a deployed Worker records unless its own deploy settings say (self-host's instance default). */
+  private deployLogging: DeployLogging
 
   constructor(options?: {
     templateResolver?: TemplateResolver
@@ -313,16 +323,41 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
      * step object it is handed (`step.mark`).
      */
     hostTracksRuns?: boolean
+    /**
+     * What a deployed Worker records when its deploy settings say nothing. Absent, the built-in
+     * default: logs and traces on, not kept, one event per request.
+     */
+    deployLogging?: DeployLogging | null
   }) {
     this.templateResolver = options?.templateResolver
     this.deployer = options?.deployer
     this.hostTracksRuns = options?.hostTracksRuns === true
+    this.deployLogging = options?.deployLogging ?? DEFAULT_DEPLOY_LOGGING
+    this.deploymentConfigSchema = options?.deployLogging
+      ? cloudflareDeploymentConfigSchemaFor(options.deployLogging)
+      : cloudflareDeploymentConfigSchema
+    this.deploymentConfigUiSchema = options?.deployLogging
+      ? cloudflareDeploymentConfigUiSchemaFor(options.deployLogging)
+      : cloudflareDeploymentConfigUiSchema
   }
 
   getDefaultDeploymentConfig(kind: 'workflow' | 'script' = 'workflow'): CloudflareDeploymentConfig {
+    const observability = observabilityFor(this.deployLogging)
     return kind === 'script'
-      ? { ...cloudflareDefaultDeploymentConfig }
-      : { ...cloudflareDefaultDeploymentConfig, ...WORKFLOW_DEFAULT_ACCESS }
+      ? { ...cloudflareDefaultDeploymentConfig, observability }
+      : { ...cloudflareDefaultDeploymentConfig, observability, ...WORKFLOW_DEFAULT_ACCESS }
+  }
+
+  /**
+   * What of a deploy's settings the workflow keeps as its own: logging that is
+   * this install's default is the default's, so it is left out and the
+   * workflow follows the default when it changes.
+   */
+  ownDeploymentConfig(config: Record<string, unknown>): Record<string, unknown> {
+    if (!('observability' in config)) return config
+    if (!isObservabilityDefault(config.observability, this.deployLogging)) return config
+    const { observability: _default, ...own } = config
+    return own
   }
 
   /**
@@ -382,7 +417,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
 
   buildDeploymentConfigPreview(config: unknown) {
     // Parse through schema so preprocess normalizes booleans → objects
-    const parsed = cloudflareDeploymentConfigSchema.safeParse(config)
+    const parsed = this.deploymentConfigSchema.safeParse(config)
     const c = (parsed.success ? parsed.data : config) as CloudflareDeploymentConfig
     const preview: Record<string, unknown> = {
       compatibility_date: c.compatibilityDate ?? defaultCompatibilityDate(),
@@ -409,12 +444,9 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     if (c.limits?.cpuMs) {
       preview.limits = { cpu_ms: c.limits.cpuMs }
     }
-    // Always show the full observability config in the preview — merge
-    // WRANGLER_BASE_CONFIG as the base so the Review step reflects what
-    // actually gets deployed, with any Configure-step overrides on top.
-    preview.observability = c.observability
-      ? { ...WRANGLER_BASE_CONFIG.observability, ...c.observability }
-      : { ...WRANGLER_BASE_CONFIG.observability }
+    // What the deploy writes: the workflow's own block as it is, else this
+    // install's default. Merging the two would show settings it doesn't deploy.
+    preview.observability = c.observability ?? observabilityFor(this.deployLogging)
     if (c.logpush) {
       preview.logpush = true
     }

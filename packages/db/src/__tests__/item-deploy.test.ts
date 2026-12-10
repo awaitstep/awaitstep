@@ -169,10 +169,50 @@ describe.each([
         account: 'Second',
         provider: 'cloudflare',
         config: '{"on":"two"}',
+        legacy: null,
+        liveConfig: null,
       })
       expect(
         (await h.adapter.getItemDeployAccount('wf-enrich', { asked: null }))!.config,
       ).toBeNull()
+    })
+
+    it('carries what the deploy live on that account went out with, not an older one', async () => {
+      await h.db.insert(h.schema.deployments).values([
+        {
+          id: 'd-older',
+          workflowId: 'wf-enrich',
+          versionId: 'v-enrich-2',
+          connectionId: 'c-seed',
+          serviceName: 'svc',
+          status: 'success',
+          configSnapshot: '{"workersDev":true}',
+          createdAt: '2026-10-01T00:00:00.000Z',
+        },
+        {
+          id: 'd-newest',
+          workflowId: 'wf-enrich',
+          versionId: 'v-enrich-2',
+          connectionId: 'c-seed',
+          serviceName: 'svc',
+          status: 'success',
+          configSnapshot: '{"workersDev":false}',
+          createdAt: '2099-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'd-failed',
+          workflowId: 'wf-enrich',
+          versionId: 'v-enrich-2',
+          connectionId: 'c-seed',
+          serviceName: 'svc',
+          status: 'failed',
+          configSnapshot: '{"workersDev":"failed"}',
+          createdAt: '2099-02-01T00:00:00.000Z',
+        },
+      ])
+      expect(
+        (await h.adapter.getItemDeployAccount('wf-enrich', { asked: 'c-seed' }))!.liveConfig,
+      ).toBe('{"workersDev":false}')
     })
   })
 

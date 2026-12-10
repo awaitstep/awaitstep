@@ -61,6 +61,7 @@ describe.each([
       disabledFeatures: [],
       auditLog: true,
       registryUrl: null,
+      cloudflareObservability: null,
       setupAt: null,
       hasOwner: false,
     })
@@ -150,9 +151,25 @@ describe.each([
         disabledFeatures: ['playground'],
         auditLog: true,
         registryUrl: null,
+        cloudflareObservability: null,
         setupAt: null,
       })
       expect(await h.store.getSettings('u-ama')).toEqual({ ...saved, owners: 1 })
+    })
+
+    it('keeps the deployed Workers’ logging switches, and clears them to the built-in default', async () => {
+      const logging = {
+        logs: true,
+        traces: false,
+        keepLogs: true,
+        keepTraces: false,
+        invocationLogs: false,
+      }
+      const saved = await h.store.updateSettings('u-ama', { cloudflareObservability: logging }, NOW)
+      expect(saved?.cloudflareObservability).toEqual(logging)
+      expect((await h.store.getRules())?.cloudflareObservability).toEqual(logging)
+      const cleared = await h.store.updateSettings('u-ama', { cloudflareObservability: null }, NOW)
+      expect(cleared?.cloudflareObservability).toBeNull()
     })
 
     it('lets an owner require a second step only once they have one themselves', async () => {

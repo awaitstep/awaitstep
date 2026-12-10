@@ -119,6 +119,13 @@ export class ItemDeployAdapter extends ItemReads {
     const d = aliasedTable(this.t.deployments, 'idad')
     const own = this.chosen(c, wf, p)
     const liveAt = sql`(select max(${d.createdAt}) from ${aliasedFrom(d)} where ${d.workflowId} = ${wf.id} and ${d.connectionId} = ${c.id} and ${d.status} = 'success')`
+    // The account named outright: an outer column in a select list renders unqualified.
+    const account = sql`${sql.identifier('idac')}.${sql.identifier(this.t.connections.id.name)}`
+    const ld = aliasedTable(this.t.deployments, 'idld')
+    // What the deploy live there went out with: the account's newest successful deploy.
+    const liveConfig = sql<
+      string | null
+    >`(select ${ld.configSnapshot} from ${aliasedFrom(ld)} where ${ld.workflowId} = ${workflowId} and ${ld.connectionId} = ${account} and ${ld.status} = 'success' order by ${ld.createdAt} desc, ${ld.id} desc limit 1)`
     const anyAccount = 'any' in pick
     const asked = anyAccount ? null : pick.asked
     const isAsked = asked === null ? sql`1 = 0` : sql`${c.id} = ${asked}`
@@ -128,6 +135,8 @@ export class ItemDeployAdapter extends ItemReads {
         account: c.name,
         provider: c.provider,
         config: dc.config,
+        legacy: wf.deployConfig,
+        liveConfig,
       })
       .from(wf)
       .innerJoin(p, eq(p.id, wf.projectId))

@@ -12,6 +12,7 @@ import type { DeployedConnection, WorkflowRun, WorkflowScope } from '@awaitstep/
 import { inputSourceOf, validateInputs, type WorkflowTrigger } from '@awaitstep/ir'
 import { NOT_JSON, triggerRequestOf } from './trigger-request.js'
 import { resolveProvider } from './provider-resolver.js'
+import { deployedSettings } from './stored-deploy-config.js'
 import { createLogger } from './logger.js'
 import {
   asParams,
@@ -142,20 +143,11 @@ function liveWorkflow(
   const adapter = resolveProvider(connection.provider, {
     templateResolver: deps.nodeRegistry?.templateResolver,
   })
-  // Stored deployment config carries instance retention for created runs.
-  // Invalid/stale/corrupt rows fall back to provider defaults (7-day
-  // retention) — a bad row must never block triggering.
-  let deploymentConfig: unknown
-  if (connection.deploymentConfig) {
-    try {
-      const parsed = adapter.deploymentConfigSchema.safeParse(
-        JSON.parse(connection.deploymentConfig),
-      )
-      if (parsed.success) deploymentConfig = parsed.data
-    } catch {
-      /* corrupt JSON — use defaults */
-    }
-  }
+  // The settings the live deploy went out with carry the instance retention
+  // for created runs: a deploy's own settings can differ from the ones saved
+  // for the account. Unreadable or stale settings fall back to provider
+  // defaults (7-day retention) — a bad row must never block triggering.
+  const deploymentConfig = deployedSettings(adapter, connection.deploySettings) ?? undefined
   const credentials = JSON.parse(connection.credentials) as { accountId: string; apiToken: string }
   const config: ProviderConfig = {
     provider: connection.provider,

@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 const getItemDeployAccounts = vi.hoisted(() => vi.fn())
 const getItemDeploySettings = vi.hoisted(() => vi.fn())
 const getItemDeployInFlight = vi.hoisted(() => vi.fn())
-const getDeployConfigPreview = vi.hoisted(() => vi.fn())
+const getItemDeployPreview = vi.hoisted(() => vi.fn())
 const getProviders = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/api-client', async (original) => ({
   ...(await original<typeof ApiClient>()),
@@ -25,7 +25,7 @@ vi.mock('../../../lib/api-client', async (original) => ({
     getItemDeployAccounts,
     getItemDeploySettings,
     getItemDeployInFlight,
-    getDeployConfigPreview,
+    getItemDeployPreview,
     getProviders,
   },
 }))
@@ -133,11 +133,16 @@ function liveOn(
 
 const DEFAULTS = { ...cloudflareDefaultDeploymentConfig } as Record<string, unknown>
 
-function settings(config: Record<string, unknown> = DEFAULTS, accountId = 'c-ownb84d') {
+function settings(
+  config: Record<string, unknown> = DEFAULTS,
+  accountId = 'c-ownb84d',
+  liveSettings: Record<string, unknown> | null = null,
+) {
   return {
     accountId: accountId === 'c-gone' ? 'c-ownb84d' : accountId,
     config,
     defaults: DEFAULTS,
+    live: liveSettings,
     previewFilename: 'wrangler.json',
     uiSchema: cloudflareDeploymentConfigUiSchema,
   }
@@ -173,12 +178,12 @@ beforeEach(() => {
   getItemDeployAccounts.mockReset()
   getItemDeploySettings.mockReset()
   getItemDeployInFlight.mockReset()
-  getDeployConfigPreview.mockReset()
+  getItemDeployPreview.mockReset()
   // Each account answers its own; with none named, the default's.
   getItemDeploySettings.mockImplementation((_id: string, accountId?: string) =>
     Promise.resolve(settings(DEFAULTS, accountId)),
   )
-  getDeployConfigPreview.mockResolvedValue({
+  getItemDeployPreview.mockResolvedValue({
     filename: 'wrangler.json',
     content: { workers_dev: true },
   })
@@ -259,14 +264,24 @@ describe('DeployPage summary', () => {
     expect(screen.getByRole('button', { name: 'Deploy v13' })).toBeDisabled()
   })
 
+  it('lists the changes from what is live, which a deploy may have sent apart from the saved settings', async () => {
+    getItemDeployAccounts.mockResolvedValue(TWO)
+    live = [liveOn('c-ownb84d', 12)]
+    getItemDeploySettings.mockResolvedValue(
+      settings(DEFAULTS, 'c-ownb84d', { ...DEFAULTS, previewUrls: !DEFAULTS.previewUrls }),
+    )
+    renderPage()
+    expect(await screen.findByText('1 change from the live deployment')).toBeVisible()
+  })
+
   it('asks for the generated file only once it is opened', async () => {
     getItemDeployAccounts.mockResolvedValue(TWO)
     renderPage()
     const toggle = await screen.findByRole('button', { name: /wrangler\.json/ })
-    expect(getDeployConfigPreview).not.toHaveBeenCalled()
+    expect(getItemDeployPreview).not.toHaveBeenCalled()
     await userEvent.click(toggle)
     expect(await screen.findByText(/"workers_dev": true/)).toBeVisible()
-    expect(getDeployConfigPreview).toHaveBeenCalledWith('wf-1', 'c-ownb84d', DEFAULTS)
+    expect(getItemDeployPreview).toHaveBeenCalledWith('wf-1', 'c-ownb84d', DEFAULTS, undefined)
   })
 
   it('deploys with the account and the settings as edited', async () => {

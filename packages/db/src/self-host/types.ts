@@ -1,5 +1,17 @@
 // The rows of a self-hosted install's own tables (Instance settings).
 
+/**
+ * What a deployed Worker records, in the five switches an owner sets. Null in
+ * the settings row uses the provider's built-in default.
+ */
+export interface InstanceDeployLoggingRow {
+  logs: boolean
+  traces: boolean
+  keepLogs: boolean
+  keepTraces: boolean
+  invocationLogs: boolean
+}
+
 /** A self-hosted install's rules as the settings row holds them. */
 export interface InstanceSettingsRow {
   signups: 'open' | 'invited'
@@ -13,6 +25,8 @@ export interface InstanceSettingsRow {
   auditLog: boolean
   /** The node registry an owner chose, or null for the configured one. */
   registryUrl: string | null
+  /** What a deployed Worker records by default, or null for the built-in default. */
+  cloudflareObservability: InstanceDeployLoggingRow | null
   /** When the first-run instance setup was saved or skipped, or null. */
   setupAt: string | null
 }
@@ -46,6 +60,8 @@ export interface InstanceSettingsPatch {
   auditLog?: boolean
   /** Null goes back to the configured registry. */
   registryUrl?: string | null
+  /** Null goes back to the built-in logging default. */
+  cloudflareObservability?: InstanceDeployLoggingRow | null
   setupDone?: boolean
 }
 

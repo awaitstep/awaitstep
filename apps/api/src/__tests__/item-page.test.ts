@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { createSqliteApp, seedAcme, type SqliteApp } from './sqlite-app.js'
 
 // A workflow's own page, section by section, on a real database: who may read
@@ -222,10 +223,50 @@ describe('an item page', () => {
         'accountId',
         'config',
         'defaults',
+        'live',
         'previewFilename',
         'uiSchema',
       ])
       expect(settings.accountId).toBe('c-acme')
+    })
+
+    it('previews the settings card’s file for an account of the project, to whoever can open the item', async () => {
+      const preview = (as: string, workflowId = 'wf-fn') =>
+        h.app.request(
+          `/api/workflows/${workflowId}/page/deploy/preview?projectId=p-101`,
+          h.as(as, h.json({ account: 'c-acme', config: { workersDev: true } }, 'POST')),
+        )
+      const res = await preview('u-ama')
+      expect(res.status).toBe(200)
+      const text = await res.text()
+      expect(text).not.toContain('in-snapshot')
+      const body = JSON.parse(text) as { filename: string; content: { workers_dev?: boolean } }
+      expect(body.filename).toBe('wrangler.json')
+      expect(body.content.workers_dev).toBe(true)
+      expect((await preview('u-eve')).status).toBe(200)
+      expect((await preview('u-gus')).status).toBe(404)
+      expect((await preview('u-cleo')).status).toBe(404)
+      await h.db.delete(h.schema.projectConnections)
+      expect((await preview('u-ama')).status).toBe(403)
+    })
+
+    it('shows what the live deploy went out with as the form’s settings only, never its mappings or steps', async () => {
+      await h.db
+        .update(h.schema.deployments)
+        .set({
+          configSnapshot: JSON.stringify({
+            workersDev: true,
+            bindings: { KV_IN_SNAPSHOT: { kind: 'kv', resourceId: 'ns-in-snapshot' } },
+            stepManifest: { steps: ['in-snapshot'] },
+          }),
+        })
+        .where(eq(h.schema.deployments.id, 'd-fn'))
+      const text = await (await read('deploy/settings')).text()
+      expect(text).not.toContain('in-snapshot')
+      const { live } = JSON.parse(text) as { live: Record<string, unknown> }
+      expect(live.workersDev).toBe(true)
+      expect(live).not.toHaveProperty('bindings')
+      expect(live).not.toHaveProperty('stepManifest')
     })
 
     it('answers nothing to set while no account is chosen', async () => {

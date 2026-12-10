@@ -9,6 +9,7 @@ import {
   parseAllowedDomains,
   type ApiInstanceSettings,
   type ApiInstanceFeatures,
+  type ApiInstancePlatform,
   type ApiInstanceMe,
   type ApiInstanceOwnerMissing,
   MAX_REGISTRY_URL_LENGTH,
@@ -30,6 +31,11 @@ import type {
 } from '@awaitstep/db/self-host'
 import { renderOwnerInviteEmail } from '@awaitstep/email/self-host'
 import { DEFAULT_REGISTRY_URL } from '@awaitstep/storage'
+import {
+  DEFAULT_DEPLOY_LOGGING,
+  describeDeployLogging,
+  isDefaultDeployLogging,
+} from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import { requireSessionAuth } from '../middleware/auth.js'
 import { requireConfirmed } from '../middleware/confirm.js'
@@ -74,6 +80,19 @@ const changeSchema = z
   .strict()
 
 const ownerSchema = z.object({ email: z.string().trim().email().max(320) })
+
+/** The five switches, all required: saving is "these are the defaults now". */
+const deployLoggingSchema = z
+  .object({
+    logs: z.boolean(),
+    traces: z.boolean(),
+    keepLogs: z.boolean(),
+    keepTraces: z.boolean(),
+    invocationLogs: z.boolean(),
+  })
+  .strict()
+
+const platformSchema = z.object({ cloudflare: z.object({ logging: deployLoggingSchema }) }).strict()
 
 function lockedSwitches(c: Context<AppEnv>): Partial<Record<SelfHostSwitch, SwitchLock>> {
   const locked: Partial<Record<SelfHostSwitch, SwitchLock>> = {}
@@ -166,6 +185,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
     // Confirm first, then the limit: being asked spends none of the budget.
     for (const [method, path] of [
       ['PATCH', '/settings'],
+      ['PATCH', '/platform'],
       ['POST', '/owners'],
       ['DELETE', '/owners/:userId'],
       ['DELETE', '/owner-invites/:email'],
@@ -196,6 +216,36 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
       const row = await store.getSettings(c.get('userId'))
       if (!row) return c.json({ error: OWNERS_ONLY }, 403)
       return c.json(featuresBody(c, row))
+    })
+
+    // Platform settings → Cloudflare: what the Workers this install deploys
+    // record unless their own deploy settings say. The page's own read.
+    router.get('/platform', async (c) => {
+      const row = await store.getSettings(c.get('userId'))
+      if (!row) return c.json({ error: OWNERS_ONLY }, 403)
+      const body: ApiInstancePlatform = {
+        cloudflare: { logging: row.cloudflareObservability ?? DEFAULT_DEPLOY_LOGGING },
+      }
+      return c.json(body)
+    })
+
+    router.patch('/platform', zValidator('json', platformSchema), async (c) => {
+      const userId = c.get('userId')
+      const { logging } = c.req.valid('json').cloudflare
+      // The built-in values are stored as "the built-in default", so the install
+      // follows it if a later release changes it.
+      const row = await store.updateSettings(userId, {
+        cloudflareObservability: isDefaultDeployLogging(logging) ? null : logging,
+      })
+      if (!row) return c.json({ error: OWNERS_ONLY }, 403)
+      rules.clear()
+      await recordInstanceAudit(store, {
+        userId,
+        event: 'instance.update',
+        facts: { name: '', change: `Deploy logging: ${describeDeployLogging(logging)}` },
+        ip: c.get('clientIp'),
+      })
+      return c.json({ ok: true })
     })
 
     router.patch('/settings', zValidator('json', changeSchema), async (c) => {

@@ -18,6 +18,7 @@ A locked live version now blocks take down and delete, API keys no longer read L
 - Removing a queue handler and deploying again detaches the worker from that queue, and the deploy says so.
 - A save lands whole or not at all: the version, its files and its Library uses are written together, so a failure partway leaves nothing half saved.
 - Two people saving a workflow’s variables at once no longer overwrite each other; the second is told they changed.
+- Workers you deploy no longer keep logs and traces in the Cloudflare dashboard by default, where Cloudflare charges for them. Keep them per workflow on its Deploy page; a self-hosted install can change the default under Instance settings → Platform settings.
 
 ### Fixes
 
