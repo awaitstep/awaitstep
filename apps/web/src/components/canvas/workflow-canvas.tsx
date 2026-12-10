@@ -35,6 +35,7 @@ import { useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
 import { redoWithFeedback, undoWithFeedback } from './time-travel'
 import { canLeaveSelectedNode } from './leave-guard'
 import { findNearestEdge } from '../../lib/edge-proximity'
+import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { withEdgeSides } from '../../lib/canvas/node-sides'
 import {
   arrowMarker,
@@ -97,6 +98,8 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
   const containerRef = useRef<HTMLDivElement | null>(null)
   // One paste per ⌘V: its paste event, or without one the clipboard API.
   const pasteGate = useRef(createPasteGate())
+  // Only what the canvas draws and does: a change elsewhere in the store (a
+  // check's result, the dirty flag, metadata) does not re-render it.
   const {
     nodes,
     edges,
@@ -118,7 +121,30 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
     readOnly,
     trigger,
     setTrigger,
-  } = useWorkflowStore()
+  } = useWorkflowStore(
+    useShallow((s) => ({
+      nodes: s.nodes,
+      edges: s.edges,
+      onNodesChange: s.onNodesChange,
+      onEdgesChange: s.onEdgesChange,
+      onConnect: s.onConnect,
+      addNode: s.addNode,
+      insertNodeOnEdge: s.insertNodeOnEdge,
+      selectNode: s.selectNode,
+      selectEdge: s.selectEdge,
+      selectedEdgeId: s.selectedEdgeId,
+      selectedNodeId: s.selectedNodeId,
+      duplicateNodes: s.duplicateNodes,
+      copyNodesText: s.copyNodesText,
+      copyNodesToClipboard: s.copyNodesToClipboard,
+      pasteNodesFromText: s.pasteNodesFromText,
+      pasteNodesFromClipboard: s.pasteNodesFromClipboard,
+      removeNode: s.removeNode,
+      readOnly: s.readOnly,
+      trigger: s.trigger,
+      setTrigger: s.setTrigger,
+    })),
+  )
   const { registry } = useNodeRegistry()
   const focusedNodeExists = focusNodeId !== undefined && nodes.some((n) => n.id === focusNodeId)
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null)
@@ -150,13 +176,17 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
         : null,
     [trigger, entryX, entryY, triggerSelected, triggerMeasured],
   )
-  const shownNodes = useMemo(
+  const graphNodes = useMemo(
     () => (triggerNode ? [triggerNode, ...nodes] : nodes),
     [triggerNode, nodes],
   )
+  // Only the nodes in view are drawn; the rest carry an assumed size, so
+  // React Flow can still fit the view to them and draw their edges.
+  const { nodes: shownNodes, recordSizes } = useDrawableNodes(graphNodes)
 
   const handleNodesChange = useCallback(
     (changes: Parameters<typeof onNodesChange>[0]) => {
+      recordSizes(changes)
       const { graph, removed, measured } = splitTriggerChanges(changes)
       if (measured) setTriggerMeasured(measured)
       if (removed && !readOnly) {
@@ -165,7 +195,7 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
       }
       if (graph.length > 0) onNodesChange(graph)
     },
-    [onNodesChange, readOnly, setTrigger, selectNode],
+    [recordSizes, onNodesChange, readOnly, setTrigger, selectNode],
   )
 
   const [contextMenu, setContextMenu] = useState<
@@ -570,6 +600,8 @@ export function WorkflowCanvas({ focusNodeId, workflowId, versionParam }: Workfl
         onPaneContextMenu={onPaneContextMenu}
         nodeTypes={nodeTypes as NodeTypes}
         edgeTypes={edgeTypes}
+        // A large workflow would otherwise put every node and edge in the page.
+        onlyRenderVisibleElements
         fitView={!focusedNodeExists}
         fitViewOptions={FIT_VIEW_OPTIONS}
         snapToGrid
