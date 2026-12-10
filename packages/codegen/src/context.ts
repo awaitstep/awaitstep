@@ -1,5 +1,7 @@
 import { buildVarNameMap, sanitizeIdentifier } from './sanitize.js'
 import type { GeneratedFile } from './types.js'
+import { GenerateInputError } from './errors.js'
+import { MAX_REPEATED_NODES, REPEATED_TOO_MUCH } from './generation-limits.js'
 
 /**
  * Per-generation state threaded through code generators. Replaces the old
@@ -32,6 +34,12 @@ export interface GenerationContext {
    * store, since container glue references their vars invisibly.
    */
   isOutputConsumed?(nodeId: string): boolean
+  /**
+   * Counts one node written out, and throws once the generation has written
+   * {@link MAX_REPEATED_NODES} more than the graph holds: merges inlined
+   * into every arm can otherwise double the code per rejoin and never end.
+   */
+  countEmitted?(): void
   /** True inside a container's arm: the node is emitted in a block, not at the top level. */
   readonly inContainer?: boolean
   /**
@@ -113,7 +121,12 @@ export function createGenerationContext(
   const names = computeVarNames(nodes)
   const files: GeneratedFile[] = []
   const upstream = options?.upstream
+  let emitted = 0
+  const budget = nodes.length + MAX_REPEATED_NODES
   return {
+    countEmitted(): void {
+      if (++emitted > budget) throw new GenerateInputError(REPEATED_TOO_MUCH)
+    },
     varName(nodeId: string): string {
       // Truthiness (not just nullish) check for exact parity with the old
       // global-map fallback: an empty mapped name falls back to the id.

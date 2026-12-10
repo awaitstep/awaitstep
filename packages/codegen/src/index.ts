@@ -173,6 +173,12 @@ export { GENERATED_GRAPH_MODULES } from './runtime.js'
 export { extractImports, importBindings, importOrigin, mergeImports } from './imports.js'
 export { generatedNameProblems } from './generated-name-problems.js'
 export { placementProblems } from './placement-problems.js'
+export {
+  MAX_CONTAINER_NESTING,
+  MAX_REPEATED_NODES,
+  assertGenerationLimits,
+  generationLimitProblems,
+} from './generation-limits.js'
 export { inlineStepNames, topLevelDeclarations } from './inline-declarations.js'
 export {
   expressionDiagnostics,

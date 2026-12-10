@@ -5,6 +5,7 @@ import { validateBundle, projectBundleFiles } from '../bundle.js'
 import { triggerBundleFiles } from '../trigger-module.js'
 import { computeVarNames, createGenerationContext } from '../context.js'
 import { topologicalSort, upstreamVarNames } from '../dag.js'
+import { assertGenerationLimits } from '../generation-limits.js'
 import { indent } from '../format.js'
 import type { StepManifest, StepManifestEntry } from '../manifest.js'
 import { contentHash } from '../manifest.js'
@@ -128,6 +129,8 @@ export function generatePortableWorkflow(
 
 function generate(ir: WorkflowIR, options: UniversalGenerateOptions): PortableWorkflow {
   assertStepPathsFree(ir)
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir)
   const { templateResolver, envVarNames } = options
   const generators = options.generators ?? builtinGenerators
   const workflowId = sanitizeIdentifier(ir.metadata.name)
@@ -356,6 +359,8 @@ function generateFunction(
   manifest: StepManifest
 } {
   assertStepPathsFree(ir)
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir as unknown as WorkflowIR)
   const { templateResolver, envVarNames } = options
   const generators = options.generators ?? builtinGenerators
   // A Call Workflow / Call Function node, or code calling another artifact

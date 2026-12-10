@@ -170,6 +170,8 @@ container: every branch arm (with an else arm), both try and catch. Otherwise
 it is refused. Continue after a nested block through its `then` edge. The arms
 of a top-level parallel or try/catch may meet at a node, which runs after it.
 
+Containers nest at most 50 deep; one inside 50 others is refused. Nodes after a rejoin are written into every path, so about 9 branches rejoining in a row is the most there can be.
+
 ## Entry node
 
 `entryNodeId` must name a node in `nodes`. The canvas picks the node no edge

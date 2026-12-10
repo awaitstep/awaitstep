@@ -28,6 +28,7 @@ import {
   stepLabel,
   maskStepLabels,
   topologicalSort,
+  assertGenerationLimits,
   validateBundle,
   withoutComments,
   boundVarNames,
@@ -204,6 +205,8 @@ function generateScriptInternal(
     : {}
   const { templateResolver, envVarNames, preview, triggerCode, retention, schedules } = opts
   const generators = opts.generators ?? builtinGenerators
+  // Before any graph work: past these limits it would run out of stack or memory.
+  assertGenerationLimits(ir as unknown as WorkflowIR)
   // A Call Workflow / Call Function node, or code calling another artifact
   // through `flow`: either way the context needs the platform adapter.
   const hasSubCalls = callsPlatform(ir.nodes)

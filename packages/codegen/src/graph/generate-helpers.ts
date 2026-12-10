@@ -102,6 +102,7 @@ export function generateNodeCode(
   mode: GenerateMode = 'workflow',
   generators: GeneratorLookup = builtinGenerators,
 ): string {
+  ctx.countEmitted?.()
   // A container's children are modules like any step; the child context
   // marks the block and carries the container's bindings (a loop's item,
   // a catch arm's error) that a generator may add through `override`.

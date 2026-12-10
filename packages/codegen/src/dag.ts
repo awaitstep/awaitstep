@@ -14,7 +14,7 @@ export const CONTAINER_TYPES: ReadonlySet<string> = new Set([
  * containers above, and a wait, whose on-event and on-timeout chains the wait
  * generator inlines itself.
  */
-function isArmContainer(type: string): boolean {
+export function isArmContainer(type: string): boolean {
   return CONTAINER_TYPES.has(type) || type === 'wait_for_event'
 }
 
@@ -48,8 +48,8 @@ export function topologicalSort(ir: WorkflowIR): WorkflowNode[] {
   const queue: string[] = [ir.entryNodeId]
   const sorted: string[] = []
 
-  while (queue.length > 0) {
-    const current = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head]!
     sorted.push(current)
     for (const neighbor of adj.get(current) ?? []) {
       const newDegree = (inDegree.get(neighbor) ?? 1) - 1
@@ -170,6 +170,8 @@ export interface ArmBlock {
   owner: string
   /** The arm's first node. */
   arm: string
+  /** A merge of a branch's arms or a wait's paths: emitted once inside each arm. */
+  merge?: true
 }
 
 /**
@@ -229,7 +231,7 @@ export function containerArms(ir: WorkflowIR): Map<string, ArmBlock> {
         (inDegree.get(id) ?? 0) >= 2,
     )
     if (shared.length !== 1) continue
-    const mergeBlock: ArmBlock = { owner: node.id, arm: armTargets[0]! }
+    const mergeBlock: ArmBlock = { owner: node.id, arm: armTargets[0]!, merge: true }
     for (const member of collectChain(shared[0]!, adj, inDegree, nodeMap, edgeLabels)) {
       if (blocks.has(member.id)) continue
       blocks.set(member.id, mergeBlock)

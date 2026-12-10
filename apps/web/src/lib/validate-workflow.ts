@@ -16,7 +16,12 @@ import {
   type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import { generatedNameProblems, nestedStepProblem, placementProblems } from '@awaitstep/codegen'
+import {
+  generatedNameProblems,
+  nestedStepProblem,
+  generationLimitProblems,
+  placementProblems,
+} from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
 import { findEntryNodeId } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
@@ -488,10 +493,12 @@ export function validateWorkflowForPublish(
     }))
     const entryNodeId = findEntryNodeId(irNodes, irEdges)
     const graph = { nodes: irNodes, edges: irEdges, entryNodeId }
-    for (const problem of [
-      ...generatedNameProblems({ ...graph, kind }),
-      ...placementProblems(graph),
-    ]) {
+    // A graph past the generator's limits is reported alone: the other
+    // checks walk it as the generator would, and can take as long on it.
+    const limits = generationLimitProblems(graph)
+    for (const problem of limits.length > 0
+      ? limits
+      : [...generatedNameProblems({ ...graph, kind }), ...placementProblems(graph)]) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }
