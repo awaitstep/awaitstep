@@ -10,6 +10,7 @@ import { LabeledEdge } from '../canvas/labeled-edge'
 import { toFlowType, type FlowNode } from '../../stores/workflow-store'
 import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-store'
 import { NodeRegistryProvider } from '../../contexts/node-registry-context'
+import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 
 const edgeTypes = { smoothstep: LabeledEdge }
 const RUN_EDGE_COLOR = 'oklch(0.5 0 0)'
@@ -71,6 +72,9 @@ export function RunCanvasPreview({
     }
   }, [ir])
 
+  // Only the nodes in view are drawn; the rest carry an assumed size.
+  const { nodes: drawnNodes, recordSizes } = useDrawableNodes(nodes)
+
   // Arrows on every link, and dashes moving into the steps that are running.
   const flowEdges = useMemo(
     () =>
@@ -85,10 +89,13 @@ export function RunCanvasPreview({
   return (
     <NodeRegistryProvider workflowId={workflowId} given={given}>
       <ReactFlow
-        nodes={nodes}
+        nodes={drawnNodes}
+        onNodesChange={recordSizes}
         edges={flowEdges}
         nodeTypes={nodeTypes as NodeTypes}
         edgeTypes={edgeTypes}
+        // Only the nodes in view are drawn; the rest carry an assumed size.
+        onlyRenderVisibleElements
         fitView
         fitViewOptions={FIT_VIEW_OPTIONS}
         nodesDraggable={false}

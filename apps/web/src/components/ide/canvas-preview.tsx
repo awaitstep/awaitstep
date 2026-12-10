@@ -32,7 +32,7 @@ import { PanToNode } from './preview-pan'
 import { SaveVersionFirst } from './save-version-first'
 import { StepInspector } from './step-inspector'
 import { useStepSync } from './step-sync-context'
-import { useMeasuredNodes } from '../../hooks/use-measured-nodes'
+import { useDrawableNodes } from '../../hooks/use-drawable-nodes'
 import { useSwitchView } from '../../hooks/use-switch-view'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { isMacPlatform } from '../../lib/platform'
@@ -108,7 +108,10 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
         : { ...triggerShown.node, selected: triggerSelected }
     return [triggerNode, ...steps]
   }, [graphNodes, selectedNodeId, triggerShown])
-  const { nodes, onNodesChange } = useMeasuredNodes(selectable)
+  // React Flow measures the nodes, but they are not stored anywhere: their
+  // sizes are kept here. Only the nodes in view are drawn; the rest carry an
+  // assumed size.
+  const { nodes, recordSizes: onNodesChange } = useDrawableNodes(selectable)
   // Sides from the measured nodes: the sizes React Flow draws them at.
   const styledEdges = useMemo(() => {
     const graph = withEdgeSides(nodes, withContainerEdgeColors(graphNodes, edges))
@@ -207,6 +210,7 @@ export function CanvasPreview({ workflowId, versionParam }: CanvasPreviewProps) 
             edges={styledEdges}
             nodeTypes={nodeTypes as NodeTypes}
             edgeTypes={edgeTypes}
+            onlyRenderVisibleElements
             fitView
             fitViewOptions={FIT_VIEW_OPTIONS}
             minZoom={FIT_VIEW_OPTIONS.minZoom}
