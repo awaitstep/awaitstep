@@ -20,7 +20,10 @@ export function ValidationPanel() {
   const { validationResult, nodes } = useWorkflowStore(
     useShallow((s) => ({ validationResult: s.validationResult, nodes: s.nodes })),
   )
-  const { clearValidation, selectNode } = useWorkflowStore()
+  // Actions only: never re-rendered by a graph change.
+  const { clearValidation, selectNode } = useWorkflowStore(
+    useShallow((s) => ({ clearValidation: s.clearValidation, selectNode: s.selectNode })),
+  )
   const { fitView } = useReactFlow()
 
   if (!validationResult) return null

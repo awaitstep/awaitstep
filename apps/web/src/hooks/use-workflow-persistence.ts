@@ -1,4 +1,5 @@
 import type { WorkflowNode } from '@awaitstep/ir'
+import { useShallow } from 'zustand/react/shallow'
 import { stepCodeErrorsMessage, stepsWithCodeErrors } from '../stores/step-code-errors-store'
 import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -70,7 +71,14 @@ export function useWorkflowPersistence(opts: {
   const queryClient = useQueryClient()
   const openDeploy = useDeployDialogStore((s) => s.openDeploy)
   const scope = useItemSlugs()
-  const { markClean, setWorkflowId, runValidation } = useWorkflowStore()
+  // Actions only: never re-rendered by a graph change.
+  const { markClean, setWorkflowId, runValidation } = useWorkflowStore(
+    useShallow((s) => ({
+      markClean: s.markClean,
+      setWorkflowId: s.setWorkflowId,
+      runValidation: s.runValidation,
+    })),
+  )
   const storeGraphHash = useWorkflowStore((s) => s.graphHash)
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)

@@ -1,10 +1,11 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useGeneratedEntry } from '../use-generated-entry'
 
+const templates = { getTemplate: () => undefined }
 vi.mock('../use-node-templates', () => ({
-  useNodeTemplates: () => ({ getTemplate: () => undefined }),
+  useNodeTemplates: () => templates,
 }))
 
 const step = {
@@ -61,5 +62,16 @@ describe('useGeneratedEntry', () => {
     seed('workflow', [])
     const { result } = renderHook(() => useGeneratedEntry())
     expect(result.current).toEqual({ path: null, source: null, error: null })
+  })
+
+  it('generates again when a step changes', () => {
+    const { result } = renderHook(() => useGeneratedEntry())
+    expect(result.current.source).not.toContain('$Charge')
+    act(() => {
+      useWorkflowStore.setState({
+        nodes: [{ ...step, data: { irNode: { ...step.data.irNode, name: 'Charge card' } } }],
+      } as never)
+    })
+    expect(result.current.source).toContain('$Charge')
   })
 })

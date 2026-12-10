@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useMonaco } from './runtime'
 import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { buildWorkflowContextDts, setWorkflowTypeContext } from './context-dts'
 import {
@@ -26,10 +27,8 @@ export function useWorkflowTypeContext(): void {
       runtimeResources: s.runtimeResources,
     })),
   )
-  // Project down to the IR nodes: canvas drags replace the flow-node objects
-  // but keep each irNode reference, so position-only updates shallow-compare
-  // equal here and never rebuild the d.ts.
-  const irNodes = useWorkflowStore(useShallow((s) => s.nodes.map((n) => n.data.irNode)))
+  // Position-only updates keep this list, so a drag never rebuilds the d.ts.
+  const irNodes = useIrNodes()
   const { registry } = useNodeRegistry()
 
   const providerTypes = useMemo(

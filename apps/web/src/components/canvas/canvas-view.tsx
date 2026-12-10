@@ -88,7 +88,15 @@ export function CanvasView({
       isDirty: s.isDirty,
     })),
   )
-  const { addNode, reset: resetWorkflowStore, runSimulation, setWorkflowId } = useWorkflowStore()
+  // Actions only: never re-rendered by a graph change.
+  const { addNode, resetWorkflowStore, runSimulation, setWorkflowId } = useWorkflowStore(
+    useShallow((s) => ({
+      addNode: s.addNode,
+      resetWorkflowStore: s.reset,
+      runSimulation: s.runSimulation,
+      setWorkflowId: s.setWorkflowId,
+    })),
+  )
   // The store's, not the read's: a save moves it at once, the read only once refetched.
   const savedGraphHash = useWorkflowStore((s) => s.graphHash)
 

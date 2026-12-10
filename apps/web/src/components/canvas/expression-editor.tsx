@@ -3,8 +3,8 @@ import { Braces } from 'lucide-react'
 import * as Popover from '@radix-ui/react-popover'
 import type { editor } from 'monaco-editor'
 import type { Monaco } from '@monaco-editor/react'
-import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
+import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { computeUpstreamSets } from '../../lib/expressions/upstream'
 import {
@@ -71,7 +71,7 @@ export function ExpressionEditor({ value, onChange, nodeId, placeholder }: Expre
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const monacoRef = useRef<Monaco | null>(null)
 
-  const irNodes = useWorkflowStore(useShallow((s) => s.nodes.map((n) => n.data.irNode)))
+  const irNodes = useIrNodes()
   const edges = useWorkflowStore((s) => s.edges)
   const { registry } = useNodeRegistry()
 

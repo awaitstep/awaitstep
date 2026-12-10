@@ -10,6 +10,7 @@ import {
 import { buildIRFromState } from '../lib/build-ir'
 import { splitSecretName } from '../lib/env-var-parser'
 import { useWorkflowStore } from '../stores/workflow-store'
+import { asFlowNodes, useIrNodes } from './use-ir-nodes'
 import { useNodeTemplates } from './use-node-templates'
 
 export interface GeneratedEntry {
@@ -33,11 +34,10 @@ export interface GeneratedEntry {
  * thrown at the editor.
  */
 export function useGeneratedEntry(): GeneratedEntry {
-  const { metadata, nodes, edges, kind, workflowEnvVars, runtimeResources, runtimeProvider } =
+  const { metadata, edges, kind, workflowEnvVars, runtimeResources, runtimeProvider } =
     useWorkflowStore(
       useShallow((s) => ({
         metadata: s.metadata,
-        nodes: s.nodes,
         edges: s.edges,
         kind: s.kind,
         workflowEnvVars: s.workflowEnvVars,
@@ -45,11 +45,14 @@ export function useGeneratedEntry(): GeneratedEntry {
         runtimeProvider: s.runtimeProvider,
       })),
     )
-  const nodeTypes = useMemo(() => nodes.map((node) => node.data.irNode.type), [nodes])
+  // Node content only: moving a node does not change the generated code, so a
+  // drag does not generate it again.
+  const irNodes = useIrNodes()
+  const nodeTypes = useMemo(() => irNodes.map((node) => node.type), [irNodes])
   const templateResolver = useNodeTemplates(nodeTypes)
 
   return useMemo<GeneratedEntry>(() => {
-    if (nodes.length === 0) return { path: null, source: null, error: null }
+    if (irNodes.length === 0) return { path: null, source: null, error: null }
     const envVarNames = workflowEnvVars.flatMap((variable) => {
       const name = splitSecretName(variable.name).name.trim()
       return name ? [name] : []
@@ -58,7 +61,7 @@ export function useGeneratedEntry(): GeneratedEntry {
     try {
       const ir = buildIRFromState({
         metadata,
-        nodes,
+        nodes: asFlowNodes(irNodes),
         edges,
         kind,
         workflowEnvVars,
@@ -97,7 +100,7 @@ export function useGeneratedEntry(): GeneratedEntry {
     }
   }, [
     metadata,
-    nodes,
+    irNodes,
     edges,
     kind,
     workflowEnvVars,
