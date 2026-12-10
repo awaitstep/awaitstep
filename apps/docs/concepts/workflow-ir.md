@@ -107,7 +107,6 @@ The `kind` field on `WorkflowIR` is **optional** for back-compat: IRs saved befo
 | `step`           | Yes      | Yes                   |
 | `branch`         | Yes      | Yes                   |
 | `parallel`       | Yes      | Yes                   |
-| `race`           | Yes      | Yes                   |
 | `http_request`   | Yes      | Yes                   |
 | `try_catch`      | Yes      | Yes                   |
 | `loop`           | Yes      | Yes                   |

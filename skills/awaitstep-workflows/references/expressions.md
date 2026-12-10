@@ -38,6 +38,8 @@ To keep literal braces in text, put a space after them: `{{ name }}` is text.
 Branch conditions and loop collections are expressions too. They are JavaScript
 conditions over upstream variable names; the canvas writes bare names
 (`review.decision === 'approved'`), and `{{…}}` is resolved if you write it.
+They run again on every replay, so `Date.now()`, `new Date()`, `Math.random()`
+and `crypto.randomUUID()` are refused in them; compute those in a step.
 
 ## Scope
 

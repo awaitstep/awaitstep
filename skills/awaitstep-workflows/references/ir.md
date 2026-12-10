@@ -102,7 +102,7 @@ refused.
 
 Labels are not decoration:
 
-- **`then`** — the way on after a block (loop, try/catch, parallel, race, wait).
+- **`then`** — the way on after a block (loop, try/catch, parallel, wait).
   It is not an arm.
 - **Branch arms** — the label must equal a `data.branches[].label` value. Only
   the first edge under that label runs.
@@ -110,7 +110,8 @@ Labels are not decoration:
 - **`try`, `catch`, `finally`** — a try/catch's arms.
 - **`onEvent`, `onTimeout`** — a wait's arms (also settable by the node's
   `onEventNode` / `onTimeoutNode` fields; a set field wins).
-- **Parallel and race arms** — any label except `then`; they take any number.
+- **Parallel arms** — any label except `then`; they take any number. There is
+  no `race` node: a stored one is refused.
 
 An arm may lead into a chain of single-entry nodes. It may not lead straight
 into a node that another path also reaches: put a step inside the arm first.

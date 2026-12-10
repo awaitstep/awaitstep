@@ -56,7 +56,7 @@ An empty body runs with no params. See [Triggers](../api/triggers.md). Self-host
 
 ## Generated code
 
-The generated workflow, trimmed. The loop is one step with its body inside. The HTTP node is not durable, so it runs inside the loop's step.
+The generated workflow, trimmed. The HTTP node is not durable, so the loop has no step inside it and runs as one step. Nothing reads the loop's value, so it keeps no list of the responses. Turn on **Durable** on the HTTP node and each customer's request becomes a step of its own, retried and kept apart.
 
 ```typescript
 // awaitstep/workflow.ts
@@ -67,7 +67,6 @@ const collect_usage = await flow.step(
 )
 
 await flow.step('each_customer (each_customer)', async (ctx) => {
-  let _output // the last value a body step returned
   for (const record of collect_usage.records) {
     const report_usage = await flow.inline('report_usage (report_usage)', () =>
       flow.http({
@@ -77,7 +76,6 @@ await flow.step('each_customer (each_customer)', async (ctx) => {
       }),
     )
   }
-  return _output
 })
 
 const post_summary = await flow.step('post_summary (post_summary)', () =>

@@ -108,13 +108,12 @@ No output.
 ### `parallel`
 
 No data. Every edge except `then` starts an arm; all run concurrently, and the
-node's value is their settled results. A `then` edge continues after all arms.
+node's value is their settled results (`Promise.allSettled` entries, one per
+arm in edge order). A `then` edge continues after all arms. Each step in an arm
+is its own step.
 
-### `race`
-
-No data. Every edge except `then` starts an arm; the first to finish wins and
-the others are abandoned (their current step still completes). The node's value
-is the winner's; a `then` edge continues after it.
+There is no `race` node, and a stored one is refused on save. To take the first
+answer, write one `step` whose code uses `Promise.race`.
 
 ### `try_catch`
 
@@ -145,9 +144,12 @@ than fail the run.
 - `condition` — JS condition (`while`); make sure the body can make it false.
 - `count` — number of iterations (`times`), at least 1.
 - The body is the edge labelled `body`; the way on is `then`.
-- Output: the **last value a body step returned** (a later body step wins),
-  not a collected array; read a field of the object your body returns with
-  `{{loop.<field>}}`.
+- Output: a **list with one entry per round**: the value of the last node in
+  the body that gave one that round (inside a branch arm or try/catch too), or
+  `null` when none did. A round that ends in a `break` still adds its entry.
+  Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
+- Each step, sleep or wait in the body is its own step, named per round. A body
+  of inline code only makes the loop one step.
 
 ### `break`
 
@@ -235,7 +237,6 @@ A custom or registry node is exportable from a Function with `export: true` and
 | ---------------- | ------------------------------------------- | ------ |
 | `branch`         | each `data.branches[].label`, in order      | `then` |
 | `parallel`       | any label except `then`, any number         | `then` |
-| `race`           | any label except `then`, any number         | `then` |
 | `try_catch`      | `try`, `catch`, `finally`                   | `then` |
 | `loop`           | `body`                                      | `then` |
 | `wait_for_event` | `onEvent`, `onTimeout` (or the node fields) | `then` |

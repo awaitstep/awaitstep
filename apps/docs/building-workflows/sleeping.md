@@ -108,9 +108,9 @@ A step connected as **After the wait** runs once either path is done, whichever 
 
 ### Adding steps from Code
 
-In the Code view's **Steps** side bar, the **⋯** menu of a wait, or of a branch, loop, parallel, try/catch or race, has two ways to add:
+In the Code view's **Steps** side bar, the **⋯** menu of a wait, or of a branch, loop, parallel or try/catch, has two ways to add:
 
 - **New step after…** adds a step that runs after the whole block.
-- **Add to a branch** lists each arm. An arm that has steps gets the new step first. An empty arm, such as an unconnected on-timeout path, starts with it. A parallel or race also offers a new arm.
+- **Add to a branch** lists each arm. An arm that has steps gets the new step first. An empty arm, such as an unconnected on-timeout path, starts with it. A parallel also offers a new arm.
 
 Like every change in Code, it waits for Save.

@@ -53,6 +53,12 @@ causes:
 - A step's code is a body where a module is required, or the module's function
   name does not follow the step's variable.
 - A script IR contains `sleep`, `sleep_until` or `wait_for_event`.
+- A condition or loop collection calls `Date.now()`, `new Date()`,
+  `Math.random()` or `crypto.randomUUID()` (it changes on replay): compute the
+  value in a step and test its result.
+- A step timeout is over `30 minutes`, or can't be read: write it like
+  `30 seconds`. To wait longer use `wait_for_event`, or a loop with a `sleep`.
+- A stored `race` node: Race was removed. Use `Promise.race` in one step.
 
 ## Check diagnostics (`ok: false`)
 

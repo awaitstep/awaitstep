@@ -161,9 +161,24 @@ Set these on the node's `data`, not in the code:
 
 - `retryLimit` is the number of retries after the first attempt.
 - `backoff` is `exponential`, `linear` or `constant`.
-- `timeout` is per attempt.
+- `timeout` is per attempt, at most `30 minutes` (Cloudflare's default is 10
+  minutes). A longer or unreadable timeout is refused on save. To wait longer,
+  use `wait_for_event`, or a `while` loop with a `sleep` in its body.
 - `export` / `exportAs` put this step's value in a Function's JSON response.
   A workflow ignores them.
+
+## Rules of Workflows
+
+Cloudflare runs the workflow's code again from the top after every sleep, wait
+and restart; finished steps answer from their records. So:
+
+- A branch, loop or break `condition` and a loop `collection` may not call
+  `Date.now()`, `new Date()` with no argument, `Math.random()` or
+  `crypto.randomUUID()`: a save refuses it. Compute the value in a step and test
+  its result. `new Date(inputs.date)` is fine.
+- Code inside a step may use them: its result is recorded once.
+- A step never runs another step inside it. Loops and parallels with steps in
+  them are plain code; each step is its own, named per loop round.
 
 Throw on failure. A caught error is a step that succeeded with a value; an
 uncaught error is a retry and then a failed run, which is usually what you want.

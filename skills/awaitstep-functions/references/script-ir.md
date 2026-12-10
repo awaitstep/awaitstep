@@ -29,7 +29,6 @@ result. Without it, the seeded `handlers/fetch.ts` imports `runGraph` from
 | `step`           | ✅       | One request; retries are per request            |
 | `branch`         | ✅       |                                                 |
 | `parallel`       | ✅       |                                                 |
-| `race`           | ✅       |                                                 |
 | `http_request`   | ✅       |                                                 |
 | `try_catch`      | ✅       |                                                 |
 | `loop`           | ✅       |                                                 |
@@ -56,7 +55,7 @@ allowed like the built-ins; only the three durable nodes are refused.
 `data.exportAs` sets the key; otherwise it is the node's variable name (the
 sanitized display name). Only `step`, `http_request`, `sub_workflow`,
 `sub_script`, custom nodes and registry nodes can be exported; a `branch`,
-`loop`, `parallel`, `race`, `try_catch`, `sleep` or wait has no value to export.
+`loop`, `parallel`, `try_catch`, `sleep` or wait has no value to export.
 
 ```json
 { "export": true, "exportAs": "order" }

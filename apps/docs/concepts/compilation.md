@@ -50,7 +50,7 @@ In **workflow mode**, a step is wrapped in `flow.step()`, which gives it:
 - Configurable retry logic
 - Persistent output storage
 
-Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. Containers (parallel, race, loop) are one step each, with the steps inside them nested in it.
+Not every node is a step. An Inline step and a non-durable HTTP node are not steps. Sleeps and waits use `flow.sleep`, `flow.sleepUntil` and `waitForEventOrTimeout`. A loop or parallel is no step itself: each step inside it is a step of its own, never one inside another, and `flow.block` marks where it began and ended for the run's page. A loop or parallel of inline code only is one step.
 
 The generated workflow module imports `#awaitstep/runtime`. The provider entry implements a small `WorkflowHost` over the runtime's own primitive (a Cloudflare Workflows step on Cloudflare). Provider-scoped code, such as a KV namespace, a resource binding or a hand-written `cloudflare:*` import, marks the workflow as Cloudflare-only and is checked before a deploy. Sub-workflow and sub-script calls are not provider-scoped: they call the runtime's platform adapter, and the provider decides how the call is carried out.
 

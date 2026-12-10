@@ -72,7 +72,7 @@ A Resend node's code comes from its registry template, not from your workflow. I
 
 ## Adding retries to a step
 
-Open the step's panel on the canvas, or select the step in Code's **Steps** list, and set **Retry Limit**, **Retry Delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt.
+Open the step's panel on the canvas, or select the step in Code's **Steps** list, and set **Retry Limit**, **Retry Delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt: Cloudflare's default is 10 minutes, and AwaitStep refuses one over 30 minutes. To wait longer, use **Wait for Event**, or check in a loop with a **Sleep**.
 
 ```typescript
 const My_step = await flow.step(

@@ -53,7 +53,7 @@ all boxes are the same width, so give every node in a column the same `x`.
 
 - **Rows:** the entry at `{ "x": 0, "y": 0 }`; each next node 180 lower.
 - **Columns:** a lone node takes a column 200 wide. A node with arms (`branch`,
-  `parallel`, `race`, `try_catch`) is as wide as its arms side by side, and
+  `parallel`, `try_catch`) is as wide as its arms side by side, and
   an arm is as wide as its widest node. So an arm that holds a parallel of two
   needs 400, not 200.
 - **Arms** sit left to right in edge order, centred under their parent, one
@@ -78,13 +78,13 @@ all boxes are the same width, so give every node in a column the same `x`.
 
 ### Edges that mean something
 
-| Node              | Arms                                                  | Way on |
-| ----------------- | ----------------------------------------------------- | ------ |
-| `branch`          | one per `data.branches[].label`, in order             | `then` |
-| `parallel`/`race` | any label except `then`, any number                   | `then` |
-| `try_catch`       | `try`, `catch`, `finally`                             | `then` |
-| `loop`            | `body`                                                | `then` |
-| `wait_for_event`  | `onEvent`, `onTimeout` (or the node's `*Node` fields) | `then` |
+| Node             | Arms                                                  | Way on |
+| ---------------- | ----------------------------------------------------- | ------ |
+| `branch`         | one per `data.branches[].label`, in order             | `then` |
+| `parallel`       | any label except `then`, any number                   | `then` |
+| `try_catch`      | `try`, `catch`, `finally`                             | `then` |
+| `loop`           | `body`                                                | `then` |
+| `wait_for_event` | `onEvent`, `onTimeout` (or the node's `*Node` fields) | `then` |
 
 A branch arm's edge label must equal a branch label. An arm may not lead
 straight into a step another path reaches; put a step inside the arm first. A

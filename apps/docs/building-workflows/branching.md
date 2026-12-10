@@ -31,6 +31,8 @@ A condition is plain JavaScript. It reads the values of the steps before it by t
 | `event.payload?.tier === "premium"` | The trigger payload has a tier field      |
 | _(empty)_                           | Else / fallback                           |
 
+Cloudflare runs a workflow's code again from the top after every sleep, wait and restart, so a condition must give the same answer each time. `Date.now()`, `new Date()`, `Math.random()` and `crypto.randomUUID()` are refused in a condition. Compute the value in a step first and test its result: `Check_time.isWeekend`, not `new Date().getDay() === 0`. `new Date(inputs.date)` reads a date you pass in and is allowed.
+
 ## Generated code
 
 A branch with a paid arm and an else arm compiles to:

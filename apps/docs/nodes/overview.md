@@ -22,7 +22,6 @@ Built-in nodes are bundled with AwaitStep. They cannot be removed or overridden.
 | `parallel`       | Control Flow | Run multiple branches concurrently         |
 | `loop`           | Control Flow | Repeat steps with forEach, while, or count |
 | `break`          | Control Flow | Exit a loop or stop workflow execution     |
-| `race`           | Control Flow | First branch to complete wins              |
 | `try_catch`      | Control Flow | Wrap steps in try/catch/finally            |
 | `sleep`          | Scheduling   | Pause for a duration                       |
 | `sleep_until`    | Scheduling   | Pause until a timestamp                    |

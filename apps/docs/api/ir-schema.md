@@ -99,14 +99,14 @@ interface Edge {
 
 ### Edge labels
 
-| Source node        | Label                     | Meaning                                        |
-| ------------------ | ------------------------- | ---------------------------------------------- |
-| `loop`             | `body`                    | The loop body chain                            |
-| `try_catch`        | `try`, `catch`, `finally` | The three blocks                               |
-| `wait_for_event`   | `onEvent`, `onTimeout`    | What runs after the event, and after a timeout |
-| `branch`           | any label except `then`   | One arm. The conditions are in `data.branches` |
-| `parallel`, `race` | any label except `then`   | One arm                                        |
-| any container      | `then`                    | Continues after the container is done          |
+| Source node      | Label                     | Meaning                                        |
+| ---------------- | ------------------------- | ---------------------------------------------- |
+| `loop`           | `body`                    | The loop body chain                            |
+| `try_catch`      | `try`, `catch`, `finally` | The three blocks                               |
+| `wait_for_event` | `onEvent`, `onTimeout`    | What runs after the event, and after a timeout |
+| `branch`         | any label except `then`   | One arm. The conditions are in `data.branches` |
+| `parallel`       | any label except `then`   | One arm                                        |
+| any container    | `then`                    | Continues after the container is done          |
 
 A `wait_for_event` node also stores its two arms as `data.onEventNode` and `data.onTimeoutNode`.
 
@@ -119,7 +119,6 @@ A `wait_for_event` node also stores its two arms as `data.onEventNode` and `data
 | `sleep_until`    | Pause until a fixed date                | Yes      | No       |
 | `branch`         | Conditional routing (if, else if, else) | Yes      | Yes      |
 | `parallel`       | Concurrent arms (`Promise.allSettled`)  | Yes      | Yes      |
-| `race`           | First-wins arms (`Promise.race`)        | Yes      | Yes      |
 | `http_request`   | HTTP call                               | Yes      | Yes      |
 | `wait_for_event` | Pause until an external event arrives   | Yes      | No       |
 | `try_catch`      | Error handling                          | Yes      | Yes      |
@@ -301,6 +300,9 @@ Expression references, such as <code v-pre>{{parse_order.email}}</code>, are che
 - An arm of a container does not lead straight into a node another path also reaches. Add a step to that arm first.
 - A `try_catch` node has a `try` edge and a `catch` edge, and its edge labels are `try`, `catch`, `finally` or `then`.
 - A `loop` node has a `body` edge and a `loopType` of `forEach`, `while` or `times`. A `forEach` loop has a `collection`. A `times` loop has a `count` of 1 or more. `itemVar` is a plain identifier that is not a reserved name. Loops are not nested.
+- A `branch`, `loop` or `break` condition and a loop's `collection` do not call `Date.now()`, `new Date()` with no argument, `Math.random()` or `crypto.randomUUID()`: they change when Cloudflare replays a run. Compute the value in a step first.
+- A step's timeout (`config.timeout`, or `data.timeout` on a `step`, a durable `http_request` or a `sub_script`) is 30 minutes or less and can be read as a duration. Sleeps, a `wait_for_event` timeout and a `sub_workflow` wait are not capped.
+- There is no `race` node. A stored one is refused: put the arms' work in one `step` and use `Promise.race` in its code.
 - A `sleep_until` node has a fixed date.
 - A `sub_workflow` node has a `workflowId`.
 - `runtime.dependencies` are registry version ranges, within the limit.
