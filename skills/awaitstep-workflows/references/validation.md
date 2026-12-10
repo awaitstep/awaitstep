@@ -1,0 +1,158 @@
+# What a document must pass
+
+A document is judged at three gates. A document built to pass only the first
+saves over the API and then fails in the editor, which is where an imported
+file is opened and saved.
+
+| Gate               | When it runs                                       | What it does                                                 |
+| ------------------ | -------------------------------------------------- | ------------------------------------------------------------ |
+| **Save**           | `POST /workflows/:id/versions`                     | Refuses with `400 { details: [{ path, message, nodeId? }] }` |
+| **Publish Check**  | The editor, when a person opens, edits or saves it | Errors block Save; warnings do not                           |
+| **Check / deploy** | `POST …/source/check`, test sessions, deploy       | Refuses what generated code cannot run                       |
+
+**The API never runs the Publish Check.** A document can save over the API and
+still show red errors in the editor. So build to the Publish Check, which is the
+strictest of the three: the rules below are what it enforces, and each says
+whether Save enforces it too. You cannot run the Publish Check from a key. Walk
+the list yourself before saving, and say in your report that you did, not that
+it passed.
+
+## Walk the whole graph
+
+Refused by Save **and** the Publish Check:
+
+- `entryNodeId` names a node; node ids are unique; every edge's `source` and
+  `target` name nodes.
+- No cycle. Every node is reachable from the entry, or it would never run.
+- An arm may not lead straight into a node another path also reaches. Put a
+  step in the arm first (`references/ir.md`).
+- A function (`kind: "script"`) has no `sleep`, `sleep_until` or `wait_for_event`.
+- The trigger block's own rules: it needs `http` or a schedule; input names are
+  identifiers, declared once, never `instanceId`; a required input has no
+  `default`; a GET or DELETE trigger takes no object or list input; a schedule
+  is not listed twice and its `params` pass the inputs.
+
+Refused by the Publish Check (the editor):
+
+- **A step with one outgoing edge at most.** `step`, `sleep`, `sleep_until` and
+  `http_request` have a single way on. To go two ways, use a `branch` or
+  `parallel`.
+- A node's `name` and a step's `code` are not empty.
+- Names the generated code binds. A loop's `itemVar` must not equal the name of
+  a step inside that loop; an inline step must not declare a name another node
+  binds in its scope or a name the generated code uses. Rename one.
+- A registry or custom node whose type is not installed.
+
+## Node by node
+
+Each rule is for the node's `data` unless it says edges. A rule marked
+**(Save)** is also refused by the API; the others are the Publish Check's alone,
+which means the API accepts the document and the editor then blocks it.
+
+### `loop`
+
+- Needs a `body` edge **(Save)**.
+- **No loop inside a loop body (Save):** "Nested loops are not supported". A loop inside a `branch` arm inside a body is the same thing. To
+  work through a list of lists, flatten it in a step first, or call a
+  `sub_workflow` per outer item.
+- `loopType` is `forEach`, `while` or `times` **(Save)**. `forEach` needs
+  `collection`; `times` needs `count` of 1 or more **(Save)**.
+- `itemVar` is a plain identifier: not a keyword, not starting with `$`, and
+  not one a generated body already binds: `env`, `event`, `inputs`, `step`,
+  `ctx`, `flow`, `stepArgs`, `err`, `index`, `Promise`, `_loop_i`, `_output`.
+  Save refuses it, so `item` or a domain word (`invoice`, `order`) is the safe
+  choice.
+
+### `try_catch`
+
+- Needs both a `try` edge and a `catch` edge **(Save)**. `finally` and `then`
+  are optional. Any other label is refused **(Save)**.
+
+### `branch`
+
+- At least one entry in `data.branches`; labels are unique.
+- Every branch **with a condition** has an edge whose `label` equals it. A
+  branch with an empty condition is the `else`; it needs no edge only if nothing
+  should happen in that case.
+- The last entry should be the empty-condition `else`. Otherwise the Publish
+  Check warns: "Add a last branch with no condition to cover every other case."
+
+### `parallel` and `race`
+
+- A `parallel` with no outgoing edge is refused. With one it warns: connect at
+  least two arms, or use a plain chain.
+
+### `wait_for_event`
+
+All of these are Publish Check errors, so an imported document fails on them:
+
+- `eventType` is not empty and is **letters, digits, `-` and `_` only**
+  (`^[a-zA-Z0-9_-]+$`, 100 characters at most). Dots are refused:
+  `refund-decision`, not `refund.decision`.
+- `timeout` is set, is a valid duration and is at most 365 days.
+- **`onEventNode` and `onTimeoutNode` are both set**, to existing nodes, and are
+  **different nodes**. The edges labelled `onEvent` and `onTimeout` are not
+  enough on their own: set the two fields to the same two target ids.
+- Its outgoing edges are only `onEvent`, `onTimeout` and `then`, each used at
+  most once.
+
+### `sleep`
+
+- `duration` is above zero and at most 365 days.
+
+### `sleep_until`
+
+- `timestamp` is a fixed ISO 8601 date-time with a zone, at least an hour away.
+  A `{{…}}` expression is refused **(Save)**.
+
+### `http_request`
+
+- `url` is not empty and `method` is set.
+
+### `sub_workflow` and `sub_script`
+
+- `sub_workflow` needs `workflowId` **(Save)**. An unreachable target saves with a
+  warning in the response and a warning in the editor, but a deploy refuses it.
+  `sub_script` takes `scriptId`.
+
+### Registry and custom nodes
+
+- Every required field in the node's `configSchema` is set. Missing ones are
+  warnings in the editor and a refusal at deploy and `source/check`. A secret
+  field is left out of `data` and declared in `runtime.env`.
+
+## Values that look right and are not
+
+- **Durations** are a whole number, then one of `second`, `seconds`, `minute`,
+  `minutes`, `hour`, `hours`, `day`, `days`: `"90 seconds"`, `"2 days"`. The
+  Publish Check reads a bare `"30"`, `"1 week"`, `"3 months"` or `"2h"` as zero
+  for a sleep and a wait's `timeout` ("Duration is 0 or negative"). Use the same
+  units for a step's `retryDelay` and `timeout`, which share the `duration`
+  format; the Publish Check does not read them.
+- **Timeouts** on a step, an HTTP request, a call node or a registry node are
+  kept short (no fixed cap is enforced, the provider's limits apply). Only a wait's `timeout` goes up to 365 days.
+- **Event types** carry no dots or spaces (see the wait above).
+- **`exportAs`** is a plain identifier (`^[A-Za-z_$][A-Za-z0-9_$]*$`).
+- **Expressions** name only nodes that run before the node, never the node
+  itself (`references/expressions.md`). Save does not check this; the Publish
+  Check and `source/check` do.
+- **Step code** is a module whose function is named exactly the step's variable
+  name, and never calls `step.*` (`references/step-code.md`).
+
+## Before you save
+
+1. Count the outgoing edges of every `step`, `sleep`, `sleep_until` and
+   `http_request`: one at most.
+2. Every `branch` condition has an edge under its label; the `else` is last.
+3. Every `try_catch` has `try` and `catch`; every `loop` has `body` and no loop
+   inside it.
+4. Every `wait_for_event` has a clean `eventType`, a `timeout`, an `onEvent`
+   and an `onTimeout` edge, and both `onEventNode` / `onTimeoutNode` fields set
+   to those targets.
+5. Every duration uses the units above.
+6. No node can be reached by two paths unless a step sits inside each arm.
+7. Names do not clash: a loop's `itemVar` is not a step name inside it.
+
+Then save, fix every `details[].message` the answer carries, run
+`source/check`, and report what was checked and what could not be (the
+Publish Check).

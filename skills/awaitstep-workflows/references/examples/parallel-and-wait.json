@@ -1,0 +1,184 @@
+{
+  "irVersion": 3,
+  "metadata": {
+    "name": "Order settlement",
+    "description": "Receipt, ops ping, then wait for the shipment.",
+    "version": 1,
+    "createdAt": "2026-12-09T19:00:00.000Z",
+    "updatedAt": "2026-12-09T19:00:00.000Z"
+  },
+  "entryNodeId": "order_paid",
+  "nodes": [
+    {
+      "id": "order_paid",
+      "type": "step",
+      "name": "order_paid",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function order_paid({ event }) {\n  const order = event.payload ?? {}\n  if (!order.id) throw new Error('order id is required')\n  return { id: order.id, total: Number(order.total ?? 0), email: order.email }\n}\n"
+      }
+    },
+    {
+      "id": "settle",
+      "type": "parallel",
+      "name": "settle",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {}
+    },
+    {
+      "id": "issue_receipt",
+      "type": "http_request",
+      "name": "issue_receipt",
+      "position": {
+        "x": -320,
+        "y": 360
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "method": "POST",
+        "url": "https://api.example.com/receipts",
+        "body": "JSON.stringify({ order_id: order_paid.id, amount: order_paid.total })",
+        "durable": true
+      }
+    },
+    {
+      "id": "notify_ops",
+      "type": "slack",
+      "name": "notify_ops",
+      "position": {
+        "x": 320,
+        "y": 360
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "action": "Send Message",
+        "channel": "C01234BILL",
+        "text": "Order {{order_paid.id}} settled for {{order_paid.total}}"
+      }
+    },
+    {
+      "id": "await_shipment",
+      "type": "wait_for_event",
+      "name": "await_shipment",
+      "position": {
+        "x": 0,
+        "y": 540
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "eventType": "shipment-booked",
+        "timeout": "3 days",
+        "onEventNode": "confirm_shipped",
+        "onTimeoutNode": "flag_delayed"
+      }
+    },
+    {
+      "id": "confirm_shipped",
+      "type": "step",
+      "name": "confirm_shipped",
+      "position": {
+        "x": -320,
+        "y": 720
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function confirm_shipped({ inputs, event }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: true, tracking: event?.payload?.tracking ?? null }\n}\n"
+      }
+    },
+    {
+      "id": "flag_delayed",
+      "type": "step",
+      "name": "flag_delayed",
+      "position": {
+        "x": 320,
+        "y": 720
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function flag_delayed({ inputs }) {\n  const order = inputs.order_paid\n  return { order_id: order.id, shipped: false, reason: 'no shipment within 3 days' }\n}\n"
+      }
+    },
+    {
+      "id": "close_order",
+      "type": "step",
+      "name": "close_order",
+      "position": {
+        "x": 0,
+        "y": 900
+      },
+      "version": "1.0.0",
+      "provider": "cloudflare",
+      "data": {
+        "code": "export default async function close_order({ inputs }) {\n  const result = inputs.confirm_shipped ?? inputs.flag_delayed\n  return { order_id: inputs.order_paid.id, shipped: result?.shipped ?? false }\n}\n"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "p-e1",
+      "source": "order_paid",
+      "target": "settle"
+    },
+    {
+      "id": "p-e2",
+      "source": "settle",
+      "target": "issue_receipt",
+      "label": "receipt"
+    },
+    {
+      "id": "p-e3",
+      "source": "settle",
+      "target": "notify_ops",
+      "label": "ops"
+    },
+    {
+      "id": "p-e4",
+      "source": "settle",
+      "target": "await_shipment",
+      "label": "then"
+    },
+    {
+      "id": "p-e5",
+      "source": "await_shipment",
+      "target": "confirm_shipped",
+      "label": "onEvent"
+    },
+    {
+      "id": "p-e6",
+      "source": "await_shipment",
+      "target": "flag_delayed",
+      "label": "onTimeout"
+    },
+    {
+      "id": "p-e7",
+      "source": "await_shipment",
+      "target": "close_order",
+      "label": "then"
+    }
+  ],
+  "runtime": {
+    "provider": "cloudflare",
+    "env": [
+      {
+        "name": "SLACK_BOT_TOKEN",
+        "secret": true,
+        "required": true
+      }
+    ]
+  }
+}
