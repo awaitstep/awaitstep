@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { NodeDefinition, Provider } from './node-definition.js'
+import { MAX_STEP_TIMEOUT_TEXT, stepTimeoutProblem } from './workflow-rules.js'
 
 export interface NodeBundle {
   definition: NodeDefinition
@@ -135,7 +136,12 @@ const providerSchema = z.string().regex(/^[a-z][a-z0-9-]*$/)
 
 const runtimeHintsSchema = z
   .object({
-    defaultTimeout: z.string().optional(),
+    defaultTimeout: z
+      .string()
+      .refine((value) => stepTimeoutProblem(value) === null, {
+        message: `defaultTimeout must be a duration like "30 seconds", at most ${MAX_STEP_TIMEOUT_TEXT}`,
+      })
+      .optional(),
     defaultRetries: z.number().optional(),
     idempotent: z.boolean().optional(),
     streaming: z.boolean().optional(),

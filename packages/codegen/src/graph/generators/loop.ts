@@ -13,22 +13,24 @@ import {
 import { collectChain } from './branch.js'
 import { enterLoop, exitLoop } from './break.js'
 import { nodeYieldsValue } from '../export-plan.js'
-import { prepareContainerContext, indentCode } from './container-utils.js'
+// STEP_CALL_RE is non-global: `.test` on a global regex advances `lastIndex`,
+// so a second loop in the same workflow could see no step calls at all.
+import { prepareContainerContext, indentCode, STEP_CALL_RE } from './container-utils.js'
 
 /** A `while` loop's own count of its turns, in generated code. */
 const LOOP_TURNS_VAR = '_loop_turns'
+/** The loop's value: one entry per round. */
+const RESULTS_VAR = '_results'
+/** The value of the round under way: the last one a node in the body gave, or null. */
+const ROUND_VAR = '_round'
 
-// Pre-compiled regex for step name suffixing (hot path in large workflows)
-const STEP_NAME_RE = /flow\.(step|sleep|sleepUntil|waitForEvent)\("([^"]+)"/g
-// Non-global: `.test` on a global regex advances `lastIndex`, so a second loop
-// in the same workflow could see the body as having no step calls at all.
-const STEP_CALL_RE = /flow\.(step|sleep|sleepUntil|waitForEvent)\("/
+// Pre-compiled regex for step name suffixing (hot path in large workflows):
+// every step primitive's name, a wait's through `waitForEventOrTimeout` too.
+const STEP_NAME_RE =
+  /(flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, )"([^"]+)"/g
 
 function suffixStepNames(code: string, counterVar: string): string {
-  return code.replace(
-    STEP_NAME_RE,
-    (_, method, name) => `flow.${method}(\`${name} [\${${counterVar}}]\``,
-  )
+  return code.replace(STEP_NAME_RE, (_, call, name) => `${call}\`${name} [\${${counterVar}}]\``)
 }
 
 export function generateLoop(
@@ -52,6 +54,10 @@ export function generateLoop(
     : []
 
   const loopType = node.data.loopType as string
+  // One counter name for every loop: a step's name carries this loop's round
+  // only. That holds because validation refuses a loop anywhere inside
+  // another's body (`validateLoopAndBreakNodes`); allowing nested loops would
+  // need a counter per depth and every enclosing round in each step's name.
   const counterVar = LOOP_COUNTER_VAR
   const itemVar = String(node.data.itemVar ?? 'item')
   const arms = containerArms(ir)
@@ -59,23 +65,26 @@ export function generateLoop(
     blockChain(arms, candidate.id).some((block) => block.owner === node.id),
   )
 
-  // A body step is a module: it reads the item and the index as `inputs`,
-  // and whatever it returns becomes the loop's value (the last one wins).
-  const bodyCtx = childContext(ctx, loopBindings(node))
-  enterLoop()
-  const parts: string[] = []
-  for (const child of bodyChain) {
-    parts.push(generateNode(child, ir, bodyCtx))
-    if (child.type !== 'step' || !nodeYieldsValue(ir, child, arms)) continue
-    const varName = ctx.varName(child.id)
-    parts.push(`if (${varName} !== undefined) _output = ${varName};`)
-  }
-  exitLoop()
-  const rawBody = parts.join('\n')
+  // In a workflow, a loop nothing reads builds no list: a loop of inline code
+  // is one step, and its list would be stored for nobody.
+  const usesOutput =
+    nodeYieldsValue(ir, node, arms) &&
+    (mode === 'script' || (ctx.isOutputConsumed?.(node.id) ?? true))
 
-  // Step-name suffixing only matters when the body actually contains
-  // flow.step/flow.sleep/etc calls — i.e. workflow mode with durable nodes
-  // inside the loop. The index is also emitted when a body module reads it.
+  // A body step is a module: it reads the item and the index as `inputs`.
+  // With a list to build, every node in the body that gives a value makes it
+  // the round's (see `withRoundValue`), so the list has one entry per round.
+  const bodyCtx: GenerationContext = {
+    ...childContext(ctx, loopBindings(node)),
+    loopRound: usesOutput ? ROUND_VAR : undefined,
+  }
+  enterLoop()
+  const rawBody = bodyChain.map((child) => generateNode(child, ir, bodyCtx)).join('\n')
+  exitLoop()
+
+  // A body with a step, sleep or wait runs as plain code with those as steps
+  // of their own, named per round: never inside another step. Their names
+  // then carry the iteration index, which is also emitted when a body module reads it.
   const needsStepCounter = mode === 'workflow' && STEP_CALL_RE.test(rawBody)
   const readsIndex = underLoop.some((candidate) => {
     if (candidate.type !== 'step') return false
@@ -83,10 +92,13 @@ export function generateLoop(
     return reads.all || reads.names.has('index')
   })
   const needsCounter = needsStepCounter || readsIndex
-  const bodyCode = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
-  const indentedBody = indentCode(bodyCode, 4)
+  const suffixed = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
+  // The round's value is pushed in `finally`, so the round that hit a Break counts too.
+  const roundBody = usesOutput
+    ? `let ${ROUND_VAR} = null;\ntry {\n${indentCode(suffixed, 2)}\n} finally {\n  ${RESULTS_VAR}.push(${ROUND_VAR});\n}`
+    : suffixed
+  const indentedBody = indentCode(roundBody, 4)
   const hasBody = indentedBody.trim().length > 0
-  const usesOutput = nodeYieldsValue(ir, node, arms)
 
   const loopLines: string[] = []
 
@@ -115,8 +127,8 @@ export function generateLoop(
       if (needsCounter) loopLines.push(`  let ${counterVar} = 0;`)
       // Nothing else ends a loop whose condition never turns false. A `for`
       // keeps the count to itself, so two loops side by side do not clash.
-      // Named as the error a workflow's engine does not retry: the loop runs
-      // inside one step, and a retry of it would go round all those times again.
+      // Named as the error a workflow's engine does not retry: a retry would
+      // go round all those times again.
       loopLines.push(`  for (let ${LOOP_TURNS_VAR} = 1; ${whileExpr}; ${LOOP_TURNS_VAR}++) {`)
       loopLines.push(
         `    if (${LOOP_TURNS_VAR} > ${most}) throw Object.assign(new Error(${JSON.stringify(
@@ -140,28 +152,21 @@ export function generateLoop(
       loopLines.push(`  // Unknown loop type: ${loopType}`)
   }
 
+  const opening = usesOutput ? `  const ${RESULTS_VAR} = [];\n` : ''
+  const closing = usesOutput ? `\n  return ${RESULTS_VAR};` : ''
+  const body = `{\n${opening}${loopLines.join('\n')}${closing}\n}`
+  const prefix = usesOutput ? `const ${ctx.varName(node.id)} = ` : ''
+
   if (mode === 'script') {
-    // Script mode: no step.do boundary, so emit the loop inline.
-    if (usesOutput) {
-      // The body's returns land in `_output`; an IIFE scopes it and hands
-      // the value to a `const X = ...` the export pass can see.
-      return `const ${ctx.varName(node.id)} = await (async () => {
-  let _output; // the last value a body step returned
-${loopLines.join('\n')}
-  return _output;
-})();`
-    }
-    // No output capture — emit the bare loop, no IIFE.
+    // A function has no steps: the loop is plain code. With a value, an IIFE
+    // scopes the list and hands it to a `const X = ...` the export pass can see.
+    if (usesOutput) return `${prefix}await (async () => ${body})();`
     return loopLines.map((l) => l.replace(/^ {2}/, '')).join('\n')
   }
-
-  // Workflow mode: keep the durable wrapper. The IIFE-style closure is
-  // required by the step signature. Always include _output declaration
-  // and return so the captured value (if any) flows out via const prefix.
-  const prefix = usesOutput ? `const ${ctx.varName(node.id)} = ` : ''
-  return `${prefix}await flow.step("${stepLabel(node)}", async (ctx) => {
-  let _output; // the last value a body step returned
-${loopLines.join('\n')}
-  return _output;
-});`
+  // Steps, sleeps or waits in the body: plain code around them, reported to
+  // the run as one block. Inline code only: one step keeps the whole loop,
+  // its list of values included.
+  if (needsStepCounter)
+    return `${prefix}await flow.block("${stepLabel(node)}", async () => ${body});`
+  return `${prefix}await flow.step("${stepLabel(node)}", async (ctx) => ${body});`
 }

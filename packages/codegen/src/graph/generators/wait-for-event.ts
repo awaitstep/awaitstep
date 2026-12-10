@@ -83,6 +83,11 @@ export function generateWaitForEvent(
     `  type: ${JSON.stringify(eventType)},`,
     `  timeout: ${typeof timeout === 'string' ? JSON.stringify(timeout) : timeout},`,
     '});',
+    // In a loop, the event makes the round's value before the arms run, so a
+    // value an arm gives later wins. A timeout gives no value.
+    ctx.loopRound
+      ? `if (typeof ${variable} !== "symbol" && ${variable} !== undefined) ${ctx.loopRound} = ${variable};`
+      : '',
     `if (typeof ${variable} === "symbol") {`,
     timeoutCode,
     '} else {',

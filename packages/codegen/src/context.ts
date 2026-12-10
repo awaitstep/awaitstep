@@ -39,6 +39,13 @@ export interface GenerationContext {
    * expression at the call site: a loop's item and index, a catch arm's error.
    */
   readonly blockInputs?: Readonly<Record<string, string>>
+  /**
+   * Inside a loop's body: the variable that holds the round's value. Every
+   * node in the body that gives a value, at any depth (a branch's arm, a
+   * try/catch), assigns it right after its own line, so the round keeps the
+   * last value given.
+   */
+  readonly loopRound?: string
 }
 
 export interface GenerationContextOptions {

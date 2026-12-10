@@ -11,6 +11,7 @@ import {
 } from '../internal.js'
 import { collectChain, computeInDegree } from './branch.js'
 import { boundVarNames } from '../export-plan.js'
+import { declaresBinding } from '../../code-text.js'
 
 export interface ContainerContext {
   adj: Map<string, string[]>
@@ -142,22 +143,34 @@ export function getForkTargets(nodeId: string, ir: WorkflowIR): string[] {
 }
 
 /**
- * Shared generator for Promise.all / Promise.race containers.
- * Wraps in a durable step for caching per CF workflow rules.
+ * A step primitive's call: what must never run inside another step. A wait
+ * for an event is called through `waitForEventOrTimeout(flow, …)`.
+ */
+export const STEP_CALL_RE =
+  /flow\.(?:step|sleep|sleepUntil|waitForEvent)\(|waitForEventOrTimeout\(flow, /
+
+/**
+ * A parallel: its arms run at once and its value is one `allSettled` entry
+ * per arm, in the order the arms were connected. Arms with a step, sleep or
+ * wait run as plain code around them, so each is a step of its own and none
+ * runs inside another (Cloudflare's rule); the run reports the parallel as
+ * one block. Arms of inline code only stay in one step, which keeps their
+ * results.
  */
 export function generatePromiseContainer(
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
-  method: 'allSettled' | 'race',
   generateNode: (node: WorkflowNode, ir: WorkflowIR, ctx?: GenerationContext) => string,
   mode: GenerateMode = 'workflow',
 ): string {
   const containers = prepareContainerContext(ir)
   const targets = getForkTargets(node.id, ir)
 
-  if (targets.length === 0) return `// ${method === 'race' ? 'race' : 'parallel'}: no branches`
+  if (targets.length === 0) return '// parallel: no branches'
 
+  // An arm is its own function: a loop round's value is not set from inside it.
+  const armCtx: GenerationContext = { ...childContext(ctx), loopRound: undefined }
   const branches = targets
     .map((targetId) => {
       const chain = collectChain(
@@ -168,27 +181,29 @@ export function generatePromiseContainer(
         containers.edgeLabels,
       )
       if (chain.length === 0) return null
-      const code = chain.map((n) => generateNode(n, ir)).join('\n')
+      const code = chain.map((n) => generateNode(n, ir, armCtx)).join('\n')
       // If the last node in the branch bound a variable, surface it as the
-      // branch's promise value so callers can destructure it from
-      // Promise.all / allSettled / race results. Side-effect-only nodes get
-      // no return — the branch resolves to undefined as before.
+      // branch's promise value so callers can destructure it from the
+      // allSettled results. Side-effect-only nodes get no return: the branch
+      // resolves to undefined.
       const lastNode = chain[chain.length - 1]!
       const lastVar = ctx.varName(lastNode.id)
-      const declRe = new RegExp(`(?:^|\\n)\\s*(?:let|const)\\s+${lastVar}\\b`)
-      const tail = declRe.test(code) ? `\n      return ${lastVar};` : ''
-      return `    async () => {\n${indentCode(code, 6)}${tail}\n    }`
+      const tail = declaresBinding(code, lastVar) ? `\n      return ${lastVar};` : ''
+      return { code, fn: `    async () => {\n${indentCode(code, 6)}${tail}\n    }` }
     })
-    .filter(Boolean)
+    .filter((branch) => branch !== null)
 
+  const arms = branches.map((branch) => branch.fn).join(',\n')
   if (mode === 'script') {
-    return `const ${ctx.varName(node.id)} = await Promise.${method}([
-${branches.join(',\n')}
+    return `const ${ctx.varName(node.id)} = await Promise.allSettled([
+${arms}
 ].map(fn => fn()));`
   }
-  return `const ${ctx.varName(node.id)} = await flow.step("${stepLabel(node)}", async () => {
-  return await Promise.${method}([
-${branches.join(',\n')}
+  const durable = branches.some((branch) => STEP_CALL_RE.test(branch.code))
+  const wrap = durable ? 'flow.block' : 'flow.step'
+  return `const ${ctx.varName(node.id)} = await ${wrap}("${stepLabel(node)}", async () => {
+  return await Promise.allSettled([
+${arms}
   ].map(fn => fn()));
 });`
 }

@@ -262,7 +262,6 @@ export { generateWaitForEvent } from './graph/generators/wait-for-event.js'
 export { generateTryCatch } from './graph/generators/try-catch.js'
 export { generateLoop } from './graph/generators/loop.js'
 export { generateBreak, enterLoop, exitLoop } from './graph/generators/break.js'
-export { generateRace } from './graph/generators/race.js'
 export { generateParallel } from './graph/generators/parallel.js'
 export { isJsonLiteralBody } from './graph/generators/http-body.js'
 export {

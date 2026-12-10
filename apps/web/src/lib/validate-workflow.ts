@@ -10,6 +10,7 @@ import {
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
   triggerProblems,
   validateArmsIntoJoins,
+  workflowRuleProblems,
   type NodeRegistry,
   type WorkflowTrigger,
   type WorkflowNode,
@@ -282,8 +283,22 @@ export function validateWorkflowForPublish(
     const name = ir.name
     const id = node.id
 
-    // Missing node definition check
-    if (!isBuiltinNodeType(ir.type) && nodeRegistry && !nodeRegistry.has(ir.type)) {
+    // Cloudflare's rules of Workflows, as the server's save refuses them: a
+    // Race node, and in a workflow a condition that changes on a replay or a
+    // step timeout over the cap.
+    const ruleProblems = workflowRuleProblems(ir as WorkflowNode, kind)
+    for (const problem of ruleProblems) {
+      // The issue list names the node already.
+      add('error', id, name, problem.message.replace(`${name}: `, ''))
+    }
+
+    // Missing node definition check (a removed Race node has its own message above)
+    if (
+      !isBuiltinNodeType(ir.type) &&
+      ir.type !== 'race' &&
+      nodeRegistry &&
+      !nodeRegistry.has(ir.type)
+    ) {
       add('error', id, name, `Node type "${ir.type}" isn’t installed.`)
     }
 

@@ -34,7 +34,6 @@ export const BUILTIN_NODE_TYPE_LIST = [
   'break',
   'sub_workflow',
   'sub_script',
-  'race',
 ] as const
 
 export type BuiltinNodeType = (typeof BUILTIN_NODE_TYPE_LIST)[number]
@@ -190,9 +189,6 @@ export interface SubScriptNodeData extends ExportableNodeData {
   params?: Record<string, unknown>
 }
 
-/** No declared fields — race fan-out is edge-driven. */
-export type RaceNodeData = Record<string, unknown>
-
 /** Custom (registry) node data is validated against its NodeDefinition.configSchema. */
 export type CustomNodeData = Record<string, unknown>
 
@@ -209,7 +205,6 @@ export interface BuiltinNodeDataMap {
   break: BreakNodeData
   sub_workflow: SubWorkflowNodeData
   sub_script: SubScriptNodeData
-  race: RaceNodeData
 }
 
 export interface WorkflowNode {

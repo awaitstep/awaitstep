@@ -18,7 +18,7 @@ import { INLINE_STEP_SCAFFOLD, stepModuleTemplate } from './step-module.js'
  * or starting an empty arm of a branching node. `edgeId` names which
  * connection when the node has several — a branch, a container's arms, a
  * fan-out. `arm` names an arm with nothing in it yet (`then` for after the
- * block; null for a new arm of a parallel or race).
+ * block; null for a new arm of a parallel).
  */
 export type StepPlacement =
   { after: NodeId; edgeId?: string } | { after: NodeId; arm: string | null } | { first: true }

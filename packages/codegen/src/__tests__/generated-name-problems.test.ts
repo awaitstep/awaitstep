@@ -126,7 +126,7 @@ describe('generatedNameProblems: inline steps', () => {
   })
 
   it('accepts names generated code binds elsewhere but not beside inline code', () => {
-    for (const name of ['inputs', 'ctx', 'err', '_output', 'runGraph', 'workflow', 'Env']) {
+    for (const name of ['inputs', 'ctx', 'err', '_results', 'runGraph', 'workflow', 'Env']) {
       expect(generatedNameProblems(inline(`const ${name} = 1`)), name).toEqual([])
     }
   })

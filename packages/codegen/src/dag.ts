@@ -7,7 +7,6 @@ export const CONTAINER_TYPES: ReadonlySet<string> = new Set([
   'parallel',
   'try_catch',
   'loop',
-  'race',
 ])
 
 /**

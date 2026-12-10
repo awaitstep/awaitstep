@@ -2,14 +2,7 @@ import refundReviewIr from './fixtures/refund-review.ir.json'
 
 /** Node kinds the hero draws. Names match `BUILTIN_NODE_TYPE_LIST` in `@awaitstep/ir`. */
 export type SceneNodeKind =
-  | 'step'
-  | 'sleep'
-  | 'branch'
-  | 'parallel'
-  | 'http_request'
-  | 'wait_for_event'
-  | 'try_catch'
-  | 'race'
+  'step' | 'sleep' | 'branch' | 'parallel' | 'http_request' | 'wait_for_event' | 'try_catch'
 
 const SCENE_KINDS: ReadonlySet<string> = new Set<SceneNodeKind>([
   'step',
@@ -19,7 +12,6 @@ const SCENE_KINDS: ReadonlySet<string> = new Set<SceneNodeKind>([
   'http_request',
   'wait_for_event',
   'try_catch',
-  'race',
 ])
 
 /** A node on the canvas. `row` runs down with the flow, `lane` across it (0 is the middle). */

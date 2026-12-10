@@ -6,7 +6,6 @@ const ARM_CONTAINER_TYPES: ReadonlySet<string> = new Set([
   'parallel',
   'try_catch',
   'loop',
-  'race',
   'wait_for_event',
 ])
 
@@ -25,14 +24,14 @@ export const WAIT_ARM_FIELDS: Readonly<Record<string, 'onEventNode' | 'onTimeout
   onTimeout: 'onTimeoutNode',
 }
 
-/** Whether nodes of `type` open arms: a branch, parallel, race, try/catch, loop or wait. */
+/** Whether nodes of `type` open arms: a branch, parallel, try/catch, loop or wait. */
 export function isArmContainerType(type: string): boolean {
   return ARM_CONTAINER_TYPES.has(type)
 }
 
 /**
  * The fixed arm labels of a type with named arms (loop, try/catch, wait), or
- * undefined: a branch, parallel or race takes any non-`then` label as an arm.
+ * undefined: a branch or parallel takes any non-`then` label as an arm.
  */
 export function labelledArmsOf(type: string): ReadonlySet<string> | undefined {
   return Object.hasOwn(LABELLED_ARMS, type) ? LABELLED_ARMS[type] : undefined
@@ -41,7 +40,7 @@ export function labelledArmsOf(type: string): ReadonlySet<string> | undefined {
 /**
  * Whether an edge leaving a node of `type` with `label` starts one of its
  * arms: a loop's body, a try/catch's try/catch/finally, a wait's
- * onEvent/onTimeout, and any non-`then` edge of a branch, parallel or race.
+ * onEvent/onTimeout, and any non-`then` edge of a branch or parallel.
  * A `then` edge is the container's way on, not an arm.
  */
 export function isArmEdgeOf(type: string, label: string | undefined): boolean {
@@ -53,8 +52,7 @@ export function isArmEdgeOf(type: string, label: string | undefined): boolean {
 
 /**
  * A place a new node can start on a branching node with nothing there yet:
- * an arm (`label` names it; null is a new unlabelled arm of a parallel or
- * race) or, with `then`, the way on after the block.
+ * an arm (`label` names it; null is a new unlabelled arm of a parallel) or, with `then`, the way on after the block.
  */
 export interface OpenArmSlot {
   label: string | null
@@ -64,7 +62,7 @@ export interface OpenArmSlot {
  * The slots of a branching node that have nothing in them: each missing
  * named arm (a loop's body, a try/catch's try/catch/finally, a wait's
  * onEvent/onTimeout, a branch condition with no connection), a new arm for a
- * parallel or race (they take any number), and `then` when nothing follows
+ * parallel (it takes any number), and `then` when nothing follows
  * the block (for a wait: what runs once either arm is done).
  *
  * A wait's arm counts as filled when its selector field names a node that
@@ -90,11 +88,11 @@ export function openArmSlots(
   const named =
     node.type === 'branch'
       ? branchLabels(node.data)
-      : node.type === 'parallel' || node.type === 'race'
+      : node.type === 'parallel'
         ? []
         : [...(labelledArmsOf(node.type) ?? [])]
   for (const label of named) if (!used.has(label)) slots.push({ label })
-  if (node.type === 'parallel' || node.type === 'race') slots.push({ label: null })
+  if (node.type === 'parallel') slots.push({ label: null })
   if (!used.has(CONTINUE_LABEL)) slots.push({ label: CONTINUE_LABEL })
   return slots
 }

@@ -32,9 +32,9 @@ describe('nodeYieldsValue', () => {
     expect(nodeYieldsValue(ir, node('c', 'http_request'))).toBe(true)
   })
 
-  it('gives a loop a value only when a step directly in its body returns one', () => {
-    // loop → branch → arm step: the arm step's const is scoped to the branch's
-    // block, so the loop cannot capture it. Only a direct body step counts.
+  it('gives a loop a value when a node anywhere in its body gives one, a branch arm included', () => {
+    // loop → branch → arm step: the arm step sets the round's value right
+    // after its own line, so it counts as much as a direct body step.
     const ir = graph(
       [
         node('loop', 'loop', { loopType: 'forEach', itemVar: 'item', collection: 'rows' }),
@@ -50,8 +50,23 @@ describe('nodeYieldsValue', () => {
         { id: 'e4', source: 'other', target: 'direct', label: 'body' },
       ],
     )
-    expect(nodeYieldsValue(ir, ir.nodes[0]!)).toBe(false)
+    expect(nodeYieldsValue(ir, ir.nodes[0]!)).toBe(true)
     expect(nodeYieldsValue(ir, ir.nodes[3]!)).toBe(true)
+  })
+
+  it('gives a loop no value when nothing in its body gives one', () => {
+    const ir = graph(
+      [
+        node('loop', 'loop', { loopType: 'times', count: 2 }),
+        node('nap', 'sleep', { duration: '1 second' }),
+        node('quiet', 'step', { code: 'log();' }),
+      ],
+      [
+        { id: 'e1', source: 'loop', target: 'nap', label: 'body' },
+        { id: 'e2', source: 'nap', target: 'quiet' },
+      ],
+    )
+    expect(nodeYieldsValue(ir, ir.nodes[0]!)).toBe(false)
   })
 })
 

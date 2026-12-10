@@ -289,23 +289,52 @@ describe('loop validation', () => {
     }
   })
 
-  it('rejects nested loops', () => {
+  // Generated step names carry one loop's round only (`[${_loop_i}]`), so a loop inside another
+  // would ask Cloudflare for the same step name in every outer round. The refusal must hold
+  // through every container a loop's body can hold, not only a direct body edge.
+  const inner = { id: 'inner', type: 'loop', data: { loopType: 'times', count: 2 } }
+  it.each([
+    ['directly in the body', [], [{ source: 'outer', target: 'inner', label: 'body' }]],
+    [
+      'in a parallel arm',
+      [{ id: 'par', type: 'parallel', data: {} }, { id: 'other' }],
+      [
+        { source: 'outer', target: 'par', label: 'body' },
+        { source: 'par', target: 'inner', label: 'a' },
+        { source: 'par', target: 'other', label: 'b' },
+      ],
+    ],
+    [
+      'in a branch arm',
+      [
+        {
+          id: 'br',
+          type: 'branch',
+          data: {
+            branches: [
+              { label: 'yes', condition: 'true' },
+              { label: 'no', condition: '' },
+            ],
+          },
+        },
+      ],
+      [
+        { source: 'outer', target: 'br', label: 'body' },
+        { source: 'br', target: 'inner', label: 'yes' },
+      ],
+    ],
+  ])('rejects a loop %s of another loop', (_where, extra, edges) => {
     const result = validateIR({
       metadata: meta,
       nodes: [
-        node('outer', {
-          type: 'loop',
-          data: { loopType: 'times', count: 3 },
-        }),
-        node('inner', {
-          type: 'loop',
-          data: { loopType: 'times', count: 2, maxIterations: 2 },
-        }),
+        node('outer', { type: 'loop', data: { loopType: 'times', count: 3 } }),
+        node('inner', inner),
         node('body-step'),
+        ...extra.map(({ id, ...rest }) => node(id, rest)),
       ],
       edges: [
-        { id: 'e1', source: 'outer', target: 'inner', label: 'body' },
-        { id: 'e2', source: 'inner', target: 'body-step', label: 'body' },
+        ...edges.map((e, i) => ({ id: `e${i}`, ...e })),
+        { id: 'eb', source: 'inner', target: 'body-step', label: 'body' },
       ],
       entryNodeId: 'outer',
     })

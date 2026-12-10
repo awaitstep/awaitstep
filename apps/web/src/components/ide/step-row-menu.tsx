@@ -27,7 +27,7 @@ export interface StepOutgoingEdge {
 
 /** A slot of a branching node with nothing in it yet: an empty arm, or after the block. */
 export interface StepOpenArm {
-  /** The arm's label; `then` is after the block, null a new arm of a parallel or race. */
+  /** The arm's label; `then` is after the block, null a new arm of a parallel. */
   arm: string | null
   placement: StepPlacement
   /** "Into catch", "New arm of Fan out", "After Loop". */

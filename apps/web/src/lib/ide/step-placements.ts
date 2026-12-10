@@ -35,7 +35,7 @@ export interface PlacementChoice {
 /**
  * Whether the edge leaves its node through one of its arms rather than as its
  * way on: a loop's `body`, a try/catch's `try`/`catch`/`finally`, a wait's
- * `onEvent`/`onTimeout`, and every branch/parallel/race edge but `then`.
+ * `onEvent`/`onTimeout`, and every branch/parallel edge but `then`.
  */
 export function isArmEdge(node: Pick<WorkflowNode, 'type'>, edge: { label?: string }): boolean {
   return isArmEdgeOf(node.type, edge.label)
@@ -70,7 +70,7 @@ export function appendsAfter(
  * node with several, or with an arm, offers one choice per connection, named by
  * its edge label or the node it leads to. A branching node also offers each
  * slot with nothing in it: an empty arm ("Into catch"), a new arm of a
- * parallel or race, and "After <name>" when nothing follows the block (see
+ * parallel, and "After <name>" when nothing follows the block (see
  * `openSlotsFor`). A connection id that names two edges is left out:
  * splicing by it would drop one of them, so `insertStep` refuses it, and so
  * is a wait's arm edge its field overrides (the code would skip the step).

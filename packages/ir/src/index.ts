@@ -22,7 +22,6 @@ export type {
   BreakNodeData,
   SubWorkflowNodeData,
   SubScriptNodeData,
-  RaceNodeData,
   CustomNodeData,
   BuiltinNodeDataMap,
   TypedWorkflowNode,
@@ -245,6 +244,17 @@ export {
   stableStringify,
 } from './node-bundle.js'
 export {
+  DEFAULT_STEP_TIMEOUT_HINT,
+  MAX_STEP_TIMEOUT_MS,
+  MAX_STEP_TIMEOUT_TEXT,
+  RACE_REMOVED_MESSAGE,
+  replayUnsafeCall,
+  stepTimeoutProblem,
+  workflowRuleProblems,
+} from './workflow-rules.js'
+export { maskNonCode } from './code-mask.js'
+export { durationToMs } from '@awaitstep/sdk'
+export {
   stepDefinition,
   sleepDefinition,
   sleepUntilDefinition,
@@ -257,7 +267,6 @@ export {
   breakDefinition,
   subWorkflowDefinition,
   subScriptDefinition,
-  raceDefinition,
   bundledNodeDefinitions,
 } from './bundled-nodes/index.js'
 export {

@@ -1,5 +1,6 @@
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import {
+  blockChain,
   computeVarNames,
   containerArms,
   isExportedNode,
@@ -15,11 +16,11 @@ import { inlineStepNames } from '../inline-declarations.js'
 const VALUELESS_TYPES = new Set(['branch', 'try_catch', 'sleep', 'sleep_until', 'break'])
 /**
  * Whether the generated code binds a value to this node's variable: a step
- * only when its code has a `return`, a loop only when a step directly in its
- * body returns a value (the loop's value is the last one such a step
- * returned; a step nested deeper, in a branch inside the body, is scoped to
- * that block and cannot be captured), branches and the other flow-only kinds
- * never, every other kind always. An inline step binds nothing the generator
+ * only when its code has a `return`, a loop only when a node anywhere in its
+ * body gives a value (the loop's value is a list with one entry per round:
+ * the last value a node in the body gave that round, in a branch's arm or a
+ * try/catch too, or null), branches and the other flow-only kinds never,
+ * every other kind always. An inline step binds nothing the generator
  * knows of. `arms` is `containerArms(ir)`, computed once by the caller when
  * it asks about several nodes.
  */
@@ -37,8 +38,8 @@ export function nodeYieldsValue(
   if (node.type === 'loop') {
     return ir.nodes.some(
       (candidate) =>
-        candidate.type === 'step' &&
-        arms.get(candidate.id)?.owner === node.id &&
+        candidate.id !== node.id &&
+        blockChain(arms, candidate.id).some((block) => block.owner === node.id) &&
         nodeYieldsValue(ir, candidate, arms),
     )
   }

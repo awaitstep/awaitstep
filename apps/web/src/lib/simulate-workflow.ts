@@ -52,8 +52,6 @@ function getStepDetail(node: FlowNode): { status: SimulationStepStatus; detail: 
       return { status: 'executed', detail: `Evaluate branch: ${ir.name}` }
     case 'parallel':
       return { status: 'executed', detail: `Fan out (all): ${ir.name}` }
-    case 'race':
-      return { status: 'executed', detail: `Fan out (race): ${ir.name}` }
     case 'loop':
       return { status: 'executed', detail: `Loop (${ir.data.loopType}): ${ir.name}` }
     case 'try_catch':
@@ -245,7 +243,7 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
           }
         }
       }
-    } else if (ir.type === 'parallel' || ir.type === 'race') {
+    } else if (ir.type === 'parallel') {
       // Fork edges run concurrently within the SAME path — not separate paths.
       // Walk each fork to mark nodes reachable, then continue from "then".
       const forkEdges = nodeOutEdges.filter((e) => e.label !== 'then')
@@ -255,7 +253,7 @@ export function simulateWorkflow(nodes: FlowNode[], edges: Edge[]): SimulationRe
         issues.push({
           nodeId,
           nodeName: ir.name,
-          message: `${ir.type === 'race' ? 'Race' : 'Parallel'} "${ir.name}" has no connections out. Connect the nodes to run at the same time.`,
+          message: `Parallel "${ir.name}" has no connections out. Connect the nodes to run at the same time.`,
         })
       }
 

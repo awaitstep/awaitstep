@@ -15,7 +15,6 @@ const WITHOUT_STEP_CONFIG = new Set([
   'sleep_until',
   'branch',
   'parallel',
-  'race',
   'try_catch',
   'loop',
   'break',

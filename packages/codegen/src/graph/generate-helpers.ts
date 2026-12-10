@@ -10,6 +10,7 @@ import {
 import type { GenerateMode, TemplateResolver, StepKind } from './internal.js'
 import type { GenerationContext, GeneratorLookup } from './internal.js'
 import { GenerateInputError, childContext } from './internal.js'
+import { declaresBinding } from '../code-text.js'
 import type { FieldExpression } from './generators/custom.js'
 import {
   compileFieldExpressions,
@@ -21,6 +22,7 @@ import {
 import { CONTAINER_TYPES } from './generators/branch.js'
 import { builtinGenerators } from './generator-registry.js'
 import { inlineMark } from './generators/inline.js'
+import { nodeYieldsValue } from './export-plan.js'
 export { extractImports } from '../imports.js'
 
 /**
@@ -117,9 +119,41 @@ export function generateNodeCode(
 
   const builtin = generators.get(node.type)
   if (builtin) {
-    return builtin.generate({ node, ir, ctx, mode, recurse })
+    return withRoundValue(builtin.generate({ node, ir, ctx, mode, recurse }), node, ir, ctx)
   }
+  return withRoundValue(
+    templateNodeCode(node, ctx, templateResolver, classDefinitions, mode),
+    node,
+    ir,
+    ctx,
+  )
+}
 
+/**
+ * A node's code inside a loop's body, followed by the line that makes its
+ * value the round's: only for a node that gives a value and whose code
+ * declares it in this scope. A wait sets it itself, before its arms run, so a
+ * value one of its arms gives comes later and wins.
+ */
+function withRoundValue(
+  code: string,
+  node: WorkflowNode,
+  ir: WorkflowIR,
+  ctx: GenerationContext,
+): string {
+  if (!ctx.loopRound || node.type === 'wait_for_event' || !nodeYieldsValue(ir, node)) return code
+  const varName = ctx.varName(node.id)
+  if (!declaresBinding(code, varName)) return code
+  return `${code}\nif (${varName} !== undefined) ${ctx.loopRound} = ${varName};`
+}
+
+function templateNodeCode(
+  node: WorkflowNode,
+  ctx: GenerationContext,
+  templateResolver: TemplateResolver | undefined,
+  classDefinitions: Map<string, string> | undefined,
+  mode: GenerateMode,
+): string {
   if (templateResolver) {
     const template = templateResolver.getTemplate(node.type, node.provider)
     if (template) {
@@ -215,6 +249,7 @@ export function detectKind(part: string, label: string): StepKind | undefined {
   // As a literal, or inside a loop, where the label carries the iteration: `Label (id) [${i}]`.
   const says = (call: string) =>
     part.includes(`${call}("${label}"`) || part.includes(`${call}(\`${label} [`)
+  if (part.includes(`flow.block("${label}"`)) return 'block'
   if (part.includes(`flow.inline("${label}"`) || part.includes(inlineMark(label, 'start'))) {
     return 'inline'
   }

@@ -11,7 +11,6 @@ import {
   Repeat,
   CircleStop,
   Workflow,
-  Zap,
   Send,
   Play,
 } from 'lucide-react'
@@ -96,12 +95,6 @@ const iconMap: Record<string, NodeVisuals> = {
     paletteIcon: <Send className="h-4 w-4" />,
     accent: 'bg-node-sub/15 text-node-sub',
     rail: 'bg-node-sub',
-  },
-  race: {
-    icon: <Zap className="h-2.5 w-2.5" />,
-    paletteIcon: <Zap className="h-4 w-4" />,
-    accent: 'bg-node-race/15 text-node-race',
-    rail: 'bg-node-race',
   },
 }
 

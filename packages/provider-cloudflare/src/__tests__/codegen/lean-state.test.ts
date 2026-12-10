@@ -135,3 +135,40 @@ describe('lean stored state in generated workflows', () => {
     expect(entry).toContain('const Node_pb = await')
   })
 })
+
+describe('a loop of inline code', () => {
+  // A loop with no step inside is one step, and Cloudflare stores what a step returns (at most 1 MiB): a
+  // list of every round's value that nothing reads is stored for nobody, and can outgrow the limit.
+  const loopOf = (after: WorkflowNode) =>
+    ir(
+      [
+        node('each', 'loop', {
+          loopType: 'forEach',
+          collection: 'event.payload.rows',
+          itemVar: 'row',
+        }),
+        node('call', 'http_request', { url: 'https://example.com', method: 'POST' }),
+        after,
+      ],
+      [
+        { id: 'e1', source: 'each', target: 'call', label: 'body' },
+        { id: 'e2', source: 'each', target: after.id, label: 'then' },
+      ],
+    )
+
+  it('builds no list when nothing reads the loop', () => {
+    const code = workflowSource(
+      generateWorkflowBundle(loopOf(node('done', 'step', { code: 'return 1;' }))),
+    )
+    expect(code).toContain('await flow.step("Node each (each)"')
+    expect(code).not.toContain('_results')
+    expect(code).not.toContain('_round')
+  })
+
+  it('builds the list when a later step reads it', () => {
+    const reader = node('done', 'step', { code: 'return inputs.Node_each.length;' })
+    const code = workflowSource(generateWorkflowBundle(loopOf(reader)))
+    expect(code).toContain('const Node_each = await flow.step("Node each (each)"')
+    expect(code).toContain('_results.push(_round);')
+  })
+})

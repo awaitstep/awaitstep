@@ -178,7 +178,7 @@ describe('removeNode — reconnecting', () => {
 })
 
 describe('removeNode — refusals', () => {
-  const containers = ['branch', 'parallel', 'try_catch', 'loop', 'race', 'wait_for_event']
+  const containers = ['branch', 'parallel', 'try_catch', 'loop', 'wait_for_event']
   it.each(containers)('refuses a %s, whose arms need placing on the canvas', (type) => {
     const ir = graph(
       [node('a', 'A'), node('c', 'C', type)],

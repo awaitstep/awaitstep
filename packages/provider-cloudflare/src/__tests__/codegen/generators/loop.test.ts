@@ -53,11 +53,20 @@ function makeLoopIR(loopData: Record<string, unknown>, bodyNodes: WorkflowNode[]
 }
 
 describe('generateLoop', () => {
-  it('wraps loop in step.do for durable caching', () => {
+  it('runs a loop with steps as plain code reported as one block, never a step around steps', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toContain('await flow.step("My Loop (loop-1)"')
+    expect(code).toContain('await flow.block("My Loop (loop-1)"')
+    expect(code).not.toContain('flow.step("My Loop (loop-1)"')
     expect(code).toContain('for (let _loop_i')
+  })
+
+  it('keeps a loop of inline code only in one step, which keeps its list of values', () => {
+    const inline = { ...step('work', 'Do Work'), data: { code: 'const x = 1;', inline: true } }
+    const ir = makeLoopIR({ loopType: 'times', count: 3 }, [inline])
+    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
+    expect(code).toContain('await flow.step("My Loop (loop-1)", async (ctx) => {')
+    expect(code).not.toContain('flow.block(')
   })
 
   it('generates forEach loop using .entries() when body has step.do calls (counter inline)', () => {
@@ -104,7 +113,7 @@ describe('generateLoop', () => {
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('for (let _loop_turns = 1; status !== "done"; _loop_turns++) {')
     expect(code).toContain(
-      // Named so the step the loop runs in is not retried: each retry would go round all of them again.
+      // Named as the error the engine does not retry: each retry would go round all of them again.
       'if (_loop_turns > 100000) throw Object.assign(new Error("Loop \\"My Loop\\" stopped after 100000 iterations. Its condition never became false; raise Most Iterations if it needs more."), { name: "NonRetryableError" });',
     )
     expect(code).toContain('flow.step(`Poll Status (poll) ')
@@ -150,49 +159,34 @@ describe('generateLoop', () => {
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('Step 1 (s1) [${_loop_i}]')
     expect(code).toContain('Step 2 (s2) [${_loop_i}]')
-    // The loop's own durable wrapper + one step per body node.
-    expect(code.match(/flow\.step\(/g)).toHaveLength(3)
+    // One step per body node, and none around them.
+    expect(code.match(/flow\.step\(/g)).toHaveLength(2)
     expect(code).not.toContain('const { s1, s2 } =')
   })
 
-  it('assigns result when _output is used in body', () => {
-    const ir = makeLoopIR({ loopType: 'forEach', collection: 'items', itemVar: 'item' }, [
-      {
-        id: 'find',
-        type: 'step',
-        name: 'Find',
-        position: { x: 0, y: 0 },
-        version: V,
-        provider: P,
-        data: { code: 'if (item.match) _output = item;\nreturn item;' },
-      },
-    ])
-    const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toMatch(/^const \w+ = await flow\.step/)
-    expect(code).toContain('let _output;')
-    expect(code).toContain('return _output;')
-  })
-
-  it('does not assign a result when no body step returns a value', () => {
+  it('does not give a loop a value when nothing in its body gives one', () => {
     const quiet = { ...step('work', 'Do Work'), data: { code: 'console.log("tick");' } }
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [quiet])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).not.toMatch(/^const \w+ =/)
-    expect(code).toMatch(/^await flow\.step/)
-    expect(code).not.toContain('_output = ')
+    expect(code).toMatch(/^await flow\.block/)
+    expect(code).not.toContain('_results')
   })
 
-  it('makes the last value a body step returned the loop’s value', () => {
+  it('keeps each round’s last value in a list, the round that broke out included', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [step('work', 'Do Work')])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
-    expect(code).toMatch(/^const loop_1 = await flow\.step/)
-    expect(code).toContain('if (work !== undefined) _output = work;')
+    expect(code).toMatch(/^const loop_1 = await flow\.block/)
+    expect(code).toContain('let _round = null;')
+    expect(code).toContain('if (work !== undefined) _round = work;')
+    expect(code).toContain('} finally {\n      _results.push(_round);')
+    expect(code).toContain('return _results;')
   })
 
   it('handles empty body', () => {
     const ir = makeLoopIR({ loopType: 'times', count: 3 }, [])
     const code = generateLoop(ir.nodes[0]!, ir, generateNodeCode)
     expect(code).toContain('for (let _loop_i')
-    expect(code).toContain('return _output;')
+    expect(code).not.toContain('_results')
   })
 })

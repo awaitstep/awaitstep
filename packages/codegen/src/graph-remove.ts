@@ -13,7 +13,7 @@ import { followStepFunctionNames } from './step-module.js'
 export interface EmptiedArm {
   containerId: NodeId
   containerName: string
-  /** The arm's edge label; "an arm" for an unlabelled parallel or race arm. */
+  /** The arm’s edge label; "an arm" for an unlabelled parallel arm. */
   label: string
 }
 

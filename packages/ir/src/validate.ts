@@ -16,6 +16,7 @@ import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
 import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
+import { workflowRuleProblems } from './workflow-rules.js'
 
 /**
  * Names a loop item cannot take: the step module's own parameters, the
@@ -184,8 +185,10 @@ function validateStructure(ir: ArtifactIR): ValidationError[] {
   // Type-specific validation
   errors.push(...validateTryCatchNodes(ir))
   errors.push(...validateLoopAndBreakNodes(ir))
+  const kind = ir.kind === 'script' ? 'script' : 'workflow'
   for (const node of ir.nodes) {
     errors.push(...validateNodeData(node))
+    errors.push(...workflowRuleProblems(node, kind))
   }
 
   return errors
