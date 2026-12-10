@@ -352,7 +352,7 @@ Call another deployed workflow, optionally waiting for it to complete.
 **Generated code:**
 
 ```typescript
-const Onboard_instance = await flow.step('Onboard (sub)--create', () =>
+const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
     workflow: 'onboarding',
     exportName: 'OnboardingWorkflow',
@@ -364,7 +364,7 @@ const Onboard = await flow.step(
   'Onboard (sub)--await',
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const status = await flow.workflowStatus(Onboard_instance.instanceId, {
+    const status = await flow.workflowStatus(Onboard__instance.instanceId, {
       workflow: 'onboarding',
       exportName: 'OnboardingWorkflow',
       waitForCompletion: true,

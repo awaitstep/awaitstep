@@ -18,6 +18,15 @@ export const LOOP_EXIT_VAR = '_loop_exit'
 // refuses them in inline code inside a loop: a new one goes there too.
 
 /**
+ * The variable a sub-workflow node's started instance is held in. A node's
+ * own variable never has two underscores in a row (`sanitizeIdentifier`
+ * folds them), so no node's name can take this one.
+ */
+export function subWorkflowInstanceVar(varName: string): string {
+  return `${varName}__instance`
+}
+
+/**
  * What a loop binds for the steps in its body, as `inputs` key → the
  * expression the call site passes: the item under its configured name for a
  * forEach, and the iteration index for every kind.

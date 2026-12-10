@@ -138,6 +138,27 @@ describe('generateUniversalWorkflowBundle', () => {
     expect(code).not.toMatch(/cloudflare/i)
   })
 
+  it('keeps a sub-workflow’s instance apart from a step named like it', () => {
+    const code = generateUniversalWorkflow(
+      ir(
+        [
+          node('sub', 'sub_workflow', 'Onboard', { workflowId: 'onboarding', workflowName: 'OnboardingWorkflow' }), // prettier-ignore
+          node('next', 'step', 'Onboard instance', { code: 'return 1' }),
+          node('use', 'step', 'Use', { code: 'const seen = Onboard_instance;', inline: true }),
+        ],
+        {
+          edges: [
+            { id: 'e1', source: 'sub', target: 'next' },
+            { id: 'e2', source: 'next', target: 'use' },
+          ],
+        },
+      ),
+    )
+    // One declaration each: the step's value and the started instance.
+    expect(code.match(/const Onboard_instance = /g)).toHaveLength(1)
+    expect(code.match(/const Onboard__instance = /g)).toHaveLength(1)
+  })
+
   it('emits a provider-neutral call for a sub-script', () => {
     const code = generateUniversalWorkflow(
       ir([

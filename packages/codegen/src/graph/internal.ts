@@ -35,6 +35,7 @@ export {
   LOOP_ROUND_VAR,
   LOOP_TURNS_VAR,
   blockBindingsOf,
+  subWorkflowInstanceVar,
   loopBindings,
 } from '../block-bindings.js'
 export {

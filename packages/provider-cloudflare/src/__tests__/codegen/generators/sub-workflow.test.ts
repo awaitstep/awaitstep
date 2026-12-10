@@ -130,7 +130,7 @@ describe('generateSubWorkflow in script mode', () => {
     // can read `.id`, `.status()`, etc. No second `{ instanceId: ... }` line.
     expect(code).toMatch(/const sub_1 = await env\["ORDER_FULFILLMENT"\]\.create\(\{/)
     expect(code).toContain('params: charge_result')
-    expect(code).not.toContain('sub_1_instance')
+    expect(code).not.toContain('sub_1__instance')
     expect(code).not.toContain('instanceId:')
   })
 

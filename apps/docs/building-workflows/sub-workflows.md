@@ -49,7 +49,7 @@ kebab case (`VendorPayments` → `Vendor-Payments`).
 ### With `waitForCompletion: true` (default)
 
 ```typescript
-const Order_instance = await flow.step('Order (s)--create', () =>
+const Order__instance = await flow.step('Order (s)--create', () =>
   flow.startWorkflow({
     workflow: 'order-fulfillment',
     exportName: 'OrderFulfillment',
@@ -62,7 +62,7 @@ const Order = await flow.step(
   'Order (s)--await',
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
-    const status = await flow.workflowStatus(Order_instance.instanceId, {
+    const status = await flow.workflowStatus(Order__instance.instanceId, {
       workflow: 'order-fulfillment',
       exportName: 'OrderFulfillment',
       input: { id: 1 },
@@ -87,7 +87,7 @@ The second step polls the child. It retries up to 60 times with a 5-second delay
 ### With `waitForCompletion: false`
 
 ```typescript
-const Order_instance = await flow.step('Order (s)--create', () =>
+const Order__instance = await flow.step('Order (s)--create', () =>
   flow.startWorkflow({
     workflow: 'order-fulfillment',
     exportName: 'OrderFulfillment',

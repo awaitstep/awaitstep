@@ -1,6 +1,6 @@
 import type { ValidationError, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
 import { INLINE_TAKEN_NAMES, LOOP_LOCAL_NAMES } from '@awaitstep/ir'
-import { CATCH_ERROR_VAR } from './block-bindings.js'
+import { CATCH_ERROR_VAR, subWorkflowInstanceVar } from './block-bindings.js'
 import { computeVarNames } from './context.js'
 import { bindersAcrossMerges, blockChain, containerArms } from './dag.js'
 import { boundVarNames, exportPlan } from './graph/export-plan.js'
@@ -25,7 +25,7 @@ const INLINE_TAKEN = new Set(INLINE_TAKEN_NAMES)
  *   {@link CATCH_ERROR_VAR}). Inline code runs in the graph's own scope, so
  *   the declaration breaks every generated line after it. The same goes for
  *   a module node's import (`$<name>`) and a sub-workflow's instance
- *   (`<name>_instance`). Importing a runtime name from
+ *   (`<name>__instance`). Importing a runtime name from
  *   `#awaitstep/runtime` under its own name is fine: it merges with the
  *   generated import.
  */
@@ -62,7 +62,7 @@ export function generatedNameProblems(
     const name = varNames.get(other.id)
     if (!name) continue
     perNode.add(`$${name}`)
-    if (other.type === 'sub_workflow') perNode.add(`${name}_instance`)
+    if (other.type === 'sub_workflow') perNode.add(subWorkflowInstanceVar(name))
   }
   const labels = new Map(ir.edges.map((edge) => [`${edge.source}\0${edge.target}`, edge.label]))
   /** The names the blocks around a node bind beside it. */

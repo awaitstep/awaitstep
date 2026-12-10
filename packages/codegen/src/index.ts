@@ -223,6 +223,7 @@ export {
   LOOP_RESULTS_VAR,
   LOOP_ROUND_VAR,
   LOOP_EXIT_VAR,
+  subWorkflowInstanceVar,
   CATCH_ERROR_VAR,
   CATCH_BINDINGS,
   loopBindings,

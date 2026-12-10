@@ -193,7 +193,7 @@ describe('generatedNameProblems: inline steps', () => {
 
   it.each([
     ['$Fetch', node('f', 'step', 'Fetch', { code: 'return 1' })],
-    ['Child_instance', node('c', 'sub_workflow', 'Child', { workflowId: 'w2' })],
+    ['Child__instance', node('c', 'sub_workflow', 'Child', { workflowId: 'w2' })],
   ])('refuses `%s`, which generated code binds for another node', (name, other) => {
     expect(generatedNameProblems(inline(`const ${name} = 1`, other))[0]?.message).toBe(
       `Inline step "Prepare" declares \`${name}\`, which generated code uses. Rename it.`,
