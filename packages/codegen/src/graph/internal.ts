@@ -30,6 +30,10 @@ export {
   CATCH_BINDINGS,
   CATCH_ERROR_VAR,
   LOOP_COUNTER_VAR,
+  LOOP_EXIT_VAR,
+  LOOP_RESULTS_VAR,
+  LOOP_ROUND_VAR,
+  LOOP_TURNS_VAR,
   blockBindingsOf,
   loopBindings,
 } from '../block-bindings.js'

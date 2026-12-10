@@ -219,6 +219,10 @@ export { moduleInputReads, moduleInputNames } from './module-inputs.js'
 export type { ModuleInputReads } from './module-inputs.js'
 export {
   LOOP_COUNTER_VAR,
+  LOOP_TURNS_VAR,
+  LOOP_RESULTS_VAR,
+  LOOP_ROUND_VAR,
+  LOOP_EXIT_VAR,
   CATCH_ERROR_VAR,
   CATCH_BINDINGS,
   loopBindings,
@@ -261,7 +265,7 @@ export { generateHttp } from './graph/generators/http.js'
 export { generateWaitForEvent } from './graph/generators/wait-for-event.js'
 export { generateTryCatch } from './graph/generators/try-catch.js'
 export { generateLoop } from './graph/generators/loop.js'
-export { generateBreak, enterLoop, exitLoop } from './graph/generators/break.js'
+export { generateBreak } from './graph/generators/break.js'
 export { generateParallel } from './graph/generators/parallel.js'
 export { isJsonLiteralBody } from './graph/generators/http-body.js'
 export {

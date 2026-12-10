@@ -143,6 +143,17 @@ The **Exit** node leaves a loop early. It has an optional **Condition**. With a 
 if (Check.done) break
 ```
 
+Inside a **Parallel**'s path in a loop, an Exit can't stop the other paths already running. It ends its own path and makes this pass the last: the other paths finish, then the loop stops. That pass's value stays in the loop's list.
+
+```typescript
+if (Check.done) {
+  _loop_exit = true
+  return
+} // in the path
+// …after every path has settled:
+if (_loop_exit) break
+```
+
 Outside a loop, an Exit node ends the surrounding body.
 
 :::tip

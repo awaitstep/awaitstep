@@ -163,6 +163,47 @@ describe('generatedNameProblems: inline steps', () => {
     )
   })
 
+  function inlineIn(container: WorkflowIR['nodes'][number], label: string, code: string) {
+    return {
+      metadata: META,
+      nodes: [container, node('i', 'step', 'Prepare', { code, inline: true })],
+      edges: [{ id: 'e1', source: container.id, target: 'i', label }],
+      entryNodeId: container.id,
+    } satisfies WorkflowIR
+  }
+  const loop = node('L', 'loop', 'Repeat', { loopType: 'while', condition: 'true' })
+  const tryCatch = node('T', 'try_catch', 'Guard', {})
+
+  it.each([
+    ['_loop_i', loop, 'body'],
+    ['_loop_turns', loop, 'body'],
+    ['_results', loop, 'body'],
+    ['_round', loop, 'body'],
+    ['_loop_exit', loop, 'body'],
+    ['err', tryCatch, 'catch'],
+  ])('refuses `%s` inside the block that binds it', (name, container, label) => {
+    expect(generatedNameProblems(inlineIn(container, label, `const ${name} = 1`))).toEqual([
+      {
+        path: 'nodes.i.data.code',
+        nodeId: 'i',
+        message: `Inline step "Prepare" declares \`${name}\`, which generated code uses. Rename it.`,
+      },
+    ])
+  })
+
+  it.each([
+    ['$Fetch', node('f', 'step', 'Fetch', { code: 'return 1' })],
+    ['Child_instance', node('c', 'sub_workflow', 'Child', { workflowId: 'w2' })],
+  ])('refuses `%s`, which generated code binds for another node', (name, other) => {
+    expect(generatedNameProblems(inline(`const ${name} = 1`, other))[0]?.message).toBe(
+      `Inline step "Prepare" declares \`${name}\`, which generated code uses. Rename it.`,
+    )
+  })
+
+  it('accepts `err` in a try block, where nothing binds it', () => {
+    expect(generatedNameProblems(inlineIn(tryCatch, 'try', 'const err = 1'))).toEqual([])
+  })
+
   it('leaves step modules alone', () => {
     const ir = inline('x')
     ir.nodes[0]!.data = { code: 'export default async function Prepare() { const step = 1 }' }

@@ -1,6 +1,10 @@
 import { maxLoopIterations, type WorkflowIR, type WorkflowNode } from '@awaitstep/ir'
 import {
   LOOP_COUNTER_VAR,
+  LOOP_EXIT_VAR,
+  LOOP_RESULTS_VAR,
+  LOOP_ROUND_VAR,
+  LOOP_TURNS_VAR,
   blockChain,
   childContext,
   containerArms,
@@ -11,18 +15,10 @@ import {
   type GenerationContext,
 } from '../internal.js'
 import { collectChain } from './branch.js'
-import { enterLoop, exitLoop } from './break.js'
 import { nodeYieldsValue } from '../export-plan.js'
 // STEP_CALL_RE is non-global: `.test` on a global regex advances `lastIndex`,
 // so a second loop in the same workflow could see no step calls at all.
 import { prepareContainerContext, indentCode, STEP_CALL_RE } from './container-utils.js'
-
-/** A `while` loop's own count of its turns, in generated code. */
-const LOOP_TURNS_VAR = '_loop_turns'
-/** The loop's value: one entry per round. */
-const RESULTS_VAR = '_results'
-/** The value of the round under way: the last one a node in the body gave, or null. */
-const ROUND_VAR = '_round'
 
 // Pre-compiled regex for step name suffixing (hot path in large workflows):
 // every step primitive's name, a wait's through `waitForEventOrTimeout` too.
@@ -74,13 +70,15 @@ export function generateLoop(
   // A body step is a module: it reads the item and the index as `inputs`.
   // With a list to build, every node in the body that gives a value makes it
   // the round's (see `withRoundValue`), so the list has one entry per round.
+  const exitUse = { used: false }
   const bodyCtx: GenerationContext = {
     ...childContext(ctx, loopBindings(node)),
-    loopRound: usesOutput ? ROUND_VAR : undefined,
+    loopRound: usesOutput ? LOOP_ROUND_VAR : undefined,
+    loopExit: { leave: 'break;', flag: LOOP_EXIT_VAR, setsFlag: false, use: exitUse },
   }
-  enterLoop()
-  const rawBody = bodyChain.map((child) => generateNode(child, ir, bodyCtx)).join('\n')
-  exitLoop()
+  const generatedBody = bodyChain.map((child) => generateNode(child, ir, bodyCtx)).join('\n')
+  // An Exit in a parallel's arm sets the round's stop flag: declare it once per round.
+  const rawBody = exitUse.used ? `let ${LOOP_EXIT_VAR} = false;\n${generatedBody}` : generatedBody
 
   // A body with a step, sleep or wait runs as plain code with those as steps
   // of their own, named per round: never inside another step. Their names
@@ -95,7 +93,7 @@ export function generateLoop(
   const suffixed = needsStepCounter ? suffixStepNames(rawBody, counterVar) : rawBody
   // The round's value is pushed in `finally`, so the round that hit a Break counts too.
   const roundBody = usesOutput
-    ? `let ${ROUND_VAR} = null;\ntry {\n${indentCode(suffixed, 2)}\n} finally {\n  ${RESULTS_VAR}.push(${ROUND_VAR});\n}`
+    ? `let ${LOOP_ROUND_VAR} = null;\ntry {\n${indentCode(suffixed, 2)}\n} finally {\n  ${LOOP_RESULTS_VAR}.push(${LOOP_ROUND_VAR});\n}`
     : suffixed
   const indentedBody = indentCode(roundBody, 4)
   const hasBody = indentedBody.trim().length > 0
@@ -152,16 +150,18 @@ export function generateLoop(
       loopLines.push(`  // Unknown loop type: ${loopType}`)
   }
 
-  const opening = usesOutput ? `  const ${RESULTS_VAR} = [];\n` : ''
-  const closing = usesOutput ? `\n  return ${RESULTS_VAR};` : ''
+  const opening = usesOutput ? `  const ${LOOP_RESULTS_VAR} = [];\n` : ''
+  const closing = usesOutput ? `\n  return ${LOOP_RESULTS_VAR};` : ''
   const body = `{\n${opening}${loopLines.join('\n')}${closing}\n}`
   const prefix = usesOutput ? `const ${ctx.varName(node.id)} = ` : ''
 
   if (mode === 'script') {
     // A function has no steps: the loop is plain code. With a value, an IIFE
     // scopes the list and hands it to a `const X = ...` the export pass can see.
+    // Without one, a block keeps a `while` loop's counter to itself, so two
+    // loops side by side, or inline code after one, don't redeclare it.
     if (usesOutput) return `${prefix}await (async () => ${body})();`
-    return loopLines.map((l) => l.replace(/^ {2}/, '')).join('\n')
+    return body
   }
   // Steps, sleeps or waits in the body: plain code around them, reported to
   // the run as one block. Inline code only: one step keeps the whole loop,

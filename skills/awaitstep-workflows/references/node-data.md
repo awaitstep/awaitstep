@@ -154,7 +154,8 @@ than fail the run.
 ### `break`
 
 `data.condition` — JS expression; empty breaks unconditionally. Place inside a
-loop (usually in a branch). No output.
+loop (usually in a branch). In a parallel's arm inside a loop it ends that arm,
+and the loop stops after the other arms finish this round. No output.
 
 ### `wait_for_event`
 

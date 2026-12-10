@@ -146,7 +146,7 @@ const Each_order = await flow.block('Each order (lp)', async () => {
 
 ## break
 
-Exit a loop early. The node is called **Exit** on the canvas. Outside a loop it ends the run of the surrounding body.
+Exit a loop early. The node is called **Exit** on the canvas. In a Parallel's path inside a loop it ends that path, and the loop stops once the other paths finish. Outside a loop it ends the run of the surrounding body.
 
 **Config:**
 

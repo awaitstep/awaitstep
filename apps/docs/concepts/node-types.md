@@ -141,7 +141,7 @@ A `times` loop uses `for (let _loop_i = 0; _loop_i < 3; _loop_i++)`, and a `whil
 
 ## break
 
-Exit a loop early, optionally based on a condition. The node is called **Exit** on the canvas. Outside a loop it ends the run of the surrounding body.
+Exit a loop early, optionally based on a condition. The node is called **Exit** on the canvas. In a Parallel's path inside a loop it ends that path, and the loop stops once the other paths finish. Outside a loop it ends the run of the surrounding body.
 
 | Field       | Type         | Required | Description                                                      |
 | ----------- | ------------ | -------- | ---------------------------------------------------------------- |

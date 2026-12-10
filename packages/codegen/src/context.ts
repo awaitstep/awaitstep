@@ -46,6 +46,29 @@ export interface GenerationContext {
    * last value given.
    */
   readonly loopRound?: string
+  /**
+   * Inside a loop's body: how an Exit leaves the loop from here. In the body
+   * itself `leave` is `break;`. A parallel's arm is a function of its own, so
+   * there `leave` sets `flag` (declared once per round) and ends the arm, and
+   * the parallel leaves the loop once all its arms have settled.
+   */
+  readonly loopExit?: LoopExit
+}
+
+export interface LoopExit {
+  /** The statement that leaves the loop from this point. */
+  readonly leave: string
+  /** The round's stop flag, set from inside a parallel's arm. */
+  readonly flag: string
+  /** True in a parallel's arm, where `leave` sets the flag. */
+  readonly setsFlag: boolean
+  /**
+   * Set once the generated code in this scope reads or sets the flag: by an
+   * Exit that sets it, or by a parallel that checks it after its arms. The
+   * loop declares the flag only then; never found by searching the code,
+   * which holds the user's own inline code too.
+   */
+  readonly use: { used: boolean }
 }
 
 export interface GenerationContextOptions {

@@ -32,7 +32,7 @@ const builtinGeneratorFns: Record<BuiltinNodeType, (args: NodeGeneratorArgs) => 
   wait_for_event: ({ node, ir, ctx, recurse }) => generateWaitForEvent(node, ir, ctx, recurse),
   try_catch: ({ node, ir, ctx, recurse }) => generateTryCatch(node, ir, ctx, recurse),
   loop: ({ node, ir, ctx, recurse, mode }) => generateLoop(node, ir, ctx, recurse, mode),
-  break: ({ node }) => generateBreak(node),
+  break: ({ node, ctx }) => generateBreak(node, ctx),
   sub_workflow: ({ node, ctx, mode }) => generateSubWorkflow(node, ctx, mode),
   sub_script: ({ node, ctx, mode }) => generateSubScript(node, ctx, mode),
 }

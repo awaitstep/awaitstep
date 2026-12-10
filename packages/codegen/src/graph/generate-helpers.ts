@@ -133,15 +133,18 @@ export function generateNodeCode(
  * A node's code inside a loop's body, followed by the line that makes its
  * value the round's: only for a node that gives a value and whose code
  * declares it in this scope. A wait sets it itself, before its arms run, so a
- * value one of its arms gives comes later and wins.
+ * value one of its arms gives comes later and wins; a parallel sets it itself
+ * too, before an Exit in one of its arms can leave the loop.
  */
+const SETS_OWN_ROUND: ReadonlySet<string> = new Set(['wait_for_event', 'parallel'])
+
 function withRoundValue(
   code: string,
   node: WorkflowNode,
   ir: WorkflowIR,
   ctx: GenerationContext,
 ): string {
-  if (!ctx.loopRound || node.type === 'wait_for_event' || !nodeYieldsValue(ir, node)) return code
+  if (!ctx.loopRound || SETS_OWN_ROUND.has(node.type) || !nodeYieldsValue(ir, node)) return code
   const varName = ctx.varName(node.id)
   if (!declaresBinding(code, varName)) return code
   return `${code}\nif (${varName} !== undefined) ${ctx.loopRound} = ${varName};`

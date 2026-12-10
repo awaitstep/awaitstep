@@ -4,6 +4,19 @@
  * container body references. A loop item with one of these names would hide
  * it inside the loop.
  */
+/**
+ * The names a loop's generated code binds around its body: its counters, its
+ * list of values, the round's value and an Exit's stop flag. Inline code in
+ * the body runs in that scope, so it may not declare them.
+ */
+export const LOOP_LOCAL_NAMES: readonly string[] = [
+  '_loop_i',
+  '_loop_turns',
+  '_loop_exit',
+  '_results',
+  '_round',
+]
+
 export const GENERATED_BODY_NAMES: readonly string[] = [
   'env',
   'event',
@@ -13,10 +26,7 @@ export const GENERATED_BODY_NAMES: readonly string[] = [
   'flow',
   'stepArgs',
   'waitForEventOrTimeout',
-  '_loop_i',
-  '_loop_turns',
-  '_results',
-  '_round',
+  ...LOOP_LOCAL_NAMES,
   'err',
 ]
 
