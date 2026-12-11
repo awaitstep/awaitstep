@@ -82,8 +82,14 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
         workspaceId: workflow.workspaceId,
       })
       if (workflow.currentVersionId) {
-        const ver = await api.getVersion(workflow.id, workflow.currentVersionId)
-        await api.createVersion(copy.id, { ir: JSON.parse(ver.ir) })
+        try {
+          const ver = await api.getVersion(workflow.id, workflow.currentVersionId)
+          await api.createVersion(copy.id, { ir: JSON.parse(ver.ir) })
+        } catch (error) {
+          // A copy the save refused (over the node limit, say) is not left behind empty.
+          await api.deleteWorkflow(copy.id).catch(() => undefined)
+          throw error
+        }
       }
       return copy
     },
