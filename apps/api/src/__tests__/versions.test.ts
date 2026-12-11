@@ -615,6 +615,49 @@ describe('version routes', () => {
       ])
     })
 
+    it('refuses what the generated code could not run, as the editor’s Save does', async () => {
+      const at = (id: string, type: string, data: Record<string, unknown>) => ({
+        ...validIR.nodes[0],
+        id,
+        name: id,
+        type,
+        data,
+      })
+      const res = await app.request(url('/api/workflows/wf-1/versions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ir: {
+            ...validIR,
+            nodes: [
+              at('each_invoice', 'loop', {
+                loopType: 'forEach',
+                collection: '[1, 2]',
+                itemVar: 'invoice',
+              }),
+              // Inline code in a loop's body: it takes the loop's own stop
+              // flag, and its `return` would end the loop on the first round.
+              at('tally_item', 'step', {
+                inline: true,
+                code: 'const _loop_exit = invoice ? 1 : 0\nreturn { counted: _loop_exit }',
+              }),
+            ],
+            edges: [{ id: 'body', source: 'each_invoice', target: 'tally_item', label: 'body' }],
+            entryNodeId: 'each_invoice',
+          },
+        }),
+      })
+      expect(res.status).toBe(400)
+      const body = (await res.json()) as { error: string; details: { message: string }[] }
+      expect(body.error).toBe('Invalid IR')
+      expect(body.details.map((problem) => problem.message)).toEqual([
+        'Inline step "tally_item" declares `_loop_exit`, which generated code uses. Rename it.',
+        'Inline step "tally_item" returns while more is still to run: the `return` ends the run (or the loop or parallel path it is in) there and skips the rest. Remove the `return`, or make it a module step.',
+      ])
+      const stored = await mockDb.listVersionsByWorkflow('wf-1')
+      expect(stored.data).toEqual([])
+    })
+
     it('refuses an arm that leads straight into a node another path also reaches', async () => {
       const at = (id: string, name: string, type = 'step') => ({
         ...validIR.nodes[0],

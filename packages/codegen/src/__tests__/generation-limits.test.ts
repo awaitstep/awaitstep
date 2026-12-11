@@ -12,6 +12,7 @@ import {
   MAX_REPEATED_NODES,
   generationLimitProblems,
 } from '../generation-limits.js'
+import { generatedCodeProblems } from '../generated-code-problems.js'
 import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
 
 const node = (id: string, type: string, data: Record<string, unknown> = {}): WorkflowNode => ({
@@ -146,6 +147,24 @@ describe('generation limits', () => {
       },
     ])
     expect(() => generateUniversalWorkflow(ir)).toThrow(GenerateInputError)
+  })
+
+  it('is all a save reports for a graph past them, whatever else is wrong with it', () => {
+    // The innermost step also takes a name the generated code uses: on its
+    // own a problem, but one found by walking the graph as the generator would.
+    const taken = (levels: number): WorkflowIR => {
+      const ir = nested(levels)
+      return {
+        ...ir,
+        nodes: ir.nodes.map((n) =>
+          n.id === 's' ? { ...n, data: { inline: true, code: 'const flow = 1' } } : n,
+        ),
+      }
+    }
+    expect(generatedCodeProblems(taken(MAX_CONTAINER_NESTING)).map((p) => p.nodeId)).toEqual(['s'])
+    expect(generatedCodeProblems(taken(MAX_CONTAINER_NESTING + 1))).toEqual(
+      generationLimitProblems(taken(MAX_CONTAINER_NESTING + 1)),
+    )
   })
 
   it.each([
