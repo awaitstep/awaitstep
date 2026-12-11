@@ -73,6 +73,10 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
   const duplicate = useMutation({
     meta: { toast: { success: `${Word} duplicated`, error: `Couldn’t duplicate the ${word}` } },
     mutationFn: async () => {
+      // Read before anything is created: a version that can't be read makes no copy.
+      const ir = workflow.currentVersionId
+        ? (JSON.parse((await api.getVersion(workflow.id, workflow.currentVersionId)).ir) as unknown)
+        : undefined
       const copy = await api.createWorkflow({
         name: `${workflow.name} (copy)`,
         // None is null from the API, which the create refuses.
@@ -81,12 +85,12 @@ export function useWorkflowActions(workflow: WorkflowActionsItem) {
         // The copy stays beside the original, not in the project's first workspace.
         workspaceId: workflow.workspaceId,
       })
-      if (workflow.currentVersionId) {
+      if (ir !== undefined) {
         try {
-          const ver = await api.getVersion(workflow.id, workflow.currentVersionId)
-          await api.createVersion(copy.id, { ir: JSON.parse(ver.ir) })
+          await api.createVersion(copy.id, { ir })
         } catch (error) {
-          // A copy the save refused (over the node limit, say) is not left behind empty.
+          // A copy the save refused (over the node limit, or stored before one
+          // of the save's rules) is not left behind empty.
           await api.deleteWorkflow(copy.id).catch(() => undefined)
           throw error
         }
