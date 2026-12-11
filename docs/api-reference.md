@@ -393,8 +393,8 @@ export default async function sample_step({ env, event, inputs, ctx }) {
 - **A body is still accepted.** Code without `export default` (an older version, an older client, an agent writing statements) is wrapped into the module on save and on load — imports to the top, `const { … } = inputs;` for the earlier steps and the container bindings (`item`, `index: _loop_i`, `error: err`) it named bare — so the version is stored in module form from its next save and generates as it always did. A body that declares one of the module's own parameter names (`const ctx = …`) runs nested inside the function, so the declaration cannot clash. Re-posting an old body-shaped document unchanged is still a no-op save.
 - **Inline is the exception**: `inline: true` keeps raw statements pasted into the surrounding scope, no signature, no module; an inline step holding a module is refused. Because it shares that scope, an inline step may not declare or import at its top level a name the generated code binds beside it (`env`, `event`, `flow`, `step`, `stepArgs`, `waitForEventOrTimeout`, `createWorkflowContext`, `createInlineHost`, `createAwaitstepPlatform`, `platform`; inside a loop also `_loop_i`, `_loop_turns`, `_loop_exit`, `_results` and `_round`, and inside a catch block `err`; nor another node's `$<name>`, a step module's import, or a sub-workflow's `<name>__instance`): Check lists it on the step and a deploy answers `400` with ``Inline step "<name>" declares `step`, which generated code uses. Rename it.`` (or ``… imports `stepArgs` from "<module>", which generated code uses. Rename it with `as`.``). A declaration inside a block or a nested function, or in a comment or string, doesn't count. Importing a runtime name from `#awaitstep/runtime` under its own name is fine: imports of one module are merged into one statement in the generated file, and a name bound to two different modules is refused (two type-only imports are let through; they are erased at build).
 - **A node runs where it is connected**: the generated code runs a node that a container's chain stops at (a join, or a node after a fan-out) after the outermost container. So a node reached from inside a loop's body, or one that not every way through that container reaches, is refused: a branch with no else path counts the run no path matches, and a try/catch counts its catch path. Check lists it on the node and a deploy answers `400` with `"<node>" is connected inside "<container>" (after "<previous>"), but would run after it instead. Connect it to one node inside "<container>", or to the "then" connection of the container whose paths it joins.` The join of a top-level Parallel's or try/catch's paths, a node after the merge of a branch with an else path, and a path joining its container's `then` node are fine.
-- **Containers nest at most 50 deep**: a branch, loop, parallel, try/catch or wait inside 50 others is refused, as the code generator recurses once per level. Check lists it on that container and a deploy answers `400` with `"<container>" sits inside 50 other containers, the most there can be. Flatten them, or move the inner part into a sub-workflow.`
-- **At most 2,000 repeated nodes**: when a branch's paths (or a wait's) rejoin, the nodes after the rejoin are written into every path, so rejoins in a row double the code each time. Check lists the usual shape on the last branch; whatever the shape, generation stops past 2,000 extra copies and a deploy answers `400`/`422` with `Too many paths rejoin one after another…`.
+- **Containers nest at most 50 deep**: a branch, loop, parallel, try/catch or wait inside 50 others is refused, as the code generator recurses once per level. `POST /versions` and a revert answer `400 Invalid IR` with the message below; Check lists it on that container and a deploy answers `400` with `"<container>" sits inside 50 other containers, the most there can be. Flatten them, or move the inner part into a sub-workflow.`
+- **At most 2,000 repeated nodes**: when a branch's paths (or a wait's) rejoin, the nodes after the rejoin are written into every path, so rejoins in a row double the code each time. A path that leads straight into the rejoin counts, and so do a wait's two selectors naming one node. Past 2,000 extra copies, `POST /versions` and a revert answer `400 Invalid IR`, Check lists it on the last branch, and a deploy answers `400`/`422` with `Too many paths rejoin one after another…`.
 - `event.payload` is the request body and `ctx.attempt` the attempt number. There is no `step`.
 
 ### The HTTP entry: `handlers/fetch.ts`
@@ -1245,6 +1245,12 @@ With `baseGraphHash`, the save only goes through while the latest version's `gra
 
 A document's `runtime.files` seeds the project-file table only on a workflow's first version and only while the table is empty (an import); every path it would create is held to the path, handler and manifest rules a `PUT /files` write meets, so a generated path, one under `steps/`, a handler look-alike (`handlers/Fetch.ts`) or an invalid `package.json` answers `422` `{ error: "Invalid project file path", details: [{ path, message }] }` (or `400` where the IR schema catches it first) and nothing is saved. Inline `runtime.triggerCode` / `runtime.dependencies` are honoured on a workflow's first version and, after that, only while the latest stored version itself carries that setting (see [Project files](#project-files)); the same holds for a `runtime.files` snapshot. A field the latest stored version does not carry — one it dropped when the file that owns it was created, one deleted since, or one the workflow never had — is ignored, and a document that differs from the current version only by such a field is an unchanged save (`200`, nothing written). To add trigger code, a dependency or a file to an existing workflow, write `handlers/…`, `package.json` or the file with `PUT /files`.
 
+How big a workflow or function may be is checked first:
+
+- **At most 300 nodes and 1,000 connections**, whatever the node limit: past either, `400 Invalid IR` with `details: [{ "path": "nodes", "message": "A workflow can have at most 300 nodes; this one has 301. Move part of it into a sub-workflow." }]` (or `"path": "edges"` and `…at most 1,000 connections…`). Branch conditions are capped at 1,000 across the document too (`…at most 1,000 branch conditions…`). Check and a deploy refuse the same. These ceilings are fixed.
+- **The node limit**: each organization's own, at or under the ceiling: 100 unless the install sets `WORKFLOW_NODE_LIMIT` or an instance owner sets one in Instance settings (50 to 300); on Cloud it follows the plan. Over it, `422 { "error": "Too many nodes", "details": [{ "path": "nodes", "message": "This workflow has 101 nodes, and the limit is 100. Remove 1 node, or move part of it into a sub-workflow." }] }`. A workflow already over a limit lowered since still saves while it has no more nodes than its latest version, and keeps deploying.
+- **Nesting and rejoins**: containers nested more than 50 deep, or branches rejoining so often in a row that more than 2,000 extra node copies would be written, are `400 Invalid IR` with the messages in [A step is a module](#a-step-is-a-module).
+
 A Trigger node must start runs some way: with HTTP off and no schedules the save is `400` (`details[0].path` is `trigger`). A workflow that needs neither drops the node.
 
 Cloudflare's rules of Workflows are checked on save, and again on deploy and test start. Each refusal is `400 Invalid IR`, with the node's id in `details[].nodeId` and the field in `details[].path`:
@@ -1301,6 +1307,8 @@ A version that is not this workflow's answers `404`.
 ### `POST /workflows/:workflowId/versions/:versionId/revert`
 
 Revert to a previous version. Creates a new version with the target version's IR and sets it as the current version.
+
+A revert is judged as a save of that IR: past the size ceilings it answers `400 Invalid IR`, and with more nodes than both the node limit and the current latest version `422 Too many nodes`, with the same `details` as [`POST /versions`](#post-workflowsworkflowidversions). Nothing is written then.
 
 **Permission:** `workflows:write`
 
@@ -4179,12 +4187,16 @@ environment and can't be changed here.
   "lockedSwitches": {
     "landing": { "reason": "Switched off in this install’s configuration", "on": false }
   },
-  "defaultRegistryUrl": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry"
+  "defaultRegistryUrl": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry",
+  "nodeLimit": null,
+  "defaultNodeLimit": 100
 }
 ```
 
 `registryUrl` is the node registry an owner chose, or `null` for the one the
 install is configured with (`defaultRegistryUrl`, from `REGISTRY_URL`).
+`nodeLimit` is the most nodes a workflow or function may hold, or `null` for
+the configured limit (`defaultNodeLimit`, from `WORKFLOW_NODE_LIMIT`, else 100).
 `lockedSwitches` names the feature
 switches that can't be changed, with the reason and where each is held:
 `on: false` for one the install's configuration turned off, `on: true` for
@@ -4204,6 +4216,7 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
   "disabledFeatures": ["playground"],
   "auditLog": false,
   "registryUrl": "https://nodes.acme.com/registry",
+  "nodeLimit": 150,
   "setupDone": true
 }
 ```
@@ -4234,6 +4247,10 @@ Any of the fields below; only the ones sent change. Unknown fields are `400`.
   only, with no port, credentials, query or fragment, and not a private,
   loopback or local host (`400` with the reason). Redirects from it are refused.
   `null` goes back to `REGISTRY_URL`.
+- `nodeLimit`: the most nodes a workflow or function may hold, in every
+  organization, a whole number from 50 to 300 (`400` with
+  `"field": "nodeLimit"` otherwise). `null` goes back to the configured limit.
+  Workflows already over a lower value keep saving while they add no nodes.
 - `setupDone: true` marks first-run setup as done; it can't be undone.
 
 Answers `{ "ok": true }`. Other API processes follow within 30 seconds.
