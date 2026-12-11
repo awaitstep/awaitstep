@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { Edge } from '@xyflow/react'
 import {
   BUILTIN_NODE_TYPE_LIST,
+  MAX_GRAPH_NODES,
   NO_WAY_TO_START_MESSAGE,
   NodeRegistry,
   type NodeDefinition,
@@ -55,6 +56,26 @@ describe('validateWorkflowForPublish', () => {
   // ── Workflow-level ──
 
   describe('workflow-level', () => {
+    it.each([
+      ['in a row', false],
+      ['looping back on itself', true],
+    ])(
+      'says a graph past the node ceiling alone, before the checks that walk it (%s)',
+      (_, loops) => {
+        const count = MAX_GRAPH_NODES + 1
+        const nodes = Array.from({ length: count }, (_, i) =>
+          makeStepNode(`s${i}`, { name: `s${i}` }),
+        )
+        const edges = nodes.slice(1).map((node, i) => makeEdge(`s${i}`, node.id))
+        if (loops) edges.push(makeEdge(`s${count - 1}`, 's0'))
+        const result = validateWorkflowForPublish(makeMetadata(), nodes, edges)
+        expect(result.canPublish).toBe(false)
+        expect(result.issues.map((issue) => issue.message)).toEqual([
+          `A workflow can have at most ${MAX_GRAPH_NODES} nodes; this one has ${count}. Move part of it into a sub-workflow.`,
+        ])
+      },
+    )
+
     it.each([
       ['empty', ''],
       ['only whitespace', '   '],

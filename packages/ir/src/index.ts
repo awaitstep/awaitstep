@@ -683,6 +683,17 @@ export {
   MAX_STEP_RETRIES,
   maxLoopIterations,
 } from './ceilings.js'
+export {
+  DEFAULT_NODE_LIMIT,
+  MAX_GRAPH_EDGES,
+  MAX_GRAPH_NODES,
+  MAX_NODE_LIMIT,
+  MIN_NODE_LIMIT,
+  NODE_LIMIT_RULE,
+  graphSizeProblem,
+  isNodeLimit,
+  nodeLimitProblem,
+} from './graph-size.js'
 
 export {
   DEFAULT_DEPLOY_LOGGING,
