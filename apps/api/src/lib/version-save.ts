@@ -17,6 +17,7 @@ import { foldProjectFiles, stripProjectOwnedRuntime } from './runtime-fold.js'
 import { toFileSwaps, triggerEntryWrites, type EntrySwap } from './trigger-entry-files.js'
 import { toWorkflowFileRows } from './project-files.js'
 import { workflowLibraryUses } from './library-fold.js'
+import { workflowCalls } from './call-references.js'
 import { normalizeStepModules } from '@awaitstep/codegen'
 import { canonicalJson, graphHash } from './graph-hash.js'
 
@@ -147,9 +148,9 @@ function conflictWith(latest: WorkflowVersion | null): VersionSaveResult {
  * Order: fold → unchanged → precondition → write. Unchanged comes before the
  * precondition so a save retried after a lost response, carrying the base it
  * had, answers 200 with its own result instead of a 409. The version, the
- * current-version pointer, the seeded and swapped files and the library
- * usage rows are stored as one unit (`saveVersion`): a refused, lost or
- * failed write leaves every table as it was.
+ * current-version pointer, the seeded and swapped files, the library usage
+ * rows and the call rows are stored as one unit (`saveVersion`): a refused,
+ * lost or failed write leaves every table as it was.
  */
 async function trySave(
   db: DatabaseAdapter,
@@ -190,18 +191,18 @@ async function trySave(
 
   // What follows the version in its unit: the version holds the seeds'
   // content, so the table gets them (a path stored meanwhile is left as it
-  // is), and the usage rows follow the saved document, so Used by and the
-  // delete guard see a draft as soon as it is saved.
+  // is), and the usage and call rows follow the saved document, so Used by,
+  // Delete's warning and the delete guard see a draft as soon as it is saved.
+  const document = withLegacyTriggerCode(
+    foldProjectFiles(input.ir, files, { useSnapshot: false }),
+    input.legacyTriggerCode,
+  )
   const follows = {
     workflowId: input.workflowId,
     seeds,
     swaps: toFileSwaps(input.workflowId, swaps),
-    uses: workflowLibraryUses(
-      withLegacyTriggerCode(
-        foldProjectFiles(input.ir, files, { useSnapshot: false }),
-        input.legacyTriggerCode,
-      ),
-    ),
+    uses: workflowLibraryUses(document),
+    calls: workflowCalls(document),
   }
 
   if (latest && irUnchanged(latest.ir, irString)) {

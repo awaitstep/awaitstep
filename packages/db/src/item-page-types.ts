@@ -127,13 +127,32 @@ export interface ItemLockedLiveRow {
   version: number
 }
 
-/** What Delete takes with it, and what refuses it: locked live versions, or being deployed at all. */
+/** Who calls a workflow or function: how many, and up to two names for the sentence. */
+export interface WorkflowCallers {
+  count: number
+  /** Only callers the viewer may see; the rest are in `count` alone. */
+  first: string[]
+}
+
+/**
+ * Who reads the callers: a person, or an API key as its creator. A caller is
+ * named only in a workspace they can open and, for a workspace key, one of
+ * the key's own (`workspaceIds`).
+ */
+export interface CallerViewer {
+  userId: string
+  workspaceIds?: readonly string[]
+}
+
+/** What Delete takes with it, what refuses it (locked live versions, or being deployed at all), and who calls it. */
 export interface ItemRemovalRow {
   versions: number
   runs: number
   lockedLive: ItemLockedLiveRow[]
   /** The delete's own rule (`stillDeployed`), so the dialog and the delete never disagree. */
   deployed: boolean
+  /** Who calls it: their next deploy breaks when it goes. */
+  calledBy: WorkflowCallers
 }
 
 /** Deploy's head and summary: what goes out, and what it replaces on each account. */
@@ -268,6 +287,19 @@ export interface ItemPageReads {
   ): Promise<ItemDeploymentDetailRow | null>
   /** What is live on each account, newest first. */
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]>
-  /** What deleting it takes with it, and the locked live versions that refuse it. */
-  getItemRemoval(workflowId: string): Promise<ItemRemovalRow | null>
+  /**
+   * What deleting it takes with it, what refuses it, and who calls it (named
+   * only where `viewer` may see them).
+   */
+  getItemRemoval(workflowId: string, viewer: CallerViewer): Promise<ItemRemovalRow | null>
+  /**
+   * Who calls it — every workspace's callers, or only other workspaces' (what
+   * unsharing it breaks) — as a count and up to two names `viewer` may see,
+   * in one statement.
+   */
+  getWorkflowCallers(
+    workflowId: string,
+    viewer: CallerViewer,
+    options?: { otherWorkspacesOnly?: boolean },
+  ): Promise<WorkflowCallers>
 }

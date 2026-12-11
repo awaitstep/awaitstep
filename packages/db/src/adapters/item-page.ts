@@ -13,6 +13,7 @@ import type {
   ItemRunListFields,
   ItemRunsPage,
   ItemVersionFields,
+  WorkflowCallers,
 } from '../item-page-types.js'
 import {
   clampLimit,
@@ -25,6 +26,7 @@ import type { RunsByWorkflowFilter, WorkflowLibraryUpdate } from '../types.js'
 import { staleView } from './deployments.js'
 import {
   aliasedFrom,
+  fieldOf,
   idList,
   isoText,
   jsonArrayOf,
@@ -45,6 +47,12 @@ import {
 } from './item-reads.js'
 import { stillDeployed } from './still-deployed.js'
 import { libraryUpdatesOf, tookPercentile } from './workflow-fields.js'
+import {
+  callersOf,
+  readCallers,
+  type CallerNameable,
+  type CallerOptions,
+} from './workflow-calls.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
@@ -397,8 +405,8 @@ export class ItemPageAdapter extends ItemReads {
     return readJsonArray<ItemLiveAccountRow>(rows[0]?.live)
   }
 
-  /** What Delete takes with it, and the accounts whose live version is locked: each one refuses it. */
-  async removal(workflowId: string): Promise<ItemRemovalRow | null> {
+  /** What Delete takes with it, the accounts whose live version is locked: each one refuses it, and who calls it. */
+  async removal(workflowId: string, nameable: CallerNameable): Promise<ItemRemovalRow | null> {
     const { wf, p } = this.item()
     const lockedLive = jsonArrayOf(
       this.dialect,
@@ -410,6 +418,7 @@ export class ItemPageAdapter extends ItemReads {
       },
       NEWEST_LIVE,
     )
+    const calledBy = callersOf(this.t, this.dialect, wf, { nameable })
     const rows = await this.db
       .with(this.live(workflowId))
       .select({
@@ -417,6 +426,8 @@ export class ItemPageAdapter extends ItemReads {
         runs: this.countOf(this.t.workflowRuns, wf),
         lockedLive: sql`(select ${lockedLive} ${FROM_LIVE} where ${LIVE_LOCKED})`,
         deployed: stillDeployed(this.t, { workflowId }),
+        calledByCount: fieldOf(calledBy.count),
+        calledByFirst: fieldOf(calledBy.first),
       })
       .from(wf)
       .innerJoin(p, eq(p.id, wf.projectId))
@@ -424,11 +435,21 @@ export class ItemPageAdapter extends ItemReads {
       .limit(1)
     const row = rows[0]
     if (!row) return null
+    const { calledByCount, calledByFirst, ...removal } = row
     return {
-      ...row,
-      lockedLive: readJsonArray<ItemLockedLiveRow>(row.lockedLive),
-      deployed: truthy(row.deployed),
+      ...removal,
+      lockedLive: readJsonArray<ItemLockedLiveRow>(removal.lockedLive),
+      deployed: truthy(removal.deployed),
+      calledBy: {
+        count: Number(calledByCount),
+        first: readJsonArray<string>(calledByFirst),
+      },
     }
+  }
+
+  /** Who calls it: every workspace's callers, or only other workspaces' — what unsharing breaks. */
+  callers(workflowId: string, options: CallerOptions): Promise<WorkflowCallers> {
+    return readCallers(this.db, this.t, this.dialect, workflowId, options)
   }
 
   /**

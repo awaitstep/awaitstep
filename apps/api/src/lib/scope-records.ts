@@ -373,7 +373,8 @@ export function workspaceScopeRecord(row: ScopeWorkspaceRow): WorkspaceScopeReco
       ownLock: lock !== null,
       lockedByProject: inheritedLock ? inheritedLock.fromName : null,
       isLastWorkspace: row.siblings === 1,
-      // Nothing calls across workspaces until the Call Workflow node links callers (D-B6-3).
+      // Callers are recorded now, but a workspace delete does not refuse on
+      // them: the caller warning is advisory (workflow delete, unshare).
       sharedInUse: false,
     }),
   }

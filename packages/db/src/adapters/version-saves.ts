@@ -1,5 +1,5 @@
 import { aliasedTable, and, eq, sql, type SQL } from 'drizzle-orm'
-import { isUniqueViolation } from '../db-errors.js'
+import { isForeignKeyViolation, isUniqueViolation } from '../db-errors.js'
 import type {
   VersionSave,
   VersionSaveOutcome,
@@ -12,17 +12,23 @@ import { aliasedFrom, type Dialect } from './json-array.js'
 import type { LibraryUsagesAdapter } from './library-usages.js'
 import type { VersionsAdapter } from './versions.js'
 import type { WorkflowFilesAdapter } from './workflow-files.js'
+import { workflowCallStatements, type WorkflowCallTables } from './workflow-calls.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTable = any
 
-/** How often a version numbered in SQL is tried again after losing its number to another writer. */
-const NUMBERING_ATTEMPTS = 3
+/**
+ * How often a save is tried again after losing a race: a version numbered in
+ * SQL losing its number to another writer, or a workflow it calls deleted
+ * between the call rows' read and their foreign-key check (Postgres).
+ */
+const SAVE_ATTEMPTS = 3
 
 /**
  * A save of a workflow's version with everything that follows it — the
  * current-version pointer, the project files it seeds, swaps or replaces,
- * and the library usage rows — as one unit: all of it is stored, or none.
+ * the library usage rows and the call rows — as one unit: all of it is
+ * stored, or none.
  *
  * A unit cannot branch on what an earlier statement did (D1 runs it as one
  * batch), so every statement after the version write carries its own check
@@ -40,6 +46,7 @@ export class VersionSavesAdapter {
       workflows: AnyTable
       workflowFiles: AnyTable
     },
+    private calls: WorkflowCallTables,
     private versions: VersionsAdapter,
     private files: WorkflowFilesAdapter,
     private usages: LibraryUsagesAdapter,
@@ -48,12 +55,16 @@ export class VersionSavesAdapter {
 
   async save(save: VersionSave): Promise<VersionSaveOutcome> {
     const numbered = save.write.as === 'new' && save.write.version === undefined
+    const calls = (save.calls?.length ?? 0) > 0
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.run(save)
       } catch (err) {
+        if (attempt >= SAVE_ATTEMPTS) throw err
         // Two writers read the same highest number: the loser takes the next.
-        if (numbered && attempt < NUMBERING_ATTEMPTS && isUniqueViolation(err)) continue
+        if (numbered && isUniqueViolation(err)) continue
+        // A called workflow went while the unit ran: tried again, it is no target.
+        if (calls && isForeignKeyViolation(err)) continue
         throw err
       }
     }
@@ -144,6 +155,17 @@ export class VersionSavesAdapter {
           out.push({ kind: 'uses', query })
         }
       }
+      if (save.calls) {
+        for (const query of workflowCallStatements(
+          tx,
+          this.calls,
+          this.dialect,
+          workflowId,
+          save.calls,
+        )) {
+          out.push({ kind: 'calls', query })
+        }
+      }
       return out
     }
 
@@ -182,6 +204,18 @@ export class VersionSavesAdapter {
         stillHeld,
       )) {
         out.push({ kind: 'uses', query })
+      }
+    }
+    if (save.calls) {
+      for (const query of workflowCallStatements(
+        tx,
+        this.calls,
+        this.dialect,
+        workflowId,
+        save.calls,
+        stillHeld,
+      )) {
+        out.push({ kind: 'calls', query })
       }
     }
     return out
@@ -234,7 +268,7 @@ export class VersionSavesAdapter {
   }
 }
 
-type StatementKind = 'hold' | 'version' | 'pointer' | 'cleared' | 'file' | 'uses'
+type StatementKind = 'hold' | 'version' | 'pointer' | 'cleared' | 'file' | 'uses' | 'calls'
 
 interface Statement {
   kind: StatementKind

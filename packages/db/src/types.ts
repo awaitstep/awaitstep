@@ -226,6 +226,11 @@ export interface VersionSave {
   files?: UpsertWorkflowFileData[]
   /** Makes these the workflow's whole set of library uses; left out, the rows stay as they are. */
   uses?: { slugs: string[]; nodeItemIds: string[] }
+  /**
+   * Makes these (ids, or names a deployment went out as) the workflow's whole
+   * set of calls to other workflows; left out, the rows stay as they are.
+   */
+  calls?: string[]
 }
 
 export interface VersionSaveOutcome {

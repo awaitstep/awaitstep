@@ -387,6 +387,8 @@ export function createRouter(
   }
   // Sharing is its own capability in the workflow's own workspace (B6).
   router.put('/workflows/:id/share', requireWorkspaceCan('share'))
+  // Unshare's question is read by whoever may unshare, as each dialog's read is gated by its action.
+  router.get('/workflows/:workflowId/page/unshare-impact', requireWorkspaceCan('share'))
   for (const path of [
     '/workflows/:workflowId/trigger',
     // Calling a function is running it, as a trigger runs a workflow.

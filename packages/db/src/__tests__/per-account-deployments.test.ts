@@ -518,7 +518,9 @@ describe.each([
       })
       await deploy('d-g', 'v-enrich-1', 'c-globex', '2026-10-21T00:00:00.000Z')
       await lock('v-enrich-1')
-      expect(await h.adapter.getItemRemoval('wf-enrich')).toMatchObject({ lockedLive: [] })
+      expect(await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' })).toMatchObject({
+        lockedLive: [],
+      })
       expect(await liveLocked('wf-enrich', 'c-globex', 'org-globex')).toBe(false)
       expect(await h.adapter.hasLockedLiveVersion('wf-enrich')).toBe(false)
       expect(await h.adapter.deleteWorkflow('wf-enrich')).toBe('deleted')

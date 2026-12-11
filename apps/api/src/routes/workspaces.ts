@@ -201,7 +201,7 @@ workspaces.delete('/:id', async (c) => {
   }
   const locks = await db.getWorkspaceLocks(id)
   if (!locks) return c.json({ error: 'Not found' }, 404)
-  // Nothing calls across workspaces until the Call Workflow node links callers (D-B6-3).
+  // A caller warning never refuses a delete: the warning is advisory.
   const can = workspaceCapabilities(c.get('workspaceRole')!, { ...locks, sharedInUse: false })
   const reason =
     can.delete.reason ??

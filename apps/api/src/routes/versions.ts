@@ -43,6 +43,7 @@ import {
   type VersionSaveResult,
 } from '../lib/version-save.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
+import { workflowCalls } from '../lib/call-references.js'
 import { recordAudit, type AuditRecord } from '../lib/audit.js'
 import {
   TOO_MANY_NODES,
@@ -433,17 +434,19 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
     const overLimit = saveNodeLimitProblem(revertedDoc, nodeLimit, target.latestNodes)
     if (overLimit) return c.json({ error: TOO_MANY_NODES, details: [overLimit] }, 422)
   }
-  // The new version, the pointer, the file table and the uses are one unit:
+  // The new version, the pointer, the file table, the uses and the calls are one unit:
   // a failed write never leaves the files reverted under a version that is not.
   const [saved, unreachable] = await Promise.all([
     db.saveVersion({
       workflowId,
       write: { as: 'new', id: nanoid(), ir: targetVersion.ir, createdBy: c.get('userId') },
       files: toWorkflowFileRows(workflowId, snapshotFilesOf(targetVersion.ir)),
-      // The reverted document is current now: its uses replace the ones the
-      // version it replaced recorded, or the delete guard would judge the wrong code.
+      // The reverted document is current now: its uses and calls replace the
+      // ones the version it replaced recorded, or the delete guard and
+      // Delete's warning would judge the wrong code.
       ...(revertedDoc && {
         uses: workflowLibraryUses(withLegacyTriggerCode(revertedDoc, workflow?.triggerCode)),
+        calls: workflowCalls(revertedDoc),
       }),
     }),
     revertedDoc

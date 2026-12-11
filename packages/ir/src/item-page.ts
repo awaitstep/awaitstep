@@ -294,7 +294,21 @@ export interface ItemRemoval {
   lockedLive: ItemLockedLive[]
   /** Still deployed, or being deployed, on an account: Delete is refused until it is taken down. */
   deployed: boolean
+  /** Who calls it, whose next deploy breaks when it goes. */
+  calledBy: ItemCallers
 }
+
+/**
+ * Who calls a workflow or function: how many, and up to two names, enough for
+ * the sentence "Called by Order Flow and 2 more".
+ */
+export interface ItemCallers {
+  count: number
+  first: string[]
+}
+
+/** Who unsharing it breaks: callers in other workspaces, which no longer reach it. */
+export type ItemUnshareImpact = ItemCallers
 
 /** An account whose live version is locked, and that version, to unlock it. */
 export interface ItemLockedLive {
