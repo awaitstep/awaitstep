@@ -309,24 +309,37 @@ export function upstreamScopeOf(
 export const MAX_MERGE_SCOPE_PASSES = 256
 
 /**
+ * And at most this much work in them, in entries read: a pass reads every
+ * node, every hoisted name once per container around it, and every name it
+ * is asked about. A graph of five hundred nodes gets every pass, a larger or
+ * deeper one fewer. A save asks this question of whatever document it is
+ * sent, so its cost follows the document's size and not how its merges are
+ * arranged.
+ */
+export const MAX_MERGE_SCOPE_WORK = 128_000
+
+/**
  * Which node's binding of a name is in scope at a node: the nearest one, in
  * the graph as it is and — for a node at or after a branch's or a wait's
  * merge — once per arm into that merge, since a merge chain is emitted
  * inside every arm it joins (the emitter's `armContext` reads it the same
- * way). Answers the `nodeIds` only; a merge with none of them after it is
- * not recomputed. Lists one binder id per reading that finds one.
+ * way). Answers what is `asked` only, each node with the names asked of it;
+ * a merge with none of those nodes after it is not recomputed. Lists one
+ * binder id per reading that finds one. The graph as it is is read when a
+ * question comes; each merge reading is answered and let go before the next
+ * is made, and only where it differs is kept: holding every pass's index at
+ * once cost memory in proportion to passes × nodes.
  */
 export function bindersAcrossMerges(
   ir: WorkflowIR,
   names: NodeBindings,
   hoisted: (node: WorkflowNode) => boolean,
-  nodeIds: Iterable<string>,
+  asked: ReadonlyMap<string, readonly string[]>,
 ): (nodeId: string, name: string) => string[] {
-  const wanted = new Set(nodeIds)
-  if (wanted.size === 0) return () => []
-  const readings = new Map<string, Array<(name: string) => string | undefined>>()
+  if (asked.size === 0) return () => []
   const main = scopeIndex(ir, names, hoisted)
-  for (const id of wanted) readings.set(id, [(name) => main.binderOf(id, name)])
+  /** Binders a merge reading found that the graph as it is does not: node → name → ids. */
+  const others = new Map<string, Map<string, Set<string>>>()
 
   const blocks = containerArms(ir)
   const incoming = new Map<string, string[]>()
@@ -340,7 +353,10 @@ export function bindersAcrossMerges(
     else outgoing.set(edge.source, [edge.target])
   }
   let passes = 0
+  let work = 0
+  const spent = () => passes >= MAX_MERGE_SCOPE_PASSES || work >= MAX_MERGE_SCOPE_WORK
   for (const [join, sources] of incoming) {
+    if (spent()) break
     // A join at the top level (a plain fan-in) is emitted once; only a merge
     // inside a container's arms is emitted per arm.
     if (sources.length < 2 || !blocks.has(join)) continue
@@ -353,26 +369,36 @@ export function bindersAcrossMerges(
         queue.push(next)
       }
     }
-    const hits = [...wanted].filter((id) => after.has(id))
+    const hits = [...asked.keys()].filter((id) => after.has(id))
     if (hits.length === 0) continue
+    const questions = hits.reduce((sum, id) => sum + asked.get(id)!.length, 0)
     for (const source of new Set(sources)) {
-      if (passes >= MAX_MERGE_SCOPE_PASSES) break
+      if (spent()) break
       passes += 1
+      work += main.work + questions
       const variant: WorkflowIR = {
         ...ir,
         edges: ir.edges.filter((edge) => edge.target !== join || edge.source === source),
       }
       const scope = scopeIndex(variant, names, hoisted)
-      for (const id of hits) readings.get(id)!.push((name) => scope.binderOf(id, name))
+      for (const id of hits) {
+        for (const name of asked.get(id)!) {
+          const binder = scope.binderOf(id, name)
+          if (binder === undefined || binder === main.binderOf(id, name)) continue
+          let byName = others.get(id)
+          if (!byName) others.set(id, (byName = new Map()))
+          const found = byName.get(name)
+          if (found) found.add(binder)
+          else byName.set(name, new Set([binder]))
+        }
+      }
     }
   }
   return (nodeId, name) => {
-    const binders = new Set<string>()
-    for (const read of readings.get(nodeId) ?? []) {
-      const binder = read(name)
-      if (binder !== undefined) binders.add(binder)
-    }
-    return [...binders]
+    if (!asked.has(nodeId)) return []
+    const binder = main.binderOf(nodeId, name)
+    const found = others.get(nodeId)?.get(name)
+    return [...(binder === undefined ? [] : [binder]), ...(found ?? [])]
   }
 }
 
@@ -405,16 +431,26 @@ interface Entry extends ScopeBinding {
   index: number
 }
 
+/** One name in one block: the members' places that bind it, and the nearest binding up to each. */
+interface Reach {
+  places: number[]
+  best: Entry[]
+}
+
+interface ScopeIndex {
+  sorted: WorkflowNode[]
+  /** What building it read: every node, and every hoisted name per container around it. */
+  work: number
+  of(nodeId: string): string[]
+  binders(nodeId: string): ScopeBinding[]
+  binderOf(nodeId: string, name: string): string | undefined
+}
+
 function scopeIndex(
   ir: WorkflowIR,
   names: NodeBindings,
   hoisted: (node: WorkflowNode) => boolean,
-): {
-  sorted: WorkflowNode[]
-  of(nodeId: string): string[]
-  binders(nodeId: string): ScopeBinding[]
-  binderOf(nodeId: string, name: string): string | undefined
-} {
+): ScopeIndex {
   const sorted = topologicalSort(ir)
   const index = new Map(sorted.map((node, i) => [node.id, i]))
   const nodeById = new Map(sorted.map((node) => [node.id, node]))
@@ -426,6 +462,7 @@ function scopeIndex(
   // assigned when the container runs).
   const members = new Map<string, WorkflowNode[]>()
   const hoistedUnder = new Map<string, Entry[]>()
+  let work = sorted.length
   for (const node of sorted) {
     const key = blockKey(blocks.get(node.id))
     const siblings = members.get(key)
@@ -435,6 +472,7 @@ function scopeIndex(
     if (bound.length > 0 && hoisted(node)) {
       for (const block of blockChain(blocks, node.id)) {
         const entries = bound.map((name) => ({ index: index.get(node.id)!, name, nodeId: node.id }))
+        work += entries.length
         const under = hoistedUnder.get(block.owner)
         if (under) under.push(...entries)
         else hoistedUnder.set(block.owner, entries)
@@ -487,28 +525,80 @@ function scopeIndex(
     return [...latest.values()].map(({ name, nodeId: binder }) => ({ name, nodeId: binder }))
   }
 
-  // The nearest binder of one name, by the same walk without building the
-  // whole list: a check asks this for a few names at many nodes.
+  // The nearest binder of one name. A check asks this for a few names at many
+  // nodes, so it is answered from an index (per block and name, the best
+  // binding up to each member) and a walk up the blocks around the node:
+  // walking the members before the node each time cost nodes × nodes on a
+  // long chain, which a save pays on every request. A block is indexed when
+  // a question first reaches it, so a pass that asks about a few nodes does
+  // not index the whole graph.
+  const reach = new Map<string, Map<string, Reach>>()
+  const place = new Map<string, number>()
+  const reachOf = (key: string): Map<string, Reach> => {
+    const known = reach.get(key)
+    if (known) return known
+    const byName = new Map<string, Reach>()
+    const add = (at: number, entry: Entry) => {
+      let held = byName.get(entry.name)
+      if (!held) byName.set(entry.name, (held = { places: [], best: [] }))
+      const last = held.best.at(-1)
+      held.places.push(at)
+      held.best.push(!last || entry.index > last.index ? entry : last)
+    }
+    ;(members.get(key) ?? []).forEach((member, at) => {
+      place.set(member.id, at)
+      const own = index.get(member.id)!
+      for (const name of namesOf(names, member.id)) add(at, { index: own, name, nodeId: member.id })
+      for (const entry of hoistedUnder.get(member.id) ?? []) add(at, entry)
+    })
+    reach.set(key, byName)
+    return byName
+  }
+  /** The nearest binding of `name` among a block's members before `nodeId`. */
+  const boundBefore = (key: string, nodeId: string, name: string): Entry | undefined => {
+    const known = reachOf(key).get(name)
+    if (!known) return undefined
+    // A container the sort left out has no place: every member is before it.
+    const at = place.get(nodeId) ?? Infinity
+    let low = 0
+    let high = known.places.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (known.places[middle]! < at) low = middle + 1
+      else high = middle
+    }
+    return low > 0 ? known.best[low - 1] : undefined
+  }
   const binderOf = (nodeId: string, name: string): string | undefined => {
     if (!index.has(nodeId)) return undefined
     let best: Entry | undefined
-    const consider = (entry: Entry) => {
-      if (entry.name === name && (!best || entry.index > best.index)) best = entry
+    const consider = (entry: Entry | undefined) => {
+      if (entry && (!best || entry.index > best.index)) best = entry
     }
-    const block = blocks.get(nodeId)
-    for (const entry of openingOf(block)) consider(entry)
-    for (const sibling of members.get(blockKey(block)) ?? []) {
-      if (sibling.id === nodeId) break
-      if (namesOf(names, sibling.id).includes(name)) {
-        consider({ index: index.get(sibling.id)!, name, nodeId: sibling.id })
+    // Each block around the node, innermost first: what its members before
+    // the node (then before the container it is in) bind. Bounded as
+    // `blockChain` is, so a malformed graph cannot spin it.
+    const walked = new Set<string>()
+    for (let current = nodeId; ;) {
+      const block = blocks.get(current)
+      consider(boundBefore(blockKey(block), current, name))
+      if (!block || walked.has(block.owner)) break
+      walked.add(block.owner)
+      // A wait's arms can read the wait's own result (see `openingOf`).
+      if (
+        nodeById.get(block.owner)?.type === 'wait_for_event' &&
+        namesOf(names, block.owner).includes(name)
+      ) {
+        consider({ index: index.get(block.owner)!, name, nodeId: block.owner })
       }
-      for (const entry of hoistedUnder.get(sibling.id) ?? []) consider(entry)
+      current = block.owner
     }
     return best?.nodeId
   }
 
   return {
     sorted,
+    work,
     of: (nodeId) => binders(nodeId).map((entry) => entry.name),
     binders,
     binderOf,
