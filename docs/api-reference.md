@@ -300,6 +300,16 @@ Reload and try again" and changes nothing.
 Response: `{ "sharing": { "sharedAt": "2026-10-29T10:00:00.000Z", "sharedBy": { "id": "usr_...", "name": "Ama Mensah" } } }`,
 or `{ "sharing": null }` when off.
 
+A workflow or function records what it calls whenever its latest version is
+saved. Unsharing it does not break a caller in another workspace right away: it
+keeps what is deployed until it is deployed again, and that deploy can no
+longer resolve a target it cannot reach. So an unshare whose response carries
+`brokenCallers` (`{ "count": 3, "first": ["Order Flow", "Billing"] }`) answers
+the callers in other workspaces that the next deploy will break. The warning
+does not block it: the call still unshares. `count` takes in every caller;
+`first` names at most two, and only callers in workspaces the key (or its
+creator) can open, so a workspace key sees the rest as a count alone.
+
 ### `DELETE /workflows/:id`
 
 Delete a workflow.
@@ -309,6 +319,11 @@ Delete a workflow.
 | Param | In   | Required | Description |
 | ----- | ---- | -------- | ----------- |
 | `id`  | path | yes      | Workflow ID |
+
+Response: `{ "ok": true }`, or `{ "ok": true, "brokenCallers": { "count": 3, "first": ["Order Flow", "Billing"] } }`
+when other workflows call it, named as for an unshare above. Deleting it is
+still allowed: the callers keep what is deployed until they are deployed again,
+and that deploy can no longer resolve the target.
 
 Refused with `400` `{ "error": "A live version is locked. Unlock it before deleting." }`
 while a locked version is live on any of the workflow's accounts, and with `409`
@@ -616,8 +631,9 @@ Each item:
 `version` is the deployed version (null for a draft). `canOpen` is whether
 the caller can open `from` (and so the item). `unshare` is whether they may
 unshare it with `PUT /workflows/:id/share`: they need `share` in `from`.
-`usedBy` (the workspaces that call it) stays empty until the Call Workflow
-step records its callers; until then nothing blocks unsharing.
+`usedBy` (the workspaces that call it) is not filled in yet: callers are
+recorded on every save, and Delete and Unshare warn about them, but this list
+does not carry them. Callers never block unsharing.
 
 ### `POST /projects/:id/move`
 
@@ -867,8 +883,8 @@ byHour }, libraryUpdates }`. `libraryUpdates` lists
   endpoint per section (session only; the shapes follow the page): `head` (its name, counts
   and what is live), `overview`, `versions`, `runs` (`?result=failed`),
   `run-statuses?ids=` (1–100, for the rows still going), `deployments`, and, read when
-  they open, `deployments/:deploymentId` (a row's details), `live` (Take down) and
-  `removal` (Delete).
+  they open, `deployments/:deploymentId` (a row's details), `live` (Take down),
+  `removal` (Delete) and `unshare-impact` (who else calls it, as Unshare is pressed).
 - `GET /resources/counts?org=` — `{ installedNodes, variables }` for
   Resources' two tab pills.
 - `GET /connections/accounts?org=` — `{ data: [{ id, name, accountSuffix,
