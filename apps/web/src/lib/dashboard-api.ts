@@ -62,6 +62,8 @@ import type {
   SecondStep,
   KeyTablePage,
   RunHour,
+  ItemCallers,
+  ItemUnshareImpact,
 } from '@awaitstep/ir'
 import type { ListPage } from '../data/dashboard/paged-list'
 import type { WorkspaceAccount } from '../types/dashboard/project-connections'
@@ -1288,11 +1290,16 @@ export const dashboardApi = {
     slugs: WorkspaceSlugs,
     id: string,
     shared: boolean,
-  ): Promise<{ sharing: ApiSharing | null }> {
+  ): Promise<{ sharing: ApiSharing | null; brokenCallers?: ItemCallers }> {
     return request(apiPath`/workflows/${id}/share` + query(slugs), {
       method: 'PUT',
       body: JSON.stringify({ shared }),
     })
+  },
+
+  /** `GET /workflows/:id/page/unshare-impact`: who in other workspaces calls it. */
+  getUnshareImpact(slugs: WorkspaceSlugs, id: string): Promise<ItemUnshareImpact> {
+    return request(apiPath`/workflows/${id}/page/unshare-impact` + query(slugs))
   },
 
   listProjectShared(

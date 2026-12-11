@@ -67,6 +67,9 @@ export const dashKeys = {
     ['dash', 'items', s.org, s.project, s.workspace, 'move'] as const,
   shared: (org: string, project: string) => ['dash', 'shared', org, project] as const,
   sharedWith: (s: WorkspaceSlugs) => ['dash', 'shared', s.org, s.project, s.workspace] as const,
+  /** Read as Unshare is pressed, never with the list: who in other workspaces calls it. */
+  unshareImpact: (s: WorkspaceSlugs, workflowId: string) =>
+    ['dash', 'shared', s.org, s.project, s.workspace, 'unshare-impact', workflowId] as const,
   projectShared: (org: string, project: string) => ['dash', 'shared', org, project, null] as const,
   runs: (org: string, project: string) => ['dash', 'runs', org, project] as const,
   runsOf: (s: WorkspaceSlugs, filter: RunFilter) =>

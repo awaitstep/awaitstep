@@ -57,7 +57,7 @@ export interface SharedItem extends Sharing {
   usedBy: WorkspaceRef[]
   /** Whether the viewer can open its workspace: sharing shows what it is, not the item itself. */
   canOpen: boolean
-  /** Whether the viewer may unshare it now, and why not (others call it, or no share rights). */
+  /** Whether the viewer may unshare it now, and why not (no share rights in its workspace). */
   unshare: Allowed
 }
 

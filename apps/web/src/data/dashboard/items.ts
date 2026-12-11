@@ -107,7 +107,7 @@ function useShareWrite() {
   }
 }
 
-/** The row's "Shared to project" switch. The dummy server refuses unsharing while another workspace calls it. */
+/** The row's "Shared to project" switch. Turning it off asks first, and never refuses. */
 export function useSetShared(slugs: WorkspaceSlugs) {
   const write = useShareWrite()
   const client = useQueryClient()
@@ -122,6 +122,18 @@ export function useSetShared(slugs: WorkspaceSlugs) {
       write(slugs, itemId, shared),
     onSuccess: () => invalidateAll(client, itemKeys(slugs)),
   })
+}
+
+/**
+ * Who unsharing it breaks: read as Unshare is pressed, never with the list.
+ * The dashboard's own shape, so no item page's cache carries it.
+ */
+export function unshareImpactQuery(slugs: WorkspaceSlugs, workflowId: string) {
+  return {
+    queryKey: dashKeys.unshareImpact(slugs, workflowId),
+    queryFn: () => dashboardApi.getUnshareImpact(slugs, workflowId),
+    staleTime: 0,
+  }
 }
 
 /** Project settings → Workflows & functions: Unshare on any workspace's item, as its own workspace would. */

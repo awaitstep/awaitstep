@@ -17,6 +17,7 @@ import { ItemActions } from './item-actions'
 import { ItemLinkRow } from './parts/item-link-row'
 import { ItemsPageSkeleton } from './parts/items-page-skeleton'
 import { SharedWithSection } from './shared-with-section'
+import { UnshareDialog, useUnshareAsk } from './unshare-ask'
 
 export interface ItemListRowProps {
   item: WorkspaceItem
@@ -54,6 +55,7 @@ export function ItemListPage({
   const [filter, setFilter] = useState<ItemFilter>('all')
   const items = useWorkspaceItems(slugs, kind, filter)
   const setShared = useSetShared(slugs)
+  const ask = useUnshareAsk()
 
   if (!scope) return null
   const workspace = scope.workspace.workspace
@@ -82,8 +84,16 @@ export function ItemListPage({
     void items.fetchNextPage()
   }
 
-  function shareHandler(itemId: string) {
-    return (next: boolean) => setShared.mutate({ itemId, shared: next })
+  function shareHandler(item: WorkspaceItem) {
+    return (next: boolean) => {
+      if (next) setShared.mutate({ itemId: item.id, shared: true })
+      // Off asks first when another workspace calls it, and unshares either way.
+      else {
+        void ask.ask(slugs, { id: item.id, name: item.name }, () =>
+          setShared.mutate({ itemId: item.id, shared: false }),
+        )
+      }
+    }
   }
 
   const loading = !items.data
@@ -123,7 +133,7 @@ export function ItemListPage({
                 href: itemPagePath(slugs, item, 'overview'),
                 projectName,
                 share: can.share,
-                onShareChange: shareHandler(item.id),
+                onShareChange: shareHandler(item),
               }),
             )}
           </ListCard>
@@ -175,6 +185,9 @@ export function ItemListPage({
         {body}
       </PageBody>
       {dialog}
+      {ask.waiting && (
+        <UnshareDialog waiting={ask.waiting} onConfirm={ask.confirm} onClose={ask.close} />
+      )}
     </>
   )
 }
