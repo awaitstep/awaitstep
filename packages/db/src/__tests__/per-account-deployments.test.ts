@@ -567,6 +567,25 @@ describe.each([
     })
   })
 
+  describe('what a revert is judged by', () => {
+    it("reads the version with the latest version's node count, and not another workflow's", async () => {
+      await versions(7, 8)
+      const nodes = [{ id: 'a' }, { id: 'b' }]
+      await h.db
+        .update(h.schema.workflowVersions)
+        .set({ ir: JSON.stringify({ nodes }) })
+        .where(eq(h.schema.workflowVersions.id, 'v-enrich-8'))
+      const got = await h.adapter.getVersionForRevert('wf-enrich', 'v-enrich-7')
+      expect([got?.version.id, got?.latestNodes]).toEqual(['v-enrich-7', 2])
+      expect(await h.adapter.getVersionForRevert('wf-other', 'v-enrich-7')).toBeNull()
+    })
+
+    it('counts no nodes when the latest document has no node list', async () => {
+      await versions(7, 8)
+      expect((await h.adapter.getVersionForRevert('wf-enrich', 'v-enrich-7'))?.latestNodes).toBe(0)
+    })
+  })
+
   describe('which version counts as live for a delete', () => {
     beforeEach(async () => {
       await versions(3)

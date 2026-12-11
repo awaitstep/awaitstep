@@ -15,6 +15,13 @@
       "when": 1796866012041,
       "tag": "0001_cloudflare_observability",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796943213795,
+      "tag": "0002_node_limit",
+      "breakpoints": true
     }
   ]
 }

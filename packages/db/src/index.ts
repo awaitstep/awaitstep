@@ -37,6 +37,7 @@ export type {
   VersionWrite,
   WorkflowFileSwap,
   LatestVersionForSave,
+  VersionForRevert,
   DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,

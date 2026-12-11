@@ -39,6 +39,7 @@ export class VersionsAdapter {
     private user: AnyTable,
     private workflows: AnyTable,
     private deployments: AnyTable,
+    private dialect: 'sqlite' | 'pg' = 'sqlite',
   ) {}
 
   /** A new version's row, all but its number. */
@@ -104,6 +105,34 @@ export class VersionsAdapter {
       .where(and(eq(this.table.id, id), eq(this.table.workflowId, workflowId)))
       .limit(1)
     return rows[0] ?? null
+  }
+
+  /**
+   * The version a revert brings back, with how many nodes the workflow's
+   * latest version holds (0 when its document has no node list): what the
+   * revert is judged by as a save. One statement.
+   */
+  async getForRevert(
+    workflowId: string,
+    id: string,
+  ): Promise<{ version: WorkflowVersion; latestNodes: number } | null> {
+    const lv = aliasedTable(this.table, 'rlv')
+    const nodes =
+      this.dialect === 'pg'
+        ? sql`json_array_length(case when json_typeof((${lv.ir})::json->'nodes') = 'array' then (${lv.ir})::json->'nodes' else '[]'::json end)`
+        : sql`json_array_length(${lv.ir}, '$.nodes')`
+    const rows = await this.db
+      .select({
+        ...getTableColumns(this.table),
+        latestNodes: sql<unknown>`coalesce((select ${nodes} from ${aliasedFrom(lv)} where ${lv.workflowId} = ${workflowId} order by ${lv.version} desc limit 1), 0)`,
+      })
+      .from(this.table)
+      .where(and(eq(this.table.id, id), eq(this.table.workflowId, workflowId)))
+      .limit(1)
+    const row = rows[0] as (WorkflowVersion & { latestNodes: unknown }) | undefined
+    if (!row) return null
+    const { latestNodes, ...version } = row
+    return { version, latestNodes: Number(latestNodes) || 0 }
   }
 
   /**
