@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowNode } from '@awaitstep/ir'
-import { stepScope } from '../step-scope'
+import { buildWorkflowContextDts } from '../monaco/context-dts'
+import { inlineScopeNames, stepScope } from '../step-scope'
 
 function node(
   id: string,
@@ -186,5 +187,51 @@ describe('stepScope', () => {
       returned: false,
       exportKey: 'b',
     })
+  })
+})
+
+describe('inlineScopeNames', () => {
+  const ir = {
+    nodes: [
+      node('each', 'loop', { loopType: 'forEach', itemVar: 'invoice', collection: 'rows' }),
+      node('tally', 'step', { inline: true, code: 'const total = invoice.amount' }),
+      node('guard', 'try_catch'),
+      node('risky'),
+      node('fallback', 'step', { inline: true, code: 'console.log(err, total)' }),
+    ],
+    edges: [
+      { id: 'e1', source: 'each', target: 'tally', label: 'body' },
+      { id: 'e2', source: 'each', target: 'guard', label: 'then' },
+      { id: 'e3', source: 'guard', target: 'risky', label: 'try' },
+      { id: 'e4', source: 'guard', target: 'fallback', label: 'catch' },
+    ],
+    entryNodeId: 'each',
+  }
+
+  it('names what inline code reads bare: the loop’s item, a catch arm’s error, an inline step’s own names', () => {
+    expect(inlineScopeNames(ir)).toEqual(['invoice', 'err', 'total'])
+  })
+
+  it('is declared to the editor, so a save is not held back for an unknown name', () => {
+    const dts = buildWorkflowContextDts({
+      kind: 'workflow',
+      nodes: ir.nodes,
+      envVarNames: [],
+      bindings: [],
+      // A name the graph already declares, and an item name still being typed.
+      scopeNames: [...inlineScopeNames(ir), 'risky', 'my item', 'class'],
+      resolveDefinition: () => undefined,
+    })
+    for (const name of ['total', 'invoice', 'err']) {
+      expect(dts).toContain(`declare const ${name}: any;`)
+    }
+    expect(dts.match(/declare const risky:/g)).toHaveLength(1)
+    expect(dts).not.toContain('my item')
+    expect(dts).not.toContain('declare const class')
+  })
+
+  it('reads a step’s unsaved code too, so a name typed in one file is in scope for the next', () => {
+    const drafts = new Map([['tally', 'const total = invoice.amount\nconst vat = total * 0.2']])
+    expect(inlineScopeNames(ir, (id) => drafts.get(id))).toEqual(['invoice', 'err', 'total', 'vat'])
   })
 })

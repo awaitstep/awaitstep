@@ -6,11 +6,16 @@ import {
   propertyKey,
   stripExportPrefix,
 } from '@awaitstep/codegen'
-import type { NodeDefinition, ResourceDeclaration } from '@awaitstep/ir'
+import { isIdentifierName, type NodeDefinition, type ResourceDeclaration } from '@awaitstep/ir'
 
 export interface WorkflowTypeContextInput {
   kind: 'workflow' | 'script'
   nodes: { id: string; name: string; type: string }[]
+  /**
+   * Names inline code reads bare beside the node outputs (`inlineScopeNames`):
+   * what inline steps declare, a loop's item, a catch arm's `err`.
+   */
+  scopeNames?: readonly string[]
   /** Declared env var names (values never reach the browser). */
   envVarNames: string[]
   bindings: ResourceDeclaration[]
@@ -94,6 +99,19 @@ export function buildWorkflowContextDts(input: WorkflowTypeContextInput): string
     lines.push(comment(`Output of node "${node.name}" (${node.type})`))
     lines.push(`declare const ${varName}: ${type};`)
   }
+
+  // Declared for every file, as the node outputs are: the language service
+  // has no scope narrower than the project. A name already declared above
+  // keeps that declaration, and one that is no identifier (a loop item still
+  // being typed) is left out, so it cannot break the lines around it.
+  const declared = new Set(['env', 'event', ...varNames.values()])
+  const inScope: string[] = []
+  for (const name of input.scopeNames ?? []) {
+    if (declared.has(name) || !isIdentifierName(name)) continue
+    declared.add(name)
+    inScope.push(`declare const ${name}: any;`)
+  }
+  if (inScope.length > 0) lines.push('', '// In scope for inline step code.', ...inScope)
 
   if (input.kind === 'script') {
     const exports = input.nodes
