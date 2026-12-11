@@ -14,6 +14,7 @@ import { WORKSPACE_TILE_CLASS } from '../ui/workspace-colour'
 import { ScopeChip } from '../ui/workspace-dot'
 import { PageBody, PageIntro } from '../shell/page-intro'
 import { ITEM_KIND_LABEL } from '../items/item-kind'
+import { UnshareDialog, useUnshareAsk } from '../items/unshare-ask'
 import { WorkspaceLoadError } from '../workspaces/workspace-load-error'
 import { OverviewCard } from '../workspaces/parts/overview-card'
 import { useProjectScope } from './use-project-scope'
@@ -27,7 +28,9 @@ function firstName(name: string): string {
 }
 
 function usedByLabel(item: SharedItem): string {
-  if (item.usedBy.length === 0) return `Not used outside ${item.from.name} yet`
+  // This list does not carry the callers (Delete and Unshare warn about them),
+  // so an empty column claims nothing either way.
+  if (item.usedBy.length === 0) return '—'
   return `Called by ${item.usedBy.map((w) => w.name).join(', ')}`
 }
 
@@ -73,12 +76,17 @@ export function SharedLibraryPage({ slugs }: SharedLibraryPageProps) {
   const scope = useProjectScope(slugs)
   const shared = useProjectShared(slugs.org, slugs.project)
   const unshare = useUnshareItem(slugs.org, slugs.project)
+  const ask = useUnshareAsk()
 
   if (!scope) return null
   const project = scope.project.project
 
   function handleUnshare(item: SharedItem) {
-    unshare.mutate({ workspace: item.from.slug, itemId: item.id })
+    void ask.ask(
+      { org: slugs.org, project: slugs.project, workspace: item.from.slug },
+      { id: item.id, name: item.name },
+      () => unshare.mutate({ workspace: item.from.slug, itemId: item.id }),
+    )
   }
 
   function handleMore() {
@@ -186,6 +194,9 @@ export function SharedLibraryPage({ slugs }: SharedLibraryPageProps) {
         />
         {body}
       </PageBody>
+      {ask.waiting && (
+        <UnshareDialog waiting={ask.waiting} onConfirm={ask.confirm} onClose={ask.close} />
+      )}
     </>
   )
 }

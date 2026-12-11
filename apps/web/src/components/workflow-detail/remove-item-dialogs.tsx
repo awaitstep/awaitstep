@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { STILL_DEPLOYED_REASONS, type ItemHead, type ItemRemoval } from '@awaitstep/ir'
 import { useQueries } from '../../contexts/api-client-context'
 import { plural } from '../../lib/plural'
+import { calledByWarning } from '../../lib/workflows/called-by'
 import { deleteLocks, deleteNeedsTakeDown } from '../../lib/workflows/delete-choice'
 import { takeDownChoice } from '../../lib/workflows/take-down-choice'
 import { timeAgo } from '../../lib/time'
@@ -161,11 +162,14 @@ function deleteLine(kind: ItemHead['kind'], removal: ItemRemoval | undefined): s
 /** Delete (board `WorkflowActions`): what goes with it; refused while it is deployed or a live version is locked. */
 export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProps) {
   const queries = useQueries()
-  // Counted as of opening; without it the line says less, and Delete still works.
+  // Counted as of opening; Delete waits for it, and a read that failed is said
+  // rather than guessed around.
   const removal = useQuery(queries.itemPage.removal(item.id))
   const word = item.kind === 'script' ? 'function' : 'workflow'
   const locks = deleteLocks(removal.data)
   const needsTakeDown = deleteNeedsTakeDown(removal.data)
+  // Advisory: it still deletes, but whose next deploy it breaks is said first.
+  const calledBy = calledByWarning(removal.data?.calledBy)
 
   function handleConfirm() {
     remove.mutate()
@@ -196,7 +200,8 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
             variant="destructive"
             onClick={handleConfirm}
             loading={remove.isPending || remove.isSuccess}
-            disabled={locks.length > 0 || needsTakeDown}
+            // What refuses it and who calls it come with the read, so Delete waits for it.
+            disabled={locks.length > 0 || needsTakeDown || removal.isPending}
           >
             Delete {word}
           </Button>
@@ -205,6 +210,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{deleteLine(item.kind, removal.data)}</p>
+        {calledBy && <p className="text-sm text-status-warning">{calledBy}</p>}
         {locks.map((l) => (
           <LockedLiveBanner key={l.accountId} workflowId={item.id} versionId={l.versionId}>
             {l.reason}
@@ -213,6 +219,7 @@ export function DeleteItemDialog({ item, remove, onClose }: DeleteItemDialogProp
         {needsTakeDown && locks.length === 0 && (
           <Banner tone="warn">{STILL_DEPLOYED_REASONS.workflow}</Banner>
         )}
+        <FailureLine error={removal.error} general="Couldn’t check what deleting it affects" />
         <FailureLine error={remove.error} general={`Couldn’t delete the ${word}`} />
       </div>
     </ModalDialog>
