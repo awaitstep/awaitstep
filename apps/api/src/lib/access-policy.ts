@@ -67,6 +67,12 @@ export interface ExtensionSettings {
    * say nothing, or null for the provider's built-in default.
    */
   deployLogging?(): Promise<DeployLogging | null>
+  /**
+   * The most nodes a workflow or function of this organization may hold, or
+   * null for the install's configured limit. Self-host answers with the
+   * Instance settings value, Cloud with the organization's plan.
+   */
+  nodeLimit?(organizationId: string): Promise<number | null>
   /** Shown in `GET /api/instance` → `ext[<id>]`; no session, so nothing about people. */
   publicInfo?(): Promise<Record<string, unknown>>
 }
@@ -80,6 +86,8 @@ export interface AppPolicy {
   auditOn(): Promise<boolean>
   registryUrl(): Promise<string | null>
   deployLogging(): Promise<DeployLogging | null>
+  /** The extension's node limit for an organization, or null for the configured one. */
+  nodeLimit(organizationId: string): Promise<number | null>
 }
 
 /** The one extension's access policy: two would leave no single answer, so that is refused. */
@@ -108,6 +116,10 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
   if (logging.length > 1) {
     throw new Error('Only one extension may choose what a deployed Worker records')
   }
+  const nodeLimits = settings.filter((s) => s.nodeLimit)
+  if (nodeLimits.length > 1) {
+    throw new Error('Only one extension may set the node limit')
+  }
   // The combined list, kept while every extension answers with the same list:
   // the caller caches by identity, so an unchanged answer is the same array.
   let combined: { from: readonly (readonly OssFeature[])[]; list: readonly OssFeature[] } | null =
@@ -132,6 +144,9 @@ export function appPolicyOf(extensions: readonly AppExtension[]): AppPolicy {
     },
     async deployLogging() {
       return (await logging[0]?.deployLogging?.()) ?? null
+    },
+    async nodeLimit(organizationId) {
+      return (await nodeLimits[0]?.nodeLimit?.(organizationId)) ?? null
     },
   }
 }

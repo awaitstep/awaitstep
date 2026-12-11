@@ -43,6 +43,7 @@ import {
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
 import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
+import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
 import { createConnectionRefresh } from '../lib/connection-refresh.js'
 import { publicFetch } from './public-fetch.js'
@@ -236,6 +237,7 @@ async function start() {
     deployer: new NodeWranglerDeployer(),
     testSessionRunner: testSessionRunner,
     testSessionLimits: testSessionLimits,
+    nodeLimit: nodeLimitFromEnv(process.env),
     emails,
     runReports: runReportsAt(
       { override: process.env['RUN_REPORT_URL'], publicUrl: baseURL },

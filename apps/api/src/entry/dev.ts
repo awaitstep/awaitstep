@@ -34,6 +34,7 @@ import { devAuthSecret } from './dev-auth-secret.js'
 import { runReportsAt } from '../lib/run-report-address.js'
 import { NodeWranglerDeployer, NodeTestSessionRunner } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
+import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { abandonStaleNodeSessions, startTestSessionReaper } from '../lib/test-sessions.js'
 import { resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { releaseClaimedPorts } from '@awaitstep/provider-cloudflare'
@@ -248,6 +249,7 @@ async function start() {
     deployer: new NodeWranglerDeployer(),
     testSessionRunner,
     testSessionLimits,
+    nodeLimit: nodeLimitFromEnv(process.env),
     emails,
     publicFetch,
     imageStore,

@@ -48,6 +48,7 @@ import {
 import type { TestSessionRunner } from '@awaitstep/codegen'
 import { SandboxWranglerDeployer, SandboxTestSessionRunner } from '@awaitstep/provider-cloudflare'
 import { testSessionLimitsFromEnv } from '../lib/test-session-env.js'
+import { nodeLimitFromEnv } from '../lib/node-limit.js'
 import { reapTestSessions } from '../lib/test-sessions.js'
 import { containerSleepAfter, resolveTestSessionLimits } from '../lib/test-session-policy.js'
 import { cloudflareOAuthFromEnv } from '../lib/cloudflare-oauth-config.js'
@@ -338,6 +339,7 @@ export async function buildWorkerDeps(
     deployer,
     testSessionRunner: testSessionRunnerFor(env, sessionSleepAfter),
     testSessionLimits,
+    nodeLimit: nodeLimitFromEnv(env as unknown as Record<string, string | undefined>),
     emails,
     // The public URL as configured, never the request's own: a token must not follow a Host header.
     runReports: runReportsAt(

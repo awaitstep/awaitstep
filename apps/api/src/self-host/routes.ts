@@ -33,8 +33,10 @@ import { renderOwnerInviteEmail } from '@awaitstep/email/self-host'
 import { DEFAULT_REGISTRY_URL } from '@awaitstep/storage'
 import {
   DEFAULT_DEPLOY_LOGGING,
+  NODE_LIMIT_RULE,
   describeDeployLogging,
   isDefaultDeployLogging,
+  isNodeLimit,
 } from '@awaitstep/ir'
 import type { AppEnv } from '../types.js'
 import { requireSessionAuth } from '../middleware/auth.js'
@@ -74,6 +76,8 @@ const changeSchema = z
       .string()
       .max(MAX_REGISTRY_URL_LENGTH + 100)
       .nullable(),
+    // Null goes back to the limit the install is configured with.
+    nodeLimit: z.number().nullable(),
     setupDone: z.literal(true),
   })
   .partial()
@@ -129,9 +133,11 @@ function featuresBody(
     disabledFeatures: appliedSwitches(row.disabledFeatures, Boolean(c.get('cloudflareOAuth'))),
     auditLog: row.auditLog,
     registryUrl: row.registryUrl,
+    nodeLimit: row.nodeLimit,
     owners: row.owners,
     lockedSwitches: lockedSwitches(c),
     defaultRegistryUrl: c.get('remoteNodeRegistry')?.defaultBaseUrl ?? DEFAULT_REGISTRY_URL,
+    defaultNodeLimit: c.get('defaultNodeLimit'),
   }
 }
 
@@ -266,6 +272,9 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
         if ('error' in parsed) return c.json({ error: parsed.error }, 400)
         registryUrl = parsed.url
       }
+      if (change.nodeLimit != null && !isNodeLimit(change.nodeLimit)) {
+        return c.json({ error: NODE_LIMIT_RULE, field: 'nodeLimit' }, 400)
+      }
       const row = await store.updateSettings(userId, {
         ...(change.signups !== undefined && { signups: change.signups }),
         ...(allowedDomains !== undefined && { allowedDomains }),
@@ -278,6 +287,7 @@ export function instanceRoutes(store: InstanceStore, rules: InstanceRules) {
         }),
         ...(change.auditLog !== undefined && { auditLog: change.auditLog }),
         ...(registryUrl !== undefined && { registryUrl }),
+        ...(change.nodeLimit !== undefined && { nodeLimit: change.nodeLimit }),
         ...(change.setupDone && { setupDone: true }),
       })
       if (!row) {

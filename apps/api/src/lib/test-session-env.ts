@@ -1,7 +1,15 @@
 import type { TestSessionLimits } from './test-session-policy.js'
 
-/** What an entry point reads limits out of. Never read here directly. */
-export type EnvSource = Record<string, string | undefined>
+/**
+ * What an entry point reads limits out of. Never read here directly. A
+ * Worker's `[vars]` may hold numbers and booleans as well as text.
+ */
+export type EnvSource = Record<string, unknown>
+
+/** An environment value as the text an operator wrote, trimmed; empty when unset. */
+export function envText(value: unknown): string {
+  return value === undefined || value === null ? '' : String(value).trim()
+}
 
 const OFF = new Set(['false', '0', 'no', 'off', 'disabled'])
 
@@ -35,17 +43,18 @@ export function testSessionLimitsFromEnv(
  * the same thing as `false`, and leaving sessions running because of the
  * spelling is the expensive way to be wrong.
  */
-function isOff(value: string | undefined): boolean {
-  return value !== undefined && OFF.has(value.trim().toLowerCase())
+function isOff(value: unknown): boolean {
+  return OFF.has(envText(value).toLowerCase())
 }
 
-function minutes(value: string | undefined): number | undefined {
+function minutes(value: unknown): number | undefined {
   const parsed = count(value)
   return parsed === undefined ? undefined : parsed * 60_000
 }
 
-function count(value: string | undefined): number | undefined {
-  if (value === undefined || value.trim() === '') return undefined
-  const parsed = Number(value)
+function count(value: unknown): number | undefined {
+  const text = envText(value)
+  if (text === '') return undefined
+  const parsed = Number(text)
   return Number.isFinite(parsed) ? parsed : undefined
 }

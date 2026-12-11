@@ -15,6 +15,7 @@ import {
   type WorkflowTrigger,
 } from '@awaitstep/ir'
 import {
+  generationLimitProblems,
   normalizeStepModules,
   stepModuleProblems,
   type TriggerSaveNotice,
@@ -42,6 +43,12 @@ import {
 } from '../lib/version-save.js'
 import { workflowLibraryUses } from '../lib/library-fold.js'
 import { recordAudit, type AuditRecord } from '../lib/audit.js'
+import {
+  TOO_MANY_NODES,
+  nodeLimitFor,
+  saveNodeLimitProblem,
+  storedNodeCount,
+} from '../lib/node-limit.js'
 import type { AppEnv } from '../types.js'
 import { versionDetailRecord, versionPageRecord } from '../lib/list-records.js'
 
@@ -163,6 +170,12 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   if (moduleProblems.length > 0) {
     return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
   }
+  // Nested or rejoined past what the generator can write: never stored, so
+  // no Code view, deploy or test session is asked to generate it.
+  const limitProblems = generationLimitProblems(savedIr)
+  if (limitProblems.length > 0) {
+    return c.json({ error: 'Invalid IR', details: limitProblems }, 400)
+  }
 
   if (!c.get('workflow')) return c.json({ error: 'Workflow not found' }, 404)
   // Everything the save is judged against, in one round: the files decide
@@ -171,10 +184,11 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // read here, by the one handler that judges them.
   // What it calls out of its reach is said with the save, not refused: a
   // deploy, a test session and a local run refuse it.
-  const [reads, unreachable, workflow] = await Promise.all([
+  const [reads, unreachable, workflow, nodeLimit] = await Promise.all([
     readForSave(db, workflowId),
     unreachableCalls(db, workflowId, c.get('organizationId'), savedIr),
     wideWorkflow(c),
+    nodeLimitFor(c),
   ])
   if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
   const storedFiles = reads.files
@@ -185,6 +199,10 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // deleted the files) must not bring them back, and the files are the way
   // to add either. A stored row that cannot be read vouches for nothing.
   const latestDoc = reads.latest ? storedDocument(reads.latest.ir) : null
+  // Judged against the latest version: one already over a limit lowered since
+  // still saves while it adds no nodes.
+  const overLimit = saveNodeLimitProblem(savedIr, nodeLimit, storedNodeCount(latestDoc))
+  if (overLimit) return c.json({ error: TOO_MANY_NODES, details: [overLimit] }, 422)
   const ir = withoutStaleProjectRuntime(
     savedIr,
     reads.latest ? (latestDoc ?? NOTHING_STORED) : null,
@@ -387,18 +405,32 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
   const workflowId = c.req.param('workflowId')
   const versionId = c.req.param('versionId')
 
-  // The version, and beside it the workflow's trigger-code setting its uses are judged with.
-  const [targetVersion, workflow] = await Promise.all([
-    db.getWorkflowVersion(workflowId, versionId),
+  // The version with the latest version's node count (what a save is judged
+  // by), and beside them the workflow's trigger-code setting its uses are
+  // judged with and the organization's node limit.
+  const [target, workflow, nodeLimit] = await Promise.all([
+    db.getVersionForRevert(workflowId, versionId),
     wideWorkflow(c),
+    nodeLimitFor(c),
   ])
-  if (!targetVersion) return c.json({ error: 'Not found' }, 404)
+  if (!target) return c.json({ error: 'Not found' }, 404)
+  const targetVersion = target.version
 
   // Revert reproduces the target's IR as a new version. The project-file
   // table follows the snapshot, so the current version deploys the reverted
   // files rather than whatever was live.
   // The reverted graph is judged as a save is: what it calls out of reach is said.
   const revertedDoc = storedDocument(targetVersion.ir)
+  // A revert is a save: a version kept from before a ceiling or a lower limit
+  // comes back only within them, as the same document saved now would.
+  if (revertedDoc && Array.isArray(revertedDoc.nodes) && Array.isArray(revertedDoc.edges)) {
+    const limitProblems = generationLimitProblems(revertedDoc)
+    if (limitProblems.length > 0) {
+      return c.json({ error: 'Invalid IR', details: limitProblems }, 400)
+    }
+    const overLimit = saveNodeLimitProblem(revertedDoc, nodeLimit, target.latestNodes)
+    if (overLimit) return c.json({ error: TOO_MANY_NODES, details: [overLimit] }, 422)
+  }
   // The new version, the pointer, the file table and the uses are one unit:
   // a failed write never leaves the files reverted under a version that is not.
   const [saved, unreachable] = await Promise.all([

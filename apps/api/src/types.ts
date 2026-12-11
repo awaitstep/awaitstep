@@ -225,6 +225,8 @@ export interface AppEnv {
     deployer: WranglerDeployer | undefined
     testSessionRunner: TestSessionRunner | undefined
     testSessionLimits: TestSessionLimits
+    /** The node limit where no extension sets one (`WORKFLOW_NODE_LIMIT`, or the default). */
+    defaultNodeLimit: number
     emails: AppEmails | undefined
     /** The fetch for a deployment's own URL (the entry's; it refuses private addresses). */
     publicFetch: typeof fetch | undefined
