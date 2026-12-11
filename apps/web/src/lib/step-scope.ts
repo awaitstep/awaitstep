@@ -9,7 +9,7 @@ import {
   sanitizeIdentifier,
   upstreamVarNamesOf,
 } from '@awaitstep/codegen'
-import { boundVarNames, exportPlan } from '@awaitstep/codegen'
+import { boundVarNames, exportPlan, inlineStepNames } from '@awaitstep/codegen'
 
 export interface StepScope {
   /** The node's variable name in generated code: how later steps and the response name it. */
@@ -88,5 +88,58 @@ export function stepScope(
     // topologicalSort refuses a cycle with a GenerateInputError; anything
     // else is a defect, reported as such rather than as a cycle.
     return failed(error instanceof GenerateInputError ? 'cycle' : 'error')
+  }
+}
+
+/**
+ * The most names the editor is handed. Every one is a line of declarations
+ * that everyone who opens the workflow loads, and one step's code can declare
+ * tens of thousands; no workflow written by hand comes near this.
+ */
+export const MAX_INLINE_SCOPE_NAMES = 2000
+
+/**
+ * The names inline code reads bare that are no node's own variable: what an
+ * inline step declares, which the bodies after it read, and what the
+ * containers around an inline step bind for it (a loop's item, a catch arm's
+ * `err`). The editor declares them: code the generator accepts must not be
+ * underlined as an unknown name, because an error on a file holds its save
+ * back. `draftOf` is a step's unsaved code in Code, read beside what the graph
+ * holds: a name typed into one file is in scope for the next before either is
+ * saved. Empty when the graph has no inline step, or cannot be read (a cycle),
+ * and never more than {@link MAX_INLINE_SCOPE_NAMES}.
+ */
+export function inlineScopeNames(
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  draftOf: (nodeId: string) => string | undefined = () => undefined,
+): string[] {
+  const inline = ir.nodes.filter((node) => node.type === 'step' && node.data.inline === true)
+  if (inline.length === 0) return []
+  try {
+    const graph = ir as WorkflowIR
+    const bindingsOf = blockBindingsOf(graph, containerArms(graph))
+    const names = new Set<string>()
+    // What the containers bind first: a step's declarations can run into the
+    // thousands, and must not crowd the loop's item out of the list.
+    for (const node of inline) {
+      // The loop counter is only declared when something needs it, so it is
+      // not promised to inline code (see `stepScope`).
+      for (const name of Object.values(bindingsOf(node.id))) {
+        if (name !== LOOP_COUNTER_VAR) names.add(name)
+      }
+    }
+    for (const node of inline) {
+      for (const name of inlineStepNames(node)) names.add(name)
+      const draft = draftOf(node.id)
+      if (draft !== undefined) {
+        for (const name of inlineStepNames({ ...node, data: { ...node.data, code: draft } })) {
+          names.add(name)
+        }
+      }
+      if (names.size >= MAX_INLINE_SCOPE_NAMES) break
+    }
+    return [...names].slice(0, MAX_INLINE_SCOPE_NAMES)
+  } catch {
+    return []
   }
 }

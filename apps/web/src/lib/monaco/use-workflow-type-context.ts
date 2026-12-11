@@ -1,9 +1,13 @@
 import { useEffect, useMemo } from 'react'
 import { useMonaco } from './runtime'
 import { useShallow } from 'zustand/react/shallow'
+import { stepSourcePath } from '@awaitstep/ir'
+import { useIdeStore } from '../../stores/ide-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { useIrNodes } from '../../hooks/use-ir-nodes'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
+import { findEntryNodeId } from '../build-ir'
+import { inlineScopeNames } from '../step-scope'
 import { buildWorkflowContextDts, setWorkflowTypeContext } from './context-dts'
 import {
   clearProviderTypePack,
@@ -29,7 +33,36 @@ export function useWorkflowTypeContext(): void {
   )
   // Position-only updates keep this list, so a drag never rebuilds the d.ts.
   const irNodes = useIrNodes()
+  // The array is replaced when an edge is, never on a drag.
+  const edges = useWorkflowStore((s) => s.edges)
   const { registry } = useNodeRegistry()
+
+  // Code's unsaved text of each inline step, in node order: a name typed into
+  // one file is in scope for the next before either is saved. Typing in any
+  // other file leaves the list shallow-equal.
+  const inlineIds = useMemo(
+    () => irNodes.filter((n) => n.type === 'step' && n.data.inline === true).map((n) => n.id),
+    [irNodes],
+  )
+  const inlineDrafts = useIdeStore(
+    useShallow((s) => inlineIds.map((id) => s.drafts[stepSourcePath(id)]?.source)),
+  )
+
+  // What inline code reads bare beside the node outputs: without these, a
+  // loop's item reads as an unknown name there, and the error holds the save.
+  const scopeNames = useMemo(() => {
+    const irEdges = edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      ...(edge.label ? { label: String(edge.label) } : {}),
+    }))
+    const drafts = new Map(inlineIds.map((id, at) => [id, inlineDrafts[at]]))
+    return inlineScopeNames(
+      { nodes: irNodes, edges: irEdges, entryNodeId: findEntryNodeId(irNodes, irEdges) },
+      (id) => drafts.get(id),
+    )
+  }, [irNodes, edges, inlineIds, inlineDrafts])
 
   const providerTypes = useMemo(
     () =>
@@ -46,12 +79,13 @@ export function useWorkflowTypeContext(): void {
       buildWorkflowContextDts({
         kind: kind === 'script' ? 'script' : 'workflow',
         nodes: irNodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
+        scopeNames,
         envVarNames: workflowEnvVars.map((v) => v.name),
         bindings: runtimeResources,
         providerTypes,
         resolveDefinition: (nodeType) => registry.get(nodeType),
       }),
-    [kind, irNodes, workflowEnvVars, runtimeResources, providerTypes, registry],
+    [kind, irNodes, scopeNames, workflowEnvVars, runtimeResources, providerTypes, registry],
   )
 
   useEffect(() => {
