@@ -1084,3 +1084,20 @@ export const deploymentLibraryVersions = pgTable(
     index('idx_deployment_library_versions_item').on(table.itemId),
   ],
 )
+
+/** Which workflows and functions each one calls; both sides cascade. */
+export const workflowCalls = pgTable(
+  'workflow_calls',
+  {
+    callerWorkflowId: text('caller_workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    targetWorkflowId: text('target_workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.callerWorkflowId, table.targetWorkflowId] }),
+    index('idx_workflow_calls_target').on(table.targetWorkflowId),
+  ],
+)

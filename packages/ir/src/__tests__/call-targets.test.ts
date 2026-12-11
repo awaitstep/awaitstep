@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callTargets } from '../call-targets.js'
+import { awaitstepCallTargets, callTargets } from '../call-targets.js'
 
 const node = (id: string, type: string, data: Record<string, unknown>) =>
   ({
@@ -26,9 +26,46 @@ describe('callTargets', () => {
         ],
       }),
     ).toEqual([
-      { nodeId: 'a', target: 'wf_1' },
-      { nodeId: 'b', target: 'orders-fn' },
-      { nodeId: 'f', target: 'older-fn' },
+      { nodeId: 'a', target: 'wf_1', kind: 'awaitstep' },
+      { nodeId: 'b', target: 'orders-fn', kind: 'awaitstep' },
+      { nodeId: 'f', target: 'older-fn', kind: 'awaitstep' },
+    ])
+  })
+
+  it('says which tab named the target, and reads a node saved before the tabs as AwaitStep', () => {
+    expect(
+      callTargets({
+        nodes: [
+          node('picked', 'sub_workflow', { target: 'awaitstep', workflowId: 'wf_1' }),
+          node('typed', 'sub_workflow', {
+            target: 'cloudflare',
+            workflowId: 'orders-worker',
+            params: { cf: { workflowName: 'orders', className: 'OrdersWorkflow' } },
+          }),
+          node('older', 'sub_script', { scriptId: 'orders-fn' }),
+        ],
+      }),
+    ).toEqual([
+      { nodeId: 'picked', target: 'wf_1', kind: 'awaitstep' },
+      { nodeId: 'typed', target: 'orders-worker', kind: 'cloudflare' },
+      { nodeId: 'older', target: 'orders-fn', kind: 'awaitstep' },
+    ])
+  })
+})
+
+describe('awaitstepCallTargets', () => {
+  it('leaves out what a Cloudflare tab names, which is no workflow of this instance', () => {
+    expect(
+      awaitstepCallTargets({
+        nodes: [
+          node('picked', 'sub_workflow', { target: 'awaitstep', workflowId: 'wf_1' }),
+          node('typed', 'sub_workflow', { target: 'cloudflare', workflowId: 'awaitstep-wf_1' }),
+          node('older', 'sub_script', { scriptId: 'orders-fn' }),
+        ],
+      }),
+    ).toEqual([
+      { nodeId: 'picked', target: 'wf_1', kind: 'awaitstep' },
+      { nodeId: 'older', target: 'orders-fn', kind: 'awaitstep' },
     ])
   })
 })

@@ -80,6 +80,7 @@ const store = {
   // Which workspaces (a project's variable) or projects (an organization's) a listed variable reaches.
   envVarReach: new Map<string, Set<string>>(),
   workflowLibraryUses: new Map<string, WorkflowLibraryUses>(),
+  /** What each caller's latest save names, as it named them. */
   deploymentLibraryVersions: new Map<string, DeploymentLibraryVersion[]>(),
   auditEvents: [] as AuditEventInsert[],
   personAuditEvents: [] as PersonAuditInsert[],
@@ -1069,6 +1070,9 @@ const mockDb: DatabaseAdapter = {
   },
   async getItemRemoval() {
     return null
+  },
+  async getWorkflowCallers() {
+    return { count: 0, first: [] }
   },
   async workspaceSettingsCounts() {
     return { members: 0, keys: 0, variables: 0 }

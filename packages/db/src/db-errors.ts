@@ -19,3 +19,25 @@ export function isUniqueViolation(error: unknown): boolean {
   }
   return false
 }
+
+/**
+ * Whether a write failed on a foreign key: better-sqlite3's
+ * `SQLITE_CONSTRAINT_FOREIGNKEY`, Postgres `23503`, or D1's message
+ * ("FOREIGN KEY constraint failed"), through drizzle's wrapping as above.
+ */
+export function isForeignKeyViolation(error: unknown): boolean {
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    if (typeof current !== 'object') return false
+    const { code, cause, message } = current as {
+      code?: unknown
+      cause?: unknown
+      message?: unknown
+    }
+    if (code === 'SQLITE_CONSTRAINT_FOREIGNKEY' || code === '23503') return true
+    if (typeof message === 'string' && message.includes('FOREIGN KEY constraint failed')) {
+      return true
+    }
+    current = cause
+  }
+  return false
+}

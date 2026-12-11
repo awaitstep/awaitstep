@@ -187,10 +187,12 @@ export { stepSourcePath } from './node-source.js'
 export { migrateArtifact } from './migrate.js'
 export { loadArtifact } from './load.js'
 export {
+  awaitstepCallTargets,
   callTargets,
   selfCallMessage,
   unreachableCallMessage,
   type CallTarget,
+  type CallTargetKind,
 } from './call-targets.js'
 export {
   serializeIR,
@@ -556,6 +558,7 @@ export type {
 } from './schedule/index.js'
 export type {
   ItemBindings,
+  ItemCallers,
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
@@ -577,6 +580,7 @@ export type {
   ItemOverview,
   ItemPlace,
   ItemRemoval,
+  ItemUnshareImpact,
   ItemLockedLive,
   ItemRunHour,
   ItemRunListRow,

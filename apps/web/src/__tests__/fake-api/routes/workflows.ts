@@ -50,6 +50,8 @@ export function workflowRoutes(api: FakeApiContext): RouteTable {
       status: 'pending',
       at: api.now.toISOString(),
     }),
+    // Asked as Unshare is pressed: the fixtures call nothing across workspaces.
+    'GET /workflows/:id/page/unshare-impact': () => ({ count: 0, first: [] }),
     'PUT /workflows/:id/share': (req: FakeRequest) => {
       const shared = (req.body as { shared: boolean }).shared
       return {

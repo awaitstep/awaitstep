@@ -135,7 +135,7 @@ describe.each([
     it('is null for a workflow that isn’t there', async () => {
       expect(await h.adapter.getItemHead('wf-none')).toBeNull()
       expect(await h.adapter.getItemOverview('wf-none', NOW)).toBeNull()
-      expect(await h.adapter.getItemRemoval('wf-none')).toBeNull()
+      expect(await h.adapter.getItemRemoval('wf-none', { userId: 'u-ama' })).toBeNull()
     })
   })
 
@@ -496,24 +496,28 @@ describe.each([
   })
 
   it('counts what Delete takes with it, and names the accounts running a locked version', async () => {
-    expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({
+    expect(await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' })).toEqual({
       versions: 2,
       runs: 3,
       lockedLive: [],
       // Live on the seed account: the delete's own rule, so the dialog refuses what the delete would.
       deployed: true,
+      calledBy: { count: 0, first: [] },
     })
-    expect(await h.adapter.getItemRemoval('wf-draft')).toMatchObject({ deployed: false })
+    expect(await h.adapter.getItemRemoval('wf-draft', { userId: 'u-ama' })).toMatchObject({
+      deployed: false,
+    })
     await account('c-two', 'Second')
     await deploy({ id: 'd-two', connectionId: 'c-two' })
     await lock('v-enrich-2')
-    expect(await h.adapter.getItemRemoval('wf-enrich')).toEqual({
+    expect(await h.adapter.getItemRemoval('wf-enrich', { userId: 'u-ama' })).toEqual({
       versions: 2,
       runs: 3,
       lockedLive: [
         { accountId: 'c-seed', account: 'Seed account', versionId: 'v-enrich-2', version: 2 },
       ],
       deployed: true,
+      calledBy: { count: 0, first: [] },
     })
   })
 })

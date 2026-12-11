@@ -9,10 +9,12 @@ import type {
   ItemRemoval,
   ItemRuns,
   ItemRunStatus,
+  ItemUnshareImpact,
   ItemVersions,
 } from '@awaitstep/ir'
 import { canCall } from '../lib/live-deployments.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
+import { callerViewer } from '../lib/call-references.js'
 import { zValidator } from '../lib/validation.js'
 import type { AppEnv } from '../types.js'
 
@@ -108,6 +110,17 @@ itemPage.get('/:workflowId/page/live', async (c) => {
 })
 
 itemPage.get('/:workflowId/page/removal', async (c) => {
-  const removal: ItemRemoval | null = await c.get('db').getItemRemoval(c.get('workflow')!.id)
+  const removal: ItemRemoval | null = await c
+    .get('db')
+    .getItemRemoval(c.get('workflow')!.id, callerViewer(c))
   return removal ? c.json(removal) : c.json({ error: 'Not found' }, 404)
+})
+
+// Read as Unshare is pressed, never with the list: who in other workspaces
+// calls it, and so whose next deploy unsharing breaks.
+itemPage.get('/:workflowId/page/unshare-impact', async (c) => {
+  const impact: ItemUnshareImpact = await c
+    .get('db')
+    .getWorkflowCallers(c.get('workflow')!.id, callerViewer(c), { otherWorkspacesOnly: true })
+  return c.json(impact)
 })

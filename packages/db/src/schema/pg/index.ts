@@ -40,3 +40,4 @@ export {
   libraryUsages,
   deploymentLibraryVersions,
 } from './library.js'
+export { workflowCalls } from './workflow-calls.js'

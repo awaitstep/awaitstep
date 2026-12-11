@@ -4,7 +4,15 @@ import { deleteLocks } from '../delete-choice'
 describe('deleteLocks', () => {
   it('refuses nothing until the counts are known, or while nothing is locked', () => {
     expect(deleteLocks(undefined)).toEqual([])
-    expect(deleteLocks({ versions: 2, runs: 3, lockedLive: [], deployed: false })).toEqual([])
+    expect(
+      deleteLocks({
+        versions: 2,
+        runs: 3,
+        lockedLive: [],
+        deployed: false,
+        calledBy: { count: 0, first: [] },
+      }),
+    ).toEqual([])
   })
 
   it('names each account running a locked live version, with the version to unlock', () => {
@@ -17,6 +25,7 @@ describe('deleteLocks', () => {
           { accountId: 'c-eu', account: 'EU', versionId: 'v-2', version: 2 },
         ],
         deployed: true,
+        calledBy: { count: 0, first: [] },
       }),
     ).toEqual([
       {

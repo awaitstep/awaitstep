@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { nanoid } from 'nanoid'
-import type { WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
+import type { WorkflowCallers, WorkflowEnvVar, WorkflowVersion } from '@awaitstep/db'
 import { zValidator } from '../lib/validation.js'
 import { paginationQuerySchema } from '../lib/pagination.js'
 import {
@@ -36,6 +36,8 @@ const NO_FACTS = {
 import { stopWorkflowTestSessions } from '../lib/test-sessions.js'
 import { shareBodySchema, shareResponse, sharingRecord } from '../lib/sharing.js'
 import { CHANGED_MEANWHILE } from '../lib/locks.js'
+import { createLogger } from '../lib/logger.js'
+import { callerViewer } from '../lib/call-references.js'
 import { recordAudit } from '../lib/audit.js'
 import { workflowListRecord } from '../lib/list-records.js'
 import { liveDeploymentRecords } from '../lib/live-deployments.js'
@@ -128,6 +130,26 @@ const updateSchema = z.object({
   dependencies: dependenciesSchema.optional(),
   deployConfig: deployConfigSchema,
 })
+
+const log = createLogger('workflows')
+
+/**
+ * Who calls it, for the warning an answer carries, named only where the
+ * caller of this request may see them. Advisory: a read that fails must not
+ * stop the delete or the unshare, which callers never block.
+ */
+async function callersOf(
+  c: Context<AppEnv>,
+  workflowId: string,
+  options?: { otherWorkspacesOnly?: boolean },
+): Promise<WorkflowCallers | null> {
+  try {
+    return await c.get('db').getWorkflowCallers(workflowId, callerViewer(c), options)
+  } catch (err) {
+    log.warn('A workflow’s callers could not be read', { workflowId, error: err })
+    return null
+  }
+}
 
 export const workflows = new Hono<AppEnv>()
 
@@ -373,9 +395,17 @@ workflows.patch('/:id', zValidator('json', updateSchema), async (c) => {
 workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
   const workflow = c.get('workflow')!
   const { shared } = c.req.valid('json')
-  const row = await c
-    .get('db')
-    .setWorkflowShared(workflow.id, workflow.workspaceId, c.get('userId'), shared)
+  const db = c.get('db')
+  // Unsharing breaks the callers in other workspaces only; this one still calls
+  // it, so an agent is told whose next deploy it breaks. The call rows don't
+  // follow the share, so the read runs beside the write. Already unshared,
+  // nothing breaks now.
+  const [broken, row] = await Promise.all([
+    !shared && workflow.sharedAt !== null
+      ? callersOf(c, workflow.id, { otherWorkspacesOnly: true })
+      : null,
+    db.setWorkflowShared(workflow.id, workflow.workspaceId, c.get('userId'), shared),
+  ])
   if (!row) return c.json({ error: CHANGED_MEANWHILE }, 409)
   if (row.changed) {
     await recordAudit(c, {
@@ -385,7 +415,10 @@ workflows.put('/:id/share', zValidator('json', shareBodySchema), async (c) => {
       workspaceId: workflow.workspaceId,
     })
   }
-  return c.json(shareResponse(row))
+  return c.json({
+    ...shareResponse(row),
+    ...(row.changed && broken && broken.count > 0 && { brokenCallers: broken }),
+  })
 })
 
 /** Why Delete is refused; the dashboard names each locked version. */
@@ -426,10 +459,16 @@ workflows.delete('/:id', async (c) => {
   // The conditional delete below repeats both checks in its own statement, so
   // a lock set or a deploy started in between still refuses the delete; only
   // then have the sessions been stopped. With none to stop, the delete's own
-  // answer is the only read.
+  // answer is the only read beside who calls it, which has to come before the
+  // delete takes those rows with it: whose next deploy breaks.
   const runner = c.get('testSessionRunner')
+  let broken: WorkflowCallers | null
   if (runner) {
-    const block = await db.getWorkflowDeleteBlock(workflowId)
+    const [block, callers] = await Promise.all([
+      db.getWorkflowDeleteBlock(workflowId),
+      callersOf(c, workflowId),
+    ])
+    broken = callers
     if (block === 'locked') return refuseLockedDelete(c, workflowId)
     if (block === 'deployed') return refuseDeployedDelete(c, workflowId)
 
@@ -442,6 +481,8 @@ workflows.delete('/:id', async (c) => {
       workflowId,
       'Workflow deleted',
     )
+  } else {
+    broken = await callersOf(c, workflowId)
   }
 
   const outcome = await db.deleteWorkflow(workflowId)
@@ -456,5 +497,5 @@ workflows.delete('/:id', async (c) => {
     projectId: workflow?.projectId ?? c.get('projectId'),
     workspaceId: workflow?.workspaceId ?? c.get('workspaceId'),
   })
-  return c.json({ ok: true })
+  return c.json({ ok: true, ...(broken && broken.count > 0 && { brokenCallers: broken }) })
 })

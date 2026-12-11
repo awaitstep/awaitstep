@@ -17,6 +17,8 @@ import type {
   ItemRunTargetRow,
   ItemRunsPage,
   ItemVersionFields,
+  WorkflowCallers,
+  CallerViewer,
 } from '../item-page-types.js'
 import type {
   NewWorkspaceRow,
@@ -274,6 +276,7 @@ import {
   type Dialect,
   aliasedFrom,
   fieldOf,
+  idList,
   jsonArrayOfValues,
   readJsonArray,
 } from './json-array.js'
@@ -336,6 +339,7 @@ import { LibraryUsagesAdapter } from './library-usages.js'
 import { LibraryBundleAdapter } from './library-bundle.js'
 import { LibraryCustomNodesAdapter } from './library-custom-nodes.js'
 import { LibraryVersionsAdapter } from './library-versions.js'
+import type { CallerNameable, WorkflowCallTables } from './workflow-calls.js'
 
 export interface SchemaRef {
   workflows: unknown
@@ -380,6 +384,7 @@ export interface SchemaRef {
   releaseVisits?: unknown
   images?: unknown
   libraryItems?: unknown
+  workflowCalls?: unknown
   libraryItemFiles?: unknown
   libraryVersions?: unknown
   libraryUsages?: unknown
@@ -457,6 +462,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _dialect: Dialect
   private _crypto?: TokenCrypto
   private _tables: OverviewTables
+  private _workflowCallTables: WorkflowCallTables
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   constructor(db: any, schema: SchemaRef, options?: DrizzleAdapterOptions) {
@@ -482,6 +488,11 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       connections: schema.connections,
     }
     this._tables = tables
+    this._workflowCallTables = {
+      workflowCalls: schema.workflowCalls,
+      workflows: schema.workflows,
+      deployments: schema.deployments,
+    }
     // The role SQL for the adapters that only filter by it (keys, variables).
     const roles =
       schema.projectMembers && schema.workspaceMembers ? new RoleFields(tables) : undefined
@@ -505,6 +516,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       ...summaryTables,
       connectionProjects: schema.connectionProjects,
       projectConnections: schema.projectConnections,
+      workflowCalls: schema.workflowCalls,
     }
     this._itemPage = new ItemPageAdapter(db, itemTables, this._dialect)
     this._itemDeploy = new ItemDeployAdapter(
@@ -789,6 +801,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
         workflows: schema.workflows,
         workflowFiles: schema.workflowFiles,
       },
+      this._workflowCallTables,
       this._versions,
       this._workflowFiles,
       this._libraryUsages,
@@ -1249,8 +1262,27 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   listItemLiveAccounts(workflowId: string): Promise<ItemLiveAccountRow[]> {
     return this._itemPage.liveAccounts(workflowId)
   }
-  getItemRemoval(workflowId: string): Promise<ItemRemovalRow | null> {
-    return this._itemPage.removal(workflowId)
+  getItemRemoval(workflowId: string, viewer: CallerViewer): Promise<ItemRemovalRow | null> {
+    return this._itemPage.removal(workflowId, this._callerNameable(viewer))
+  }
+  getWorkflowCallers(
+    workflowId: string,
+    viewer: CallerViewer,
+    options?: { otherWorkspacesOnly?: boolean },
+  ): Promise<WorkflowCallers> {
+    return this._itemPage.callers(workflowId, {
+      ...options,
+      nameable: this._callerNameable(viewer),
+    })
+  }
+  /** Which callers `viewer` may see named: their workspaces, and a workspace key's own. */
+  private _callerNameable(viewer: CallerViewer): CallerNameable {
+    const roles = this._roles()
+    return (workspaceId) => {
+      const visible = roles.workflowVisible(viewer.userId, workspaceId)
+      if (!viewer.workspaceIds) return visible
+      return sql`(${visible} and ${workspaceId} in ${idList(this._dialect, [...viewer.workspaceIds])})`
+    }
   }
   resourceCounts(organizationId: string): Promise<ResourceCounts> {
     return this._summaries.resourceCounts(organizationId)

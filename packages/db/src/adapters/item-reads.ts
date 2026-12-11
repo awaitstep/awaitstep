@@ -9,6 +9,7 @@ type AnyTable = any
 export interface ItemPageTables extends SummaryTables {
   connectionProjects: AnyTable
   projectConnections: AnyTable
+  workflowCalls: AnyTable
 }
 
 // The columns of the statement's `live` rows (`ItemPageAdapter.live`).
