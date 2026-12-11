@@ -15,6 +15,7 @@ import {
   type WorkflowTrigger,
 } from '@awaitstep/ir'
 import {
+  generatedCodeProblems,
   generationLimitProblems,
   normalizeStepModules,
   stepModuleProblems,
@@ -170,11 +171,12 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   if (moduleProblems.length > 0) {
     return c.json({ error: 'Invalid IR', details: moduleProblems }, 400)
   }
-  // Nested or rejoined past what the generator can write: never stored, so
-  // no Code view, deploy or test session is asked to generate it.
-  const limitProblems = generationLimitProblems(savedIr)
-  if (limitProblems.length > 0) {
-    return c.json({ error: 'Invalid IR', details: limitProblems }, 400)
+  // What its generated code could not run as drawn is refused here, as the
+  // editor's Save refuses it, and not first at a deploy: a caller with a key
+  // sees no editor, and would otherwise store a workflow that cannot run.
+  const codeProblems = generatedCodeProblems(savedIr)
+  if (codeProblems.length > 0) {
+    return c.json({ error: 'Invalid IR', details: codeProblems }, 400)
   }
 
   if (!c.get('workflow')) return c.json({ error: 'Workflow not found' }, 404)

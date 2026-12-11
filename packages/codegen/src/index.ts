@@ -172,6 +172,7 @@ export type {
 } from './requirements.js'
 export { GENERATED_GRAPH_MODULES } from './runtime.js'
 export { extractImports, importBindings, importOrigin, mergeImports } from './imports.js'
+export { generatedCodeProblems, MAX_GENERATED_CODE_PROBLEMS } from './generated-code-problems.js'
 export { generatedNameProblems, MAX_NAME_PROBLEMS } from './generated-name-problems.js'
 export { placementProblems } from './placement-problems.js'
 export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'

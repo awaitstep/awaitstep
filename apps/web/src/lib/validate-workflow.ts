@@ -17,13 +17,7 @@ import {
   type WorkflowTrigger,
   type WorkflowNode,
 } from '@awaitstep/ir'
-import {
-  generatedNameProblems,
-  nestedStepProblem,
-  generationLimitProblems,
-  inlineReturnProblems,
-  placementProblems,
-} from '@awaitstep/codegen'
+import { generatedCodeProblems, nestedStepProblem } from '@awaitstep/codegen'
 import type { FlowNode, WorkflowEnvVar } from '../stores/workflow-store'
 import { findEntryNodeId } from './build-ir'
 import { TRIGGER_NODE_ID } from './trigger/trigger-view'
@@ -502,18 +496,13 @@ export function validateWorkflowForPublish(
       ...(edge.label ? { label: String(edge.label) } : {}),
     }))
     const entryNodeId = findEntryNodeId(irNodes, irEdges)
-    const graph = { nodes: irNodes, edges: irEdges, entryNodeId }
-    // A graph nested or rejoined past the generator's limits is reported
-    // alone: the other checks walk it as the generator would, and can take
-    // as long on it.
-    const limits = generationLimitProblems({ ...graph, kind })
-    for (const problem of limits.length > 0
-      ? limits
-      : [
-          ...generatedNameProblems({ ...graph, kind }),
-          ...placementProblems(graph),
-          ...inlineReturnProblems({ ...graph, kind }),
-        ]) {
+    // The API's save refuses on the same list, in the same words.
+    for (const problem of generatedCodeProblems({
+      nodes: irNodes,
+      edges: irEdges,
+      entryNodeId,
+      kind,
+    })) {
       const node = problem.nodeId ? nodeById.get(problem.nodeId) : undefined
       add('error', problem.nodeId ?? null, node?.data.irNode.name ?? null, problem.message)
     }

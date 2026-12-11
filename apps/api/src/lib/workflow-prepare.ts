@@ -11,10 +11,7 @@ import { unreachableCalls } from './call-reach.js'
 import {
   GenerateInputError,
   nestedStepProblem,
-  generatedNameProblems,
-  placementProblems,
-  inlineReturnProblems,
-  generationLimitProblems,
+  generatedCodeProblems,
   bundleCodeFiles,
   callsTrigger,
   bundleDeployFiles,
@@ -358,13 +355,11 @@ export async function prepareWorkflow(
   // handed it would fail at run time, on `undefined`. And so is a node joined
   // to paths inside a loop or a branch that the generated code would run
   // after the container instead: the run would go wrong without an error.
-  // A graph past the generator's limits is reported alone: the other checks
-  // walk it as the generator would, and can take as long on it.
-  const limits = generationLimitProblems(ir)
+  // A save refuses the same graphs (`generatedCodeProblems`); here it is asked
+  // again of the graph as the Library fold left it, and of versions stored
+  // before a save asked.
   const nameClashes: PrepareDiagnostic[] = [
-    ...(limits.length > 0
-      ? limits
-      : [...generatedNameProblems(ir), ...placementProblems(ir), ...inlineReturnProblems(ir)]),
+    ...generatedCodeProblems(ir),
     ...ir.nodes.flatMap((node) => {
       const message = nestedStepProblem(node)
       return message ? [{ nodeId: node.id, message }] : []
