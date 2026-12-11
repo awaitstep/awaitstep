@@ -123,12 +123,13 @@ With `IMAGE_STORE=s3`, a missing `S3_*` setting stops startup. Images already st
 
 ## Application
 
-| Variable             | Default                                                                                     | Description                                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_NAME`           | (none)                                                                                      | The name in emails and in the `package.json` of each deploy. Unset, emails say `AwaitStep` and the package is `awaitstep-worker`. It does not name Workers.     |
-| `REGISTRY_URL`       | the public registry (`https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`) | URL of a custom node registry. Omit it to use the default. An instance owner can override it in Instance settings → Features (https only).                      |
-| `NODE_ENV`           | `production`                                                                                | Set by the image. AwaitStep does not read it.                                                                                                                   |
-| `RUN_RETENTION_DAYS` | `90`                                                                                        | Days a finished run and its steps are kept. Older ones are deleted hourly, a batch at a time; runs still going are never deleted. `0` keeps every run for good. |
+| Variable              | Default                                                                                     | Description                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_NAME`            | (none)                                                                                      | The name in emails and in the `package.json` of each deploy. Unset, emails say `AwaitStep` and the package is `awaitstep-worker`. It does not name Workers.                  |
+| `REGISTRY_URL`        | the public registry (`https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry`) | URL of a custom node registry. Omit it to use the default. An instance owner can override it in Instance settings → Features (https only).                                   |
+| `WORKFLOW_NODE_LIMIT` | `100`                                                                                       | The most nodes a workflow or function may have, from 50 to 300. A value outside that range stops startup. An instance owner can override it in Instance settings → Features. |
+| `NODE_ENV`            | `production`                                                                                | Set by the image. AwaitStep does not read it.                                                                                                                                |
+| `RUN_RETENTION_DAYS`  | `90`                                                                                        | Days a finished run and its steps are kept. Older ones are deleted hourly, a batch at a time; runs still going are never deleted. `0` keeps every run for good.              |
 
 ## Test sessions
 
@@ -214,4 +215,5 @@ BETTER_AUTH_URL=https://workflows.example.com
 # ── Application ───────────────────────────────────────────────────────────────
 # APP_NAME=AwaitStep
 # REGISTRY_URL=https://your-custom-registry.example.com
+# WORKFLOW_NODE_LIMIT=100
 ```

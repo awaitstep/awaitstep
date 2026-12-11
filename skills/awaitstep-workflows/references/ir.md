@@ -176,7 +176,7 @@ container: every branch arm (with an else arm), both try and catch. Otherwise
 it is refused. Continue after a nested block through its `then` edge. The arms
 of a top-level parallel or try/catch may meet at a node, which runs after it.
 
-Containers nest at most 50 deep; one inside 50 others is refused. Nodes after a rejoin are written into every path, so 8 branches rejoining in a row is the most there can be.
+A workflow or function has at most 300 nodes and 1,000 connections, and its organization's node limit (100 unless the install or the plan sets another) is usually lower: a save over it is refused, naming the limit. Containers nest at most 50 deep; one inside 50 others is refused. Nodes after a rejoin are written into every path, so 8 branches rejoining in a row is the most there can be.
 
 ## Entry node
 

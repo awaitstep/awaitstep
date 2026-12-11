@@ -31,14 +31,15 @@ The owner's first sign-in ends with **Set up this instance**, before the dashboa
 
 ## Features
 
-| Setting               | What it does                                                                                                                                                          |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API Playground        | The API Playground page and its links.                                                                                                                                |
-| Cloudflare API tokens | Lets people connect Cloudflare with a pasted API token. Turned off, they use **Setup with Cloudflare.com**. It stays on when the install has no Cloudflare OAuth app. |
-| Docs link             | The Docs link in the rail and the account menu.                                                                                                                       |
-| Landing page          | The landing page at the app's root. Off, visitors go straight to sign-in.                                                                                             |
-| Record audit events   | Sign-ins and changes in every organization. Off keeps past entries.                                                                                                   |
-| Registry URL          | Where the Marketplace gets nodes. Empty, or **Use configured**, goes back to `REGISTRY_URL` or the public registry. Only `https` addresses on public hosts.           |
+| Setting               | What it does                                                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API Playground        | The API Playground page and its links.                                                                                                                                              |
+| Cloudflare API tokens | Lets people connect Cloudflare with a pasted API token. Turned off, they use **Setup with Cloudflare.com**. It stays on when the install has no Cloudflare OAuth app.               |
+| Docs link             | The Docs link in the rail and the account menu.                                                                                                                                     |
+| Landing page          | The landing page at the app's root. Off, visitors go straight to sign-in.                                                                                                           |
+| Record audit events   | Sign-ins and changes in every organization. Off keeps past entries.                                                                                                                 |
+| Registry URL          | Where the Marketplace gets nodes. Empty, or **Use configured**, goes back to `REGISTRY_URL` or the public registry. Only `https` addresses on public hosts.                         |
+| Node limit            | The most nodes a workflow or function may have, from 50 to 300. Empty uses `WORKFLOW_NODE_LIMIT`, or 100. A workflow already over a lower limit still saves while it adds no nodes. |
 
 ## Platform settings
 
