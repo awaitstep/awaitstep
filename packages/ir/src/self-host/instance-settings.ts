@@ -39,6 +39,8 @@ export interface InstanceFeatures {
   auditLog: boolean
   /** The node registry an owner chose; null uses the one the install is configured with. */
   registryUrl: string | null
+  /** The most nodes a workflow or function may hold; null uses the configured limit. */
+  nodeLimit: number | null
 }
 
 /** A feature switch held where it is: off by the install's configuration, or on because nothing else would work. */
@@ -64,6 +66,8 @@ export interface ApiInstanceFeatures extends InstanceFeatures {
   lockedSwitches: Partial<Record<SelfHostSwitch, SwitchLock>>
   /** The registry the install is configured with (`REGISTRY_URL`), used while `registryUrl` is null. */
   defaultRegistryUrl: string
+  /** The node limit the install is configured with (`WORKFLOW_NODE_LIMIT`), used while `nodeLimit` is null. */
+  defaultNodeLimit: number
 }
 
 /**
@@ -351,6 +355,9 @@ export function describeInstanceChange(change: InstanceSettingsChange): string {
     parts.push(
       `Node registry: ${change.registryUrl ? change.registryUrl.replace(/^https:\/\//, '') : 'the configured one'}`,
     )
+  }
+  if (change.nodeLimit !== undefined) {
+    parts.push(`Node limit: ${change.nodeLimit ?? 'the configured one'}`)
   }
   if (change.setupDone) parts.push('First-run setup done')
   return parts.join(' · ')

@@ -42,6 +42,7 @@ import { checkPublicRunUrl } from './lib/public-run-url.js'
 import { imageResponseHeaders, images } from './routes/images.js'
 import { databaseImageStore } from './lib/images.js'
 import { resolveTestSessionLimits } from './lib/test-session-policy.js'
+import { checkNodeLimit } from './lib/node-limit.js'
 import { MAX_REQUEST_BYTES, hasNulInAddress } from './lib/request-limits.js'
 import { checkOAuthReturnPath } from './lib/oauth-return-path.js'
 import {
@@ -74,6 +75,12 @@ export interface AppDeps {
    */
   testSessionRunner?: TestSessionRunner
   testSessionLimits?: Partial<Record<keyof TestSessionLimits, number | undefined>>
+  /**
+   * The most nodes a workflow or function may hold where no extension sets
+   * an organization's own (`WORKFLOW_NODE_LIMIT`). Absent, the default; one
+   * outside the bounds is refused at startup.
+   */
+  nodeLimit?: number
   /**
    * The TCP peer's address, read from the runtime the entry point owns.
    * Under the `proxied` policy it is the client unless it is a trusted proxy.
@@ -160,6 +167,7 @@ export function createApp(deps: AppDeps) {
   // Resolved once: the overrides come from the environment, and clamping
   // them on every request would be work with one answer.
   const resolvedTestSessionLimits = resolveTestSessionLimits(deps.testSessionLimits)
+  const defaultNodeLimit = checkNodeLimit(deps.nodeLimit)
   const imageStore = deps.imageStore ?? databaseImageStore(deps.db)
   const webUrl =
     deps.webUrl ?? (Array.isArray(deps.corsOrigin) ? deps.corsOrigin[0] : deps.corsOrigin) ?? ''
@@ -352,6 +360,7 @@ export function createApp(deps: AppDeps) {
     if (deps.deployer) c.set('deployer', deps.deployer)
     if (deps.testSessionRunner) c.set('testSessionRunner', deps.testSessionRunner)
     c.set('testSessionLimits', resolvedTestSessionLimits)
+    c.set('defaultNodeLimit', defaultNodeLimit)
     c.set('emails', deps.emails)
     c.set('runReports', deps.runReports)
     c.set('runInBackground', deps.runInBackground ?? unheld)

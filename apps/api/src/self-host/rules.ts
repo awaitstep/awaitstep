@@ -13,6 +13,7 @@ import {
   signInRefusalCode,
   signUpProblem,
 } from '@awaitstep/ir/self-host'
+import { isNodeLimit } from '@awaitstep/ir'
 import type { AccessPolicy, ExtensionSettings } from '../lib/access-policy.js'
 import { createLogger } from '../lib/logger.js'
 import { recordInstanceAudit } from './audit.js'
@@ -36,6 +37,7 @@ const OPEN_RULES: InstanceRulesRow = {
   auditLog: true,
   registryUrl: null,
   cloudflareObservability: null,
+  nodeLimit: null,
   setupAt: null,
   hasOwner: false,
 }
@@ -63,7 +65,7 @@ export interface InstanceRules {
   ownerMissing(): Promise<boolean>
   /** Who may come in and what they do first: what `createAuth` and the app run by. */
   readonly access: AccessPolicy
-  /** The switches, audit log and registry an owner set, as the app reads them. */
+  /** The switches, audit log, registry and node limit an owner set, as the app reads them. */
   readonly settings: ExtensionSettings
 }
 
@@ -254,6 +256,12 @@ export function createInstanceRules(
     },
     async deployLogging() {
       return (await get()).cloudflareObservability
+    },
+    // One limit for every organization on the install; a stored value out of
+    // the bounds (edited by hand) is no setting.
+    async nodeLimit() {
+      const saved = (await get()).nodeLimit
+      return isNodeLimit(saved) ? saved : null
     },
     async publicInfo() {
       const rules = await get()

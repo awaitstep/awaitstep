@@ -278,7 +278,53 @@ describe('the Features tab', () => {
         'connections.apiTokens': { reason: expect.stringMatching(/OAuth/), on: true },
       },
       defaultRegistryUrl: expect.stringMatching(/^https:\/\//),
+      nodeLimit: null,
+      defaultNodeLimit: 100,
     })
+  })
+
+  it('sets the node limit within its bounds, which saves then follow, and goes back to the configured one', async () => {
+    const h = await install()
+    await h.seed.project('p-1', 'org-acme', 'Project 1', 'project-1')
+    await h.seed.workspace('ws-1', 'p-1', 'Default', 'default')
+    await h.seed.workflow('wf-1', 'p-1', 'ws-1', 'Big')
+    const steps = Array.from({ length: 101 }, (_, i) => ({
+      id: `s${i}`,
+      type: 'step',
+      name: `Step ${i}`,
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      data: { code: 'return 1;' },
+    }))
+    const ir = {
+      metadata: { name: 'Big', version: 1, createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      nodes: steps,
+      edges: steps.slice(1).map((step, i) => ({ id: `e${i}`, source: `s${i}`, target: step.id })),
+      entryNodeId: 's0',
+    }
+    const save = () =>
+      h.app.request('/api/workflows/wf-1/versions?projectId=p-1', h.as('u-ama', h.json({ ir })))
+    expect((await save()).status).toBe(422)
+
+    expect((await patch(h, 'u-ama', { nodeLimit: 150 })).status).toBe(200)
+    expect(await h.rules.settings.nodeLimit!('org-acme')).toBe(150)
+    const features = await (await h.app.request('/api/ext/instance/features', h.as('u-ama'))).json()
+    expect(features).toMatchObject({ nodeLimit: 150, defaultNodeLimit: 100 })
+    expect((await save()).status).toBe(201)
+
+    expect((await patch(h, 'u-ama', { nodeLimit: null })).status).toBe(200)
+    expect(await h.rules.settings.nodeLimit!('org-acme')).toBeNull()
+  })
+
+  it.each([49, 301, 150.5])('refuses %s as the node limit', async (nodeLimit) => {
+    const h = await install()
+    const res = await patch(h, 'u-ama', { nodeLimit })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      error: 'The node limit must be a whole number from 50 to 300.',
+      field: 'nodeLimit',
+    })
+    expect((await h.store.getRules())?.nodeLimit).toBeNull()
   })
 
   it('saves a registry, then goes back to the configured one', async () => {
