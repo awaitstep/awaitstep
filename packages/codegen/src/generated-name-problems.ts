@@ -12,6 +12,13 @@ import { CORE_RUNTIME_IMPORT } from './runtime.js'
 const INLINE_TAKEN = new Set(INLINE_TAKEN_NAMES)
 
 /**
+ * At most this many name problems are listed for one graph. Each names one
+ * declaration to rename, and a step can declare thousands: the list goes
+ * back to the caller of a save, so its size must not follow the document's.
+ */
+export const MAX_NAME_PROBLEMS = 100
+
+/**
  * Where a workflow's own names would clash with the names its generated code
  * binds:
  * - a loop item named like a node inside that loop whose variable holds a
@@ -39,6 +46,7 @@ export function generatedNameProblems(
   const nodes = new Map(ir.nodes.map((node) => [node.id, node]))
 
   for (const [nodeId, boundNames] of bound) {
+    if (problems.length >= MAX_NAME_PROBLEMS) return problems
     const node = nodes.get(nodeId)!
     for (const block of blockChain(arms, nodeId)) {
       const loop = nodes.get(block.owner)
@@ -53,7 +61,10 @@ export function generatedNameProblems(
     }
   }
 
-  problems.push(...scopeClashes(ir, varNames))
+  for (const problem of scopeClashes(ir, varNames, MAX_NAME_PROBLEMS - problems.length)) {
+    problems.push(problem)
+  }
+  if (problems.length >= MAX_NAME_PROBLEMS) return problems
 
   // What generated code binds per node beside inline code: a module node's
   // import (`$<name>`), and a sub-workflow's started instance in a workflow.
@@ -94,6 +105,7 @@ export function generatedNameProblems(
     const aroundIt = declared.size > 0 ? blockTaken(node.id) : new Set<string>()
     for (const [name, specifier] of declared) {
       if (!INLINE_TAKEN.has(name) && !aroundIt.has(name) && !perNode.has(name)) continue
+      if (problems.length >= MAX_NAME_PROBLEMS) return problems
       problems.push({
         path: `nodes.${node.id}.data.code`,
         nodeId: node.id,
@@ -117,9 +129,10 @@ type Graph = Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>
  * shares the body's scope: in one block both \`const\`s do not parse, and in a
  * nested one the inner name hides the outer for the whole block, so a read
  * before the inline step throws. Reported on the inline step. A graph the
- * sort refuses (a cycle) is reported elsewhere and skipped here.
+ * sort refuses (a cycle) is reported elsewhere and skipped here. Stops at
+ * `most` problems.
  */
-function scopeClashes(ir: Graph, names: Map<string, string>): ValidationError[] {
+function scopeClashes(ir: Graph, names: Map<string, string>, most: number): ValidationError[] {
   const nodes = new Map(ir.nodes.map((node) => [node.id, node]))
   const script = (ir as { kind?: string }).kind === 'script'
   const problems = new Map<string, ValidationError>()
@@ -136,8 +149,13 @@ function scopeClashes(ir: Graph, names: Map<string, string>): ValidationError[] 
       }
     }
     const shared = (name: string) => inlineNames.has(name) && binderCount.get(name)! > 1
-    const candidates = [...bound].filter(([, declared]) => declared.some(shared)).map(([id]) => id)
-    if (candidates.length === 0) return []
+    // Each node binding such a name, with those names: what is asked of it.
+    const candidates = new Map<string, string[]>()
+    for (const [id, declared] of bound) {
+      const asked = declared.filter(shared)
+      if (asked.length > 0) candidates.set(id, asked)
+    }
+    if (candidates.size === 0 || most <= 0) return []
     const plan = script ? exportPlan(ir) : new Map()
     const binderOf = bindersAcrossMerges(
       ir as WorkflowIR,
@@ -145,10 +163,11 @@ function scopeClashes(ir: Graph, names: Map<string, string>): ValidationError[] 
       (node) => plan.has(node.id),
       candidates,
     )
-    for (const nodeId of candidates) {
+    for (const [nodeId, asked] of candidates) {
       const node = nodes.get(nodeId)!
-      for (const name of bound.get(nodeId)!.filter(shared)) {
+      for (const name of asked) {
         for (const binderId of binderOf(nodeId, name)) {
+          if (problems.size >= most) return [...problems.values()]
           if (binderId === nodeId) continue
           const earlier = nodes.get(binderId)!
           const [inline, other] = isInline(node) ? [node, earlier] : [earlier, node]

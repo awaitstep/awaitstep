@@ -111,9 +111,14 @@ export function nodeReaders(
     }
   }
   if (declaredReads.size === 0) return readers
-  const sees = declaredNameScope(ir, nodeId, [
-    ...new Set([...declaredReads.keys()].map((reader) => reader.nodeId)),
-  ])
+  // Each reading node, with the declared names its text reads.
+  const asked = new Map<string, string[]>()
+  for (const [reader, name] of declaredReads) {
+    const list = asked.get(reader.nodeId)
+    if (!list) asked.set(reader.nodeId, [name])
+    else if (!list.includes(name)) list.push(name)
+  }
+  const sees = declaredNameScope(ir, nodeId, asked)
   return readers.filter((reader) => {
     const name = declaredReads.get(reader)
     return name === undefined || sees(reader.nodeId, name)
@@ -122,20 +127,21 @@ export function nodeReaders(
 
 /**
  * Whether `binderId`'s declared name is the binding in scope at a node — in
- * the graph as it is or along any way into a merge. Only the `candidates`
- * (nodes whose text reads one of the names) are answered. Without edges, or
- * for a graph the sort refuses, every node may see it.
+ * the graph as it is or along any way into a merge. Only what is `asked`
+ * (the nodes whose text reads one of the names, each with those names) is
+ * answered. Without edges, or for a graph the sort refuses, every node may
+ * see it.
  */
 function declaredNameScope(
   ir: Pick<ArtifactIR, 'nodes'> & Partial<Pick<ArtifactIR, 'edges' | 'entryNodeId'>>,
   binderId: string,
-  candidates: string[],
+  asked: ReadonlyMap<string, readonly string[]>,
 ): (nodeId: string, name: string) => boolean {
   if (!ir.edges || !ir.entryNodeId) return () => true
   const graph = ir as unknown as WorkflowIR
   try {
     const bound = boundVarNames(graph, computeVarNames(ir.nodes))
-    const binderOf = bindersAcrossMerges(graph, bound, () => false, candidates)
+    const binderOf = bindersAcrossMerges(graph, bound, () => false, asked)
     return (nodeId, name) => binderOf(nodeId, name).includes(binderId)
   } catch (error) {
     if (error instanceof GenerateInputError) return () => true

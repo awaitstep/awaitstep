@@ -35,27 +35,39 @@ export function nodeYieldsValue(
     return false
   }
   if (node.type === 'step') return stepReturnsValue(String(node.data.code ?? ''))
-  if (node.type === 'loop') {
-    // Remembered per graph: a loop inside a loop is asked about again by every
-    // loop around it, which made nested loops cost 2^depth.
-    let known = LOOP_YIELDS.get(arms)
-    if (!known) LOOP_YIELDS.set(arms, (known = new Map()))
-    const cached = known.get(node.id)
-    if (cached !== undefined) return cached
-    const yields = ir.nodes.some(
-      (candidate) =>
-        candidate.id !== node.id &&
-        blockChain(arms, candidate.id).some((block) => block.owner === node.id) &&
-        nodeYieldsValue(ir, candidate, arms),
-    )
-    known.set(node.id, yields)
-    return yields
-  }
+  if (node.type === 'loop') return loopsWithValue(ir, arms).has(node.id)
   return true
 }
 
-/** Each loop's answer, per graph (its `containerArms`, cached per document). */
-const LOOP_YIELDS = new WeakMap<Map<string, ArmBlock>, Map<string, boolean>>()
+/**
+ * The loops with a node anywhere in their body that gives a value, per graph
+ * (its `containerArms`, cached per document). One walk up from each such
+ * node: asking every loop to look through every node cost loops × nodes,
+ * which a save of a long run of loops paid on every request. A loop in the
+ * body gives a value only when something inside it does, and that node is
+ * inside the outer loop too, so only the other kinds are walked from.
+ */
+function loopsWithValue(
+  ir: Pick<WorkflowIR, 'nodes' | 'edges' | 'entryNodeId'>,
+  arms: Map<string, ArmBlock>,
+): Set<string> {
+  const known = LOOPS_WITH_VALUE.get(arms)
+  if (known) return known
+  const loops = new Set(ir.nodes.filter((node) => node.type === 'loop').map((node) => node.id))
+  const withValue = new Set<string>()
+  if (loops.size > 0) {
+    for (const node of ir.nodes) {
+      if (node.type === 'loop' || !arms.has(node.id) || !nodeYieldsValue(ir, node, arms)) continue
+      for (const block of blockChain(arms, node.id)) {
+        if (loops.has(block.owner)) withValue.add(block.owner)
+      }
+    }
+  }
+  LOOPS_WITH_VALUE.set(arms, withValue)
+  return withValue
+}
+
+const LOOPS_WITH_VALUE = new WeakMap<Map<string, ArmBlock>, Set<string>>()
 
 /**
  * The names each node binds in the generated body, for a call site to pass

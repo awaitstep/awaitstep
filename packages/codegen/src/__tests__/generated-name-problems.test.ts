@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowIR } from '@awaitstep/ir'
-import { generatedNameProblems } from '../generated-name-problems.js'
+import { MAX_NAME_PROBLEMS, generatedNameProblems } from '../generated-name-problems.js'
 
 function node(
   id: string,
@@ -414,5 +414,76 @@ describe('generatedNameProblems: large graphs', () => {
       [],
     )
     expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('answers a Function of deep exported steps and many merges without holding every reading', () => {
+    // One arm nests 45 parallels around 3,000 returned steps (each hoisted
+    // under every container around it); 600 more arms each rejoin at an inline
+    // step sharing a name with both paths. Keeping one whole index per reading
+    // of a merge took 18 s and over 3 GB on a document of this size, which a
+    // save now reads on every request.
+    const nodes: WorkflowIR['nodes'] = [node('P', 'parallel', 'P', {})]
+    const edges: WorkflowIR['edges'] = []
+    const edge = (source: string, target: string, label?: string) =>
+      edges.push({ id: `e${edges.length}`, source, target, ...(label && { label }) })
+    let last = 'P'
+    for (let depth = 0; depth < 45; depth++) {
+      nodes.push(node(`L${depth}`, 'parallel', `L${depth}`, {}))
+      edge(last, `L${depth}`)
+      last = `L${depth}`
+    }
+    for (let i = 0; i < 3000; i++) {
+      nodes.push(node(`s${i}`, 'step', `s${i}`, { code: 'return 1', export: true }))
+      edge(last, `s${i}`)
+      last = `s${i}`
+    }
+    for (let i = 0; i < 600; i++) {
+      nodes.push(
+        node(`b${i}`, 'branch', `b${i}`, {
+          branches: [
+            { label: 'y', condition: 'a' },
+            { label: 'n', condition: '' },
+          ],
+        }),
+        ...['x', 'y', 'm'].map((at) =>
+          node(`${at}${i}`, 'step', `${at}${i}`, { code: 'let z', inline: true }),
+        ),
+      )
+      edge('P', `b${i}`)
+      edge(`b${i}`, `x${i}`, 'y')
+      edge(`b${i}`, `y${i}`, 'n')
+      edge(`x${i}`, `m${i}`)
+      edge(`y${i}`, `m${i}`)
+    }
+    const started = performance.now()
+    const problems = generatedNameProblems({
+      metadata: META,
+      nodes,
+      edges,
+      entryNodeId: 'P',
+      kind: 'script',
+    })
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(problems).toHaveLength(MAX_NAME_PROBLEMS)
+  })
+
+  it('lists a bounded number of problems, however many names clash', () => {
+    // A save answers with this list: three steps declaring the same 500 names
+    // are 1,000 clashes, and a step can hold tens of thousands.
+    const code = `let ${Array.from({ length: 500 }, (_, i) => `a${i}`).join(', ')}`
+    const nodes = ['one', 'two', 'three'].map((id) => node(id, 'step', id, { code, inline: true }))
+    const problems = generatedNameProblems({
+      metadata: META,
+      nodes,
+      edges: [
+        { id: 'e1', source: 'one', target: 'two' },
+        { id: 'e2', source: 'two', target: 'three' },
+      ],
+      entryNodeId: 'one',
+    })
+    expect(problems).toHaveLength(MAX_NAME_PROBLEMS)
+    expect(problems[0]!.message).toBe(
+      'Inline step "two" declares `a0`, which step "one" also binds. Rename one.',
+    )
   })
 })

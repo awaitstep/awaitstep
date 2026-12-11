@@ -77,6 +77,7 @@ export {
   upstreamScopeOf,
   bindersAcrossMerges,
   MAX_MERGE_SCOPE_PASSES,
+  MAX_MERGE_SCOPE_WORK,
   containerArms,
   blockChain,
   collectChain,
@@ -171,7 +172,7 @@ export type {
 } from './requirements.js'
 export { GENERATED_GRAPH_MODULES } from './runtime.js'
 export { extractImports, importBindings, importOrigin, mergeImports } from './imports.js'
-export { generatedNameProblems } from './generated-name-problems.js'
+export { generatedNameProblems, MAX_NAME_PROBLEMS } from './generated-name-problems.js'
 export { placementProblems } from './placement-problems.js'
 export { inlineReturnProblems, returnsFromBody } from './inline-returns.js'
 export {
