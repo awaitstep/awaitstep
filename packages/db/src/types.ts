@@ -926,6 +926,12 @@ export interface LatestVersionForSave {
   everDeployed: boolean
 }
 
+/** A version a revert brings back, and how many nodes the latest version holds (`getVersionForRevert`). */
+export interface VersionForRevert {
+  version: WorkflowVersion
+  latestNodes: number
+}
+
 /** What decides whether a version may be deleted (`getVersionDeleteCheck`). */
 export interface VersionDeleteCheck {
   version: number

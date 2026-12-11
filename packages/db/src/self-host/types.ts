@@ -27,6 +27,8 @@ export interface InstanceSettingsRow {
   registryUrl: string | null
   /** What a deployed Worker records by default, or null for the built-in default. */
   cloudflareObservability: InstanceDeployLoggingRow | null
+  /** The node limit an owner set, or null for the configured one. */
+  nodeLimit: number | null
   /** When the first-run instance setup was saved or skipped, or null. */
   setupAt: string | null
 }
@@ -62,6 +64,8 @@ export interface InstanceSettingsPatch {
   registryUrl?: string | null
   /** Null goes back to the built-in logging default. */
   cloudflareObservability?: InstanceDeployLoggingRow | null
+  /** Null goes back to the configured node limit. */
+  nodeLimit?: number | null
   setupDone?: boolean
 }
 

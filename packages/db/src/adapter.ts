@@ -80,6 +80,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
+  VersionForRevert,
   DeployConnection,
   ConnectionListOptions,
   ConnectionAccountRow,
@@ -858,6 +859,8 @@ export interface DatabaseAdapter
   getWorkflowVersion(workflowId: string, id: string): Promise<WorkflowVersion | null>
   /** The version with the highest number — the one a save builds on — or null before the first save. */
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null>
+  /** A version to revert to, with the node count of the workflow's latest version. */
+  getVersionForRevert(workflowId: string, id: string): Promise<VersionForRevert | null>
   /**
    * Stores one save of a workflow's version with everything that follows it
    * — the current-version pointer, the project files it seeds, swaps or

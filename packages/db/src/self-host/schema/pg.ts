@@ -1,4 +1,4 @@
-import { pgTable, text, boolean } from 'drizzle-orm/pg-core'
+import { pgTable, text, boolean, integer } from 'drizzle-orm/pg-core'
 import { user } from '../../schema/pg/auth.js'
 import { isoTimestamp } from '../../schema/pg/iso-timestamp.js'
 
@@ -27,6 +27,8 @@ export const instanceSettings = pgTable('instance_settings', {
   // What a deployed Worker records unless its workflow says: JSON of the five
   // switches; null uses the built-in default (logs and traces on, not kept).
   cloudflareObservability: text('cloudflare_observability'),
+  // The most nodes a workflow or function may hold; null uses WORKFLOW_NODE_LIMIT.
+  nodeLimit: integer('node_limit'),
   // When the first-run instance setup was saved or skipped; null until then.
   setupAt: isoTimestamp('setup_at'),
   updatedAt: isoTimestamp('updated_at'),

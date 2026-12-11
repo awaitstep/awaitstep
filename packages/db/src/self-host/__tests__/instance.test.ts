@@ -62,6 +62,7 @@ describe.each([
       auditLog: true,
       registryUrl: null,
       cloudflareObservability: null,
+      nodeLimit: null,
       setupAt: null,
       hasOwner: false,
     })
@@ -152,6 +153,7 @@ describe.each([
         auditLog: true,
         registryUrl: null,
         cloudflareObservability: null,
+        nodeLimit: null,
         setupAt: null,
       })
       expect(await h.store.getSettings('u-ama')).toEqual({ ...saved, owners: 1 })
@@ -170,6 +172,14 @@ describe.each([
       expect((await h.store.getRules())?.cloudflareObservability).toEqual(logging)
       const cleared = await h.store.updateSettings('u-ama', { cloudflareObservability: null }, NOW)
       expect(cleared?.cloudflareObservability).toBeNull()
+    })
+
+    it('keeps the node limit, and clears it to the configured one', async () => {
+      expect((await h.store.updateSettings('u-ama', { nodeLimit: 150 }, NOW))?.nodeLimit).toBe(150)
+      expect((await h.store.getRules())?.nodeLimit).toBe(150)
+      expect(
+        (await h.store.updateSettings('u-ama', { nodeLimit: null }, NOW))?.nodeLimit,
+      ).toBeNull()
     })
 
     it('lets an owner require a second step only once they have one themselves', async () => {

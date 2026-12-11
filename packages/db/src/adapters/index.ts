@@ -119,6 +119,7 @@ import type {
   VersionSave,
   VersionSaveOutcome,
   LatestVersionForSave,
+  VersionForRevert,
   LiveDeploymentRow,
   DeployConnection,
   ConnectionListOptions,
@@ -597,6 +598,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       schema.user,
       schema.workflows,
       schema.deployments,
+      this._dialect,
     )
     this._connections = new ConnectionsAdapter(
       db,
@@ -1745,6 +1747,9 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   }
   getLatestVersion(workflowId: string): Promise<WorkflowVersion | null> {
     return this._versions.getLatest(workflowId)
+  }
+  getVersionForRevert(workflowId: string, id: string): Promise<VersionForRevert | null> {
+    return this._versions.getForRevert(workflowId, id)
   }
   saveVersion(save: VersionSave): Promise<VersionSaveOutcome> {
     return this._versionSaves.save(save)

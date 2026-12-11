@@ -27,6 +27,8 @@ export const instanceSettings = sqliteTable('instance_settings', {
   // What a deployed Worker records unless its workflow says: JSON of the five
   // switches; null uses the built-in default (logs and traces on, not kept).
   cloudflareObservability: text('cloudflare_observability'),
+  // The most nodes a workflow or function may hold; null uses WORKFLOW_NODE_LIMIT.
+  nodeLimit: integer('node_limit'),
   // When the first-run instance setup was saved or skipped; null until then.
   setupAt: text('setup_at'),
   updatedAt: text('updated_at'),

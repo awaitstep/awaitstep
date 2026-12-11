@@ -1447,6 +1447,21 @@ const mockDb: DatabaseAdapter = {
         .sort((a, b) => b.version - a.version)[0] ?? null
     )
   },
+  async getVersionForRevert(workflowId, id) {
+    const version = store.versions.get(id)
+    if (version?.workflowId !== workflowId) return null
+    const latest = [...store.versions.values()]
+      .filter((v) => v.workflowId === workflowId)
+      .sort((a, b) => b.version - a.version)[0]
+    let latestNodes: number
+    try {
+      const nodes = latest ? (JSON.parse(latest.ir) as { nodes?: unknown }).nodes : undefined
+      latestNodes = Array.isArray(nodes) ? nodes.length : 0
+    } catch {
+      latestNodes = 0
+    }
+    return { version, latestNodes }
+  },
   async saveVersion(save) {
     // As the real unit: everything is stored, or nothing is.
     const { write, workflowId } = save

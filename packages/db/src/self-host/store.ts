@@ -156,6 +156,7 @@ export class InstanceStore {
       auditLog: s.auditLog,
       registryUrl: s.registryUrl,
       cloudflareObservability: s.cloudflareObservability,
+      nodeLimit: s.nodeLimit,
       setupAt: isoText(this.dialect, s.setupAt),
     }
   }
@@ -170,6 +171,7 @@ export class InstanceStore {
       auditLog: row.auditLog !== false && row.auditLog !== 0,
       registryUrl: typeof row.registryUrl === 'string' ? row.registryUrl : null,
       cloudflareObservability: readDeployLogging(row.cloudflareObservability),
+      nodeLimit: typeof row.nodeLimit === 'number' ? row.nodeLimit : null,
       setupAt: (row.setupAt as string | null) ?? null,
     }
   }
@@ -343,6 +345,7 @@ export class InstanceStore {
           ? null
           : JSON.stringify(patch.cloudflareObservability)
     }
+    if (patch.nodeLimit !== undefined) set.nodeLimit = patch.nodeLimit
     if (patch.setupDone) set.setupAt = sql`coalesce(${s.setupAt}, ${stamp})`
     const rows = await this.db
       .update(s)
