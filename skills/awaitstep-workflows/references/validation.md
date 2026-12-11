@@ -10,12 +10,13 @@ file is opened and saved.
 | **Publish Check**  | The editor, when a person opens, edits or saves it | Errors block Save; warnings do not                           |
 | **Check / deploy** | `POST …/source/check`, test sessions, deploy       | Refuses what generated code cannot run                       |
 
-**The API never runs the Publish Check.** A document can save over the API and
-still show red errors in the editor. So build to the Publish Check, which is the
-strictest of the three: the rules below are what it enforces, and each says
-whether Save enforces it too. You cannot run the Publish Check from a key. Walk
-the list yourself before saving, and say in your report that you did, not that
-it passed.
+Save refuses a broken shape and what the generated code could not run (see
+"What the generated code cannot run" below). **It does not run the rest of the
+Publish Check.** A document can save over the API and still show red errors in
+the editor. So build to the Publish Check, which is the strictest of the three:
+the rules below are what it enforces, and each says whether Save enforces it
+too. You cannot run the Publish Check from a key. Walk the list yourself before
+saving, and say in your report that you did, not that it passed.
 
 ## Walk the whole graph
 
@@ -38,10 +39,40 @@ Refused by the Publish Check (the editor):
   `http_request` have a single way on. To go two ways, use a `branch` or
   `parallel`.
 - A node's `name` and a step's `code` are not empty.
-- Names the generated code binds. A loop's `itemVar` must not equal the name of
-  a step inside that loop; an inline step must not declare a name another node
-  binds in its scope or a name the generated code uses. Rename one.
 - A registry or custom node whose type is not installed.
+
+## What the generated code cannot run
+
+Refused by Save, the Publish Check, `source/check`, a test session and a
+deploy, all with the same message. The person who asked for the workflow does
+not know these rules, so they are yours to keep:
+
+- **An inline step does not `return` while more is still to run.** Inline code
+  is pasted into the body, so its `return` leaves the run, the loop or the
+  parallel path it sits in. It may `return` only as the last step of the run or
+  the last of a parallel's path, and **never straight in a loop's body**: there
+  it would end the loop on the first round (in a Function, the whole run). To
+  give a round a value, use a module step that returns it. In a Function it may
+  not return the response while any node has "Return this value" on.
+- **An inline step does not declare a name the generated code uses.** At its top
+  level it may not declare or import `env`, `event`, `flow`, `step`, `stepArgs`,
+  `waitForEventOrTimeout`, `createWorkflowContext`, `createInlineHost`,
+  `createAwaitstepPlatform` or `platform`; nor `$<name>` for any node's name as
+  code reads it, nor `<name>__instance` for a `sub_workflow`'s. Inside a loop's body add `_loop_i`,
+  `_loop_turns`, `_loop_exit`, `_results` and `_round`; inside a catch arm add
+  `err`. Pick a domain name (`total`, `invoiceCount`).
+- **An inline step does not declare a name another node binds in its scope**: a
+  step's variable name, or a name another inline step declares in the same
+  block. The same name in a sibling arm is fine.
+- **A loop's `itemVar` is not the name of a step inside that loop** whose
+  variable holds a value.
+- **A node connected inside a container runs inside it.** A node reached from a
+  loop's body, or from only some paths of a `branch` or `try_catch`, and also
+  joined from elsewhere would run after the container instead: "… is connected
+  inside … but would run after it instead". Connect it to one node inside the
+  container, or to the container's `then`.
+- **The size limits** in `references/ir.md`: containers 50 deep, and the copies
+  that rejoining paths make.
 
 ## Node by node
 
@@ -59,9 +90,13 @@ which means the API accepts the document and the editor then blocks it.
   `collection`; `times` needs `count` of 1 or more **(Save)**.
 - `itemVar` is a plain identifier: not a keyword, not starting with `$`, and
   not one a generated body already binds: `env`, `event`, `inputs`, `step`,
-  `ctx`, `flow`, `stepArgs`, `err`, `index`, `Promise`, `_loop_i`, `_output`.
-  Save refuses it, so `item` or a domain word (`invoice`, `order`) is the safe
-  choice.
+  `ctx`, `flow`, `stepArgs`, `waitForEventOrTimeout`, `err`, `index`, `Promise`,
+  `_loop_i`, `_loop_turns`, `_loop_exit`, `_results`, `_round` **(Save)**. `item`
+  or a domain word (`invoice`, `order`) is the safe choice.
+- A body of inline steps only gives the loop **no value**: `inputs.<loop>` is
+  `undefined` after it. A round's value comes from a node in the body that gives
+  one: a module step with a `return`, an `http_request`, a registry node. A
+  module step with no `return` gives none either.
 
 ### `try_catch`
 
@@ -152,7 +187,12 @@ All of these are Publish Check errors, so an imported document fails on them:
    to those targets.
 5. Every duration uses the units above.
 6. No node can be reached by two paths unless a step sits inside each arm.
-7. Names do not clash: a loop's `itemVar` is not a step name inside it.
+7. Names do not clash: a loop's `itemVar` is not a step name inside it, and no
+   inline step declares a name from the list above.
+8. No inline step has a `return` unless it is the last step of the run or of a
+   parallel's path. None straight in a loop's body.
+9. Whatever reads `inputs.<loop>` follows a loop whose body has a node that
+   gives a value (a module step that returns one).
 
 Then save, fix every `details[].message` the answer carries, run
 `source/check`, and report what was checked and what could not be (the

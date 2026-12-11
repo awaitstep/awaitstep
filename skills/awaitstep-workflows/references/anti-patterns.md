@@ -74,6 +74,19 @@ re-runs whenever the step around it retries.
 **Instead:** inline only for glue that is cheap to repeat (reshaping, a sum).
 Anything that calls out, writes, charges or sends is a module step.
 
+### An inline step that returns a round's value
+
+```json
+{ "type": "step", "data": { "inline": true, "code": "return { id: invoice.id }" } } // in a loop's body
+```
+
+Inline code is pasted into the loop, so the `return` would end the whole loop
+on the first item (in a Function, the whole run), and the loop would still give
+no list. A save refuses it.
+
+**Instead:** a module step in the body: `return { id: inputs.invoice.id }`.
+The loop's value is then one entry per round.
+
 ### Returning a secret or a whole environment
 
 A step's return value is stored and shown in the run. `return { env }` or
@@ -210,7 +223,7 @@ fails outright.
 0. Does any step read a node from another arm, or from inside an arm after the block? Only the container's own value (`parallel`) crosses.
 1. Does any loop body sleep, wait, or hold a side effect that cannot repeat?
 2. Is every side effect its own step, and is it the last thing that step does?
-3. Is anything durable written as an `inline` step?
+3. Is anything durable written as an `inline` step, or does one `return` or sit alone in a loop whose list is read?
 4. Does every call node either detach, or expect `undefined`, or call a Function?
 5. Does every `wait_for_event` have a timeout arm?
 6. Does anything outside a step look like state?

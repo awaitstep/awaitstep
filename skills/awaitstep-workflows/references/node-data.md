@@ -211,7 +211,12 @@ and later nodes can read it, at the price of putting its value in the response.
   `null` when none did. A round that ends in a `break` still adds its entry.
   Read it as an array: `{{loop.0.field}}`, or `inputs.Loop.filter(Boolean)`.
 - Each step, sleep or wait in the body is its own step, named per round. A body
-  of inline code only makes the loop one step.
+  of inline code only makes the loop one step, and gives it **no value**: an
+  inline step never gives a round's value, so `inputs.<loop>` is `undefined`.
+  When something after the loop reads its list, put a module step that returns
+  the round's value in the body.
+- Inline code in the body reads the item by its name, may not `return`, and may
+  not declare the loop's own names (`validation.md`).
 
 ### `break`
 
