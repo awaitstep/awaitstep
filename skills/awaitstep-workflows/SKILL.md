@@ -13,7 +13,7 @@ are two views of the same version. The provider runs the compiled graph.
 
 Read `references/validation.md` before you save. The API accepts documents the
 editor's Publish Check then blocks (a wait with empty `onEventNode` /
-`onTimeoutNode`, a dotted event type, a loop inside a loop).
+`onTimeoutNode`, a dotted event type).
 
 Read `references/anti-patterns.md` before designing. It lists the shapes that
 pass `source/check` and still fail at run time - a sleep inside a loop, two
@@ -217,8 +217,8 @@ The calls are in `references/import-export.md`.
 
 - **A loop's body steps are steps of their own.** Each step, sleep or wait in
   the body runs as its own step, named per round, and counts toward the run's
-  steps; a body of only inline code runs as one step. See
-  `references/anti-patterns.md`.
+  steps; a body of only inline code runs as one step and gives no list. Inline
+  code never returns there. See `references/anti-patterns.md`.
 
 - **Expressions use the node id, code uses the variable name.** Mixing them is
   the most common "Cannot find name" or wrong-value bug.

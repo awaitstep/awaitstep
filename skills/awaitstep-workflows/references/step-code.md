@@ -124,13 +124,27 @@ const total = items.reduce((sum, item) => sum + item.price, 0)
 ```
 
 Inline code runs in the surrounding body, and what it declares stays in scope
-for the nodes after it. A `return` in it leaves the function it lands in: the run,
+for the nodes after it in the same block. A `return` in it leaves the function it lands in: the run,
 a loop's body or a parallel's path. So it may return only where nothing runs
 after it: the last step of the run (its value is the run's output), or the
-last of a parallel's path (the path's value). Anywhere else, and anywhere in a
-loop's body, it is refused. It has no retry, no timeout and no
+last of a parallel's path (the path's value). Anywhere else, and anywhere
+straight in a loop's body, a save refuses it. It has no retry, no timeout and no
 step boundary, and in a workflow no durability. Use it for small glue; use a
 module for work worth retrying or seeing in a run.
+
+Three things about an inline step that a save refuses or that fail silently:
+
+- **It has no value of its own.** Nothing reads `inputs.<inline_step>`. Later
+  nodes read the names it declares: `inputs.total` in a module, `total` in
+  inline code. A loop whose body is inline code only gives no list either, so
+  `inputs.<loop>` is `undefined`.
+- **It never returns straight in a loop's body.** A round's value is a module
+  step's `return`; inline code there only declares names for the steps after it.
+- **It declares only names of its own.** Not a node's variable name, and not a
+  name the generated code uses: `env`, `event`, `flow`, `step`, `stepArgs`,
+  `platform`, in a loop's body `_loop_i`, `_loop_turns`, `_loop_exit`,
+  `_results`, `_round`, in a catch arm `err`. The whole list is in
+  `validation.md`.
 
 ## How many steps: cost
 
@@ -238,6 +252,9 @@ uncaught error is a retry and then a failed run, which is usually what you want.
   function does not match. Fix the name (or rename the node) and save again.
 - **"Inline steps hold statements, not a module."** — remove `inline` or
   convert the module to statements.
+- **"Inline step … returns while more is still to run"** — remove the `return`,
+  or make it a module step (always, inside a loop's body).
+- **"Inline step … declares `x`, which generated code uses"** — rename `x`.
 - **Step code is longer than 250,000 characters** — split it into a project
   helper (`#app/…`) or a Library module.
 - **A reference to a downstream step** — expressions and `inputs` only see
