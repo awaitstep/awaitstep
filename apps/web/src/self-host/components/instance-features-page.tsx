@@ -4,6 +4,7 @@ import {
   type ApiInstanceFeatures,
   type SelfHostSwitch,
 } from '@awaitstep/ir/self-host'
+import { MAX_NODE_LIMIT, MIN_NODE_LIMIT } from '@awaitstep/ir'
 import { useInstanceFeatures, useUpdateInstanceSettings } from '../data'
 import { TopBarContent } from '../../components/navigation/top-bar-slot'
 import { PageBody } from '../../components/shell/page-intro'
@@ -20,6 +21,7 @@ import {
   SWITCH_COPY,
   featuresChange,
   featuresValues,
+  nodeLimitError,
   switchState,
   withSwitch,
   type FeaturesValues,
@@ -27,7 +29,7 @@ import {
 
 const FORM_ID = 'instance-features'
 
-/** `/instance/features`: what this install turns on, its audit log, and where nodes come from. */
+/** `/instance/features`: what this install turns on, its audit log, where nodes come from, and how many a workflow may hold. */
 export function InstanceFeaturesPage() {
   const features = useInstanceFeatures()
   return (
@@ -48,6 +50,7 @@ function FeaturesForm({ saved }: { saved: ApiInstanceFeatures }) {
   const auditId = useId()
   const [values, setValues] = useState<FeaturesValues>(() => featuresValues(saved))
   const change = featuresChange(saved, values)
+  const limitError = nodeLimitError(values)
 
   function handleChange(next: Partial<FeaturesValues>) {
     update.reset()
@@ -70,9 +73,13 @@ function FeaturesForm({ saved }: { saved: ApiInstanceFeatures }) {
     handleChange({ registryUrl: '' })
   }
 
+  function handleNodeLimit(nodeLimit: string) {
+    handleChange({ nodeLimit })
+  }
+
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
-    if (change) update.mutate(change)
+    if (change && !limitError) update.mutate(change)
   }
 
   return (
@@ -83,7 +90,7 @@ function FeaturesForm({ saved }: { saved: ApiInstanceFeatures }) {
           form={FORM_ID}
           size="sm"
           loading={update.isPending}
-          disabled={!change}
+          disabled={!change || limitError !== undefined}
         >
           Save changes
         </Button>
@@ -148,6 +155,31 @@ function FeaturesForm({ saved }: { saved: ApiInstanceFeatures }) {
                   Use configured
                 </Button>
               )}
+            </div>
+          </SettingsCard>
+        </section>
+
+        <section className="settings-width flex flex-col gap-3">
+          <SectionHeader
+            title="Workflow size"
+            direction="column"
+            caption="The most nodes a workflow or function may have. Leave empty for the configured limit."
+          />
+          <SettingsCard>
+            <div className="max-w-60">
+              <FormField
+                label="Node limit"
+                size="md"
+                hint={`Configured: ${saved.defaultNodeLimit}. From ${MIN_NODE_LIMIT} to ${MAX_NODE_LIMIT}.`}
+                error={limitError}
+              >
+                <Input
+                  inputMode="numeric"
+                  value={values.nodeLimit}
+                  onChange={(e) => handleNodeLimit(e.target.value)}
+                  placeholder={String(saved.defaultNodeLimit)}
+                />
+              </FormField>
             </div>
           </SettingsCard>
         </section>

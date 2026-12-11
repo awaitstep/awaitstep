@@ -1,3 +1,4 @@
+import { NODE_LIMIT_RULE, isNodeLimit } from '@awaitstep/ir'
 import {
   parseRegistryUrl,
   type InstanceFeatures,
@@ -6,8 +7,8 @@ import {
   type SwitchLock,
 } from '@awaitstep/ir/self-host'
 
-// The Features tab's form as plain data: the switches, the audit log, and
-// the node registry, and what changed.
+// The Features tab's form as plain data: the switches, the audit log, the
+// node registry and the node limit, and what changed.
 
 export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: string }> = {
   playground: { label: 'API Playground', description: 'The page and its links.' },
@@ -19,11 +20,12 @@ export const SWITCH_COPY: Record<SelfHostSwitch, { label: string; description: s
   landing: { label: 'Landing page', description: 'Off sends visitors straight to sign-in.' },
 }
 
-/** What the form edits: the registry as typed, empty for the configured one. */
+/** What the form edits: the registry and the node limit as typed, empty for the configured ones. */
 export interface FeaturesValues {
   disabledFeatures: SelfHostSwitch[]
   auditLog: boolean
   registryUrl: string
+  nodeLimit: string
 }
 
 export function featuresValues(saved: InstanceFeatures): FeaturesValues {
@@ -31,7 +33,19 @@ export function featuresValues(saved: InstanceFeatures): FeaturesValues {
     disabledFeatures: [...saved.disabledFeatures],
     auditLog: saved.auditLog,
     registryUrl: saved.registryUrl ?? '',
+    nodeLimit: saved.nodeLimit === null ? '' : String(saved.nodeLimit),
   }
+}
+
+/** The node limit as typed: null for the configured one, NaN for text that is no number. */
+function typedNodeLimit(typed: string): number | null {
+  return typed.trim() === '' ? null : Number(typed)
+}
+
+/** Why the typed node limit can't be saved, or undefined when it can. */
+export function nodeLimitError(values: FeaturesValues): string | undefined {
+  const limit = typedNodeLimit(values.nodeLimit)
+  return limit === null || isNodeLimit(limit) ? undefined : NODE_LIMIT_RULE
 }
 
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
@@ -51,6 +65,8 @@ export function featuresChange(
   if (registryOf(values.registryUrl) !== saved.registryUrl) {
     change.registryUrl = values.registryUrl.trim() || null
   }
+  const nodeLimit = typedNodeLimit(values.nodeLimit)
+  if (nodeLimit !== saved.nodeLimit && !Number.isNaN(nodeLimit)) change.nodeLimit = nodeLimit
   return Object.keys(change).length > 0 ? change : null
 }
 
