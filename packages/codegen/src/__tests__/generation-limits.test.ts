@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { Edge, ScriptIR, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
+import {
+  MAX_GRAPH_NODES,
+  type Edge,
+  type ScriptIR,
+  type WorkflowIR,
+  type WorkflowNode,
+} from '@awaitstep/ir'
 import { GenerateInputError } from '../errors.js'
 import {
   MAX_CONTAINER_NESTING,
   MAX_REPEATED_NODES,
-  REPEATED_TOO_MUCH,
   generationLimitProblems,
 } from '../generation-limits.js'
 import { generateUniversalFunction, generateUniversalWorkflow } from '../graph/universal.js'
@@ -96,7 +101,34 @@ function waitsBothWays(count: number): WorkflowIR {
 
 const asScript = (ir: WorkflowIR): ScriptIR => ({ ...ir, kind: 'script' }) as ScriptIR
 
+/** `count` steps in a row. */
+function chain(count: number): WorkflowIR {
+  const steps = Array.from({ length: count }, (_, i) => node(`s${i}`, 'step', { code: 'return 1' }))
+  return workflow(
+    steps,
+    steps.slice(1).map((step, i) => ({ id: `e${i}`, source: `s${i}`, target: step.id })),
+  )
+}
+
 describe('generation limits', () => {
+  it(`generates a workflow of ${MAX_GRAPH_NODES} nodes`, () => {
+    const ir = chain(MAX_GRAPH_NODES)
+    expect(generationLimitProblems(ir)).toEqual([])
+    expect(generateUniversalWorkflow(ir)).toContain(`$s${MAX_GRAPH_NODES - 1}(stepArgs`)
+  })
+
+  it('refuses one node more, alone and before walking the graph', () => {
+    const ir = chain(MAX_GRAPH_NODES + 1)
+    expect(generationLimitProblems(ir)).toEqual([
+      {
+        path: 'nodes',
+        message: `A workflow can have at most ${MAX_GRAPH_NODES} nodes; this one has ${MAX_GRAPH_NODES + 1}. Move part of it into a sub-workflow.`,
+      },
+    ])
+    expect(() => generateUniversalWorkflow(ir)).toThrow(GenerateInputError)
+    expect(() => generateUniversalFunction(asScript(ir))).toThrow('A function can have at most')
+  })
+
   it(`accepts and generates ${MAX_CONTAINER_NESTING} containers nested in each other`, () => {
     const ir = nested(MAX_CONTAINER_NESTING)
     expect(generationLimitProblems(ir)).toEqual([])
@@ -119,9 +151,9 @@ describe('generation limits', () => {
   it.each([
     ['a workflow', (ir: WorkflowIR) => generateUniversalWorkflow(ir)],
     ['a Function', (ir: WorkflowIR) => generateUniversalFunction(asScript(ir))],
-  ])('refuses 5,000 levels in %s with a reason, not a stack overflow', (_, generate) => {
-    const ir = nested(5000)
-    expect(generationLimitProblems(ir)).toHaveLength(1)
+  ])('refuses the deepest nesting the node ceiling allows in %s, by its depth', (_, generate) => {
+    const ir = nested(MAX_GRAPH_NODES - 1)
+    expect(generationLimitProblems(ir)).toMatchObject([{ nodeId: `b${MAX_CONTAINER_NESTING}` }])
     expect(() => generate(ir)).toThrow(GenerateInputError)
   })
 
@@ -139,7 +171,7 @@ describe('generation limits', () => {
     expect(generationLimitProblems(waits(MAX_CONTAINER_NESTING + 1))).toMatchObject([
       { nodeId: `w${MAX_CONTAINER_NESTING}` },
     ])
-    expect(() => generateUniversalWorkflow(waits(5000))).toThrow(GenerateInputError)
+    expect(() => generateUniversalWorkflow(waits(MAX_GRAPH_NODES))).toThrow('other containers')
   })
 
   it('generates a few branches rejoining in a row, repeating what follows in each path', () => {
@@ -148,20 +180,25 @@ describe('generation limits', () => {
     expect(generateUniversalWorkflow(ir).match(/\$end\(stepArgs/g)).toHaveLength(8)
   })
 
-  it('refuses rejoins that would repeat too much, before generating any of it', () => {
-    const ir = rejoining(40)
-    const problems = generationLimitProblems(ir)
-    expect(problems).toHaveLength(1)
-    expect(problems[0]!.nodeId).toBe('b39')
-    expect(problems[0]!.message).toContain(`at most ${MAX_REPEATED_NODES}`)
-    expect(() => generateUniversalWorkflow(ir)).toThrow(GenerateInputError)
+  it('generates the most rejoins in a row that stay within the copies ceiling', () => {
+    const ir = rejoining(8)
+    expect(generationLimitProblems(ir)).toEqual([])
+    expect(generateUniversalWorkflow(ir)).toContain('$end(stepArgs')
   })
 
+  // 18 in a row once turned a 13 KB save into 270 MB of code and over three minutes.
   it.each([
-    ['a path leads straight into the merge', rejoiningStraightIn(40)],
-    ["a wait's two selectors name one node", waitsBothWays(40)],
-  ])('stops generating once it repeats too much, when %s', (_, ir) => {
-    expect(() => generateUniversalWorkflow(ir)).toThrow(REPEATED_TOO_MUCH)
-    expect(() => generateUniversalFunction(asScript(ir))).toThrow(REPEATED_TOO_MUCH)
-  })
+    ['both paths go through a node first', rejoining(18), 'b17'],
+    ['a path leads straight into the merge', rejoiningStraightIn(18), 'b17'],
+    ["a wait's two selectors name one node", waitsBothWays(18), 'w16'],
+  ])(
+    'refuses rejoins that would repeat too much when %s, before generating any of it',
+    (_, ir, on) => {
+      expect(generationLimitProblems(ir)).toMatchObject([
+        { nodeId: on, message: expect.stringContaining(`(at most ${MAX_REPEATED_NODES})`) },
+      ])
+      expect(() => generateUniversalWorkflow(ir)).toThrow('extra copies')
+      expect(() => generateUniversalFunction(asScript(ir))).toThrow('extra copies')
+    },
+  )
 })

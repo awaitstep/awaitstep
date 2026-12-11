@@ -7,6 +7,7 @@ import {
   missingRequiredFields,
   SLEEP_UNTIL_TIMESTAMP_RULE,
   codeFieldsOf,
+  graphSizeProblem,
   nodeExpressionProblems,
   SCRIPT_INCOMPATIBLE_NODE_TYPES,
   triggerProblems,
@@ -218,6 +219,14 @@ export function validateWorkflowForPublish(
 
   if (nodes.length === 0) {
     add('error', null, null, EMPTY_WORKFLOW_MESSAGE)
+    return { issues, canPublish: false }
+  }
+
+  // Past the node or connection ceiling the save refuses it, and the checks
+  // below walk the whole graph: said alone, first.
+  const tooBig = graphSizeProblem({ kind, nodes, edges })
+  if (tooBig) {
+    add('error', null, null, tooBig.message)
     return { issues, canPublish: false }
   }
 
@@ -494,9 +503,10 @@ export function validateWorkflowForPublish(
     }))
     const entryNodeId = findEntryNodeId(irNodes, irEdges)
     const graph = { nodes: irNodes, edges: irEdges, entryNodeId }
-    // A graph past the generator's limits is reported alone: the other
-    // checks walk it as the generator would, and can take as long on it.
-    const limits = generationLimitProblems(graph)
+    // A graph nested or rejoined past the generator's limits is reported
+    // alone: the other checks walk it as the generator would, and can take
+    // as long on it.
+    const limits = generationLimitProblems({ ...graph, kind })
     for (const problem of limits.length > 0
       ? limits
       : [

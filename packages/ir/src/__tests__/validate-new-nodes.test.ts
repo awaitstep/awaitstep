@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { validateIR } from '../validate.js'
+import { MAX_GRAPH_NODES } from '../graph-size.js'
 import type { WorkflowNode } from '../types.js'
 
 function node(id: string, overrides: Partial<WorkflowNode> = {}): WorkflowNode {
@@ -365,8 +366,8 @@ describe('loop validation', () => {
     }
   })
 
-  it('reports each nested loop once, so thousands of them stay quick', () => {
-    const count = 3000
+  it('reports each nested loop once, at the most nodes a workflow may hold', () => {
+    const count = MAX_GRAPH_NODES
     const result = validateIR({
       metadata: meta,
       nodes: Array.from({ length: count }, (_, i) =>
