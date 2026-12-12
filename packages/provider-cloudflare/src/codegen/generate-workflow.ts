@@ -32,6 +32,7 @@ import {
   withoutComments,
   INSTANCE_ID_HEADER,
   triggerBundleFiles,
+  TRIGGER_RUN_INPUTS_IMPORT,
   withTriggerFetch,
 } from '@awaitstep/codegen'
 import { builtinGenerators } from './generator-registry.js'
@@ -63,6 +64,9 @@ import { retentionLiteral, type CloudflareRetention } from './retention.js'
  * inspects them via `env.WORKFLOW`. Users can replace this code via the
  * workflow's `triggerCode` field.
  */
+/** The durable step each run of a workflow with a Trigger node checks its payload in, first. */
+export const RUN_INPUTS_STEP = 'Check inputs'
+
 export const DEFAULT_TRIGGER_CODE = `
 @fetch function handler(request, env, ctx) {
   try {
@@ -559,6 +563,14 @@ export {
     ...(usesStart ? ['startWorkflow as awaitstepStartWorkflow'] : []),
     ...(routesEvents ? ['sendEvent as awaitstepWorkflowEvent'] : []),
   ]
+  // With a Trigger node, every run's payload is checked and defaulted before its first step, however the
+  // run was started: a call from another workflow or `env.WORKFLOW.create` skips the trigger's own HTTP check.
+  // The check is a durable step of its own, so a replay reuses its answer: it costs nothing again, and a
+  // redeploy that changes the Trigger node can't refuse a run part way through. Not retried: the same
+  // payload fails the same way.
+  const runEvent = ir.trigger
+    ? `{ ...workflowEvent, payload: await hostStep.do(${JSON.stringify(RUN_INPUTS_STEP)}, { retries: { limit: 0, delay: 0 } }, async () => awaitstepRunInputs(workflowEvent.payload)) }`
+    : 'workflowEvent'
   const entryGenerated = [
     'import { WorkflowEntrypoint } from "cloudflare:workers";',
     `import { createWorkflowContext${routesEvents ? ', InstanceNotFoundError as AwaitstepInstanceNotFound' : ''}, type StepAttempt, type StepConfig, type WaitForEventOptions, type WorkflowHost } from "#awaitstep/runtime";`,
@@ -566,6 +578,7 @@ export {
     `import workflow${graphNames.length > 0 ? `, { ${graphNames.join(', ')} }` : ''} from "#awaitstep/workflow";`,
     'import type { Env } from "#awaitstep/env";',
     ...(scheduled?.imports ?? []),
+    ...(ir.trigger ? [TRIGGER_RUN_INPUTS_IMPORT] : []),
     ...(opts.reportRuns ? RUN_TRACKER_ENTRY_IMPORTS : tracked ? [RUN_TRACKER_CLASS_IMPORT] : []),
   ]
   const entryImportBlock = mergeImports([
@@ -635,8 +648,8 @@ export class ${className} extends WorkflowEntrypoint<Env> {
   async run(workflowEvent, hostStep) {
 ${
   opts.reportRuns
-    ? journaledRunBody()
-    : `    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId) });
+    ? journaledRunBody(runEvent)
+    : `    const flow = createWorkflowContext({ env: this.env, event: ${runEvent}, host: createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId) });
     return workflow.run(flow);`
 }
   }

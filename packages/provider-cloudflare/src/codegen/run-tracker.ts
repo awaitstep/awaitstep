@@ -74,16 +74,17 @@ export const RUN_TRACKER_ENV_FIELD = `  ${RUN_TRACKER_BINDING}: DurableObjectNam
 /**
  * The body of the workflow class's `run` when its runs are journaled: every durable call of the host tells
  * the run's tracker, and so do the run's start and its end, either way. Nothing the journal does can fail
- * the run.
+ * the run. \`event\` is the event the run is given, built inside the journaled run so a payload its check
+ * refuses ends the run as failed in the journal too.
  */
-export function journaledRunBody(): string {
+export function journaledRunBody(event = 'workflowEvent'): string {
   return `    const journal = new AwaitstepRunJournal(
       awaitstepTrackerSink(this.env.${RUN_TRACKER_BINDING}),
       { workflow: ${JSON.stringify(TRACKED_WORKFLOW)}, runId: workflowEvent.instanceId, createdAt: new Date(workflowEvent.timestamp).getTime() },
       (promise) => this.ctx.waitUntil(promise),
     );
-    const flow = createWorkflowContext({ env: this.env, event: workflowEvent, host: awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId), journal) });
-    return awaitstepJournaledRun(journal, async () => workflow.run(flow));`
+    const host = awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId), journal);
+    return awaitstepJournaledRun(journal, async () => workflow.run(createWorkflowContext({ env: this.env, event: ${event}, host })));`
 }
 
 /** The tracker's class, exported by the entry under the name the Worker's config binds. */
