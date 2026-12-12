@@ -180,6 +180,11 @@ export function createQueries(client: ApiClient) {
           queryKey: itemPageKeys.callPicked(workflowId, kind, target),
           queryFn: () => client.getItemCallPicked(workflowId, kind, target),
         }),
+      callInputs: (workflowId: string, kind: 'workflow' | 'script', target: string) =>
+        queryOptions({
+          queryKey: itemPageKeys.callInputs(workflowId, kind, target),
+          queryFn: () => client.getItemCallInputs(workflowId, kind, target),
+        }),
       bindings: (workflowId: string) =>
         queryOptions({
           queryKey: itemPageKeys.bindings(workflowId),

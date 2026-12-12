@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { KeyRound } from 'lucide-react'
 import { configFields, isFieldVisible, visibleFields } from '@awaitstep/ir'
 import type { ConfigField, ConfigSchemaSource } from '@awaitstep/ir'
@@ -14,6 +15,7 @@ import { SwitchField } from '../ui/switch-field'
 import { Textarea } from '../ui/textarea'
 import { ToggleChips } from '../ui/toggle-chips'
 import { ExpressionEditor } from './expression-editor'
+import { CallInputsField } from './call-inputs-field'
 import { CallTargetField } from './call-target-field'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { useNodeFieldControl } from '../../extensions/node-field-control'
@@ -60,12 +62,63 @@ export function DynamicFields({
   nodeType = '',
 }: DynamicFieldsProps) {
   const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
-  const shown = Object.entries(visibleFields(configSchema, data)).filter(
-    ([fieldId]) => !only || only.includes(fieldId),
+  const visible = visibleFields(configSchema, data)
+  // A call's inputs field draws the code field it stands in for, as a form or as that field.
+  const drawnByInputs = new Set(
+    Object.values(visible).flatMap((field) =>
+      field.type === 'callInputs' && field.codeField ? [field.codeField] : [],
+    ),
   )
+  const shown = Object.entries(visible).filter(
+    ([fieldId]) => (!only || only.includes(fieldId)) && !drawnByInputs.has(fieldId),
+  )
+
+  function drawField(fieldId: string, field: ConfigField) {
+    return (
+      <div key={fieldId} className="flex flex-col gap-2">
+        <NodeField
+          field={field}
+          value={data[fieldId]}
+          onChange={(value) => onChange(fieldId, value)}
+          nodeId={nodeId}
+          readOnly={readOnly}
+          required={requiredFields?.has(fieldId)}
+          error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
+        />
+        <HiddenValues
+          configSchema={configSchema}
+          data={data}
+          controllerId={fieldId}
+          onChange={onChange}
+        />
+      </div>
+    )
+  }
+
+  /** Draws the code field a call's inputs field stands in for, while it shows. */
+  function codeDrawer(field: ConfigField): () => ReactNode {
+    const codeField = field.codeField ?? ''
+    const code = Object.hasOwn(visible, codeField) ? visible[codeField] : undefined
+    return () => (code ? drawField(codeField, code) : null)
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {shown.map(([fieldId, field]) => {
+        if (field.type === 'callInputs') {
+          return (
+            <CallInputsField
+              key={fieldId}
+              field={field}
+              nodeType={nodeType}
+              data={data}
+              onChange={onChange}
+              readOnly={readOnly}
+              error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
+              drawCode={codeDrawer(field)}
+            />
+          )
+        }
         // These write more than their own value: the pick or names beside the switch, a key inside params.
         if (field.type === 'callTarget') {
           return (
@@ -91,25 +144,7 @@ export function DynamicFields({
             />
           )
         }
-        return (
-          <div key={fieldId} className="flex flex-col gap-2">
-            <NodeField
-              field={field}
-              value={data[fieldId]}
-              onChange={(value) => onChange(fieldId, value)}
-              nodeId={nodeId}
-              readOnly={readOnly}
-              required={requiredFields?.has(fieldId)}
-              error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
-            />
-            <HiddenValues
-              configSchema={configSchema}
-              data={data}
-              controllerId={fieldId}
-              onChange={onChange}
-            />
-          </div>
-        )
+        return drawField(fieldId, field)
       })}
     </div>
   )

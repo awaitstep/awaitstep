@@ -5,6 +5,7 @@ import type {
   ItemBindings,
   ItemCallOption,
   ItemCallPicked,
+  ItemCallInputs,
   ItemProfileBinding,
   ItemCallTarget,
   ItemDeploy,
@@ -793,6 +794,18 @@ export function createApiClient(scope: () => ApiScope) {
       return request(
         withProject(
           `/workflows/${pathSegment(id)}/page/call-picked?kind=${kind}&id=${encodeURIComponent(target)}`,
+        ),
+      )
+    },
+
+    getItemCallInputs(
+      id: string,
+      kind: 'workflow' | 'script',
+      target: string,
+    ): Promise<ItemCallInputs | null> {
+      return request(
+        withProject(
+          `/workflows/${pathSegment(id)}/page/call-inputs?kind=${kind}&target=${encodeURIComponent(target)}`,
         ),
       )
     },
