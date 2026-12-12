@@ -17,7 +17,7 @@ export const DEFAULT_CLOSING = 'Get the slow work out of your app.'
 
 export const NOT_FOUND_PAGE = {
   title: 'Page not found | AwaitStep',
-  description: 'There is no page at this address.',
+  description: 'This run got lost: there is no page at this address.',
   heading: 'This run\ngot lost.',
   line: 'There is no page at this address. It may have moved, or the link has a typo.',
   homeLabel: 'Go to the home page',

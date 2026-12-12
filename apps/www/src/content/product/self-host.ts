@@ -8,7 +8,7 @@ export const SELF_HOST: ProductPageCopy = {
   menuLine: 'Open source, on your own server',
   title: 'Self-hosted workflow engine, open source | AwaitStep',
   description:
-    'Run AwaitStep on your own server with Docker, Node or Cloudflare, on SQLite or Postgres. Open source, AGPL-3.0.',
+    'Run AwaitStep on your own server with Docker, Node or Cloudflare, on SQLite or Postgres. Your data stays in your own database. Open source under AGPL-3.0.',
   heading: 'Your server.\nYour workflows.',
   line: 'Open source, with your data in your own database and workflows on your Cloudflare account.',
   tour: {

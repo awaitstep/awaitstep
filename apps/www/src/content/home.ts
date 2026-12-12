@@ -9,7 +9,7 @@ import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 export const META = {
   title: 'AwaitStep: the open-source visual builder for durable workflows',
   description:
-    'Build long-running work on a canvas and write TypeScript where you need it. Deploy it to your Cloudflare account, let failed steps retry on their own and see every step of every run. Open source.',
+    'Design durable workflows on an open-source canvas, write TypeScript where you need it, and deploy to your Cloudflare account. Failed steps retry on their own.',
 }
 
 export const HERO = {
