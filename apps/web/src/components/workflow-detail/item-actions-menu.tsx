@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ArrowRightLeft,
   Copy,
   Download,
   EyeOff,
+  FileKey,
   Lock,
   MoreHorizontal,
   Trash2,
@@ -25,8 +26,9 @@ import { MoveItemDialog } from './edit-item-dialogs'
 import { DeleteItemDialog, TakeDownDialog } from './remove-item-dialogs'
 import { useLockDeployed } from './use-lock-deployed'
 import { useEditorAccess } from '../../contexts/editor-scope-context'
+import { EnvVarsDialog } from '../workflows/env-vars-dialog'
 
-type OpenDialog = 'move' | 'takedown' | 'delete' | null
+type OpenDialog = 'env' | 'move' | 'takedown' | 'delete' | null
 
 interface ItemActionsMenuProps {
   slugs: WorkspaceSlugs
@@ -35,12 +37,14 @@ interface ItemActionsMenuProps {
 
 /**
  * ⋯ on a workflow or function's page (boards `WorkflowActions`, `FunctionDetail`):
- * Duplicate · Move · Lock · Export IR, then Take down and Delete. The name and
+ * Environment variables · Duplicate · Move · Lock · Export IR, then Take down
+ * and Delete. Variables open read-only for those who can't edit them. The name and
  * description are edited in place in the header. Each write needs the right the
  * API checks for it; a Viewer keeps Export, and the menu says why the rest are off.
  */
 export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   const [dialog, setDialog] = useState<OpenDialog>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const actions = useWorkflowActions(head)
   // The newest live version's lock.
   const lock = useLockDeployed(head.id, head.live?.versionId ?? undefined)
@@ -55,6 +59,18 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
 
   function close() {
     setDialog(null)
+  }
+
+  function handleEnvVars() {
+    setDialog('env')
+  }
+
+  function handleEnvOpenChange(open: boolean) {
+    if (!open) close()
+  }
+
+  function focusTrigger() {
+    trigger.current?.focus()
   }
 
   function handleMove() {
@@ -86,7 +102,7 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger ref={trigger} asChild>
           <Button
             type="button"
             variant="outline"
@@ -107,6 +123,9 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuItem onSelect={handleEnvVars}>
+            <FileKey size={14} /> Environment variables…
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={handleDuplicate}
             disabled={!canEdit || actions.duplicate.isPending || !hasVersion}
@@ -154,6 +173,12 @@ export function ItemActionsMenu({ slugs, head }: ItemActionsMenuProps) {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <EnvVarsDialog
+        workflowId={head.id}
+        open={dialog === 'env'}
+        onOpenChange={handleEnvOpenChange}
+        returnFocus={focusTrigger}
+      />
       {dialog === 'move' && (
         <MoveItemDialog workflow={head} slugs={slugs} word={word} onClose={close} />
       )}
