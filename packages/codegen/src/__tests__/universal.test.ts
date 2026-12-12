@@ -122,27 +122,47 @@ describe('generateUniversalWorkflowBundle', () => {
     expect(code).toContain('flow.step(')
   })
 
-  it('emits a provider-neutral call for a sub-workflow', () => {
+  it.each([
+    [
+      'the picked id, leaving out names kept from the Cloudflare side',
+      {
+        target: 'awaitstep',
+        workflowId: 'wf_1',
+        params: { cf: { scriptName: 'old', workflowName: 'old', className: 'Old', binding: 'X' } },
+      },
+      'flow.startWorkflow({ workflow: "wf_1", waitForCompletion: false, params: {"cf":{"binding":"X"}} })',
+    ],
+    [
+      'the typed workflow name, with its Worker and class',
+      {
+        target: 'cloudflare',
+        workflowId: 'wf_1',
+        params: { cf: { scriptName: 'billing', workflowName: 'charge', className: 'Charge' } },
+      },
+      'flow.startWorkflow({ workflow: "charge", waitForCompletion: false, params: {"cf":{"scriptName":"billing","workflowName":"charge","className":"Charge"}} })',
+    ],
+    [
+      'the typed names trimmed, as the deploy binds them',
+      {
+        target: 'cloudflare',
+        params: {
+          cf: { scriptName: ' billing ', workflowName: 'charge ', className: ' Charge', note: 1 },
+        },
+      },
+      'flow.startWorkflow({ workflow: "charge", waitForCompletion: false, params: {"cf":{"note":1,"scriptName":"billing","workflowName":"charge","className":"Charge"}} })',
+    ],
+  ])('emits a provider-neutral call naming %s', (_, data, call) => {
     const code = generateUniversalWorkflow(
-      ir([
-        node('sub', 'sub_workflow', 'Onboard', {
-          workflowId: 'onboarding',
-          workflowName: 'OnboardingWorkflow',
-          waitForCompletion: false,
-        }),
-      ]),
+      ir([node('sub', 'sub_workflow', 'Onboard', { ...data, waitForCompletion: false })]),
     )
-    expect(code).toContain(
-      'flow.startWorkflow({ workflow: "onboarding", exportName: "OnboardingWorkflow", waitForCompletion: false })',
-    )
-    expect(code).not.toMatch(/cloudflare/i)
+    expect(code).toContain(call)
   })
 
   it('keeps a sub-workflow’s instance apart from a step named like it', () => {
     const code = generateUniversalWorkflow(
       ir(
         [
-          node('sub', 'sub_workflow', 'Onboard', { workflowId: 'onboarding', workflowName: 'OnboardingWorkflow' }), // prettier-ignore
+          node('sub', 'sub_workflow', 'Onboard', { target: 'awaitstep', workflowId: 'onboarding' }),
           node('next', 'step', 'Onboard instance', { code: 'return 1' }),
           node('use', 'step', 'Use', { code: 'const seen = Onboard_instance;', inline: true }),
         ],
