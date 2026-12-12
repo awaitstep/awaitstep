@@ -1,11 +1,13 @@
 ---
 import '../../styles/home/teams.css'
 import { TEAMS } from '../../content/home'
+import TeamsSky from './TeamsSky.astro'
 ---
 
 <!-- A break in the page: a band in the code colour, the agent session set large across it, and
      what teams get in a ruled strip beneath. -->
 <section class="section teams" aria-labelledby="teams-title">
+  <TeamsSky />
   <div class="container">
     <div class="head head--split">
       <h2 id="teams-title">{TEAMS.title}</h2>
