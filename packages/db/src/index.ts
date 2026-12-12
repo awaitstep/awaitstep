@@ -60,6 +60,7 @@ export type {
   ProjectConnectionSummaryRow,
   CallTargetsOutOfReach,
   CallNotLiveRow,
+  CallTargetInputsRow,
   CallOptionRow,
   ResolvedCallTargetRow,
   ProjectWorkspaceConnectionRow,

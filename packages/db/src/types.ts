@@ -2340,6 +2340,24 @@ export interface ResolvedCallTargetRow {
   serviceName: string | null
   deployedName: string | null
   entryClass: string | null
+  /**
+   * The inputs the Trigger node of the version live there declares (its
+   * `trigger.inputs`, as saved), and the method its HTTP trigger answers
+   * (null when HTTP is off). Both null when it isn't live there.
+   */
+  liveInputs: unknown[] | null
+  liveMethod: string | null
+}
+
+/** What a called workflow or function's current version declares it takes, from its Trigger node. */
+export interface CallTargetInputsRow {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  /** Its `trigger.inputs`, as saved; null when it has no Trigger node or no version. */
+  inputs: unknown[] | null
+  /** The method its HTTP trigger answers; null when HTTP is off. */
+  method: string | null
 }
 
 /** A picked call target that isn't live everywhere its caller is: what a save warns about. */
