@@ -8,8 +8,9 @@
   border-top: 0;
 }
 
-/* ---- the changelog: rail-to-rail rows, newest first. The date on the left, a mark on a line that
-   runs through every note, then the note laid out by its kind. ---- */
+/* ---- the changelog: rail-to-rail rows, newest first, grouped by month. The month on the left of
+   its first note, a mark on a line that runs through every note, then the note laid out by its
+   kind. ---- */
 .log__list {
   margin: 0 calc(-1 * var(--rail-pad));
   padding: 0;
@@ -26,8 +27,7 @@
   border-top: 1px solid var(--color-rule);
   scroll-margin-top: calc(68px + var(--space-lg));
 }
-.log__item--short,
-.log__item--fixes {
+.log__item--short {
   padding-block: var(--space-xl);
 }
 .log__item--new {
@@ -53,6 +53,29 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Beats the site's space after a section's h2: the month and Latest sit together. */
+.log .log__meta > * {
+  margin: 0;
+}
+.log .log__month {
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  scroll-margin-top: calc(68px + var(--space-lg));
+}
+.log__month a {
+  color: inherit;
+  text-decoration: none;
+}
+.log__month a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.log__month a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
 .log__latest {
   padding: var(--space-3xs) var(--space-xs);
   border: 1px solid color-mix(in oklab, var(--color-accent) 50%, var(--color-rule));
@@ -62,11 +85,13 @@
 }
 /* The line runs the full height of every row, so the marks read as one timeline. */
 .log__mark {
+  grid-column: 2;
+  grid-row: 1;
   position: relative;
   align-self: stretch;
   margin-block: calc(-1 * var(--space-2xl));
 }
-.log__item:is(.log__item--short, .log__item--fixes) .log__mark {
+.log__item--short .log__mark {
   margin-block: calc(-1 * var(--space-xl));
 }
 .log__mark::before {
@@ -89,7 +114,7 @@
   border-radius: 50%;
   background: var(--color-paper);
 }
-.log__item:is(.log__item--short, .log__item--fixes) .log__mark::after {
+.log__item--short .log__mark::after {
   top: calc(var(--space-xl) + 0.45em);
 }
 .log__item:first-child .log__mark::after {
@@ -97,6 +122,8 @@
   box-shadow: 0 0 0 5px color-mix(in oklab, var(--mark) 18%, transparent);
 }
 .log__entry {
+  grid-column: 3;
+  grid-row: 1;
   display: grid;
   gap: var(--space-sm);
   min-width: 0;
@@ -179,17 +206,6 @@
   color: var(--color-ink);
   font-weight: 600;
 }
-.log .log__section {
-  display: grid;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-}
-.log__section h3 {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
 @media (max-width: 40rem) {
   .log__item {
     grid-template-columns: 1rem minmax(0, 1fr);
@@ -205,9 +221,12 @@
   }
   .log__mark {
     grid-column: 1;
+  }
+  .log__item:has(.log__meta) .log__mark {
     grid-row: 1 / span 2;
   }
   .log__entry {
     grid-column: 2;
+    grid-row: auto;
   }
 }
