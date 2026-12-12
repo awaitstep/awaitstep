@@ -41,24 +41,34 @@ version contributes only its `version`, `description`, and any changed fields.
   "author": "your-github-username",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Current Weather"]
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Current Weather"]
+        },
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name."
+        }
+      }
     },
-    "city": {
-      "type": "string",
-      "label": "City",
-      "required": true,
-      "description": "City name. Used by: Current Weather."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "WEATHER_API_KEY",
-      "description": "Weather API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY",
+          "description": "Weather API key."
+        }
+      }
     }
   },
   "outputSchema": {
@@ -168,13 +178,14 @@ weather/
 │   ├── overrides.json   # { "version": "1.0.0", "description": "..." }
 │   └── template.ts
 └── 1.1.0/
-    ├── overrides.json   # { "version": "1.1.0", "description": "...", "configSchema": { ... } }
+    ├── overrides.json   # { "version": "1.1.0", "description": "...", "configSchema": { "<tab>": { "fields": { ... } } } }
     └── template.ts
 ```
 
 Use semver: patch for an internal fix, minor for a new optional action or field,
 major for a required-field or output-shape change. Arrays in overrides replace
-the base array entirely.
+the base array entirely; `null` removes a key, so a later version can move a
+field to another tab (`configSchema.<oldTab>.fields.<field>: null`).
 
 ## 6. Open a pull request
 

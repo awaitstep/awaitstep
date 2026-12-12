@@ -47,8 +47,12 @@ Create exactly these files (no others):
   "version": "<new_version>",
   "description": "<updated one-line description>",
   "configSchema": {
-    "<newOrChangedField>": {
-      ...
+    "<tabId>": {
+      "fields": {
+        "<newOrChangedField>": {
+          ...
+        }
+      }
     }
   }
 }
@@ -59,7 +63,8 @@ Rules for `overrides.json`:
 - Always include `version` and `description`; include `docsUrl` and the current retry metadata on the new latest version.
 - Include only the fields that **change** or are **added**. Do NOT re-list unchanged config fields — `deepMerge` (see `registry/scripts/merge.ts`) layers overrides on top of `base.json` recursively.
 - Older versions stay byte-identical: keep their original runtime/docsUrl values out of the new version only. Do not change `base.json` in a way that rewrites an already-published version.
-- For nested objects (e.g. `configSchema.<field>`), include only the keys that differ; the rest are inherited from base.
+- For nested objects (e.g. `configSchema.<tab>.fields.<field>`), include only the keys that differ; the rest are inherited from base.
+- A `null` removes a key, so a field can move to another tab: set `configSchema.<oldTab>.fields.<field>` to `null` and add it under the new tab. This also means an override cannot set a field's own `default` to `null`; omit the key instead.
 - To override an array (e.g. `tags`, `configSchema.action.options`), supply the full replacement array — arrays are not merged element-wise.
 
 ### `registry/nodes/<node_id>/<new_version>/template.ts`

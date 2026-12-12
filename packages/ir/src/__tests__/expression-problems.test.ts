@@ -106,6 +106,17 @@ describe('nodeExpressionProblems', () => {
     )
     expect(problems.map((problem) => problem.field)).toEqual(['name', 'branches'])
   })
+
+  it('skips a field its showWhen hides, since its value is not used', () => {
+    const problems = nodeExpressionProblems(
+      { body: '{{}}', url: '{{}}' },
+      scope,
+      new Set(['body']),
+      'http_request',
+      new Set(['body']),
+    )
+    expect(problems.map((problem) => problem.field)).toEqual(['url'])
+  })
 })
 
 describe('BUILTIN_CODE_FIELDS', () => {

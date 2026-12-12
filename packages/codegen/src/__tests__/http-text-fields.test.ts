@@ -129,3 +129,24 @@ describe('expressions in sub_script text fields', () => {
     expect(code).toContain('url: "https://pricing/quote", headers: {"A":"b"}')
   })
 })
+
+describe('a request body its method hides', () => {
+  it('leaves a GET body out even when the node still holds one', () => {
+    const code = generateHttp(httpNode({ body: '{"a":1}' }), ctx)
+    expect(code).not.toContain('body:')
+  })
+
+  it('sends a POST body as before', () => {
+    const code = generateHttp(httpNode({ method: 'POST', body: '{"a":1}' }), ctx)
+    expect(code).toContain('body: {"a":1}')
+  })
+
+  it('leaves a GET body out of a called function too', () => {
+    const node: WorkflowNode = {
+      ...httpNode({}),
+      type: 'sub_script',
+      data: { scriptId: 'pricing-svc', method: 'GET', body: '{"a":1}' },
+    }
+    expect(generateSubScript(node, ctx, 'script')).not.toContain('body:')
+  })
+})

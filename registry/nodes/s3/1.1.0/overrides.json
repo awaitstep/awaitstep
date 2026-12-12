@@ -3,22 +3,48 @@
   "description": "Upload, download, copy, list, and delete objects in S3-compatible storage",
   "tags": ["s3", "storage", "aws", "object-storage", "r2"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Put Object",
-        "Get Object",
-        "List Objects",
-        "Delete Object",
-        "Head Object",
-        "Copy Object",
-        "List Buckets"
-      ]
-    },
-    "destinationKey": {
-      "type": "string",
-      "label": "Destination Key",
-      "placeholder": "path/to/copy.txt",
-      "description": "Destination key. Used by: Copy Object."
+    "object": {
+      "fields": {
+        "action": {
+          "options": [
+            "Put Object",
+            "Get Object",
+            "List Objects",
+            "Delete Object",
+            "Head Object",
+            "Copy Object",
+            "List Buckets"
+          ]
+        },
+        "bucket": {
+          "showWhen": {
+            "field": "action",
+            "in": [
+              "Put Object",
+              "Get Object",
+              "List Objects",
+              "Delete Object",
+              "Head Object",
+              "Copy Object"
+            ]
+          }
+        },
+        "key": {
+          "showWhen": {
+            "in": ["Put Object", "Get Object", "Delete Object", "Head Object", "Copy Object"]
+          }
+        },
+        "destinationKey": {
+          "type": "string",
+          "label": "Destination Key",
+          "placeholder": "path/to/copy.txt",
+          "description": "Destination key.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Copy Object"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html",

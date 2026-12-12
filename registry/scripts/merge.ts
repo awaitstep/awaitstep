@@ -1,3 +1,10 @@
+/**
+ * A version override merged over the shared config. An object merges key by
+ * key, an array or scalar replaces, and `null` removes the key — so a later
+ * version can move or drop a field instead of leaving a stale copy behind.
+ * A field's own value of `null` (a null default) can therefore not be set
+ * through an override; leave the key out instead.
+ */
 export function deepMerge(
   base: Record<string, unknown>,
   overrides: Record<string, unknown>,
@@ -7,8 +14,11 @@ export function deepMerge(
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
       throw new Error(`Unsafe override key: ${key}`)
     }
+    if (value === null) {
+      delete result[key]
+      continue
+    }
     if (
-      value !== null &&
       typeof value === 'object' &&
       !Array.isArray(value) &&
       typeof result[key] === 'object' &&

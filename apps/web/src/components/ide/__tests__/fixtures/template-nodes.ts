@@ -11,8 +11,13 @@ export const SAY_HELLO = {
   license: 'UNLICENSED',
   providers: ['cloudflare'],
   configSchema: {
-    target: { type: 'string', label: 'Who to greet', required: true },
-    greeting: { type: 'string', label: 'Greeting', default: 'Hello' },
+    message: {
+      label: 'Message',
+      fields: {
+        target: { type: 'string', label: 'Who to greet', required: true },
+        greeting: { type: 'string', label: 'Greeting', default: 'Hello' },
+      },
+    },
   },
   outputSchema: {},
   runtime: { defaultRetries: 2, defaultTimeout: '30 seconds' },

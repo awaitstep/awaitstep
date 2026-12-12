@@ -3,34 +3,51 @@
   "description": "Create pages and query Notion data sources with the current Notion API",
   "tags": ["notion", "database", "pages", "productivity", "data-sources"],
   "configSchema": {
-    "action": {
-      "options": ["Create Page", "Get Page", "Update Page", "Query Data Source", "Get Database"],
-      "description": "The Notion API action to perform."
+    "page": {
+      "fields": {
+        "action": {
+          "options": ["Create Page", "Get Page", "Update Page", "Query Data Source", "Get Database"]
+        },
+        "dataSourceId": {
+          "type": "string",
+          "label": "Data Source ID",
+          "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+          "description": "Notion data source ID."
+        },
+        "filter": {
+          "showWhen": {
+            "in": ["Query Data Source"]
+          }
+        },
+        "sorts": {
+          "showWhen": {
+            "in": ["Query Data Source"]
+          }
+        },
+        "pageSize": {
+          "type": "number",
+          "label": "Page Size",
+          "default": 100,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Results per page.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Data Source"]
+          }
+        }
+      }
     },
-    "databaseId": {
-      "description": "Notion database ID. Used by: Get Database."
-    },
-    "dataSourceId": {
-      "type": "string",
-      "label": "Data Source ID",
-      "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-      "description": "Notion data source ID. Used by: Create Page, Query Data Source."
-    },
-    "pageSize": {
-      "type": "number",
-      "label": "Page Size",
-      "default": 100,
-      "validation": {
-        "min": 1,
-        "max": 100
-      },
-      "description": "Results per page. Used by: Query Data Source."
-    },
-    "filter": {
-      "description": "Notion filter object. Used by: Query Data Source."
-    },
-    "sorts": {
-      "description": "Notion sorts array. Used by: Query Data Source."
+    "database": {
+      "fields": {
+        "databaseId": {
+          "showWhen": {
+            "in": ["Get Database"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

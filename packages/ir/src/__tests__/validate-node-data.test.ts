@@ -21,6 +21,41 @@ describe('validateNodeData', () => {
     expect(validateNodeData(makeNode('sleep', { duration: 5000 }))).toEqual([])
   })
 
+  // A field other fields' visibility depends on was read one way by the
+  // checks and another by codegen: a lowercase "post" sent no body, and a
+  // "false" string skipped the timeout's expression check but still waited.
+  it.each([
+    [
+      'http_request',
+      { url: 'https://x', method: 'post', body: '{ a: 1 }' },
+      'method',
+      '"Node" has Method "post"; use one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
+      'POST',
+    ],
+    [
+      'sub_script',
+      { scriptId: 's', url: 'https://x', method: 'patch', body: '{}' },
+      'method',
+      '"Node" has Method "patch"; use one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
+      'PATCH',
+    ],
+    [
+      'sub_workflow',
+      { workflowId: 'w', waitForCompletion: 'false', timeout: '{{nope.x}}' },
+      'waitForCompletion',
+      '"Node" has Wait for Completion "false"; use true or false',
+      false,
+    ],
+  ])(
+    'refuses a %s field others depend on holding a value not of its kind, on save as well',
+    (type, data, field, message, fixed) => {
+      expect(validateNodeData(makeNode(type, data))).toEqual([
+        { path: `nodes.n1.data.${field}`, message, nodeId: 'n1' },
+      ])
+      expect(validateNodeData(makeNode(type, { ...data, [field]: fixed }))).toEqual([])
+    },
+  )
+
   it('accepts the export, response key and inline fields on every kind that carries them', () => {
     const required: Record<string, Record<string, unknown>> = {
       step: { code: 'return 1;' },

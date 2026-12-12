@@ -76,24 +76,34 @@ Every node is a `NodeDefinition`:
   "license": "Apache-2.0",
   "docsUrl": "https://docs.example.com/weather",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Current Weather"]
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Current Weather"]
+        },
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name."
+        }
+      }
     },
-    "city": {
-      "type": "string",
-      "label": "City",
-      "required": true,
-      "description": "City name. Used by: Current Weather."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "WEATHER_API_KEY",
-      "description": "Weather API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY",
+          "description": "Weather API key."
+        }
+      }
     }
   },
   "outputSchema": {
@@ -111,8 +121,14 @@ Required rules:
 - `description` is at most 120 characters.
 - A registry node has an `icon.svg` next to `base.json`.
 - The latest version of a registry node sets `docsUrl` to a valid URL.
+- `configSchema` groups fields into tabs, each with a `label`; a field name
+  appears on one tab only, so saved data stays one flat object. Name each tab
+  after the node's own subject and keep keys and tokens in a tab of their own.
+- A field that only some actions use carries `showWhen: { field, in }`; a
+  hidden field is never required and codegen leaves it out.
 - `configSchema` does not declare `inline`, `export` or `exportAs`. Those
   names are reserved for how a node runs and whether a function returns it.
+  `retries` and `output` are reserved tab ids.
 - Every `secret` field declares `envVarName`; the template reads that variable
   through `ctx.env`, never `ctx.config`.
 - Every `select`/`multiselect` field has a non-empty `options` array.

@@ -7,55 +7,103 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Send Webhook Message", "Send Channel Message", "Edit Message", "Delete Message"],
-      "description": "The Discord API action to perform."
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Webhook Message",
+            "Send Channel Message",
+            "Edit Message",
+            "Delete Message"
+          ],
+          "description": "The Discord API action to perform."
+        },
+        "content": {
+          "type": "string",
+          "label": "Content",
+          "description": "Message content.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message", "Send Channel Message", "Edit Message"]
+          }
+        },
+        "username": {
+          "type": "string",
+          "label": "Username",
+          "placeholder": "My Bot",
+          "description": "Override webhook username.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message"]
+          }
+        },
+        "avatarUrl": {
+          "type": "string",
+          "label": "Avatar URL",
+          "placeholder": "https://example.com/avatar.png",
+          "description": "Override webhook avatar URL.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message"]
+          }
+        },
+        "messageId": {
+          "type": "string",
+          "label": "Message ID",
+          "placeholder": "123456789012345678",
+          "description": "Discord message ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Edit Message", "Delete Message"]
+          }
+        }
+      }
     },
-    "content": {
-      "type": "string",
-      "label": "Content",
-      "description": "Message content. Used by: Send Webhook Message, Send Channel Message, Edit Message."
+    "channel": {
+      "label": "Channel",
+      "fields": {
+        "channelId": {
+          "type": "string",
+          "label": "Channel ID",
+          "placeholder": "123456789012345678",
+          "description": "Discord channel ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Edit Message", "Delete Message"]
+          }
+        }
+      }
     },
-    "username": {
-      "type": "string",
-      "label": "Username",
-      "placeholder": "My Bot",
-      "description": "Override webhook username. Used by: Send Webhook Message."
-    },
-    "avatarUrl": {
-      "type": "string",
-      "label": "Avatar URL",
-      "placeholder": "https://example.com/avatar.png",
-      "description": "Override webhook avatar URL. Used by: Send Webhook Message."
-    },
-    "webhookUrl": {
-      "type": "secret",
-      "label": "Webhook URL",
-      "required": false,
-      "envVarName": "DISCORD_WEBHOOK_URL",
-      "description": "Discord webhook URL. Used by: Send Webhook Message."
-    },
-    "channelId": {
-      "type": "string",
-      "label": "Channel ID",
-      "placeholder": "123456789012345678",
-      "description": "Discord channel ID. Used by: Send Channel Message, Edit Message, Delete Message."
-    },
-    "messageId": {
-      "type": "string",
-      "label": "Message ID",
-      "placeholder": "123456789012345678",
-      "description": "Discord message ID. Used by: Edit Message, Delete Message."
-    },
-    "botToken": {
-      "type": "secret",
-      "label": "Bot Token",
-      "required": false,
-      "envVarName": "DISCORD_BOT_TOKEN",
-      "description": "Discord bot token. Used by: Send Channel Message, Edit Message, Delete Message."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "webhookUrl": {
+          "type": "secret",
+          "label": "Webhook URL",
+          "required": false,
+          "envVarName": "DISCORD_WEBHOOK_URL",
+          "description": "Discord webhook URL.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message"]
+          }
+        },
+        "botToken": {
+          "type": "secret",
+          "label": "Bot Token",
+          "required": false,
+          "envVarName": "DISCORD_BOT_TOKEN",
+          "description": "Discord bot token.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Edit Message", "Delete Message"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

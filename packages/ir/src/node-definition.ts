@@ -10,8 +10,16 @@ export type FieldType =
   | 'expression'
   | 'textarea'
 
-/** The languages a text field can say it holds. */
-export type FieldLanguage = 'sql'
+/** The languages a text field can say it holds: the editor highlights it. */
+export type FieldLanguage = 'sql' | 'json'
+
+/** When a field shows: another field's value is one of `in`. */
+export interface FieldShowWhen {
+  /** The field whose value decides whether this one shows. */
+  field: string
+  /** The values that show it. */
+  in: unknown[]
+}
 
 export interface FieldValidation {
   min?: number
@@ -29,8 +37,15 @@ export interface ConfigField {
   required?: boolean
   default?: unknown
   placeholder?: string
-  /** What a `textarea`'s text is written in: the editor highlights it. The value stays plain text. */
+  /** What a text field's text is written in: the editor highlights it. The value stays plain text. */
   language?: FieldLanguage
+  /**
+   * A `json` field holding an object of plain key–value pairs (headers, query
+   * parameters), so a control can draw it as rows rather than raw JSON.
+   */
+  flatObject?: boolean
+  /** Shows only while another field's value is one of `in`. */
+  showWhen?: FieldShowWhen
   options?: string[]
   /**
    * A control an installed web extension draws this field with, by name (its
@@ -41,6 +56,18 @@ export interface ConfigField {
   envVarName?: string
   validation?: FieldValidation
 }
+
+/** One tab of a node's settings: a label and the fields it holds, in order. */
+export interface ConfigTab {
+  label: string
+  fields: Record<string, ConfigField>
+}
+
+/**
+ * A node's settings, by tab id in display order. Field names stay unique
+ * across a node's tabs, so saved node data stays one flat list of values.
+ */
+export type ConfigSchema = Record<string, ConfigTab>
 
 export type OutputFieldType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null'
 
@@ -97,7 +124,7 @@ export interface NodeDefinition {
   author: string
   license: string
 
-  configSchema: Record<string, ConfigField>
+  configSchema: ConfigSchema
   outputSchema: Record<string, OutputField>
   providers: Provider[]
 

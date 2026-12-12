@@ -3,29 +3,65 @@
   "description": "Send, schedule, and react to Slack messages and inspect channels",
   "tags": ["slack", "messaging", "chat", "notifications", "reactions"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Send Message",
-        "Update Message",
-        "Delete Message",
-        "Set Channel Topic",
-        "Invite to Channel",
-        "Schedule Message",
-        "List Channels",
-        "Add Reaction"
-      ]
-    },
-    "postAt": {
-      "type": "string",
-      "label": "Post At",
-      "placeholder": "2026-11-12T10:00:00Z",
-      "description": "When to post the scheduled message. Used by: Schedule Message."
-    },
-    "emoji": {
-      "type": "string",
-      "label": "Emoji",
-      "placeholder": "thumbsup",
-      "description": "Emoji name without colons. Used by: Add Reaction."
+    "message": {
+      "fields": {
+        "action": {
+          "options": [
+            "Send Message",
+            "Update Message",
+            "Delete Message",
+            "Set Channel Topic",
+            "Invite to Channel",
+            "Schedule Message",
+            "List Channels",
+            "Add Reaction"
+          ]
+        },
+        "channel": {
+          "showWhen": {
+            "field": "action",
+            "in": [
+              "Send Message",
+              "Update Message",
+              "Delete Message",
+              "Set Channel Topic",
+              "Invite to Channel",
+              "Schedule Message",
+              "Add Reaction"
+            ]
+          }
+        },
+        "text": {
+          "showWhen": {
+            "in": ["Send Message", "Update Message", "Schedule Message"]
+          }
+        },
+        "messageTs": {
+          "showWhen": {
+            "in": ["Update Message", "Delete Message", "Add Reaction"]
+          }
+        },
+        "postAt": {
+          "type": "string",
+          "label": "Post At",
+          "placeholder": "2026-11-12T10:00:00Z",
+          "description": "When to post the scheduled message.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Schedule Message"]
+          }
+        },
+        "emoji": {
+          "type": "string",
+          "label": "Emoji",
+          "placeholder": "thumbsup",
+          "description": "Emoji name without colons.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Reaction"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

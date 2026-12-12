@@ -144,6 +144,8 @@ All of these are Publish Check errors, so an imported document fails on them:
 ### `http_request`
 
 - `url` is not empty and `method` is set.
+- `method` is written in capitals (`POST`, not `post`) **(Save)**, here and on
+  `sub_script`. `body` is sent only for `POST`, `PUT`, `PATCH` and `DELETE`.
 
 ### `sub_workflow` and `sub_script`
 
@@ -153,9 +155,14 @@ All of these are Publish Check errors, so an imported document fails on them:
 
 ### Registry and custom nodes
 
-- Every required field in the node's `configSchema` is set. Missing ones are
-  warnings in the editor and a refusal at deploy and `source/check`. A secret
-  field is left out of `data` and declared in `runtime.env`.
+- Every required field that shows for the node's `action` is set. Missing ones
+  are warnings in the editor and a refusal at deploy and `source/check`. A
+  field whose `showWhen` condition does not hold is hidden, so it never counts
+  as missing, and its value is not sent to the node. A secret field is left out
+  of `data` and declared in `runtime.env`.
+- A select holds one of its exact options. Any other value (`send_message`
+  for `Send Message`) hides the fields that depend on it, so it is a warning in
+  the editor and at deploy ("Action isn't one of its options").
 
 ## Values that look right and are not
 

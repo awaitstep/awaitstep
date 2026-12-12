@@ -7,49 +7,88 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": [
-        "Send Webhook Message",
-        "Send Channel Message",
-        "Reply to Message",
-        "List Channels"
-      ],
-      "description": "The Microsoft Teams action to perform."
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Webhook Message",
+            "Send Channel Message",
+            "Reply to Message",
+            "List Channels"
+          ],
+          "description": "The Microsoft Teams action to perform."
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Message Text",
+          "description": "Message text/body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message", "Send Channel Message", "Reply to Message"]
+          }
+        },
+        "messageId": {
+          "type": "string",
+          "label": "Message ID",
+          "description": "Message ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Reply to Message"]
+          }
+        }
+      }
     },
-    "webhookUrl": {
-      "type": "secret",
-      "label": "Webhook URL",
-      "envVarName": "TEAMS_WEBHOOK_URL",
-      "description": "Incoming webhook URL. Used by: Send Webhook Message."
+    "channel": {
+      "label": "Channel",
+      "fields": {
+        "teamId": {
+          "type": "string",
+          "label": "Team ID",
+          "description": "Team ID for Graph API actions.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message", "List Channels"]
+          }
+        },
+        "channelId": {
+          "type": "string",
+          "label": "Channel ID",
+          "description": "Channel ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message"]
+          }
+        }
+      }
     },
-    "teamId": {
-      "type": "string",
-      "label": "Team ID",
-      "description": "Team ID for Graph API actions. Used by: Send Channel Message, Reply to Message, List Channels."
-    },
-    "channelId": {
-      "type": "string",
-      "label": "Channel ID",
-      "description": "Channel ID. Used by: Send Channel Message, Reply to Message."
-    },
-    "messageId": {
-      "type": "string",
-      "label": "Message ID",
-      "description": "Message ID. Used by: Reply to Message."
-    },
-    "text": {
-      "type": "textarea",
-      "label": "Message Text",
-      "description": "Message text/body. Used by: Send Webhook Message, Send Channel Message, Reply to Message."
-    },
-    "accessToken": {
-      "type": "secret",
-      "label": "Access Token",
-      "envVarName": "TEAMS_ACCESS_TOKEN",
-      "description": "Microsoft Graph API access token. Used by: Send Channel Message, Reply to Message, List Channels."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "webhookUrl": {
+          "type": "secret",
+          "label": "Webhook URL",
+          "envVarName": "TEAMS_WEBHOOK_URL",
+          "description": "Incoming webhook URL.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Webhook Message"]
+          }
+        },
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "envVarName": "TEAMS_ACCESS_TOKEN",
+          "description": "Microsoft Graph API access token.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Channel Message", "Reply to Message", "List Channels"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

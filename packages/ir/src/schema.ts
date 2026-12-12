@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HTTP_METHODS } from './bundled-nodes/http-request.js'
 
 const retryBackoffSchema = z.enum(['constant', 'linear', 'exponential'])
 
@@ -77,7 +78,7 @@ const branchNodeDataSchema = z
 
 const httpRequestNodeDataSchema = z
   .object({
-    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']).optional(),
+    method: z.enum(HTTP_METHODS).optional(),
     url: z.string().optional(),
     headers: openRecordSchema.optional(),
     queryParams: openRecordSchema.optional(),
@@ -131,7 +132,7 @@ const subScriptNodeDataSchema = z
   .object({
     scriptId: z.string().optional(),
     workerName: z.string().optional(),
-    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']).optional(),
+    method: z.enum(HTTP_METHODS).optional(),
     url: z.string().optional(),
     headers: openRecordSchema.optional(),
     body: z.string().optional(),

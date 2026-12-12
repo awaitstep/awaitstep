@@ -3,30 +3,64 @@
   "description": "Send email, inspect stats, and list templates in SendGrid",
   "tags": ["sendgrid", "email", "transactional", "templates", "stats"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Send Email",
-        "Send Multiple",
-        "Send Template Email",
-        "Get Stats",
-        "List Templates"
-      ]
+    "email": {
+      "fields": {
+        "action": {
+          "options": [
+            "Send Email",
+            "Send Multiple",
+            "Send Template Email",
+            "Get Stats",
+            "List Templates"
+          ]
+        },
+        "from": {
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Send Multiple", "Send Template Email"]
+          }
+        },
+        "to": {
+          "description": "Recipient email address(es), comma-separated."
+        },
+        "subject": {
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Send Multiple", "Send Template Email"]
+          }
+        },
+        "html": {
+          "showWhen": {
+            "in": ["Send Email", "Send Multiple"]
+          }
+        }
+      }
     },
-    "to": {
-      "description": "Recipient email address(es), comma-separated. Used by: Send Email, Send Multiple, Send Template Email."
-    },
-    "startDate": {
-      "type": "string",
-      "required": true,
-      "label": "Start Date",
-      "placeholder": "2026-11-01",
-      "description": "Stats start date (YYYY-MM-DD). Used by: Get Stats."
-    },
-    "endDate": {
-      "type": "string",
-      "label": "End Date",
-      "placeholder": "2026-11-12",
-      "description": "Stats end date (YYYY-MM-DD). Used by: Get Stats."
+    "stats": {
+      "label": "Stats",
+      "fields": {
+        "startDate": {
+          "type": "string",
+          "required": true,
+          "label": "Start Date",
+          "placeholder": "2026-11-01",
+          "description": "Stats start date (YYYY-MM-DD).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Stats"]
+          }
+        },
+        "endDate": {
+          "type": "string",
+          "label": "End Date",
+          "placeholder": "2026-11-12",
+          "description": "Stats end date (YYYY-MM-DD).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Stats"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://www.twilio.com/docs/sendgrid/api-reference",

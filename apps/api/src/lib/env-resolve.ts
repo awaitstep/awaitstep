@@ -1,16 +1,21 @@
 import type { ProviderConfig } from '@awaitstep/codegen'
 import type { ArtifactIR } from '@awaitstep/ir'
-import { globalEnvRefName } from '@awaitstep/ir'
+import { globalEnvRefName, visibleFields } from '@awaitstep/ir'
 import type { DatabaseAdapter, ResolvedEnvVar, Workflow, WorkflowScope } from '@awaitstep/db'
 import type { AppNodeRegistry } from './node-registry.js'
 
+/**
+ * The env vars a deploy must set for the node's visible secret fields. A
+ * secret whose `showWhen` hides it for the node's action is not asked for:
+ * that action does not read it.
+ */
 export function collectRequiredEnvVars(ir: ArtifactIR, nodeRegistry?: AppNodeRegistry): string[] {
   if (!nodeRegistry) return []
   const required: string[] = []
   for (const node of ir.nodes) {
     const def = nodeRegistry.registry.get(node.type)
     if (!def) continue
-    for (const field of Object.values(def.configSchema)) {
+    for (const field of Object.values(visibleFields(def, node.data))) {
       if (field.type === 'secret' && field.envVarName) {
         required.push(field.envVarName)
       }

@@ -7,44 +7,68 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "description": "The Google Gemini API action to perform."
-    },
-    "model": {
-      "type": "string",
-      "label": "Model",
-      "description": "Model name."
-    },
     "prompt": {
-      "type": "textarea",
       "label": "Prompt",
-      "required": true,
-      "description": "Text prompt for the selected action."
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "description": "The Google Gemini API action to perform.",
+          "options": ["Generate Content", "Create Embedding", "Count Tokens"]
+        },
+        "model": {
+          "type": "string",
+          "label": "Model",
+          "description": "Model name.",
+          "default": "gemini-2.0-flash"
+        },
+        "prompt": {
+          "type": "textarea",
+          "label": "Prompt",
+          "required": true,
+          "description": "Text prompt for the selected action."
+        },
+        "systemInstruction": {
+          "type": "textarea",
+          "label": "System Instruction",
+          "description": "System instruction for the model.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Generate Content"]
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "label": "Temperature",
+          "description": "Sampling temperature (0-2).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Generate Content"]
+          }
+        },
+        "maxOutputTokens": {
+          "type": "number",
+          "label": "Max Output Tokens",
+          "description": "Maximum tokens in the response.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Generate Content"]
+          }
+        }
+      }
     },
-    "systemInstruction": {
-      "type": "textarea",
-      "label": "System Instruction",
-      "description": "System instruction for the model."
-    },
-    "temperature": {
-      "type": "number",
-      "label": "Temperature",
-      "description": "Sampling temperature (0-2)."
-    },
-    "maxOutputTokens": {
-      "type": "number",
-      "label": "Max Output Tokens",
-      "description": "Maximum tokens in the response."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "GOOGLE_GEMINI_API_KEY",
-      "description": "Google Gemini API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "GOOGLE_GEMINI_API_KEY",
+          "description": "Google Gemini API key."
+        }
+      }
     }
   },
   "outputSchema": {

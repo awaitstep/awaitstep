@@ -3,27 +3,49 @@
   "description": "Manage monday.com items, boards, and updates",
   "tags": ["monday", "project-management", "boards", "items"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Item",
-        "Get Item",
-        "Update Item",
-        "List Items",
-        "Delete Item",
-        "List Boards",
-        "Create Board",
-        "Add Update"
-      ]
+    "item": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Item",
+            "Get Item",
+            "Update Item",
+            "List Items",
+            "Delete Item",
+            "List Boards",
+            "Create Board",
+            "Add Update"
+          ]
+        },
+        "itemId": {
+          "showWhen": {
+            "in": ["Get Item", "Update Item", "Delete Item", "Add Update"]
+          }
+        },
+        "updateBody": {
+          "type": "textarea",
+          "label": "Update Body",
+          "description": "Update text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Update"]
+          }
+        }
+      }
     },
-    "boardName": {
-      "type": "string",
-      "label": "Board Name",
-      "description": "New board name. Used by: Create Board."
-    },
-    "updateBody": {
-      "type": "textarea",
-      "label": "Update Body",
-      "description": "Update text. Used by: Add Update."
+    "board": {
+      "label": "Board",
+      "fields": {
+        "boardName": {
+          "type": "string",
+          "label": "Board Name",
+          "description": "New board name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Board"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

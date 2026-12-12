@@ -7,45 +7,76 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Item", "Get Item", "Update Item", "List Items"],
-      "description": "The Monday.com action to perform."
+    "item": {
+      "label": "Item",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Item", "Get Item", "Update Item", "List Items"],
+          "description": "The Monday.com action to perform."
+        },
+        "boardId": {
+          "type": "string",
+          "label": "Board ID",
+          "required": true,
+          "description": "Monday.com board ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item", "Update Item", "List Items"]
+          }
+        },
+        "groupId": {
+          "type": "string",
+          "label": "Group ID",
+          "description": "Group ID within the board.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item"]
+          }
+        },
+        "itemId": {
+          "type": "string",
+          "label": "Item ID",
+          "description": "Item ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Item", "Update Item"]
+          }
+        },
+        "itemName": {
+          "type": "string",
+          "label": "Item Name",
+          "description": "Item name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item"]
+          }
+        },
+        "columnValues": {
+          "type": "json",
+          "label": "Column Values",
+          "description": "Column values as JSON object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item", "Update Item"]
+          }
+        }
+      }
     },
-    "boardId": {
-      "type": "string",
-      "label": "Board ID",
-      "required": true,
-      "description": "Monday.com board ID."
-    },
-    "groupId": {
-      "type": "string",
-      "label": "Group ID",
-      "description": "Group ID within the board. Used by: Create Item."
-    },
-    "itemId": {
-      "type": "string",
-      "label": "Item ID",
-      "description": "Item ID. Used by: Get Item, Update Item."
-    },
-    "itemName": {
-      "type": "string",
-      "label": "Item Name",
-      "description": "Item name. Used by: Create Item."
-    },
-    "columnValues": {
-      "type": "json",
-      "label": "Column Values",
-      "description": "Column values as JSON object. Used by: Create Item, Update Item."
-    },
-    "apiToken": {
-      "type": "secret",
-      "label": "API Token",
-      "required": true,
-      "envVarName": "MONDAY_API_TOKEN",
-      "description": "Monday.com API token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "MONDAY_API_TOKEN",
+          "description": "Monday.com API token."
+        }
+      }
     }
   },
   "outputSchema": {

@@ -8,7 +8,9 @@ export const tryCatchDefinition: NodeDefinition = {
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
-  configSchema: {},
+  configSchema: {
+    tryCatch: { label: 'Try / Catch', fields: {} },
+  },
   outputSchema: {},
   providers: ['cloudflare', 'inngest', 'temporal', 'stepfunctions'],
 }

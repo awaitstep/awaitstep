@@ -18,11 +18,11 @@ const NODES_DIR = join(import.meta.dirname, '..', 'nodes')
 async function loadSchema(): Promise<DefinitionSchema> {
   try {
     const ir = await import('@awaitstep/ir')
-    return ir.nodeDefinitionSchema as DefinitionSchema
+    return ir.authoredNodeDefinitionSchema as DefinitionSchema
   } catch {
     // Local static checks run before packages are built; use the source schema.
     const ir = await import('../../packages/ir/src/index.ts')
-    return ir.nodeDefinitionSchema as DefinitionSchema
+    return ir.authoredNodeDefinitionSchema as DefinitionSchema
   }
 }
 

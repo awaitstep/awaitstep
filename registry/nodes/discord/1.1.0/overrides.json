@@ -3,32 +3,68 @@
   "description": "Send Discord messages, reactions, threads, and inspect channels",
   "tags": ["discord", "messaging", "webhooks", "bot", "threads"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Send Webhook Message",
-        "Send Channel Message",
-        "Edit Message",
-        "Delete Message",
-        "Add Reaction",
-        "Create Thread",
-        "List Channels"
-      ]
+    "message": {
+      "fields": {
+        "action": {
+          "options": [
+            "Send Webhook Message",
+            "Send Channel Message",
+            "Edit Message",
+            "Delete Message",
+            "Add Reaction",
+            "Create Thread",
+            "List Channels"
+          ]
+        },
+        "messageId": {
+          "showWhen": {
+            "in": ["Edit Message", "Delete Message", "Add Reaction"]
+          }
+        },
+        "emoji": {
+          "type": "string",
+          "label": "Emoji",
+          "placeholder": "👍",
+          "description": "Reaction emoji.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Reaction"]
+          }
+        }
+      }
     },
-    "guildId": {
-      "type": "string",
-      "label": "Guild ID",
-      "description": "Discord server ID. Used by: List Channels."
-    },
-    "emoji": {
-      "type": "string",
-      "label": "Emoji",
-      "placeholder": "\ud83d\udc4d",
-      "description": "Reaction emoji. Used by: Add Reaction."
-    },
-    "threadName": {
-      "type": "string",
-      "label": "Thread Name",
-      "description": "New thread name. Used by: Create Thread."
+    "channel": {
+      "fields": {
+        "channelId": {
+          "showWhen": {
+            "in": [
+              "Send Channel Message",
+              "Edit Message",
+              "Delete Message",
+              "Add Reaction",
+              "Create Thread"
+            ]
+          }
+        },
+        "guildId": {
+          "type": "string",
+          "label": "Guild ID",
+          "description": "Discord server ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Channels"]
+          }
+        },
+        "threadName": {
+          "type": "string",
+          "label": "Thread Name",
+          "description": "New thread name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Thread"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://discord.com/developers/docs/reference",

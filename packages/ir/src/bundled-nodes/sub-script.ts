@@ -1,6 +1,5 @@
 import type { NodeDefinition } from '../node-definition.js'
-import { MAX_STEP_RETRIES } from '../ceilings.js'
-import { DEFAULT_STEP_TIMEOUT_HINT, MAX_STEP_TIMEOUT_TEXT } from '../workflow-rules.js'
+import { HTTP_BODY_METHODS, HTTP_METHODS } from './http-request.js'
 
 /**
  * Calls another deployed function/script through the provider adapter. The
@@ -19,58 +18,63 @@ export const subScriptDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    scriptId: {
-      type: 'string',
-      label: 'Script',
-      required: true,
-      description: 'The target script’s AwaitStep id or deployed name.',
-      placeholder: 'my-script',
+    fn: {
+      label: 'Function',
+      fields: {
+        scriptId: {
+          type: 'string',
+          label: 'Script',
+          required: true,
+          description: 'The target script’s AwaitStep id or deployed name.',
+          placeholder: 'my-script',
+        },
+      },
     },
-    method: {
-      type: 'select',
-      label: 'Method',
-      required: true,
-      default: 'POST',
-      options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
+    request: {
+      label: 'Request',
+      fields: {
+        method: {
+          type: 'select',
+          label: 'Method',
+          required: true,
+          default: 'POST',
+          options: [...HTTP_METHODS],
+        },
+        url: {
+          type: 'string',
+          label: 'URL',
+          required: true,
+          default: 'https://invoke/',
+          placeholder: 'https://invoke/',
+          description:
+            'Placeholder URL — service-binding calls bypass DNS, but the called worker sees this as request.url for routing.',
+        },
+        headers: {
+          type: 'json',
+          label: 'Headers',
+          flatObject: true,
+          description: 'JSON object of request headers.',
+        },
+        body: {
+          type: 'code',
+          label: 'Body',
+          description:
+            'Request body. Only used for POST, PUT, PATCH and DELETE. Stringified as JSON if not a string.',
+          showWhen: { field: 'method', in: [...HTTP_BODY_METHODS] },
+        },
+      },
     },
-    url: {
-      type: 'string',
-      label: 'URL',
-      required: true,
-      default: 'https://invoke/',
-      placeholder: 'https://invoke/',
-      description:
-        'Placeholder URL — service-binding calls bypass DNS, but the called worker sees this as request.url for routing.',
-    },
-    headers: {
-      type: 'json',
-      label: 'Headers',
-      description: 'JSON object of request headers.',
-    },
-    body: {
-      type: 'code',
-      label: 'Body',
-      description: 'Request body. Used for POST/PUT/PATCH. Stringified as JSON if not a string.',
-    },
-    retryLimit: {
-      type: 'number',
-      label: 'Retry Limit',
-      default: 2,
-      placeholder: '2',
-      validation: { min: 0, max: MAX_STEP_RETRIES },
-    },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      placeholder: DEFAULT_STEP_TIMEOUT_HINT,
-      description: `Per-attempt timeout, at most ${MAX_STEP_TIMEOUT_TEXT}.`,
-      validation: { format: 'duration' },
-    },
-    params: {
-      type: 'json',
-      label: 'Provider params',
-      description:
-        'Provider-scoped settings, e.g. { "cf": { "binding": "MY_SCRIPT" } }. Other providers read their own key.',
+    advanced: {
+      label: 'Advanced',
+      fields: {
+        params: {
+          type: 'json',
+          label: 'Provider params',
+          flatObject: true,
+          description:
+            'Provider-scoped settings, e.g. { "cf": { "binding": "MY_SCRIPT" } }. Other providers read their own key.',
+        },
+      },
     },
   },
   // The value is the called function's reply body itself (parsed when it is

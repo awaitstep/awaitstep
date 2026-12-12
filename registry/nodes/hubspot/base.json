@@ -7,55 +7,95 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Contact", "Get Contact", "Update Contact", "Search Contacts"],
-      "description": "The HubSpot CRM action to perform."
+    "contact": {
+      "label": "Contact",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Contact", "Get Contact", "Update Contact", "Search Contacts"],
+          "description": "The HubSpot CRM action to perform."
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "contact@example.com",
+          "description": "Contact email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First Name",
+          "description": "Contact first name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "lastName": {
+          "type": "string",
+          "label": "Last Name",
+          "description": "Contact last name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Contact"]
+          }
+        },
+        "contactId": {
+          "type": "string",
+          "label": "Contact ID",
+          "description": "HubSpot contact ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Contact", "Update Contact"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "description": "Contact properties object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Contact"]
+          }
+        },
+        "query": {
+          "type": "string",
+          "label": "Query",
+          "description": "Search query string.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        },
+        "searchFilters": {
+          "type": "json",
+          "label": "Search Filters",
+          "description": "Filter groups for advanced search.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Contacts"]
+          }
+        }
+      }
     },
-    "email": {
-      "type": "string",
-      "label": "Email",
-      "placeholder": "contact@example.com",
-      "description": "Contact email address. Used by: Create Contact."
-    },
-    "firstName": {
-      "type": "string",
-      "label": "First Name",
-      "description": "Contact first name. Used by: Create Contact."
-    },
-    "lastName": {
-      "type": "string",
-      "label": "Last Name",
-      "description": "Contact last name. Used by: Create Contact."
-    },
-    "contactId": {
-      "type": "string",
-      "label": "Contact ID",
-      "description": "HubSpot contact ID. Used by: Get Contact, Update Contact."
-    },
-    "properties": {
-      "type": "json",
-      "label": "Properties",
-      "description": "Contact properties object. Used by: Update Contact."
-    },
-    "query": {
-      "type": "string",
-      "label": "Query",
-      "description": "Search query string. Used by: Search Contacts."
-    },
-    "searchFilters": {
-      "type": "json",
-      "label": "Search Filters",
-      "description": "Filter groups for advanced search. Used by: Search Contacts."
-    },
-    "accessToken": {
-      "type": "secret",
-      "label": "Access Token",
-      "required": true,
-      "envVarName": "HUBSPOT_ACCESS_TOKEN",
-      "description": "HubSpot private app access token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "HUBSPOT_ACCESS_TOKEN",
+          "description": "HubSpot private app access token."
+        }
+      }
     }
   },
   "outputSchema": {

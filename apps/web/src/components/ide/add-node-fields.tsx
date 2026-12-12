@@ -1,3 +1,4 @@
+import { configFields } from '@awaitstep/ir'
 import type { NodeDefinition } from '@awaitstep/ir'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { getNodeVisuals } from '../../lib/node-icon-map'
@@ -45,7 +46,7 @@ export function AddNodeFields({
   const origin = source
     ? `${source.owner === 'project' ? 'Project · ' : ''}v${source.version}`
     : `Marketplace · v${definition.version}`
-  const hasFields = Object.keys(definition.configSchema).length > 0
+  const hasFields = Object.keys(configFields(definition)).length > 0
 
   function handleNameChange(event: React.ChangeEvent<HTMLInputElement>) {
     onNameChange(event.target.value)

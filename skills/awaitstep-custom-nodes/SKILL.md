@@ -63,18 +63,28 @@ key is workspace-scoped). A project item is usable by every workspace. The slug 
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "city": {
-      "type": "string",
-      "label": "City",
-      "required": true,
-      "description": "City name"
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name"
+        }
+      }
     },
-    "apiKey": {
-      "type": "secret",
-      "label": "API key",
-      "required": true,
-      "envVarName": "WEATHER_API_KEY",
-      "description": "Weather API key"
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY",
+          "description": "Weather API key"
+        }
+      }
     }
   },
   "outputSchema": {
@@ -98,8 +108,12 @@ will not behave as intended):
 - Every `secret` field has `envVarName`; the template reads it through
   `ctx.env`, never `ctx.config`.
 - Every `select`/`multiselect` field has a non-empty `options` array.
+- A field name appears on one tab only. Name each tab after the node's own
+  subject (`Weather`, `Account`), and put a field that only some actions use
+  behind `showWhen` instead of a "Used by: …" description.
 - `inline`, `export` and `exportAs` are reserved field names: codegen owns
-  them, so a config field may not be called that.
+  them, so a config field may not be called that. `retries` and `output` are
+  reserved tab ids: those tabs are added for you.
 - `providers` names only platforms with a template; today `["cloudflare"]`.
 - `author` and `license` default if omitted; `description`, `id`, `name`,
   `category`, `configSchema` and `outputSchema` are required.

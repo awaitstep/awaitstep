@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
-import type { ConfigField, WorkflowNode } from '@awaitstep/ir'
+import { configFields, HTTP_SETTINGS_FIELDS, visibleFields } from '@awaitstep/ir'
+import type { ConfigField, ConfigSchemaSource, WorkflowNode } from '@awaitstep/ir'
 import { FormField } from '../ui/form-field'
 import {
   SegmentedTab,
@@ -10,16 +11,13 @@ import {
 import { Switch } from '../ui/switch'
 import { FieldRenderer, fieldTakesId } from './dynamic-fields'
 
-/** Methods a request body is sent with. A GET or HEAD body is not offered. */
-const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
-
 /** The execution fields the durable section lays out as a pair. */
 const DURABLE_FIELDS = ['retryLimit', 'timeout'] as const
 
 interface HttpRequestFieldsProps {
   node: WorkflowNode
-  /** The HTTP node's config schema: method, url, headers, queryParams, body, retryLimit, timeout. */
-  schema: Record<string, ConfigField>
+  /** The HTTP node's tabs: method, url, headers, queryParams and body. */
+  schema: ConfigSchemaSource
   onChange: (fieldId: string, value: unknown) => void
   readOnly?: boolean
 }
@@ -27,8 +25,8 @@ interface HttpRequestFieldsProps {
 /**
  * An HTTP node's body: the target, then the parts of the request in tabs so the
  * panel does not grow a code editor per field. The Body tab appears only for a
- * method that sends one. The request runs without a step unless the node is
- * marked durable.
+ * method that sends one, as its `showWhen` says. The request runs without a
+ * step unless the node is marked durable.
  */
 export function HttpRequestFields({
   node,
@@ -39,12 +37,14 @@ export function HttpRequestFields({
   const idBase = useId()
   const durableId = `${idBase}-durable`
   const [tab, setTab] = useState('headers')
-  const method = String(node.data.method ?? 'GET')
-  const bodyAllowed = METHODS_WITH_BODY.has(method)
+  const fields = configFields(schema)
+  // What shows for this method: a GET's Body is hidden, so its tab is too.
+  const visible = visibleFields(schema, node.data)
+  const bodyAllowed = Object.hasOwn(visible, 'body')
   // A method that cannot carry a body leaves that tab hidden; do not open it.
   const activeTab = !bodyAllowed && tab === 'body' ? 'headers' : tab
   const durable = node.data.durable === true
-  const { method: methodField, url: urlField } = schema
+  const { method: methodField, url: urlField } = fields
 
   function handleDurableChange(checked: boolean) {
     onChange('durable', checked)
@@ -88,7 +88,7 @@ export function HttpRequestFields({
         </SegmentedTabList>
         <SegmentedTabPanel value="headers" className="pt-3">
           <RequestPart
-            field={schema.headers}
+            field={fields.headers}
             value={node.data.headers}
             onChange={(value) => onChange('headers', value)}
             readOnly={readOnly}
@@ -96,7 +96,7 @@ export function HttpRequestFields({
         </SegmentedTabPanel>
         <SegmentedTabPanel value="query" className="pt-3">
           <RequestPart
-            field={schema.queryParams}
+            field={fields.queryParams}
             value={node.data.queryParams}
             onChange={(value) => onChange('queryParams', value)}
             readOnly={readOnly}
@@ -105,7 +105,7 @@ export function HttpRequestFields({
         {bodyAllowed && (
           <SegmentedTabPanel value="body" className="pt-3">
             <RequestPart
-              field={schema.body}
+              field={fields.body}
               value={node.data.body}
               onChange={(value) => onChange('body', value)}
               readOnly={readOnly}
@@ -133,7 +133,7 @@ export function HttpRequestFields({
       {durable && (
         <div className="grid grid-cols-2 gap-2.5">
           {DURABLE_FIELDS.map((fieldId) => {
-            const field = schema[fieldId]
+            const field = fields[fieldId] ?? HTTP_SETTINGS_FIELDS[fieldId]
             if (!field) return null
             const controlId = fieldTakesId(field) ? `${idBase}-${fieldId}` : undefined
             return (

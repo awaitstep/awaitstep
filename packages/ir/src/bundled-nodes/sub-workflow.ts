@@ -10,45 +10,67 @@ export const subWorkflowDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    workflowId: {
-      type: 'string',
+    workflow: {
       label: 'Workflow',
-      required: true,
-      description:
-        'The target workflow’s AwaitStep id or deployed name. On Cloudflare, its Worker (`awaitstep-<id>`).',
-      placeholder: 'onboarding-workflow',
-    },
-    workflowName: {
-      type: 'string',
-      label: 'Export name',
-      description:
-        'Provider export name, where the provider has one (Cloudflare: the exported workflow class).',
-      placeholder: 'OnboardingWorkflow',
+      fields: {
+        workflowId: {
+          type: 'string',
+          label: 'Workflow',
+          required: true,
+          description:
+            'The target workflow’s AwaitStep id or deployed name. On Cloudflare, its Worker (`awaitstep-<id>`).',
+          placeholder: 'onboarding-workflow',
+        },
+        workflowName: {
+          type: 'string',
+          label: 'Export name',
+          description:
+            'Provider export name, where the provider has one (Cloudflare: the exported workflow class).',
+          placeholder: 'OnboardingWorkflow',
+        },
+      },
     },
     input: {
-      type: 'code',
       label: 'Input',
-      description: 'Expression for params passed to the child workflow.',
+      fields: {
+        input: {
+          type: 'code',
+          label: 'Input',
+          description: 'Expression for params passed to the child workflow.',
+        },
+      },
     },
-    waitForCompletion: {
-      type: 'boolean',
-      label: 'Wait for Completion',
-      description: 'Block until the child workflow finishes.',
-      default: true,
+    waiting: {
+      label: 'Waiting',
+      fields: {
+        waitForCompletion: {
+          type: 'boolean',
+          label: 'Wait for Completion',
+          description: 'Block until the child workflow finishes.',
+          default: true,
+        },
+        timeout: {
+          type: 'string',
+          label: 'Timeout',
+          description: 'Max time to wait for child completion (e.g. "5 minutes").',
+          default: '5 minutes',
+          placeholder: '5 minutes',
+          validation: { format: 'duration' },
+          showWhen: { field: 'waitForCompletion', in: [true] },
+        },
+      },
     },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      description: 'Max time to wait for child completion (e.g. "5 minutes").',
-      default: '5 minutes',
-      placeholder: '5 minutes',
-      validation: { format: 'duration' },
-    },
-    params: {
-      type: 'json',
-      label: 'Provider params',
-      description:
-        'Provider-scoped settings, e.g. { "cf": { "binding": "ONBOARDING_WORKFLOW" } }. Other providers read their own key.',
+    advanced: {
+      label: 'Advanced',
+      fields: {
+        params: {
+          type: 'json',
+          label: 'Provider params',
+          flatObject: true,
+          description:
+            'Provider-scoped settings, e.g. { "cf": { "binding": "ONBOARDING_WORKFLOW" } }. Other providers read their own key.',
+        },
+      },
     },
   },
   // Waiting (the default), the value is what the child returned; not waiting,

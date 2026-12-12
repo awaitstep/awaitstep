@@ -2,7 +2,7 @@
 // node's manifest is one the palette and codegen can use.
 
 import { z } from 'zod'
-import { nodeDefinitionSchema } from './node-bundle.js'
+import { authoredNodeDefinitionSchema } from './node-bundle.js'
 import type { NodeDefinition } from './node-definition.js'
 import type { ValidationError } from './types.js'
 import { compareLibraryVersions, isLibraryVersion, nextPatchVersion } from './library.js'
@@ -75,13 +75,15 @@ export function nodeVersionChoice(
 }
 
 /**
- * The registry's node schema with what a custom node may leave out: who
- * wrote it, its licence and its providers (Cloudflare today).
+ * The registry's node schema, as a node author is held to it, with what a
+ * custom node may leave out: who wrote it, its licence and its providers
+ * (Cloudflare today). A custom node is written and read on the same instance,
+ * so a key it does not know is a typo, never a newer hint.
  */
-export const customNodeDefinitionSchema = nodeDefinitionSchema.extend({
-  author: nodeDefinitionSchema.shape.author.default('custom'),
-  license: nodeDefinitionSchema.shape.license.default('UNLICENSED'),
-  providers: nodeDefinitionSchema.shape.providers.default(['cloudflare']),
+export const customNodeDefinitionSchema = authoredNodeDefinitionSchema.extend({
+  author: authoredNodeDefinitionSchema.shape.author.default('custom'),
+  license: authoredNodeDefinitionSchema.shape.license.default('UNLICENSED'),
+  providers: authoredNodeDefinitionSchema.shape.providers.default(['cloudflare']),
 })
 
 /**

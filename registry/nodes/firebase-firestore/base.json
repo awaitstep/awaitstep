@@ -7,65 +7,101 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": [
-        "Create Document",
-        "Get Document",
-        "Update Document",
-        "Delete Document",
-        "Query Collection"
-      ],
-      "description": "The Firestore action to perform."
+    "document": {
+      "label": "Document",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Document",
+            "Get Document",
+            "Update Document",
+            "Delete Document",
+            "Query Collection"
+          ],
+          "description": "The Firestore action to perform."
+        },
+        "projectId": {
+          "type": "string",
+          "label": "Project ID",
+          "required": true,
+          "placeholder": "my-firebase-project",
+          "description": "Firebase project ID."
+        },
+        "collection": {
+          "type": "string",
+          "label": "Collection",
+          "required": true,
+          "placeholder": "users",
+          "description": "Collection path."
+        },
+        "documentId": {
+          "type": "string",
+          "label": "Document ID",
+          "description": "Document ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Document", "Update Document", "Delete Document"]
+          }
+        },
+        "data": {
+          "type": "json",
+          "label": "Data",
+          "description": "Document data as key-value pairs.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Document", "Update Document"]
+          }
+        }
+      }
     },
-    "projectId": {
-      "type": "string",
-      "label": "Project ID",
-      "required": true,
-      "placeholder": "my-firebase-project",
-      "description": "Firebase project ID. Used by: all actions."
+    "query": {
+      "label": "Query",
+      "fields": {
+        "queryField": {
+          "type": "string",
+          "label": "Query Field",
+          "description": "Field to query on.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Collection"]
+          }
+        },
+        "queryOp": {
+          "type": "select",
+          "label": "Query Operator",
+          "options": ["EQUAL", "NOT_EQUAL", "LESS_THAN", "GREATER_THAN", "ARRAY_CONTAINS"],
+          "description": "Query operator.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Collection"]
+          }
+        },
+        "queryValue": {
+          "type": "string",
+          "label": "Query Value",
+          "description": "Value to compare.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Collection"]
+          }
+        }
+      }
     },
-    "collection": {
-      "type": "string",
-      "label": "Collection",
-      "required": true,
-      "placeholder": "users",
-      "description": "Collection path. Used by: all actions."
-    },
-    "documentId": {
-      "type": "string",
-      "label": "Document ID",
-      "description": "Document ID. Used by: Get Document, Update Document, Delete Document."
-    },
-    "data": {
-      "type": "json",
-      "label": "Data",
-      "description": "Document data as key-value pairs. Used by: Create Document, Update Document."
-    },
-    "queryField": {
-      "type": "string",
-      "label": "Query Field",
-      "description": "Field to query on. Used by: Query Collection."
-    },
-    "queryOp": {
-      "type": "select",
-      "label": "Query Operator",
-      "options": ["EQUAL", "NOT_EQUAL", "LESS_THAN", "GREATER_THAN", "ARRAY_CONTAINS"],
-      "description": "Query operator. Used by: Query Collection."
-    },
-    "queryValue": {
-      "type": "string",
-      "label": "Query Value",
-      "description": "Value to compare. Used by: Query Collection."
-    },
-    "accessToken": {
-      "type": "secret",
-      "label": "Access Token",
-      "required": true,
-      "envVarName": "FIREBASE_ACCESS_TOKEN",
-      "description": "Firebase/Google access token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "FIREBASE_ACCESS_TOKEN",
+          "description": "Firebase/Google access token."
+        }
+      }
     }
   },
   "outputSchema": {

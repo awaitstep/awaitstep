@@ -85,7 +85,12 @@ use:
       "name": "Weather",
       "version": "1.0.0",
       "description": "…",
-      "configSchema": { "city": { "type": "string", "label": "City" } },
+      "configSchema": {
+        "weather": {
+          "label": "Weather",
+          "fields": { "city": { "type": "string", "label": "City" } }
+        }
+      },
       "outputSchema": { "temperature": { "type": "number" } }
     }
   }

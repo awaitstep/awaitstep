@@ -3,17 +3,26 @@
   "description": "Manage Asana tasks, comments, and projects",
   "tags": ["asana", "project-management", "tasks", "projects"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Task",
-        "Get Task",
-        "Update Task",
-        "List Tasks",
-        "Add Comment",
-        "Delete Task",
-        "Complete Task",
-        "List Projects"
-      ]
+    "task": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Task",
+            "Get Task",
+            "Update Task",
+            "List Tasks",
+            "Add Comment",
+            "Delete Task",
+            "Complete Task",
+            "List Projects"
+          ]
+        },
+        "taskId": {
+          "showWhen": {
+            "in": ["Get Task", "Update Task", "Add Comment", "Delete Task", "Complete Task"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

@@ -1,3 +1,4 @@
+import { subScriptDefinition, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
 import { generateStepConfig } from './config.js'
@@ -23,7 +24,12 @@ export function generateSubScript(
       ? node.data.url
       : String(node.data.url ?? 'https://invoke/')
   const headers = recordOf(node.data.headers)
-  const body = typeof node.data.body === 'string' ? node.data.body.trim() : ''
+  // A GET or HEAD hides Body: its value stays on the node but is not sent.
+  const visible = visibleFields(subScriptDefinition, node.data)
+  const body =
+    Object.hasOwn(visible, 'body') && typeof node.data.body === 'string'
+      ? node.data.body.trim()
+      : ''
   const params = recordOf(node.data.params)
 
   const options = callOptions([

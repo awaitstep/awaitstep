@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto'
 import {
   legacyNodeBundleChecksumInput,
   nodeBundleChecksumInput,
-  nodeDefinitionSchema,
+  authoredNodeDefinitionSchema,
 } from '@awaitstep/ir'
 import type { NodeDefinition, Provider } from '@awaitstep/ir'
 import {
@@ -102,7 +102,7 @@ async function buildNodeEntry(
       throw new Error(`Node ${source.id}@${version.version} has no definition`)
     }
 
-    const result = nodeDefinitionSchema.safeParse(parsed)
+    const result = authoredNodeDefinitionSchema.safeParse(parsed)
     if (!result.success) {
       const issues = result.error.issues.map(
         (issue) => `  ${issue.path.join('.')}: ${issue.message}`,

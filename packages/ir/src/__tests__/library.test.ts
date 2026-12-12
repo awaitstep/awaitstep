@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { libraryDuplicateFiles, withManifestFields } from '../library-duplicate.js'
 import { customNodeJsonSchema } from '../library-versions.js'
+import { configTabs } from '../field-visibility.js'
 import {
   compareLibraryVersions,
   isLibraryModuleSlug,
@@ -130,6 +131,54 @@ describe('custom node manifests', () => {
     })
   })
 
+  it('reads a flat configSchema saved before tabs as one tab', () => {
+    const parsed = JSON.parse(manifest!.source)
+    const source = JSON.stringify({
+      ...parsed,
+      configSchema: { city: { type: 'string', label: 'City' } },
+    })
+    const result = validateCustomNodeManifest(source, '1.0.0', '1.0.0/node.json')
+    expect(result.errors).toEqual([])
+    expect(configTabs(result.definition!.configSchema)).toEqual([
+      {
+        id: 'config',
+        label: 'Settings',
+        fields: { city: { type: 'string', label: 'City' } },
+      },
+    ])
+  })
+
+  it('accepts a node.json whose fields are grouped into tabs with show conditions', () => {
+    const parsed = JSON.parse(manifest!.source)
+    const source = JSON.stringify({
+      ...parsed,
+      configSchema: {
+        message: {
+          label: 'Message',
+          fields: {
+            action: { type: 'select', label: 'Action', options: ['Send', 'Update'] },
+            text: { type: 'string', label: 'Text' },
+            messageTs: {
+              type: 'string',
+              label: 'Message Timestamp',
+              showWhen: { field: 'action', in: ['Update'] },
+            },
+          },
+        },
+        account: {
+          label: 'Account',
+          fields: { token: { type: 'secret', label: 'Token', envVarName: 'TOKEN' } },
+        },
+      },
+    })
+    const result = validateCustomNodeManifest(source, '1.0.0', '1.0.0/node.json')
+    expect(result.errors).toEqual([])
+    expect(result.definition?.configSchema).toMatchObject({
+      message: { label: 'Message' },
+      account: { label: 'Account' },
+    })
+  })
+
   it('refuses a version that is not its folder, and names each schema problem', () => {
     expect(validateCustomNodeManifest(manifest!.source, '1.0.1', '1.0.1/node.json').errors).toEqual(
       [
@@ -148,23 +197,76 @@ describe('custom node manifests', () => {
 
   it('refuses a config field named inline, the placement’s Durable/Inline switch (and export, exportAs)', () => {
     const parsed = JSON.parse(manifest!.source)
-    const withInline = JSON.stringify({
-      ...parsed,
-      configSchema: { ...parsed.configSchema, inline: { type: 'boolean', label: 'Inline' } },
-    })
-    expect(validateCustomNodeManifest(withInline, '1.0.0', '1.0.0/node.json').errors).toEqual([
+    const withField = (name: string, field: Record<string, unknown>) =>
+      JSON.stringify({
+        ...parsed,
+        configSchema: { settings: { label: 'Settings', fields: { [name]: field } } },
+      })
+    expect(
+      validateCustomNodeManifest(
+        withField('inline', { type: 'boolean', label: 'Inline' }),
+        '1.0.0',
+        '1.0.0/node.json',
+      ).errors,
+    ).toEqual([
       {
-        path: '1.0.0/node.json.configSchema.inline',
+        path: '1.0.0/node.json.configSchema.settings.fields.inline',
         message: '"inline" is reserved for how the node runs; rename the field',
       },
     ])
-    const withExport = JSON.stringify({
+    expect(
+      validateCustomNodeManifest(
+        withField('exportAs', { type: 'string', label: 'Key' }),
+        '1.0.0',
+        '1.0.0/node.json',
+      ).errors[0]!.path,
+    ).toBe('1.0.0/node.json.configSchema.settings.fields.exportAs')
+  })
+
+  it('refuses one field name on two tabs, and a showWhen naming a missing field', () => {
+    const parsed = JSON.parse(manifest!.source)
+    const duplicate = JSON.stringify({
       ...parsed,
-      configSchema: { ...parsed.configSchema, exportAs: { type: 'string', label: 'Key' } },
+      configSchema: {
+        first: { label: 'First', fields: { action: { type: 'string', label: 'Action' } } },
+        second: { label: 'Second', fields: { action: { type: 'string', label: 'Action again' } } },
+      },
     })
-    expect(validateCustomNodeManifest(withExport, '1.0.0', '1.0.0/node.json').errors[0]!.path).toBe(
-      '1.0.0/node.json.configSchema.exportAs',
-    )
+    const duplicateErrors = validateCustomNodeManifest(duplicate, '1.0.0', '1.0.0/node.json').errors
+    expect(duplicateErrors.some((issue) => issue.path.endsWith('.second.fields.action'))).toBe(true)
+
+    const missing = JSON.stringify({
+      ...parsed,
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: {
+            other: { type: 'string', label: 'Other', showWhen: { field: 'nope', in: ['A'] } },
+          },
+        },
+      },
+    })
+    const missingErrors = validateCustomNodeManifest(missing, '1.0.0', '1.0.0/node.json').errors
+    expect(missingErrors.some((issue) => issue.path.endsWith('.showWhen.field'))).toBe(true)
+  })
+
+  it('refuses a misspelt field key with its name, rather than dropping it', () => {
+    const parsed = JSON.parse(manifest!.source)
+    const misspelt = JSON.stringify({
+      ...parsed,
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: { other: { type: 'string', label: 'Other', showwhen: { field: 'x', in: [] } } },
+        },
+      },
+    })
+    expect(validateCustomNodeManifest(misspelt, '1.0.0', '1.0.0/node.json').errors).toEqual([
+      {
+        path: '1.0.0/node.json.configSchema.settings.fields.other.showwhen',
+        message: 'unknown key "showwhen"',
+      },
+    ])
   })
 })
 

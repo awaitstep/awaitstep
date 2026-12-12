@@ -72,10 +72,30 @@ describe('deepMerge', () => {
     expect(result).toEqual(overrides)
   })
 
-  it('overrides null values', () => {
-    const base = { field: 'value' }
-    const overrides = { field: null }
-    const result = deepMerge(base, overrides as Record<string, unknown>)
-    expect(result.field).toBeNull()
+  it('removes a field a later version drops, so it can move to another tab', () => {
+    const base = {
+      configSchema: {
+        contact: { label: 'Contact', fields: { name: { type: 'string', label: 'Name' } } },
+        deal: { label: 'Deal', fields: { title: { type: 'string', label: 'Title' } } },
+      },
+    }
+    const overrides = {
+      configSchema: {
+        contact: { fields: { name: null } },
+        deal: { fields: { name: { type: 'string', label: 'Name' } } },
+      },
+    }
+    const result = deepMerge(base, overrides)
+    expect(result.configSchema).toEqual({
+      contact: { label: 'Contact', fields: {} },
+      deal: {
+        label: 'Deal',
+        fields: {
+          title: { type: 'string', label: 'Title' },
+          name: { type: 'string', label: 'Name' },
+        },
+      },
+    })
+    expect(base.configSchema.contact.fields.name).toEqual({ type: 'string', label: 'Name' })
   })
 })

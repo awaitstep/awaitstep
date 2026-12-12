@@ -9,23 +9,29 @@ export const waitForEventDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    eventType: {
-      type: 'string',
-      label: 'Event Type',
-      required: true,
-      placeholder: 'user-approval',
-      description: 'Max 100 chars, a-z 0-9 - _ only.',
-      validation: { maxLength: 100, pattern: '^[a-zA-Z0-9_-]+$' },
+    event: {
+      label: 'Event',
+      fields: {
+        eventType: {
+          type: 'string',
+          label: 'Event Type',
+          required: true,
+          placeholder: 'user-approval',
+          description: 'Max 100 chars, a-z 0-9 - _ only.',
+          validation: { maxLength: 100, pattern: '^[a-zA-Z0-9_-]+$' },
+        },
+        timeout: {
+          type: 'string',
+          label: 'Timeout',
+          required: true,
+          default: '365 days',
+          placeholder: '365 days',
+          description: 'Max 365 days. Workflow throws on timeout expiry.',
+          validation: { format: 'duration' },
+        },
+      },
     },
-    timeout: {
-      type: 'string',
-      label: 'Timeout',
-      required: true,
-      default: '365 days',
-      placeholder: '365 days',
-      description: 'Max 365 days. Workflow throws on timeout expiry.',
-      validation: { format: 'duration' },
-    },
+    paths: { label: 'Paths', fields: {} },
   },
   outputSchema: {
     payload: { type: 'object', description: 'The event payload sent via sendEvent()' },

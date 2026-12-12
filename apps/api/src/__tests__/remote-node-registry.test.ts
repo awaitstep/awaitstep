@@ -289,6 +289,33 @@ describe('createRemoteNodeRegistry', () => {
       await expect(registry.getNodeBundle('test_node', '1.0.0')).resolves.toBeDefined()
     })
 
+    it.each([
+      [
+        'a field key this release does not know',
+        {
+          ...testNodeJson,
+          configSchema: {
+            main: {
+              label: 'Main',
+              fields: { city: { type: 'string', label: 'City', newerHint: true } },
+            },
+          },
+        },
+      ],
+      [
+        'a flat configSchema from before tabs',
+        { ...testNodeJson, configSchema: { city: { type: 'string', label: 'City' } } },
+      ],
+    ])('verifies node.json as fetched when it has %s', async (_case, nodeJson) => {
+      const templates = { cloudflare: testTemplate }
+      serve(
+        { stableChecksum: await sha256(nodeBundleChecksumInput(nodeJson, templates)) },
+        nodeJson,
+      )
+      const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })
+      await expect(registry.getNodeBundle('test_node', '1.0.0')).resolves.toBeDefined()
+    })
+
     it('refuses a bundle that matches neither, with a readable reason and the hashes as detail', async () => {
       serve({ checksum: 'sha256:' + '0'.repeat(64) })
       const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })
@@ -330,7 +357,9 @@ describe('createRemoteNodeRegistry', () => {
     it('refuses a definition the checksum can’t be computed over, in words', async () => {
       const withConstructor = {
         ...testNodeJson,
-        configSchema: { constructor: { type: 'string', label: 'x' } },
+        configSchema: {
+          settings: { label: 'Settings', fields: { constructor: { type: 'string', label: 'x' } } },
+        },
       }
       serve({ checksum: 'sha256:' + '0'.repeat(64) }, withConstructor)
       const registry = createRemoteNodeRegistry({ baseUrl: 'https://example.com' })

@@ -7,43 +7,70 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["List Issues", "Get Issue", "Resolve Issue", "List Events", "Create Release"],
-      "description": "The Sentry action to perform."
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["List Issues", "Get Issue", "Resolve Issue", "List Events", "Create Release"],
+          "description": "The Sentry action to perform."
+        },
+        "organization": {
+          "type": "string",
+          "label": "Organization",
+          "required": true,
+          "placeholder": "my-org",
+          "description": "Sentry organization slug."
+        },
+        "project": {
+          "type": "string",
+          "label": "Project",
+          "placeholder": "my-project",
+          "description": "Project slug.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Issues", "List Events", "Create Release"]
+          }
+        },
+        "issueId": {
+          "type": "string",
+          "label": "Issue ID",
+          "description": "Issue ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Resolve Issue"]
+          }
+        }
+      }
     },
-    "organization": {
-      "type": "string",
-      "label": "Organization",
-      "required": true,
-      "placeholder": "my-org",
-      "description": "Sentry organization slug. Used by: all actions."
+    "release": {
+      "label": "Release",
+      "fields": {
+        "releaseVersion": {
+          "type": "string",
+          "label": "Release Version",
+          "placeholder": "1.0.0",
+          "description": "Release version.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Release"]
+          }
+        }
+      }
     },
-    "project": {
-      "type": "string",
-      "label": "Project",
-      "placeholder": "my-project",
-      "description": "Project slug. Used by: List Issues, List Events, Create Release."
-    },
-    "issueId": {
-      "type": "string",
-      "label": "Issue ID",
-      "description": "Issue ID. Used by: Get Issue, Resolve Issue."
-    },
-    "releaseVersion": {
-      "type": "string",
-      "label": "Release Version",
-      "placeholder": "1.0.0",
-      "description": "Release version. Used by: Create Release."
-    },
-    "authToken": {
-      "type": "secret",
-      "label": "Auth Token",
-      "required": true,
-      "envVarName": "SENTRY_AUTH_TOKEN",
-      "description": "Sentry authentication token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "authToken": {
+          "type": "secret",
+          "label": "Auth Token",
+          "required": true,
+          "envVarName": "SENTRY_AUTH_TOKEN",
+          "description": "Sentry authentication token."
+        }
+      }
     }
   },
   "outputSchema": {

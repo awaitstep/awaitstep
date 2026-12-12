@@ -702,9 +702,19 @@ describe('validateWorkflowForPublish', () => {
       license: 'MIT',
       providers: ['cloudflare'],
       configSchema: {
-        action: { type: 'select', label: 'Action', required: true, options: ['chat'] },
-        message: { type: 'textarea', label: 'User Message', required: true },
-        apiKey: { type: 'secret', label: 'API key', required: true, envVarName: 'ANTHROPIC_KEY' },
+        message: {
+          label: 'Message',
+          fields: {
+            action: { type: 'select', label: 'Action', required: true, options: ['chat'] },
+            message: { type: 'textarea', label: 'User Message', required: true },
+            apiKey: {
+              type: 'secret',
+              label: 'API key',
+              required: true,
+              envVarName: 'ANTHROPIC_KEY',
+            },
+          },
+        },
       },
       outputSchema: {},
     } as unknown as NodeDefinition

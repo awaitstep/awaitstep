@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { ChevronDown, Maximize2, Minimize2, X } from 'lucide-react'
-import type { ConfigField, WorkflowNode } from '@awaitstep/ir'
-import { stepSourcePath } from '@awaitstep/ir'
+import type { ConfigSchemaSource, WorkflowNode } from '@awaitstep/ir'
+import { configFields, STEP_SETTINGS_FIELDS, stepSourcePath } from '@awaitstep/ir'
 import { stepModuleProblem } from '@awaitstep/codegen'
 import { stepMeta, type StepSettingsOptions } from '../../lib/ide/step-summary'
 import type { StepScope } from '../../lib/step-scope'
@@ -44,7 +44,7 @@ interface StepFieldsProps {
   kind: Kind
   /** What the body can read, and the names its value travels under. */
   scope: StepScope
-  schema: Record<string, ConfigField>
+  schema: ConfigSchemaSource
   onChange: (fieldId: string, value: unknown) => void
   onEnlarge: () => void
   /** True when the fields return from the enlarged editor, so focus lands back on Enlarge. */
@@ -73,7 +73,7 @@ export function StepFields({
   const [executionOpen, setExecutionOpen] = useState(true)
   const moduleProblem = stepModuleProblem(node, scope.varName)
   const rest = Object.fromEntries(
-    Object.entries(schema).filter(([fieldId]) => !PLACED_FIELDS.has(fieldId)),
+    Object.entries(configFields(schema)).filter(([fieldId]) => !PLACED_FIELDS.has(fieldId)),
   )
 
   function handleCodeChange(value: string) {
@@ -182,7 +182,7 @@ interface StepExecutionFieldsProps {
   node: WorkflowNode
   kind: Kind
   scope: StepScope
-  schema: Record<string, ConfigField>
+  schema: ConfigSchemaSource
   onChange: (fieldId: string, value: unknown) => void
   onInlineChange: (checked: boolean) => void
 }
@@ -209,7 +209,7 @@ export function StepExecutionFields({
       {!inline && (
         <div className="grid grid-cols-2 gap-2.5">
           {EXECUTION_FIELDS.map((fieldId) => {
-            const field = schema[fieldId]
+            const field = configFields(schema)[fieldId] ?? STEP_SETTINGS_FIELDS[fieldId]
             if (!field) return null
             const controlId = fieldTakesId(field) ? `${idBase}-${fieldId}` : undefined
             return (

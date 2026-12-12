@@ -30,8 +30,10 @@ import {
   CUSTOM_NODE_TYPE_PREFIX,
   PROJECT_HANDLERS_PATH,
   TRIGGER_DEPENDENCIES,
+  configFields,
   isBuiltinNodeType,
   loadArtifact,
+  invalidOptionFields,
   missingRequiredFields,
   parsePackageManifest,
   projectHandlerModules,
@@ -827,7 +829,9 @@ export function isPrepareError(
   return 'error' in result
 }
 
-// "<Node>: <Field> is required" for each custom or marketplace node field left empty.
+// "<Node>: <Field> is required" for each custom or marketplace node field left
+// empty, and "isn't one of its options" for a select holding a value it does
+// not offer (which would hide the fields that depend on it).
 function requiredFieldProblems(
   ir: ArtifactIR,
   definitionOf: (type: string) => NodeDefinition | undefined,
@@ -835,12 +839,21 @@ function requiredFieldProblems(
   const problems: PrepareDiagnostic[] = []
   for (const node of ir.nodes) {
     if (isBuiltinNodeType(node.type)) continue
-    const schema = definitionOf(node.type)?.configSchema
-    for (const fieldId of missingRequiredFields(schema, node.data)) {
+    const definition = definitionOf(node.type)
+    const fields = configFields(definition)
+    for (const fieldId of missingRequiredFields(definition, node.data)) {
       problems.push({
         source: 'ir',
         nodeId: node.id,
-        message: `${node.name}: ${schema?.[fieldId]?.label ?? fieldId} is required`,
+        message: `${node.name}: ${fields[fieldId]?.label ?? fieldId} is required`,
+        severity: 'warning',
+      })
+    }
+    for (const fieldId of invalidOptionFields(definition, node.data)) {
+      problems.push({
+        source: 'ir',
+        nodeId: node.id,
+        message: `${node.name}: ${fields[fieldId]?.label ?? fieldId} isn’t one of its options`,
         severity: 'warning',
       })
     }

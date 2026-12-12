@@ -3,37 +3,91 @@
   "description": "Manage Shopify products, orders, and customers with the current Admin API",
   "tags": ["shopify", "ecommerce", "products", "orders", "customers"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Get Product",
-        "List Products",
-        "Create Product",
-        "Update Product",
-        "Delete Product",
-        "Get Order",
-        "List Orders",
-        "Create Order",
-        "List Customers"
-      ]
+    "product": {
+      "fields": {
+        "action": {
+          "options": [
+            "Get Product",
+            "List Products",
+            "Create Product",
+            "Update Product",
+            "Delete Product",
+            "Get Order",
+            "List Orders",
+            "Create Order",
+            "List Customers"
+          ]
+        },
+        "productId": {
+          "showWhen": {
+            "in": ["Get Product", "Update Product", "Delete Product"]
+          }
+        },
+        "title": {
+          "showWhen": {
+            "in": ["Create Product", "Update Product"]
+          }
+        },
+        "bodyHtml": {
+          "showWhen": {
+            "in": ["Create Product", "Update Product"]
+          }
+        },
+        "vendor": {
+          "showWhen": {
+            "in": ["Create Product", "Update Product"]
+          }
+        },
+        "productType": {
+          "showWhen": {
+            "in": ["Create Product", "Update Product"]
+          }
+        }
+      }
     },
-    "variantId": {
-      "type": "string",
-      "label": "Variant ID",
-      "description": "Product variant ID. Used by: Create Order."
+    "order": {
+      "fields": {
+        "variantId": {
+          "type": "string",
+          "label": "Variant ID",
+          "description": "Product variant ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        },
+        "quantity": {
+          "type": "number",
+          "label": "Quantity",
+          "default": 1,
+          "validation": {
+            "min": 1
+          },
+          "description": "Line item quantity.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        }
+      }
     },
-    "quantity": {
-      "type": "number",
-      "label": "Quantity",
-      "default": 1,
-      "validation": {
-        "min": 1
-      },
-      "description": "Line item quantity. Used by: Create Order."
-    },
-    "customerEmail": {
-      "type": "string",
-      "label": "Customer Email",
-      "description": "Customer email for the order. Used by: Create Order."
+    "customer": {
+      "fields": {
+        "customerEmail": {
+          "type": "string",
+          "label": "Customer Email",
+          "description": "Customer email for the order.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        },
+        "limit": {
+          "showWhen": {
+            "in": ["List Products", "List Orders", "List Customers"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

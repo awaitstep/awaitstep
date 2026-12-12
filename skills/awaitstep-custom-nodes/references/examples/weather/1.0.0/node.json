@@ -7,26 +7,50 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Current weather", "Forecast"],
-      "default": "Current weather"
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Current weather", "Forecast"],
+          "default": "Current weather"
+        },
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name",
+          "placeholder": "Amsterdam"
+        },
+        "days": {
+          "type": "number",
+          "label": "Days",
+          "description": "How many days ahead",
+          "default": 3,
+          "validation": {
+            "min": 1,
+            "max": 7
+          },
+          "showWhen": {
+            "field": "action",
+            "in": ["Forecast"]
+          }
+        }
+      }
     },
-    "city": {
-      "type": "string",
-      "label": "City",
-      "required": true,
-      "description": "City name",
-      "placeholder": "Amsterdam"
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API key",
-      "required": true,
-      "envVarName": "WEATHER_API_KEY",
-      "description": "Weather API key"
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY",
+          "description": "Weather API key"
+        }
+      }
     }
   },
   "outputSchema": {

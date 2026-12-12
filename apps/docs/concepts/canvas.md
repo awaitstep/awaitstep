@@ -20,7 +20,7 @@ A Branch node's arms and their conditions are set in the node's settings. An edg
 
 ## The Inspector
 
-Selecting a node opens its settings in the **Inspector**. Show or hide the Inspector with its toggle in the bar under the canvas. The Inspector draws a form from the node's `configSchema`. Each field type renders a different control:
+Selecting a node opens its settings in the **Inspector**. Show or hide the Inspector with its toggle in the bar under the canvas. The Inspector draws a form from the node's `configSchema`; a field is hidden while its `showWhen` condition does not hold. Each field type renders a different control:
 
 | Type          | Control                                                               |
 | ------------- | --------------------------------------------------------------------- |

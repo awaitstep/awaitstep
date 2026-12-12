@@ -7,84 +7,136 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": [
-        "Create Payment Intent",
-        "Retrieve Payment Intent",
-        "Create Customer",
-        "Retrieve Customer",
-        "Create Charge",
-        "Create Refund"
-      ],
-      "description": "The Stripe API action to perform."
+    "payment": {
+      "label": "Payment",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Payment Intent",
+            "Retrieve Payment Intent",
+            "Create Customer",
+            "Retrieve Customer",
+            "Create Charge",
+            "Create Refund"
+          ],
+          "description": "The Stripe API action to perform."
+        },
+        "amount": {
+          "type": "number",
+          "label": "Amount",
+          "description": "Amount in smallest currency unit (cents).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Payment Intent", "Create Charge"]
+          }
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "default": "usd",
+          "placeholder": "usd",
+          "description": "Three-letter ISO currency code.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Payment Intent", "Create Charge"]
+          }
+        },
+        "paymentIntentId": {
+          "type": "string",
+          "label": "Payment Intent ID",
+          "placeholder": "pi_...",
+          "description": "Payment intent ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Retrieve Payment Intent"]
+          }
+        },
+        "chargeId": {
+          "type": "string",
+          "label": "Charge ID",
+          "placeholder": "ch_...",
+          "description": "Charge ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Refund"]
+          }
+        },
+        "source": {
+          "type": "string",
+          "label": "Source",
+          "placeholder": "tok_visa",
+          "description": "Card token or source ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Charge"]
+          }
+        },
+        "description": {
+          "type": "string",
+          "label": "Description",
+          "description": "Description for the resource being created.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Payment Intent", "Create Customer", "Create Charge"]
+          }
+        },
+        "metadata": {
+          "type": "json",
+          "label": "Metadata",
+          "description": "Key-value pairs to attach to the Stripe object.",
+          "flatObject": true
+        }
+      }
     },
-    "amount": {
-      "type": "number",
-      "label": "Amount",
-      "description": "Amount in smallest currency unit (cents). Used by: Create Payment Intent, Create Charge."
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "customerId": {
+          "type": "string",
+          "label": "Customer ID",
+          "placeholder": "cus_...",
+          "description": "Stripe customer ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Payment Intent", "Retrieve Customer", "Create Charge"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "customer@example.com",
+          "description": "Customer email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "placeholder": "Jane Doe",
+          "description": "Customer name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        }
+      }
     },
-    "currency": {
-      "type": "string",
-      "label": "Currency",
-      "default": "usd",
-      "placeholder": "usd",
-      "description": "Three-letter ISO currency code. Used by: Create Payment Intent, Create Charge."
-    },
-    "customerId": {
-      "type": "string",
-      "label": "Customer ID",
-      "placeholder": "cus_...",
-      "description": "Stripe customer ID. Used by: Retrieve Customer, Create Charge."
-    },
-    "paymentIntentId": {
-      "type": "string",
-      "label": "Payment Intent ID",
-      "placeholder": "pi_...",
-      "description": "Payment intent ID. Used by: Retrieve Payment Intent."
-    },
-    "chargeId": {
-      "type": "string",
-      "label": "Charge ID",
-      "placeholder": "ch_...",
-      "description": "Charge ID. Used by: Create Refund."
-    },
-    "email": {
-      "type": "string",
-      "label": "Email",
-      "placeholder": "customer@example.com",
-      "description": "Customer email. Used by: Create Customer."
-    },
-    "name": {
-      "type": "string",
-      "label": "Name",
-      "placeholder": "Jane Doe",
-      "description": "Customer name. Used by: Create Customer."
-    },
-    "description": {
-      "type": "string",
-      "label": "Description",
-      "description": "Description for the resource being created."
-    },
-    "source": {
-      "type": "string",
-      "label": "Source",
-      "placeholder": "tok_visa",
-      "description": "Card token or source ID. Used by: Create Charge."
-    },
-    "metadata": {
-      "type": "json",
-      "label": "Metadata",
-      "description": "Key-value pairs to attach to the Stripe object."
-    },
-    "secretKey": {
-      "type": "secret",
-      "label": "Secret Key",
-      "required": true,
-      "envVarName": "STRIPE_SECRET_KEY",
-      "description": "Stripe secret key (sk_...)."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "secretKey": {
+          "type": "secret",
+          "label": "Secret Key",
+          "required": true,
+          "envVarName": "STRIPE_SECRET_KEY",
+          "description": "Stripe secret key (sk_...)."
+        }
+      }
     }
   },
   "outputSchema": {

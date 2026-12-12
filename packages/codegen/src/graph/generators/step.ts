@@ -15,8 +15,8 @@ import { inlineMark } from './inline.js'
 
 /**
  * Builds a StepConfig from node.data fields (retryLimit, retryDelay, backoff, timeout).
- * The config panel saves these to node.data via configSchema, but codegen
- * needs them as a StepConfig object.
+ * They are step settings rather than declared config fields: the Retries tab
+ * draws them, and codegen needs them as a StepConfig object.
  */
 function isDurationSet(value: unknown): boolean {
   return typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')

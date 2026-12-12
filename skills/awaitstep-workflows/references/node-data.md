@@ -2,7 +2,8 @@
 
 `GET /nodes` is the live catalog. Use this table to plan, then read the
 definition's `configSchema` / `outputSchema` before writing `data`. A field the
-schema does not have is not passed to codegen.
+schema does not have is not passed to codegen, and neither is a field its
+`showWhen` hides for the chosen `action`.
 
 A field's `validation` is part of the contract, not decoration: a `pattern`,
 `maxLength`, `min` or `format` (`duration`, `url`, `date-time`) is checked in
