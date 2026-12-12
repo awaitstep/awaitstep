@@ -41,15 +41,19 @@ export function dirname(path: string): string {
 /**
  * Nests a flat bundle into an explorer tree: directories before files, each
  * level sorted case-insensitively. A path listed twice keeps its last role.
+ * A file in `labels` is shown, and sorted, by that name (a step file by its
+ * step's name); its path stays the same.
  */
 export function buildFileTree(
   files: ReadonlyArray<{ path: string; role: GeneratedFileRole }>,
+  labels: ReadonlyMap<string, string> = new Map(),
 ): TreeNode[] {
   const byPath = new Map<string, TreeFile>()
   for (const file of files) {
     const path = normalizeBundlePath(file.path)
     if (!path) continue
-    byPath.set(path, { kind: 'file', name: basename(path), path, role: file.role })
+    const name = labels.get(path) ?? basename(path)
+    byPath.set(path, { kind: 'file', name, path, role: file.role })
   }
 
   const root: TreeDir = { kind: 'dir', name: '', path: '', children: [] }

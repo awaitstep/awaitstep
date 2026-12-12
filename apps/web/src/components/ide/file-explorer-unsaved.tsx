@@ -1,4 +1,5 @@
-import { basename, dirname } from '../../lib/ide/file-tree'
+import { dirname } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 
 interface UnsavedSectionProps {
   /** The unsaved files, in review order. */
@@ -44,19 +45,20 @@ function UnsavedRow({ path, onReview }: { path: string; onReview: (path?: string
   function handleClick() {
     onReview(path)
   }
+  const labels = useFileLabel()
   const folder = dirname(path)
   return (
     <button
       type="button"
       onClick={handleClick}
-      title={`Review the changes to ${path}`}
+      title={`Review the changes to ${labels.path(path)}`}
       className="flex w-full items-baseline gap-1.5 px-3 py-1 text-left text-xs text-foreground/90 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <span
         className="size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-status-warning"
         aria-hidden="true"
       />
-      <span className="truncate">{basename(path)}</span>
+      <span className="truncate">{labels.name(path)}</span>
       {folder && <span className="truncate text-2xs text-muted-foreground">{folder}</span>}
     </button>
   )

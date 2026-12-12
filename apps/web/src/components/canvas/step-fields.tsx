@@ -5,8 +5,28 @@ import type { StepScope } from '../../lib/step-scope'
 import { CodeEditor } from '../ui/code-editor'
 import { EnlargedEditorBar, OpenLargerButton } from '../ui/enlarged-editor'
 import { useStepCodeErrorsStore } from '../../stores/step-code-errors-store'
+import { useWorkflowStore, type FlowNode } from '../../stores/workflow-store'
+import { graphStepLabels } from '../../lib/ide/node-source'
+import type { FileLabels } from '../../lib/ide/step-labels'
+import { useWorkspaceFileLabels } from '../ide/file-labels-context'
 
 type Kind = NonNullable<StepSettingsOptions['kind']>
+
+function irNodeOf(node: FlowNode): WorkflowNode {
+  return node.data.irNode
+}
+
+// Worked out once per nodes array, not on every store update while the editor is open.
+const canvasLabels = new WeakMap<readonly FlowNode[], FileLabels>()
+
+function canvasStepPath(nodes: readonly FlowNode[], nodeId: string): string {
+  let labels = canvasLabels.get(nodes)
+  if (!labels) {
+    labels = graphStepLabels(nodes.map(irNodeOf))
+    canvasLabels.set(nodes, labels)
+  }
+  return labels.path(stepSourcePath(nodeId))
+}
 
 function stepCode(node: WorkflowNode): string {
   return String(node.data.code ?? '')
@@ -92,6 +112,10 @@ export function StepEnlargedEditor({
   onCollapse,
 }: StepEnlargedEditorProps) {
   const meta = node.data.inline === true ? 'inline' : stepMeta(node, { kind })
+  // Code names step files after their steps; the canvas works the same name out from its nodes.
+  const workspace = useWorkspaceFileLabels()
+  const canvasPath = useWorkflowStore((s) => (workspace ? null : canvasStepPath(s.nodes, node.id)))
+  const shownPath = workspace ? workspace.path(stepSourcePath(node.id)) : canvasPath!
 
   function handleCodeChange(value: string) {
     onChange('code', value)
@@ -107,7 +131,7 @@ export function StepEnlargedEditor({
       <EnlargedEditorBar
         title={node.name}
         detail="Code"
-        path={stepSourcePath(node.id)}
+        path={shownPath}
         meta={`TypeScript${meta ? ` · ${meta}` : ''}`}
         collapseLabel="Back to settings"
         onCollapse={onCollapse}

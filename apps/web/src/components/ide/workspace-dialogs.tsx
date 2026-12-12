@@ -1,6 +1,6 @@
 import { actionToast, LONG_TOAST_MS } from '../../lib/action-toast'
 import { describeHandlerDeclarations, type HandlerConversionPreview } from '../../lib/api-client'
-import { basename } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 import { surfaceSwitchTarget } from '../../lib/workflows/surfaces'
 import type { ProjectFilesController } from '../../hooks/use-project-files'
 import { useIdeStore } from '../../stores/ide-store'
@@ -40,6 +40,7 @@ export function WorkspaceDialogs({
 }: WorkspaceDialogsProps) {
   const dialog = useIdeStore((s) => s.dialog)
   const dialogTarget = useIdeStore((s) => s.dialogTarget)
+  const labels = useFileLabel()
   const closeDialog = useIdeStore((s) => s.closeDialog)
   const closeFiles = useIdeStore((s) => s.closeFiles)
   const clearDraft = useIdeStore((s) => s.clearDraft)
@@ -91,7 +92,7 @@ export function WorkspaceDialogs({
       // A file held back for its errors has said so already, naming it.
       const unexplained = failed.filter((path) => !projectFiles.isHeldBack(path))
       if (unexplained.length === 0) return
-      const names = unexplained.map(basename).join(', ')
+      const names = unexplained.map(labels.name).join(', ')
       actionToast.error(
         `Couldn’t save ${names}, so ${unexplained.length === 1 ? 'its tab' : 'their tabs'} stayed open.`,
         {
@@ -115,7 +116,7 @@ export function WorkspaceDialogs({
       <ConfirmDialog
         open={dialog === 'deleteFile'}
         onOpenChange={handleDialogOpenChange}
-        title={`Delete ${dialogTarget ? basename(dialogTarget) : 'file'}?`}
+        title={`Delete ${dialogTarget ? labels.name(dialogTarget) : 'file'}?`}
         description="Imports from this file will need to be updated."
         confirmLabel="Delete"
         loading={projectFiles.busy}
@@ -124,7 +125,7 @@ export function WorkspaceDialogs({
       <ConfirmDialog
         open={dialog === 'deleteFolder'}
         onOpenChange={handleDialogOpenChange}
-        title={`Delete ${dialogTarget ? basename(dialogTarget) : 'folder'}?`}
+        title={`Delete ${dialogTarget ? labels.name(dialogTarget) : 'folder'}?`}
         description={describeFolderDelete(dialogTarget, storedPaths)}
         confirmLabel="Delete"
         loading={projectFiles.busy}

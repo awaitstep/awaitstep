@@ -23,6 +23,7 @@ import {
 } from '../ui/dropdown-menu'
 import { FileIcon, roleTitle } from './file-icon'
 import { NewMenuItems, type NewMenuItemsProps } from './new-menu-items'
+import { useFileLabel } from './file-labels-context'
 
 interface Point {
   x: number
@@ -67,6 +68,7 @@ interface ExplorerRowProps {
 export function ExplorerRow(props: ExplorerRowProps) {
   const { row, tabbable, active, selected, dirty, virtual, step, actions } = props
   const { onActivate, onFocusRow } = props
+  const labels = useFileLabel()
   // Where a right-click landed: the menu opens there instead of under the ⋯ button.
   const [point, setPoint] = useState<Point | null>(null)
 
@@ -114,7 +116,7 @@ export function ExplorerRow(props: ExplorerRowProps) {
   const FolderIcon = row.expanded ? FolderOpen : Folder
   const title = isFile
     ? [
-        row.path,
+        labels.path(row.path),
         roleTitle(row.node!.role),
         virtual && 'From the workflow settings. Save it to make it a project file',
         dirty && 'Unsaved changes',
@@ -185,6 +187,7 @@ export function ExplorerRow(props: ExplorerRowProps) {
           )}
           {hasStepFileMenu && props.stepNode && props.onNewStepAfter ? (
             <StepFileMenu
+              path={row.path}
               step={props.stepNode}
               open={props.menuOpen}
               point={point}
@@ -244,6 +247,7 @@ export function ExplorerRow(props: ExplorerRowProps) {
  * invisible point at the cursor. Clicking ⋯ never opens the row.
  */
 function MenuAnchor({ path, point }: { path: string; point: Point | null }) {
+  const labels = useFileLabel()
   function handleClick(event: React.MouseEvent) {
     event.stopPropagation()
   }
@@ -260,7 +264,7 @@ function MenuAnchor({ path, point }: { path: string; point: Point | null }) {
         <button
           type="button"
           tabIndex={-1}
-          aria-label={`Actions for ${path}`}
+          aria-label={`Actions for ${labels.path(path)}`}
           onClick={handleClick}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted/70 hover:text-foreground focus:opacity-100 group-focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
         >
@@ -392,6 +396,7 @@ function RowMenu({
  * name row in the Steps view. A step file is never renamed or deleted here.
  */
 function StepFileMenu({
+  path,
   step,
   rowKey,
   open,
@@ -399,6 +404,7 @@ function StepFileMenu({
   onOpenChange,
   onChoose,
 }: {
+  path: string
   step: { id: string; name: string; reason: string | null }
   rowKey: string
   open: boolean
@@ -426,7 +432,7 @@ function StepFileMenu({
 
   return (
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
-      <MenuAnchor path={step.id} point={point} />
+      <MenuAnchor path={path} point={point} />
       <DropdownMenuContent
         align={point ? 'start' : 'end'}
         className="min-w-[190px]"

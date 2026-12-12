@@ -52,6 +52,8 @@ interface WorkspaceActionsInput {
   searchActions: SearchActions
   draftUndo: DraftUndo
   sessionActions: SessionActions
+  /** How a toast names a file: a step file by its step's name. */
+  nameOf: (path: string) => string
 }
 
 /**
@@ -77,6 +79,7 @@ export function useWorkspaceActions({
   searchActions,
   draftUndo,
   sessionActions,
+  nameOf,
 }: WorkspaceActionsInput) {
   const router = useRouter()
   const switchView = useSwitchView(workflowId)
@@ -111,6 +114,7 @@ export function useWorkspaceActions({
     editabilityOf,
     ownerOf,
     onChange: handleEditorChange,
+    nameOf,
   })
 
   const {

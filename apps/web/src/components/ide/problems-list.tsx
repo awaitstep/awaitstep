@@ -6,6 +6,7 @@ import {
   type ProblemSeverity,
 } from '../../lib/ide/problems'
 import { cn } from '../../lib/utils'
+import { useFileLabel } from './file-labels-context'
 
 const SEVERITY_ICONS: Record<ProblemSeverity, { Icon: typeof CircleAlert; className: string }> = {
   error: { Icon: CircleAlert, className: 'text-status-error' },
@@ -100,6 +101,7 @@ function ProblemRow({
   onSelect: (p: Problem) => void
 }) {
   const { Icon, className } = SEVERITY_ICONS[problem.severity]
+  const labels = useFileLabel()
 
   function handleClick() {
     onSelect(problem)
@@ -122,7 +124,9 @@ function ProblemRow({
         {problem.code && <span className="ml-1.5 text-muted-foreground">{problem.code}</span>}
         {pending && <span className="ml-2 text-muted-foreground">re-checked on save</span>}
         <span className="ml-2 font-mono text-muted-foreground">
-          {problem.file ? `${problem.file}:${problem.line}:${problem.column}` : 'no location'}
+          {problem.file
+            ? `${labels.path(problem.file)}:${problem.line}:${problem.column}`
+            : 'no location'}
         </span>
       </span>
     </button>
