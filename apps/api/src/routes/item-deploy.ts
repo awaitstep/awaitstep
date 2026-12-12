@@ -2,8 +2,10 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { ItemDeploySettings } from '@awaitstep/codegen'
 import { PROJECT_HANDLERS_DIR, hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
+import { callTargetInputsOf } from '../lib/call-inputs.js'
 import type {
   ItemBindings,
+  ItemCallInputs,
   ItemCallOption,
   ItemCallPicked,
   ItemCallTarget,
@@ -180,6 +182,21 @@ itemDeploy.get(
       .get('db')
       .getCallOption(c.get('workflow')!.id, c.get('organizationId'), kind, id)
     return c.json(row ? callPickedOf(row) : null)
+  },
+)
+
+// A call node's inputs form, read when a target is picked: what its current version takes. Null once
+// the target is gone, out of reach, or of the other kind than its node calls.
+itemDeploy.get(
+  '/:workflowId/page/call-inputs',
+  zValidator('query', z.object({ kind: callKind, target: z.string().min(1).max(128) })),
+  async (c) => {
+    const { kind, target } = c.req.valid('query')
+    const [row] = await c
+      .get('db')
+      .listCallTargetInputs(c.get('workflow')!.id, c.get('organizationId'), [target], kind)
+    const body: ItemCallInputs | null = row ? { inputs: callTargetInputsOf(row) } : null
+    return c.json(body)
   },
 )
 
