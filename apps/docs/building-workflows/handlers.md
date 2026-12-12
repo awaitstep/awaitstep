@@ -10,7 +10,7 @@ The Trigger node says how a workflow or function starts: the inputs a run takes,
 
 A new workflow or function starts with a Trigger node: HTTP on, the `POST` method, no inputs and no schedule. It is not a step. The canvas draws it above the first node, with a line that says what it does, such as `POST · 2 inputs · 1 schedule` or `No HTTP`. A red dot on the node means it has a problem. Click it to open its settings.
 
-A workflow has at most one. To remove it, use the trash button in its panel. To bring it back, click **Add trigger** in the node palette, or in Code's **Steps** view. A workflow saved before the node existed has none until you add one, and keeps starting as it did.
+A workflow has at most one. To remove it, use **Remove trigger** in its settings. To bring it back, click **Add trigger** in the node palette, or in Code's **Steps** view. A workflow saved before the node existed has none until you add one, and keeps starting as it did.
 
 The panel has three tabs:
 

@@ -72,7 +72,7 @@ A Resend node's code comes from its registry template, not from your workflow. I
 
 ## Adding retries to a step
 
-Open the step's panel on the canvas, or select the step in Code's **Steps** list, and set **Retry Limit**, **Retry Delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt: Cloudflare's default is 10 minutes, and AwaitStep refuses one over 30 minutes. To wait longer, use **Wait for Event**, or check in a loop with a **Sleep**.
+Open the step's settings on the canvas, or select the step in Code's **Steps** list, and on the **Retries** tab set **Retries**, **Retry delay**, **Backoff** and optionally **Timeout**. The defaults are a limit of 2, a delay of `5 seconds` and `exponential` backoff, and they are emitted even when you leave them unset. The timeout applies to each attempt: Cloudflare's default is 10 minutes, and AwaitStep refuses one over 30 minutes. To wait longer, use **Wait for Event**, or check in a loop with a **Sleep**.
 
 ```typescript
 const My_step = await flow.step(
@@ -86,7 +86,7 @@ Retry settings exist on Step, durable HTTP, Call Script and registry nodes. See 
 
 ## Inline steps
 
-A step normally runs as a durable step: retried, timed out and saved by the runtime. Turn on **Inline (no step)** in the node's panel on the canvas, in the step's details in Code, or in Code's **Add** dialog to run it in the workflow's body instead. It has no retries, timeout or durability, and adds no step to the run.
+A step normally runs as a durable step: retried, timed out and saved by the runtime. Turn on **Inline, no step** on the **Retries** tab of the node's settings on the canvas, in the step's details in Code, or in Code's **Add** dialog to run it in the workflow's body instead. It has no retries, timeout or durability, and adds no step to the run.
 
 ## Reading the trigger payload
 

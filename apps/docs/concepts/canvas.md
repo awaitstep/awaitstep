@@ -18,22 +18,28 @@ Hover over a node to reveal its connection handles. Drag from a source handle to
 
 A Branch node's arms and their conditions are set in the node's settings. An edge's label only shows which arm it leads to.
 
-## The Inspector
+## Node settings
 
-Selecting a node opens its settings in the **Inspector**. Show or hide the Inspector with its toggle in the bar under the canvas. The Inspector draws a form from the node's `configSchema`; a field is hidden while its `showWhen` condition does not hold. Each field type renders a different control:
+Clicking a node opens its settings beside it. Near the edge of the canvas they open on the node's other side, and on a phone they open as a sheet from the bottom. **Close** hides them and keeps the node selected; the **Settings** button on the node opens them again. The Inspector toggle in the bar under the canvas does the same.
 
-| Type          | Control                                                               |
-| ------------- | --------------------------------------------------------------------- |
-| `string`      | Single-line text input                                                |
-| `number`      | Numeric input, with the field's minimum and maximum when it sets them |
-| `boolean`     | Toggle switch                                                         |
-| `select`      | Dropdown with predefined options                                      |
-| `multiselect` | Multi-select dropdown                                                 |
-| `secret`      | A read-only chip with the environment variable's name and "from env"  |
-| `code`        | Monaco editor in TypeScript mode                                      |
-| `json`        | Monaco editor in JSON mode                                            |
-| `expression`  | Text input with <code v-pre>{{nodeId.property}}</code> autocomplete   |
-| `textarea`    | Multi-line text area                                                  |
+The settings are split into tabs, such as **Request**, **Body**, **Retries** and **Output**, which come from the node's `configSchema`. A tab whose fields are all hidden does not show, and a node with one tab has no tab bar. A tab with a problem has a red dot, and the bar at the bottom of the settings counts the node's problems.
+
+A field is hidden while its `showWhen` condition does not hold. If a hidden field still holds a value, the settings say so and offer **Clear**; otherwise the value comes back when the field shows again. Each field type has one control:
+
+| Type          | Control                                                                           |
+| ------------- | --------------------------------------------------------------------------------- |
+| `string`      | Single-line text input; a number and a unit for `format: "duration"`              |
+| `number`      | Numeric input, with the field's minimum and maximum when it sets them             |
+| `boolean`     | Toggle switch                                                                     |
+| `select`      | Dropdown with predefined options                                                  |
+| `multiselect` | A chip per option, each on or off                                                 |
+| `secret`      | A read-only box with the environment variable's name                              |
+| `code`        | Monaco editor in TypeScript mode                                                  |
+| `json`        | Monaco editor in JSON mode; key and value rows (**Edit as JSON**) if `flatObject` |
+| `expression`  | Text input with <code v-pre>{{nodeId.property}}</code> autocomplete               |
+| `textarea`    | Multi-line text area                                                              |
+
+Code view's node settings sheet shows the same tabs and controls.
 
 ### Expression autocomplete
 
