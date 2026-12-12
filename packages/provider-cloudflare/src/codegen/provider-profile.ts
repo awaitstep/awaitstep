@@ -3,6 +3,7 @@ import { isProjectCodePath, type ArtifactIR } from '@awaitstep/ir'
 import type { CloudflareBindingKind } from '../runtime/cloudflare.js'
 import {
   matchingBracket,
+  matchingBrackets,
   parseLiteral,
   parseString,
   readIdentifier,
@@ -123,7 +124,8 @@ export function cloudflareWranglerOverrides(ir: ArtifactIR): Record<string, unkn
 function readImports(source: string): ImportInfo {
   const info: ImportInfo = { primitives: new Map() }
   const clean = withoutComments(source)
-  const importRe = /import\s*\{([\s\S]*?)\}\s*from\s*(['"])#awaitstep\/cloudflare\2/g
+  // The braces hold no brace and a bounded list: each try stops at the next brace, so the scan stays linear.
+  const importRe = /import\s*\{([^{}]{0,4096})\}\s*from\s*(['"])#awaitstep\/cloudflare\2/g
   for (const match of clean.matchAll(importRe)) {
     for (const raw of match[1]!.split(',')) {
       const specifier = raw.trim()
@@ -302,9 +304,12 @@ function readUsage(
   const found: CloudflareBindingDeclaration[] = []
   const seen = new Set<string>()
 
+  // Paired once: asking per call reads to the end for each unclosed one.
+  let closes: Int32Array | undefined
   for (const [local, kind] of imports.primitives) {
     for (const call of findCalls(masked, local)) {
-      const close = matchingBracket(masked, call.open, '(', ')')
+      closes ??= matchingBrackets(masked, '(', ')')
+      const close = closes[call.open]!
       if (close === -1) {
         diagnostics.push({
           message: `${local}() is missing its closing parenthesis`,
@@ -365,11 +370,19 @@ function findCalls(masked: string, name: string): Call[] {
     const index = match.index!
     const before = masked.slice(Math.max(0, index - 24), index)
     if (/\b(?:function|class)\s*$/.test(before)) continue
-    if (/[{,]\s*$/.test(masked.slice(0, index).trimEnd())) continue
-    if (masked.slice(0, index).trimEnd().endsWith('.')) continue
+    // A key (`{ kv(`), a later argument (`, kv(`) or a member (`.kv(`) is not a call of the import.
+    const previous = masked[lastCodeIndexBefore(masked, index)]
+    if (previous === '{' || previous === ',' || previous === '.') continue
     calls.push({ open: index + match[0].length - 1 })
   }
   return calls
+}
+
+/** The last non-whitespace position before `index`, or -1: only the gap is read, so a scan stays linear. */
+function lastCodeIndexBefore(source: string, index: number): number {
+  let at = index - 1
+  while (at >= 0 && /\s/.test(source[at]!)) at--
+  return at
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
