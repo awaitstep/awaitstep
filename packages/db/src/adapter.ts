@@ -99,6 +99,9 @@ import type {
   ProjectConnectionsRows,
   ProjectConnectionSummaryRow,
   CallTargetsOutOfReach,
+  CallNotLiveRow,
+  CallOptionRow,
+  ResolvedCallTargetRow,
   WorkspaceConnectionChange,
   NodeUsage,
   RunsByWorkflowFilter,
@@ -703,6 +706,39 @@ export interface DatabaseAdapter
     organizationId: string,
     names: readonly string[],
   ): Promise<CallTargetsOutOfReach>
+  /**
+   * The workflows (`kind` 'workflow') or functions a workflow may call, for a
+   * call node's picker: its own workspace's and those shared to its project,
+   * never itself, each with where it comes from and the accounts it is live on.
+   */
+  listCallOptions(
+    workflowId: string,
+    organizationId: string,
+    kind: 'workflow' | 'script',
+  ): Promise<CallOptionRow[]>
+  /** One call target as `listCallOptions` lists it: null when it is out of reach or of another kind. */
+  getCallOption(
+    workflowId: string,
+    organizationId: string,
+    kind: 'workflow' | 'script',
+    id: string,
+  ): Promise<CallOptionRow | null>
+  /**
+   * The picked call targets within the workflow's reach, each with its newest
+   * successful deploy on `connectionId` (nulls when it isn't live there).
+   */
+  resolveCallTargets(
+    workflowId: string,
+    organizationId: string,
+    connectionId: string,
+    ids: readonly string[],
+  ): Promise<ResolvedCallTargetRow[]>
+  /** The picked call targets within reach that aren't live everywhere the workflow is. */
+  listCallTargetsNotLive(
+    workflowId: string,
+    organizationId: string,
+    ids: readonly string[],
+  ): Promise<CallNotLiveRow[]>
   /**
    * Whether the workflow's project has an account of a provider other than
    * `providers` that no other project uses (that one, with `connectionId`).

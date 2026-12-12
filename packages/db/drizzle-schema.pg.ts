@@ -576,6 +576,7 @@ export const deployments = pgTable(
     serviceName: text('service_name').notNull(),
     serviceUrl: text('service_url'),
     deployedName: text('deployed_name'),
+    entryClass: text('entry_class'),
     status: text('status').notNull().default('success'),
     error: text('error'),
     configSnapshot: text('config_snapshot'),

@@ -141,6 +141,9 @@ import type {
   ProjectConnectionsRows,
   ProjectConnectionSummaryRow,
   CallTargetsOutOfReach,
+  CallNotLiveRow,
+  CallOptionRow,
+  ResolvedCallTargetRow,
   WorkspaceConnectionChange,
   NodeUsage,
   RunsByWorkflowFilter,
@@ -304,6 +307,7 @@ import { WorkspacesAdapter } from './workspaces.js'
 import { WorkspaceRunsAdapter } from './workspace-runs.js'
 import { WorkflowsAdapter } from './workflows.js'
 import { SharedWorkflowsAdapter } from './shared-workflows.js'
+import { CallTargetsAdapter } from './call-targets.js'
 import { AuditAdapter } from './audit.js'
 import { NotificationsAdapter } from './notifications.js'
 import { VersionsAdapter } from './versions.js'
@@ -416,6 +420,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
   private _schema: SchemaRef
   private _workflows: WorkflowsAdapter
   private _shared: SharedWorkflowsAdapter
+  private _callTargets: CallTargetsAdapter
   private _audit: AuditAdapter
   private _notifications: NotificationsAdapter
   private _versions: VersionsAdapter
@@ -577,6 +582,7 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
       projects: schema.projects,
     })
     this._shared = new SharedWorkflowsAdapter(db, tables, this._dialect)
+    this._callTargets = new CallTargetsAdapter(db, tables, this._dialect)
     this._audit = new AuditAdapter(
       db,
       {
@@ -1606,6 +1612,37 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     names: readonly string[],
   ): Promise<CallTargetsOutOfReach> {
     return this._shared.unreachableCallTargets(workflowId, organizationId, names)
+  }
+  listCallOptions(
+    workflowId: string,
+    organizationId: string,
+    kind: 'workflow' | 'script',
+  ): Promise<CallOptionRow[]> {
+    return this._callTargets.options(workflowId, organizationId, kind)
+  }
+  async getCallOption(
+    workflowId: string,
+    organizationId: string,
+    kind: 'workflow' | 'script',
+    id: string,
+  ): Promise<CallOptionRow | null> {
+    const [row] = await this._callTargets.options(workflowId, organizationId, kind, id)
+    return row ?? null
+  }
+  resolveCallTargets(
+    workflowId: string,
+    organizationId: string,
+    connectionId: string,
+    ids: readonly string[],
+  ): Promise<ResolvedCallTargetRow[]> {
+    return this._callTargets.resolve(workflowId, organizationId, connectionId, ids)
+  }
+  listCallTargetsNotLive(
+    workflowId: string,
+    organizationId: string,
+    ids: readonly string[],
+  ): Promise<CallNotLiveRow[]> {
+    return this._callTargets.notLive(workflowId, organizationId, ids)
   }
   hasAccountOutsideProviders(
     workflowId: string,

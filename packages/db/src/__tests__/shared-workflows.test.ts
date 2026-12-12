@@ -335,13 +335,30 @@ describe.each([
           'd-2',
           'wf-202',
         ]),
-      ).toEqual({
+      ).toMatchObject({
         unreachable: ['wf-202'],
         unknown: ['some-other-worker', 'wf-g'],
         // What wf-enrich itself is deployed as.
         self: ['d-2'],
       })
       expect(await unreachable('wf-enrich', [])).toEqual([])
+    })
+
+    // A Call Workflow picking a function, or the other way round, is refused by what this says.
+    it('names each asked id with its kind, and only ids', async () => {
+      await h.db.insert(h.schema.deployments).values([
+        { id: 'd-sync', workflowId: 'wf-sync', serviceName: 'awaitstep-sync', status: 'success', createdAt: T0, updatedAt: T0 }, // prettier-ignore
+      ])
+      const { ids } = await h.adapter.listUnreachableCallTargets('wf-enrich', 'org-acme', [
+        'wf-fn',
+        'wf-ops',
+        'awaitstep-sync',
+        'wf-nope',
+      ])
+      expect(ids.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        { id: 'wf-fn', name: 'Webhook relay', kind: 'script' },
+        { id: 'wf-ops', name: 'Ops flow', kind: 'workflow' },
+      ])
     })
 
     // A workflow that calls itself starts another run with every run, and nothing stops it.

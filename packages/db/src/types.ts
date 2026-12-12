@@ -2319,12 +2319,47 @@ export interface InlineImageRow {
   value: string
 }
 
+/** A workflow or function a call node may pick: what its picker lists. */
+export interface CallOptionRow {
+  id: string
+  name: string
+  /** The workspace that shares it, or null when it is in the caller's own. */
+  sharedFrom: string | null
+  /** Its workspace's slug, for the link that opens it. */
+  workspaceSlug: string
+  /** The accounts it is live on, by name, with the version live there. */
+  liveOn: { account: string; version: number | null }[]
+}
+
+/** A picked call target within the caller's reach, as it is live on a deploy's account. */
+export interface ResolvedCallTargetRow {
+  id: string
+  name: string
+  kind: 'workflow' | 'script'
+  /** What its newest successful deploy there went out as; null when it isn't live there. */
+  serviceName: string | null
+  deployedName: string | null
+  entryClass: string | null
+}
+
+/** A picked call target that isn't live everywhere its caller is: what a save warns about. */
+export interface CallNotLiveRow {
+  id: string
+  name: string
+  /** The accounts the caller is live on where it isn't. */
+  missingOn: string[]
+  /** Whether it is live on any account. */
+  liveAnywhere: boolean
+}
+
 /**
  * The names a workflow's call nodes use that it may not call, those that name no workflow at all, and
- * those that name the workflow itself.
+ * those that name the workflow itself; and each name that is a workflow's id, with its kind.
  */
 export interface CallTargetsOutOfReach {
   unreachable: string[]
   unknown: string[]
   self: string[]
+  /** The asked names that are an id, as asked: what that workflow or function is called, and which it is. */
+  ids: { id: string; name: string; kind: 'workflow' | 'script' }[]
 }
