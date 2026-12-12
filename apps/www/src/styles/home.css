@@ -283,3 +283,53 @@
     transform: translateX(-100%);
   }
 }
+
+/* The escort: a hero fighter that flies beside the pointer down the page, placed by
+   scripts/escort/flight.ts. Its box is centred on the fighter, trail included: about 36px of
+   fighter. Out of sight it is hidden outright, so it costs no paint and its flame stops. */
+.escort {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-sticky-nav) - 1);
+  width: 170px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout style;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+  will-change: transform;
+}
+.escort--out {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s;
+}
+.escort:not(.escort--out) .escort__flame {
+  animation-play-state: paused;
+}
+.escort svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.escort__hull {
+  fill: var(--app-muted-ink);
+}
+.escort__glass {
+  fill: var(--tone-blue);
+}
+.escort__trail {
+  fill: var(--app-muted-ink);
+}
+.escort__flame {
+  fill: var(--tone-timing);
+  animation: escort-flame 0.18s steps(2) infinite;
+}
+@keyframes escort-flame {
+  50% {
+    opacity: 0.35;
+  }
+}

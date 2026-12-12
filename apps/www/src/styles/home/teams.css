@@ -16,6 +16,33 @@
   background: linear-gradient(var(--color-accent), var(--color-accent)) center / var(--rail-w) 100%
     no-repeat;
 }
+/* The hero's moon and fighters, faded into the band behind everything in it. It spans the band,
+   not the full section, so nothing sits on the dark page outside the rails. */
+.teams__sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: var(--rail-w);
+  margin-inline: auto;
+  overflow: hidden;
+  color: var(--band-ink);
+  pointer-events: none;
+}
+.teams__sky svg {
+  position: absolute;
+  display: block;
+  fill: currentColor;
+}
+.teams__moon {
+  top: -3rem;
+  right: -2.5rem;
+  width: clamp(9rem, 16vw, 15rem);
+  opacity: 0.09;
+}
+.teams__ship {
+  height: auto;
+  opacity: 0.12;
+}
 .teams ::selection {
   background: var(--band-ink);
   color: var(--color-accent);

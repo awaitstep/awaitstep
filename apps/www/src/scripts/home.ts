@@ -1,4 +1,5 @@
 import { isPlainClick } from './clicks'
+import { initEscort } from './escort'
 import { initCopy, initPair } from './home-sections'
 import { initHowTabs } from './how-tabs'
 import { initHeroScene } from './hero-scene'
@@ -40,6 +41,7 @@ function initDemo() {
 
 export function initPage() {
   initHeroScene()
+  initEscort()
   initDemo()
   const how = document.querySelector<HTMLElement>('[data-how]')
   if (how) initHowTabs(how)
