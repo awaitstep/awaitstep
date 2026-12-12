@@ -593,7 +593,14 @@ export const deployments = pgTable(
     // One workflow's deploys, newest first: its history reads a page from the new end.
     index('idx_deployments_workflow_created').on(table.workflowId, table.createdAt),
     index('idx_deployments_workflow_version').on(table.workflowId, table.versionId),
-    index('idx_deployments_workflow_connection').on(table.workflowId, table.connectionId),
+    // A workflow's deploys on one account by state, in the order they settled: the newest
+    // successful one is what is live there, found by one seek (call targets, deploy resolution).
+    index('idx_deployments_workflow_connection_status').on(
+      table.workflowId,
+      table.connectionId,
+      table.status,
+      table.createdAt,
+    ),
     // An account's deploys by state, in the order they settled: the accounts list counts them and
     // reads the latest, and every "still deployed with this account" check looks here.
     index('idx_deployments_connection_status').on(
