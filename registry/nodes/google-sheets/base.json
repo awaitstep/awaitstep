@@ -7,37 +7,56 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Read Rows", "Append Row", "Update Row", "Clear Range", "Get Spreadsheet"],
-      "description": "The Google Sheets action to perform."
+    "spreadsheet": {
+      "label": "Spreadsheet",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Read Rows", "Append Row", "Update Row", "Clear Range", "Get Spreadsheet"],
+          "description": "The Google Sheets action to perform."
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "label": "Spreadsheet ID",
+          "required": true,
+          "placeholder": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+          "description": "Spreadsheet ID from the URL."
+        }
+      }
     },
-    "spreadsheetId": {
-      "type": "string",
-      "label": "Spreadsheet ID",
-      "required": true,
-      "placeholder": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
-      "description": "Spreadsheet ID from the URL."
+    "rows": {
+      "label": "Rows",
+      "fields": {
+        "range": {
+          "type": "string",
+          "label": "Range",
+          "placeholder": "Sheet1!A1:D10",
+          "description": "Sheet range in A1 notation."
+        },
+        "values": {
+          "type": "json",
+          "label": "Values",
+          "description": "Row values as a 2D array, e.g. [[\"a\",\"b\"],[\"c\",\"d\"]].",
+          "showWhen": {
+            "field": "action",
+            "in": ["Append Row", "Update Row"]
+          }
+        }
+      }
     },
-    "range": {
-      "type": "string",
-      "label": "Range",
-      "placeholder": "Sheet1!A1:D10",
-      "description": "Sheet range in A1 notation. Used by: Read Rows, Append Row, Update Row, Clear Range."
-    },
-    "values": {
-      "type": "json",
-      "label": "Values",
-      "description": "Row values as a 2D array, e.g. [[\"a\",\"b\"],[\"c\",\"d\"]]. Used by: Append Row, Update Row."
-    },
-    "accessToken": {
-      "type": "secret",
-      "label": "Access Token",
-      "required": true,
-      "envVarName": "GOOGLE_SHEETS_ACCESS_TOKEN",
-      "description": "Google OAuth2 access token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "GOOGLE_SHEETS_ACCESS_TOKEN",
+          "description": "Google OAuth2 access token."
+        }
+      }
     }
   },
   "outputSchema": {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigField } from '../node-definition.js'
-import { missingRequiredFields } from '../required-fields.js'
+import { invalidOptionFields, missingRequiredFields } from '../required-fields.js'
 
 const schema: Record<string, ConfigField> = {
   action: { type: 'select', label: 'Action', required: true, options: ['a'] },
@@ -52,7 +52,46 @@ describe('missingRequiredFields', () => {
     expect(missingRequiredFields(named, {})).toEqual(['toString', 'constructor'])
   })
 
+  it('never asks for a field its condition hides, though its value stays', () => {
+    const fields = {
+      action: { type: 'select' as const, label: 'Action', options: ['Send', 'Update'] },
+      messageTs: {
+        type: 'string' as const,
+        label: 'Message Timestamp',
+        required: true,
+        showWhen: { field: 'action', in: ['Update'] },
+      },
+    }
+    expect(missingRequiredFields(fields, { action: 'Send' })).toEqual([])
+    expect(missingRequiredFields(fields, { action: 'Update' })).toEqual(['messageTs'])
+  })
+
   it('has nothing to ask without a schema', () => {
     expect(missingRequiredFields(undefined, {})).toEqual([])
+  })
+})
+
+describe('invalidOptionFields', () => {
+  const slack: Record<string, ConfigField> = {
+    action: { type: 'select', label: 'Action', options: ['Send Message', 'Update Message'] },
+    tags: { type: 'multiselect', label: 'Tags', options: ['x', 'y'] },
+    messageTs: {
+      type: 'string',
+      label: 'Message Timestamp',
+      required: true,
+      showWhen: { field: 'action', in: ['Update Message'] },
+    },
+  }
+
+  // A stray value hides every field it controls, so their required checks
+  // went quiet too.
+  it.each([
+    [{ action: 'update_message' }, ['action']],
+    [{ action: 'Update Message', tags: ['x', 'z'] }, ['tags']],
+    [{ action: 'Send Message', tags: ['x'] }, []],
+    [{ action: '{{trigger.action}}' }, []],
+    [{}, []],
+  ])('flags a select holding a value it does not offer: %j', (data, invalid) => {
+    expect(invalidOptionFields(slack, data)).toEqual(invalid)
   })
 })

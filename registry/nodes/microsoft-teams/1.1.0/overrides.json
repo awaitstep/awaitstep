@@ -3,26 +3,49 @@
   "description": "Send Teams messages through Workflows webhooks or Microsoft Graph",
   "tags": ["microsoft", "teams", "messaging", "chat", "workflows"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Send Webhook Message",
-        "Send Channel Message",
-        "Reply to Message",
-        "List Channels",
-        "List Teams",
-        "Send Chat Message"
-      ]
+    "message": {
+      "fields": {
+        "action": {
+          "options": [
+            "Send Webhook Message",
+            "Send Channel Message",
+            "Reply to Message",
+            "List Channels",
+            "List Teams",
+            "Send Chat Message"
+          ]
+        },
+        "text": {
+          "showWhen": null
+        },
+        "chatId": {
+          "type": "string",
+          "label": "Chat ID",
+          "description": "Chat ID for Graph API actions.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Chat Message"]
+          }
+        }
+      }
     },
-    "webhookUrl": {
-      "description": "Workflows webhook URL. Used by: Send Webhook Message."
-    },
-    "chatId": {
-      "type": "string",
-      "label": "Chat ID",
-      "description": "Chat ID for Graph API actions. Used by: Send Chat Message."
-    },
-    "accessToken": {
-      "description": "Microsoft Graph API access token. Used by: Send Channel Message, Reply to Message, List Channels, List Teams, Send Chat Message."
+    "account": {
+      "fields": {
+        "webhookUrl": {
+          "description": "Workflows webhook URL."
+        },
+        "accessToken": {
+          "showWhen": {
+            "in": [
+              "Send Channel Message",
+              "Reply to Message",
+              "List Channels",
+              "List Teams",
+              "Send Chat Message"
+            ]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://learn.microsoft.com/en-us/graph/api/resources/teams-api-overview",

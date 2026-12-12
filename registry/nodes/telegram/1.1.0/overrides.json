@@ -3,32 +3,67 @@
   "description": "Send and manage Telegram messages, photos, documents, and locations",
   "tags": ["telegram", "messaging", "bot", "chat", "documents"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Send Message",
-        "Edit Message",
-        "Delete Message",
-        "Send Photo",
-        "Send Document",
-        "Send Location",
-        "Get Chat"
-      ]
+    "message": {
+      "fields": {
+        "action": {
+          "options": [
+            "Send Message",
+            "Edit Message",
+            "Delete Message",
+            "Send Photo",
+            "Send Document",
+            "Send Location",
+            "Get Chat"
+          ]
+        },
+        "parseMode": {
+          "showWhen": {
+            "in": ["Send Message", "Edit Message", "Send Photo", "Send Document"]
+          }
+        }
+      }
     },
-    "documentUrl": {
-      "type": "string",
-      "label": "Document URL",
-      "placeholder": "https://example.com/file.pdf",
-      "description": "URL of the document to send. Used by: Send Document."
+    "media": {
+      "fields": {
+        "documentUrl": {
+          "type": "string",
+          "label": "Document URL",
+          "placeholder": "https://example.com/file.pdf",
+          "description": "URL of the document to send.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Document"]
+          }
+        },
+        "caption": {
+          "showWhen": {
+            "in": ["Send Photo", "Send Document"]
+          }
+        }
+      }
     },
-    "latitude": {
-      "type": "number",
-      "label": "Latitude",
-      "description": "Location latitude. Used by: Send Location."
-    },
-    "longitude": {
-      "type": "number",
-      "label": "Longitude",
-      "description": "Location longitude. Used by: Send Location."
+    "location": {
+      "label": "Location",
+      "fields": {
+        "latitude": {
+          "type": "number",
+          "label": "Latitude",
+          "description": "Location latitude.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Location"]
+          }
+        },
+        "longitude": {
+          "type": "number",
+          "label": "Longitude",
+          "description": "Location longitude.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Location"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://core.telegram.org/bots/api",

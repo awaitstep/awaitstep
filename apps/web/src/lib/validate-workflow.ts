@@ -1,9 +1,12 @@
 import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
+  configFields,
   graphHasCycle,
+  hiddenFields,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
+  invalidOptionFields,
   missingRequiredFields,
   SLEEP_UNTIL_TIMESTAMP_RULE,
   codeFieldsOf,
@@ -294,9 +297,15 @@ export function validateWorkflowForPublish(
     // A custom or marketplace node's required fields. A warning, so saving
     // goes on while it's being filled in; the server refuses Deploy and Check.
     const definition = isBuiltinNodeType(ir.type) ? undefined : nodeRegistry?.get(ir.type)
-    for (const fieldId of missingRequiredFields(definition?.configSchema, ir.data)) {
-      const label = definition?.configSchema[fieldId]?.label ?? fieldId
+    const fields = configFields(definition)
+    for (const fieldId of missingRequiredFields(definition, ir.data)) {
+      const label = fields[fieldId]?.label ?? fieldId
       add('warning', id, name, `${label} is required`)
+    }
+    // A value its select doesn't offer hides the fields that depend on it.
+    for (const fieldId of invalidOptionFields(definition, ir.data)) {
+      const label = fields[fieldId]?.label ?? fieldId
+      add('warning', id, name, `${label} isn’t one of its options`)
     }
 
     // Script-incompatibility check — scripts run in a fetch handler with no
@@ -480,8 +489,15 @@ export function validateWorkflowForPublish(
 
     // ── Template expressions: well formed, and naming a step that runs before ──
     const scope = { nodeId: id, upstream: upstreamSets.get(id) ?? new Set(), allNodeIds, idByName }
-    const codeFields = codeFieldsOf(nodeRegistry?.get(ir.type)?.configSchema, ir.type)
-    for (const problem of nodeExpressionProblems(ir.data, scope, codeFields, ir.type)) {
+    const fieldDefinition = nodeRegistry?.get(ir.type)
+    const codeFields = codeFieldsOf(fieldDefinition, ir.type)
+    for (const problem of nodeExpressionProblems(
+      ir.data,
+      scope,
+      codeFields,
+      ir.type,
+      hiddenFields(fieldDefinition, ir.data),
+    )) {
       add('error', id, name, problem.message)
     }
   }

@@ -8,17 +8,22 @@ export const validBase = {
   license: 'Apache-2.0',
   docsUrl: 'https://example.com/docs',
   configSchema: {
-    action: {
-      type: 'select',
-      label: 'Action',
-      required: true,
-      options: ['Do Thing'],
-    },
-    token: {
-      type: 'secret',
-      label: 'Token',
-      required: true,
-      envVarName: 'EXAMPLE_TOKEN',
+    settings: {
+      label: 'Settings',
+      fields: {
+        action: {
+          type: 'select',
+          label: 'Action',
+          required: true,
+          options: ['Do Thing'],
+        },
+        token: {
+          type: 'secret',
+          label: 'Token',
+          required: true,
+          envVarName: 'EXAMPLE_TOKEN',
+        },
+      },
     },
   },
   outputSchema: {

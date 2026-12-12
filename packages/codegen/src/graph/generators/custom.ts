@@ -1,5 +1,11 @@
-import { CUSTOM_NODE_RESERVED_FIELDS, compileExpression, scanExpressions } from '@awaitstep/ir'
-import type { RuntimeHints, StepConfig, WorkflowNode } from '@awaitstep/ir'
+import {
+  CUSTOM_NODE_RESERVED_FIELDS,
+  compileExpression,
+  configFields,
+  scanExpressions,
+  visibleFields,
+} from '@awaitstep/ir'
+import type { ConfigSchema, RuntimeHints, StepConfig, WorkflowNode } from '@awaitstep/ir'
 import {
   GenerateInputError,
   stepLabel,
@@ -468,6 +474,8 @@ export interface CustomNodeOutput {
 export interface CustomNodeOptions {
   /** The node's `node.json` runtime hints: its default retries and timeout. */
   runtime?: RuntimeHints
+  /** The node's `node.json` settings: a field that hides is not handed to the template. */
+  configSchema?: ConfigSchema
 }
 
 export function generateCustomNode(
@@ -535,7 +543,7 @@ export function generateCustomNodeModule(
   const parameter = typedTemplateParameter(templateSource)
   const varName = ctx.varName(node.id)
 
-  const fieldEntries = customParamsEntries(node)
+  const fieldEntries = customParamsEntries(node, options.configSchema)
   const reads = (name: string) => mentionsIdentifier(fieldEntries, name)
   const entries = new Map<string, string>()
   for (const name of ctx.upstreamVars(node.id)) if (reads(name)) entries.set(name, name)
@@ -600,11 +608,26 @@ ${fieldEntries}
   return `${prefix}await flow.step("${stepLabel(node)}"${configArg}, () => ${invoke});`
 }
 
-function customParamsEntries(node: WorkflowNode): string {
+/**
+ * The template's fields as `{ key: value }` entries. A field the definition
+ * declares but its `showWhen` hides is left out: its value stays on the node,
+ * but nothing the template reads carries it.
+ */
+function customParamsEntries(node: WorkflowNode, configSchema?: ConfigSchema): string {
+  const declared = configFields(configSchema)
+  const visible = configSchema ? visibleFields(configSchema, node.data) : undefined
   const configData: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(node.data)) {
     if (PLACEMENT_KEYS.has(key)) continue
     const paramKey = key.startsWith('input_') ? key.slice(6) : key
+    const fieldId = Object.hasOwn(declared, key) ? key : paramKey
+    if (
+      visible !== undefined &&
+      Object.hasOwn(declared, fieldId) &&
+      !Object.hasOwn(visible, fieldId)
+    ) {
+      continue
+    }
     configData[paramKey] = value
   }
   return Object.entries(configData)
@@ -630,7 +653,7 @@ export function generateCustomNodeParts(
   const className = toClassName(node.type)
   const parameter = templateParameter(templateSource)
 
-  const paramsEntries = customParamsEntries(node)
+  const paramsEntries = customParamsEntries(node, options.configSchema)
   const run = parameter
     ? `return (async (${parameter}) => {
 ${indent(body, 2)}

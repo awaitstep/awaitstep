@@ -1,7 +1,12 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { isBuiltinNodeType, nodeBundleChecksumInput, nodeDefinitionSchema } from '@awaitstep/ir'
+import {
+  configFields,
+  isBuiltinNodeType,
+  nodeBundleChecksumInput,
+  authoredNodeDefinitionSchema,
+} from '@awaitstep/ir'
 import type { NodeBundle, NodeDefinition } from '@awaitstep/ir'
 
 interface GenerateResult {
@@ -79,7 +84,7 @@ async function processNode(
   }
 
   // Validate against schema
-  const result = nodeDefinitionSchema.safeParse(data)
+  const result = authoredNodeDefinitionSchema.safeParse(data)
   if (!result.success) {
     const messages = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)
     return { error: `Validation failed:\n  ${messages.join('\n  ')}` }
@@ -98,7 +103,7 @@ async function processNode(
   }
 
   // Validate secret fields have envVarName
-  for (const [fieldName, field] of Object.entries(definition.configSchema)) {
+  for (const [fieldName, field] of Object.entries(configFields(definition))) {
     if (field.type === 'secret' && !field.envVarName) {
       return { error: `configSchema.${fieldName}: secret field must have envVarName` }
     }

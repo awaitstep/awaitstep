@@ -1,3 +1,4 @@
+import { configFields, type ConfigSchemaSource } from '../field-visibility.js'
 import { scanExpressions } from './parse.js'
 import { isTextMap } from './text-fields.js'
 import { validateExpressionRefs, type NodeIdSet } from './refs.js'
@@ -50,14 +51,11 @@ export const BUILTIN_CODE_FIELDS: Readonly<Record<string, readonly string[]>> = 
  * The fields of a node that hold code or JSON rather than template text: a
  * built-in type's own, and its schema's `code` and `json` fields.
  */
-export function codeFieldsOf(
-  configSchema: Readonly<Record<string, { type: string }>> | undefined,
-  type?: string,
-): Set<string> {
+export function codeFieldsOf(source: ConfigSchemaSource, type?: string): Set<string> {
   const fields = new Set<string>(
     type !== undefined && Object.hasOwn(BUILTIN_CODE_FIELDS, type) ? BUILTIN_CODE_FIELDS[type] : [],
   )
-  for (const [fieldId, field] of Object.entries(configSchema ?? {})) {
+  for (const [fieldId, field] of Object.entries(configFields(source))) {
     if (field.type === 'code' || field.type === 'json') fields.add(fieldId)
   }
   return fields
@@ -108,11 +106,15 @@ export const MAX_PROBLEMS_PER_NODE = 50
  * branch's conditions), and a built-in text map's values (HTTP headers, when
  * `type` names the node type) — so what is flagged is what would ship.
  */
+const EMPTY_FIELDS: ReadonlySet<string> = new Set()
+
 export function nodeExpressionProblems(
   data: Readonly<Record<string, unknown>>,
   scope: ExpressionScope,
   codeFields: ReadonlySet<string> = CODE_FIELDS,
   type?: string,
+  /** Declared fields whose `showWhen` hides them: their values are not used, so not checked. */
+  hiddenFields: ReadonlySet<string> = EMPTY_FIELDS,
 ): FieldExpressionProblem[] {
   const problems: FieldExpressionProblem[] = []
   const check = (field: string, value: string) => {
@@ -124,6 +126,7 @@ export function nodeExpressionProblems(
     }
   }
   for (const [field, value] of Object.entries(data)) {
+    if (hiddenFields.has(field)) continue
     if (typeof value === 'string') check(field, value)
     else if (Array.isArray(value)) {
       for (const item of value) {

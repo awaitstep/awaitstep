@@ -7,70 +7,113 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Issue", "Get Issue", "Create Comment", "List Repo Issues"],
-      "description": "The GitHub API action to perform."
-    },
-    "owner": {
-      "type": "string",
-      "label": "Owner",
-      "required": true,
-      "placeholder": "octocat",
-      "description": "Repository owner (user or org). Used by: all actions."
-    },
-    "repo": {
-      "type": "string",
+    "repository": {
       "label": "Repository",
-      "required": true,
-      "placeholder": "my-repo",
-      "description": "Repository name. Used by: all actions."
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Issue", "Get Issue", "Create Comment", "List Repo Issues"],
+          "description": "The GitHub API action to perform."
+        },
+        "owner": {
+          "type": "string",
+          "label": "Owner",
+          "required": true,
+          "placeholder": "octocat",
+          "description": "Repository owner (user or org)."
+        },
+        "repo": {
+          "type": "string",
+          "label": "Repository",
+          "required": true,
+          "placeholder": "my-repo",
+          "description": "Repository name."
+        }
+      }
     },
-    "issueNumber": {
-      "type": "number",
-      "label": "Issue Number",
-      "description": "Issue number. Used by: Get Issue, Create Comment."
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "issueNumber": {
+          "type": "number",
+          "label": "Issue Number",
+          "description": "Issue number.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Create Comment"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "placeholder": "Bug: something is broken",
+          "description": "Issue title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "body": {
+          "type": "string",
+          "label": "Body",
+          "description": "Issue body (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "labels": {
+          "type": "json",
+          "label": "Labels",
+          "description": "Array of label names.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "assignees": {
+          "type": "json",
+          "label": "Assignees",
+          "description": "Array of GitHub usernames.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "commentBody": {
+          "type": "string",
+          "label": "Comment Body",
+          "description": "Comment text (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Comment"]
+          }
+        },
+        "state": {
+          "type": "select",
+          "label": "State",
+          "options": ["open", "closed"],
+          "description": "Filter issues by state.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Repo Issues"]
+          }
+        }
+      }
     },
-    "title": {
-      "type": "string",
-      "label": "Title",
-      "placeholder": "Bug: something is broken",
-      "description": "Issue title. Used by: Create Issue."
-    },
-    "body": {
-      "type": "string",
-      "label": "Body",
-      "description": "Issue body (Markdown). Used by: Create Issue."
-    },
-    "labels": {
-      "type": "json",
-      "label": "Labels",
-      "description": "Array of label names. Used by: Create Issue."
-    },
-    "assignees": {
-      "type": "json",
-      "label": "Assignees",
-      "description": "Array of GitHub usernames. Used by: Create Issue."
-    },
-    "commentBody": {
-      "type": "string",
-      "label": "Comment Body",
-      "description": "Comment text (Markdown). Used by: Create Comment."
-    },
-    "state": {
-      "type": "select",
-      "label": "State",
-      "options": ["open", "closed"],
-      "description": "Filter issues by state. Used by: List Repo Issues."
-    },
-    "token": {
-      "type": "secret",
-      "label": "GitHub Token",
-      "required": true,
-      "envVarName": "GITHUB_TOKEN",
-      "description": "GitHub personal access token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "token": {
+          "type": "secret",
+          "label": "GitHub Token",
+          "required": true,
+          "envVarName": "GITHUB_TOKEN",
+          "description": "GitHub personal access token."
+        }
+      }
     }
   },
   "outputSchema": {

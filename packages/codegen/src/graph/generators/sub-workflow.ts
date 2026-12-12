@@ -1,3 +1,4 @@
+import { subWorkflowDefinition, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import {
   derivedStepLabel,
@@ -22,8 +23,13 @@ export function generateSubWorkflow(
   const workflowId = String(node.data.workflowId ?? '').trim()
   const exportName = optionalString(node.data.workflowName)
   const input = optionalString(node.data.input)
+  // The generated code's own reading: only an explicit false means start-and-return.
   const waitForCompletion = node.data.waitForCompletion !== false
-  const timeout = optionalString(node.data.timeout)
+  // Not waiting hides Timeout: its value stays on the node but is not emitted.
+  // Validation holds waitForCompletion to a boolean, so this reads it as the
+  // checks do.
+  const visible = visibleFields(subWorkflowDefinition, node.data)
+  const timeout = Object.hasOwn(visible, 'timeout') ? optionalString(node.data.timeout) : undefined
   const params = recordOf(node.data.params)
 
   const options = callOptions([

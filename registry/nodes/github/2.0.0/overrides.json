@@ -3,34 +3,74 @@
   "description": "Work with GitHub issues, pull requests, comments, and repositories",
   "tags": ["github", "issues", "pull-requests", "repositories", "developer-tools"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Issue",
-        "Get Issue",
-        "Create Comment",
-        "List Repo Issues",
-        "Create Pull Request",
-        "List Pull Requests",
-        "Merge Pull Request",
-        "Get Repository"
-      ]
+    "repository": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Issue",
+            "Get Issue",
+            "Create Comment",
+            "List Repo Issues",
+            "Create Pull Request",
+            "List Pull Requests",
+            "Merge Pull Request",
+            "Get Repository"
+          ]
+        }
+      }
     },
-    "pullNumber": {
-      "type": "number",
-      "label": "Pull Request Number",
-      "description": "Pull request number. Used by: Merge Pull Request."
+    "issue": {
+      "fields": {
+        "title": {
+          "showWhen": {
+            "in": ["Create Issue", "Create Pull Request"]
+          }
+        },
+        "body": {
+          "showWhen": {
+            "in": ["Create Issue", "Create Pull Request"]
+          }
+        },
+        "state": {
+          "showWhen": {
+            "in": ["List Repo Issues", "List Pull Requests"]
+          }
+        }
+      }
     },
-    "head": {
-      "type": "string",
-      "label": "Head Branch",
-      "placeholder": "feature/my-change",
-      "description": "Branch with the changes. Used by: Create Pull Request."
-    },
-    "base": {
-      "type": "string",
-      "label": "Base Branch",
-      "placeholder": "main",
-      "description": "Branch to merge into. Used by: Create Pull Request."
+    "pull-request": {
+      "label": "Pull request",
+      "fields": {
+        "pullNumber": {
+          "type": "number",
+          "label": "Pull Request Number",
+          "description": "Pull request number.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Merge Pull Request"]
+          }
+        },
+        "head": {
+          "type": "string",
+          "label": "Head Branch",
+          "placeholder": "feature/my-change",
+          "description": "Branch with the changes.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Pull Request"]
+          }
+        },
+        "base": {
+          "type": "string",
+          "label": "Base Branch",
+          "placeholder": "main",
+          "description": "Branch to merge into.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Pull Request"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

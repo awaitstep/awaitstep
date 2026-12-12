@@ -3,22 +3,35 @@
   "description": "Manage Trello cards, comments, lists, and boards",
   "tags": ["trello", "project-management", "cards", "boards"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Card",
-        "Get Card",
-        "Update Card",
-        "List Cards",
-        "Move Card",
-        "Delete Card",
-        "Add Comment",
-        "List Boards"
-      ]
-    },
-    "comment": {
-      "type": "textarea",
-      "label": "Comment",
-      "description": "Comment text. Used by: Add Comment."
+    "card": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Card",
+            "Get Card",
+            "Update Card",
+            "List Cards",
+            "Move Card",
+            "Delete Card",
+            "Add Comment",
+            "List Boards"
+          ]
+        },
+        "cardId": {
+          "showWhen": {
+            "in": ["Get Card", "Update Card", "Move Card", "Delete Card", "Add Comment"]
+          }
+        },
+        "comment": {
+          "type": "textarea",
+          "label": "Comment",
+          "description": "Comment text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

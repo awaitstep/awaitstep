@@ -7,62 +7,110 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Get Product", "List Products", "Create Product", "Get Order", "List Orders"],
-      "description": "The Shopify action to perform."
+    "product": {
+      "label": "Product",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Get Product", "List Products", "Create Product", "Get Order", "List Orders"],
+          "description": "The Shopify action to perform."
+        },
+        "productId": {
+          "type": "string",
+          "label": "Product ID",
+          "description": "Product ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Product"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Product title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "bodyHtml": {
+          "type": "textarea",
+          "label": "Body HTML",
+          "description": "Product description HTML.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "vendor": {
+          "type": "string",
+          "label": "Vendor",
+          "description": "Product vendor.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        },
+        "productType": {
+          "type": "string",
+          "label": "Product Type",
+          "description": "Product type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Product"]
+          }
+        }
+      }
     },
-    "store": {
-      "type": "string",
-      "label": "Store",
-      "required": true,
-      "placeholder": "mystore",
-      "description": "Shopify store name (without .myshopify.com)."
+    "order": {
+      "label": "Order",
+      "fields": {
+        "orderId": {
+          "type": "string",
+          "label": "Order ID",
+          "description": "Order ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Order"]
+          }
+        }
+      }
     },
-    "productId": {
-      "type": "string",
-      "label": "Product ID",
-      "description": "Product ID. Used by: Get Product."
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 50,
+          "description": "Number of results to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Products", "List Orders"]
+          }
+        }
+      }
     },
-    "orderId": {
-      "type": "string",
-      "label": "Order ID",
-      "description": "Order ID. Used by: Get Order."
-    },
-    "title": {
-      "type": "string",
-      "label": "Title",
-      "description": "Product title. Used by: Create Product."
-    },
-    "bodyHtml": {
-      "type": "textarea",
-      "label": "Body HTML",
-      "description": "Product description HTML. Used by: Create Product."
-    },
-    "vendor": {
-      "type": "string",
-      "label": "Vendor",
-      "description": "Product vendor. Used by: Create Product."
-    },
-    "productType": {
-      "type": "string",
-      "label": "Product Type",
-      "description": "Product type. Used by: Create Product."
-    },
-    "limit": {
-      "type": "number",
-      "label": "Limit",
-      "default": 50,
-      "description": "Number of results to return. Used by: List Products, List Orders."
-    },
-    "accessToken": {
-      "type": "secret",
-      "label": "Access Token",
-      "required": true,
-      "envVarName": "SHOPIFY_ACCESS_TOKEN",
-      "description": "Shopify Admin API access token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "store": {
+          "type": "string",
+          "label": "Store",
+          "required": true,
+          "placeholder": "mystore",
+          "description": "Shopify store name (without .myshopify.com)."
+        },
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "SHOPIFY_ACCESS_TOKEN",
+          "description": "Shopify Admin API access token."
+        }
+      }
     }
   },
   "outputSchema": {

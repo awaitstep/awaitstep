@@ -7,75 +7,126 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Chat Completion", "Create Embedding", "Create Image", "Moderate Content"],
-      "description": "The OpenAI API action to perform."
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Chat Completion", "Create Embedding", "Create Image", "Moderate Content"],
+          "description": "The OpenAI API action to perform."
+        },
+        "model": {
+          "type": "select",
+          "label": "Model",
+          "options": [
+            "gpt-4o",
+            "gpt-4o-mini",
+            "gpt-4.1",
+            "gpt-4.1-mini",
+            "gpt-4.1-nano",
+            "o3-mini",
+            "o4-mini"
+          ],
+          "description": "OpenAI model to use.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "systemPrompt": {
+          "type": "string",
+          "label": "System Prompt",
+          "description": "System message for the conversation.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "userMessage": {
+          "type": "string",
+          "label": "User Message",
+          "description": "User message content.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "label": "Temperature",
+          "default": 1,
+          "description": "Sampling temperature (0-2).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        },
+        "maxTokens": {
+          "type": "number",
+          "label": "Max Tokens",
+          "description": "Maximum tokens in the response.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Chat Completion"]
+          }
+        }
+      }
     },
-    "model": {
-      "type": "select",
-      "label": "Model",
-      "options": [
-        "gpt-4o",
-        "gpt-4o-mini",
-        "gpt-4.1",
-        "gpt-4.1-mini",
-        "gpt-4.1-nano",
-        "o3-mini",
-        "o4-mini"
-      ],
-      "description": "OpenAI model to use. Used by: Chat Completion."
+    "content": {
+      "label": "Content",
+      "fields": {
+        "input": {
+          "type": "string",
+          "label": "Input",
+          "description": "Text to embed.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Embedding"]
+          }
+        },
+        "imagePrompt": {
+          "type": "string",
+          "label": "Image Prompt",
+          "description": "Description of the image to generate.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Image"]
+          }
+        },
+        "size": {
+          "type": "select",
+          "label": "Image Size",
+          "options": ["1024x1024", "1792x1024", "1024x1792"],
+          "description": "Image dimensions.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Image"]
+          }
+        },
+        "moderationInput": {
+          "type": "string",
+          "label": "Moderation Input",
+          "description": "Text to check for policy violations.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Moderate Content"]
+          }
+        }
+      }
     },
-    "systemPrompt": {
-      "type": "string",
-      "label": "System Prompt",
-      "description": "System message for the conversation. Used by: Chat Completion."
-    },
-    "userMessage": {
-      "type": "string",
-      "label": "User Message",
-      "description": "User message content. Used by: Chat Completion."
-    },
-    "temperature": {
-      "type": "number",
-      "label": "Temperature",
-      "default": 1,
-      "description": "Sampling temperature (0-2). Used by: Chat Completion."
-    },
-    "maxTokens": {
-      "type": "number",
-      "label": "Max Tokens",
-      "description": "Maximum tokens in the response. Used by: Chat Completion."
-    },
-    "input": {
-      "type": "string",
-      "label": "Input",
-      "description": "Text to embed. Used by: Create Embedding."
-    },
-    "imagePrompt": {
-      "type": "string",
-      "label": "Image Prompt",
-      "description": "Description of the image to generate. Used by: Create Image."
-    },
-    "size": {
-      "type": "select",
-      "label": "Image Size",
-      "options": ["1024x1024", "1792x1024", "1024x1792"],
-      "description": "Image dimensions. Used by: Create Image."
-    },
-    "moderationInput": {
-      "type": "string",
-      "label": "Moderation Input",
-      "description": "Text to check for policy violations. Used by: Moderate Content."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "OPENAI_API_KEY",
-      "description": "OpenAI API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "OPENAI_API_KEY",
+          "description": "OpenAI API key."
+        }
+      }
     }
   },
   "outputSchema": {

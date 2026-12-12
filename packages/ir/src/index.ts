@@ -55,8 +55,11 @@ export {
 export type {
   FieldType,
   FieldLanguage,
+  FieldShowWhen,
   FieldValidation,
   ConfigField,
+  ConfigTab,
+  ConfigSchema,
   OutputFieldType,
   OutputField,
   Category,
@@ -64,7 +67,31 @@ export type {
   RuntimeHints,
   NodeDefinition,
 } from './node-definition.js'
-export { missingRequiredFields } from './required-fields.js'
+export {
+  LEGACY_TAB_ID,
+  RETRIES_TAB_ID,
+  OUTPUT_TAB_ID,
+  RESERVED_TAB_IDS,
+  STEP_SETTINGS_FIELDS,
+  HTTP_SETTINGS_FIELDS,
+  configTabs,
+  configFields,
+  normalizeConfigSchema,
+  isFieldVisible,
+  visibleFields,
+  hiddenFields,
+  controlValueRule,
+  invalidControlFields,
+  nodeTabs,
+  type ConfigSchemaSource,
+  type LegacyConfigSchema,
+  type ConfigTabEntry,
+  type NodeTab,
+  type NodeTabKind,
+  type NodeTabRole,
+  type NodeTabsOptions,
+} from './field-visibility.js'
+export { invalidOptionFields, missingRequiredFields } from './required-fields.js'
 
 export {
   workflowNodeSchema,
@@ -243,8 +270,13 @@ export {
   nodeBundleChecksumInput,
   nodeBundleSchema,
   nodeDefinitionSchema,
+  authoredNodeDefinitionSchema,
+  MAX_CONFIG_TABS,
+  MAX_CONFIG_FIELDS,
+  MAX_FIELD_OPTIONS,
   CUSTOM_NODE_RESERVED_FIELDS,
   stableStringify,
+  isUnsafeObjectKey,
 } from './node-bundle.js'
 export {
   DEFAULT_STEP_TIMEOUT_HINT,
@@ -264,6 +296,7 @@ export {
   branchDefinition,
   parallelDefinition,
   httpRequestDefinition,
+  HTTP_BODY_METHODS,
   waitForEventDefinition,
   tryCatchDefinition,
   loopDefinition,

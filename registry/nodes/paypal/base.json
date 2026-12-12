@@ -7,66 +7,105 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Order", "Capture Order", "Get Order", "Refund Capture"],
-      "description": "The PayPal action to perform."
+    "order": {
+      "label": "Order",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Order", "Capture Order", "Get Order", "Refund Capture"],
+          "description": "The PayPal action to perform."
+        },
+        "orderId": {
+          "type": "string",
+          "label": "Order ID",
+          "description": "Order ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Capture Order", "Get Order"]
+          }
+        },
+        "amount": {
+          "type": "number",
+          "label": "Amount",
+          "description": "Amount for the order.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "default": "USD",
+          "placeholder": "USD",
+          "description": "Currency code.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        },
+        "description": {
+          "type": "string",
+          "label": "Description",
+          "description": "Item description.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        },
+        "intent": {
+          "type": "select",
+          "label": "Intent",
+          "options": ["CAPTURE", "AUTHORIZE"],
+          "default": "CAPTURE",
+          "description": "Order intent.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Order"]
+          }
+        }
+      }
     },
-    "orderId": {
-      "type": "string",
-      "label": "Order ID",
-      "description": "Order ID. Used by: Capture Order, Get Order."
+    "capture": {
+      "label": "Capture",
+      "fields": {
+        "captureId": {
+          "type": "string",
+          "label": "Capture ID",
+          "description": "Capture ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Refund Capture"]
+          }
+        }
+      }
     },
-    "captureId": {
-      "type": "string",
-      "label": "Capture ID",
-      "description": "Capture ID. Used by: Refund Capture."
-    },
-    "amount": {
-      "type": "number",
-      "label": "Amount",
-      "description": "Amount for the order. Used by: Create Order."
-    },
-    "currency": {
-      "type": "string",
-      "label": "Currency",
-      "default": "USD",
-      "placeholder": "USD",
-      "description": "Currency code. Used by: Create Order."
-    },
-    "description": {
-      "type": "string",
-      "label": "Description",
-      "description": "Item description. Used by: Create Order."
-    },
-    "intent": {
-      "type": "select",
-      "label": "Intent",
-      "options": ["CAPTURE", "AUTHORIZE"],
-      "default": "CAPTURE",
-      "description": "Order intent. Used by: Create Order."
-    },
-    "sandbox": {
-      "type": "boolean",
-      "label": "Sandbox",
-      "default": false,
-      "description": "Use sandbox environment."
-    },
-    "clientId": {
-      "type": "secret",
-      "label": "Client ID",
-      "required": true,
-      "envVarName": "PAYPAL_CLIENT_ID",
-      "description": "PayPal client ID."
-    },
-    "clientSecret": {
-      "type": "secret",
-      "label": "Client Secret",
-      "required": true,
-      "envVarName": "PAYPAL_CLIENT_SECRET",
-      "description": "PayPal client secret."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "sandbox": {
+          "type": "boolean",
+          "label": "Sandbox",
+          "default": false,
+          "description": "Use sandbox environment."
+        },
+        "clientId": {
+          "type": "secret",
+          "label": "Client ID",
+          "required": true,
+          "envVarName": "PAYPAL_CLIENT_ID",
+          "description": "PayPal client ID."
+        },
+        "clientSecret": {
+          "type": "secret",
+          "label": "Client Secret",
+          "required": true,
+          "envVarName": "PAYPAL_CLIENT_SECRET",
+          "description": "PayPal client secret."
+        }
+      }
     }
   },
   "outputSchema": {

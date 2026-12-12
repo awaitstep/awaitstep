@@ -64,7 +64,7 @@ interface NodeDefinition {
   docsUrl?: string
   author: string
   license: string
-  configSchema: Record<string, ConfigField>
+  configSchema: Record<string, ConfigTab> // tab id -> { label, fields }
   outputSchema: Record<string, OutputField>
   providers: string[] // platforms with a template
   dependencies?: Record<string, string>

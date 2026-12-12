@@ -9,12 +9,17 @@ export const sleepUntilDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    timestamp: {
-      type: 'string',
-      label: 'Date & Time',
-      required: true,
-      description: 'ISO 8601 timestamp. Must be at least 1 hour from now.',
-      validation: { format: 'date-time' },
+    sleep: {
+      label: 'Sleep Until',
+      fields: {
+        timestamp: {
+          type: 'string',
+          label: 'Date & Time',
+          required: true,
+          description: 'ISO 8601 timestamp. Must be at least 1 hour from now.',
+          validation: { format: 'date-time' },
+        },
+      },
     },
   },
   outputSchema: {},

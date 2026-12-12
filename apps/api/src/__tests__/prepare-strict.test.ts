@@ -157,8 +157,13 @@ describe('a strict prepare', () => {
       license: 'MIT',
       providers: ['cloudflare'],
       configSchema: {
-        target: { type: 'string', label: 'Who to greet', required: true },
-        key: { type: 'secret', label: 'Key', required: true, envVarName: 'GREETER_KEY' },
+        settings: {
+          label: 'Settings',
+          fields: {
+            target: { type: 'string', label: 'Who to greet', required: true },
+            key: { type: 'secret', label: 'Key', required: true, envVarName: 'GREETER_KEY' },
+          },
+        },
       },
       outputSchema: {},
     }

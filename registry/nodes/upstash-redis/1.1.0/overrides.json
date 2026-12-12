@@ -3,45 +3,95 @@
   "description": "Run Redis commands through the Upstash REST API with typed results",
   "tags": ["upstash", "redis", "cache", "database"],
   "configSchema": {
-    "action": {
-      "options": [
-        "GET",
-        "SET",
-        "DEL",
-        "HSET",
-        "HGET",
-        "LPUSH",
-        "LRANGE",
-        "INCR",
-        "EXISTS",
-        "EXPIRE",
-        "INCRBY",
-        "SCAN"
-      ]
+    "key": {
+      "fields": {
+        "action": {
+          "options": [
+            "GET",
+            "SET",
+            "DEL",
+            "HSET",
+            "HGET",
+            "LPUSH",
+            "LRANGE",
+            "INCR",
+            "EXISTS",
+            "EXPIRE",
+            "INCRBY",
+            "SCAN"
+          ]
+        },
+        "key": {
+          "showWhen": {
+            "field": "action",
+            "in": [
+              "GET",
+              "SET",
+              "DEL",
+              "HSET",
+              "HGET",
+              "LPUSH",
+              "LRANGE",
+              "INCR",
+              "EXISTS",
+              "EXPIRE",
+              "INCRBY"
+            ]
+          }
+        },
+        "ex": {
+          "showWhen": {
+            "in": ["SET", "EXPIRE"]
+          }
+        }
+      }
     },
     "value": {
-      "description": "Value or increment. Used by: SET, LPUSH, HSET, INCRBY."
+      "fields": {
+        "value": {
+          "description": "Value or increment.",
+          "showWhen": {
+            "in": ["SET", "HSET", "LPUSH", "INCRBY"]
+          }
+        }
+      }
     },
-    "pattern": {
-      "type": "string",
-      "label": "Pattern",
-      "placeholder": "user:*",
-      "description": "Match pattern. Used by: SCAN."
-    },
-    "cursor": {
-      "type": "string",
-      "label": "Cursor",
-      "default": "0",
-      "description": "Scan cursor. Used by: SCAN."
-    },
-    "count": {
-      "type": "number",
-      "label": "Count",
-      "default": 100,
-      "validation": {
-        "min": 1
-      },
-      "description": "Hint for the number of keys per scan. Used by: SCAN."
+    "scan": {
+      "fields": {
+        "pattern": {
+          "type": "string",
+          "label": "Pattern",
+          "placeholder": "user:*",
+          "description": "Match pattern.",
+          "showWhen": {
+            "field": "action",
+            "in": ["SCAN"]
+          }
+        },
+        "cursor": {
+          "type": "string",
+          "label": "Cursor",
+          "default": "0",
+          "description": "Scan cursor.",
+          "showWhen": {
+            "field": "action",
+            "in": ["SCAN"]
+          }
+        },
+        "count": {
+          "type": "number",
+          "label": "Count",
+          "default": 100,
+          "validation": {
+            "min": 1
+          },
+          "description": "Hint for the number of keys per scan.",
+          "showWhen": {
+            "field": "action",
+            "in": ["SCAN"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://upstash.com/docs/redis/features/restapi",

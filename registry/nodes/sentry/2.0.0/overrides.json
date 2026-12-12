@@ -3,29 +3,54 @@
   "description": "Inspect Sentry issues, events, projects, and releases",
   "tags": ["sentry", "monitoring", "errors", "debugging", "releases"],
   "configSchema": {
-    "action": {
-      "options": [
-        "List Issues",
-        "Get Issue",
-        "Resolve Issue",
-        "List Events",
-        "Create Release",
-        "List Projects",
-        "Get Event",
-        "Update Issue",
-        "List Releases"
-      ]
+    "issue": {
+      "fields": {
+        "action": {
+          "options": [
+            "List Issues",
+            "Get Issue",
+            "Resolve Issue",
+            "List Events",
+            "Create Release",
+            "List Projects",
+            "Get Event",
+            "Update Issue",
+            "List Releases"
+          ]
+        },
+        "project": {
+          "showWhen": null
+        },
+        "issueId": {
+          "showWhen": {
+            "in": ["Get Issue", "Resolve Issue", "Update Issue"]
+          }
+        },
+        "issueStatus": {
+          "type": "select",
+          "label": "Issue Status",
+          "options": ["resolved", "unresolved", "ignored"],
+          "description": "New issue status.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Issue"]
+          }
+        }
+      }
     },
-    "eventId": {
-      "type": "string",
-      "label": "Event ID",
-      "description": "Event ID. Used by: Get Event."
-    },
-    "issueStatus": {
-      "type": "select",
-      "label": "Issue Status",
-      "options": ["resolved", "unresolved", "ignored"],
-      "description": "New issue status. Used by: Update Issue."
+    "event": {
+      "label": "Event",
+      "fields": {
+        "eventId": {
+          "type": "string",
+          "label": "Event ID",
+          "description": "Event ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Event"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://docs.sentry.io/api/",

@@ -10,12 +10,17 @@ export const breakDefinition: NodeDefinition = {
   author: 'awaitstep',
   license: 'Apache-2.0',
   configSchema: {
-    condition: {
-      type: 'expression',
-      label: 'Condition',
-      description:
-        'Optional JS expression — breaks only when truthy. Leave empty for unconditional break.',
-      placeholder: 'poll_result.status === "complete"',
+    exit: {
+      label: 'Exit',
+      fields: {
+        condition: {
+          type: 'expression',
+          label: 'Condition',
+          description:
+            'Optional JS expression — breaks only when truthy. Leave empty for unconditional break.',
+          placeholder: 'poll_result.status === "complete"',
+        },
+      },
     },
   },
   outputSchema: {},

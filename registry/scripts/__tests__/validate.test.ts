@@ -134,13 +134,89 @@ describe('validateNode', () => {
     input.base = {
       ...input.base!,
       configSchema: {
-        action: { type: 'select', label: 'Action' },
-        token: { type: 'secret', label: 'Token' },
+        settings: {
+          label: 'Settings',
+          fields: {
+            action: { type: 'select', label: 'Action' },
+            token: { type: 'secret', label: 'Token' },
+          },
+        },
       },
     }
     const messages = errors(input).map((issue) => issue.message)
-    expect(messages).toContain('secret field must have envVarName')
-    expect(messages).toContain('select field must have options')
+    expect(messages.some((message) => message.includes('secret field must have envVarName'))).toBe(
+      true,
+    )
+    expect(messages.some((message) => message.includes('select field must have options'))).toBe(
+      true,
+    )
+  })
+
+  it('rejects a description that still says what actions use the field', () => {
+    const input = clone()
+    input.base = {
+      ...input.base!,
+      configSchema: {
+        settings: {
+          label: 'Settings',
+          fields: {
+            action: { type: 'select', label: 'Action', options: ['Do Thing'] },
+            note: { type: 'string', label: 'Note', description: 'A note. Used by: Do Thing.' },
+          },
+        },
+      },
+    }
+    expect(errors(input).map((issue) => issue.message)).toContain(
+      'description still says "Used by:"; say when the field shows with showWhen instead',
+    )
+  })
+
+  it('rejects a showWhen naming a field the node does not have, and an empty tab', () => {
+    const input = clone()
+    input.base = {
+      ...input.base!,
+      configSchema: {
+        empty: { label: 'Empty', fields: {} },
+        settings: {
+          label: 'Settings',
+          fields: {
+            action: { type: 'select', label: 'Action', options: ['Do Thing'] },
+            note: {
+              type: 'string',
+              label: 'Note',
+              showWhen: { field: 'missing', in: ['Do Thing'] },
+            },
+          },
+        },
+      },
+    }
+    const messages = errors(input).map((issue) => issue.message)
+    expect(messages.some((message) => message.includes('names "missing"'))).toBe(true)
+    expect(messages).toContain('a tab must hold at least one field')
+  })
+
+  // A plain field map took `__proto__` as its prototype, so the name never
+  // reached this check and the field vanished without a word.
+  it.each([
+    [
+      'field',
+      '{"settings":{"label":"Settings","fields":{"__proto__":{"type":"string","label":"X"}}}}',
+      'unsafe config field name',
+    ],
+    [
+      'field',
+      '{"settings":{"label":"Settings","fields":{"constructor":{"type":"string","label":"X"}}}}',
+      'unsafe config field name',
+    ],
+    [
+      'tab',
+      '{"__proto__":{"label":"X","fields":{"x":{"type":"string","label":"X"}}}}',
+      'unsafe tab name',
+    ],
+  ])('rejects an unsafe %s name: %s', (_kind, configSchema, message) => {
+    const input = clone()
+    input.base = { ...input.base!, configSchema: JSON.parse(configSchema) }
+    expect(errors(input).map((issue) => issue.message)).toContain(message)
   })
   it('requires docsUrl and a valid URL', () => {
     const input = clone()

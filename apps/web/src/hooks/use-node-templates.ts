@@ -41,6 +41,8 @@ export function useNodeTemplates(
       },
       // The preview generates what a deploy would: the node.json retries and timeout.
       getRuntime: (nodeType: string) => registry?.get(nodeType)?.runtime,
+      // And only the fields that show: a hidden field is not handed to the template.
+      getConfigSchema: (nodeType: string) => registry?.get(nodeType)?.configSchema,
     }),
     [templates, registry],
   )

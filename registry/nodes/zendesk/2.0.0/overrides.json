@@ -3,28 +3,50 @@
   "description": "Manage Zendesk tickets, comments, and users",
   "tags": ["zendesk", "customer-support", "tickets", "users"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Ticket",
-        "Get Ticket",
-        "Update Ticket",
-        "List Tickets",
-        "Search Tickets",
-        "Delete Ticket",
-        "Add Comment",
-        "List Users",
-        "Get User"
-      ]
+    "ticket": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Ticket",
+            "Get Ticket",
+            "Update Ticket",
+            "List Tickets",
+            "Search Tickets",
+            "Delete Ticket",
+            "Add Comment",
+            "List Users",
+            "Get User"
+          ]
+        },
+        "ticketId": {
+          "showWhen": {
+            "in": ["Get Ticket", "Update Ticket", "Delete Ticket", "Add Comment"]
+          }
+        },
+        "comment": {
+          "type": "textarea",
+          "label": "Comment",
+          "description": "Ticket comment.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        }
+      }
     },
-    "comment": {
-      "type": "textarea",
-      "label": "Comment",
-      "description": "Ticket comment. Used by: Add Comment."
-    },
-    "userId": {
-      "type": "string",
-      "label": "User ID",
-      "description": "Zendesk user ID. Used by: Get User."
+    "user": {
+      "label": "User",
+      "fields": {
+        "userId": {
+          "type": "string",
+          "label": "User ID",
+          "description": "Zendesk user ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get User"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

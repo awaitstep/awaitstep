@@ -3,27 +3,54 @@
   "description": "Manage Linear issues, comments, teams, and projects",
   "tags": ["linear", "issues", "project-management", "graphql"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Issue",
-        "Get Issue",
-        "Update Issue",
-        "List Issues",
-        "Delete Issue",
-        "Add Comment",
-        "List Teams",
-        "List Projects"
-      ]
+    "issue": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Issue",
+            "Get Issue",
+            "Update Issue",
+            "List Issues",
+            "Delete Issue",
+            "Add Comment",
+            "List Teams",
+            "List Projects"
+          ]
+        },
+        "issueId": {
+          "showWhen": {
+            "in": ["Get Issue", "Update Issue", "Delete Issue", "Add Comment"]
+          }
+        }
+      }
     },
-    "commentBody": {
-      "type": "textarea",
-      "label": "Comment Body",
-      "description": "Comment text. Used by: Add Comment."
+    "comment": {
+      "label": "Comment",
+      "fields": {
+        "commentBody": {
+          "type": "textarea",
+          "label": "Comment Body",
+          "description": "Comment text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        }
+      }
     },
-    "projectId": {
-      "type": "string",
-      "label": "Project ID",
-      "description": "Project ID filter. Used by: List Issues, List Projects."
+    "project": {
+      "label": "Project",
+      "fields": {
+        "projectId": {
+          "type": "string",
+          "label": "Project ID",
+          "description": "Project ID filter.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue", "List Issues", "List Projects"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

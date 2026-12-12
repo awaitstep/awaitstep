@@ -43,10 +43,11 @@ import {
 import { customAlphabet } from 'nanoid'
 
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789_', 12)
-import type { BranchCondition, ConfigField, WorkflowNode } from '@awaitstep/ir'
+import type { BranchCondition, ConfigSchemaSource, WorkflowNode } from '@awaitstep/ir'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { asFlowNodes, useIrNodes } from '../../hooks/use-ir-nodes'
 import {
+  configFields,
   isBuiltinNodeType,
   isSleepUntilTimestamp,
   MAX_LOOP_COUNT,
@@ -550,14 +551,11 @@ function NodeConfigBody({
  * rendered through `DynamicFields`. Every other field's (a branch condition,
  * a loop's collection, an HTTP URL, a step's code) is listed once below.
  */
-function fieldsWithOwnMessages(
-  type: string,
-  schema: Record<string, ConfigField> | undefined,
-): ReadonlySet<string> {
+function fieldsWithOwnMessages(type: string, schema: ConfigSchemaSource): ReadonlySet<string> {
   if (!schema || ['branch', 'loop', 'break', 'http_request', 'try_catch'].includes(type)) {
     return new Set()
   }
-  const fields = new Set(Object.keys(schema))
+  const fields = new Set(Object.keys(configFields(schema)))
   if (type === 'step') fields.delete('code')
   return fields
 }
@@ -568,9 +566,10 @@ function ExpressionProblemsList({
   shownUnderFields,
 }: {
   node: WorkflowNode
-  schema: Record<string, ConfigField> | undefined
+  schema: ConfigSchemaSource
   shownUnderFields: ReadonlySet<string>
 }) {
+  const fields = configFields(schema)
   const errors = useNodeExpressionErrors(node.id, node.data, schema)
   const listed = Object.entries(errors).filter(([field]) => !shownUnderFields.has(field))
   if (listed.length === 0) return null
@@ -578,7 +577,7 @@ function ExpressionProblemsList({
     <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-2.5 py-2 text-xs">
       {listed.map(([field, message]) => (
         <p key={field} className="text-destructive">
-          <span className="font-medium">{schema?.[field]?.label ?? field}:</span> {message}
+          <span className="font-medium">{fields[field]?.label ?? field}:</span> {message}
         </p>
       ))}
     </div>

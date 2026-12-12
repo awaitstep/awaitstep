@@ -1,5 +1,6 @@
 import {
   codeFieldsOf,
+  hiddenFields,
   isBuiltinNodeType,
   nodeExpressionProblems,
   type NodeDefinition,
@@ -105,20 +106,21 @@ export function graphExpressionProblems(
   // A node whose definition isn't known (not installed) is reported as such
   // elsewhere; without its schema its code fields can't be told apart.
   const known = (type: string) => !definitionOf || isBuiltinNodeType(type) || !!definitionOf(type)
-  return ir.nodes.flatMap((node) =>
-    !known(node.type)
-      ? []
-      : nodeExpressionProblems(
-          node.data,
-          scopes.scopeOf(node.id),
-          codeFieldsOf(definitionOf?.(node.type)?.configSchema, node.type),
-          node.type,
-        ).map((problem) => ({
-          ...problem,
-          nodeId: node.id,
-          nodeName: node.name,
-        })),
-  )
+  return ir.nodes.flatMap((node) => {
+    if (!known(node.type)) return []
+    const definition = definitionOf?.(node.type)
+    return nodeExpressionProblems(
+      node.data,
+      scopes.scopeOf(node.id),
+      codeFieldsOf(definition?.configSchema, node.type),
+      node.type,
+      hiddenFields(definition?.configSchema, node.data),
+    ).map((problem) => ({
+      ...problem,
+      nodeId: node.id,
+      nodeName: node.name,
+    }))
+  })
 }
 
 /** At most this many diagnostics are listed; past it, one more line says there may be others. */

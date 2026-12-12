@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { computeVarNames, sanitizeIdentifier } from '@awaitstep/codegen'
 import type { StepPlacement } from '@awaitstep/codegen'
-import { missingRequiredFields, type WorkflowNode } from '@awaitstep/ir'
+import { configFields, missingRequiredFields, type WorkflowNode } from '@awaitstep/ir'
 import { fieldExpressionErrors, scopeForNewNode } from '../../lib/expressions/field-errors'
 import { InlineSwitch } from '../canvas/inline-switch'
 import { useAddNodeDraft, type AddKind } from '../../hooks/use-add-node-draft'
@@ -201,11 +201,10 @@ export function StepFlowDialog({
   const triggerLabel = kind === 'script' ? 'HTTP request' : `POST /${workflowName || 'workflow'}`
   const fileStem = uniqueStepId(name, nodes, takenStepIds)
   const mapSummary = effectiveMapChoice?.label ?? 'Choose a place'
+  const pickedFields = picked ? configFields(picked) : {}
   const missing =
-    draft.kind === 'custom' && picked
-      ? missingRequiredFields(picked.configSchema, draft.fields)
-      : []
-  const missingLabels = missing.map((fieldId) => picked?.configSchema[fieldId]?.label ?? fieldId)
+    draft.kind === 'custom' && picked ? missingRequiredFields(picked, draft.fields) : []
+  const missingLabels = missing.map((fieldId) => pickedFields[fieldId]?.label ?? fieldId)
   // A `{{ … }}` that isn't valid, or names a step that isn't before this place.
   const expressionErrors = useMemo(
     () =>
@@ -223,7 +222,7 @@ export function StepFlowDialog({
     [draft.kind, draft.fields, picked, nodes, edges, entryNodeId, activePlacement, name],
   )
   const badLabels = Object.keys(expressionErrors).map(
-    (fieldId) => picked?.configSchema[fieldId]?.label ?? fieldId,
+    (fieldId) => pickedFields[fieldId]?.label ?? fieldId,
   )
   const missingNotice =
     missing.length > 0

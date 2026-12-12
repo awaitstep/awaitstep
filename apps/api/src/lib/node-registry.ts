@@ -39,6 +39,8 @@ export function buildNodeRegistry(data: RegistryFile): AppNodeRegistry {
     },
     // The node's node.json runtime hints: its durable step's default retries and timeout.
     getRuntime: (nodeType: string) => registry.get(nodeType)?.runtime,
+    // Its node.json settings: codegen hands only the fields that show to its template.
+    getConfigSchema: (nodeType: string) => registry.get(nodeType)?.configSchema,
   }
 
   return { registry, templateResolver, templates: data.templates }
@@ -145,6 +147,7 @@ export function createMergedNodeRegistry(
       return Object.hasOwn(byProvider, provider) ? byProvider[provider] : undefined
     },
     getRuntime: (nodeType: string) => registry.get(nodeType)?.runtime,
+    getConfigSchema: (nodeType: string) => registry.get(nodeType)?.configSchema,
   }
 
   return {

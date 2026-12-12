@@ -1,8 +1,9 @@
 import { expressionScopes, insertNode, type StepPlacement } from '@awaitstep/codegen'
 import {
   codeFieldsOf,
+  hiddenFields,
   nodeExpressionProblems,
-  type ConfigField,
+  type ConfigSchemaSource,
   type ArtifactIR,
   type ExpressionScope,
   type WorkflowNode,
@@ -46,7 +47,7 @@ export function scopeForNewNode(
 export function fieldExpressionErrors(
   data: Readonly<Record<string, unknown>>,
   scope: ExpressionScope,
-  configSchema?: Readonly<Record<string, ConfigField>>,
+  configSchema?: ConfigSchemaSource,
   type?: string,
 ): Record<string, string> {
   // No prototype: a field named like `constructor` reads as its own entry.
@@ -56,6 +57,7 @@ export function fieldExpressionErrors(
     scope,
     codeFieldsOf(configSchema, type),
     type,
+    hiddenFields(configSchema, data),
   )) {
     errors[problem.field] ??= problem.message
   }

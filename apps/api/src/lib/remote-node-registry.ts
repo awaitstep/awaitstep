@@ -198,11 +198,12 @@ export function createRemoteNodeRegistry(config: RemoteNodeRegistryConfig): Remo
         )
       }
       // An index from this release onward carries the sorted-key checksum; an
-      // older one only the checksum over node.json as written.
+      // older one only the checksum over node.json in its own key order. Both
+      // hash node.json as fetched, never the parsed definition.
       // stableStringify refuses some keys (`constructor`, `prototype`) the schema lets through.
       const invalid = `The node registry’s ${label} isn’t a valid node.`
       const stable = await fromRegistry(invalid, () =>
-        sha256(nodeBundleChecksumInput(definition, templates)),
+        sha256(nodeBundleChecksumInput(rawDefinition, templates)),
       )
       const [expected, actual] = versionEntry.stableChecksum
         ? [versionEntry.stableChecksum, stable]

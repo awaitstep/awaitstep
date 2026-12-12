@@ -7,54 +7,92 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Issue", "Get Issue", "Update Issue", "List Issues"],
-      "description": "The Linear API action to perform."
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Issue", "Get Issue", "Update Issue", "List Issues"],
+          "description": "The Linear API action to perform."
+        },
+        "teamId": {
+          "type": "string",
+          "label": "Team ID",
+          "description": "Linear team ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "List Issues"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Issue title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "description": {
+          "type": "string",
+          "label": "Description",
+          "description": "Issue description (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "issueId": {
+          "type": "string",
+          "label": "Issue ID",
+          "description": "Linear issue ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Update Issue"]
+          }
+        },
+        "stateId": {
+          "type": "string",
+          "label": "State ID",
+          "description": "Workflow state ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Issue"]
+          }
+        },
+        "priority": {
+          "type": "number",
+          "label": "Priority",
+          "description": "Priority level (0=none, 1=urgent, 2=high, 3=medium, 4=low).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "assigneeId": {
+          "type": "string",
+          "label": "Assignee ID",
+          "description": "User ID to assign.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        }
+      }
     },
-    "teamId": {
-      "type": "string",
-      "label": "Team ID",
-      "description": "Linear team ID. Used by: Create Issue, List Issues."
-    },
-    "title": {
-      "type": "string",
-      "label": "Title",
-      "description": "Issue title. Used by: Create Issue, Update Issue."
-    },
-    "description": {
-      "type": "string",
-      "label": "Description",
-      "description": "Issue description (Markdown). Used by: Create Issue, Update Issue."
-    },
-    "issueId": {
-      "type": "string",
-      "label": "Issue ID",
-      "description": "Linear issue ID. Used by: Get Issue, Update Issue."
-    },
-    "stateId": {
-      "type": "string",
-      "label": "State ID",
-      "description": "Workflow state ID. Used by: Update Issue."
-    },
-    "priority": {
-      "type": "number",
-      "label": "Priority",
-      "description": "Priority level (0=none, 1=urgent, 2=high, 3=medium, 4=low). Used by: Create Issue, Update Issue."
-    },
-    "assigneeId": {
-      "type": "string",
-      "label": "Assignee ID",
-      "description": "User ID to assign. Used by: Create Issue, Update Issue."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "LINEAR_API_KEY",
-      "description": "Linear API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "LINEAR_API_KEY",
+          "description": "Linear API key."
+        }
+      }
     }
   },
   "outputSchema": {

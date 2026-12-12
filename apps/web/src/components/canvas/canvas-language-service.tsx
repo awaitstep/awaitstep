@@ -55,7 +55,7 @@ export function CanvasLanguageService({
   if (
     !needed &&
     selectedType !== undefined &&
-    [...codeFieldsOf(registry.get(selectedType)?.configSchema, selectedType)].length > 0
+    [...codeFieldsOf(registry.get(selectedType), selectedType)].length > 0
   ) {
     setNeeded(true)
   }

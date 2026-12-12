@@ -1,5 +1,6 @@
 import { useState, useEffect, useId } from 'react'
-import type { ConfigField } from '@awaitstep/ir'
+import { visibleFields } from '@awaitstep/ir'
+import type { ConfigField, ConfigSchemaSource } from '@awaitstep/ir'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Select } from '../ui/select'
@@ -12,7 +13,8 @@ import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { useNodeFieldControl } from '../../extensions/node-field-control'
 
 interface DynamicFieldsProps {
-  configSchema: Record<string, ConfigField>
+  /** A node's tabs, or a flat field map: both read as one list. */
+  configSchema: ConfigSchemaSource
   data: Record<string, unknown>
   onChange: (fieldId: string, value: unknown) => void
   /** The configured node's id — scopes expression completions to upstream refs. */
@@ -35,9 +37,11 @@ export function DynamicFields({
   errors,
 }: DynamicFieldsProps) {
   const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
+  // A field whose condition does not hold is not drawn; its value stays on the node.
+  const fields = visibleFields(configSchema, data)
   return (
     <div className="space-y-4">
-      {Object.entries(configSchema).map(([fieldId, field]) => (
+      {Object.entries(fields).map(([fieldId, field]) => (
         <DynamicField
           key={fieldId}
           field={field}

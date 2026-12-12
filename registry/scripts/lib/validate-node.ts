@@ -1,6 +1,25 @@
-import { libraryIconError } from '@awaitstep/ir'
+import {
+  RESERVED_TAB_IDS,
+  configFields,
+  configTabs,
+  isUnsafeObjectKey,
+  libraryIconError,
+  type ConfigField,
+  type ConfigSchema,
+  type ConfigTabEntry,
+} from '@awaitstep/ir'
 import { transform } from 'sucrase'
 import { compareVersions, mergeDefinition, semverProblem } from './definition.js'
+
+/** A merged definition's fields, flattened across its tabs. */
+function fieldsOf(definition: Record<string, unknown>): Record<string, ConfigField> {
+  return configFields((definition.configSchema ?? {}) as ConfigSchema)
+}
+
+/** A merged definition's tabs, in display order. */
+function tabsOf(definition: Record<string, unknown>): ConfigTabEntry[] {
+  return configTabs((definition.configSchema ?? {}) as ConfigSchema)
+}
 
 export interface SchemaIssue {
   path: PropertyKey[]
@@ -154,8 +173,8 @@ function templateIssues(
     issues.push(error(path, 'template reads ctx.env as a whole; read named secrets only'))
   }
 
-  const configSchema = isRecord(definition.configSchema) ? definition.configSchema : {}
-  const configKeys = new Set(Object.keys(configSchema))
+  const configFields = fieldsOf(definition)
+  const configKeys = new Set(Object.keys(configFields))
   const configRefs = unique(
     [...template.matchAll(/ctx\.config\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]),
   )
@@ -166,8 +185,7 @@ function templateIssues(
   }
 
   const secretNames = new Set(
-    Object.values(configSchema)
-      .filter(isRecord)
+    Object.values(configFields)
       .filter((field) => field.type === 'secret')
       .map((field) => field.envVarName)
       .filter((name): name is string => typeof name === 'string'),
@@ -181,7 +199,7 @@ function templateIssues(
     }
   }
 
-  const action = isRecord(configSchema.action) ? configSchema.action : undefined
+  const action = configFields.action
   const options = Array.isArray(action?.options)
     ? action.options.filter((value): value is string => typeof value === 'string')
     : []
@@ -292,23 +310,43 @@ export function validateNode(input: NodeInput, schema: DefinitionSchema): Valida
         }
       }
     }
-    const configSchema = isRecord(definition.configSchema) ? definition.configSchema : {}
-    for (const [name, rawField] of Object.entries(configSchema)) {
-      if (name === '__proto__' || name === 'constructor' || name === 'prototype') {
+    for (const [name, field] of Object.entries(fieldsOf(definition))) {
+      if (isUnsafeObjectKey(name)) {
         issues.push(error(`${path}/configSchema.${name}`, 'unsafe config field name'))
         continue
       }
-      if (!isRecord(rawField)) continue
-      if (rawField.type === 'secret' && typeof rawField.envVarName !== 'string') {
-        issues.push(error(`${path}/configSchema.${name}`, 'secret field must have envVarName'))
-      }
-      if (
-        (rawField.type === 'select' || rawField.type === 'multiselect') &&
-        (!Array.isArray(rawField.options) || rawField.options.length === 0)
-      ) {
+      if (/Used by:/i.test(field.description ?? '')) {
         issues.push(
-          error(`${path}/configSchema.${name}`, `${rawField.type} field must have options`),
+          error(
+            `${path}/configSchema.${name}`,
+            'description still says "Used by:"; say when the field shows with showWhen instead',
+          ),
         )
+      }
+    }
+    for (const tab of tabsOf(definition)) {
+      if (isUnsafeObjectKey(tab.id)) {
+        issues.push(error(`${path}/configSchema.${tab.id}`, 'unsafe tab name'))
+        continue
+      }
+      if (Object.keys(tab.fields).length === 0) {
+        issues.push(error(`${path}/configSchema.${tab.id}`, 'a tab must hold at least one field'))
+      }
+      if (RESERVED_TAB_IDS.includes(tab.id)) {
+        issues.push(error(`${path}/configSchema.${tab.id}`, `"${tab.id}" is a reserved tab name`))
+      }
+      for (const [name, field] of Object.entries(tab.fields)) {
+        if (field.type === 'secret' && typeof field.envVarName !== 'string') {
+          issues.push(error(`${path}/configSchema.${name}`, 'secret field must have envVarName'))
+        }
+        if (
+          (field.type === 'select' || field.type === 'multiselect') &&
+          (!Array.isArray(field.options) || field.options.length === 0)
+        ) {
+          issues.push(
+            error(`${path}/configSchema.${name}`, `${field.type} field must have options`),
+          )
+        }
       }
     }
     if (version.node && canonicalJson(definition) !== canonicalJson(version.node)) {

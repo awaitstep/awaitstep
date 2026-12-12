@@ -3,35 +3,71 @@
   "description": "Manage Stripe payments, customers, subscriptions, and refunds",
   "tags": ["stripe", "payments", "billing", "subscriptions", "customers"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Payment Intent",
-        "Retrieve Payment Intent",
-        "Create Customer",
-        "Retrieve Customer",
-        "Create Charge",
-        "Create Refund",
-        "List Customers",
-        "Capture Payment Intent",
-        "Create Subscription",
-        "List Payment Intents"
-      ]
+    "payment": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Payment Intent",
+            "Retrieve Payment Intent",
+            "Create Customer",
+            "Retrieve Customer",
+            "Create Charge",
+            "Create Refund",
+            "List Customers",
+            "Capture Payment Intent",
+            "Create Subscription",
+            "List Payment Intents"
+          ]
+        },
+        "paymentIntentId": {
+          "showWhen": {
+            "in": ["Retrieve Payment Intent", "Capture Payment Intent"]
+          }
+        }
+      }
     },
-    "priceId": {
-      "type": "string",
-      "label": "Price ID",
-      "placeholder": "price_...",
-      "description": "Stripe price ID. Used by: Create Subscription."
+    "customer": {
+      "fields": {
+        "customerId": {
+          "showWhen": {
+            "in": [
+              "Create Payment Intent",
+              "Retrieve Customer",
+              "Create Charge",
+              "Create Subscription"
+            ]
+          }
+        }
+      }
     },
-    "limit": {
-      "type": "number",
-      "label": "Limit",
-      "default": 20,
-      "validation": {
-        "min": 1,
-        "max": 100
-      },
-      "description": "Maximum results. Used by: List Customers, List Payment Intents."
+    "subscription": {
+      "label": "Subscription",
+      "fields": {
+        "priceId": {
+          "type": "string",
+          "label": "Price ID",
+          "placeholder": "price_...",
+          "description": "Stripe price ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Subscription"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Maximum results.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Customers", "List Payment Intents"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://docs.stripe.com/api",

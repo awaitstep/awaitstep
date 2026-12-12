@@ -3,22 +3,49 @@
   "description": "Create and capture PayPal orders and manage authorizations",
   "tags": ["paypal", "payments", "orders", "checkout", "authorization"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Order",
-        "Capture Order",
-        "Get Order",
-        "Refund Capture",
-        "Authorize Order",
-        "Capture Authorization",
-        "Void Authorization",
-        "Get Capture"
-      ]
+    "order": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Order",
+            "Capture Order",
+            "Get Order",
+            "Refund Capture",
+            "Authorize Order",
+            "Capture Authorization",
+            "Void Authorization",
+            "Get Capture"
+          ]
+        },
+        "orderId": {
+          "showWhen": {
+            "in": ["Capture Order", "Get Order", "Authorize Order"]
+          }
+        }
+      }
     },
-    "authorizationId": {
-      "type": "string",
-      "label": "Authorization ID",
-      "description": "Authorization ID. Used by: Capture Authorization, Void Authorization."
+    "authorization": {
+      "label": "Authorization",
+      "fields": {
+        "authorizationId": {
+          "type": "string",
+          "label": "Authorization ID",
+          "description": "Authorization ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Capture Authorization", "Void Authorization"]
+          }
+        }
+      }
+    },
+    "capture": {
+      "fields": {
+        "captureId": {
+          "showWhen": {
+            "in": ["Refund Capture", "Get Capture"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://developer.paypal.com/api/rest/",

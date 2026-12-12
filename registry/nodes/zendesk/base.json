@@ -7,70 +7,119 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Ticket", "Get Ticket", "Update Ticket", "List Tickets", "Search Tickets"],
-      "description": "The Zendesk action to perform."
+    "ticket": {
+      "label": "Ticket",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Ticket",
+            "Get Ticket",
+            "Update Ticket",
+            "List Tickets",
+            "Search Tickets"
+          ],
+          "description": "The Zendesk action to perform."
+        },
+        "ticketId": {
+          "type": "string",
+          "label": "Ticket ID",
+          "description": "Ticket ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Ticket", "Update Ticket"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Ticket subject.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Ticket", "Update Ticket"]
+          }
+        },
+        "description": {
+          "type": "textarea",
+          "label": "Description",
+          "description": "Ticket description.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Ticket"]
+          }
+        },
+        "priority": {
+          "type": "select",
+          "label": "Priority",
+          "options": ["urgent", "high", "normal", "low"],
+          "description": "Ticket priority.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Ticket", "Update Ticket"]
+          }
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "options": ["new", "open", "pending", "hold", "solved", "closed"],
+          "description": "Ticket status.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Ticket", "Update Ticket"]
+          }
+        },
+        "assigneeId": {
+          "type": "string",
+          "label": "Assignee ID",
+          "description": "Assignee user ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Ticket", "Update Ticket"]
+          }
+        }
+      }
     },
-    "ticketId": {
-      "type": "string",
-      "label": "Ticket ID",
-      "description": "Ticket ID. Used by: Get Ticket, Update Ticket."
+    "search": {
+      "label": "Search",
+      "fields": {
+        "query": {
+          "type": "string",
+          "label": "Query",
+          "description": "Search query.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Tickets"]
+          }
+        }
+      }
     },
-    "subject": {
-      "type": "string",
-      "label": "Subject",
-      "description": "Ticket subject. Used by: Create Ticket, Update Ticket."
-    },
-    "description": {
-      "type": "textarea",
-      "label": "Description",
-      "description": "Ticket description. Used by: Create Ticket."
-    },
-    "priority": {
-      "type": "select",
-      "label": "Priority",
-      "options": ["urgent", "high", "normal", "low"],
-      "description": "Ticket priority. Used by: Create Ticket, Update Ticket."
-    },
-    "status": {
-      "type": "select",
-      "label": "Status",
-      "options": ["new", "open", "pending", "hold", "solved", "closed"],
-      "description": "Ticket status. Used by: Create Ticket, Update Ticket."
-    },
-    "assigneeId": {
-      "type": "string",
-      "label": "Assignee ID",
-      "description": "Assignee user ID. Used by: Create Ticket, Update Ticket."
-    },
-    "query": {
-      "type": "string",
-      "label": "Query",
-      "description": "Search query. Used by: Search Tickets."
-    },
-    "subdomain": {
-      "type": "string",
-      "label": "Subdomain",
-      "required": true,
-      "placeholder": "mycompany",
-      "description": "Zendesk subdomain (without .zendesk.com)."
-    },
-    "email": {
-      "type": "secret",
-      "label": "Email",
-      "required": true,
-      "envVarName": "ZENDESK_EMAIL",
-      "description": "Zendesk agent email address."
-    },
-    "apiToken": {
-      "type": "secret",
-      "label": "API Token",
-      "required": true,
-      "envVarName": "ZENDESK_API_TOKEN",
-      "description": "Zendesk API token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "subdomain": {
+          "type": "string",
+          "label": "Subdomain",
+          "required": true,
+          "placeholder": "mycompany",
+          "description": "Zendesk subdomain (without .zendesk.com)."
+        },
+        "email": {
+          "type": "secret",
+          "label": "Email",
+          "required": true,
+          "envVarName": "ZENDESK_EMAIL",
+          "description": "Zendesk agent email address."
+        },
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "ZENDESK_API_TOKEN",
+          "description": "Zendesk API token."
+        }
+      }
     }
   },
   "outputSchema": {

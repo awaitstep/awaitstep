@@ -3,47 +3,85 @@
   "description": "Manage Paddle customers, transactions, subscriptions, and products",
   "tags": ["paddle", "payments", "subscriptions", "billing", "customers"],
   "configSchema": {
-    "action": {
-      "options": [
-        "List Transactions",
-        "Get Transaction",
-        "List Subscriptions",
-        "Get Customer",
-        "List Products",
-        "Create Customer",
-        "Create Transaction",
-        "Cancel Subscription",
-        "List Customers"
-      ]
+    "transaction": {
+      "fields": {
+        "action": {
+          "options": [
+            "List Transactions",
+            "Get Transaction",
+            "List Subscriptions",
+            "Get Customer",
+            "List Products",
+            "Create Customer",
+            "Create Transaction",
+            "Cancel Subscription",
+            "List Customers"
+          ]
+        },
+        "priceId": {
+          "type": "string",
+          "label": "Price ID",
+          "description": "Price ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Transaction"]
+          }
+        },
+        "quantity": {
+          "type": "number",
+          "label": "Quantity",
+          "default": 1,
+          "validation": {
+            "min": 1
+          },
+          "description": "Item quantity.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Transaction"]
+          }
+        }
+      }
     },
-    "email": {
-      "type": "string",
-      "label": "Email",
-      "description": "Customer email. Used by: Create Customer."
+    "customer": {
+      "fields": {
+        "customerId": {
+          "showWhen": {
+            "in": ["Get Customer", "Create Transaction"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "description": "Customer email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "Customer name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        }
+      }
     },
-    "name": {
-      "type": "string",
-      "label": "Name",
-      "description": "Customer name. Used by: Create Customer."
-    },
-    "subscriptionId": {
-      "type": "string",
-      "label": "Subscription ID",
-      "description": "Subscription ID. Used by: Cancel Subscription."
-    },
-    "priceId": {
-      "type": "string",
-      "label": "Price ID",
-      "description": "Price ID. Used by: Create Transaction."
-    },
-    "quantity": {
-      "type": "number",
-      "label": "Quantity",
-      "default": 1,
-      "validation": {
-        "min": 1
-      },
-      "description": "Item quantity. Used by: Create Transaction."
+    "subscription": {
+      "label": "Subscription",
+      "fields": {
+        "subscriptionId": {
+          "type": "string",
+          "label": "Subscription ID",
+          "description": "Subscription ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Subscription"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://developer.paddle.com/api-reference/overview",

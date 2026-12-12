@@ -7,70 +7,114 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": [
-        "Add Subscriber",
-        "Update Subscriber",
-        "Get Subscriber",
-        "List Members",
-        "Create Campaign"
-      ],
-      "description": "The Mailchimp action to perform."
+    "subscriber": {
+      "label": "Subscriber",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Add Subscriber",
+            "Update Subscriber",
+            "Get Subscriber",
+            "List Members",
+            "Create Campaign"
+          ],
+          "description": "The Mailchimp action to perform."
+        },
+        "listId": {
+          "type": "string",
+          "label": "List ID",
+          "required": true,
+          "description": "Audience/list ID."
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "subscriber@example.com",
+          "description": "Subscriber email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Subscriber", "Update Subscriber", "Get Subscriber"]
+          }
+        },
+        "mergeFields": {
+          "type": "json",
+          "label": "Merge Fields",
+          "description": "Merge fields e.g. {\"FNAME\": \"John\"}.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Subscriber", "Update Subscriber"]
+          }
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "options": ["subscribed", "unsubscribed", "pending", "cleaned"],
+          "description": "Subscriber status.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Subscriber", "Update Subscriber"]
+          }
+        }
+      }
     },
-    "listId": {
-      "type": "string",
-      "label": "List ID",
-      "required": true,
-      "description": "Audience/list ID."
+    "campaign": {
+      "label": "Campaign",
+      "fields": {
+        "campaignType": {
+          "type": "select",
+          "label": "Campaign Type",
+          "options": ["regular", "plaintext"],
+          "description": "Campaign type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Campaign subject line.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "fromName": {
+          "type": "string",
+          "label": "From Name",
+          "description": "Sender name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "label": "Reply-To",
+          "placeholder": "reply@example.com",
+          "description": "Reply-to email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        }
+      }
     },
-    "email": {
-      "type": "string",
-      "label": "Email",
-      "placeholder": "subscriber@example.com",
-      "description": "Subscriber email address. Used by: Add Subscriber, Update Subscriber, Get Subscriber."
-    },
-    "mergeFields": {
-      "type": "json",
-      "label": "Merge Fields",
-      "description": "Merge fields e.g. {\"FNAME\": \"John\"}. Used by: Add Subscriber, Update Subscriber."
-    },
-    "status": {
-      "type": "select",
-      "label": "Status",
-      "options": ["subscribed", "unsubscribed", "pending", "cleaned"],
-      "description": "Subscriber status. Used by: Add Subscriber, Update Subscriber."
-    },
-    "campaignType": {
-      "type": "select",
-      "label": "Campaign Type",
-      "options": ["regular", "plaintext"],
-      "description": "Campaign type. Used by: Create Campaign."
-    },
-    "subject": {
-      "type": "string",
-      "label": "Subject",
-      "description": "Campaign subject line. Used by: Create Campaign."
-    },
-    "fromName": {
-      "type": "string",
-      "label": "From Name",
-      "description": "Sender name. Used by: Create Campaign."
-    },
-    "replyTo": {
-      "type": "string",
-      "label": "Reply-To",
-      "placeholder": "reply@example.com",
-      "description": "Reply-to email. Used by: Create Campaign."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "MAILCHIMP_API_KEY",
-      "description": "Mailchimp API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "MAILCHIMP_API_KEY",
+          "description": "Mailchimp API key."
+        }
+      }
     }
   },
   "outputSchema": {

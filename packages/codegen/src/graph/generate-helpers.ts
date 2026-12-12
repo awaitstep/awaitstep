@@ -161,7 +161,10 @@ function templateNodeCode(
   if (templateResolver) {
     const template = templateResolver.getTemplate(node.type, node.provider)
     if (template) {
-      const options = { runtime: templateResolver.getRuntime?.(node.type) }
+      const options = {
+        runtime: templateResolver.getRuntime?.(node.type),
+        configSchema: templateResolver.getConfigSchema?.(node.type),
+      }
       // Every template node is its own module, workflow or function, top
       // level or in a container: the entry imports and calls it, so template
       // code never piles up in the entry file.

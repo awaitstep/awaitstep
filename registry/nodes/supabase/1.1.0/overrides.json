@@ -3,26 +3,54 @@
   "description": "Read and write Supabase rows, call RPC functions, and count results",
   "tags": ["supabase", "database", "postgres", "rows", "rpc"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Insert Row",
-        "Select Rows",
-        "Update Rows",
-        "Delete Rows",
-        "Upsert Row",
-        "Count Rows",
-        "RPC"
-      ]
+    "rows": {
+      "fields": {
+        "action": {
+          "options": [
+            "Insert Row",
+            "Select Rows",
+            "Update Rows",
+            "Delete Rows",
+            "Upsert Row",
+            "Count Rows",
+            "RPC"
+          ]
+        },
+        "data": {
+          "showWhen": {
+            "in": ["Insert Row", "Update Rows", "Upsert Row"]
+          }
+        },
+        "filter": {
+          "showWhen": {
+            "in": ["Select Rows", "Update Rows", "Delete Rows", "Count Rows"]
+          }
+        }
+      }
     },
-    "functionName": {
-      "type": "string",
-      "label": "Function Name",
-      "description": "Postgres function name. Used by: RPC."
-    },
-    "args": {
-      "type": "json",
-      "label": "Arguments",
-      "description": "Function arguments. Used by: RPC."
+    "rpc": {
+      "label": "RPC",
+      "fields": {
+        "functionName": {
+          "type": "string",
+          "label": "Function Name",
+          "description": "Postgres function name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["RPC"]
+          }
+        },
+        "args": {
+          "type": "json",
+          "label": "Arguments",
+          "description": "Function arguments.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["RPC"]
+          }
+        }
+      }
     }
   },
   "docsUrl": "https://supabase.com/docs/reference/javascript/introduction",

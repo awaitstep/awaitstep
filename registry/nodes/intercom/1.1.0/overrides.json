@@ -3,33 +3,64 @@
   "description": "Manage Intercom contacts and conversations",
   "tags": ["intercom", "customer-support", "messaging", "contacts"],
   "configSchema": {
-    "action": {
-      "options": [
-        "Create Contact",
-        "Get Contact",
-        "Send Message",
-        "List Conversations",
-        "Reply to Conversation",
-        "List Contacts",
-        "Tag Contact",
-        "Close Conversation",
-        "List Admins"
-      ]
+    "contact": {
+      "fields": {
+        "action": {
+          "options": [
+            "Create Contact",
+            "Get Contact",
+            "Send Message",
+            "List Conversations",
+            "Reply to Conversation",
+            "List Contacts",
+            "Tag Contact",
+            "Close Conversation",
+            "List Admins"
+          ]
+        },
+        "contactId": {
+          "showWhen": {
+            "in": ["Get Contact", "Send Message", "Tag Contact"]
+          }
+        },
+        "tagId": {
+          "type": "string",
+          "label": "Tag ID",
+          "description": "Tag ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Tag Contact"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 150
+          },
+          "description": "Maximum contacts.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Contacts"]
+          }
+        }
+      }
     },
-    "tagId": {
-      "type": "string",
-      "label": "Tag ID",
-      "description": "Tag ID. Used by: Tag Contact."
-    },
-    "limit": {
-      "type": "number",
-      "label": "Limit",
-      "default": 20,
-      "validation": {
-        "min": 1,
-        "max": 150
-      },
-      "description": "Maximum contacts. Used by: List Contacts."
+    "conversation": {
+      "fields": {
+        "conversationId": {
+          "showWhen": {
+            "in": ["Reply to Conversation", "Close Conversation"]
+          }
+        },
+        "adminId": {
+          "showWhen": {
+            "in": ["Send Message", "Reply to Conversation", "Close Conversation"]
+          }
+        }
+      }
     }
   },
   "outputSchema": {

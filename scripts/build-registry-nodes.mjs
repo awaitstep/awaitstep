@@ -18,9 +18,18 @@ const cmp = (a, b) => {
   for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0)
   return 0
 }
+// The same rules as registry/scripts/merge.ts: objects merge key by key, and
+// `null` removes the key, so a version can move or drop a field.
 const merge = (base, over) => {
   const out = { ...base }
   for (const [k, v] of Object.entries(over ?? {})) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+      throw new Error('Unsafe override key: ' + k)
+    }
+    if (v === null) {
+      delete out[k]
+      continue
+    }
     out[k] =
       v &&
       typeof v === 'object' &&
@@ -32,6 +41,19 @@ const merge = (base, over) => {
         : v
   }
   return out
+}
+
+// A node's fields across its tabs (`{ tab: { label, fields } }`), in order. A
+// schema written before tabs is one flat field map.
+const fieldsOf = (schema) => {
+  const values = Object.values(schema ?? {})
+  const tabbed = values.some(
+    (v) => v && typeof v === 'object' && v.fields && typeof v.fields === 'object',
+  )
+  if (!tabbed) return Object.entries(schema ?? {})
+  return values.flatMap((tab) =>
+    tab && tab.fields && typeof tab.fields === 'object' ? Object.entries(tab.fields) : [],
+  )
 }
 
 const rows = []
@@ -48,15 +70,20 @@ for (const dir of readdirSync(NODES).sort()) {
     overPath && existsSync(overPath)
       ? merge(base, JSON.parse(readFileSync(overPath, 'utf8')))
       : base
-  const schema = def.configSchema ?? {}
   const required = []
   const optional = []
   const env = []
-  for (const [field, spec] of Object.entries(schema)) {
+  for (const [field, spec] of fieldsOf(def.configSchema)) {
     if (spec && spec.envVarName) env.push(spec.envVarName)
     if (spec && spec.required) {
       const options = Array.isArray(spec.options) ? ' (' + spec.options.join(' | ') + ')' : ''
-      required.push(field + options)
+      // A hidden field is never required: say which values of the field it
+      // watches make it show.
+      const when =
+        spec.showWhen && Array.isArray(spec.showWhen.in)
+          ? ' (only when ' + spec.showWhen.field + ' is ' + spec.showWhen.in.join(' | ') + ')'
+          : ''
+      required.push(field + options + when)
     } else optional.push(field)
   }
   rows.push({
@@ -107,6 +134,9 @@ const head = [
   '',
   'Rules that bite:',
   '',
+  "- **A node's fields are grouped into tabs, and each field shows only for the actions that use it.**",
+  '  The node definition carries a ' + T('showWhen') + ' on such a field; a field that does not',
+  '  apply to the chosen action is hidden and is not sent to the node.',
   '- **' +
     T('action') +
     ' options are exact labels** (' +

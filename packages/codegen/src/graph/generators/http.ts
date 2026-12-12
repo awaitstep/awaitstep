@@ -1,3 +1,4 @@
+import { httpRequestDefinition, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
 import { generateStepConfig } from './config.js'
@@ -27,7 +28,9 @@ export function generateHttp(
   const url = node.data.url instanceof FieldExpression ? node.data.url : String(node.data.url ?? '')
   const headers = recordField(node.data.headers)
   const queryParams = recordField(node.data.queryParams)
-  const body = node.data.body
+  // A field the method hides (a GET's Body) is not sent, though its value stays.
+  const visible = visibleFields(httpRequestDefinition, node.data)
+  const body = Object.hasOwn(visible, 'body') ? node.data.body : undefined
   const bodyExpression = typeof body === 'string' ? body : body ? String(body) : ''
   const jsonBody = typeof body === 'string' && isJsonLiteralBody(body)
 

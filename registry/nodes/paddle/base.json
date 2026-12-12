@@ -7,41 +7,64 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": [
-        "List Transactions",
-        "Get Transaction",
-        "List Subscriptions",
-        "Get Customer",
-        "List Products"
-      ],
-      "description": "The Paddle action to perform."
+    "transaction": {
+      "label": "Transaction",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "List Transactions",
+            "Get Transaction",
+            "List Subscriptions",
+            "Get Customer",
+            "List Products"
+          ],
+          "description": "The Paddle action to perform."
+        },
+        "transactionId": {
+          "type": "string",
+          "label": "Transaction ID",
+          "description": "Transaction ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Transaction"]
+          }
+        }
+      }
     },
-    "transactionId": {
-      "type": "string",
-      "label": "Transaction ID",
-      "description": "Transaction ID. Used by: Get Transaction."
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "customerId": {
+          "type": "string",
+          "label": "Customer ID",
+          "description": "Customer ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Customer"]
+          }
+        }
+      }
     },
-    "customerId": {
-      "type": "string",
-      "label": "Customer ID",
-      "description": "Customer ID. Used by: Get Customer."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "PADDLE_API_KEY",
-      "description": "Paddle API key."
-    },
-    "sandbox": {
-      "type": "boolean",
-      "label": "Sandbox",
-      "default": false,
-      "description": "Use sandbox environment."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "sandbox": {
+          "type": "boolean",
+          "label": "Sandbox",
+          "default": false,
+          "description": "Use sandbox environment."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "PADDLE_API_KEY",
+          "description": "Paddle API key."
+        }
+      }
     }
   },
   "outputSchema": {

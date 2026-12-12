@@ -7,51 +7,92 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Create Page", "Get Page", "Update Page", "Query Database"],
-      "description": "The Notion API action to perform."
+    "page": {
+      "label": "Page",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Create Page", "Get Page", "Update Page", "Query Database"],
+          "description": "The Notion API action to perform."
+        },
+        "pageId": {
+          "type": "string",
+          "label": "Page ID",
+          "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+          "description": "Notion page ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Page", "Update Page"]
+          }
+        },
+        "properties": {
+          "type": "json",
+          "label": "Properties",
+          "description": "Page properties object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Page", "Update Page"]
+          }
+        },
+        "content": {
+          "type": "string",
+          "label": "Content",
+          "description": "Plain text paragraph to add as page content.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Page"]
+          }
+        },
+        "filter": {
+          "type": "json",
+          "label": "Filter",
+          "description": "Notion filter object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Database"]
+          }
+        },
+        "sorts": {
+          "type": "json",
+          "label": "Sorts",
+          "description": "Notion sorts array.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Database"]
+          }
+        }
+      }
     },
-    "databaseId": {
-      "type": "string",
-      "label": "Database ID",
-      "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-      "description": "Notion database ID. Used by: Create Page (as parent), Query Database."
+    "database": {
+      "label": "Database",
+      "fields": {
+        "databaseId": {
+          "type": "string",
+          "label": "Database ID",
+          "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+          "description": "Notion database ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Page", "Query Database"]
+          }
+        }
+      }
     },
-    "pageId": {
-      "type": "string",
-      "label": "Page ID",
-      "placeholder": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-      "description": "Notion page ID. Used by: Get Page, Update Page."
-    },
-    "properties": {
-      "type": "json",
-      "label": "Properties",
-      "description": "Page properties object. Used by: Create Page, Update Page."
-    },
-    "content": {
-      "type": "string",
-      "label": "Content",
-      "description": "Plain text paragraph to add as page content. Used by: Create Page."
-    },
-    "filter": {
-      "type": "json",
-      "label": "Filter",
-      "description": "Notion filter object. Used by: Query Database."
-    },
-    "sorts": {
-      "type": "json",
-      "label": "Sorts",
-      "description": "Notion sorts array. Used by: Query Database."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "NOTION_API_KEY",
-      "description": "Notion integration token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "NOTION_API_KEY",
+          "description": "Notion integration token."
+        }
+      }
     }
   },
   "outputSchema": {

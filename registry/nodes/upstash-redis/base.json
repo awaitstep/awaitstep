@@ -7,58 +7,98 @@
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["GET", "SET", "DEL", "HSET", "HGET", "LPUSH", "LRANGE", "INCR"],
-      "description": "The Redis command to execute."
-    },
     "key": {
-      "type": "string",
       "label": "Key",
-      "required": true,
-      "placeholder": "mykey",
-      "description": "Redis key. Used by: all actions."
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["GET", "SET", "DEL", "HSET", "HGET", "LPUSH", "LRANGE", "INCR"],
+          "description": "The Redis command to execute."
+        },
+        "key": {
+          "type": "string",
+          "label": "Key",
+          "required": true,
+          "placeholder": "mykey",
+          "description": "Redis key."
+        },
+        "ex": {
+          "type": "number",
+          "label": "TTL (seconds)",
+          "description": "TTL in seconds.",
+          "showWhen": {
+            "field": "action",
+            "in": ["SET"]
+          }
+        }
+      }
     },
     "value": {
-      "type": "string",
       "label": "Value",
-      "description": "Value. Used by: SET, LPUSH."
+      "fields": {
+        "value": {
+          "type": "string",
+          "label": "Value",
+          "description": "Value.",
+          "showWhen": {
+            "field": "action",
+            "in": ["SET", "HSET", "LPUSH"]
+          }
+        },
+        "field": {
+          "type": "string",
+          "label": "Field",
+          "description": "Hash field.",
+          "showWhen": {
+            "field": "action",
+            "in": ["HSET", "HGET"]
+          }
+        }
+      }
     },
-    "field": {
-      "type": "string",
-      "label": "Field",
-      "description": "Hash field. Used by: HSET, HGET."
+    "scan": {
+      "label": "Scan",
+      "fields": {
+        "start": {
+          "type": "number",
+          "label": "Range Start",
+          "description": "Range start index.",
+          "showWhen": {
+            "field": "action",
+            "in": ["LRANGE"]
+          }
+        },
+        "stop": {
+          "type": "number",
+          "label": "Range Stop",
+          "description": "Range stop index.",
+          "showWhen": {
+            "field": "action",
+            "in": ["LRANGE"]
+          }
+        }
+      }
     },
-    "start": {
-      "type": "number",
-      "label": "Range Start",
-      "description": "Range start index. Used by: LRANGE."
-    },
-    "stop": {
-      "type": "number",
-      "label": "Range Stop",
-      "description": "Range stop index. Used by: LRANGE."
-    },
-    "ex": {
-      "type": "number",
-      "label": "TTL (seconds)",
-      "description": "TTL in seconds. Used by: SET."
-    },
-    "restUrl": {
-      "type": "secret",
-      "label": "REST URL",
-      "required": true,
-      "envVarName": "UPSTASH_REDIS_REST_URL",
-      "description": "Upstash Redis REST URL."
-    },
-    "restToken": {
-      "type": "secret",
-      "label": "REST Token",
-      "required": true,
-      "envVarName": "UPSTASH_REDIS_REST_TOKEN",
-      "description": "Upstash Redis REST token."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "restUrl": {
+          "type": "secret",
+          "label": "REST URL",
+          "required": true,
+          "envVarName": "UPSTASH_REDIS_REST_URL",
+          "description": "Upstash Redis REST URL."
+        },
+        "restToken": {
+          "type": "secret",
+          "label": "REST Token",
+          "required": true,
+          "envVarName": "UPSTASH_REDIS_REST_TOKEN",
+          "description": "Upstash Redis REST token."
+        }
+      }
     }
   },
   "outputSchema": {

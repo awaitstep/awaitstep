@@ -9,6 +9,8 @@ import type {
 import { isIdentifierName } from './identifiers.js'
 import { GENERATED_BODY_NAMES } from './generated-names.js'
 import { isBuiltinNodeType } from './types.js'
+import { bundledNodeDefinitions } from './bundled-nodes/index.js'
+import { configFields, controlValueRule, invalidControlFields } from './field-visibility.js'
 import { builtinNodeDataSchemas, scriptIRSchema, workflowIRSchema } from './schema.js'
 import { validateDependencySpecs } from './dependencies.js'
 import { validateProjectFiles } from './project-files.js'
@@ -236,6 +238,25 @@ export function validateNodeData(
           nodeId: node.id,
         })
       }
+    }
+  }
+
+  // A field other fields' visibility depends on holds a value of its own
+  // kind, or the checks and the generated code would read it differently (a
+  // lowercase "post" drops the body; a "false" string skips the timeout's
+  // check but still waits). A loop's type has its own rule below.
+  const definition = bundledNodeDefinitions.find((def) => def.id === node.type)
+  if (definition) {
+    const fields = configFields(definition)
+    for (const fieldId of invalidControlFields(definition, node.data)) {
+      if (node.type === 'loop' && fieldId === 'loopType') continue
+      const field = fields[fieldId]!
+      const value = node.data[fieldId]
+      errors.push({
+        path: `nodes.${node.id}.data.${fieldId}`,
+        message: `"${node.name}" has ${field.label} ${JSON.stringify(value)}; ${controlValueRule(field, value)}`,
+        nodeId: node.id,
+      })
     }
   }
 

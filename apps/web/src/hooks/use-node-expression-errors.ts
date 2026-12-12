@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { ConfigField } from '@awaitstep/ir'
+import type { ConfigSchemaSource } from '@awaitstep/ir'
 import { useShallow } from 'zustand/react/shallow'
 import { expressionScopes } from '@awaitstep/codegen'
 import { fieldExpressionErrors } from '../lib/expressions/field-errors'
@@ -16,7 +16,7 @@ const NONE: Readonly<Record<string, string>> = Object.freeze(Object.create(null)
 export function useNodeExpressionErrors(
   nodeId: string | undefined,
   data: Readonly<Record<string, unknown>>,
-  configSchema?: Readonly<Record<string, ConfigField>>,
+  configSchema?: ConfigSchemaSource,
 ): Readonly<Record<string, string>> {
   const { nodes, edges } = useWorkflowStore(useShallow((s) => ({ nodes: s.nodes, edges: s.edges })))
   const scopes = useMemo(

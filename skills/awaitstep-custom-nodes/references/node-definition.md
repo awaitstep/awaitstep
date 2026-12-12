@@ -1,8 +1,9 @@
 # The custom node definition
 
-`node.json` is a `NodeDefinition`. The Library schema is strict: an unknown key
-is refused. `author`, `license` and `providers` have defaults, so a small node
-can omit them.
+`node.json` is a `NodeDefinition`. Its top level is strict: a misspelt
+definition key is refused. Keys inside a tab or a field that this version does
+not know are ignored, so a newer node still loads. `author`, `license` and
+`providers` have defaults, so a small node can omit them.
 
 ## The object
 
@@ -37,7 +38,7 @@ can omit them.
 | `docsUrl`                                        | no       | Must be a URL                                                                |
 | `author`                                         | no       | Defaults to `custom`                                                         |
 | `license`                                        | no       | Defaults to `UNLICENSED`                                                     |
-| `configSchema`                                   | yes      | Config fields, below                                                         |
+| `configSchema`                                   | yes      | Config tabs, below                                                           |
 | `outputSchema`                                   | yes      | Output fields, below                                                         |
 | `providers`                                      | no       | Defaults to `["cloudflare"]`; name only platforms with a template            |
 | `dependencies`                                   | no       | npm package name → version range; the template may import these              |
@@ -49,55 +50,89 @@ Categories: `Payments`, `Email`, `Messaging`, `Database`, `Storage`, `AI`,
 `Control Flow`, `Internal`, `CRM`, `Analytics`, `Developer Tools`,
 `Project Management`, `E-commerce`, `Customer Support`, `Forms`.
 
-## Config fields
+## Config tabs
 
-Each key of `configSchema` is a field:
+`configSchema` maps a tab id to a tab: a `label` and its `fields`. Tabs appear
+in the order written. Name each tab after the node's own subject (`Message`,
+`Account`), not a generic set, and keep keys and tokens in a tab of their own.
+Two to four tabs is the shape; a node with one tab shows no tab bar.
 
 ```json
 {
-  "action": {
-    "type": "select",
-    "label": "Action",
-    "required": true,
-    "options": ["Current weather", "Forecast"],
-    "default": "Current weather"
-  },
-  "city": {
-    "type": "string",
-    "label": "City",
-    "required": true,
-    "description": "City name",
-    "placeholder": "Amsterdam",
-    "validation": { "minLength": 1, "maxLength": 80 }
-  },
-  "apiKey": {
-    "type": "secret",
-    "label": "API key",
-    "required": true,
-    "envVarName": "WEATHER_API_KEY"
+  "configSchema": {
+    "weather": {
+      "label": "Weather",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Current weather", "Forecast"],
+          "default": "Current weather"
+        },
+        "city": {
+          "type": "string",
+          "label": "City",
+          "required": true,
+          "description": "City name",
+          "placeholder": "Amsterdam",
+          "validation": { "minLength": 1, "maxLength": 80 }
+        },
+        "days": {
+          "type": "number",
+          "label": "Days",
+          "default": 3,
+          "showWhen": { "field": "action", "in": ["Forecast"] }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API key",
+          "required": true,
+          "envVarName": "WEATHER_API_KEY"
+        }
+      }
+    }
   }
 }
 ```
 
-| Type          | UI control        | Notes                                         |
-| ------------- | ----------------- | --------------------------------------------- |
-| `string`      | Text input        |                                               |
-| `textarea`    | Multi-line text   |                                               |
-| `number`      | Numeric input     | `validation.min` / `max`                      |
-| `boolean`     | Toggle            |                                               |
-| `select`      | Dropdown          | `options` required, non-empty                 |
-| `multiselect` | Multi-select      | `options` required, non-empty                 |
-| `secret`      | Masked input      | `envVarName` required; reads `ctx.env.<NAME>` |
-| `code`        | Monaco TypeScript | `ctx.config` receives the text                |
-| `json`        | Monaco JSON       |                                               |
-| `expression`  | Expression picker | `{{…}}` resolved before the template          |
+Field names are unique across every tab. The node's saved data stays one flat
+object, so a saved workflow, a template or an expression never changes when a
+field moves between tabs. Publishing refuses one field name on two tabs, a
+`showWhen` naming a field the node does not declare, and a tab named `retries`
+or `output` (those two are added for you).
+
+Each field is:
+
+| Type          | UI control        | Notes                                            |
+| ------------- | ----------------- | ------------------------------------------------ |
+| `string`      | Text input        |                                                  |
+| `textarea`    | Multi-line text   | `language`: `sql` or `json`                      |
+| `number`      | Numeric input     | `validation.min` / `max`                         |
+| `boolean`     | Toggle            |                                                  |
+| `select`      | Dropdown          | `options` required, non-empty                    |
+| `multiselect` | Multi-select      | `options` required, non-empty                    |
+| `secret`      | Masked input      | `envVarName` required; reads `ctx.env.<NAME>`    |
+| `code`        | Monaco TypeScript | `language`: `json` when the text is JSON         |
+| `json`        | Monaco JSON       | `flatObject: true` when it holds key–value pairs |
+| `expression`  | Expression picker | `{{…}}` resolved before the template             |
 
 `validation` is `{ min, max, minLength, maxLength, pattern, format }`, with
 `format` one of `email`, `url`, `uuid`, `date`, `date-time`, `duration`.
 
-The schema does not reject a `select`/`multiselect` without `options`, nor a
-`secret` without `envVarName`. The editor renders no choices for the first and
-cannot bind the second, so treat both as required.
+`showWhen` is `{ "field": "<another field>", "in": [<values>] }`: the field shows
+only while that field holds one of those values. Put the action picker in the
+first tab and give each field that only some actions use a `showWhen`, instead
+of writing "Used by: …" in its description. A hidden field is never required,
+and codegen does not pass it to the template; its saved value stays on the node.
+
+`flatObject` on a `json` field says it holds an object of plain key–value pairs,
+so the editor can draw rows rather than raw JSON.
 
 `inline`, `export` and `exportAs` are reserved and may not be config fields:
 codegen uses them for placement and response export.
