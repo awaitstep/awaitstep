@@ -459,21 +459,23 @@ describe('sub_workflow validation', () => {
     expect(result.ok).toBe(true)
   })
 
-  it('rejects sub_workflow without workflowId', () => {
+  it.each([
+    [{ target: 'awaitstep' }, 'nodes.sub.data.workflowId', 'Pick a workflow to call.'],
+    [
+      { target: 'cloudflare', params: { cf: { scriptName: 'billing', workflowName: 'charge' } } },
+      'nodes.sub.data.params.cf.className',
+      'Enter the class the Worker exports.',
+    ],
+  ])('refuses a Call Workflow that names no target (%j)', (data, path, message) => {
     const result = validateIR({
       metadata: meta,
-      nodes: [
-        node('sub', {
-          type: 'sub_workflow',
-          data: { workflowName: 'order-fulfillment' },
-        }),
-      ],
+      nodes: [node('sub', { type: 'sub_workflow', data })],
       edges: [],
       entryNodeId: 'sub',
     })
     expect(result.ok).toBe(false)
     if (!result.ok) {
-      expect(result.errors.some((e) => e.message.includes('target workflow'))).toBe(true)
+      expect(result.errors).toContainEqual({ path, message: `"sub": ${message}`, nodeId: 'sub' })
     }
   })
 })

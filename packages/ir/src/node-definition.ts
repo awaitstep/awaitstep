@@ -9,6 +9,7 @@ export type FieldType =
   | 'json'
   | 'expression'
   | 'textarea'
+  | 'callTarget'
 
 /** The languages a text field can say it holds: the editor highlights it. */
 export type FieldLanguage = 'sql' | 'json'
@@ -28,6 +29,16 @@ export interface FieldValidation {
   maxLength?: number
   pattern?: string
   format?: 'email' | 'url' | 'uuid' | 'date' | 'date-time' | 'duration'
+}
+
+/** What a call node's target field picks: another workflow, or a function. */
+export type CallTargetArtifact = 'workflow' | 'script'
+
+/** One known key of a `json` field's object, drawn as its own input (`cf.binding`). */
+export interface ConfigFieldKey {
+  label: string
+  description?: string
+  placeholder?: string
 }
 
 export interface ConfigField {
@@ -55,6 +66,18 @@ export interface ConfigField {
   control?: string
   envVarName?: string
   validation?: FieldValidation
+  /**
+   * A `callTarget` field: what it picks. Its value is where the target is
+   * deployed (`awaitstep` or `cloudflare`); the control also writes the
+   * picked id (`workflowId` / `scriptId`) or the typed Cloudflare names
+   * (`params.cf`).
+   */
+  targetKind?: CallTargetArtifact
+  /**
+   * A `json` field whose object has known keys, by dotted path into it: each
+   * is drawn as its own text input, and keys not listed keep their values.
+   */
+  keys?: Record<string, ConfigFieldKey>
 }
 
 /** One tab of a node's settings: a label and the fields it holds, in order. */

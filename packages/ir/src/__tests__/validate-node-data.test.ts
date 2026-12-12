@@ -43,7 +43,7 @@ describe('validateNodeData', () => {
       'sub_workflow',
       { workflowId: 'w', waitForCompletion: 'false', timeout: '{{nope.x}}' },
       'waitForCompletion',
-      '"Node" has Wait for Completion "false"; use true or false',
+      '"Node" has Wait for it to finish "false"; use true or false',
       false,
     ],
   ])(

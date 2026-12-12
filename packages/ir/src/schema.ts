@@ -115,10 +115,12 @@ const loopNodeDataSchema = z
 
 const breakNodeDataSchema = z.object({ condition: z.string().optional() }).catchall(z.unknown())
 
+const callTargetSideSchema = z.enum(['awaitstep', 'cloudflare'])
+
 const subWorkflowNodeDataSchema = z
   .object({
+    target: callTargetSideSchema.optional(),
     workflowId: z.string().optional(),
-    workflowName: z.string().optional(),
     input: z.string().optional(),
     waitForCompletion: z.boolean().optional(),
     timeout: z.string().optional(),
@@ -130,8 +132,8 @@ const subWorkflowNodeDataSchema = z
 
 const subScriptNodeDataSchema = z
   .object({
+    target: callTargetSideSchema.optional(),
     scriptId: z.string().optional(),
-    workerName: z.string().optional(),
     method: z.enum(HTTP_METHODS).optional(),
     url: z.string().optional(),
     headers: openRecordSchema.optional(),

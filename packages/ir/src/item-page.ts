@@ -235,6 +235,21 @@ export interface ItemCallTarget extends ItemRunTarget {
   callable: boolean
 }
 
+/** A workflow or function a call node's picker lists: one the item may call. */
+export interface ItemCallOption {
+  id: string
+  name: string
+  /** The workspace that shares it; null when it is in the item's own. */
+  sharedFrom: string | null
+  /** Its workspace's slug, for the link that opens it. */
+  workspaceSlug: string
+  /** The accounts it is live on, with the version live there. */
+  liveOn: { account: string; version: number | null }[]
+}
+
+/** The target a call node picked, as its closed picker and summary line show it. */
+export type ItemCallPicked = Pick<ItemCallOption, 'id' | 'name' | 'workspaceSlug' | 'liveOn'>
+
 /** The canvas's open Bindings list. */
 export interface ItemBindings {
   /** The account its resources are set on; null while the project has none. */
