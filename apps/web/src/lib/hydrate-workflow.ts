@@ -197,13 +197,7 @@ export function buildWorkflowStoreState(
       }
     }
     if (irNodes && irEdges) {
-      // A Call Script node saved before the generic field existed carries
-      // `workerName`; surface it as `scriptId` so the config panel shows it.
-      const hydratedNodes = irNodes.map((irNode: WorkflowNode) =>
-        irNode.type === 'sub_script' && !irNode.data.scriptId && irNode.data.workerName
-          ? { ...irNode, data: { ...irNode.data, scriptId: irNode.data.workerName } }
-          : irNode,
-      )
+      const hydratedNodes: WorkflowNode[] = irNodes
       state.graphHash = options.graphHash ?? null
       state.nodes = hydratedNodes.map((irNode: WorkflowNode, i: number) => ({
         id: irNode.id,

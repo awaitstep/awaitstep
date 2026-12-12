@@ -14,6 +14,8 @@ export interface FrameTab {
   label: string
   /** A field in this tab has a problem: the tab gets a red dot. */
   problem: boolean
+  /** Not open yet: what the node calls has to be chosen first. */
+  disabled?: boolean
 }
 
 interface SettingsFrameProps {
@@ -91,7 +93,7 @@ export function SettingsFrame({
               <div className="px-4 pt-3.5">
                 <SegmentedTabList aria-label="Settings" className="max-w-full flex-wrap">
                   {tabs.map((tab) => (
-                    <SegmentedTab key={tab.id} value={tab.id}>
+                    <SegmentedTab key={tab.id} value={tab.id} disabled={tab.disabled}>
                       {tab.label}
                       {tab.problem && (
                         <span

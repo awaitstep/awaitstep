@@ -1,5 +1,6 @@
 import type { BranchCondition, ConfigSchemaSource, WorkflowNode } from '@awaitstep/ir'
 import {
+  callTargetProblems,
   isSleepUntilTimestamp,
   MAX_LOOP_COUNT,
   SLEEP_UNTIL_TIMESTAMP_RULE,
@@ -85,13 +86,12 @@ export function nodeProblems(node: WorkflowNode, expectedFunctionName?: string):
       break
     }
     case 'sub_workflow':
-      if (!String(node.data.workflowId ?? '').trim()) add('workflowId', 'Workflow is required')
-      break
     case 'sub_script':
-      if (!String(node.data.scriptId ?? node.data.workerName ?? '').trim()) {
-        add('scriptId', 'Script is required')
+      // The pick on AwaitStep, or the names typed on Cloudflare: what the save and deploy check too.
+      for (const problem of callTargetProblems(node)) add(problem.field, problem.message)
+      if (node.type === 'sub_script' && !String(node.data.url ?? '').trim()) {
+        add('url', 'Enter the path to call, such as /.')
       }
-      if (!String(node.data.url ?? '').trim()) add('url', 'URL is required')
       break
   }
   return problems

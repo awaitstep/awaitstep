@@ -1,6 +1,7 @@
 import type { NodeDefinition, NodeTab, WorkflowNode } from '@awaitstep/ir'
 import { isBuiltinNodeType, nodeTabs, STEP_SETTINGS_FIELDS } from '@awaitstep/ir'
 import { isExportableNodeType } from '@awaitstep/codegen'
+import { callTabsLocked, isCallTargetField } from './call-target'
 
 /**
  * How a tab is drawn: the node's own fields, a feature's layout (a step's
@@ -36,8 +37,13 @@ const VALUE_KINDS: ReadonlySet<string> = new Set([
   'sub_script',
 ])
 
-/** Kinds that run as a step whose retries the settings show: a step, a durable call, a library node. */
-function showsRetries(node: WorkflowNode): boolean {
+/**
+ * Kinds that run as a step whose retries the settings show: a step, a durable
+ * call, a library node, and Call Function in a workflow (in a function it runs
+ * inline, where nothing retries it).
+ */
+function showsRetries(node: WorkflowNode, kind: SettingsTabsOptions['kind']): boolean {
+  if (node.type === 'sub_script') return kind === 'workflow'
   return node.type === 'step' || node.type === 'http_request' || !isBuiltinNodeType(node.type)
 }
 
@@ -65,7 +71,7 @@ export function settingsTabs(
 ): SettingsTab[] {
   const tabs = nodeTabs(definition, node.data, {
     kind: options.kind === 'script' ? 'function' : 'workflow',
-    retries: showsRetries(node),
+    retries: showsRetries(node, options.kind),
     output: showsOutput(node, definition, options.kind),
   })
   const layouts = Object.hasOwn(PATH_TABS, node.type) ? PATH_TABS[node.type] : undefined
@@ -103,6 +109,10 @@ export function tabOfField(
 ): string | undefined {
   const declared = tabs.find((tab) => tab.role !== 'code' && Object.hasOwn(tab.fields, field))
   if (declared) return declared.id
+  // A call's pick and Cloudflare names are drawn by its target's control.
+  if (isCallTargetField(field)) {
+    return tabs.find((tab) => Object.values(tab.fields).some((f) => f.type === 'callTarget'))?.id
+  }
   const byRole = (role: SettingsTabRole) => tabs.find((tab) => tab.role === role)?.id
   if (field === 'code' && nodeType === 'step') return byRole('code')
   if (field === 'branches') return byRole('conditions')
@@ -125,8 +135,26 @@ export function tabsWithProblems(
   return marked
 }
 
-/** The tab to show: the one asked for while it is shown, else the first. */
-export function shownTab(requested: string | null, tabs: readonly SettingsTab[]): string | null {
-  if (requested && tabs.some((tab) => tab.id === requested)) return requested
-  return tabs[0]?.id ?? null
+/**
+ * The tabs that wait for a call node's target: every tab but the one choosing
+ * it, until something is picked or typed. None for any other node.
+ */
+export function lockedTabs(
+  node: Pick<WorkflowNode, 'type' | 'data'>,
+  tabs: readonly SettingsTab[],
+): Set<string> {
+  if (!callTabsLocked(node)) return new Set()
+  const target = tabs.find((tab) => Object.values(tab.fields).some((f) => f.type === 'callTarget'))
+  return new Set(tabs.filter((tab) => tab !== target).map((tab) => tab.id))
+}
+
+/** The tab to show: the one asked for while it is shown and open, else the first open one. */
+export function shownTab(
+  requested: string | null,
+  tabs: readonly SettingsTab[],
+  locked: ReadonlySet<string> = new Set(),
+): string | null {
+  const open = tabs.filter((tab) => !locked.has(tab.id))
+  if (requested && open.some((tab) => tab.id === requested)) return requested
+  return open[0]?.id ?? tabs[0]?.id ?? null
 }

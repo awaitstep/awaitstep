@@ -101,6 +101,13 @@ export function RetriesTab({ node, definition, onChange, errors }: RetriesTabPro
     )
   }
 
+  // Call Function in a workflow always runs as a step: its retries and timeout, nothing to switch.
+  if (node.type === 'sub_script') {
+    return (
+      <SettingsGrid node={node} fields={STEP_SETTINGS_FIELDS} onChange={onChange} errors={errors} />
+    )
+  }
+
   const inline = node.data.inline === true
   const inlineSwitch = <InlineSwitch checked={inline} onChange={handleInlineChange} />
 

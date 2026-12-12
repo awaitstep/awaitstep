@@ -316,6 +316,8 @@ export interface InstanceInfo {
   ext: Readonly<Record<string, JsonValue>>
   /** The ways in the sign-in page offers, as the API's auth setup registered them. */
   signInMethods?: AccountProviders
+  /** Call nodes name only what AwaitStep deployed: no Cloudflare side to switch to. */
+  strictCalls?: boolean
 }
 
 /**

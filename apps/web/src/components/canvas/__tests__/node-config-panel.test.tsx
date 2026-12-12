@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkflowStore } from '../../../stores/workflow-store'
 import { NodeConfigPanel } from '../node-config-panel'
@@ -301,10 +302,15 @@ describe('NodeConfigPanel: returning a value from a function', () => {
       id: 'sub_1',
       type: 'sub_workflow',
       name: 'Onboarding',
-      data: { workflowId: 'onboarding', workflowName: 'Onboarding' },
+      data: { target: 'awaitstep', workflowId: 'onboarding' },
     }
     select(sub as never, 'script')
-    const { unmount } = render(<NodeConfigPanel />)
+    // A call node's target tab reads what it picked through the query client.
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+    const withClient = (ui: React.ReactElement) => (
+      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    )
+    const { unmount } = render(withClient(<NodeConfigPanel />))
     await openTab('Output')
     const workflowToggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(workflowToggle).toHaveAttribute('aria-checked', 'true')
@@ -320,11 +326,11 @@ describe('NodeConfigPanel: returning a value from a function', () => {
         id: 'script_1',
         type: 'sub_script',
         name: 'Pricing',
-        data: { scriptId: 'pricing', url: 'https://example.com' },
+        data: { target: 'awaitstep', scriptId: 'pricing', url: '/' },
       } as never,
       'script',
     )
-    render(<NodeConfigPanel />)
+    render(withClient(<NodeConfigPanel />))
     await openTab('Output')
     expect(screen.getByRole('switch', { name: 'Return this value' })).toHaveAttribute(
       'aria-checked',
