@@ -1,5 +1,11 @@
-import { callTargetSide, cloudflareCallParams, pickedCallTarget } from '@awaitstep/ir'
+import {
+  callTargetSide,
+  cloudflareCallParams,
+  isIdentifierName,
+  pickedCallTarget,
+} from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
+import { FieldExpression } from './custom.js'
 
 /** The Cloudflare names only the Cloudflare side uses: left on the node when switching, never sent. */
 const TYPED_NAMES = ['scriptName', 'workflowName', 'className'] as const
@@ -42,4 +48,41 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined
+}
+
+/** What `Object.prototype` already names: never written as a key, or `__proto__` would set the prototype. */
+const INHERITED: ReadonlySet<string> = new Set(Object.getOwnPropertyNames(Object.prototype))
+
+/**
+ * A call's inputs as the object it sends: `{ email: lookup.email, seats: 2 }`.
+ * A value that held a `{{…}}` arrives compiled (its code is written as is);
+ * any other is the literal it holds, and an empty one is left out. Only names
+ * an input can have are written (validation refuses the rest).
+ */
+export function callInputsLiteral(inputs: Readonly<Record<string, unknown>>): string {
+  const entries: string[] = []
+  for (const [name, value] of Object.entries(inputs)) {
+    if (!isIdentifierName(name) || INHERITED.has(name)) continue
+    if (value === undefined || value === '') continue
+    const code = value instanceof FieldExpression ? value.code : jsonLiteral(value)
+    entries.push(`${name}: ${code}`)
+  }
+  return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`
+}
+
+/**
+ * A JSON value as a JS literal, as `JSON.stringify` writes it, except that a
+ * `__proto__` key is written computed: in a literal the plain key would set
+ * the object's prototype instead of sending the key.
+ */
+function jsonLiteral(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(jsonLiteral).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).map(([key, inner]) => {
+      const name = key === '__proto__' ? `[${JSON.stringify(key)}]` : JSON.stringify(key)
+      return `${name}:${jsonLiteral(inner)}`
+    })
+    return `{${entries.join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
 }

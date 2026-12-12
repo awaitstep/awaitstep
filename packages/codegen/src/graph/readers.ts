@@ -1,6 +1,9 @@
 import {
+  bundledNodeDefinitions,
   expressionRefNodeId,
   findExpressions,
+  hiddenFields,
+  type NodeDefinition,
   type ArtifactIR,
   type NodeId,
   type WorkflowIR,
@@ -45,6 +48,10 @@ const CODE_FIELDS: Readonly<Record<string, readonly string[]>> = {
 }
 const BRANCH_CODE_KEY = 'condition'
 
+const BUILTIN_DEFINITIONS: ReadonlyMap<string, NodeDefinition> = new Map(
+  bundledNodeDefinitions.map((definition) => [definition.id, definition]),
+)
+
 /**
  * Every place another node reads `nodeId`'s value: `{{…}}` references by
  * id or variable name, a step module's `inputs.<name>` reads, an inline
@@ -85,7 +92,9 @@ export function nodeReaders(
       if (name !== varName) declaredReads.set(readers[readers.length - 1]!, name)
     }
 
+    const hidden = hiddenOf(node)
     for (const found of findExpressions(node)) {
+      if (hidden?.has(found.dataKey)) continue
       if (expressionRefNodeId(found.ast.ref, allIds, idByName) !== nodeId) continue
       add(
         found.objectKey === undefined
@@ -155,14 +164,21 @@ function fieldPath(key: string, index?: number, arrayKey?: string): string {
 }
 
 /** The node's code-bearing strings, by field path. */
+/** A built-in node's fields its data hides (a GET's body, code a call's inputs replace): not run, so they read nothing. */
+function hiddenOf(node: WorkflowNode): Set<string> | undefined {
+  const definition = BUILTIN_DEFINITIONS.get(node.type)
+  return definition ? hiddenFields(definition, node.data) : undefined
+}
+
 function codeFields(node: WorkflowNode): Array<[string, string]> {
   const fields: Array<[string, string]> = []
   if (node.type === 'step' && node.data.inline === true && typeof node.data.code === 'string') {
     fields.push(['code', node.data.code])
   }
+  const hidden = hiddenOf(node)
   for (const key of CODE_FIELDS[node.type] ?? []) {
     const value = node.data[key]
-    if (typeof value === 'string') fields.push([key, value])
+    if (typeof value === 'string' && !hidden?.has(key)) fields.push([key, value])
   }
   if (node.type === 'branch' && Array.isArray(node.data.branches)) {
     node.data.branches.forEach((arm, index) => {
