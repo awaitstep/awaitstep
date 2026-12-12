@@ -4,7 +4,10 @@ import type { ExtensionSession } from '../extensions/types'
 import { setRunAddress } from '../lib/workflows/run-endpoint'
 
 /** What the signed-in layout hands the store: the instance, and what each extension says of the viewer. */
-export type InstanceState = Pick<InstanceInfo, 'features' | 'disabled' | 'runUrl' | 'ext'> & {
+export type InstanceState = Pick<
+  InstanceInfo,
+  'features' | 'disabled' | 'runUrl' | 'ext' | 'strictCalls'
+> & {
   /** Each enabled extension's `session` answer, by id. */
   sessions: Readonly<Record<string, ExtensionSession>>
 }
@@ -27,7 +30,7 @@ export const useInstanceStore = create<InstanceStore>((set, get) => ({
   disabled: [],
   ext: {},
   sessions: {},
-  setInstance: ({ features, disabled, runUrl, ext = {}, sessions = {} }) => {
+  setInstance: ({ features, disabled, runUrl, ext = {}, sessions = {}, strictCalls }) => {
     // The layout hands over the same loader data on every render: no change, no update.
     setRunAddress(runUrl)
     const current = get()
@@ -35,6 +38,7 @@ export const useInstanceStore = create<InstanceStore>((set, get) => ({
     if (!sameList(current.features, features)) next.features = features
     if (!sameList(current.disabled, disabled)) next.disabled = disabled
     if (current.runUrl !== runUrl) next.runUrl = runUrl
+    if (current.strictCalls !== strictCalls) next.strictCalls = strictCalls
     if (!sameJson(current.ext, ext)) next.ext = ext
     if (!sameJson(current.sessions, sessions)) next.sessions = sessions
     if (Object.keys(next).length > 0) set(next)

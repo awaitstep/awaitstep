@@ -859,8 +859,8 @@ describe('validateWorkflowForPublish', () => {
     })
   })
 
-  describe('sub_script nodes', () => {
-    const callNode = (workerName: string) =>
+  describe('call nodes', () => {
+    const callNode = (data: Record<string, unknown>) =>
       makeFlowNode({
         id: 'call',
         type: 'sub_script',
@@ -868,16 +868,29 @@ describe('validateWorkflowForPublish', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { workerName, method: 'POST', url: 'https://invoke/' },
+        data: { method: 'POST', url: '/', ...data },
       })
 
-    it('warns about an unselected worker without blocking the save', () => {
-      const result = validateWorkflowForPublish(makeMetadata(), [callNode('')], [])
-      const issue = result.issues.find((i) => i.nodeId === 'call')
-      expect(issue).toMatchObject({ severity: 'warning' })
-      expect(issue!.message).toContain('Select a script to deploy')
-      // Saving an unfinished node has to keep working; deploy is what refuses.
-      expect(result.canPublish).toBe(true)
+    // As the save's own IR check: what to call is picked or typed before it saves.
+    it.each([
+      [{ target: 'awaitstep', scriptId: '' }, 'Pick a function to call.'],
+      [{ target: 'cloudflare', params: {} }, 'Enter the Worker’s name.'],
+    ])('blocks the save until it names what to call (%o)', (data, message) => {
+      const result = validateWorkflowForPublish(makeMetadata(), [callNode(data)], [])
+      expect(result.issues.find((i) => i.nodeId === 'call')).toMatchObject({
+        severity: 'error',
+        message: expect.stringContaining(message),
+      })
+      expect(result.canPublish).toBe(false)
+    })
+
+    it('saves once it names what to call', () => {
+      const result = validateWorkflowForPublish(
+        makeMetadata(),
+        [callNode({ target: 'awaitstep', scriptId: 'fn-crm' })],
+        [],
+      )
+      expect(result.issues.filter((i) => i.nodeId === 'call')).toEqual([])
     })
   })
 })

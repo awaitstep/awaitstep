@@ -38,6 +38,7 @@ export function instanceFrom(body: unknown): InstanceInfo {
     registryUrl?: unknown
     ext?: unknown
     signInMethods?: unknown
+    strictCalls?: unknown
   } | null
   const features = Array.isArray(b?.features) ? b.features.filter(isExtensionId) : []
   const ext = b?.ext && typeof b.ext === 'object' ? (b.ext as Record<string, JsonValue>) : {}
@@ -51,6 +52,7 @@ export function instanceFrom(body: unknown): InstanceInfo {
     // Only the extensions it plugs in say anything.
     ext: Object.fromEntries(features.filter((id) => id in ext).map((id) => [id, ext[id]!])),
     ...(signInMethods && { signInMethods }),
+    ...(b?.strictCalls === true && { strictCalls: true }),
   }
 }
 

@@ -3,6 +3,8 @@ import type { SaveWarning } from './save-warnings'
 import type {
   ConnectionSummary as ApiConnectionSummary,
   ItemBindings,
+  ItemCallOption,
+  ItemCallPicked,
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
@@ -776,6 +778,22 @@ export function createApiClient(scope: () => ApiScope) {
 
     listItemCallTargets(id: string): Promise<ItemCallTarget[]> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/call-targets`))
+    },
+
+    listItemCallOptions(id: string, kind: 'workflow' | 'script'): Promise<ItemCallOption[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/call-options?kind=${kind}`))
+    },
+
+    getItemCallPicked(
+      id: string,
+      kind: 'workflow' | 'script',
+      target: string,
+    ): Promise<ItemCallPicked | null> {
+      return request(
+        withProject(
+          `/workflows/${pathSegment(id)}/page/call-picked?kind=${kind}&id=${encodeURIComponent(target)}`,
+        ),
+      )
     },
 
     getItemBindings(id: string): Promise<ItemBindings> {

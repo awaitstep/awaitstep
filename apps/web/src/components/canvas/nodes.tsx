@@ -4,6 +4,7 @@ import { NodeBase } from './node-base'
 import type { FlowNode } from '../../stores/workflow-store'
 import { useNodeRegistry } from '../../contexts/node-registry-context'
 import { isCustomNodeType } from '../../lib/node-categories'
+import { callSubtitle } from '../../lib/canvas/call-target'
 import type { BranchCondition } from '@awaitstep/ir'
 import { TriggerNode } from '../trigger/trigger-node'
 
@@ -122,7 +123,7 @@ export const SubWorkflowNode = memo(function SubWorkflowNode({
 }: NodeProps<FlowNode>) {
   const node = data.irNode
   if (node.type !== 'sub_workflow') return null
-  const workflowLabel = String(node.data.workflowName ?? node.data.workflowId ?? '')
+  const workflowLabel = callSubtitle(node)
   const wait = node.data.waitForCompletion !== false
   return (
     <NodeBase label={node.name} nodeType={node.type} selected={selected}>
@@ -139,7 +140,7 @@ export const SubWorkflowNode = memo(function SubWorkflowNode({
 export const SubScriptNode = memo(function SubScriptNode({ data, selected }: NodeProps<FlowNode>) {
   const node = data.irNode
   if (node.type !== 'sub_script') return null
-  const scriptName = String(node.data.scriptId ?? node.data.workerName ?? '')
+  const scriptName = callSubtitle(node)
   const method = String(node.data.method ?? 'POST')
   return (
     <NodeBase label={node.name} nodeType={node.type} selected={selected}>

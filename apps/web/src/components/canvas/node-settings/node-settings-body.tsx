@@ -26,6 +26,7 @@ import {
   RULE_REQUIRED_FIELDS,
 } from '../../../lib/canvas/node-problems'
 import {
+  lockedTabs,
   settingsTabs,
   shownTab,
   tabsWithProblems,
@@ -169,7 +170,8 @@ export function NodeSettingsBody({
   for (const problem of problems) errors[problem.field] ??= problem.message
   const tabs = definition ? settingsTabs(irNode, definition, { kind, codeInFile: embedded }) : []
   const marked = tabsWithProblems(Object.keys(errors), tabs, irNode.type)
-  const active = shownTab(requestedTab, tabs)
+  const locked = lockedTabs(irNode, tabs)
+  const active = shownTab(requestedTab, tabs, locked)
   const activeTab = tabs.find((tab) => tab.id === active)
   const messages = [
     ...problems.map((problem) => problem.message),
@@ -199,7 +201,13 @@ export function NodeSettingsBody({
         onDelete={embedded ? undefined : handleDelete}
         deleteDisabled={readOnly}
         onClose={onClose}
-        tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label, problem: marked.has(tab.id) }))}
+        tabs={tabs.map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          // A waiting tab's own problems aren't the next thing to fix.
+          problem: marked.has(tab.id) && !locked.has(tab.id),
+          disabled: locked.has(tab.id),
+        }))}
         activeTab={active}
         onTabChange={setRequestedTab}
         notice={<NodeNotice node={irNode} definition={definition} status={customNodesStatus} />}
@@ -339,6 +347,7 @@ function TabContent({
           readOnly={readOnly}
           errors={errors}
           requiredFields={ruleRequiredFields(node.type)}
+          nodeType={node.type}
         />
       )
   }

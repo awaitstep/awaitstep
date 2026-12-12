@@ -33,6 +33,11 @@ export const itemPageKeys = {
   deployInFlight: (id: string) => [...itemPageKey(id), 'deploy-in-flight'] as const,
   runTargets: (id: string) => [...itemPageKey(id), 'run-targets'] as const,
   callTargets: (id: string) => [...itemPageKey(id), 'call-targets'] as const,
+  /** A call node's picker list, by the kind its node calls. */
+  callOptions: (id: string, kind: string) => [...itemPageKey(id), 'call-options', kind] as const,
+  /** The target a call node picked, for its closed picker. */
+  callPicked: (id: string, kind: string, target: string) =>
+    [...itemPageKey(id), 'call-picked', kind, target] as const,
   bindings: (id: string) => [...itemPageKey(id), 'bindings'] as const,
   envVars: (id: string) => [...itemPageKey(id), 'env-vars'] as const,
   removal: (id: string) => [...itemPageKey(id), 'removal'] as const,

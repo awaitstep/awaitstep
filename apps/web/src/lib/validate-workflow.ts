@@ -1,6 +1,7 @@
 import type { Edge } from '@xyflow/react'
 import type { WorkflowMetadata, BranchCondition } from '@awaitstep/ir'
 import {
+  callTargetProblems,
   configFields,
   graphHasCycle,
   hiddenFields,
@@ -418,21 +419,10 @@ export function validateWorkflowForPublish(
         break
       }
 
-      case 'sub_workflow': {
-        const workflow = String(ir.data.workflowName ?? '')
-        const explicit = (ir.data.params as { cf?: { binding?: unknown } } | undefined)?.cf?.binding
-        if (!workflow.trim() && typeof explicit !== 'string') {
-          add('warning', id, name, 'Select a workflow to deploy.')
-        }
-        break
-      }
-
+      case 'sub_workflow':
       case 'sub_script': {
-        // A warning, not an error: an unconfigured node must stay saveable
-        // mid-authoring. The deploy refuses it — the provider derives an Env
-        // binding from the script name and cannot do that from nothing.
-        const script = String(ir.data.scriptId ?? ir.data.workerName ?? '')
-        if (!script.trim()) add('warning', id, name, 'Select a script to deploy.')
+        // An error, as the save's own IR check refuses it: what to call is picked or typed first.
+        for (const problem of callTargetProblems(ir)) add('error', id, name, problem.message)
         break
       }
 

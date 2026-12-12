@@ -376,9 +376,10 @@ function createDefaultNode(
     case 'sub_workflow':
       return {
         ...base,
+        name: 'Call workflow',
         data: {
+          target: 'awaitstep',
           workflowId: '',
-          workflowName: '',
           input: '',
           waitForCompletion: true,
           timeout: '5 minutes',
@@ -388,11 +389,12 @@ function createDefaultNode(
     case 'sub_script':
       return {
         ...base,
-        name: 'Call Script',
+        name: 'Call function',
         data: {
+          target: 'awaitstep',
           scriptId: '',
           method: 'POST',
-          url: 'https://invoke/',
+          url: '/',
           headers: {},
           body: '',
           retryLimit: 2,

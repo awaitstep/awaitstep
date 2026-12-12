@@ -14,9 +14,11 @@ import { SwitchField } from '../ui/switch-field'
 import { Textarea } from '../ui/textarea'
 import { ToggleChips } from '../ui/toggle-chips'
 import { ExpressionEditor } from './expression-editor'
+import { CallTargetField } from './call-target-field'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { useNodeFieldControl } from '../../extensions/node-field-control'
 import { fieldIsOptional, hasValue, optionLabel } from '../../lib/canvas/node-fields'
+import { paramAt, withParam } from '../../lib/canvas/call-target'
 import { cn } from '../../lib/utils'
 
 interface DynamicFieldsProps {
@@ -37,6 +39,8 @@ interface DynamicFieldsProps {
   errors?: Readonly<Record<string, string>>
   /** Fields that must be filled although the schema does not say so: they never read "Optional". */
   requiredFields?: ReadonlySet<string>
+  /** The node's type: a call target's control draws what its node calls. */
+  nodeType?: string
 }
 
 /**
@@ -53,6 +57,7 @@ export function DynamicFields({
   readOnly = false,
   errors,
   requiredFields,
+  nodeType = '',
 }: DynamicFieldsProps) {
   const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
   const shown = Object.entries(visibleFields(configSchema, data)).filter(
@@ -60,26 +65,119 @@ export function DynamicFields({
   )
   return (
     <div className="flex flex-col gap-4">
-      {shown.map(([fieldId, field]) => (
-        <div key={fieldId} className="flex flex-col gap-2">
-          <NodeField
-            field={field}
-            value={data[fieldId]}
-            onChange={(value) => onChange(fieldId, value)}
-            nodeId={nodeId}
-            readOnly={readOnly}
-            required={requiredFields?.has(fieldId)}
-            error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
-          />
-          <HiddenValues
-            configSchema={configSchema}
-            data={data}
-            controllerId={fieldId}
-            onChange={onChange}
-          />
-        </div>
+      {shown.map(([fieldId, field]) => {
+        // These write more than their own value: the pick or names beside the switch, a key inside params.
+        if (field.type === 'callTarget') {
+          return (
+            <CallTargetField
+              key={fieldId}
+              fieldId={fieldId}
+              nodeType={nodeType}
+              data={data}
+              onChange={onChange}
+              errors={errors}
+              readOnly={readOnly}
+            />
+          )
+        }
+        if (field.type === 'json' && field.keys) {
+          return (
+            <KeyedJsonFields
+              key={fieldId}
+              field={field}
+              keys={field.keys}
+              value={data[fieldId]}
+              onChange={(value) => onChange(fieldId, value)}
+            />
+          )
+        }
+        return (
+          <div key={fieldId} className="flex flex-col gap-2">
+            <NodeField
+              field={field}
+              value={data[fieldId]}
+              onChange={(value) => onChange(fieldId, value)}
+              nodeId={nodeId}
+              readOnly={readOnly}
+              required={requiredFields?.has(fieldId)}
+              error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
+            />
+            <HiddenValues
+              configSchema={configSchema}
+              data={data}
+              controllerId={fieldId}
+              onChange={onChange}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * A JSON field whose schema names its keys (`cf.binding`): one labelled
+ * input per key, each writing its key and keeping every other one.
+ */
+function KeyedJsonFields({
+  field,
+  keys,
+  value,
+  onChange,
+}: {
+  field: ConfigField
+  keys: NonNullable<ConfigField['keys']>
+  value: unknown
+  onChange: (value: unknown) => void
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
+      {Object.entries(keys).map(([key, about]) => (
+        <KeyedJsonInput
+          key={key}
+          dottedKey={key}
+          label={about.label}
+          hint={about.description}
+          placeholder={about.placeholder}
+          value={value}
+          onChange={onChange}
+        />
       ))}
     </div>
+  )
+}
+
+function KeyedJsonInput({
+  dottedKey,
+  label,
+  hint,
+  placeholder,
+  value,
+  onChange,
+}: {
+  dottedKey: string
+  label: string
+  hint?: string
+  placeholder?: string
+  value: unknown
+  onChange: (value: unknown) => void
+}) {
+  // The debounced write runs with the latest render's handler, so another key typed meanwhile is kept.
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+    onChange(withParam(value, dottedKey, event.target.value.trim()))
+  }
+  return (
+    <FormField label={label} hint={hint} optional>
+      <Input
+        value={paramAt(value, dottedKey)}
+        onChange={handleChange}
+        debounceMs={300}
+        placeholder={placeholder}
+        maxLength={128}
+        className="font-mono"
+      />
+    </FormField>
   )
 }
 

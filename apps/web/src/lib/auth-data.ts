@@ -9,7 +9,10 @@ import type { Organization } from '../stores/org-store'
 type Fetch = (path: string, init?: RequestInit) => Promise<Response>
 
 /** What every signed-in page's layout loads. */
-export interface AuthData extends Pick<InstanceInfo, 'features' | 'disabled' | 'runUrl' | 'ext'> {
+export interface AuthData extends Pick<
+  InstanceInfo,
+  'features' | 'disabled' | 'runUrl' | 'ext' | 'strictCalls'
+> {
   sessionData: SessionData
   organizations: Organization[]
   /** What each enabled extension says of the person signed in, by id. */
@@ -67,6 +70,7 @@ export async function loadAuthData(
     disabled: instance.disabled,
     ext: instance.ext,
     ...(instance.runUrl && { runUrl: instance.runUrl }),
+    ...(instance.strictCalls && { strictCalls: true }),
     sessions,
   }
 }

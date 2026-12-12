@@ -1,6 +1,7 @@
 import type { Edge } from '@xyflow/react'
 import type { NodeType } from '@awaitstep/ir'
 import type { FlowNode } from '../stores/workflow-store'
+import { callSubtitle } from './canvas/call-target'
 
 export type SimulationStepStatus = 'executed' | 'skipped-instant' | 'event-received'
 
@@ -61,12 +62,12 @@ function getStepDetail(node: FlowNode): { status: SimulationStepStatus; detail: 
     case 'sub_workflow':
       return {
         status: 'executed',
-        detail: `Sub-workflow: ${String(ir.data.workflowName ?? ir.data.workflowId ?? '?')}`,
+        detail: `Call workflow: ${callSubtitle(ir) || '?'}`,
       }
     case 'sub_script':
       return {
         status: 'executed',
-        detail: `Call script: ${String(ir.data.method ?? 'POST')} → ${String(ir.data.scriptId ?? ir.data.workerName ?? '?')}`,
+        detail: `Call function: ${String(ir.data.method ?? 'POST')} → ${callSubtitle(ir) || '?'}`,
       }
     case 'http_request':
       return { status: 'executed', detail: `HTTP ${ir.data.method} ${ir.data.url} (simulated)` }
