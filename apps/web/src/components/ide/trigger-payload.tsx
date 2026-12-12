@@ -29,7 +29,7 @@ export function TriggerPayload({
   }
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <div className={PANE_HEADER}>
         <label htmlFor="trigger-payload" className="text-2xs font-medium text-foreground">
           Trigger payload <span className="font-normal text-muted-foreground">· {LIMIT}</span>
