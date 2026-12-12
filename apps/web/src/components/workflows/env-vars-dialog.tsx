@@ -21,7 +21,6 @@ import {
   type EnvRow,
 } from '../../lib/workflows/env-vars'
 import { itemPageKeys } from '../../lib/workflows/item-page-cache'
-import { useWorkflowStore } from '../../stores/workflow-store'
 import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
 import { EmptyEnvVars, EnvGroupHeading, EnvRowFields } from './env-vars-rows'
@@ -31,20 +30,27 @@ interface EnvVarsDialogProps {
   workflowId: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Where focus goes when it closes: the editor bar's ⋯ button unless the opener says otherwise. */
+  returnFocus?: () => void
 }
 
 /**
- * The workflow's environment variables, for the canvas and the code workspace
- * alike. They belong to the workflow, not to a version, so this saves them on
- * its own: no canvas Save, no Save all.
+ * The workflow's environment variables, for the canvas, the code workspace and
+ * the workflow's page alike. They belong to the workflow, not to a version, so
+ * this saves them on its own: no canvas Save, no Save all.
  */
-export function EnvVarsDialog({ workflowId, open, onOpenChange }: EnvVarsDialogProps) {
+export function EnvVarsDialog({
+  workflowId,
+  open,
+  onOpenChange,
+  returnFocus = focusMoreActions,
+}: EnvVarsDialogProps) {
   const [edited, setEdited] = useState(false)
 
   // Focus goes back to the ⋯ button the dialog was opened from.
   function handleCloseAutoFocus(event: Event) {
     event.preventDefault()
-    focusMoreActions()
+    returnFocus()
   }
 
   // A stray click outside must not throw away what was typed (a secret, say);
@@ -132,11 +138,17 @@ function EnvVarsForm({ workflowId, onDone, onEditedChange }: EnvVarsFormProps) {
       }),
     onSuccess: async () => {
       // What the canvas validates and writes into the next version, kept in
-      // step without a dirty mark or an undo step of its own.
-      const history = useWorkflowStore.temporal.getState()
-      history.pause()
-      useWorkflowStore.setState({ workflowEnvVars: toEditorRows(rows) })
-      history.resume()
+      // step without a dirty mark or an undo step of its own. Only while the
+      // editor holds this workflow: opened from its page, the store may hold
+      // another one, and the editor reads the variables afresh when it loads.
+      // Loaded here, not imported: the workflow's page has no canvas to carry.
+      const { useWorkflowStore } = await import('../../stores/workflow-store')
+      if (useWorkflowStore.getState().workflowId === workflowId) {
+        const history = useWorkflowStore.temporal.getState()
+        history.pause()
+        useWorkflowStore.setState({ workflowEnvVars: toEditorRows(rows) })
+        history.resume()
+      }
       // Marked stale, not refetched now: a refetch rebuilds the canvas from
       // the saved version. The next time the editor loads it, it is fresh.
       void queryClient.invalidateQueries({
