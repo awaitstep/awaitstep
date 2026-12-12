@@ -66,13 +66,17 @@ function cfExplicitBinding(options: { params?: Record<string, unknown> }): strin
   return typeof explicit === "string" ? explicit.trim() : "";
 }
 
-// A workflow binding is named after the child's class, as Cloudflare names it.
-function cfWorkflowBinding(options: { exportName?: string; workflow?: string; params?: Record<string, unknown> }): string {
-  const explicit = cfExplicitBinding(options);
-  if (explicit) return explicit;
-  const source = options.exportName ?? options.workflow ?? "";
-  const base = source.replace(/^awaitstep-/i, "") || source;
-  return base
+// An AwaitStep target is bound under a name derived from its id (awaitstepCallBinding in naming.ts):
+// letters and digits stay, "_" doubles, anything else becomes "_<hex>_". The two must agree.
+function awaitstepCallBinding(kind: "workflow" | "script", id: string): string {
+  const encoded = id
+    .trim()
+    .replace(/[^A-Za-z0-9]/g, (c) => (c === "_" ? "__" : "_" + c.charCodeAt(0).toString(16) + "_"));
+  return (kind === "workflow" ? "AWAITSTEP_WF_" : "AWAITSTEP_FN_") + encoded;
+}
+
+function cfUpperSnake(name: string): string {
+  return name
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .replace(/[^A-Za-z0-9]+/g, "_")
@@ -80,11 +84,22 @@ function cfWorkflowBinding(options: { exportName?: string; workflow?: string; pa
     .toUpperCase();
 }
 
-// A service binding is named as the deploy names it (workerNameToBinding): the two must agree.
-function cfScriptBinding(options: { script?: string; params?: Record<string, unknown> }): string {
+// The bindings a workflow call may be reached through, in the deploy's order (subWorkflowBindingName):
+// cf.binding; a class typed on the Cloudflare side (or exportName); else the AwaitStep id's binding, then
+// one named as the workflow's name, for code that names a Cloudflare workflow outright.
+function cfWorkflowBindings(options: { exportName?: string; workflow?: string; params?: Record<string, unknown> }): string[] {
   const explicit = cfExplicitBinding(options);
-  if (explicit) return explicit;
-  const name = options.script ?? "";
+  if (explicit) return [explicit];
+  const className = cfParams(options).className;
+  const typed = typeof className === "string" && className.trim() ? className : options.exportName;
+  if (typed) return [cfUpperSnake(typed)];
+  const name = options.workflow ?? "";
+  if (!name.trim()) return [];
+  return [awaitstepCallBinding("workflow", name), cfUpperSnake(name.replace(/^awaitstep-/i, "") || name)];
+}
+
+// A Worker name as the deploy binds it (workerNameToBinding): the two must agree.
+function cfWorkerBinding(name: string): string {
   if (!name.trim()) return "";
   const stripped = name.replace(/^awaitstep-/i, "");
   const base = stripped.trim().length > 0 ? stripped : name;
@@ -94,6 +109,19 @@ function cfScriptBinding(options: { script?: string; params?: Record<string, unk
     .toUpperCase();
   if (!sanitized) return "";
   return /^[0-9]/.test(sanitized) ? "W_" + sanitized : sanitized;
+}
+
+// The bindings a function call may be reached through, in the deploy's order (subScriptBindingName):
+// cf.binding; a Worker typed on the Cloudflare side; else the AwaitStep id's binding, then one named
+// after the Worker, for code that names a Worker outright.
+function cfScriptBindings(options: { script?: string; params?: Record<string, unknown> }): string[] {
+  const explicit = cfExplicitBinding(options);
+  if (explicit) return [explicit];
+  const scriptName = cfParams(options).scriptName;
+  if (typeof scriptName === "string" && scriptName.trim()) return [cfWorkerBinding(scriptName)];
+  const name = options.script ?? "";
+  if (!name.trim()) return [];
+  return [awaitstepCallBinding("script", name), cfWorkerBinding(name)];
 }
 
 // How many workflows may start one another in a chain. Without it, a workflow that calls itself through
@@ -136,12 +164,12 @@ export function createAwaitstepPlatform(env: Env, instanceId?: string): Platform
   const bindings = env as unknown as Record<string, any>;
   // Another workflow is bound only when the graph has a Call Workflow node for it.
   const workflowBinding = (options: { workflow: string; exportName?: string; params?: Record<string, unknown> }) => {
-    const name = cfWorkflowBinding(options);
-    const binding = bindings[name];
-    if (!binding) {
-      throw new Error(\`Workflow "\${options.workflow}" is not bound here (no \${name} binding): add a Call Workflow node for it and pass its exportName\`);
+    const names = cfWorkflowBindings(options);
+    const name = names.find((candidate) => bindings[candidate]);
+    if (!name) {
+      throw new Error(\`Workflow "\${options.workflow}" is not bound here: add a Call Workflow node for it\`);
     }
-    return binding;
+    return bindings[name];
   };
   return {
     async startWorkflow(options) {
@@ -178,13 +206,15 @@ export function createAwaitstepPlatform(env: Env, instanceId?: string): Platform
       return status;
     },
     async callScript(options) {
-      const name = cfScriptBinding(options);
-      const binding = bindings[name];
-      if (!binding) {
-        throw new Error(\`Function "\${options.script}" is not bound here (no \${name} binding): add a Call Function node for it\`);
+      const name = cfScriptBindings(options).find((candidate) => bindings[candidate]);
+      if (!name) {
+        throw new Error(\`Function "\${options.script}" is not bound here: add a Call Function node for it\`);
       }
+      const binding = bindings[name];
       const method = options.method ?? "POST";
-      const url = options.url ?? "https://invoke/";
+      // A path is the function's to route on; a service binding needs a whole URL to send it.
+      // A path, with or without its leading slash, goes to the called Worker on a placeholder host.
+      const url = /^[a-z][a-z0-9+.-]*:\\/\\//i.test(options.url ?? "") ? options.url! : "https://invoke/" + (options.url ?? "").replace(/^\\/+/, "");
       const response = await binding.fetch(url, {
         method,
         headers: { ...options.headers, [AWAITSTEP_CALL_DEPTH_HEADER]: String(depth) },

@@ -27,6 +27,7 @@ import type {
   RunFlushRequest,
   FunctionCallResult,
   HandlerConversionResult,
+  ResolvedCallTargets,
 } from '@awaitstep/codegen'
 import { InstanceExistsError } from '@awaitstep/codegen'
 import { callFunction, isCallableUrl } from './call-function.js'
@@ -79,8 +80,7 @@ import {
   selfFedQueues,
   selfFedQueueWarning,
   validateBindingDeclarations,
-  validateSubScriptBindings,
-  validateSubWorkflowBindings,
+  validateCallBindings,
   type BindingRequirement,
 } from './codegen/bindings.js'
 import { getSubWorkflowBindings } from './codegen/generators/sub-workflow.js'
@@ -461,8 +461,7 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     const result = validateArtifact(ir)
     const errors: ValidationError[] = result.ok ? [] : [...result.errors]
     errors.push(...validateBindingDeclarations(ir as unknown as WorkflowIR))
-    errors.push(...validateSubScriptBindings(ir))
-    errors.push(...validateSubWorkflowBindings(ir))
+    errors.push(...validateCallBindings(ir))
     errors.push(...cloudflareProfileErrors(ir))
     errors.push(...cloudflareBindingConflicts(ir))
     return errors.length > 0 ? { ok: false, errors } : { ok: true, value: undefined }
@@ -723,8 +722,19 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     }
 
     // Collect sub-workflow bindings from IR
-    const subWorkflowBindings = ir ? getSubWorkflowBindings(ir.nodes) : []
-    const subScriptBindings = ir ? getSubScriptBindings(ir.nodes) : []
+    // The picked call targets as the API found them live on this account.
+    const callTargets = (config.options?.['callTargets'] ?? {}) as ResolvedCallTargets
+    const subWorkflowBindings = ir ? getSubWorkflowBindings(ir.nodes, callTargets) : []
+    const subScriptBindings = ir ? getSubScriptBindings(ir.nodes, callTargets) : []
+    // A workflow binding needs the class the target exports, as its live deploy recorded it. A deploy
+    // from before AwaitStep kept it has none: Cloudflare can't bind that, so the target goes out again.
+    const unbound = subWorkflowBindings.filter((binding) => !binding.className)
+    if (unbound.length > 0) {
+      const names = unbound.map((b) => b.label ?? `"${b.scriptName}"`).join(', ')
+      const error = `${names} was deployed before AwaitStep kept its class, so Call Workflow can’t bind it. Deploy it again first.`
+      report('FAILED', error, 0)
+      return { success: false, deploymentId: '', error }
+    }
 
     report('BINDINGS_READY', 'Resource bindings configured', 45)
 
@@ -883,6 +893,8 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       // unchanged, so a rename never changes what a run is found under.
       // A function has no Workflow.
       ...(kind === 'workflow' && { deployedName: cloudflareWorkflowName(opts.workflowId) }),
+      // The class this deploy bound as its entry: a caller deployed later binds exactly that.
+      ...(kind === 'workflow' && generatedClassName && { entryClass: generatedClassName }),
       url: result.workerUrl,
       dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
     }

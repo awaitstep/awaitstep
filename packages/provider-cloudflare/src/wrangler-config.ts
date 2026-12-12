@@ -102,12 +102,13 @@ export function generateWranglerConfig(config: WranglerWorkflowConfig): string {
     throw new Error('generateWranglerConfig: workflow deploys require className and workflowName')
   }
 
-  const subWorkflowEntries = (config.subWorkflowBindings ?? []).map((b) => ({
-    binding: b.binding,
-    name: b.name,
-    class_name: b.className,
-    script_name: b.scriptName,
-  }))
+  // A binding with no class is a target no deploy resolved (a test session, local dev): Cloudflare
+  // can't bind it, so it is left out and a call to it fails as not bound.
+  const subWorkflowEntries = (config.subWorkflowBindings ?? []).flatMap((b) =>
+    b.className
+      ? [{ binding: b.binding, name: b.name, class_name: b.className, script_name: b.scriptName }]
+      : [],
+  )
 
   const workflowsEntries = isScript
     ? subWorkflowEntries

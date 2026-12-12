@@ -5,6 +5,8 @@ import { generateScriptBundle } from '../../codegen/generate-script.js'
 import { generateUniversalFunctionBundle, handlerModuleScaffold } from '@awaitstep/codegen'
 import type { ScriptIR } from '@awaitstep/ir'
 import { getSubScriptBindings } from '../../codegen/generators/sub-script.js'
+import { getSubWorkflowBindings } from '../../codegen/generators/sub-workflow.js'
+import { callTargetOptions } from '@awaitstep/codegen'
 import { bundleTypeErrors } from './fixtures/type-check-bundle.js'
 import { loadBundleModule, NonRetryableError } from './fixtures/run-bundle.js'
 
@@ -312,6 +314,7 @@ describe('the platform host, run', () => {
     } | null>
     workflowStatus(id: string, options: Record<string, unknown>): Promise<unknown>
     callScript(options: Record<string, unknown>): Promise<unknown>
+    startWorkflow(options: Record<string, unknown>): Promise<unknown>
   }
   const orders = { workflow: 'orders', exportName: 'OrdersWorkflow' }
 
@@ -352,8 +355,44 @@ describe('the platform host, run', () => {
 
   it('names the missing binding and how to bind it', async () => {
     await expect(platform({}).getInstance('run-1', { workflow: 'orders' })).rejects.toThrow(
-      'Workflow "orders" is not bound here (no ORDERS binding): add a Call Workflow node for it and pass its exportName',
+      'Workflow "orders" is not bound here: add a Call Workflow node for it',
     )
+  })
+
+  it.each([
+    ['an AwaitStep target, by its id', { target: 'awaitstep', workflowId: 'Vx3k_Pq-9a' }],
+    [
+      'a Cloudflare target, by its typed class',
+      {
+        target: 'cloudflare',
+        params: { cf: { scriptName: 'billing', workflowName: 'charge', className: 'ChargeCard' } },
+      },
+    ],
+    [
+      'a renamed binding',
+      { target: 'awaitstep', workflowId: 'wf1', params: { cf: { binding: 'X' } } },
+    ],
+  ])('starts %s through the binding the deploy gave it', async (_, data) => {
+    const node = {
+      id: 'call',
+      type: 'sub_workflow',
+      name: 'call',
+      position: { x: 0, y: 0 },
+      version: '1.0.0',
+      provider: 'cloudflare',
+      data,
+    }
+    const [bound] = getSubWorkflowBindings([node], {
+      'Vx3k_Pq-9a': { serviceName: 'x', deployedName: 'x', entryClass: 'X' },
+    })
+    const create = vi.fn(async () => ({ id: 'run-1' }))
+    const env = { [bound!.binding]: { create } }
+    // What the generated code passes for the node, from the neutral generator.
+    const options = callTargetOptions(node as never, 'workflowName')
+    await expect(
+      platform(env).startWorkflow({ workflow: options.target, params: options.params }),
+    ).resolves.toEqual({ instanceId: 'run-1' })
+    expect(create).toHaveBeenCalledOnce()
   })
 
   it.each([['awaitstep-email-service'], ['Vx3kPq9aLmN2'], ['my_worker.v2']])(
@@ -378,8 +417,20 @@ describe('the platform host, run', () => {
 
   it('names the missing binding of a function', async () => {
     await expect(platform({}).callScript({ script: '9fGh' })).rejects.toThrow(
-      'Function "9fGh" is not bound here (no W_9FGH binding): add a Call Function node for it',
+      'Function "9fGh" is not bound here: add a Call Function node for it',
     )
+  })
+
+  it.each([
+    ['/contacts', 'https://invoke/contacts'],
+    ['contacts', 'https://invoke/contacts'],
+    ['', 'https://invoke/'],
+    ['https://invoke/x', 'https://invoke/x'],
+  ])('sends a function the path %s as a whole URL', async (url, sent) => {
+    const fetch = vi.fn(async () => new Response('ok'))
+    const [bound] = getSubScriptBindings([{ type: 'sub_script', data: { scriptId: 'fn1' } }])
+    await platform({ [bound!.binding]: { fetch } }).callScript({ script: 'fn1', url })
+    expect(fetch).toHaveBeenCalledWith(sent, expect.anything())
   })
 
   it('type-checks, with NonRetryableError imported', () => {

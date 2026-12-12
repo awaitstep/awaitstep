@@ -4,8 +4,7 @@ import type { WorkflowNode } from '@awaitstep/ir'
 import { appliedStepSettings } from '@awaitstep/codegen'
 import { generateStep } from '@awaitstep/codegen'
 import { generateHttp } from '@awaitstep/codegen'
-import { generateSubScript } from '../../../codegen/generators/sub-script.js'
-import { generateSubWorkflow } from '../../../codegen/generators/sub-workflow.js'
+import { generateSubScript, generateSubWorkflow } from '@awaitstep/codegen'
 import { generateWaitForEvent } from '@awaitstep/codegen'
 import { generateCustomNode } from '@awaitstep/codegen'
 import { generateStepConfig } from '@awaitstep/codegen'
@@ -47,7 +46,7 @@ const kinds: Array<{
   },
   {
     name: 'sub_script',
-    make: (d, c) => node('sub_script', { workerName: 'w', ...d }, c),
+    make: (d, c) => node('sub_script', { target: 'awaitstep', scriptId: 'w', ...d }, c),
     generate: (n) => generateSubScript(n, ctx),
   },
   {
@@ -76,7 +75,7 @@ const kinds: Array<{
     make: (d, c) =>
       node(
         'sub_workflow',
-        { workflowId: 'w', workflowName: 'W', waitForCompletion: false, ...d },
+        { target: 'awaitstep', workflowId: 'w', waitForCompletion: false, ...d },
         c,
       ),
     generate: (n) => generateSubWorkflow(n, ctx),

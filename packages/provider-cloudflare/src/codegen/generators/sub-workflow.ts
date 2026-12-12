@@ -1,80 +1,21 @@
-import type { WorkflowNode } from '@awaitstep/ir'
-import {
-  derivedStepLabel,
-  subWorkflowInstanceVar,
-  type GenerateMode,
-  type GenerationContext,
-} from '@awaitstep/codegen'
-import { awaitstepWorkerName } from '../../naming.js'
-
-/**
- * @deprecated The builtin set now uses the provider-neutral generator in
- * `@awaitstep/codegen`; this Cloudflare-shaped emitter is kept for callers
- * that build bundles directly and is not registered.
- */
-export function generateSubWorkflow(
-  node: WorkflowNode,
-  ctx: GenerationContext,
-  mode: GenerateMode = 'workflow',
-): string {
-  const className = String(node.data.workflowName ?? '')
-  const bindingName = classNameToUpperSnake(className)
-  // The name is config text: quote it wherever it lands in emitted source.
-  const bindingLiteral = JSON.stringify(bindingName)
-  const input = node.data.input as string | undefined
-  const waitForCompletion = node.data.waitForCompletion !== false
-  const instanceVar = subWorkflowInstanceVar(ctx.varName(node.id))
-  const paramsArg = input ? `, params: ${input}` : ''
-
-  if (mode === 'script') {
-    // Scripts can't poll for completion (no durable runtime). Fire-and-forget:
-    // a single `const X = await env.X.create(...)` whose value is the
-    // WorkflowInstance handle (callers can read `.id`, `.status()`, etc).
-    return `const ${ctx.varName(node.id)} = await env[${bindingLiteral}].create({ id: crypto.randomUUID()${paramsArg}, retention: AWAITSTEP_RETENTION });`
-  }
-
-  const lines: string[] = ['import { workflow } from "#awaitstep/cloudflare";']
-
-  // Step 1: Create child workflow instance
-  lines.push(
-    `const ${instanceVar} = await flow.step("${derivedStepLabel(node, 'create')}", async () => {`,
-  )
-  lines.push(
-    `  const instance = await workflow(env, ${bindingLiteral}).create({ id: crypto.randomUUID()${paramsArg}, retention: AWAITSTEP_RETENTION });`,
-  )
-  lines.push(`  return { instanceId: instance.id };`)
-  lines.push(`});`)
-
-  if (waitForCompletion) {
-    // Step 2: Poll until child completes
-    const resultVar = ctx.varName(node.id)
-    lines.push('')
-    lines.push(`const ${resultVar} = await flow.step("${derivedStepLabel(node, 'await')}", {`)
-    lines.push(`  retries: { limit: 60, delay: "5 seconds", backoff: "linear" },`)
-    lines.push(`}, async () => {`)
-    lines.push(
-      `  const instance = await workflow(env, ${bindingLiteral}).get(${instanceVar}.instanceId);`,
-    )
-    lines.push(`  const status = await instance.status();`)
-    lines.push(`  if (status.status === "complete") return status.output;`)
-    lines.push(
-      `  if (status.status === "errored") throw new NonRetryableError(status.error?.message ?? "Sub-workflow failed");`,
-    )
-    lines.push(`  throw new Error("Still running");`)
-    lines.push(`});`)
-  }
-
-  return lines.join('\n')
-}
+import { callTargetSide, cloudflareCallParams, pickedCallTarget } from '@awaitstep/ir'
+import type { ResolvedCallTargets } from '@awaitstep/codegen'
+import { awaitstepCallBinding, workerName } from '../../naming.js'
 
 export interface SubWorkflowBinding {
-  /** Env binding name, e.g. ONBOARDING_WORKFLOW */
+  /** Env binding name, e.g. AWAITSTEP_WF_abc or CHARGE_CARD */
   binding: string
-  /** CF workflow name, e.g. onboarding-workflow */
+  /** CF workflow name, e.g. awaitstep-abc or charge-card */
   name: string
-  /** Exported workflow class name, e.g. OnboardingWorkflow */
-  className: string
-  /** The user-provided script name (deployed worker name) */
+  /**
+   * The workflow class the target's Worker exports. Unset for an AwaitStep
+   * target no deploy resolved (a test session, local dev): the wrangler
+   * config leaves such a binding out.
+   */
+  className?: string
+  /** What a refusal calls the target: its AwaitStep name, else its Worker. */
+  label?: string
+  /** The target's Worker (deployed script name). */
   scriptName: string
 }
 
@@ -82,56 +23,82 @@ export interface SubWorkflowBinding {
  * Convert a PascalCase class name to UPPER_SNAKE_CASE.
  * e.g. "OnboardingWorkflow" → "ONBOARDING_WORKFLOW"
  */
-function classNameToUpperSnake(name: string): string {
+export function classNameToUpperSnake(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
     .toUpperCase()
 }
 
+type CallNode = { type: string; data: Record<string, unknown> }
+
 /**
- * Convert a PascalCase class name to capitalized kebab-case.
- * e.g. "OnboardingWorkflow" → "Onboarding-Workflow"
+ * The Env binding a Call Workflow node reaches its target through, or '' when
+ * it names none yet: `params.cf.binding` when set; on AwaitStep one derived
+ * from the picked id; on Cloudflare one derived from the typed class. The
+ * generated runtime's lookup (`cfWorkflowBinding`) follows the same order.
  */
-function classNameToKebab(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+export function subWorkflowBindingName(node: CallNode): string {
+  const cf = cloudflareCallParams(node.data)
+  if (cf.binding) return cf.binding
+  if (callTargetSide(node.data) === 'cloudflare') {
+    return cf.className ? classNameToUpperSnake(cf.className) : ''
+  }
+  const id = pickedCallTarget(node)
+  return id ? awaitstepCallBinding('workflow', id) : ''
 }
 
+/**
+ * One workflow binding per distinct Env name the graph's Call Workflow nodes
+ * reach their targets through. An AwaitStep target is bound as `resolved`
+ * says it is live on the account (its Worker, workflow name and the class
+ * its deploy recorded); without an entry there its names follow the id rule
+ * and its class is unknown. A Cloudflare target is bound as typed.
+ */
 export function getSubWorkflowBindings(
-  nodes: readonly { type: string; data: Record<string, unknown> }[],
+  nodes: readonly CallNode[],
+  resolved: ResolvedCallTargets = {},
 ): SubWorkflowBinding[] {
   const seen = new Set<string>()
   const bindings: SubWorkflowBinding[] = []
   for (const node of nodes) {
     if (node.type !== 'sub_workflow') continue
-    const className = String(node.data.workflowName ?? '')
-    const target = String(node.data.workflowId ?? '').trim()
-    // An AwaitStep target's Cloudflare workflow is named after its Worker
-    // (`awaitstep-<id>`), so the binding points at that id-based name, written
-    // as the Worker is; a workflow outside AwaitStep keeps the class-derived
-    // kebab name, in the Worker the node names.
-    const ours = awaitstepWorkerName(target)
-    const params = recordOf(node.data.params)?.['cf']
-    const explicit =
-      params && typeof params === 'object' ? (params as Record<string, unknown>).binding : undefined
-    const binding =
-      typeof explicit === 'string' && explicit.trim().length > 0
-        ? explicit.trim()
-        : className && classNameToUpperSnake(className)
+    const binding = subWorkflowBindingName(node)
     if (!binding || seen.has(binding)) continue
+    if (callTargetSide(node.data) === 'cloudflare') {
+      const cf = cloudflareCallParams(node.data)
+      if (!cf.scriptName || !cf.workflowName) continue
+      seen.add(binding)
+      bindings.push({
+        binding,
+        name: cf.workflowName,
+        ...(cf.className && { className: cf.className }),
+        scriptName: cf.scriptName,
+      })
+      continue
+    }
+    const id = pickedCallTarget(node)
+    if (!id) continue
+    const live = Object.hasOwn(resolved, id) ? resolved[id] : undefined
     seen.add(binding)
     bindings.push({
       binding,
-      name: ours ?? classNameToKebab(className),
-      className,
-      scriptName: ours ?? target,
+      name: live?.deployedName ?? awaitstepWorkerNameOf(id),
+      ...(live?.entryClass && { className: live.entryClass }),
+      scriptName: live?.serviceName ?? awaitstepWorkerNameOf(id),
+      ...(live?.name && { label: live.name }),
     })
   }
   return bindings
 }
 
-function recordOf(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
+/** The Worker (and, since #182, workflow) name an AwaitStep id deploys as, or the id when it has none. */
+function awaitstepWorkerNameOf(id: string): string {
+  try {
+    return workerName(id)
+  } catch {
+    return id
+  }
 }

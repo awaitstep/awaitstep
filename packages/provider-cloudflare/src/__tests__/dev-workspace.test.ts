@@ -135,16 +135,26 @@ describe('buildDevWorkspaceFiles', () => {
 
   it('includes the bindings a deploy would include', async () => {
     const ir = irWith([
-      node('call', 'sub_script', { workerName: 'awaitstep-other' }),
-      node('sub', 'sub_workflow', { workflowId: 'wf-2', workflowName: 'Other' }),
+      node('call', 'sub_script', { target: 'awaitstep', scriptId: 'other' }),
+      node('sub', 'sub_workflow', {
+        target: 'cloudflare',
+        params: { cf: { scriptName: 'billing', workflowName: 'charge', className: 'Charge' } },
+      }),
+      // No deploy resolved its class here: Cloudflare can't bind it, so it is left out.
+      node('picked', 'sub_workflow', { target: 'awaitstep', workflowId: 'wf-3' }),
     ])
     const files = await buildDevWorkspaceFiles(bundle, options({ ir }))
     const config = JSON.parse(await fileNamed(files, 'wrangler.json'))
 
-    // Without these, a Call Script or sub-workflow step throws in a test
+    // Without these, a Call Function or Call Workflow step throws in a test
     // session while working perfectly once deployed.
-    expect(config.services?.map((s: { binding: string }) => s.binding)).toContain('OTHER')
-    expect(config.workflows?.length).toBeGreaterThan(1)
+    expect(config.services?.map((s: { binding: string }) => s.binding)).toContain(
+      'AWAITSTEP_FN_other',
+    )
+    expect(config.workflows?.map((w: { binding: string }) => w.binding)).toEqual([
+      'WORKFLOW',
+      'CHARGE',
+    ])
   })
 
   it('writes a .dev.vars only when there are secrets', async () => {

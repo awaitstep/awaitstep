@@ -32,7 +32,7 @@ export type {
 export {
   detectBindings,
   detectBindingsFromSource,
-  validateSubScriptBindings,
+  validateCallBindings,
   deriveQueueName,
   toCFQueueName,
   type BindingRequirement,

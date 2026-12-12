@@ -2,11 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   detectBindings,
   selfFedQueues,
-  validateSubWorkflowBindings,
+  validateCallBindings,
   deriveQueueName,
   toCFQueueName,
   validateBindingDeclarations,
-  validateSubScriptBindings,
 } from '../../codegen/bindings.js'
 import { workerNameToBinding } from '../../codegen/generators/sub-script.js'
 import type { WorkflowIR, WorkflowNode } from '@awaitstep/ir'
@@ -307,42 +306,6 @@ describe('detectBindings — runtime declarations', () => {
   })
 })
 
-describe('validateSubWorkflowBindings', () => {
-  const ir = (data: Record<string, unknown>) =>
-    ({
-      nodes: [
-        {
-          id: 'call',
-          type: 'sub_workflow',
-          name: 'Call child',
-          version: '1.0.0',
-          data,
-        },
-      ],
-      edges: [],
-    }) as never
-
-  it('requires an export name (or an explicit binding) for Cloudflare', () => {
-    const errors = validateSubWorkflowBindings(ir({ workflowId: 'wf_child' }))
-    expect(errors).toHaveLength(1)
-    expect(errors[0]!.path).toBe('nodes.call.data.workflowName')
-  })
-
-  it('accepts an explicit provider binding without an export name', () => {
-    expect(
-      validateSubWorkflowBindings(
-        ir({ workflowId: 'wf_child', params: { cf: { binding: 'CHILD_WORKFLOW' } } }),
-      ),
-    ).toEqual([])
-  })
-
-  it('accepts a named child workflow', () => {
-    expect(
-      validateSubWorkflowBindings(ir({ workflowId: 'wf_child', workflowName: 'ChildFlow' })),
-    ).toEqual([])
-  })
-})
-
 describe('validateBindingDeclarations', () => {
   const ir = (bindings: unknown) =>
     ({
@@ -391,75 +354,111 @@ describe('workerNameToBinding', () => {
   })
 })
 
-describe('validateSubScriptBindings', () => {
-  const ir = (nodes: { id: string; name: string; workerName: string }[]) =>
+describe('validateCallBindings', () => {
+  const ir = (
+    nodes: { type?: string; data: Record<string, unknown> }[],
+    resources: { name: string; kind: string }[] = [],
+  ) =>
     ({
-      metadata: { name: 'T', version: 1, createdAt: '', updatedAt: '' },
-      entryNodeId: nodes[0]?.id ?? 'n1',
-      nodes: nodes.map((n) => ({
-        id: n.id,
-        name: n.name,
-        type: 'sub_script',
+      nodes: nodes.map((n, i) => ({
+        id: `call${i}`,
+        name: `Call ${i}`,
+        type: n.type ?? 'sub_script',
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { workerName: n.workerName },
+        data: n.data,
       })),
       edges: [],
+      runtime: { resources },
     }) as never
-
-  it('accepts workers that derive a usable binding', () => {
-    expect(
-      validateSubScriptBindings(
-        ir([
-          { id: 'a', name: 'Call A', workerName: 'awaitstep-4fgh' },
-          { id: 'b', name: 'Call B', workerName: 'my-worker' },
-        ]),
-      ),
-    ).toEqual([])
+  const worker = (scriptName: string, binding?: string) => ({
+    data: { target: 'cloudflare', params: { cf: { scriptName, ...(binding && { binding }) } } },
   })
-
-  it('accepts an IR with no sub_script nodes', () => {
-    expect(validateSubScriptBindings({ nodes: [], edges: [] } as never)).toEqual([])
-  })
-
-  it.each(['', '   '])(
-    'reports a node with worker name %j as having no script selected',
-    (workerName) => {
-      const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName }]))
-      expect(errors).toHaveLength(1)
-      expect(errors[0]!.nodeId).toBe('a')
-      expect(errors[0]!.message).toContain('no script selected')
+  const workflow = (className: string, binding?: string) => ({
+    type: 'sub_workflow',
+    data: {
+      target: 'cloudflare',
+      params: {
+        cf: { scriptName: 'w', workflowName: 'n', className, ...(binding && { binding }) },
+      },
     },
-  )
-
-  it('reports a name that cannot produce a binding at all', () => {
-    const errors = validateSubScriptBindings(ir([{ id: 'a', name: 'Call', workerName: '---' }]))
-    expect(errors).toHaveLength(1)
-    expect(errors[0]!.message).toContain('no letters or digits')
+  })
+  const picked = (type: string, id: string, binding?: string) => ({
+    type,
+    data: {
+      target: 'awaitstep',
+      [type === 'sub_workflow' ? 'workflowId' : 'scriptId']: id,
+      ...(binding && { params: { cf: { binding } } }),
+    },
   })
 
-  it('reports two workers that collapse onto one binding', () => {
-    // Only one service binding is emitted for a given name, so without this
-    // one of the nodes silently calls the other node's worker.
-    const errors = validateSubScriptBindings(
-      ir([
-        { id: 'a', name: 'First', workerName: 'my-worker' },
-        { id: 'b', name: 'Second', workerName: 'my.worker' },
-      ]),
-    )
-    expect(errors).toHaveLength(1)
-    expect(errors[0]!.nodeId).toBe('b')
-    expect(errors[0]!.message).toContain('MY_WORKER')
-  })
-
-  it('accepts the same worker called twice', () => {
+  it('accepts usable bindings, one target called twice, and leaves an unnamed call to the IR', () => {
     expect(
-      validateSubScriptBindings(
+      validateCallBindings(
         ir([
-          { id: 'a', name: 'First', workerName: 'my-worker' },
-          { id: 'b', name: 'Second', workerName: 'my-worker' },
+          worker('awaitstep-4fgh'),
+          worker('my-worker'),
+          picked('sub_script', 'fn_1'),
+          picked('sub_script', 'fn_1'),
+          picked('sub_workflow', 'wf_1'),
+          { type: 'sub_workflow', data: { target: 'awaitstep' } },
         ]),
       ),
     ).toEqual([])
+  })
+
+  it.each([
+    ['a typed Worker with no letters or digits', [worker('---')], [], 'has no binding'],
+    ['a class with no letters or digits', [workflow('$$')], [], 'has no binding'],
+    [
+      'a renamed binding that is no identifier',
+      [worker('w', 'my-binding')],
+      [],
+      'letters, digits and underscores',
+    ],
+    [
+      'a class that starts with a digit',
+      [workflow('9Lives')],
+      [],
+      'letters, digits and underscores',
+    ],
+    [
+      'a renamed binding in AwaitStep’s own names',
+      [worker('w', 'AWAITSTEP_RUN_TRACKER')],
+      [],
+      'are AwaitStep’s own',
+    ],
+    [
+      'the workflow’s own binding',
+      [picked('sub_workflow', 'wf_1', 'WORKFLOW')],
+      [],
+      'the workflow’s own binding',
+    ],
+    [
+      'a declared resource’s name',
+      [worker('w', 'KV_CACHE')],
+      [{ name: 'KV_CACHE', kind: 'kv' }],
+      'the resource "KV_CACHE"',
+    ],
+    [
+      'two Workers collapsing onto one binding',
+      [worker('my-worker'), worker('my.worker')],
+      [],
+      'for different targets',
+    ],
+    [
+      'a workflow and a function renamed alike',
+      [picked('sub_workflow', 'wf_1', 'CHILD'), picked('sub_script', 'fn_1', 'CHILD')],
+      [],
+      'for different targets',
+    ],
+  ])('refuses %s', (_, nodes, resources, message) => {
+    const errors = validateCallBindings(ir(nodes, resources))
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: `call${nodes.length - 1}`,
+        message: expect.stringContaining(message),
+      }),
+    ])
   })
 })

@@ -242,6 +242,46 @@ describe('CloudflareWorkflowsAdapter', () => {
       expect(queues.detached).toEqual(['q2/c2'])
     })
 
+    it('refuses a picked workflow whose live deploy recorded no class, by its AwaitStep name', async () => {
+      const ir: WorkflowIR = {
+        ...simpleIR,
+        nodes: [
+          ...simpleIR.nodes,
+          {
+            id: 'call',
+            type: 'sub_workflow',
+            name: 'Call',
+            position: { x: 0, y: 100 },
+            version: '1.0.0',
+            provider: 'cloudflare',
+            data: { target: 'awaitstep', workflowId: 'wf-old', waitForCompletion: false },
+          },
+        ],
+        edges: [{ id: 'e', source: 'step-1', target: 'call' }],
+      }
+      vi.mocked(mockDeployer.deploy).mockClear()
+      const result = await adapter.deploy(adapter.generate(ir), {
+        ...providerConfig,
+        options: {
+          ...providerConfig.options,
+          ir,
+          callTargets: {
+            'wf-old': {
+              name: 'Old scorer',
+              serviceName: 'awaitstep-wf-old',
+              deployedName: 'awaitstep-wf-old',
+            },
+          },
+        },
+      })
+      expect(result).toMatchObject({
+        success: false,
+        error:
+          'Old scorer was deployed before AwaitStep kept its class, so Call Workflow can’t bind it. Deploy it again first.',
+      })
+      expect(mockDeployer.deploy).not.toHaveBeenCalled()
+    })
+
     it('binds the class the generated entry exports, after a rename too', async () => {
       // The workflow row was renamed; the saved IR still carries the old name.
       const artifact = adapter.generate({
@@ -886,7 +926,7 @@ describe('Cloudflare capability requirements', () => {
           position: { x: 0, y: 200 },
           version: '1.0.0',
           provider: 'cloudflare',
-          data: { workflowId: 'wf-child', workflowName: 'ChildFlow' },
+          data: { target: 'awaitstep', workflowId: 'wf-child' },
         },
       ],
       edges: [{ id: 'e1', source: 'step-1', target: 'sub' }],
@@ -894,8 +934,8 @@ describe('Cloudflare capability requirements', () => {
     expect(adapter.requirements(ir)).toContainEqual({
       kind: 'binding',
       id: 'workflow',
-      name: 'CHILD_FLOW',
-      label: 'workflow binding "CHILD_FLOW"',
+      name: 'AWAITSTEP_WF_wf_2d_child',
+      label: 'workflow binding "AWAITSTEP_WF_wf_2d_child"',
     })
   })
 })
@@ -932,7 +972,12 @@ describe('Cloudflare script bundle modules', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { workerName: 'my-func', url: 'https://invoke/', method: 'POST' },
+        data: {
+          target: 'cloudflare',
+          params: { cf: { scriptName: 'my-func' } },
+          url: '/',
+          method: 'POST',
+        },
       },
     ],
     edges: [],
