@@ -1,6 +1,5 @@
 import { useId } from 'react'
-import { format } from 'date-fns'
-import type { ReleaseHighlight, ReleaseSection } from '@awaitstep/ir'
+import type { ReleaseHighlight } from '@awaitstep/ir'
 import { cn } from '../../../lib/utils'
 import { Badge, type BadgeProps } from '../../ui/badge'
 import { ShellLink } from '../../ui/shell-link'
@@ -32,24 +31,7 @@ function Highlights({ points }: { points: ReleaseHighlight[] }) {
   )
 }
 
-function Sections({ sections }: { sections: ReleaseSection[] }) {
-  return (
-    <div className="flex flex-col gap-3">
-      {sections.map((section) => (
-        <section key={section.heading} className="flex flex-col gap-1">
-          <h4 className="text-xs font-medium text-foreground">{section.heading}</h4>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-border">
-            {section.items.map((item, index) => (
-              <li key={`${index}-${item}`}>{item}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-/** One entry in What's new, laid out by its kind: launch, feature, short or fixes. */
+/** One entry in What's new, laid out by its kind: launch, feature or short. Its month heads the group. */
 export function ReleaseNote({ release }: ReleaseNoteProps) {
   const titleId = useId()
   const tag = TAG_LOOK[release.tag]
@@ -60,15 +42,12 @@ export function ReleaseNote({ release }: ReleaseNoteProps) {
       className={cn('flex flex-col px-6', short ? 'gap-1 py-3.5' : 'gap-2.5 py-5')}
     >
       <span className="flex flex-wrap items-center gap-2">
-        <time dateTime={release.date} className="text-2xs text-muted-foreground">
-          {format(new Date(release.date), 'd MMM yyyy')}
-        </time>
         <Badge variant={tag.variant}>{tag.label}</Badge>
         {release.fresh && (
           <span className="text-2xs font-medium text-status-success">New to you</span>
         )}
       </span>
-      <h3
+      <h4
         id={titleId}
         className={cn(
           'font-semibold text-foreground',
@@ -76,7 +55,7 @@ export function ReleaseNote({ release }: ReleaseNoteProps) {
         )}
       >
         {release.title}
-      </h3>
+      </h4>
       {release.image && (
         <img
           src={release.image.src}
@@ -90,7 +69,6 @@ export function ReleaseNote({ release }: ReleaseNoteProps) {
       )}
       <p className="text-sm leading-relaxed text-muted-foreground">{release.body}</p>
       {release.highlights && <Highlights points={release.highlights} />}
-      {release.sections && <Sections sections={release.sections} />}
       {release.link && (
         <ShellLink
           href={release.link.href}

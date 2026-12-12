@@ -92,18 +92,11 @@ export const RESOURCES_RELEASE: Release = {
 
 export const AUDIT_RELEASE: Release = {
   id: 'audit-export',
-  kind: 'fixes',
+  kind: 'short',
   tag: 'fixed',
   date: '2026-10-09T12:00:00.000Z',
-  title: 'Audit log export includes the API key used',
-  body: 'Smaller changes this week.',
-  sections: [
-    {
-      heading: 'Improvements',
-      items: ['Audit log exports name the key prefix for every API action.'],
-    },
-    { heading: 'Fixes', items: ['Rolling back no longer drops a workflow’s schedules.'] },
-  ],
+  title: 'Rolling back keeps a workflow’s schedules',
+  body: 'Rolling back no longer drops the schedules of the version you return to.',
   link: { label: 'Open audit log', href: '/acme/audit' },
   fresh: false,
 }

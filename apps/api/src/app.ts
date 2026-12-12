@@ -27,7 +27,13 @@ import {
   type ReleaseNote,
 } from '@awaitstep/ir'
 import { appPolicyOf } from './lib/access-policy.js'
-import { checkReleaseNote, newestReleaseNotes, RELEASE_NOTES } from '@awaitstep/release-notes'
+import {
+  checkReleaseNotes,
+  newestReleaseNotes,
+  RELEASE_NOTES,
+  RELEASE_NOTES_LIMIT,
+  RELEASE_NOTES_SINCE,
+} from '@awaitstep/release-notes'
 import type { ImageStore } from '@awaitstep/storage'
 import type { CloudflareOAuthRuntime } from './lib/cloudflare-oauth-config.js'
 import { createCloudflareOAuthStub } from './dev/cloudflare-oauth-stub.js'
@@ -183,15 +189,18 @@ export function createApp(deps: AppDeps) {
   const runUrl = deps.publicRunUrl === undefined ? undefined : checkPublicRunUrl(deps.publicRunUrl)
   const acceptedAuth = deps.acceptedAuth ?? 'both'
   const policy = appPolicyOf(extensions)
-  const releaseNotes = newestReleaseNotes([
-    deps.releaseNotes ?? RELEASE_NOTES,
-    // Typed, but not checked by a parser as fragments are: check them here, at startup.
-    ...extensions.map((extension) =>
-      (extension.releaseNotes ?? []).map((note) =>
-        checkReleaseNote(note, `extension "${extension.id}"`),
+  const releaseNotes = newestReleaseNotes(
+    [
+      deps.releaseNotes ?? RELEASE_NOTES,
+      // Typed, but not checked by a parser as fragments are: check them here, at startup.
+      ...extensions.map((extension) =>
+        checkReleaseNotes(extension.releaseNotes ?? [], `extension "${extension.id}"`),
       ),
-    ),
-  ])
+    ],
+    RELEASE_NOTES_LIMIT,
+    // The bundled notes were cut at this month: an older month would come back half.
+    deps.releaseNotes ? null : RELEASE_NOTES_SINCE,
+  )
   const features = extensions.map((extension) => extension.id)
   const informing = extensions.filter((extension) => extension.settings?.publicInfo)
   // Startup's switches, plus what an extension turned off since: one set per

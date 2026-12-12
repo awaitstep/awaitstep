@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ReleaseNote } from '@awaitstep/ir'
 import { IMAGE_FILE, loadReleaseNotes } from './fragments.js'
+import { bundleReleaseNotes } from './newest.js'
 
 // Build-time only.
 
@@ -31,6 +32,21 @@ export function imageFiles(dir: string = IMAGES_DIR): ReadonlySet<string> {
   return new Set(existsSync(dir) ? readdirSync(dir).filter((file) => IMAGE_FILE.test(file)) : [])
 }
 
-export function readReleaseNotes(dir: string, onInvalid?: (error: Error) => void): ReleaseNote[] {
-  return loadReleaseNotes(fragmentFiles(dir), undefined, onInvalid, imageFiles())
+/** What the build bundles: both folders cut at one month, and that month (null: nothing cut). */
+export interface BundledNotes {
+  core: ReleaseNote[]
+  selfHost: ReleaseNote[]
+  since: string | null
+}
+
+/**
+ * The app and self-host notes, each cut at the oldest month the two keep
+ * together within the limit, so an instance merging them (and an extension's
+ * notes) at startup never shows part of a month.
+ */
+export function bundledReleaseNotes(onInvalid?: (error: Error) => void): BundledNotes {
+  const read = (dir: string) =>
+    loadReleaseNotes(fragmentFiles(dir), Infinity, onInvalid, imageFiles())
+  const { lists, since } = bundleReleaseNotes([read(RELEASE_NOTES_DIR), read(SELF_HOST_NOTES_DIR)])
+  return { core: lists[0]!, selfHost: lists[1]!, since }
 }

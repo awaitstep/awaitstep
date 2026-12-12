@@ -1,17 +1,17 @@
 import {
   ORG_PAGES,
   ORG_SETTINGS_PAGES,
+  releaseMonths,
   type ReleaseHighlight,
   type ReleaseNote,
   type ReleaseNoteImage,
   type ReleaseNoteLink,
-  type ReleaseSection,
 } from '@awaitstep/ir'
-import { MAX_HIGHLIGHTS, MAX_SECTION_ITEMS } from './body.js'
-import { IMAGE_FILE, ISO_INSTANT, KINDS, TAGS } from './fragments.js'
+import { MAX_HIGHLIGHTS } from './body.js'
+import { RELEASE_NOTES_LIMIT } from './newest.js'
+import { checkTagAndPicture, IMAGE_FILE, KINDS, readInstant, TAGS } from './fragments.js'
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/
-const HEADINGS: readonly string[] = ['Improvements', 'Fixes']
 
 type Fail = (reason: string) => never
 
@@ -31,22 +31,6 @@ function readHighlights(value: unknown, fail: Fail): ReleaseHighlight[] | undefi
     if (!isRecord(point)) return fail('a highlight is { lead?, text }')
     const lead = point.lead === undefined ? undefined : text(point.lead, 'a highlight lead', fail)
     return { ...(lead && { lead }), text: text(point.text, 'a highlight', fail) }
-  })
-}
-
-function readSections(value: unknown, fail: Fail): ReleaseSection[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value)) return fail('sections must be a list')
-  return value.map((section) => {
-    if (!isRecord(section) || !HEADINGS.includes(section.heading as string))
-      return fail(`a section's heading is one of ${HEADINGS.join(', ')}`)
-    const items = section.items
-    if (!Array.isArray(items) || items.length === 0 || items.length > MAX_SECTION_ITEMS)
-      return fail(`a section has 1 to ${MAX_SECTION_ITEMS} points`)
-    return {
-      heading: section.heading as ReleaseSection['heading'],
-      items: items.map((item) => text(item, 'a section point', fail)),
-    }
   })
 }
 
@@ -86,23 +70,43 @@ export function checkReleaseNote(note: unknown, source: string): ReleaseNote {
     return fail(`kind must be one of ${KINDS.join(', ')}`)
   if (!(TAGS as readonly unknown[]).includes(note.tag))
     return fail(`tag must be one of ${TAGS.join(', ')}`)
-  const date = note.date
-  if (typeof date !== 'string' || !ISO_INSTANT.test(date) || Number.isNaN(Date.parse(date)))
-    return fail('date must be an instant with a zone')
+  const date = readInstant(note.date)
+  if (!date) return fail('date must be an instant with a zone')
+  if (note.sections !== undefined)
+    return fail('sections are gone: a critical fix is a note of its own')
   const highlights = readHighlights(note.highlights, fail)
-  const sections = readSections(note.sections, fail)
   const image = readImage(note.image, fail)
+  checkTagAndPicture(
+    note.kind as ReleaseNote['kind'],
+    note.tag as ReleaseNote['tag'],
+    !!image,
+    fail,
+  )
   const link = readLink(note.link, fail)
   return {
     id,
     kind: note.kind as ReleaseNote['kind'],
     tag: note.tag as ReleaseNote['tag'],
-    date: new Date(date).toISOString(),
+    date,
     title: text(note.title, 'title', fail),
     body: text(note.body, 'body', fail),
     ...(highlights && highlights.length > 0 && { highlights }),
-    ...(sections && sections.length > 0 && { sections }),
     ...(image && { image }),
     ...(link && { link }),
   }
+}
+
+/**
+ * An extension's notes, each checked, refused as a whole when one month holds
+ * more than `RELEASE_NOTES_LIMIT`: What's new keeps the newest month whole,
+ * so nothing else would bound it.
+ */
+export function checkReleaseNotes(notes: readonly unknown[], source: string): ReleaseNote[] {
+  const checked = notes.map((note) => checkReleaseNote(note, source))
+  for (const { month, notes: inMonth } of releaseMonths(checked))
+    if (inMonth.length > RELEASE_NOTES_LIMIT)
+      throw new Error(
+        `${source}: ${inMonth.length} release notes in ${month}, more than ${RELEASE_NOTES_LIMIT}`,
+      )
+  return checked
 }

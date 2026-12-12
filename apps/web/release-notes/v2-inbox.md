@@ -1,5 +1,5 @@
 ---
-kind: short
+kind: feature
 tag: new
 date: 2026-10-31T12:00:00.000Z
 title: Inbox, What’s new and your invitations

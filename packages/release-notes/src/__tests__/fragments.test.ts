@@ -2,9 +2,16 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MAX_HIGHLIGHTS, MAX_SECTION_ITEMS } from '../body.js'
+import { MAX_HIGHLIGHTS } from '../body.js'
 import { loadReleaseNotes, MAX_SHORT_LENGTH, parseFragment } from '../fragments.js'
-import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from '../newest.js'
+import {
+  bundleReleaseNotes,
+  keptSince,
+  MAX_LAUNCHES_PER_MONTH,
+  MAX_NOTES_PER_MONTH,
+  newestReleaseNotes,
+  RELEASE_NOTES_LIMIT,
+} from '../newest.js'
 import {
   fragmentFiles,
   IMAGES_DIR,
@@ -16,7 +23,7 @@ import {
 function fragment(overrides: Record<string, string> = {}, body = 'What changed.'): string {
   const fields = {
     kind: 'feature',
-    tag: 'new',
+    tag: 'improved',
     date: '2026-10-30T12:00:00.000Z',
     title: 'Audit log',
     link: 'audit',
@@ -32,7 +39,7 @@ describe('parseFragment', () => {
     expect(parseFragment('rel_audit', fragment())).toEqual({
       id: 'rel_audit',
       kind: 'feature',
-      tag: 'new',
+      tag: 'improved',
       date: '2026-10-30T12:00:00.000Z',
       title: 'Audit log',
       body: 'What changed.',
@@ -58,6 +65,7 @@ describe('parseFragment', () => {
     ['a bare number as a date', { date: '1' }, 'bad date'],
     ['a date without a zone', { date: '2026-10-30 12:00' }, 'bad date'],
     ['a date-only value', { date: '2026-10-30' }, 'bad date'],
+    ['a date past year 9999 in UTC', { date: '9999-12-31T23:59-12:00' }, 'bad date'],
     ['a quoted title', { title: '"Audit log"' }, 'must not be wrapped in quotes'],
     ['an unknown key', { titel: 'Audit log' }, 'unknown key "titel"'],
     ['an empty title', { title: '' }, 'title is required'],
@@ -66,11 +74,18 @@ describe('parseFragment', () => {
     ['an unknown settings section', { link: 'settings/billing' }, 'unknown settings section'],
     ['an empty link label', { linkLabel: '' }, 'linkLabel is required'],
     ['an unknown kind', { kind: 'essay' }, 'kind "essay" is not one of'],
+    ['the old fixes kind', { kind: 'fixes', tag: 'fixed' }, 'the fixes note is gone'],
     ['a missing kind', { kind: '' }, 'kind is required'],
     ['a feature without a link', { link: '', linkLabel: '' }, 'a feature needs a link'],
   ])('rejects %s, naming the file', (_name, overrides, message) => {
     expect(() => parseFragment('rel_bad', fragment(overrides))).toThrow(
       new RegExp(`release-notes/rel_bad\\.md: .*${message}`),
+    )
+  })
+
+  it('rejects a file name that looks like a month, which the changelog anchors by', () => {
+    expect(() => parseFragment('2026-12', fragment())).toThrow(
+      /release-notes\/2026-12\.md: .*must not look like a month/,
     )
   })
 
@@ -106,7 +121,13 @@ describe('parseFragment', () => {
     ['a list before the paragraph', '- a\n- b', 'start the body with a paragraph'],
     ['points on a feature', 'Summary.\n\n- a', 'a note with points is a launch'],
     ['a bold lead on a feature', 'Summary.\n\n- **A.** b', 'only a launch'],
-    ['an Improvements list on a feature', 'Summary.\n\n### Fixes\n- a', 'only a fixes note'],
+    ['a Fixes list', 'Summary.\n\n### Fixes\n- a', 'the fixes note and its lists are gone'],
+    [
+      'an Improvements list',
+      'Summary.\n\n## Improvements\n- a',
+      'the fixes note and its lists are gone',
+    ],
+    ['any other heading', 'Summary.\n\n### Misc\n- a', 'a note has no headings'],
   ])('rejects a body with %s', (_name, body, message) => {
     expect(() => parseFragment('x', fragment({}, body))).toThrow(message)
   })
@@ -123,7 +144,7 @@ describe('parseFragment', () => {
   })
 })
 
-describe('the four kinds of note', () => {
+describe('the three kinds of note', () => {
   const shot = { image: 'a.webp', imageAlt: 'The page' }
   const images = new Set(['a.webp'])
   const launch = (body: string, overrides: Record<string, string> = {}) =>
@@ -156,7 +177,7 @@ describe('the four kinds of note', () => {
       {},
       'is not a "- " point',
     ],
-    ['with a heading inside its points', 'S.\n\n- a\n# H\n- b', {}, 'is not a heading here'],
+    ['with a heading inside its points', 'S.\n\n- a\n# H\n- b', {}, 'a note has no headings'],
     ['with a malformed point', 'S.\n\n- a\n-b\n- c', {}, '"-b" is not a "- " point'],
     ['with an empty point', 'S.\n\n- a\n-\n- c', {}, '"-" is not a "- " point'],
     ['with an empty bold lead', 'S.\n\n- ** ** a\n- b', {}, 'a bold lead is written'],
@@ -194,76 +215,25 @@ describe('the four kinds of note', () => {
     ).toThrow(message)
   })
 
-  it('reads a fixes note’s lists under their headings', () => {
-    const body =
-      'Smaller changes this week.\n\n### Improvements\n- Faster saves\n\n### Fixes\n- A long fix\n  that wraps\n- Another'
-    const note = parseFragment(
-      'x',
-      fragment({ kind: 'fixes', tag: 'fixed', link: '', linkLabel: '' }, body),
+  it('rejects a new short note, naming the file', () => {
+    const raw = fragment({ kind: 'short', tag: 'new', link: '', linkLabel: '' })
+    expect(() => parseFragment('rel_bad', raw, images)).toThrow(
+      /release-notes\/rel_bad\.md: .*tagged improved or fixed/,
     )
-    expect(note.sections).toEqual([
-      { heading: 'Improvements', items: ['Faster saves'] },
-      { heading: 'Fixes', items: ['A long fix that wraps', 'Another'] },
-    ])
-    expect(note).not.toHaveProperty('highlights')
   })
 
   it.each([
-    ['tagged new', { tag: 'new' }, 'S.\n\n### Fixes\n- a', 'tagged improved or fixed'],
-    ['with points outside a list', {}, 'S.\n\n- a', 'under "### Improvements"'],
-    ['with an unknown heading', {}, 'S.\n\n### Misc\n- a', 'is not one of Improvements, Fixes'],
-    ['with an empty list', {}, 'S.\n\n### Fixes\n\n### Improvements\n- a', '"Fixes" has no points'],
-    [
-      'with a paragraph after its list',
-      {},
-      'S.\n\n### Fixes\n- a\n\nThanks to all.',
-      'is not a "- " point',
-    ],
-    [
-      'with a ## heading',
-      {},
-      'S.\n\n### Fixes\n- a\n## Improvements\n- b',
-      'is not a heading here',
-    ],
-    ['with a heading twice', {}, 'S.\n\n### Fixes\n- a\n### Fixes\n- b', 'appears twice'],
-    [
-      'with too many points',
-      {},
-      `S.\n\n### Fixes\n${Array.from({ length: MAX_SECTION_ITEMS + 1 }, (_, i) => `- F${i}`).join('\n')}`,
-      `more than ${MAX_SECTION_ITEMS}`,
-    ],
-  ])('rejects a fixes note %s', (_name, overrides, body, message) => {
-    expect(() =>
-      parseFragment('x', fragment({ kind: 'fixes', tag: 'fixed', ...overrides }, body)),
-    ).toThrow(message)
-  })
-
-  it.each([
-    [
-      'a short fix',
-      { kind: 'short', tag: 'fixed', link: '', linkLabel: '' },
-      'not a note of its own',
-    ],
-    ['a feature fix', { kind: 'feature', tag: 'fixed', ...shot }, 'not a note of its own'],
-    ['a launch fix', { kind: 'launch', tag: 'fixed', ...shot }, 'not a note of its own'],
-    [
-      'a short improvement',
-      { kind: 'short', tag: 'improved', link: '', linkLabel: '' },
-      'not a short note',
-    ],
-    [
-      'an improved feature without a screenshot',
-      { kind: 'feature', tag: 'improved' },
-      'needs a screenshot',
-    ],
-  ])('sends %s to the fixes note', (_name, overrides, message) => {
-    const body = overrides.kind === 'launch' ? 'S.\n\n- a\n- b' : 'S.'
-    expect(() => parseFragment('x', fragment(overrides, body), images)).toThrow(message)
-  })
-
-  it('keeps an improved feature with a screenshot as a note of its own', () => {
-    const note = parseFragment('x', fragment({ kind: 'feature', tag: 'improved', ...shot }), images)
-    expect(note).toMatchObject({ kind: 'feature', tag: 'improved' })
+    ['a new feature with a screenshot', { kind: 'feature', tag: 'new', ...shot }],
+    ['a new feature without one', { kind: 'feature', tag: 'new' }],
+    ['an improved feature without one', { kind: 'feature', tag: 'improved' }],
+    ['a fixed feature without one', { kind: 'feature', tag: 'fixed' }],
+    ['a short fix', { kind: 'short', tag: 'fixed', link: '', linkLabel: '' }],
+    ['a short improvement', { kind: 'short', tag: 'improved', link: '', linkLabel: '' }],
+  ])('accepts %s', (_name, overrides) => {
+    expect(parseFragment('x', fragment(overrides), images)).toMatchObject({
+      kind: overrides.kind,
+      tag: overrides.tag,
+    })
   })
 
   it('rejects a link label without a link', () => {
@@ -322,21 +292,66 @@ describe('loadReleaseNotes', () => {
     expect(notes.map((n) => n.id)).toEqual(['a', 'b', 'old'])
   })
 
-  it('keeps only the newest 20', () => {
+  it('keeps the newest whole months that fit within 20 notes, never part of a month', () => {
+    // 8 notes in each of Oct, Nov and Dec: Dec and Nov fit (16); Oct would make 24.
     const files = Object.fromEntries(
-      Array.from({ length: 25 }, (_, i) => [
-        `/r/n${i}.md`,
-        fragment({ date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString() }),
-      ]),
+      [9, 10, 11].flatMap((month) =>
+        Array.from({ length: 8 }, (_, day) => [
+          `/r/m${month}-${day}.md`,
+          fragment({ date: new Date(Date.UTC(2026, month, 1 + day)).toISOString() }),
+        ]),
+      ),
     )
     const notes = loadReleaseNotes(files)
-    expect(notes).toHaveLength(RELEASE_NOTES_LIMIT)
-    expect(notes[0]!.id).toBe('n24')
-    expect(notes.at(-1)!.id).toBe('n5')
+    expect(notes).toHaveLength(16)
+    expect(notes[0]!.id).toBe('m11-7')
+    expect(notes.at(-1)!.id).toBe('m10-0')
+  })
+
+  it('keeps the newest month whole even when it alone is over the limit', () => {
+    const files = Object.fromEntries(
+      Array.from({ length: RELEASE_NOTES_LIMIT + 2 }, (_, i) => [
+        `/r/n${i}.md`,
+        fragment({ date: new Date(Date.UTC(2026, 11, 1, i)).toISOString() }),
+      ]),
+    )
+    expect(loadReleaseNotes(files)).toHaveLength(RELEASE_NOTES_LIMIT + 2)
   })
 })
 
 describe('newestReleaseNotes', () => {
+  const month = (prefix: string, m: number, count: number) =>
+    Array.from({ length: count }, (_, day) =>
+      parseFragment(
+        `${prefix}${m}-${day}`,
+        fragment({ date: new Date(Date.UTC(2026, m, 1 + day)).toISOString() }),
+      ),
+    )
+
+  // The build cuts the app's and the self-host notes, and the API merges them
+  // with an extension's at startup: a month the cut dropped must not come back
+  // holding only the other lists' notes.
+  it('never shows part of a month when lists cut at the build are merged at startup', () => {
+    const core = [...month('core', 11, 8), ...month('core', 10, 8), ...month('core', 9, 5)]
+    const selfHost = month('self', 9, 2)
+    const extension = month('ext', 9, 1)
+    const bundled = bundleReleaseNotes([core, selfHost])
+    expect(bundled.since).toBe('2026-11')
+    const shown = newestReleaseNotes(
+      [...bundled.lists, extension],
+      RELEASE_NOTES_LIMIT,
+      bundled.since,
+    )
+    expect(new Set(shown.map((note) => note.date.slice(0, 7)))).toEqual(
+      new Set(['2026-12', '2026-11']),
+    )
+    expect(shown).toHaveLength(16)
+  })
+
+  it('cuts nothing when every note fits', () => {
+    expect(keptSince([month('core', 11, 8), month('self', 10, 2)])).toBeNull()
+  })
+
   it('merges an extension’s notes into the app’s by date', () => {
     const of = (id: string, date: string) => ({ ...parseFragment(id, fragment({ date })) })
     const app = [of('b', '2026-10-05T00:00:00.000Z'), of('d', '2026-10-01T00:00:00.000Z')]
@@ -356,6 +371,29 @@ describe('the release notes on disk', () => {
     const total = Object.keys(files).length
     expect(total).toBeGreaterThan(0)
     expect(loadReleaseNotes(files, total, undefined, imageFiles())).toHaveLength(total)
+  })
+
+  it(`shows at most ${MAX_NOTES_PER_MONTH} notes in any month, app and self-host notes together`, () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const perMonth = new Map<string, string[]>()
+    for (const note of loadReleaseNotes(files, Infinity, undefined, imageFiles())) {
+      const month = note.date.slice(0, 7)
+      perMonth.set(month, [...(perMonth.get(month) ?? []), note.id])
+    }
+    for (const [month, ids] of perMonth)
+      expect(ids.length, `${month}: ${ids.join(', ')}`).toBeLessThanOrEqual(MAX_NOTES_PER_MONTH)
+  })
+
+  it(`has at most ${MAX_LAUNCHES_PER_MONTH} launches in any month`, () => {
+    const files = { ...fragmentFiles(RELEASE_NOTES_DIR), ...fragmentFiles(SELF_HOST_NOTES_DIR) }
+    const perMonth = new Map<string, string[]>()
+    for (const note of loadReleaseNotes(files, Infinity, undefined, imageFiles())) {
+      if (note.kind !== 'launch') continue
+      const month = note.date.slice(0, 7)
+      perMonth.set(month, [...(perMonth.get(month) ?? []), note.id])
+    }
+    for (const [month, ids] of perMonth)
+      expect(ids.length, `${month}: ${ids.join(', ')}`).toBeLessThanOrEqual(MAX_LAUNCHES_PER_MONTH)
   })
 
   it('offers only .webp screenshots, never a dotfile an editor or Finder left', () => {

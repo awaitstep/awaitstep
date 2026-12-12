@@ -474,12 +474,13 @@ export type {
   ReleaseItem,
   ReleaseKind,
   ReleaseList,
+  ReleaseMonth,
   ReleaseNote,
   ReleaseNoteImage,
   ReleaseNoteLink,
-  ReleaseSection,
   ReleaseTag,
 } from './whats-new.js'
+export { releaseMonthLabel, releaseMonths } from './whats-new.js'
 export {
   TOKEN_CHECKS_PER_TICK,
   TOKEN_RECHECK_MS,
