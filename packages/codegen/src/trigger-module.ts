@@ -63,8 +63,8 @@ export function triggerModuleSource(trigger: WorkflowTrigger, target: HandlerTar
       : `import { startWorkflow${method && method !== 'GET' ? ', workflowStatus' : ''} } from "#awaitstep/workflow";`
   const run =
     target === 'script'
-      ? 'return runGraph(env, { payload: checked.params });'
-      : 'return startWorkflow(env, checked.params as Inputs);'
+      ? 'return runGraph(env, { payload: runInputs(params) });'
+      : 'return startWorkflow(env, runInputs(params));'
 
   const header = `// Generated from the Trigger node — do not edit. Change the node, or edit
 // handlers/fetch.ts and handlers/scheduled.ts, which call what this exports.
@@ -110,15 +110,32 @@ ${source === 'query' ? READ_QUERY : READ_BODY}
 }
 
 /**
+ * \`params\` checked against the Trigger node, with defaults filled in, as a
+ * request's would be.${
+   target === 'script'
+     ? ''
+     : ` Every run's payload passes through this before its
+ * first step, however the run was started: a request, a schedule, another
+ * workflow's call, the AwaitStep API or \`env.WORKFLOW.create\` in your own code.`
+ }
+ * Throws on a problem${target === 'script' ? '' : ', which fails the run'}.
+ */
+export function runInputs(params: unknown): Inputs {
+  const checked = validateInputs(INPUTS, params);
+  if (checked.ok === false) {
+    // The first few are enough to fix it: the message never grows with the payload.
+    const problems = checked.fields.slice(0, 5).map((field) => \`\${field.path || "payload"}: \${field.message}\`);
+    const more = checked.fields.length > 5 ? \`; and \${checked.fields.length - 5} more\` : "";
+    throw new Error(\`The inputs are not valid (\${problems.join("; ")}\${more})\`);
+  }
+  return checked.params as Inputs;
+}
+
+/**
  * ${target === 'script' ? 'Runs the function' : 'Starts a run'} with \`params\` checked and defaulted as a request's
  * would be, whatever the HTTP settings: each schedule calls this.
  */
 export async function runTrigger(env: Env, params: unknown): Promise<unknown> {
-  const checked = validateInputs(INPUTS, params);
-  if (checked.ok === false) {
-    const problems = checked.fields.map((field) => \`\${field.path || "body"}: \${field.message}\`);
-    throw new Error(\`The inputs are not valid (\${problems.join("; ")})\`);
-  }
   ${run}
 }
 `
@@ -258,6 +275,10 @@ export function triggerBundleFiles(
     },
   ]
 }
+
+/** How a workflow's entry imports the check every run's payload passes through. */
+export const TRIGGER_RUN_INPUTS_IMPORT =
+  'import { runInputs as awaitstepRunInputs } from "#awaitstep/trigger";'
 
 /** How an entry imports the Trigger node's non-HTTP run, for its schedules. */
 export const TRIGGER_RUN_IMPORT =

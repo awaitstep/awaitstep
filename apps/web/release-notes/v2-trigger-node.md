@@ -14,3 +14,4 @@ New workflows and functions start with a Trigger node. Set the inputs a run take
 - **Schedules.** Each has its own timezone and params, and shows when it fires next.
 - **Try it first.** Press Start schedule in a test session to run a schedule before you deploy.
 - **Carry on.** Handlers can find a waiting run and send it an event.
+- **Checked every time.** Every run's inputs are checked and given their defaults, however it starts: a request, a schedule or another workflow.

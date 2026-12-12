@@ -35,10 +35,25 @@ describe('a workflow that reports its own runs', () => {
   const bundle = generateWorkflowBundle(ir, { reportRuns: true })
   const entry = providerEntrySource(bundle)
 
+  it('checks the payload of a workflow with a Trigger node inside the journaled run, so a refused one is a failed run', () => {
+    const withTrigger = {
+      ...ir,
+      trigger: {
+        inputs: [{ name: 'id', type: 'string' as const }],
+        http: { method: 'POST' as const },
+      },
+    }
+    expect(
+      providerEntrySource(generateWorkflowBundle(withTrigger, { reportRuns: true })),
+    ).toContain(
+      'return awaitstepJournaledRun(journal, async () => workflow.run(createWorkflowContext({ env: this.env, event: { ...workflowEvent, payload: await hostStep.do("Check inputs", { retries: { limit: 0, delay: 0 } }, async () => awaitstepRunInputs(workflowEvent.payload)) }, host })));',
+    )
+  })
+
   it('journals the host and the run, and exports the tracker’s class', () => {
     expect(bundle.runTracker).toBe(true)
     expect(entry).toContain('awaitstepJournaledHost(createAwaitstepHost(hostStep, this.env, workflowEvent.instanceId), journal)') // prettier-ignore
-    expect(entry).toContain('return awaitstepJournaledRun(journal, async () => workflow.run(flow));') // prettier-ignore
+    expect(entry).toContain('return awaitstepJournaledRun(journal, async () => workflow.run(createWorkflowContext({ env: this.env, event: workflowEvent, host })));') // prettier-ignore
     expect(entry).toContain(`awaitstepTrackerSink(this.env.${RUN_TRACKER_BINDING})`)
     expect(entry).toContain(`export const ${RUN_TRACKER_CLASS} = awaitstepRunTracker<Env>();`)
     expect(bundleSource(bundle, 'awaitstep/env.ts')).toContain(

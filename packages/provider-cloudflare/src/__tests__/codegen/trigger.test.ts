@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ScriptIR, WorkflowIR, WorkflowTrigger } from '@awaitstep/ir'
 import {
   INPUTS_MODULE_PATH,
@@ -415,5 +415,79 @@ describe('the Trigger node in the Code view', () => {
     }
     // The seeded schedule handler, which hands back the run it started.
     expect(bundleTypeErrors(deployed, 'handlers/scheduled.ts', { strict })).toEqual([])
+  })
+})
+
+describe('every run of a workflow with a Trigger node', () => {
+  /** Runs the generated workflow class on `payload` and returns what its step saw as the payload. */
+  let steps: string[] = []
+  beforeEach(() => {
+    steps = []
+  })
+
+  async function payloadSeen(trigger: WorkflowTrigger | undefined, payload: unknown) {
+    const ir = workflow(trigger)
+    ir.nodes[0]!.data = { code: 'env.seen.push(event.payload)' }
+    const entry = loadBundleModule(generateWorkflowBundle(ir), 'awaitstep/entry.ts')
+    const Workflow = entry.Signup as new () => {
+      env: unknown
+      run(event: unknown, step: unknown): Promise<unknown>
+    }
+    const seen: unknown[] = []
+    const instance = new Workflow()
+    instance.env = { seen }
+    const step = {
+      do: vi.fn((_name: string, ...args: unknown[]) =>
+        (args.at(-1) as (ctx: { attempt: number }) => Promise<unknown>)({ attempt: 1 }),
+      ),
+    }
+    await instance.run({ payload, timestamp: new Date(0), instanceId: 'run-1' }, step)
+    steps.push(...step.do.mock.calls.map((args) => args[0]))
+    return seen[0]
+  }
+
+  // A Call Workflow node, or `env.WORKFLOW.create` in a handler, starts the run past the HTTP check.
+  it('gets its payload checked and defaulted however it was started, in a step of its own that replays reuse', async () => {
+    expect(await payloadSeen(signup, { email: 'a@b.co', extra: true })).toEqual({
+      email: 'a@b.co',
+      count: 1,
+    })
+    expect(steps[0]).toBe('Check inputs')
+  })
+
+  it('lists the first few problems of a payload that breaks many rules', async () => {
+    const tags: WorkflowTrigger = {
+      inputs: [{ name: 'tags', type: 'array', items: { type: 'integer' } }],
+      http: { method: 'POST' },
+    }
+    await expect(
+      payloadSeen(tags, { tags: Array.from({ length: 40 }, () => 'x') }),
+    ).rejects.toThrow(
+      /^The inputs are not valid \(tags\.0: [^;]+; tags\.1: [^;]+; tags\.2: [^;]+; tags\.3: [^;]+; tags\.4: [^;]+; and 35 more\)$/,
+    )
+  })
+
+  it('fails before its first step on a payload that breaks the inputs', async () => {
+    await expect(payloadSeen(signup, { count: 0 })).rejects.toThrow(
+      /^The inputs are not valid \(email: Required; count: /,
+    )
+  })
+
+  it('takes a run started over a GET request as it was started', async () => {
+    const byQuery: WorkflowTrigger = { ...signup, http: { method: 'GET' } }
+    const WORKFLOW = binding()
+    const started = await entryFetch(workflow(byQuery))(
+      call('GET', undefined, '?email=a@b.co&count=3'),
+      { WORKFLOW },
+      ctx,
+    )
+    expect(started.status).toBe(202)
+    const { params } = WORKFLOW.create.mock.calls[0]![0]
+    expect(await payloadSeen(byQuery, params)).toEqual({ email: 'a@b.co', count: 3 })
+  })
+
+  it('takes any payload without a Trigger node, and checks nothing', async () => {
+    expect(await payloadSeen(undefined, { anything: 1 })).toEqual({ anything: 1 })
+    expect(steps).not.toContain('Check inputs')
   })
 })
