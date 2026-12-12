@@ -100,6 +100,7 @@ import type {
   ProjectConnectionSummaryRow,
   CallTargetsOutOfReach,
   CallNotLiveRow,
+  CallTargetInputsRow,
   CallOptionRow,
   ResolvedCallTargetRow,
   WorkspaceConnectionChange,
@@ -733,6 +734,17 @@ export interface DatabaseAdapter
     connectionId: string,
     ids: readonly string[],
   ): Promise<ResolvedCallTargetRow[]>
+  /**
+   * For each of `ids` the workflow may call: what its current version's
+   * Trigger node declares it takes. Out of reach, no workflow of the
+   * organization, or (with `kind`) of another kind, it is left out.
+   */
+  listCallTargetInputs(
+    workflowId: string,
+    organizationId: string,
+    ids: readonly string[],
+    kind?: 'workflow' | 'script',
+  ): Promise<CallTargetInputsRow[]>
   /** The picked call targets within reach that aren't live everywhere the workflow is. */
   listCallTargetsNotLive(
     workflowId: string,

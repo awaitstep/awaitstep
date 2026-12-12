@@ -142,6 +142,7 @@ import type {
   ProjectConnectionSummaryRow,
   CallTargetsOutOfReach,
   CallNotLiveRow,
+  CallTargetInputsRow,
   CallOptionRow,
   ResolvedCallTargetRow,
   WorkspaceConnectionChange,
@@ -1636,6 +1637,14 @@ export class DrizzleDatabaseAdapter implements DatabaseAdapter {
     ids: readonly string[],
   ): Promise<ResolvedCallTargetRow[]> {
     return this._callTargets.resolve(workflowId, organizationId, connectionId, ids)
+  }
+  listCallTargetInputs(
+    workflowId: string,
+    organizationId: string,
+    ids: readonly string[],
+    kind?: 'workflow' | 'script',
+  ): Promise<CallTargetInputsRow[]> {
+    return this._callTargets.inputs(workflowId, organizationId, ids, kind)
   }
   listCallTargetsNotLive(
     workflowId: string,

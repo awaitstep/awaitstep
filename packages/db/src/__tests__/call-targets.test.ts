@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import {
   type CountedHarness,
   d1Harness,
@@ -19,6 +20,9 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 // function Webhook relay (Sales), Nightly (project 202), Globex flow (Globex).
 
 type H = CountedHarness & { dispose?: () => Promise<void> }
+
+const EMAIL = { name: 'email', type: 'string', format: 'email' }
+const SEATS = { name: 'seats', type: 'integer', required: false, default: 1 }
 
 async function setUp(h: H) {
   await seed(h)
@@ -60,8 +64,27 @@ async function setUp(h: H) {
     createdAt: '2026-10-23T00:00:00.000Z',
     ...extra,
   })
+  // Score lead's v3 is live on Acme production; its current v4 has taken another input since.
+  const version = (id: string, n: number, trigger: unknown) => ({
+    id,
+    workflowId: 'wf-score',
+    version: n,
+    ir: JSON.stringify({ metadata: { name: 'Score lead' }, nodes: [], edges: [], trigger }),
+    createdAt: T0,
+  })
+  await h.db
+    .insert(h.schema.workflowVersions)
+    .values([
+      version('v-score-3', 3, { inputs: [EMAIL], http: { method: 'POST' } }),
+      version('v-score-4', 4, { inputs: [EMAIL, SEATS] }),
+    ])
+  await h.db
+    .update(h.schema.workflows)
+    .set({ currentVersionId: 'v-score-4' })
+    .where(eq(h.schema.workflows.id, 'wf-score'))
   await h.db.insert(h.schema.deployments).values([
     dep('d-score', 'wf-score', 'c-two', {
+      versionId: 'v-score-3',
       deployedName: 'awaitstep-wf-score',
       entryClass: 'ScoreLead',
     }),
@@ -145,6 +168,8 @@ describe.each([
         serviceName: 'd-2',
         deployedName: null,
         entryClass: null,
+        liveInputs: null,
+        liveMethod: null,
       },
       {
         id: 'wf-score',
@@ -153,6 +178,8 @@ describe.each([
         serviceName: null,
         deployedName: null,
         entryClass: null,
+        liveInputs: null,
+        liveMethod: null,
       },
     ])
     const onTwo = await h.adapter.resolveCallTargets('wf-sync', 'org-acme', 'c-two', ['wf-score'])
@@ -164,6 +191,29 @@ describe.each([
         serviceName: 'awaitstep-wf-score',
         deployedName: 'awaitstep-wf-score',
         entryClass: 'ScoreLead',
+        // What the version live there takes, not the current one.
+        liveInputs: [EMAIL],
+        liveMethod: 'POST',
+      },
+    ])
+  })
+
+  it('reads what a target’s current version takes, and nothing of one out of reach', async () => {
+    const rows = await h.adapter.listCallTargetInputs('wf-sync', 'org-acme', [
+      'wf-score',
+      'wf-draft',
+      'wf-private',
+      'wf-202',
+      'wf-g',
+    ])
+    expect(sorted(rows)).toEqual([
+      { id: 'wf-draft', name: 'Draft', kind: 'workflow', inputs: null, method: null },
+      {
+        id: 'wf-score',
+        name: 'Score lead',
+        kind: 'workflow',
+        inputs: [EMAIL, SEATS],
+        method: null,
       },
     ])
   })
@@ -193,6 +243,7 @@ describe.each([
       () => h.adapter.listCallOptions('wf-sync', 'org-acme', 'workflow'),
       () => h.adapter.resolveCallTargets('wf-sync', 'org-acme', 'c-two', ['wf-score']),
       () => h.adapter.listCallTargetsNotLive('wf-sync', 'org-acme', ['wf-enrich']),
+      () => h.adapter.listCallTargetInputs('wf-sync', 'org-acme', ['wf-score']),
     ]) {
       h.statements.n = 0
       await read()
