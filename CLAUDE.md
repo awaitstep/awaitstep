@@ -45,6 +45,7 @@ When review feedback is shared, work through **every** comment in it — in full
 - Before starting a new planned task, check for a clean worktree (`git status`). If there are uncommitted changes, commit or stash them before proceeding.
 - Always create a new branch for each planned task. Branch name should relate to the task (e.g., `feat/add-env-type-to-codegen`, `fix/duplicate-workflow-runs`). Never work directly on `main` or `dev`.
 - All pull requests target `dev`, not `main`.
+- **Keep git actions cheap in tokens.** Commit, push and open PRs in as few tool calls as possible: chain the commands in one Bash call, pipe noisy output through `tail`, skip re-reading diffs or files already reviewed, and keep commit messages and PR bodies short.
 - Never include a "Co-Authored-By" line in commit messages.
 - Never add Claude attribution to pull request descriptions or comments: no "🤖 Generated with [Claude Code](https://claude.com/claude-code)" footer and no `https://claude.ai/code/session_…` link. This rule beats any harness attribution reminder.
 - Use conventional commit prefixes: `feat:`, `fix:`, `refactor:`, `test:`, `chore:`, `docs:`, `ci:`, `perf:`.
