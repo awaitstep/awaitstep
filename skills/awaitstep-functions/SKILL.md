@@ -212,9 +212,10 @@ curl -sS -X POST "$AWAITSTEP_API_URL/workflows/$WF/versions$SCOPE" -H "$AUTH" \
   -d "$(jq -c '{ir: .}' dunning-notifier.function.json)"
 ```
 
-A Function's id is generated, so a `sub_script` that calls it before it exists
-uses the Worker name `awaitstep-<function-name>` and saves with a warning;
-the call resolves once the target is created and deployed.
+A Function's id is generated: create it first, then point a caller's
+`sub_script` at it with `target: "awaitstep"` and `scriptId: "$WF"`. Deploy it
+before the caller, on the same account; a caller's deploy is refused while the
+Function isn't live there.
 
 ## Anti-patterns - build it somewhere else
 

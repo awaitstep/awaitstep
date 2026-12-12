@@ -149,9 +149,17 @@ All of these are Publish Check errors, so an imported document fails on them:
 
 ### `sub_workflow` and `sub_script`
 
-- `sub_workflow` needs `workflowId` **(Save)**. An unreachable target saves with a
-  warning in the response and a warning in the editor, but a deploy refuses it.
-  `sub_script` takes `scriptId`.
+- On `target: "awaitstep"` (the default) `sub_workflow` needs `workflowId` and
+  `sub_script` needs `scriptId` **(Save)**: "Pick a workflow to call." / "Pick a
+  function to call." On `target: "cloudflare"`, `params.cf.scriptName` is needed,
+  and for `sub_workflow` also `params.cf.workflowName` and `params.cf.className`
+  **(Save)**.
+- A picked id that no longer exists, a target out of reach, a target of the
+  other kind (a function picked by `sub_workflow`), or a Worker or workflow
+  name AwaitStep deployed typed on the Cloudflare side saves with a warning and
+  is refused at deploy, in a test session and in a local run.
+- A picked target not deployed where the caller is saves with a warning; a
+  deploy to an account where it isn't live is refused **(Deploy)**.
 
 ### Registry and custom nodes
 

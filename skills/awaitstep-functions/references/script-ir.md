@@ -90,6 +90,10 @@ place imports. Do not import `#app/worker` from a handler; that creates a cycle.
 - **Sub-workflows are fire-and-forget.** There is no durable host to poll to
   completion, so `waitForCompletion` has nothing to wait on. Read the returned
   `instanceId` from the response.
+- **Calls run inline.** A `sub_script` here is a plain call, not a step: its
+  `retryLimit` and `timeout` do nothing, and the canvas shows no Retries tab
+  for it. Pick what it calls (`target: "awaitstep"`, `scriptId`) or name a
+  Worker (`target: "cloudflare"`, `params.cf.scriptName`), as in a workflow.
 - **Retry scope is one request.** `retryLimit`/`timeout` still apply to a step,
   but the request is the whole lifetime.
 - **Cloudflare only.** Deploying a Function needs the Cloudflare adapter.
