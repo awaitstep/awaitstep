@@ -62,13 +62,15 @@ export interface WaitForEventOptions {
 export type StepCallback<T> = (ctx: StepAttempt) => T | Promise<T>
 
 /**
- * A call to another deployed workflow. `workflow` is the provider's workflow
- * identity; `exportName` names the exported workflow where the provider has
- * one. `params` carries provider-scoped settings under a provider key, for
- * example `{ cf: { binding: "ONBOARDING" } }`; a provider reads only its own.
+ * A call to another deployed workflow: one picked on AwaitStep by its id, or
+ * one on the provider by its name. `params` carries provider-scoped settings
+ * under a provider key, for example `{ cf: { binding: "ONBOARDING" } }`; a
+ * provider reads only its own.
  */
 export interface WorkflowCallOptions {
+  /** The AwaitStep workflow's id, or on Cloudflare the workflow's name. */
   readonly workflow: string
+  /** The class an outside Worker exports, when `params.cf` doesn't say. */
   readonly exportName?: string
   readonly input?: unknown
   readonly waitForCompletion?: boolean
@@ -78,8 +80,10 @@ export interface WorkflowCallOptions {
 
 /** A call to another deployed function/script. `params` is provider-scoped. */
 export interface ScriptCallOptions {
+  /** The AwaitStep function's id, or on Cloudflare the Worker's name. */
   readonly script: string
   readonly method?: string
+  /** The path the function sees (`/contacts`), or a full URL. */
   readonly url?: string
   readonly headers?: Record<string, string>
   readonly body?: unknown

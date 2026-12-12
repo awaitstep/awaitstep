@@ -156,11 +156,31 @@ export type BreakNodeData = {
   condition?: string
 }
 
-export interface SubWorkflowNodeData extends ExportableNodeData {
-  /** Target workflow: its AwaitStep id or deployed name. */
-  workflowId?: string
-  /** Provider export name (Cloudflare: the exported workflow class). */
+/** Where a call node's target is deployed: picked on AwaitStep, or typed for Cloudflare. */
+export type CallTargetSide = 'awaitstep' | 'cloudflare'
+
+/**
+ * A call node's Cloudflare settings (`params.cf`). On the Cloudflare side the
+ * typed names say what is called; `binding` and `retention` apply on both.
+ */
+export interface CloudflareCallParams {
+  /** The Worker's name, as Workers & Pages lists it. */
+  scriptName?: string
+  /** The Cloudflare workflow's name (Call Workflow only). */
   workflowName?: string
+  /** The workflow class the Worker exports (Call Workflow only). */
+  className?: string
+  /** Renames the variable the generated code reaches the target through. */
+  binding?: string
+  /** How long Cloudflare keeps the child's run records (Call Workflow only). */
+  retention?: string
+}
+
+export interface SubWorkflowNodeData extends ExportableNodeData {
+  /** Where the called workflow is deployed; unset reads as `awaitstep`. */
+  target?: CallTargetSide
+  /** On AwaitStep: the called workflow's id. */
+  workflowId?: string
   /** JS expression passed as the child's params. */
   input?: string
   /** Only literal `false` disables waiting. */
@@ -168,25 +188,25 @@ export interface SubWorkflowNodeData extends ExportableNodeData {
   timeout?: string
   /**
    * Provider-scoped settings, keyed by provider id. A provider reads only its
-   * own key; the shared fields above stay provider-neutral. Example:
-   * `{ cf: { binding: "ONBOARDING_WORKFLOW" } }`.
+   * own key. Cloudflare's (`cf`) holds the typed names on the Cloudflare side,
+   * and `binding` / `retention` on either.
    */
-  params?: Record<string, unknown>
+  params?: { cf?: CloudflareCallParams } & Record<string, unknown>
 }
 
 export interface SubScriptNodeData extends ExportableNodeData {
-  /** Target function: its AwaitStep id or deployed name. */
+  /** Where the called function is deployed; unset reads as `awaitstep`. */
+  target?: CallTargetSide
+  /** On AwaitStep: the called function's id. */
   scriptId?: string
-  /** Legacy Cloudflare deployed-worker name; `scriptId` wins when set. */
-  workerName?: string
   method?: HttpMethod
   url?: string
   headers?: Record<string, string>
   body?: string
   retryLimit?: number
   timeout?: string
-  /** Provider-scoped settings, keyed by provider id. */
-  params?: Record<string, unknown>
+  /** Provider-scoped settings; Cloudflare's `cf.scriptName` names a Worker outside AwaitStep. */
+  params?: { cf?: CloudflareCallParams } & Record<string, unknown>
 }
 
 /** Custom (registry) node data is validated against its NodeDefinition.configSchema. */

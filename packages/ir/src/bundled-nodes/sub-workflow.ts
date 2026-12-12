@@ -2,10 +2,10 @@ import type { NodeDefinition } from '../node-definition.js'
 
 export const subWorkflowDefinition: NodeDefinition = {
   id: 'sub_workflow',
-  name: 'Sub-Workflow',
+  name: 'Call Workflow',
   version: '1.0.0',
   description:
-    'Call another deployed workflow. Waiting for it (the default), the value is what it returned; otherwise its instance id.',
+    'Starts another workflow. Waiting for it (the default), its value is what that workflow returned; otherwise the run id it started.',
   category: 'Control Flow',
   author: 'awaitstep',
   license: 'Apache-2.0',
@@ -13,20 +13,15 @@ export const subWorkflowDefinition: NodeDefinition = {
     workflow: {
       label: 'Workflow',
       fields: {
-        workflowId: {
-          type: 'string',
-          label: 'Workflow',
-          required: true,
+        // Its value is where the workflow is deployed; the control writes the
+        // picked id (`workflowId`) or the typed names (`params.cf`) too.
+        target: {
+          type: 'callTarget',
+          targetKind: 'workflow',
+          label: 'Deployed on',
           description:
-            'The target workflow’s AwaitStep id or deployed name. On Cloudflare, its Worker (`awaitstep-<id>`).',
-          placeholder: 'onboarding-workflow',
-        },
-        workflowName: {
-          type: 'string',
-          label: 'Export name',
-          description:
-            'Provider export name, where the provider has one (Cloudflare: the exported workflow class).',
-          placeholder: 'OnboardingWorkflow',
+            'Pick a workflow on AwaitStep, or name one deployed to Cloudflare outside it.',
+          default: 'awaitstep',
         },
       },
     },
@@ -35,8 +30,8 @@ export const subWorkflowDefinition: NodeDefinition = {
       fields: {
         input: {
           type: 'code',
-          label: 'Input',
-          description: 'Expression for params passed to the child workflow.',
+          label: 'Sent as',
+          description: 'What the workflow starts with, written as an object.',
         },
       },
     },
@@ -45,14 +40,14 @@ export const subWorkflowDefinition: NodeDefinition = {
       fields: {
         waitForCompletion: {
           type: 'boolean',
-          label: 'Wait for Completion',
-          description: 'Block until the child workflow finishes.',
+          label: 'Wait for it to finish',
+          description: 'Off, this workflow moves on once it starts.',
           default: true,
         },
         timeout: {
           type: 'string',
-          label: 'Timeout',
-          description: 'Max time to wait for child completion (e.g. "5 minutes").',
+          label: 'Give up after',
+          description: 'Then this step fails.',
           default: '5 minutes',
           placeholder: '5 minutes',
           validation: { format: 'duration' },
@@ -66,9 +61,19 @@ export const subWorkflowDefinition: NodeDefinition = {
         params: {
           type: 'json',
           label: 'Provider params',
-          flatObject: true,
-          description:
-            'Provider-scoped settings, e.g. { "cf": { "binding": "ONBOARDING_WORKFLOW" } }. Other providers read their own key.',
+          description: 'Cloudflare settings for this call. Leave them empty unless you need them.',
+          keys: {
+            'cf.binding': {
+              label: 'cf.binding',
+              description: 'Renames the variable the code calls it through. Only to rename.',
+              placeholder: 'SCORE_LEAD',
+            },
+            'cf.retention': {
+              label: 'cf.retention',
+              description: 'How long Cloudflare keeps its run records.',
+              placeholder: '30 days',
+            },
+          },
         },
       },
     },

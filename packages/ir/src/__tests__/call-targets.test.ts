@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitstepCallTargets, callTargets } from '../call-targets.js'
+import { awaitstepCallTargets, callTargetProblems, callTargets } from '../call-targets.js'
 
 const node = (id: string, type: string, data: Record<string, unknown>) =>
   ({
@@ -12,60 +12,99 @@ const node = (id: string, type: string, data: Record<string, unknown>) =>
     data,
   }) as never
 
+const cf = (names: Record<string, string>) => ({ params: { cf: names } })
+
 describe('callTargets', () => {
   it('lists what Call Workflow and Call Function nodes name, and nothing else', () => {
     expect(
       callTargets({
         nodes: [
-          node('a', 'sub_workflow', { workflowId: ' wf_1 ' }),
-          node('b', 'sub_script', { scriptId: 'orders-fn' }),
+          node('a', 'sub_workflow', { target: 'awaitstep', workflowId: ' wf_1 ' }),
+          node('b', 'sub_script', { target: 'awaitstep', scriptId: 'fn_1' }),
           node('c', 'step', { workflowId: 'not-a-call' }),
-          node('d', 'sub_workflow', { workflowId: '' }),
+          node('d', 'sub_workflow', { target: 'awaitstep', workflowId: '' }),
           node('e', 'sub_script', {}),
-          node('f', 'sub_script', { workerName: 'older-fn' }),
         ],
       }),
     ).toEqual([
       { nodeId: 'a', target: 'wf_1', kind: 'awaitstep' },
-      { nodeId: 'b', target: 'orders-fn', kind: 'awaitstep' },
-      { nodeId: 'f', target: 'older-fn', kind: 'awaitstep' },
+      { nodeId: 'b', target: 'fn_1', kind: 'awaitstep' },
     ])
   })
 
-  it('says which tab named the target, and reads a node saved before the tabs as AwaitStep', () => {
+  it('names the typed Worker on the Cloudflare side, and reads a node with no side as AwaitStep', () => {
     expect(
       callTargets({
         nodes: [
-          node('picked', 'sub_workflow', { target: 'awaitstep', workflowId: 'wf_1' }),
           node('typed', 'sub_workflow', {
             target: 'cloudflare',
-            workflowId: 'orders-worker',
-            params: { cf: { workflowName: 'orders', className: 'OrdersWorkflow' } },
+            // Left over from the AwaitStep side: not what this side calls.
+            workflowId: 'wf_1',
+            ...cf({ scriptName: 'orders-worker', workflowName: 'orders', className: 'Orders' }),
           }),
-          node('older', 'sub_script', { scriptId: 'orders-fn' }),
+          node('older', 'sub_script', { scriptId: 'fn_1' }),
+          node('switched', 'sub_script', {
+            target: 'awaitstep',
+            scriptId: 'fn_2',
+            ...cf({ scriptName: 'left-over' }),
+          }),
         ],
       }),
     ).toEqual([
-      { nodeId: 'picked', target: 'wf_1', kind: 'awaitstep' },
       { nodeId: 'typed', target: 'orders-worker', kind: 'cloudflare' },
-      { nodeId: 'older', target: 'orders-fn', kind: 'awaitstep' },
+      { nodeId: 'older', target: 'fn_1', kind: 'awaitstep' },
+      { nodeId: 'switched', target: 'fn_2', kind: 'awaitstep' },
     ])
   })
 })
 
 describe('awaitstepCallTargets', () => {
-  it('leaves out what a Cloudflare tab names, which is no workflow of this instance', () => {
+  it('leaves out what the Cloudflare side names, which is no workflow of this instance', () => {
     expect(
       awaitstepCallTargets({
         nodes: [
           node('picked', 'sub_workflow', { target: 'awaitstep', workflowId: 'wf_1' }),
-          node('typed', 'sub_workflow', { target: 'cloudflare', workflowId: 'awaitstep-wf_1' }),
-          node('older', 'sub_script', { scriptId: 'orders-fn' }),
+          node('typed', 'sub_workflow', {
+            target: 'cloudflare',
+            ...cf({ scriptName: 'awaitstep-wf_1' }),
+          }),
+          node('older', 'sub_script', { scriptId: 'fn_1' }),
         ],
       }),
     ).toEqual([
       { nodeId: 'picked', target: 'wf_1', kind: 'awaitstep' },
-      { nodeId: 'older', target: 'orders-fn', kind: 'awaitstep' },
+      { nodeId: 'older', target: 'fn_1', kind: 'awaitstep' },
     ])
+  })
+})
+
+describe('callTargetProblems', () => {
+  const allNames = cf({ scriptName: 'billing', workflowName: 'charge', className: 'Charge' })
+  it.each([
+    ['sub_workflow', { target: 'awaitstep' }, [['workflowId', 'Pick a workflow to call.']]],
+    [
+      'sub_script',
+      { target: 'awaitstep', scriptId: '  ' },
+      [['scriptId', 'Pick a function to call.']],
+    ],
+    ['sub_workflow', { target: 'awaitstep', workflowId: 'wf_1' }, []],
+    [
+      'sub_workflow',
+      { target: 'cloudflare', workflowId: 'wf_1' },
+      [
+        ['cf.scriptName', 'Enter the Worker’s name.'],
+        ['cf.workflowName', 'Enter the workflow’s name.'],
+        ['cf.className', 'Enter the class the Worker exports.'],
+      ],
+    ],
+    ['sub_workflow', { target: 'cloudflare', ...allNames }, []],
+    ['sub_script', { target: 'cloudflare' }, [['cf.scriptName', 'Enter the Worker’s name.']]],
+    // A function is called by its Worker alone.
+    ['sub_script', { target: 'cloudflare', ...cf({ scriptName: 'billing' }) }, []],
+    ['step', {}, []],
+  ])('%s %j needs %j', (type, data, expected) => {
+    expect(callTargetProblems({ type, data })).toEqual(
+      expected.map(([field, message]) => ({ field, message })),
+    )
   })
 })
