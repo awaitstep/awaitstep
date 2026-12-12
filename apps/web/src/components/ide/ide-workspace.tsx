@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { actionToast } from '../../lib/action-toast'
 import { createDraftUndo } from '../../lib/ide/draft-undo'
+import { fileLabels } from '../../lib/ide/step-labels'
 import { useQueries } from '../../contexts/api-client-context'
 import { useMinWidth } from '../../hooks/use-min-width'
 import { useProjectFiles } from '../../hooks/use-project-files'
@@ -18,6 +19,7 @@ import { useIdeStore } from '../../stores/ide-store'
 import { IdeSkeleton } from './ide-skeleton'
 import { NarrowWindowNotice } from './narrow-window-notice'
 import { WorkspaceDialogs, WorkspaceUnsavedDialog } from './workspace-dialogs'
+import { FileLabelsProvider } from './file-labels-context'
 import { WorkspaceLayout } from './workspace-layout'
 import { LoadFailure, UnsavedWorkflowNotice } from './workspace-notices'
 
@@ -67,13 +69,20 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
   // back through setLayout, so subscribing would only cause re-renders.
   const [initialLayouts] = useState(() => useIdeLayoutStore.getState().layouts)
 
+  const labels = useMemo(() => fileLabels(data.stepNames), [data.stepNames])
+  // Toasts are written outside a render, by objects made once: they read the
+  // labels shown now through the ref, as `useProjectFiles` reads its workflow.
+  const labelsRef = useRef(labels)
+  labelsRef.current = labels
+  const nameOf = useCallback((path: string) => labelsRef.current.name(path), [])
   const draftUndo = useMemo(
     () =>
       createDraftUndo({
         getStore: useIdeStore.getState,
         notify: actionToast,
+        nameOf,
       }),
-    [],
+    [nameOf],
   )
 
   // Only on the first load: a refetch that fails keeps the loaded source on
@@ -109,6 +118,7 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
   const searchActions = useSearchActions(files)
   const projectFiles = useProjectFiles({
     workflowId,
+    nameOf,
     versionParam,
     target: fullData?.workflow.kind === 'script' ? 'script' : 'workflow',
     baseline,
@@ -171,6 +181,7 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
 
   const handlers = useWorkspaceActions({
     workflowId,
+    nameOf,
     versionParam,
     wideEnough,
     canEdit: data.canEdit,
@@ -220,31 +231,33 @@ function Workspace({ workflowId, versionParam, fileParam }: IdeWorkspaceProps) {
   }
 
   return (
-    <WorkspaceLayout
-      workflowId={workflowId}
-      fullData={fullData}
-      version={fullData.version}
-      source={source}
-      data={data}
-      session={session}
-      handlers={handlers}
-      projectFiles={projectFiles}
-      activeFile={activeFile}
-      // Pinned only while actually reading an older version. Otherwise it names
-      // whichever version is current right now, and the canvas would open that
-      // one read-only the moment anything creates a newer one.
-      linkVersion={data.isHistorical ? versionParam : undefined}
-      initialLayouts={initialLayouts}
-      dialogs={
-        <>
-          <WorkspaceDialogs
-            storedPaths={data.storedPaths}
-            projectFiles={projectFiles}
-            conversionPreview={conversionPreview}
-          />
-          {unsavedDialog}
-        </>
-      }
-    />
+    <FileLabelsProvider value={labels}>
+      <WorkspaceLayout
+        workflowId={workflowId}
+        fullData={fullData}
+        version={fullData.version}
+        source={source}
+        data={data}
+        session={session}
+        handlers={handlers}
+        projectFiles={projectFiles}
+        activeFile={activeFile}
+        // Pinned only while actually reading an older version. Otherwise it names
+        // whichever version is current right now, and the canvas would open that
+        // one read-only the moment anything creates a newer one.
+        linkVersion={data.isHistorical ? versionParam : undefined}
+        initialLayouts={initialLayouts}
+        dialogs={
+          <>
+            <WorkspaceDialogs
+              storedPaths={data.storedPaths}
+              projectFiles={projectFiles}
+              conversionPreview={conversionPreview}
+            />
+            {unsavedDialog}
+          </>
+        }
+      />
+    </FileLabelsProvider>
   )
 }

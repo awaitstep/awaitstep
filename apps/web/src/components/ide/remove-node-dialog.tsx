@@ -15,6 +15,7 @@ import type { RemoveNodeOutcome } from '../../lib/ide/step-remove'
 import { useIdeStore } from '../../stores/ide-store'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { useStepSyncOptional } from './step-sync-context'
+import { useFileLabel } from './file-labels-context'
 
 interface RemoveNodeDialogProps {
   onRemove: (nodeId: string) => RemoveNodeOutcome
@@ -83,6 +84,7 @@ export function RemoveNodeDialog({ onRemove }: RemoveNodeDialogProps) {
 }
 
 function RemoveDescription({ preview }: { preview: RemovePreview }) {
+  const labels = useFileLabel()
   if (preview.status === 'missing') return <span>This node is not in this version any more.</span>
   if (preview.status === 'blocked') return <span>{preview.reason}</span>
   const { readers, rebound, emptiedArms, renamed, draftPath } = preview
@@ -117,7 +119,7 @@ function RemoveDescription({ preview }: { preview: RemovePreview }) {
               title={
                 entry.draftPath === null
                   ? `${entry.name}: references to ${entry.from} break`
-                  : `${entry.name}: unsaved changes in ${entry.draftPath} will show a conflict`
+                  : `${entry.name}: unsaved changes in ${labels.path(entry.draftPath)} will show a conflict`
               }
             >
               {entry.from} → {entry.to}
@@ -128,7 +130,7 @@ function RemoveDescription({ preview }: { preview: RemovePreview }) {
       )}
       {draftPath !== null && (
         <Impact icon={FileX} tone="text-status-error" label="Unsaved changes lost">
-          <Chip mono>{draftPath}</Chip>
+          <Chip mono>{labels.path(draftPath)}</Chip>
         </Impact>
       )}
     </span>

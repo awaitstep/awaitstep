@@ -48,6 +48,8 @@ export interface StepSaveDeps {
    * Left out, nothing is refused.
    */
   check?: (doc: ArtifactIR) => readonly { nodeName: string | null; message: string }[]
+  /** How a toast names a file: a step file by its step's name. */
+  nameOf?: (path: string) => string
 }
 
 /**
@@ -89,9 +91,9 @@ export interface StepSaver {
 }
 
 /** The files a toast names; "your changes" when there are none (only graph edits). */
-function names(paths: readonly string[]): string {
+function names(paths: readonly string[], nameOf: (path: string) => string): string {
   const files = paths.filter((path) => path !== GRAPH_EDITS_KEY)
-  return files.length === 0 ? 'your changes' : files.map(basename).join(', ')
+  return files.length === 0 ? 'your changes' : files.map(nameOf).join(', ')
 }
 
 /** The written edits, marked with the hash the screen replays them on until the refetch lands. */
@@ -120,6 +122,7 @@ function markPosted(
  */
 export function createStepSaver(deps: StepSaveDeps): StepSaver {
   const { workflowId, client, notify, getStore, getVersion, refresh } = deps
+  const nameOf = deps.nameOf ?? basename
   const isCurrent = deps.isCurrent ?? (() => true)
 
   function liveStore(): IdeSessionState | null {
@@ -199,7 +202,7 @@ export function createStepSaver(deps: StepSaveDeps): StepSaver {
     const saved = currentVersion()
     if (!saved) {
       const drafted = asked.filter((path) => getStore().drafts[path])
-      notify.error(`Couldn’t save ${names(drafted)}`, {
+      notify.error(`Couldn’t save ${names(drafted, nameOf)}`, {
         description: 'Open this workflow on the canvas and save it once, then try again.',
       })
       for (const path of asked) outcomes.set(path, drafted.includes(path) ? 'failed' : 'unchanged')
@@ -269,7 +272,7 @@ export function createStepSaver(deps: StepSaveDeps): StepSaver {
     const editedPaths = edited.map((e) => e.path)
     const what =
       editedPaths.length > 0
-        ? names(editedPaths)
+        ? names(editedPaths, nameOf)
         : applied.length === 1
           ? 'the change'
           : 'the changes'
@@ -402,7 +405,7 @@ export function createStepSaver(deps: StepSaveDeps): StepSaver {
     return run(paths).catch(() => {
       // Nothing is in flight any more: what it carried can be discarded again.
       if (isCurrent()) markSaving(waitingOps(getStore().graphOps), false)
-      notify.error(`Couldn’t save ${names(paths)}`)
+      notify.error(`Couldn’t save ${names(paths, nameOf)}`)
       return new Map(paths.map((path) => [path, 'failed' as const]))
     })
   }

@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { stepSourcePath } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { orderSteps, type OrderEdge } from '../ide/step-order'
-import {
-  afterChoices,
-  beforeChoices,
-  placementKey,
-  stepFileStem,
-  uniqueStepId,
-} from '../ide/step-flow-choices'
+import { afterChoices, beforeChoices, placementKey, uniqueStepId } from '../ide/step-flow-choices'
 import { placementChoices } from '../ide/step-placements'
 
 function node(id: string, name: string, type = 'step'): WorkflowNode {
@@ -89,11 +83,6 @@ describe('step flow choices', () => {
     const list = beforeChoices(rows, nodes, shared, 'a')
     // The entry still has its first choice; B/D have no safe splice.
     expect(list.map((choice) => choice.nodeName)).toEqual(['A'])
-  })
-
-  it('derives a safe .ts stem', () => {
-    expect(stepFileStem('Notify ops')).toBe('notify_ops')
-    expect(stepFileStem('   ')).toBe('new_step')
   })
 
   it('makes a unique, lowercase id from the step name', () => {

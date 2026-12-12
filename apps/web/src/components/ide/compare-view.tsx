@@ -7,7 +7,7 @@ import { focusEditorSoon } from '../../lib/ide/editor-focus'
 import { effectiveSideBySide } from '../../lib/ide/review'
 import { formatClock } from '../../lib/ide/session-log'
 import { compareTabId } from '../../lib/ide/tabs'
-import { basename } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 import { useIdeStore } from '../../stores/ide-store'
 import { Button } from '../ui/button'
 import { DiffPane } from './diff-pane'
@@ -33,6 +33,7 @@ interface TheirCopy {
  */
 export function CompareView({ path, bindings }: { path: string; bindings: ReviewBindings }) {
   const api = useApi()
+  const labels = useFileLabel()
   const { workflowId, baseline } = bindings
   const isStep = bindings.ownerOf(path) === 'step'
   const { draft, conflict, inline, closeFile, setReviewInline } = useIdeStore(
@@ -142,15 +143,15 @@ export function CompareView({ path, bindings }: { path: string; bindings: Review
   }
 
   if (!isStep && server.isPending) {
-    return <CompareMessage>Loading the server copy of {basename(path)}…</CompareMessage>
+    return <CompareMessage>Loading the server copy of {labels.name(path)}…</CompareMessage>
   }
   if (deleted) {
     return (
       <CompareMessage>
         <p>
           {isStep
-            ? `The step behind ${basename(path)} was removed from the canvas.`
-            : `${basename(path)} was deleted on the server.`}
+            ? `The step behind ${labels.name(path)} was removed from the canvas.`
+            : `${labels.name(path)} was deleted on the server.`}
           {draft ? ' Your unsaved copy is kept.' : ''}
         </p>
         <div className="flex gap-2">
@@ -180,7 +181,7 @@ export function CompareView({ path, bindings }: { path: string; bindings: Review
   if (!loaded) {
     return (
       <CompareMessage>
-        <p>Couldn’t load the server copy of {basename(path)}.</p>
+        <p>Couldn’t load the server copy of {labels.name(path)}.</p>
         <div className="flex gap-2">
           <Button size="sm" onClick={handleReload}>
             Try again
@@ -201,8 +202,8 @@ export function CompareView({ path, bindings }: { path: string; bindings: Review
   return (
     <div ref={widthRef} className="flex h-full min-h-0 flex-col bg-background">
       <DiffToolbar label="Compare actions">
-        <span className="min-w-0 truncate font-mono text-foreground" title={path}>
-          {path}
+        <span className="min-w-0 truncate font-mono text-foreground" title={labels.path(path)}>
+          {labels.path(path)}
         </span>
         <span className="text-muted-foreground">
           {changes === null ? '' : changes === 1 ? '1 change' : `${changes} changes`}

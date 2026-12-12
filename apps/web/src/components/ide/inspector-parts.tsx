@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { openUsedFile } from '../../lib/ide/step-actions'
+import { useFileLabel } from './file-labels-context'
 
 /** One label and value row of a node inspector in Code. */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -13,6 +14,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 /** A project path that opens the file in the editor. */
 export function FileLink({ path }: { path: string }) {
+  const labels = useFileLabel()
   function handleClick() {
     openUsedFile(path)
   }
@@ -22,7 +24,7 @@ export function FileLink({ path }: { path: string }) {
       onClick={handleClick}
       className="max-w-full truncate rounded font-mono text-2xs text-primary-ink underline-offset-2  focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
     >
-      {path}
+      {labels.path(path)}
     </button>
   )
 }

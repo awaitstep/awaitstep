@@ -1,7 +1,7 @@
 import type { StepPlacement } from '@awaitstep/codegen'
 import { stepSourcePath } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
-import { sanitizeIdentifier } from '@awaitstep/codegen'
+import { stepFileStem } from './step-labels'
 import { placementChoices, type PlacementChoice } from './step-placements'
 import type { StepRow } from './step-order'
 
@@ -30,11 +30,6 @@ export function isPlainAfter(
 
 export function choiceKey(choice: PlacementChoice): string {
   return placementKey(choice.placement)
-}
-
-/** The `.ts` stem shown in the map header. */
-export function stepFileStem(name: string): string {
-  return (sanitizeIdentifier(name.trim()) || 'new_step').toLowerCase()
 }
 
 /**

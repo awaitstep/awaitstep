@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow'
 import { actionToast } from '../../lib/action-toast'
 import { focusEditorSoon } from '../../lib/ide/editor-focus'
-import { basename } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 import { outsideState } from '../../lib/ide/outside-changes'
 import { copyToClipboard } from '../../lib/utils'
 import { useIdeStore } from '../../stores/ide-store'
@@ -37,8 +37,9 @@ export function FileStateBanner({ path, bindings }: { path: string; bindings: Fi
     })),
   )
   const dismissOutside = useIdeStore((s) => s.dismissOutside)
+  const labels = useFileLabel()
   const state = outsideState(baseline, path, draft)
-  const name = basename(path)
+  const name = labels.name(path)
   const serverHash = baseline.get(path)?.hash ?? null
   const isStep = bindings.ownerOf(path) === 'step'
   const where = isStep ? 'on the canvas' : 'on the server'

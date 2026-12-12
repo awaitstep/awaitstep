@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { useIdeStore } from '../../stores/ide-store'
 import { focusEditorSoon } from '../../lib/ide/editor-focus'
-import { basename, dirname } from '../../lib/ide/file-tree'
+import { dirname } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 
 interface CloseDirtyDialogProps {
@@ -48,10 +49,11 @@ export function CloseDirtyDialog({ saving, onSave, onDiscard, onReview }: CloseD
     focusEditorSoon()
   }
 
+  const labels = useFileLabel()
   const dirty = request?.dirty ?? []
   const single = dirty.length === 1
   const title = single
-    ? `Save changes to ${basename(dirty[0]!)}?`
+    ? `Save changes to ${labels.name(dirty[0]!)}?`
     : `Save changes to ${dirty.length} files?`
 
   return (
@@ -66,7 +68,7 @@ export function CloseDirtyDialog({ saving, onSave, onDiscard, onReview }: CloseD
               {dirty.map((path) => (
                 <li key={path} className="flex items-baseline gap-1.5 text-foreground/80">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning" />
-                  {basename(path)}
+                  {labels.name(path)}
                   {dirname(path) && (
                     <span className="truncate text-xs text-muted-foreground">{dirname(path)}</span>
                   )}

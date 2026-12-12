@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { computeVarNames, sanitizeIdentifier } from '@awaitstep/codegen'
 import type { StepPlacement } from '@awaitstep/codegen'
-import { configFields, missingRequiredFields, type WorkflowNode } from '@awaitstep/ir'
+import {
+  configFields,
+  missingRequiredFields,
+  stepSourcePath,
+  type WorkflowNode,
+} from '@awaitstep/ir'
 import { fieldExpressionErrors, scopeForNewNode } from '../../lib/expressions/field-errors'
 import { InlineSwitch } from '../canvas/inline-switch'
 import { useAddNodeDraft, type AddKind } from '../../hooks/use-add-node-draft'
@@ -28,6 +33,8 @@ import { StepFlowFooter } from './step-flow-footer'
 import { StepFlowHeader } from './step-flow-header'
 import { StepFlowMap } from './step-flow-map'
 import type { StepSyncEdge } from './step-sync-context'
+import { useFileLabel } from './file-labels-context'
+import { newStepFileLabel } from '../../lib/ide/step-labels'
 
 /** The id the not-yet-placed node is judged under: never a real node's. */
 const NEW_NODE_ID = '__new_node__'
@@ -199,7 +206,10 @@ export function StepFlowDialog({
 
   const workflowName = useWorkflowStore((state) => state.metadata.name)
   const triggerLabel = kind === 'script' ? 'HTTP request' : `POST /${workflowName || 'workflow'}`
-  const fileStem = uniqueStepId(name, nodes, takenStepIds)
+  const newStepId = uniqueStepId(name, nodes, takenStepIds)
+  // What the file shows as once made (`stepFileLabels`), which can differ from its id.
+  const labels = useFileLabel()
+  const fileStem = newStepFileLabel(name, stepSourcePath(newStepId), labels).replace(/\.ts$/, '')
   const mapSummary = effectiveMapChoice?.label ?? 'Choose a place'
   const pickedFields = picked ? configFields(picked) : {}
   const missing =
@@ -347,7 +357,7 @@ export function StepFlowDialog({
       return
     }
     setError(null)
-    const outcome = onCreate(activePlacement, trimmed, fileStem, draft.template())
+    const outcome = onCreate(activePlacement, trimmed, newStepId, draft.template())
     if (outcome.status === 'created') {
       // A new step's file takes focus. A custom node has none: it is selected,
       // so its Steps row is the one the close focuses.

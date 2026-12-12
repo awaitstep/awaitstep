@@ -7,6 +7,7 @@ import { rankFiles, splitHighlights, type RankedFile } from '../../lib/ide/quick
 import { useIdeStore } from '../../stores/ide-store'
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog'
 import { FileIcon } from './file-icon'
+import { useFileLabel } from './file-labels-context'
 
 interface QuickOpenDialogProps {
   files: ReadonlyMap<string, GeneratedFile>
@@ -21,8 +22,14 @@ export function QuickOpenDialog({ files }: QuickOpenDialogProps) {
     })),
   )
   const [query, setQuery] = useState('')
-  const paths = useMemo(() => [...files.keys()], [files])
-  const results = useMemo(() => rankFiles(query, paths), [query, paths])
+  const labels = useFileLabel()
+  // Ranked by the path shown (a step file by its step's name), opened by its own.
+  const shownToPath = useMemo(
+    () => new Map([...files.keys()].map((path) => [labels.path(path), path])),
+    [files, labels],
+  )
+  const shownPaths = useMemo(() => [...shownToPath.keys()], [shownToPath])
+  const results = useMemo(() => rankFiles(query, shownPaths), [query, shownPaths])
 
   function handleOpenChange(next: boolean) {
     if (next) return
@@ -30,8 +37,8 @@ export function QuickOpenDialog({ files }: QuickOpenDialogProps) {
     setQuery('')
   }
 
-  function handleSelect(path: string) {
-    openFile(path)
+  function handleSelect(shownPath: string) {
+    openFile(shownToPath.get(shownPath) ?? shownPath)
     handleOpenChange(false)
   }
 
@@ -55,7 +62,7 @@ export function QuickOpenDialog({ files }: QuickOpenDialogProps) {
               <QuickOpenItem
                 key={result.path}
                 result={result}
-                role={files.get(result.path)?.role ?? 'module'}
+                role={files.get(shownToPath.get(result.path) ?? result.path)?.role ?? 'module'}
                 onSelect={handleSelect}
               />
             ))}

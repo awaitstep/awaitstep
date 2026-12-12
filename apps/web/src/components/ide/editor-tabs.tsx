@@ -3,7 +3,8 @@ import { GitCompareArrows, X } from 'lucide-react'
 import type { GeneratedFile } from '@awaitstep/codegen'
 import { useShallow } from 'zustand/react/shallow'
 import { actionToast } from '../../lib/action-toast'
-import { basename } from '../../lib/ide/file-tree'
+import type { FileLabels } from '../../lib/ide/step-labels'
+import { useFileLabel } from './file-labels-context'
 import { IDE_SHORTCUTS, formatShortcut } from '../../lib/ide/shortcuts'
 import { isMacPlatform } from '../../lib/platform'
 import { useIdeStore } from '../../stores/ide-store'
@@ -87,10 +88,10 @@ export function EditorTabs({ files, dirty, onRevertFile }: EditorTabsProps) {
 }
 
 /** What a tab shows as its name: a file's own, or the review and Compare tabs' titles. */
-function tabLabel(path: string, kind: TabKind): string {
+function tabLabel(path: string, kind: TabKind, labels: FileLabels): string {
   if (kind === 'review') return 'Unsaved changes'
-  if (kind === 'compare') return `Compare · ${basename(compareTabPath(path) ?? path)}`
-  return basename(path)
+  if (kind === 'compare') return `Compare · ${labels.name(compareTabPath(path) ?? path)}`
+  return labels.name(path)
 }
 
 function EditorTab({
@@ -116,7 +117,9 @@ function EditorTab({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const tabRef = useRef<HTMLDivElement>(null)
-  const label = tabLabel(path, kind)
+  const labels = useFileLabel()
+  const label = tabLabel(path, kind, labels)
+  const shownPath = labels.path(path)
   const isFile = kind === 'file'
   const closeHint = formatShortcut(IDE_SHORTCUTS.closeTab, isMacPlatform())
 
@@ -182,7 +185,7 @@ function EditorTab({
       role="tab"
       aria-selected={active}
       tabIndex={active ? 0 : -1}
-      title={dirty ? `${path} · unsaved changes` : isFile ? path : label}
+      title={dirty ? `${shownPath} · unsaved changes` : isFile ? shownPath : label}
       onClick={handleSelect}
       onAuxClick={handleAuxClick}
       onContextMenu={handleContextMenu}

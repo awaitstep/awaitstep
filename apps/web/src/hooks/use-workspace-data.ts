@@ -43,7 +43,13 @@ const NO_MODULES: readonly BundledLibraryModule[] = []
 const NO_FILE_OPS: readonly PendingFileOp[] = []
 const PENDING_GENERATED_MESSAGE =
   'Generated from the graph, with your unsaved changes. Save to keep them.'
-const NO_STEPS: StepSources = { files: [], byNode: new Map(), byPath: new Map(), collisions: [] }
+const NO_STEPS: StepSources = {
+  files: [],
+  byNode: new Map(),
+  byPath: new Map(),
+  collisions: [],
+  names: { labels: new Map(), taken: new Set() },
+}
 
 /**
  * What the code workspace shows, derived from the two queries and the open
@@ -226,11 +232,11 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
   const trees = useMemo(() => {
     const split = splitWorkspaceFiles(baseline.values(), projectPaths, libraryPaths)
     return {
-      project: buildFileTree(split.project),
+      project: buildFileTree(split.project, steps.names.labels),
       library: buildFileTree(split.library),
       generated: buildFileTree(split.generated),
     }
-  }, [baseline, projectPaths, libraryPaths])
+  }, [baseline, projectPaths, libraryPaths, steps])
 
   // One problem list for the dock and the status bar: server findings first,
   // since they explain the editor markers after them. A step whose path is
@@ -321,6 +327,8 @@ export function useWorkspaceData(workflowId: string, versionParam: string | unde
     virtualPaths,
     stepPaths,
     stepSourceByNode,
+    /** The names step files show under, from their steps' names. */
+    stepNames: steps.names,
     baseline,
     files,
     projectPaths,

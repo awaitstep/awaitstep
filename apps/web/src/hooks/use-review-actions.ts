@@ -7,7 +7,6 @@ import { dirtyPaths } from '../lib/ide/drafts'
 import type { PendingFileOp } from '../lib/ide/file-ops'
 import type { Editability } from '../lib/ide/editability'
 import type { FileOwner } from '../lib/ide/project'
-import { basename } from '../lib/ide/file-tree'
 import { currentReviewPath, reviewOrder } from '../lib/ide/review'
 import { compareTabId, compareTabPath, filePathOfTab, REVIEW_TAB_ID } from '../lib/ide/tabs'
 import { useIdeStore } from '../stores/ide-store'
@@ -25,6 +24,8 @@ interface ReviewActionsInput {
   editabilityOf: (path: string) => Editability
   ownerOf: (path: string) => FileOwner
   onChange: (path: string, source: string) => void
+  /** How a toast names a file: a step file by its step's name. */
+  nameOf: (path: string) => string
 }
 
 /**
@@ -56,7 +57,7 @@ export function activeTargetPath(
 export function useReviewActions(input: ReviewActionsInput) {
   const queryClient = useQueryClient()
   const { workflowId, files, baseline, fileOps, canEdit, projectFiles, draftUndo } = input
-  const { editabilityOf, ownerOf, onChange } = input
+  const { editabilityOf, ownerOf, onChange, nameOf } = input
 
   const bindings = useMemo<ReviewBindings>(
     () => ({
@@ -84,7 +85,7 @@ export function useReviewActions(input: ReviewActionsInput) {
       onOverwrite: projectFiles.overwriteFile,
       onUseServerVersion: (path, loadedHash) => {
         const theirs = ownerOf(path) === 'step' ? 'canvas' : 'server'
-        draftUndo.takeServerVersion(path, `Switched ${basename(path)} to the ${theirs} version.`)
+        draftUndo.takeServerVersion(path, `Switched ${nameOf(path)} to the ${theirs} version.`)
         // Compare read the copy itself; make the editor show that same copy.
         if (loadedHash !== (baseline.get(path)?.hash ?? null)) void projectFiles.refresh()
       },

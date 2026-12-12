@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { basename, dirname } from '../../lib/ide/file-tree'
+import { dirname } from '../../lib/ide/file-tree'
+import { useFileLabel } from './file-labels-context'
 import type { FileHits, SearchHit, SearchResults } from '../../lib/ide/search'
 import { flattenResults, resultKeyIntent, type ResultRow } from '../../lib/ide/search-results'
 import { cn } from '../../lib/utils'
@@ -170,6 +171,7 @@ function ResultRowView({ row, tabbable, current, onActivate, onFocusRow }: Resul
     onFocusRow(row.key)
   }
 
+  const labels = useFileLabel()
   const common = {
     role: 'treeitem' as const,
     tabIndex: tabbable ? 0 : -1,
@@ -185,11 +187,11 @@ function ResultRowView({ row, tabbable, current, onActivate, onFocusRow }: Resul
       <div
         {...common}
         aria-expanded={row.expanded}
-        title={row.path}
+        title={labels.path(row.path)}
         className="flex h-6 cursor-pointer items-center gap-1 px-2 text-xs outline-none hover:bg-muted/50 focus-visible:bg-muted/70"
       >
         <Chevron className="h-3 w-3 shrink-0 text-muted-foreground" />
-        <span className="truncate font-medium">{basename(row.path)}</span>
+        <span className="truncate font-medium">{labels.name(row.path)}</span>
         {folder && <span className="truncate text-muted-foreground">{folder}</span>}
         <span className="ml-auto rounded-full bg-muted px-1.5 text-2xs tabular-nums text-muted-foreground">
           {row.count}
@@ -202,7 +204,7 @@ function ResultRowView({ row, tabbable, current, onActivate, onFocusRow }: Resul
     <div
       {...common}
       aria-selected={current}
-      title={`${row.path}:${row.hit.line}`}
+      title={`${labels.path(row.path)}:${row.hit.line}`}
       className={cn(
         'flex h-6 cursor-pointer items-center gap-2 pl-7 pr-2 text-xs outline-none hover:bg-muted/50 focus-visible:bg-muted/70',
         current && 'bg-primary-ink/10',

@@ -21,6 +21,7 @@ import { DiffPane, type DiffPaneApi } from './diff-pane'
 import { DiffToolbar, HeaderButton, SideCaptions, ViewToggle } from './diff-parts'
 import { PendingChanges } from './pending-changes'
 import type { ReviewBindings } from './review-bindings'
+import { useFileLabel } from './file-labels-context'
 
 /**
  * The Unsaved changes tab: the pending graph edits first (the Graph entry),
@@ -154,6 +155,7 @@ function ReviewFile({
   onInline,
 }: ReviewFileProps) {
   const { baseline, files, canEdit, busy } = bindings
+  const labels = useFileLabel()
   // The pane mounted with the view keeps the keyboard it was given; a pane
   // that replaces another (another file) never takes it from where it is.
   const [firstPath] = useState(path)
@@ -222,8 +224,8 @@ function ReviewFile({
   return (
     <div ref={widthRef} className="flex h-full min-h-0 flex-col bg-background">
       <DiffToolbar label="Review actions">
-        <span className="min-w-0 truncate font-mono text-foreground" title={path}>
-          {path}
+        <span className="min-w-0 truncate font-mono text-foreground" title={labels.path(path)}>
+          {labels.path(path)}
         </span>
         <span className="text-muted-foreground">{reviewSummary(index, order.length, changes)}</span>
         <HeaderButton

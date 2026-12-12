@@ -1,8 +1,10 @@
 import type { ArtifactIR, WorkflowNode } from '@awaitstep/ir'
-import { contentHash, loadArtifact, stepSourcePath } from '@awaitstep/ir'
+import { STEP_SOURCE_DIR, contentHash, loadArtifact, stepSourcePath } from '@awaitstep/ir'
 import { normalizeStepModules } from '@awaitstep/codegen'
 import type { SourceFile, WorkflowFull } from '../api-client'
+import { dirname, basename } from './file-tree'
 import type { Problem } from './problems'
+import { fileLabels, stepFileLabels, type FileLabels, type StepFileNames } from './step-labels'
 
 /**
  * The nodes whose body Code shows as a file of its own: builtin steps,
@@ -11,6 +13,17 @@ import type { Problem } from './problems'
  */
 export function isStepNode(node: Pick<WorkflowNode, 'type'>): boolean {
   return node.type === 'step'
+}
+
+/**
+ * The step file names of a graph's nodes, where there is no workspace to ask
+ * (the canvas): the same rule as `stepSources`, without the stored files.
+ */
+export function graphStepLabels(nodes: readonly WorkflowNode[]): FileLabels {
+  const steps = nodes
+    .filter(isStepNode)
+    .map((node) => ({ path: stepSourcePath(node.id), name: node.name }))
+  return fileLabels(stepFileLabels(steps))
 }
 
 /** The body a step source shows: exactly `data.code`, an empty file while the node has none. */
@@ -42,6 +55,8 @@ export interface StepSources {
    * shown under a file's name; the workspace reports them instead.
    */
   collisions: StepSourceCollision[]
+  /** The file name shown for each step file, from the step's name (`stepFileLabels`). */
+  names: StepFileNames
 }
 
 const NO_STORED: ReadonlySet<string> = new Set()
@@ -70,6 +85,7 @@ export function stepSources(
   const byNode = new Map<string, SourceFile>()
   const byPath = new Map<string, string>()
   const collisions: StepSourceCollision[] = []
+  const named: { path: string; name: string }[] = []
   for (const [path, nodes] of claims) {
     const stored = storedPaths.has(path)
     if (nodes.length > 1 || stored) {
@@ -82,8 +98,15 @@ export function stepSources(
     files.push(file)
     byNode.set(node.id, file)
     byPath.set(path, node.id)
+    named.push({ path, name: node.name })
   }
-  return { files, byNode, byPath, collisions }
+  // A file stored in the folder keeps its own name on screen, and a path two
+  // steps claim is still named by generated code: no step shows under either.
+  const reserved = [
+    ...[...storedPaths].filter((path) => dirname(path).toLowerCase() === STEP_SOURCE_DIR),
+    ...collisions.map((collision) => collision.path),
+  ].map(basename)
+  return { files, byNode, byPath, collisions, names: stepFileLabels(named, reserved) }
 }
 
 /**

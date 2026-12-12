@@ -1,10 +1,11 @@
-import { basename } from '../../lib/ide/file-tree'
+import type { FileLabels } from '../../lib/ide/step-labels'
+import { useFileLabel } from './file-labels-context'
 import { useIdeStore } from '../../stores/ide-store'
 import { Button } from '../ui/button'
 import { EditorBanner } from './editor-banner'
 
-function names(paths: string[]): string {
-  return paths.map(basename).join(', ')
+function names(paths: string[], labels: FileLabels): string {
+  return paths.map(labels.name).join(', ')
 }
 
 interface RestoredDraftsBannerProps {
@@ -19,6 +20,7 @@ export function RestoredDraftsBanner({ onCompare }: RestoredDraftsBannerProps) {
   const openFile = useIdeStore((s) => s.openFile)
   const clearDraft = useIdeStore((s) => s.clearDraft)
   const setRestoreNotice = useIdeStore((s) => s.setRestoreNotice)
+  const labels = useFileLabel()
 
   if (!notice) return null
   // What was restored may since have been saved, discarded or reverted; the
@@ -72,7 +74,7 @@ export function RestoredDraftsBanner({ onCompare }: RestoredDraftsBannerProps) {
       {changed.length > 0 && (
         <>
           {' '}
-          <b className="font-medium text-status-warning">{names(changed)}</b>{' '}
+          <b className="font-medium text-status-warning">{names(changed, labels)}</b>{' '}
           {changed.length === 1 ? 'has' : 'have'} changed on the server since you edited{' '}
           {changed.length === 1 ? 'it' : 'them'}.
         </>
@@ -80,7 +82,7 @@ export function RestoredDraftsBanner({ onCompare }: RestoredDraftsBannerProps) {
       {deleted.length > 0 && (
         <>
           {' '}
-          <b className="font-medium text-status-warning">{names(deleted)}</b>{' '}
+          <b className="font-medium text-status-warning">{names(deleted, labels)}</b>{' '}
           {deleted.length === 1 ? 'was' : 'were'} deleted on the server since you edited{' '}
           {deleted.length === 1 ? 'it' : 'them'}. Your copy is kept.
         </>
@@ -90,12 +92,13 @@ export function RestoredDraftsBanner({ onCompare }: RestoredDraftsBannerProps) {
 }
 
 function CompareButton({ path, onCompare }: { path: string; onCompare: (path: string) => void }) {
+  const labels = useFileLabel()
   function handleClick() {
     onCompare(path)
   }
   return (
     <Button size="sm" variant="outline" onClick={handleClick} className="h-6 px-2 text-xs">
-      Compare {basename(path)}
+      Compare {labels.name(path)}
     </Button>
   )
 }

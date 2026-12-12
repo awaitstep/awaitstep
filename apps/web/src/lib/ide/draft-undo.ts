@@ -13,6 +13,8 @@ interface DraftUndoStore {
 export interface DraftUndoDeps {
   getStore: () => DraftUndoStore
   notify: { info: (text: string, options?: ActionToastOptions) => void }
+  /** How a toast names a file: a step file by its step's name. */
+  nameOf?: (path: string) => string
 }
 
 export interface DraftUndo {
@@ -47,7 +49,7 @@ function plural(count: number): string {
  * on its old base hash, so a file that moved on or was deleted meanwhile
  * shows as changed or deleted on the server rather than losing the copy.
  */
-export function createDraftUndo({ getStore, notify }: DraftUndoDeps): DraftUndo {
+export function createDraftUndo({ getStore, notify, nameOf = basename }: DraftUndoDeps): DraftUndo {
   let disposed = false
 
   function undo(snapshot: Drafts) {
@@ -63,7 +65,7 @@ export function createDraftUndo({ getStore, notify }: DraftUndoDeps): DraftUndo 
       notify.info(`Brought back ${plural(result.restored.length)}.`)
       return
     }
-    const names = result.skipped.map(basename).join(', ')
+    const names = result.skipped.map(nameOf).join(', ')
     notify.info(
       result.restored.length === 0
         ? 'Couldn’t bring the changes back.'
@@ -80,14 +82,14 @@ export function createDraftUndo({ getStore, notify }: DraftUndoDeps): DraftUndo 
     }
     const store = getStore()
     if (path in store.drafts) {
-      notify.info(`Couldn’t bring back ${basename(path)}.`, {
+      notify.info(`Couldn’t bring back ${nameOf(path)}.`, {
         description: 'You’ve edited it again since.',
       })
       return
     }
     store.replaceDrafts({ ...store.drafts, [path]: draft })
     if (reopen) store.openFile?.(path)
-    notify.info(`Brought back ${basename(path)}.`)
+    notify.info(`Brought back ${nameOf(path)}.`)
   }
 
   function announce(text: string, snapshot: Drafts) {
@@ -115,7 +117,7 @@ export function createDraftUndo({ getStore, notify }: DraftUndoDeps): DraftUndo 
       if (!draft) return
       const { [path]: _removed, ...rest } = store.drafts
       store.replaceDrafts(rest)
-      announce(`Reverted ${basename(path)}.`, { [path]: draft })
+      announce(`Reverted ${nameOf(path)}.`, { [path]: draft })
     },
     takeServerVersion(path, message) {
       const store = getStore()
@@ -137,7 +139,7 @@ export function createDraftUndo({ getStore, notify }: DraftUndoDeps): DraftUndo 
       store.closeFile?.(path)
       // A Compare tab of this file has nothing left to compare.
       store.closeFile?.(compareTabId(path))
-      notify.info(`Discarded your copy of ${basename(path)}.`, {
+      notify.info(`Discarded your copy of ${nameOf(path)}.`, {
         duration: UNDO_TOAST_MS,
         action: { label: 'Undo', onClick: () => restoreCopy(path, draft, true) },
       })

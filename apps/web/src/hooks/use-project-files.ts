@@ -32,6 +32,8 @@ import { liveErrorCount } from '../lib/monaco/live-errors'
 
 interface ProjectFilesInput {
   workflowId: string
+  /** How a toast names a file: a step file by its step's name. */
+  nameOf: (path: string) => string
   /** The `?version=` the workspace shows; a step save patches that version's document. */
   versionParam: string | undefined
   /** What the workflow compiles to; it decides a new fetch handler's scaffold. */
@@ -90,6 +92,7 @@ export interface ProjectFilesController extends ProjectFileActions {
  */
 export function useProjectFiles({
   workflowId,
+  nameOf,
   versionParam,
   target,
   baseline,
@@ -162,8 +165,9 @@ export function useProjectFiles({
         refresh,
         // The canvas's own Save check, so Code refuses what the canvas refuses.
         check: (doc) => saveErrors(saveCheck(doc)),
+        nameOf,
       }),
-    [api, queries, queryClient, workflowId, versionParam, refresh],
+    [api, queries, queryClient, workflowId, versionParam, refresh, nameOf],
   )
 
   // Graph edits are recorded, not posted: they are validated against the
