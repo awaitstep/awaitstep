@@ -17,7 +17,7 @@ import { validateProjectFiles } from './project-files.js'
 import { validateArmsIntoJoins } from './arms.js'
 import { isSleepUntilTimestamp, SLEEP_UNTIL_TIMESTAMP_RULE } from './sleep-until.js'
 import { MAX_LOOP_COUNT, MAX_LOOP_ITERATIONS, MAX_STEP_RETRIES } from './ceilings.js'
-import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
+import { triggerSizeProblem, triggerProblems } from './trigger/trigger.js'
 import { graphSizeProblem } from './graph-size.js'
 import { workflowRuleProblems } from './workflow-rules.js'
 import { callTargetProblems } from './call-targets.js'
@@ -33,9 +33,10 @@ const LOOP_ITEM_TAKEN: ReadonlySet<string> = new Set([...GENERATED_BODY_NAMES, '
 export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]> {
   const tooBig = graphSizeProblem(input)
   if (tooBig) return { ok: false, errors: [tooBig] }
-  // The schema recurses into nested inputs; a too-deep one is refused before it can overflow.
-  const tooDeep = triggerDepthProblem((input as { trigger?: unknown } | null)?.trigger)
-  if (tooDeep) return { ok: false, errors: [tooDeep] }
+  // The schema recurses into nested inputs, and the checks compile their patterns: a too-deep or
+  // too-large trigger is refused first.
+  const tooLarge = triggerSizeProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooLarge) return { ok: false, errors: [tooLarge] }
   const result = workflowIRSchema.safeParse(input)
 
   if (!result.success) {
@@ -55,9 +56,10 @@ export function validateIR(input: unknown): Result<WorkflowIR, ValidationError[]
 export function validateScript(input: unknown): Result<ScriptIR, ValidationError[]> {
   const tooBig = graphSizeProblem(input)
   if (tooBig) return { ok: false, errors: [tooBig] }
-  // The schema recurses into nested inputs; a too-deep one is refused before it can overflow.
-  const tooDeep = triggerDepthProblem((input as { trigger?: unknown } | null)?.trigger)
-  if (tooDeep) return { ok: false, errors: [tooDeep] }
+  // The schema recurses into nested inputs, and the checks compile their patterns: a too-deep or
+  // too-large trigger is refused first.
+  const tooLarge = triggerSizeProblem((input as { trigger?: unknown } | null)?.trigger)
+  if (tooLarge) return { ok: false, errors: [tooLarge] }
   const result = scriptIRSchema.safeParse(input)
 
   if (!result.success) {
