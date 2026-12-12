@@ -9,7 +9,7 @@ import {
 import type { StepScope } from '../../lib/step-scope'
 import { FormField } from '../ui/form-field'
 import { Input } from '../ui/input'
-import { Switch } from '../ui/switch'
+import { SwitchField } from '../ui/switch-field'
 
 type Kind = 'workflow' | 'script'
 
@@ -29,7 +29,6 @@ interface ExportFieldsProps {
  */
 export function ExportFields({ node, kind, scope, onChange }: ExportFieldsProps) {
   const idBase = useId()
-  const exportId = `${idBase}-export`
   const exportKeyId = `${idBase}-export-key`
   // The legacy name prefix returns the value on its own; the switch shows that and stays put.
   const returnedByName = isExportedName(node.name)
@@ -54,33 +53,27 @@ export function ExportFields({ node, kind, scope, onChange }: ExportFieldsProps)
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2.5">
-        <Switch
-          id={exportId}
-          checked={switchedOn}
-          onCheckedChange={handleExportChange}
-          label="Return this value"
-          disabledReason={
-            returnedByName
-              ? 'Returned by the EXPORT_ name prefix; rename the node to change this.'
-              : undefined
-          }
-        />
-        <label htmlFor={exportId} className="min-w-0 cursor-pointer">
-          <div className="text-xs text-foreground">Return this value</div>
-          <div className="text-2xs text-muted-foreground/60">
-            {returnsNothing && scope.status === 'ok' ? (
-              'Returns nothing yet: the body has no return.'
-            ) : (
-              <>
-                {scope.returned ? 'In the response as ' : 'Would be in the response as '}
-                <code className="font-mono text-foreground/70">{scope.exportKey}</code>
-              </>
-            )}
-          </div>
-        </label>
-      </div>
+    <div className="flex flex-col gap-3">
+      <SwitchField
+        label="Return this value"
+        checked={switchedOn}
+        onCheckedChange={handleExportChange}
+        disabledReason={
+          returnedByName
+            ? 'Returned by the EXPORT_ name prefix; rename the node to change this.'
+            : undefined
+        }
+        hint={
+          returnsNothing && scope.status === 'ok' ? (
+            'Returns nothing yet: the body has no return.'
+          ) : (
+            <>
+              {scope.returned ? 'In the response as ' : 'Would be in the response as '}
+              <code className="font-mono text-foreground/80">{scope.exportKey}</code>
+            </>
+          )
+        }
+      />
       {switchedOn && !returnedByName && (
         <FormField
           label="Response key"
@@ -100,7 +93,7 @@ export function ExportFields({ node, kind, scope, onChange }: ExportFieldsProps)
             onChange={handleExportKeyChange}
             debounceMs={300}
             placeholder={scope.varName}
-            className="h-8 font-mono text-xs"
+            className="font-mono"
           />
         </FormField>
       )}

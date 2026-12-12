@@ -54,6 +54,14 @@ interface ExpressionEditorProps {
   /** The node whose config field this is — scopes upstream refs. */
   nodeId: string
   placeholder?: string
+  /** Shown, not changed: Monaco takes input outside a disabled fieldset's reach. */
+  readOnly?: boolean
+}
+
+const READ_ONLY_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
+  ...EXPRESSION_EDITOR_OPTIONS,
+  readOnly: true,
+  domReadOnly: true,
 }
 
 /**
@@ -61,7 +69,13 @@ interface ExpressionEditorProps {
  * and hovers from upstream outputSchemas, inline squiggles from the same
  * validator the workflow panel uses, and an insert-binding picker.
  */
-export function ExpressionEditor({ value, onChange, nodeId, placeholder }: ExpressionEditorProps) {
+export function ExpressionEditor({
+  value,
+  onChange,
+  nodeId,
+  placeholder,
+  readOnly = false,
+}: ExpressionEditorProps) {
   const monacoTheme = useMonacoTheme()
   const [mounted, setMounted] = useState(false)
   const [localValue, setLocalValue] = useState(value)
@@ -202,7 +216,7 @@ export function ExpressionEditor({ value, onChange, nodeId, placeholder }: Expre
             theme={monacoTheme}
             beforeMount={configureExpressionLanguage}
             onMount={handleMount}
-            options={EXPRESSION_EDITOR_OPTIONS}
+            options={readOnly ? READ_ONLY_OPTIONS : EXPRESSION_EDITOR_OPTIONS}
           />
         </Suspense>
       </div>
@@ -211,7 +225,13 @@ export function ExpressionEditor({ value, onChange, nodeId, placeholder }: Expre
           {placeholder}
         </span>
       )}
-      <BindingPicker nodes={pickerNodes} resolve={ctx.resolveDefinition} onInsert={insertBinding} />
+      {!readOnly && (
+        <BindingPicker
+          nodes={pickerNodes}
+          resolve={ctx.resolveDefinition}
+          onInsert={insertBinding}
+        />
+      )}
     </div>
   )
 }

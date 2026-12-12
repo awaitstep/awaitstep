@@ -1,22 +1,31 @@
-import { useState, useEffect, useId } from 'react'
-import { visibleFields } from '@awaitstep/ir'
+import { KeyRound } from 'lucide-react'
+import { configFields, isFieldVisible, visibleFields } from '@awaitstep/ir'
 import type { ConfigField, ConfigSchemaSource } from '@awaitstep/ir'
-import { Input } from '../ui/input'
-import { Label } from '../ui/label'
-import { Select } from '../ui/select'
-import { formatDate } from '../../lib/time'
+import { Button } from '../ui/button'
 import { CodeEditor } from '../ui/code-editor'
-import { ExpressionEditor } from './expression-editor'
 import { DateTimePicker } from '../ui/datetime-picker'
-import { cn } from '../../lib/utils'
+import { DurationInput } from '../ui/duration-input'
+import { FormField, labelIdOf } from '../ui/form-field'
+import { Input } from '../ui/input'
+import { KeyValueRows } from '../ui/key-value-rows'
+import { Select } from '../ui/select'
+import { Switch } from '../ui/switch'
+import { SwitchField } from '../ui/switch-field'
+import { Textarea } from '../ui/textarea'
+import { ToggleChips } from '../ui/toggle-chips'
+import { ExpressionEditor } from './expression-editor'
 import { useNodeExpressionErrors } from '../../hooks/use-node-expression-errors'
 import { useNodeFieldControl } from '../../extensions/node-field-control'
+import { fieldIsOptional, hasValue, optionLabel } from '../../lib/canvas/node-fields'
+import { cn } from '../../lib/utils'
 
 interface DynamicFieldsProps {
-  /** A node's tabs, or a flat field map: both read as one list. */
+  /** A node's tabs, or a flat field map: visibility reads every field. */
   configSchema: ConfigSchemaSource
   data: Record<string, unknown>
   onChange: (fieldId: string, value: unknown) => void
+  /** Draw only these fields (one tab's), in schema order. Every visible field when left out. */
+  only?: readonly string[]
   /** The configured node's id — scopes expression completions to upstream refs. */
   nodeId?: string
   /** The code editors show without accepting edits; a disabled fieldset covers the native controls. */
@@ -26,31 +35,49 @@ interface DynamicFieldsProps {
    * node's `{{ … }}` problems are added on their own; these win over them.
    */
   errors?: Readonly<Record<string, string>>
+  /** Fields that must be filled although the schema does not say so: they never read "Optional". */
+  requiredFields?: ReadonlySet<string>
 }
 
+/**
+ * A node's fields, each drawn by the one control for its type. A field whose
+ * condition does not hold is not drawn; when it still holds a value, the
+ * field that hides it offers Clear.
+ */
 export function DynamicFields({
   configSchema,
   data,
   onChange,
+  only,
   nodeId,
   readOnly = false,
   errors,
+  requiredFields,
 }: DynamicFieldsProps) {
   const expressionErrors = useNodeExpressionErrors(nodeId, data, configSchema)
-  // A field whose condition does not hold is not drawn; its value stays on the node.
-  const fields = visibleFields(configSchema, data)
+  const shown = Object.entries(visibleFields(configSchema, data)).filter(
+    ([fieldId]) => !only || only.includes(fieldId),
+  )
   return (
-    <div className="space-y-4">
-      {Object.entries(fields).map(([fieldId, field]) => (
-        <DynamicField
-          key={fieldId}
-          field={field}
-          value={data[fieldId]}
-          onChange={(value) => onChange(fieldId, value)}
-          nodeId={nodeId}
-          readOnly={readOnly}
-          error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
-        />
+    <div className="flex flex-col gap-4">
+      {shown.map(([fieldId, field]) => (
+        <div key={fieldId} className="flex flex-col gap-2">
+          <NodeField
+            field={field}
+            value={data[fieldId]}
+            onChange={(value) => onChange(fieldId, value)}
+            nodeId={nodeId}
+            readOnly={readOnly}
+            required={requiredFields?.has(fieldId)}
+            error={ownEntry(errors, fieldId) ?? ownEntry(expressionErrors, fieldId)}
+          />
+          <HiddenValues
+            configSchema={configSchema}
+            data={data}
+            controllerId={fieldId}
+            onChange={onChange}
+          />
+        </div>
       ))}
     </div>
   )
@@ -64,103 +91,171 @@ function ownEntry(
   return messages && Object.hasOwn(messages, fieldId) ? messages[fieldId] : undefined
 }
 
-interface DynamicFieldProps {
+interface NodeFieldProps {
   field: ConfigField
   value: unknown
   onChange: (value: unknown) => void
   nodeId?: string
-  /** Given to the control, so a `<Label htmlFor>` can name it (see `fieldTakesId`). */
-  id?: string
   readOnly?: boolean
   error?: string
+  /** Shown with no "Optional" although the schema does not mark it required. */
+  required?: boolean
+  /** Replaces the schema's label (a layout's shorter wording). */
+  label?: string
+  /** Replaces the schema's description. */
+  hint?: string
 }
 
-/** Whether `FieldRenderer` puts `id` on a single control a label can point at. */
-export function fieldTakesId(field: ConfigField): boolean {
-  switch (field.type) {
-    case 'string':
-      return field.validation?.format !== 'date-time'
-    case 'number':
-    case 'select':
-      return true
-    case 'textarea':
-      // Highlighted text is in the code editor, which has no single control to label.
-      return field.language === undefined
-    case 'expression':
-      return false
-    case 'boolean':
-    case 'multiselect':
-    case 'secret':
-    case 'code':
-    case 'json':
-      return false
-    default:
-      return true
-  }
-}
-
-function DynamicField({ field, value, onChange, nodeId, readOnly, error }: DynamicFieldProps) {
-  const id = useId()
-  // An extension's control for the field, when one is installed for it.
-  const drawControl = useNodeFieldControl(field.control)
-  const controlId = drawControl || fieldTakesId(field) ? id : undefined
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label htmlFor={controlId} className="text-xs text-muted-foreground">
-          {field.label}
-          {field.required && <span className="ml-0.5 text-destructive">*</span>}
-        </Label>
-      </div>
-      {drawControl ? (
-        drawControl({ id, value, onChange, readOnly: readOnly === true })
-      ) : (
-        <FieldRenderer
-          field={field}
-          value={value}
-          onChange={onChange}
-          nodeId={nodeId}
-          id={controlId}
-          readOnly={readOnly}
-        />
-      )}
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
-      {field.description && <p className="text-xs text-muted-foreground/60">{field.description}</p>}
-    </div>
-  )
-}
-
-/** One field's control, by its schema type — shared with layouts that place fields themselves. */
-export function FieldRenderer({
+/** One field: its label, the control for its type, and one line under it. */
+export function NodeField({
   field,
   value,
   onChange,
   nodeId,
-  id,
   readOnly = false,
-}: DynamicFieldProps) {
-  const stringValue = String(value ?? '')
+  error,
+  required,
+  label = field.label,
+  hint = field.description,
+}: NodeFieldProps) {
+  // An extension's control for the field, when one is installed for it.
+  const drawControl = useNodeFieldControl(field.control)
+  if (field.type === 'boolean' && !drawControl) {
+    return (
+      <SwitchField
+        label={label}
+        hint={hint}
+        error={error}
+        checked={Boolean(value ?? field.default)}
+        onCheckedChange={onChange}
+      />
+    )
+  }
+  return (
+    <FormField
+      label={label}
+      hint={hint}
+      error={error}
+      required={field.required || required}
+      optional={!required && fieldIsOptional(field)}
+    >
+      {drawControl ? (
+        <ExtensionControl
+          draw={drawControl}
+          value={value}
+          onChange={onChange}
+          readOnly={readOnly}
+        />
+      ) : (
+        <FieldControl
+          field={field}
+          value={value}
+          onChange={onChange}
+          nodeId={nodeId}
+          readOnly={readOnly}
+        />
+      )}
+    </FormField>
+  )
+}
+
+interface ControlAttributes {
+  /** Ids and `aria-*` from `FormField`. */
+  id?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
+  'aria-required'?: boolean
+}
+
+/**
+ * For a control with no single element to label (rows, chips, an editor): its
+ * box is a group named by the field's label. `aria-required` has no place on a group.
+ */
+function boxAttributes({
+  'aria-required': _required,
+  ...attributes
+}: ControlAttributes): ControlAttributes & { role: 'group'; 'aria-labelledby'?: string } {
+  return {
+    ...attributes,
+    role: 'group',
+    'aria-labelledby': attributes.id ? labelIdOf(attributes.id) : undefined,
+  }
+}
+
+function ExtensionControl({
+  draw,
+  value,
+  onChange,
+  readOnly,
+  id,
+  'aria-required': _required,
+  ...rest
+}: ControlAttributes & {
+  draw: NonNullable<ReturnType<typeof useNodeFieldControl>>
+  value: unknown
+  onChange: (value: unknown) => void
+  readOnly: boolean
+}) {
+  return (
+    <div {...rest} className="min-w-0" role="group" aria-labelledby={id && labelIdOf(id)}>
+      {draw({ id: id ?? '', value, onChange, readOnly })}
+    </div>
+  )
+}
+
+interface FieldControlProps extends ControlAttributes {
+  field: ConfigField
+  value: unknown
+  onChange: (value: unknown) => void
+  nodeId?: string
+  readOnly?: boolean
+}
+
+/**
+ * The one control for a field's type (board 48a). Wrap it in `FormField`:
+ * the label and messages land on the control, or on its box when the
+ * control is an editor with no single element to label.
+ */
+export function FieldControl({
+  field,
+  value,
+  onChange,
+  nodeId,
+  readOnly = false,
+  ...attributes
+}: FieldControlProps) {
+  const text = value === undefined || value === null ? '' : String(value)
+  const box = boxAttributes(attributes)
+
+  function handleNumberChange(event: React.ChangeEvent<HTMLInputElement>) {
+    onChange(event.target.value ? Number(event.target.value) : undefined)
+  }
 
   switch (field.type) {
     case 'string': {
       if (field.validation?.format === 'duration') {
-        return <DurationInput id={id} value={stringValue} onChange={onChange} />
+        return (
+          <DurationInput
+            {...attributes}
+            value={text}
+            onChange={onChange}
+            placeholder={field.placeholder ?? stringDefault(field)}
+          />
+        )
       }
       if (field.validation?.format === 'date-time') {
-        return <DateTimeField value={stringValue} onChange={onChange} />
+        return <DateTimeControl {...attributes} value={text} onChange={onChange} />
       }
       return (
         <Input
-          id={id}
-          value={stringValue}
+          {...attributes}
+          value={text}
           onChange={(e) => onChange(e.target.value)}
           debounceMs={300}
           placeholder={field.placeholder}
           maxLength={field.validation?.maxLength}
+          // A name or id reads in mono.
+          className={cn(field.validation?.pattern && 'font-mono')}
         />
       )
     }
@@ -168,155 +263,128 @@ export function FieldRenderer({
     case 'number':
       return (
         <Input
-          id={id}
+          {...attributes}
           type="number"
-          value={value !== undefined && value !== null ? String(value) : ''}
-          onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
+          value={text}
+          onChange={handleNumberChange}
           debounceMs={300}
-          placeholder={field.placeholder}
+          placeholder={field.placeholder ?? stringDefault(field)}
           min={field.validation?.min}
           max={field.validation?.max}
+          className="font-mono"
         />
       )
 
     case 'boolean':
+      // `NodeField` draws a boolean as a switch row; this is the bare switch.
       return (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={Boolean(value ?? field.default)}
-          onClick={() => onChange(!(value ?? field.default))}
-          className={cn(
-            'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
-            (value ?? field.default) ? 'bg-primary' : 'bg-muted',
-          )}
-        >
-          <span
-            className={cn(
-              'pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
-              (value ?? field.default) ? 'translate-x-5' : 'translate-x-0',
-            )}
-          />
-        </button>
+        <Switch
+          id={attributes.id}
+          checked={Boolean(value ?? field.default)}
+          onCheckedChange={onChange}
+          label={field.label}
+        />
       )
 
     case 'select':
       return (
         <Select
-          id={id}
+          {...attributes}
           value={String(value ?? field.default ?? '')}
           onValueChange={onChange}
-          options={(field.options ?? []).map((opt) => ({ value: opt, label: opt }))}
+          options={(field.options ?? []).map((option) => ({
+            value: option,
+            label: optionLabel(option),
+          }))}
           className="w-full"
         />
       )
 
-    case 'multiselect': {
-      const selected = Array.isArray(value) ? (value as string[]) : []
+    case 'multiselect':
       return (
-        <div className="flex flex-wrap gap-1.5">
-          {(field.options ?? []).map((opt) => {
-            const isSelected = selected.includes(opt)
-            return (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => {
-                  onChange(isSelected ? selected.filter((v) => v !== opt) : [...selected, opt])
-                }}
-                className={cn(
-                  'rounded-md border px-2 py-1 text-xs transition-colors',
-                  isSelected
-                    ? 'border-primary-ink/40 bg-primary-ink/10 text-primary-ink'
-                    : 'border-border bg-transparent text-muted-foreground hover:bg-muted/60',
-                )}
-              >
-                {opt}
-              </button>
-            )
-          })}
-        </div>
+        <ToggleChips
+          {...box}
+          options={(field.options ?? []).map((option) => ({ value: option, label: option }))}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={onChange}
+        />
       )
-    }
 
     case 'secret':
       return (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-          <svg
-            aria-hidden="true"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 16 16"
-            fill="currentColor"
-            className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50"
-          >
-            <path
-              fillRule="evenodd"
-              d="M8 1a3.5 3.5 0 0 0-3.5 3.5V7A1.5 1.5 0 0 0 3 8.5v5A1.5 1.5 0 0 0 4.5 15h7a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 11.5 7V4.5A3.5 3.5 0 0 0 8 1Zm2 6V4.5a2 2 0 1 0-4 0V7h4Z"
-              clipRule="evenodd"
-            />
-          </svg>
-          <span className="font-mono text-sm text-muted-foreground">{field.envVarName}</span>
-          <span className="ml-auto text-xs text-muted-foreground/40">from env</span>
+        <span
+          {...box}
+          className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-card px-3"
+        >
+          <KeyRound aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate font-mono text-sm text-foreground/80">{field.envVarName}</span>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground">From variables</span>
+        </span>
+      )
+
+    case 'json':
+      if (field.flatObject) {
+        return (
+          <KeyValueRows
+            {...box}
+            value={value}
+            onChange={onChange}
+            label={field.label}
+            addLabel={`Add ${singular(field.label)}`}
+            readOnly={readOnly}
+          />
+        )
+      }
+      return (
+        <div {...box} className="min-w-0">
+          <CodeEditor
+            value={jsonText(value, field)}
+            onChange={(v) => writeJson(v, onChange)}
+            debounceMs={300}
+            language="json"
+            height="120px"
+            title={field.label}
+            readOnly={readOnly}
+          />
         </div>
       )
 
     case 'code':
       return (
-        <CodeEditor
-          value={stringValue || String(field.default ?? '')}
-          onChange={(v) => onChange(v)}
-          debounceMs={300}
-          language="typescript"
-          height="160px"
-          readOnly={readOnly}
-        />
+        <div {...box} className="min-w-0">
+          <CodeEditor
+            value={text || String(field.default ?? '')}
+            onChange={onChange}
+            debounceMs={300}
+            language={field.language ?? 'typescript'}
+            height="160px"
+            title={field.label}
+            readOnly={readOnly}
+          />
+        </div>
       )
-
-    case 'json': {
-      const jsonValue =
-        value != null && typeof value === 'object'
-          ? JSON.stringify(value, null, 2)
-          : String(value ?? field.default ?? '')
-      return (
-        <CodeEditor
-          value={jsonValue}
-          onChange={(v) => {
-            if (!v) {
-              onChange(undefined)
-              return
-            }
-            try {
-              onChange(JSON.parse(v))
-            } catch {
-              // Don't propagate invalid JSON to the store —
-              // the editor holds local state via debounce
-            }
-          }}
-          debounceMs={300}
-          language="json"
-          height="120px"
-          readOnly={readOnly}
-        />
-      )
-    }
 
     case 'expression':
       if (nodeId) {
         return (
-          <ExpressionEditor
-            value={stringValue}
-            onChange={onChange}
-            nodeId={nodeId}
-            placeholder={field.placeholder ?? '{{step_result.fieldName}}'}
-          />
+          <div {...box} className="min-w-0">
+            <ExpressionEditor
+              value={text}
+              onChange={onChange}
+              nodeId={nodeId}
+              placeholder={field.placeholder ?? '{{step_result.fieldName}}'}
+              readOnly={readOnly}
+            />
+          </div>
         )
       }
       return (
         <Input
-          value={stringValue}
+          {...attributes}
+          value={text}
           onChange={(e) => onChange(e.target.value)}
           debounceMs={300}
-          placeholder={field.placeholder ?? 'e.g. step_result.fieldName'}
+          placeholder={field.placeholder ?? 'step_result.fieldName'}
           className="font-mono"
         />
       )
@@ -324,32 +392,34 @@ export function FieldRenderer({
     case 'textarea':
       if (field.language) {
         return (
-          <CodeEditor
-            value={stringValue}
-            onChange={(v) => onChange(v)}
-            debounceMs={300}
-            language={field.language}
-            height="160px"
-            readOnly={readOnly}
-          />
+          <div {...box} className="min-w-0">
+            <CodeEditor
+              value={text}
+              onChange={onChange}
+              debounceMs={300}
+              language={field.language}
+              height="160px"
+              title={field.label}
+              readOnly={readOnly}
+            />
+          </div>
         )
       }
       return (
-        <textarea
-          id={id}
-          value={stringValue}
+        <Textarea
+          {...attributes}
+          value={text}
           onChange={(e) => onChange(e.target.value)}
           placeholder={field.placeholder}
           rows={4}
-          className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         />
       )
 
     default:
       return (
         <Input
-          id={id}
-          value={stringValue}
+          {...attributes}
+          value={text}
           onChange={(e) => onChange(e.target.value)}
           debounceMs={300}
           placeholder={field.placeholder}
@@ -358,109 +428,95 @@ export function FieldRenderer({
   }
 }
 
-// ── Duration picker (number + unit) ──
+function stringDefault(field: ConfigField): string | undefined {
+  return field.default === undefined || field.default === null ? undefined : String(field.default)
+}
 
-const DURATION_UNITS = ['second', 'minute', 'hour', 'day'] as const
-const MAX_SECONDS = 365 * 86400
-const UNIT_TO_SECONDS: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400 }
+/** "Headers" → "header", "Query Parameters" → "parameter": the add button's noun. */
+function singular(label: string): string {
+  const last = label.trim().split(/\s+/).pop() ?? label
+  return last.toLowerCase().replace(/s$/, '')
+}
 
-function parseDurationValue(value: string): { amount: number; unit: string } {
-  if (!value) return { amount: 0, unit: 'second' }
-  const match = value.match(/^(\d+)\s*(.+?)s?$/)
-  if (!match) return { amount: 0, unit: 'second' }
-  const unit = match[2]!
-  return {
-    amount: Number(match[1]),
-    unit: DURATION_UNITS.includes(unit as (typeof DURATION_UNITS)[number]) ? unit : 'second',
+function jsonText(value: unknown, field: ConfigField): string {
+  if (value != null && typeof value === 'object') return JSON.stringify(value, null, 2)
+  return String(value ?? field.default ?? '')
+}
+
+/** Writes the editor's JSON once it parses; emptied, the field is cleared. */
+function writeJson(text: string, onChange: (value: unknown) => void) {
+  if (!text.trim()) {
+    onChange(undefined)
+    return
+  }
+  try {
+    onChange(JSON.parse(text))
+  } catch {
+    // Half-typed JSON stays in the editor until it parses.
   }
 }
 
-function clampDuration(amount: number, unit: string): number {
-  const unitSeconds = UNIT_TO_SECONDS[unit] ?? 1
-  const maxForUnit = Math.floor(MAX_SECONDS / unitSeconds)
-  return Math.min(Math.max(1, amount), maxForUnit)
-}
-
-function DurationInput({
-  id,
+function DateTimeControl({
   value,
   onChange,
-}: {
-  id?: string
-  value: string
-  onChange: (value: unknown) => void
-}) {
-  const { amount, unit } = parseDurationValue(value)
-  const maxForUnit = Math.floor(MAX_SECONDS / (UNIT_TO_SECONDS[unit] ?? 1))
-  const [localAmount, setLocalAmount] = useState(String(amount || ''))
+  ...attributes
+}: ControlAttributes & { value: string; onChange: (value: unknown) => void }) {
+  const minDateTime = new Date(Date.now() + 60 * 60 * 1000)
+  const selectedDate = value ? new Date(value) : null
 
-  useEffect(() => {
-    setLocalAmount(String(amount || ''))
-  }, [amount])
-
-  // Leaving the field writes only a change: an unset duration passed over
-  // stays unset (an empty string would read as "set" to the step config).
-  function handleBlur() {
-    const num = Number(localAmount)
-    const unset = !localAmount.trim() || isNaN(num) || num <= 0
-    const next = unset ? '' : `${clampDuration(num, unit)} ${unit}`
-    if (!unset) setLocalAmount(String(clampDuration(num, unit)))
-    if (next !== value) onChange(next)
+  function handleChange(date: Date | null) {
+    onChange(date ? date.toISOString() : '')
   }
 
   return (
-    <div className="flex gap-2">
-      <Input
-        id={id}
-        type="number"
-        min={1}
-        max={maxForUnit}
-        value={localAmount}
-        onChange={(e) => setLocalAmount(e.target.value)}
-        onBlur={handleBlur}
-        placeholder="10"
-        className="flex-1"
-      />
-      <Select
-        value={unit}
-        onValueChange={(v) => {
-          const num = Number(localAmount) || 10
-          const clamped = clampDuration(num, v)
-          setLocalAmount(String(clamped))
-          onChange(`${clamped} ${v}`)
-        }}
-        options={DURATION_UNITS.map((u) => ({ value: u, label: u }))}
-        className="w-28"
-      />
-    </div>
+    <DateTimePicker
+      {...attributes}
+      value={selectedDate}
+      minDate={minDateTime}
+      onChange={handleChange}
+      placeholder="Pick a date and time"
+    />
   )
 }
 
-// ── DateTime picker ──
+interface HiddenValuesProps {
+  configSchema: ConfigSchemaSource
+  data: Record<string, unknown>
+  /** The field whose value hides the others: the notices sit under it. */
+  controllerId: string
+  onChange: (fieldId: string, value: unknown) => void
+}
 
-function DateTimeField({ value, onChange }: { value: string; onChange: (value: unknown) => void }) {
-  const minDateTime = new Date(Date.now() + 60 * 60 * 1000)
-  const selectedDate = value ? new Date(value) : null
-  const isPast = selectedDate && selectedDate < minDateTime
-
+/**
+ * The fields this one hides that still hold a value, each with Clear. The
+ * value stays on the node until cleared, so switching back brings it back.
+ */
+export function HiddenValues({ configSchema, data, controllerId, onChange }: HiddenValuesProps) {
+  const fields = configFields(configSchema)
+  const held = Object.entries(fields).filter(
+    ([fieldId, field]) =>
+      field.showWhen?.field === controllerId &&
+      !isFieldVisible(field, fields, data) &&
+      hasValue(Object.hasOwn(data, fieldId) ? data[fieldId] : undefined),
+  )
+  if (held.length === 0) return null
   return (
-    <div className="space-y-1.5">
-      <DateTimePicker
-        value={selectedDate}
-        minDate={minDateTime}
-        onChange={(date) => onChange(date ? date.toISOString() : '')}
-        placeholder="Pick a date & time"
-      />
-      {isPast && (
-        <p className="text-xs text-destructive">
-          Selected time is in the past. Must be at least 1 hour from now.
+    <div className="flex flex-col gap-1">
+      {held.map(([fieldId, field]) => (
+        <p key={fieldId} className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">{field.label} isn’t used here but keeps its value.</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange(fieldId, undefined)}
+            aria-label={`Clear ${field.label}`}
+            className="h-6 shrink-0 px-2 text-xs"
+          >
+            Clear
+          </Button>
         </p>
-      )}
-      {selectedDate && !isPast && (
-        <div className="rounded-lg bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground/60">
-          Will resume at {formatDate(selectedDate)}
-        </div>
-      )}
+      ))}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useBlocker, useLocation, useNavigate } from '@tanstack/react-router'
 import { useAppShortcuts } from '../../hooks/use-app-shortcuts'
+import { inKeyOwningLayer } from '../../lib/shortcuts/key-context'
 import { lazy, Suspense, useRef, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { actionToast } from '../../lib/action-toast'
@@ -289,7 +290,8 @@ export function CanvasView({
     function handleSaveShortcut(e: KeyboardEvent) {
       if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
       // A dialog above the canvas keeps its own keys: ⌘↵ in it is not "save the canvas".
-      if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return
+      // The node's docked settings are not such a dialog: ⌘↵ there saves, as in a field.
+      if (inKeyOwningLayer(e.target, '[role="dialog"]')) return
       e.preventDefault()
       saveKeyRef.current()
     }

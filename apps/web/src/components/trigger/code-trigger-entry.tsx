@@ -150,7 +150,6 @@ export function CodeTriggerSheet() {
           onChange={save}
           onRemove={handleRemove}
           onClose={handleClose}
-          embedded
         />
       </SheetContent>
     </Sheet>

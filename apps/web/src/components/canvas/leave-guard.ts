@@ -1,6 +1,6 @@
 import { actionToast } from '../../lib/action-toast'
 import { useWorkflowStore } from '../../stores/workflow-store'
-import { validateNode } from './node-config-panel'
+import { validateNode } from '../../lib/canvas/node-problems'
 
 /**
  * Whether the selection may move off the selected node. A node with errors
