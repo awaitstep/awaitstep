@@ -5,7 +5,7 @@ import type { ProductPageCopy } from './page'
 export const BUILD: ProductPageCopy = {
   path: '/product/build',
   name: 'Build',
-  menuLine: 'Draw it on a canvas or write it in TypeScript',
+  menuLine: 'Design it on a canvas or write it in TypeScript',
   title: 'Visual workflow builder with TypeScript code | AwaitStep',
   description: `Draw durable workflows on a canvas or write them in TypeScript: branches, waits, loops, ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, one typed editor.`,
   heading: 'Canvas or code.\nSame workflow.',
@@ -15,7 +15,7 @@ export const BUILD: ProductPageCopy = {
     beats: [
       {
         key: 'canvas',
-        title: 'Draw it',
+        title: 'Design it',
         alt: 'The AwaitStep canvas: an abandoned-cart workflow that reads the cart, waits two hours for a purchase event, and either records the purchase or sends a reminder email.',
         caption: 'A workflow on the canvas, with the node list on the left.',
       },
@@ -43,7 +43,7 @@ export const BUILD: ProductPageCopy = {
     {
       id: 'canvas',
       name: 'Canvas',
-      claim: 'Draw the workflow from durable steps.',
+      claim: 'Design the workflow from durable steps.',
       body: `Connect steps on a canvas. Each one is a durable step that retries on its own. ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations cover what a long-running process needs.`,
       points: [
         { title: 'Steps', body: 'Your own code, run as a durable step that retries on failure.' },
@@ -193,5 +193,5 @@ export const BUILD: ProductPageCopy = {
       a: 'A sleep or a wait for an event can last up to a year.',
     },
   ],
-  closing: 'Draw it once. Let it run for a year.',
+  closing: 'Design it once. Let it run for a year.',
 }

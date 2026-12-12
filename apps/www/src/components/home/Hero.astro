@@ -9,7 +9,13 @@ import { INSTALL_URL } from '../../content/site'
 const newest = CHANGES.find((c) => c.tag === 'new') ?? CHANGES[0]
 // A frame of the scene, for screens where it does not play. The stylesheet uses it only there.
 const still = await getImage({ src: sceneStill, format: 'webp', width: 1230, quality: 70 })
-const [titleBefore = '', titleAfter = ''] = HERO.title.split(HERO.titleMark)
+// Either line of the headline can hold the accent word: split it into the text before, the word and the text after.
+const marked = (line: string) => {
+  const at = line.indexOf(HERO.titleMark)
+  return at < 0 ? [line, '', ''] : [line.slice(0, at), HERO.titleMark, line.slice(at + HERO.titleMark.length)]
+}
+const [firstBefore, firstMark, firstAfter] = marked(HERO.title)
+const [secondBefore, secondMark, secondAfter] = marked(HERO.titleSecond)
 ---
 
 <section class="hero" aria-labelledby="hero-title">
@@ -32,7 +38,8 @@ const [titleBefore = '', titleAfter = ''] = HERO.title.split(HERO.titleMark)
       )
     }
     <h1 id="hero-title">
-      {titleBefore}<span class="hero__mark">{HERO.titleMark}</span>{titleAfter}<br />{HERO.titleSecond}
+      {firstBefore}{firstMark && <span class="hero__mark">{firstMark}</span>}{firstAfter}<br />
+      {secondBefore}{secondMark && <span class="hero__mark">{secondMark}</span>}{secondAfter}
     </h1>
     <p class="lead">{HERO.line}</p>
     <div class="actions">
