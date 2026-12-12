@@ -27,7 +27,7 @@ function commitDate(paths) {
 export default defineConfig({
   output: 'static',
   site,
-  // One URL per page, no trailing slash: /pricing builds to pricing.html, and the nav
+  // One URL per page, no trailing slash: /changelog builds to changelog.html, and the nav
   // links, canonical tags and sitemap all use the same form.
   trailingSlash: 'never',
   build: { format: 'file' },
