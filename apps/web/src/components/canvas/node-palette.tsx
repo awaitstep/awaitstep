@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Store, Search } from 'lucide-react'
+import { ChevronRight, Store, Search } from 'lucide-react'
 import { isBuiltinNodeType, type NodeType } from '@awaitstep/ir'
 import { isTypingTarget } from '../../lib/typing-target'
+import { cn } from '../../lib/utils'
+import { Button } from '../ui/button'
 import { PaletteRow } from './node-palette-row'
 import { usePaletteGroups } from './use-palette-groups'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
@@ -17,6 +19,9 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
   const open = useCanvasLayoutStore((s) => s.paletteOpen)
   const setOpen = useCanvasLayoutStore((s) => s.setPaletteOpen)
   const [searchTerm, setSearchTerm] = useState('')
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  // A search opens every category, so no match hides in a closed one.
+  const searching = searchTerm.trim() !== ''
   const searchRef = useRef<HTMLInputElement>(null)
   // Installs from the marketplace dialog refresh the list on close; a return
   // to the window reads it again, for installs made in another tab.
@@ -36,6 +41,15 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [setOpen])
+
+  function toggleGroup(key: string) {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   if (!open) return null
 
@@ -59,27 +73,48 @@ export function NodePalette({ onAddNode, onBrowseMarketplace }: NodePaletteProps
       <AddTriggerRow />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
-        {filteredGrouped.map((group) => (
-          <div key={group.key}>
-            <div className="sticky -top-px z-10 flex items-center justify-between bg-card px-2 pb-1 pt-2">
-              <span className="text-xs font-semibold text-muted-foreground">{group.label}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {group.nodes.length}
-              </span>
+        {filteredGrouped.map((group) => {
+          const expanded = searching || !collapsed.has(group.key)
+          const listId = `palette-group-${group.key}`
+          return (
+            <div key={group.key}>
+              <div className="sticky -top-px z-10 bg-card pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-expanded={expanded}
+                  aria-controls={listId}
+                  disabled={searching}
+                  onClick={() => toggleGroup(group.key)}
+                  className="h-7 w-full justify-start gap-1.5 px-2 text-xs font-semibold text-muted-foreground disabled:opacity-100"
+                >
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      'size-3.5 shrink-0 transition-transform',
+                      expanded && 'rotate-90',
+                    )}
+                  />
+                  <span className="flex-1 text-left">{group.label}</span>
+                  <span className="font-normal tabular-nums">{group.nodes.length}</span>
+                </Button>
+              </div>
+              {expanded && (
+                <div id={listId} className="flex flex-col gap-1">
+                  {group.nodes.map((def) => (
+                    <PaletteRow
+                      key={def.id}
+                      definition={def}
+                      source={customNodes.get(def.id)}
+                      builtin={isBuiltinNodeType(def.id)}
+                      onAdd={onAddNode}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex flex-col gap-1">
-              {group.nodes.map((def) => (
-                <PaletteRow
-                  key={def.id}
-                  definition={def}
-                  source={customNodes.get(def.id)}
-                  builtin={isBuiltinNodeType(def.id)}
-                  onAdd={onAddNode}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
+          )
+        })}
         {filteredGrouped.length === 0 && (
           <div className="py-6 text-center text-xs text-muted-foreground">
             No nodes match your search
