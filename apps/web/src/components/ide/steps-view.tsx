@@ -26,7 +26,7 @@ import { StepFlowDialog } from './step-flow-dialog'
 import { StepRowItem } from './step-row'
 import type { StepOpenArm, StepOutgoingEdge } from './step-row-menu'
 import { useStepSync } from './step-sync-context'
-import { useWindowedRows } from '../../hooks/use-windowed-rows'
+import { useWindowedRows, windowedRowStyle } from '../../hooks/use-windowed-rows'
 
 /** A step row before it is drawn: its name and meta lines (`step-row.tsx`). */
 const STEP_ROW_HEIGHT = 44
@@ -354,8 +354,8 @@ export function StepsView({
                   key={row.nodeId}
                   data-index={at}
                   ref={windowed.measureElement}
-                  className="absolute left-0 top-0 w-full"
-                  style={{ transform: `translateY(${item.start}px)` }}
+                  className="absolute left-0 w-full"
+                  style={windowedRowStyle(item.start)}
                 >
                   <StepRowItem
                     row={row}
