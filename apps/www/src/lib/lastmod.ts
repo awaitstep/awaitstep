@@ -8,8 +8,6 @@
 const EXTRA_SOURCES: Record<string, readonly string[]> = {
   '/': ['src/components/home', 'src/assets/product', 'public/video'],
   '/changelog': ['../web/release-notes', '../web/public/whats-new'],
-  // Pricing repeats some of the home page's questions.
-  '/pricing': ['src/content/home.ts'],
 }
 
 /** Product pages share a template and keep their copy and screenshots under `product/`. */

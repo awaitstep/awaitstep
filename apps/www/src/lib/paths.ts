@@ -1,6 +1,6 @@
 /**
- * A page's path as its canonical URL and the nav name it: the build writes `/pricing.html` and
- * `/index.html`, the dev server serves `/pricing/` and `/`; all of them read `/pricing` and `/`.
+ * A page's path as its canonical URL and the nav name it: the build writes `/changelog.html` and
+ * `/index.html`, the dev server serves `/changelog/` and `/`; all of them read `/changelog` and `/`.
  */
 export function pagePath(pathname: string): string {
   return pathname.replace(/(?:\/index)?\.html$|\/+$/, '') || '/'

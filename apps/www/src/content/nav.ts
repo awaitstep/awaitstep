@@ -7,27 +7,17 @@ import { BUILD } from './product/build'
 import { PRODUCT_PAGES } from './product/menu'
 import { RUN } from './product/run'
 import { SELF_HOST } from './product/self-host'
-import { APP_URL, DOCS_URL, INSTALL_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from './site'
+import { DOCS_URL, INSTALL_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from './site'
 
 export type IconName =
-  | 'build'
-  | 'run'
-  | 'api'
-  | 'cloud'
-  | 'server'
-  | 'book'
-  | 'bolt'
-  | 'code'
-  | 'agent'
-  | 'log'
-  | 'github'
+  'build' | 'run' | 'api' | 'box' | 'server' | 'book' | 'bolt' | 'code' | 'agent' | 'log' | 'github'
 
 interface MenuItem {
   label: string
   href: string
   line: string
   icon: IconName
-  /** Left out of the phone menu, which lists the same place already (Pricing, the GitHub link). */
+  /** Left out of the phone menu, which lists the same place already (Docs, the GitHub link). */
   wideOnly?: boolean
 }
 
@@ -66,16 +56,15 @@ export const NAV_MENUS: readonly NavMenu[] = [
         })),
       },
       {
-        title: 'Run it your way',
+        title: 'Run it yourself',
         items: [
-          {
-            label: 'Cloud',
-            href: '/pricing',
-            line: 'Hosted for you, nothing to run',
-            icon: 'cloud',
-            wideOnly: true,
-          },
           { label: SELF_HOST.name, href: SELF_HOST.path, line: SELF_HOST.menuLine, icon: 'server' },
+          {
+            label: 'Install guide',
+            href: INSTALL_URL,
+            line: 'Up in a few minutes with Docker',
+            icon: 'box',
+          },
         ],
       },
     ],
@@ -93,6 +82,7 @@ export const NAV_MENUS: readonly NavMenu[] = [
             href: DOCS_URL,
             line: 'Build, deploy and run, step by step',
             icon: 'book',
+            wideOnly: true,
           },
           {
             label: 'Quickstart',
@@ -136,8 +126,8 @@ export const NAV_MENUS: readonly NavMenu[] = [
   },
 ]
 
-/** The nav's plain links, after the menus. The GitHub link and Sign in follow them. */
-export const NAV_LINKS = [{ label: 'Pricing', href: '/pricing' }] as const
+/** The nav's plain links, after the menus. The GitHub link and Get started follow them. */
+export const NAV_LINKS = [{ label: 'Docs', href: DOCS_URL }] as const
 
 interface FooterColumn {
   title: string
@@ -147,15 +137,11 @@ interface FooterColumn {
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: 'Product',
-    links: [
-      ...PRODUCT_PAGES.map((p) => ({ label: p.name, href: p.path })),
-      { label: 'Pricing', href: '/pricing' },
-    ],
+    links: PRODUCT_PAGES.map((p) => ({ label: p.name, href: p.path })),
   },
   {
     title: 'Run it',
     links: [
-      { label: 'AwaitStep Cloud', href: APP_URL },
       { label: SELF_HOST.name, href: SELF_HOST.path },
       { label: 'Install guide', href: INSTALL_URL },
       { label: 'Upgrading', href: `${DOCS_URL}/installation/upgrading` },

@@ -3,7 +3,7 @@ import { Image } from 'astro:assets'
 import canvasShot from '../../assets/nav/canvas-graph.png'
 import { CHANGES, TAG_LABELS } from '../../content/changelog'
 import { NAV_LINKS, NAV_MENUS, type NavMenu } from '../../content/nav'
-import { APP_URL, REPO_URL } from '../../content/site'
+import { INSTALL_URL, REPO_URL } from '../../content/site'
 import { starCount } from '../../lib/github'
 import { pagePath } from '../../lib/paths'
 import Icon from './Icon.astro'
@@ -137,7 +137,7 @@ const newestDate = newest
     </nav>
 
     <div class="nav__end">
-      <a class="btn btn--small btn--quiet" href={APP_URL}>Sign in</a>
+      <a class="btn btn--small" href={INSTALL_URL}>Get started</a>
     </div>
   </div>
 </header>

@@ -19,10 +19,7 @@ const DEMO_VIDEO = {
   duration: 'PT1M13S',
 }
 
-/**
- * The product, as one SoftwareApplication. Only the free, open-source edition carries an offer:
- * Cloud prices are not public yet, and the page must not claim one.
- */
+/** The product, as one SoftwareApplication: free and open source. */
 export function softwareApplication(site: URL): JsonLd {
   return {
     '@context': CONTEXT,
@@ -36,7 +33,7 @@ export function softwareApplication(site: URL): JsonLd {
     license: 'https://www.gnu.org/licenses/agpl-3.0.html',
     offers: {
       '@type': 'Offer',
-      name: 'Self-hosted edition',
+      name: 'AwaitStep, self-hosted',
       price: '0',
       priceCurrency: 'USD',
       url: new URL('/self-host', site).toString(),
