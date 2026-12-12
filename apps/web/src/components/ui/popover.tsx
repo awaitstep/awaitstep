@@ -6,6 +6,21 @@ export const Popover = PopoverPrimitive.Root
 export const PopoverTrigger = PopoverPrimitive.Trigger
 export const PopoverAnchor = PopoverPrimitive.Anchor
 
+/** The caret pointing at what the popover belongs to. */
+export function PopoverArrow({
+  className,
+  ...props
+}: ComponentPropsWithoutRef<typeof PopoverPrimitive.Arrow>) {
+  return (
+    <PopoverPrimitive.Arrow
+      width={14}
+      height={7}
+      className={cn('fill-card stroke-border', className)}
+      {...props}
+    />
+  )
+}
+
 /** A card that floats beside its trigger or anchor, kept inside the viewport. */
 export function PopoverContent({
   className,
