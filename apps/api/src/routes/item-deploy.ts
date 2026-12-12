@@ -4,6 +4,8 @@ import type { ItemDeploySettings } from '@awaitstep/codegen'
 import { PROJECT_HANDLERS_DIR, hasHandlerModules, projectHandlerModules } from '@awaitstep/ir'
 import type {
   ItemBindings,
+  ItemCallOption,
+  ItemCallPicked,
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
@@ -141,6 +143,43 @@ itemDeploy.get('/:workflowId/page/call-targets', async (c) => {
   }))
   return c.json(targets)
 })
+
+const callKind = z.enum(['workflow', 'script'])
+
+function callOptionOf(row: ItemCallOption): ItemCallOption {
+  const { id, name, sharedFrom, workspaceSlug, liveOn } = row
+  return { id, name, sharedFrom, workspaceSlug, liveOn }
+}
+
+function callPickedOf(row: ItemCallOption): ItemCallPicked {
+  const { id, name, workspaceSlug, liveOn } = row
+  return { id, name, workspaceSlug, liveOn }
+}
+
+// A call node's picker, read when it opens: what the item may call, of the kind its node calls.
+itemDeploy.get(
+  '/:workflowId/page/call-options',
+  zValidator('query', z.object({ kind: callKind })),
+  async (c) => {
+    const rows = await c
+      .get('db')
+      .listCallOptions(c.get('workflow')!.id, c.get('organizationId'), c.req.valid('query').kind)
+    return c.json(rows.map(callOptionOf))
+  },
+)
+
+// The target a call node picked, for its closed picker and summary line: null once it is gone or out of reach.
+itemDeploy.get(
+  '/:workflowId/page/call-picked',
+  zValidator('query', z.object({ kind: callKind, id: z.string().min(1).max(128) })),
+  async (c) => {
+    const { kind, id } = c.req.valid('query')
+    const row = await c
+      .get('db')
+      .getCallOption(c.get('workflow')!.id, c.get('organizationId'), kind, id)
+    return c.json(row ? callPickedOf(row) : null)
+  },
+)
 
 itemDeploy.get('/:workflowId/page/bindings', async (c) => {
   const workflow = c.get('workflow')!

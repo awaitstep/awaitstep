@@ -1,9 +1,17 @@
 import {
-  callTargets,
+  awaitstepCallTargets,
+  calledNames,
+  typedAwaitstepCallMessage,
+  type CallTarget,
+  neverLiveCallMessage,
+  notLiveCallMessage,
   selfCallMessage,
+  unknownCallMessage,
   unreachableCallMessage,
+  wrongKindCallMessage,
   type ArtifactIR,
 } from '@awaitstep/ir'
+import type { ResolvedCallTargets } from '@awaitstep/codegen'
 import type { DatabaseAdapter } from '@awaitstep/db'
 import {
   deploymentNamesOf,
@@ -53,10 +61,13 @@ async function refusesUnknown(
 /**
  * The call nodes of `ir` that name something out of the workflow's reach (its
  * own workspace, or shared to its project), those that name the workflow
- * itself, and where calls are strict those naming nothing the instance knows. Asked only when it calls something, in
- * one statement; a second only for an unknown name on a strict instance. A
- * save warns with these; a deploy, a test session and a local run refuse on
- * them.
+ * itself, those picking a target of the other kind, those typing on the
+ * Cloudflare side a name AwaitStep deployed, and where calls are strict those
+ * naming nothing the instance knows. Every name a node binds by is asked: the
+ * picked id, or the typed Worker and workflow names. Asked only when it calls
+ * something, in one statement; a second only for an unknown name on a strict
+ * instance. One message per node. A save warns with these; a deploy, a test
+ * session and a local run refuse on them.
  */
 export async function unreachableCalls(
   db: Pick<DatabaseAdapter, 'listUnreachableCallTargets' | 'hasAccountOutsideProviders'>,
@@ -65,7 +76,7 @@ export async function unreachableCalls(
   ir: Pick<ArtifactIR, 'nodes'>,
   target?: CallDeployTarget,
 ): Promise<UnreachableCall[]> {
-  const calls = callTargets(ir)
+  const calls = calledNames(ir)
   if (calls.length === 0) return []
   const found = await db.listUnreachableCallTargets(
     workflowId,
@@ -76,28 +87,159 @@ export async function unreachableCalls(
   // then the database knows no such name.
   const own = deploymentNamesOf(workflowId)
   const ownName = (name: string) => own.has(name.toLowerCase())
-  const self = [...found.self, ...found.unknown.filter(ownName)]
-  const unknown = found.unknown.filter((name) => !ownName(name))
-  const { unreachable } = found
-  const itself = new Set(self)
-  const refused = new Set([...unreachable, ...self])
-  if (strictCallTargets()) {
-    // Never one named as ours: what that names is gone, or another instance's.
-    for (const name of unknown) if (OURS.test(name)) refused.add(name)
+  const itself = new Set([...found.self, ...found.unknown.filter(ownName)])
+  const unknown = new Set(found.unknown.filter((name) => !ownName(name)))
+  const unreachable = new Set(found.unreachable)
+  const kinds = new Map(found.ids.map((row) => [row.id, row]))
+  const types = new Map(ir.nodes.map((node) => [node.id, node.type]))
+
+  // Unknown names refused outright: a picked id the organization no longer has (deleted since), and on a
+  // strict instance one named as ours (gone, or another instance's).
+  const gone = (call: CallTarget) =>
+    unknown.has(call.target) &&
+    (call.kind === 'awaitstep' || (strictCallTargets() && OURS.test(call.target)))
+  const rest = calls.filter((call) => unknown.has(call.target) && !gone(call))
+  const strict = rest.length > 0 && (await refusesUnknown(db, workflowId, target))
+
+  const messages = new Map<string, string>()
+  for (const call of calls) {
+    if (messages.has(call.nodeId)) continue
+    const message = callMessage(call)
+    if (message) messages.set(call.nodeId, message)
   }
-  const rest = unknown.filter((name) => !refused.has(name))
-  if (rest.length > 0 && (await refusesUnknown(db, workflowId, target))) {
-    for (const name of rest) refused.add(name)
+  function callMessage(call: CallTarget): string | null {
+    const name = call.target
+    if (itself.has(name)) return selfCallMessage(name)
+    if (unreachable.has(name)) return unreachableCallMessage(name)
+    if (gone(call)) {
+      return call.kind === 'awaitstep' ? unknownCallMessage(name) : unreachableCallMessage(name)
+    }
+    if (unknown.has(name)) return strict ? unreachableCallMessage(name) : null
+    // Known and within reach.
+    if (call.kind === 'cloudflare') return typedAwaitstepCallMessage(name)
+    const row = kinds.get(name)
+    const type = types.get(call.nodeId) ?? ''
+    const wants = type === 'sub_workflow' ? 'workflow' : 'script'
+    return row && row.kind !== wants ? wrongKindCallMessage(row.name, type) : null
   }
-  if (refused.size === 0) return []
+
+  if (messages.size === 0) return []
   const names = new Map(ir.nodes.map((node) => [node.id, node.name]))
-  return calls
-    .filter((call) => refused.has(call.target))
-    .map((call) => ({
+  return [...messages].map(([nodeId, message]) => ({
+    nodeId,
+    nodeName: names.get(nodeId) ?? '',
+    message,
+  }))
+}
+
+/** Each call node of `ir` whose picked target isn't live everywhere the workflow is: what a save warns about. */
+export async function notLiveCalls(
+  db: Pick<DatabaseAdapter, 'listCallTargetsNotLive'>,
+  workflowId: string,
+  organizationId: string,
+  ir: Pick<ArtifactIR, 'nodes'>,
+): Promise<UnreachableCall[]> {
+  const calls = awaitstepCallTargets(ir)
+  if (calls.length === 0) return []
+  const rows = await db.listCallTargetsNotLive(
+    workflowId,
+    organizationId,
+    calls.map((call) => call.target),
+  )
+  if (rows.length === 0) return []
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const names = new Map(ir.nodes.map((node) => [node.id, node.name]))
+  return calls.flatMap((call) => {
+    const row = byId.get(call.target)
+    if (!row) return []
+    const nodeName = names.get(call.nodeId) ?? ''
+    if (!row.liveAnywhere) {
+      return [{ nodeId: call.nodeId, nodeName, message: neverLiveCallMessage(row.name) }]
+    }
+    return row.missingOn.map((account) => ({
       nodeId: call.nodeId,
-      nodeName: names.get(call.nodeId) ?? '',
-      message: itself.has(call.target)
-        ? selfCallMessage(call.target)
-        : unreachableCallMessage(call.target),
+      nodeName,
+      message: notLiveCallMessage(row.name, account),
     }))
+  })
+}
+
+/**
+ * What a save says of the workflow's calls: those out of its reach, then
+ * picked targets not deployed where it is. Two statements, made together.
+ */
+export async function callWarnings(
+  db: Pick<
+    DatabaseAdapter,
+    'listUnreachableCallTargets' | 'hasAccountOutsideProviders' | 'listCallTargetsNotLive'
+  >,
+  workflowId: string,
+  organizationId: string,
+  ir: Pick<ArtifactIR, 'nodes'>,
+): Promise<UnreachableCall[]> {
+  const [unreachable, notLive] = await Promise.all([
+    unreachableCalls(db, workflowId, organizationId, ir),
+    notLiveCalls(db, workflowId, organizationId, ir),
+  ])
+  // A target out of reach is said once, as that.
+  const refused = new Set(unreachable.map((call) => call.nodeId))
+  return [...unreachable, ...notLive.filter((call) => !refused.has(call.nodeId))]
+}
+
+/** What a deploy binds its picked call targets to, or why it can't. */
+export type DeployCalls = { resolved: ResolvedCallTargets } | { problems: UnreachableCall[] }
+
+/**
+ * Each picked call target of `ir` as its newest successful deploy on the
+ * deploy's account left it: what it was deployed as and, for a workflow, the
+ * class it exports. A target that isn't live there, or is the wrong kind, is
+ * a problem the deploy is refused with. One statement, and none when nothing is picked.
+ */
+export async function resolveDeployCalls(
+  db: Pick<DatabaseAdapter, 'resolveCallTargets'>,
+  workflowId: string,
+  organizationId: string,
+  account: { id: string; name: string },
+  ir: Pick<ArtifactIR, 'nodes'>,
+): Promise<DeployCalls> {
+  const calls = awaitstepCallTargets(ir)
+  if (calls.length === 0) return { resolved: {} }
+  const rows = await db.resolveCallTargets(
+    workflowId,
+    organizationId,
+    account.id,
+    calls.map((call) => call.target),
+  )
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const nodes = new Map(ir.nodes.map((node) => [node.id, node]))
+  const resolved: Record<string, ResolvedCallTargets[string]> = {}
+  const problems: UnreachableCall[] = []
+  for (const call of calls) {
+    const node = nodes.get(call.nodeId)
+    const nodeName = node?.name ?? ''
+    const row = byId.get(call.target)
+    const problem = (message: string) => problems.push({ nodeId: call.nodeId, nodeName, message })
+    if (!row) {
+      problem(unknownCallMessage(call.target))
+      continue
+    }
+    const wantsWorkflow = node?.type === 'sub_workflow'
+    if (wantsWorkflow !== (row.kind === 'workflow')) {
+      problem(wrongKindCallMessage(row.name, node?.type ?? ''))
+      continue
+    }
+    if (!row.serviceName) {
+      problem(notLiveCallMessage(row.name, account.name))
+      continue
+    }
+    // Whether the provider can bind it as it was deployed (a Cloudflare workflow needs its class) is the
+    // provider's to say, at deploy.
+    resolved[call.target] = {
+      name: row.name,
+      serviceName: row.serviceName,
+      ...(row.deployedName && { deployedName: row.deployedName }),
+      ...(row.entryClass && { entryClass: row.entryClass }),
+    }
+  }
+  return problems.length > 0 ? { problems } : { resolved }
 }

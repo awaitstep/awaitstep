@@ -108,7 +108,10 @@ configuration, never from that page.
 
 An extension can state facts of its own, under `ext.<id>`; only those that do
 appear there. `registryUrl` is present when a node registry was chosen while
-running (the web Worker's image policy follows it). A self-hosted instance
+running (the web Worker's image policy follows it). `strictCalls: true` is
+present when the instance holds calls to what it deploys itself: a Call
+Workflow or Call Function node then picks its target on AwaitStep, and the
+editor offers no Cloudflare side. A self-hosted instance
 answers its rules, which sign-in and the dashboard read:
 
 ```json

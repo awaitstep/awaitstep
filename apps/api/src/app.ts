@@ -12,7 +12,7 @@ import { logger as honoLogger } from 'hono/logger'
 import { requestId } from 'hono/request-id'
 import type { AppEmails, AppEnv, AppExtension, RunInBackground } from './types.js'
 import { checkExtensions } from './lib/extensions.js'
-import { useExtensionProviders } from './lib/provider-registry.js'
+import { strictCallTargets, useExtensionProviders } from './lib/provider-registry.js'
 import { useExtensionHooks } from './lib/extension-hooks.js'
 import type { Auth } from './auth/config.js'
 import type { Logger } from './lib/logger.js'
@@ -280,6 +280,8 @@ export function createApp(deps: AppDeps) {
   // policy follows it, and every page's Content-Security-Policy names it anyway.
   // `signInMethods`: the ways in the sign-in page offers, as the auth setup
   // registered them, so the page never guesses from its own environment.
+  // `strictCalls`: call nodes name only what AwaitStep deployed, so the canvas
+  // offers no Cloudflare side.
   app.get('/api/instance', async (c) => {
     const [disabledSet, registryUrl] = await Promise.all([disabledNow(), policy.registryUrl()])
     const body = {
@@ -288,6 +290,7 @@ export function createApp(deps: AppDeps) {
       ...(deps.accountProviders && { signInMethods: deps.accountProviders }),
       ...(runUrl && { runUrl }),
       ...(registryUrl && { registryUrl }),
+      ...(strictCallTargets() && { strictCalls: true }),
     }
     if (informing.length === 0) return c.json(body)
     const ext = Object.fromEntries(

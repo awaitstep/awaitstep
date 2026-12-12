@@ -126,6 +126,120 @@ describe('prepareDeploy', () => {
     expect(prepared.bundle).toBe(generated[0]!.bundle)
   })
 
+  describe('a workflow that calls another', () => {
+    // The caller picks Score lead (a workflow) and CRM push (a function) on AwaitStep.
+    const calling = (picks: { workflow?: string; fn?: string }) => ({
+      ...validIR,
+      nodes: [
+        validIR.nodes[0],
+        {
+          ...validIR.nodes[0],
+          id: 'call-wf',
+          name: 'Score it',
+          type: 'sub_workflow',
+          data: {
+            target: 'awaitstep',
+            workflowId: picks.workflow ?? 'wf-score',
+            waitForCompletion: false,
+          },
+        },
+        {
+          ...validIR.nodes[0],
+          id: 'call-fn',
+          name: 'Push it',
+          type: 'sub_script',
+          data: { target: 'awaitstep', scriptId: picks.fn ?? 'fn-crm', method: 'POST', url: '/' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'step-1', target: 'call-wf' },
+        { id: 'e2', source: 'call-wf', target: 'call-fn' },
+      ],
+    })
+
+    beforeEach(async () => {
+      await mockDb.createWorkflow({
+        id: 'wf-score',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'Score lead',
+      })
+      await mockDb.createWorkflow({
+        id: 'fn-crm',
+        projectId: TEST_PROJECT_ID,
+        createdBy: TEST_USER_ID,
+        name: 'CRM push',
+        kind: 'script',
+      })
+      patchStoredVersion('v-1', { ir: JSON.stringify(calling({})) })
+    })
+
+    async function liveOnCf(
+      workflowId: string,
+      extra: { deployedName?: string; entryClass?: string },
+    ) {
+      await mockDb.createDeployment({
+        id: `d-${workflowId}`,
+        workflowId,
+        versionId: `v-${workflowId}`,
+        versionNumber: 3,
+        connectionId: 'conn-1',
+        serviceName: `awaitstep-${workflowId}`,
+        status: 'success',
+      })
+      await mockDb.settleDeployment(`d-${workflowId}`, {
+        status: 'success',
+        serviceName: `awaitstep-${workflowId}`,
+        ...extra,
+      })
+    }
+
+    const deploy = async () =>
+      prepareDeploy({
+        db: mockDb,
+        workflow: (await mockDb.getWorkflowById('wf-1'))!,
+        organizationId: TEST_ORG_ID,
+        projectId: TEST_PROJECT_ID,
+        connectionId: 'conn-1',
+      })
+
+    it('binds each pick as its newest deploy on the account left it', async () => {
+      await liveOnCf('wf-score', { deployedName: 'awaitstep-wf-score', entryClass: 'ScoreLead' })
+      await liveOnCf('fn-crm', {})
+      const prepared = await deploy()
+      if (isDeployError(prepared)) throw new Error(prepared.error)
+      expect(prepared.providerConfig.options?.['callTargets']).toEqual({
+        'wf-score': {
+          name: 'Score lead',
+          serviceName: 'awaitstep-wf-score',
+          deployedName: 'awaitstep-wf-score',
+          entryClass: 'ScoreLead',
+        },
+        'fn-crm': { name: 'CRM push', serviceName: 'awaitstep-fn-crm' },
+      })
+    })
+
+    it.each([
+      [
+        'not deployed to the account',
+        async () => liveOnCf('fn-crm', {}),
+        'Score lead isn’t deployed to CF. Deploy it there first.',
+      ],
+      [
+        'the wrong kind',
+        async () => {
+          await liveOnCf('fn-crm', {})
+          patchStoredVersion('v-1', { ir: JSON.stringify(calling({ workflow: 'fn-crm' })) })
+        },
+        'CRM push is a function, not a workflow. Call it with Call Function.',
+      ],
+    ])('refuses a pick %s, naming it and the account', async (_, arrange, message) => {
+      await arrange()
+      const refused = await deploy()
+      expect(isDeployError(refused) && refused).toMatchObject({ status: 400, error: message })
+    })
+  })
+
   describe('where its runs are reported', () => {
     const runReports = { url: 'https://api.example.com/api/run-reports', secret: 'a-test-secret' }
 

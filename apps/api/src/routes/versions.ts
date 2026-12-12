@@ -32,7 +32,7 @@ import { hasDeploySchedules, triggerNoticesFor } from '../lib/trigger-save-previ
 import { snapshotFilesOf, toWorkflowFileRows } from '../lib/project-files.js'
 import { graphHash } from '../lib/graph-hash.js'
 import { createLogger } from '../lib/logger.js'
-import { unreachableCalls, type UnreachableCall } from '../lib/call-reach.js'
+import { callWarnings, type UnreachableCall } from '../lib/call-reach.js'
 import {
   VERSION_CHANGED,
   commitProjectFiles,
@@ -185,11 +185,11 @@ versions.post('/:workflowId/versions', zValidator('json', createVersionSchema), 
   // the seeds below, the version and deployment decide how it is written,
   // and the workflow's own columns (a trigger-code setting still in use) are
   // read here, by the one handler that judges them.
-  // What it calls out of its reach is said with the save, not refused: a
-  // deploy, a test session and a local run refuse it.
+  // What it calls out of its reach, or not deployed where it is, is said with
+  // the save, not refused: a deploy, a test session and a local run refuse it.
   const [reads, unreachable, workflow, nodeLimit] = await Promise.all([
     readForSave(db, workflowId),
-    unreachableCalls(db, workflowId, c.get('organizationId'), savedIr),
+    callWarnings(db, workflowId, c.get('organizationId'), savedIr),
     wideWorkflow(c),
     nodeLimitFor(c),
   ])
@@ -450,7 +450,7 @@ versions.post('/:workflowId/versions/:versionId/revert', async (c) => {
       }),
     }),
     revertedDoc
-      ? unreachableCalls(db, workflowId, c.get('organizationId'), revertedDoc)
+      ? callWarnings(db, workflowId, c.get('organizationId'), revertedDoc)
       : Promise.resolve([]),
   ])
   // A new row is always written, or the unit failed whole.

@@ -165,6 +165,7 @@ export async function runDeploy(
       serviceName: result.deploymentId || '',
       serviceUrl: result.url,
       deployedName: result.deployedName,
+      entryClass: result.entryClass,
       error,
       reports: prepared.reports,
       // The settings it went out with, stored with the success itself when
