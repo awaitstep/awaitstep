@@ -121,6 +121,7 @@ const subWorkflowNodeDataSchema = z
   .object({
     target: callTargetSideSchema.optional(),
     workflowId: z.string().optional(),
+    inputs: openRecordSchema.optional(),
     input: z.string().optional(),
     waitForCompletion: z.boolean().optional(),
     timeout: z.string().optional(),
@@ -137,6 +138,7 @@ const subScriptNodeDataSchema = z
     method: z.enum(HTTP_METHODS).optional(),
     url: z.string().optional(),
     headers: openRecordSchema.optional(),
+    inputs: openRecordSchema.optional(),
     body: z.string().optional(),
     retryLimit: z.number().optional(),
     timeout: z.string().optional(),

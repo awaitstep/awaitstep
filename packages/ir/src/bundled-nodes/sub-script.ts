@@ -56,6 +56,14 @@ export const subScriptDefinition: NodeDefinition = {
           flatObject: true,
           description: 'Sent with the request.',
         },
+        // A form of the picked function's inputs when it declares some; else the body below.
+        inputs: {
+          type: 'callInputs',
+          label: 'Inputs',
+          description: 'Sent as the JSON body, one value per input.',
+          codeField: 'body',
+          showWhen: { field: 'method', in: [...HTTP_BODY_METHODS] },
+        },
         body: {
           type: 'code',
           label: 'Body',

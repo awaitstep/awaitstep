@@ -45,3 +45,40 @@ export function isTextMap(
     textFieldsOf(type)?.fields.has(field) === true
   )
 }
+
+/**
+ * Built-in map fields whose values are values, not text: a call node's
+ * `inputs`, one entry per input the target declares. A value that is one
+ * whole `{{…}}` is that expression's value (a number stays a number); text
+ * around an expression makes a template string; anything else is the
+ * literal it holds. Walked one level deep, as a text map is.
+ */
+export const BUILTIN_VALUE_MAPS: Readonly<Record<string, ReadonlySet<string>>> = {
+  sub_workflow: new Set(['inputs']),
+  sub_script: new Set(['inputs']),
+}
+
+/** A plain object whose values are values a `{{…}}` may stand for (a call's `inputs`). */
+export function isValueMap(
+  type: string | undefined,
+  field: string,
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    type !== undefined &&
+    Object.hasOwn(BUILTIN_VALUE_MAPS, type) &&
+    BUILTIN_VALUE_MAPS[type]!.has(field)
+  )
+}
+
+/** A text map or a value map: the maps whose string values hold expressions. */
+export function isExpressionMap(
+  type: string | undefined,
+  field: string,
+  value: unknown,
+): value is Record<string, unknown> {
+  return isTextMap(type, field, value) || isValueMap(type, field, value)
+}

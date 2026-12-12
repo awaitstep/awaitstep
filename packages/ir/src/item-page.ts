@@ -3,6 +3,7 @@
 
 import type { NodeDefinition } from './node-definition.js'
 import type { DeployConnections } from './connections.js'
+import type { TriggerInput } from './trigger/inputs.js'
 
 /** The page's head and tabs, on screen whichever tab is open. */
 export interface ItemHead {
@@ -249,6 +250,15 @@ export interface ItemCallOption {
 
 /** The target a call node picked, as its closed picker and summary line show it. */
 export type ItemCallPicked = Pick<ItemCallOption, 'id' | 'name' | 'workspaceSlug' | 'liveOn'>
+
+/**
+ * What a call node's inputs form draws: the inputs the picked target's
+ * current version takes from a call (its Trigger node's, none when it
+ * declares none or reads them from the query string).
+ */
+export interface ItemCallInputs {
+  inputs: TriggerInput[]
+}
 
 /** The canvas's open Bindings list. */
 export interface ItemBindings {

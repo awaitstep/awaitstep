@@ -28,6 +28,13 @@ export const subWorkflowDefinition: NodeDefinition = {
     input: {
       label: 'Input',
       fields: {
+        // A form of the picked workflow's inputs when it declares some; else the code below.
+        inputs: {
+          type: 'callInputs',
+          label: 'Inputs',
+          description: 'What the workflow starts with, one value per input.',
+          codeField: 'input',
+        },
         input: {
           type: 'code',
           label: 'Sent as',

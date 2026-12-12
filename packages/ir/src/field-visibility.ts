@@ -187,6 +187,45 @@ export function normalizeConfigSchema(raw: unknown): unknown {
   return { [LEGACY_TAB_ID]: { label: 'Settings', fields } }
 }
 
+function isPlainObject(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** Whether a call node names its target on the Cloudflare side: its `callTarget` field says so. */
+function callsCloudflare(
+  fields: Readonly<Record<string, ConfigField>>,
+  data: Readonly<Record<string, unknown>>,
+): boolean {
+  const side = Object.entries(fields).find(([, field]) => field.type === 'callTarget')?.[0]
+  return side !== undefined && Object.hasOwn(data, side) && data[side] === 'cloudflare'
+}
+
+/**
+ * Whether a field shows, its `showWhen` and a call's inputs both read: a
+ * `callInputs` field is for a target picked on AwaitStep, so it hides on the
+ * Cloudflare side; once it holds inputs it is what the call sends, and the
+ * code field it stands in for hides (kept on the node, unused, as any hidden
+ * value). Codegen, the checks, the readers and the panel all go by this.
+ */
+function fieldShows(
+  id: string,
+  field: ConfigField,
+  fields: Readonly<Record<string, ConfigField>>,
+  data: Readonly<Record<string, unknown>>,
+): boolean {
+  if (!isFieldVisible(field, fields, data)) return false
+  if (field.type === 'callInputs') return !callsCloudflare(fields, data)
+  for (const [otherId, other] of Object.entries(fields)) {
+    if (other.type !== 'callInputs' || other.codeField !== id) continue
+    const inUse =
+      isPlainObject(Object.hasOwn(data, otherId) ? data[otherId] : undefined) &&
+      isFieldVisible(other, fields, data) &&
+      !callsCloudflare(fields, data)
+    if (inUse) return false
+  }
+  return true
+}
+
 /** The node's fields that show for this data, in their declared order. */
 export function visibleFields(
   source: ConfigSchemaSource,
@@ -195,7 +234,7 @@ export function visibleFields(
   const fields = configFields(source)
   const visible = fieldMap()
   for (const [id, field] of Object.entries(fields)) {
-    if (isFieldVisible(field, fields, data)) visible[id] = field
+    if (fieldShows(id, field, fields, data)) visible[id] = field
   }
   return visible
 }
@@ -289,7 +328,7 @@ export function nodeTabs(
   for (const tab of configTabs(source)) {
     const visible = fieldMap()
     for (const [id, field] of Object.entries(tab.fields)) {
-      if (isFieldVisible(field, fields, data)) visible[id] = field
+      if (fieldShows(id, field, fields, data)) visible[id] = field
     }
     if (Object.keys(tab.fields).length > 0 && Object.keys(visible).length === 0) continue
     tabs.push({ id: tab.id, label: tab.label, fields: visible, role: 'fields' })
