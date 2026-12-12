@@ -12,8 +12,8 @@
  * browser's dev tools while signed in. `{NAME}` in a path is the environment variable NAME. Each
  * entry names the file, the path to open and optional actions: `{ "click": "<selector>" }` or
  * `{ "text": "<text>" }` to click, `{ "key": "Escape" }`, each followed by `wait` milliseconds.
- * A local address in the page's text is written as Cloud's: run addresses as
- * run.awaitstep.dev/run, everything else as app.awaitstep.dev.
+ * A local address in the page's text is written as a self-hosted install's on an example domain,
+ * awaitstep.example.com, so no screen shows a hosted service.
  */
 import { readFileSync, mkdirSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
@@ -77,10 +77,8 @@ for (const shot of shots) {
       ({ origin, host }) => {
         const rewrite = (text) =>
           text
-            .replaceAll(`${origin}/api/run`, 'https://run.awaitstep.dev/run')
-            .replaceAll(`${host}/api/run`, 'run.awaitstep.dev/run')
-            .replaceAll(origin, 'https://app.awaitstep.dev')
-            .replaceAll(host, 'app.awaitstep.dev')
+            .replaceAll(origin, 'https://awaitstep.example.com')
+            .replaceAll(host, 'awaitstep.example.com')
         for (const el of document.body.querySelectorAll('*')) {
           const nodes = [...el.childNodes]
           if (!nodes.length || nodes.some((n) => n.nodeType !== Node.TEXT_NODE)) continue

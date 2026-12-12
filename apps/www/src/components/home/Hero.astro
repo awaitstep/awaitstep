@@ -1,0 +1,57 @@
+---
+import { getImage } from 'astro:assets'
+import sceneStill from '../../assets/home/hero-scene.png'
+import { CHANGES, TAG_LABELS } from '../../content/changelog'
+import { HERO } from '../../content/home'
+import { INSTALL_URL } from '../../content/site'
+
+// The newest new capability, or else the newest note of any kind.
+const newest = CHANGES.find((c) => c.tag === 'new') ?? CHANGES[0]
+// A frame of the scene, for screens where it does not play. The stylesheet uses it only there.
+const still = await getImage({ src: sceneStill, format: 'webp', width: 1230, quality: 70 })
+const [titleBefore = '', titleAfter = ''] = HERO.title.split(HERO.titleMark)
+---
+
+<section class="hero" aria-labelledby="hero-title">
+  <!-- The delivery run behind the headline, in three.js: ships are runs, stations are steps
+       (scripts/hero-scene.ts). On phones, touch screens and with reduced motion a still frame of
+       it stands in; without WebGL or script the hero is its text. -->
+  <figure class="hero__scene" data-hero-scene style={`--hero-still: url(${still.src})`}>
+    <canvas class="hero__canvas" aria-hidden="true"></canvas>
+    <div class="hero__labels" data-scene-labels aria-hidden="true"></div>
+    <figcaption class="visually-hidden">{HERO.sceneSummary}</figcaption>
+  </figure>
+  <div class="container hero__text">
+    {
+      newest && (
+        <a class="hero__news" href={`/changelog#${newest.id}`}>
+          <span class="hero__news-tag">{TAG_LABELS[newest.tag]}</span>
+          <span class="hero__news-title">{newest.title}</span>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
+        </a>
+      )
+    }
+    <h1 id="hero-title">
+      {titleBefore}<span class="hero__mark">{HERO.titleMark}</span>{titleAfter}<br />{HERO.titleSecond}
+    </h1>
+    <p class="lead">{HERO.line}</p>
+    <div class="actions">
+      <a class="btn" href={INSTALL_URL}>Get started</a>
+      <a class="btn btn--quiet" href="/video/demo.mp4" data-demo-open aria-haspopup="dialog">
+        <svg class="btn__icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" /></svg>
+        Watch the demo
+      </a>
+    </div>
+  </div>
+</section>
+
+<dialog class="demo" aria-label="AwaitStep in one minute" data-demo>
+  <video class="demo__video" src="/video/demo.mp4" poster="/video/demo-poster.jpg" playsinline preload="none"></video>
+  <button class="demo__button demo__sound" type="button" aria-label="Mute" title="Mute" data-demo-sound>
+    <svg class="demo__sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.3 6.3 0 0 1 0 9" /></svg>
+    <svg class="demo__sound-off" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5zM11 6l3.5 4M14.5 6l-3.5 4" /></svg>
+  </button>
+  <button class="demo__button demo__close" type="button" aria-label="Close the demo" title="Close" data-demo-close>
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+  </button>
+</dialog>

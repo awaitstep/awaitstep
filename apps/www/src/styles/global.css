@@ -1,14 +1,19 @@
-/* Hallmark · shape: Feature Stack · genre: modern-minimal · theme: brand · redesign: full · draw: d2e6af
- * paper: oklch(0.145 0 0) · accent: #e1ff41 · display: Satoshi · body: Satoshi · hero: Stage · nav: edge-aligned · footer: statement · signature: a real pass through the dashboard, laid back behind the hero, looping
- * axes: dark/grotesk-sans/chromatic-green · posture: restrained · job: sign up (Cloud), self-host second · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S, section titles could sit on another workflow tool; the hero scene and the real screens carry what is AwaitStep's own */
-/* Hallmark · waive 44c · hero min-height 70dvh, set by the owner · the hero is 70dvh by the owner's call, its text and the video centred in that height */
-/* Hallmark · waive 38iii · one word, "workflows", in the hero only, nowhere else on the page · the owner asked for the key word in the brand lime */
-/* Hallmark · answered F20 · the facts row holds two figures and one Library line set full width on purpose */
-/* Hallmark · dismissed 25 · each step description is one sentence, a caption from 28ch */
-/* Hallmark · dismissed F2 · the three dots are the spread operator in index.astro, not prose */
-/* Hallmark · dismissed 58 · the window counts the five FAQ answers, which stay closed in details until a question is opened */
+/* The site's shared system on the landing tokens: base, controls, the nav, sections, screenshots,
+ * rows, questions, the dot grid and the footer. Dark only; Satoshi for display and body; lime
+ * (#e1ff41) as the one accent. The home page's own sections are in home.css. */
 @import '@awaitstep/theme/landing.css';
+
+/* The site's heading scale, here rather than in the shared theme (the dashboard's landing route
+   keeps its own). Each level stays clearly below the one above it at every width: the home
+   hero (home.css) over an inner page's title, then the footer's closing line, a section's h2,
+   a panel's title and an h3. */
+.landing {
+  --text-page: clamp(2.25rem, 4.2vw + 1rem, 4.75rem);
+  --text-statement: clamp(1.75rem, 2.8vw + 1rem, 3.5rem);
+  --text-section: clamp(1.5rem, 2.6vw + 1rem, 3.25rem);
+  --text-panel: clamp(1.375rem, 1vw + 1rem, 2rem);
+  --text-title: clamp(1.125rem, 0.6vw + 0.9rem, 1.5625rem);
+}
 
 /* ---- base (Hallmark scaffold, on the shared tokens) ---- */
 *,
@@ -62,7 +67,7 @@ h3 {
 }
 h1 {
   max-width: 20ch;
-  font-size: var(--text-display);
+  font-size: var(--text-page);
   line-height: 1.02;
 }
 h2 {
@@ -464,7 +469,7 @@ html:not(.js) .nav {
   .nav__panel {
     position: absolute;
     top: calc(100% - 4px);
-    /* The bar is a .container: its content (and the Sign in button) ends one gutter in. */
+    /* The bar is a .container: its content (and the Get started button) ends one gutter in. */
     right: var(--gutter);
     z-index: var(--z-dropdown);
     display: none;
@@ -596,7 +601,7 @@ html:not(.js) .nav {
     display: none;
   }
   /* In the phone menu the menus' links are plain links in the list: no titles, icons, lines or
-     cards, and no entry the list already has (Cloud is Pricing). */
+     cards, and no entry the list already has (the GitHub link). */
   .nav__panel,
   .nav__col,
   .nav__col-list {
@@ -663,7 +668,7 @@ html:not(.js) .nav {
   }
 }
 /* The button comes before the links in the page (so Tab reaches them next); on the bar it sits
-   last, after Sign in. */
+   last, after Get started. */
 @media (max-width: 64rem) {
   .nav__toggle {
     order: 3;
@@ -713,165 +718,10 @@ html:not(.js) .nav {
   }
 }
 
-/* ---- hero (the video as a faint full-bleed background behind the text) ---- */
-.hero {
-  position: relative;
-  isolation: isolate;
-  min-height: 70dvh;
-  margin-top: -68px;
-  padding-top: 68px;
-}
-.hero__text {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: var(--space-lg);
-  align-content: center;
-  min-height: 70dvh;
-  padding-block: var(--space-xl);
-  pointer-events: none;
-}
-.hero__text > * {
-  pointer-events: auto;
-}
-.hero h1 {
-  max-width: none;
-  min-width: 0;
-  overflow-wrap: break-word;
-  font-size: clamp(2.25rem, 3.4vw + 0.5rem, 4rem);
-}
-.hero__accent {
-  color: var(--color-accent);
-}
-.hero .lead {
-  max-width: 36ch;
-  text-wrap: balance;
-}
-.modes {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: var(--space-xl);
-  margin-top: var(--space-sm);
-}
-.modes div {
-  padding-left: var(--space-md);
-  border-left: 2px solid var(--color-accent);
-}
-.modes dt {
-  font-weight: 600;
-}
-.modes dt a {
-  display: inline-block;
-  padding-block: var(--space-sm);
-  margin-block: calc(-1 * var(--space-sm));
-  text-decoration-color: var(--color-rule);
-}
-.modes dt a:hover {
-  text-decoration-color: var(--color-accent);
-}
-.modes dd {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-@media (max-width: 40rem) {
-  .modes {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-md);
-  }
-}
-.hero__scene {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-/* The video is the hero's background, laid back behind the text. A wash of the page colour fades
-   it out behind the text so the copy keeps its contrast. */
-.hero__scene .scene__stage {
-  position: absolute;
-  inset: 0;
-  opacity: 0.5;
-  /* The bottom dissolves into the page, so the next section meets the hero with no edge. */
-  -webkit-mask-image: linear-gradient(to bottom, var(--color-ink) 62%, transparent);
-  mask-image: linear-gradient(to bottom, var(--color-ink) 62%, transparent);
-}
-.hero__scene::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: linear-gradient(
-    to right,
-    var(--color-paper) 0%,
-    var(--color-paper) 28%,
-    color-mix(in oklab, var(--color-paper) 70%, transparent) 46%,
-    transparent 68%
-  );
-}
-@media (max-width: 60rem) {
-  .hero__text {
-    min-height: 0;
-    padding-block: var(--space-3xl);
-  }
-  .hero {
-    min-height: 0;
-  }
-  /* The text covers the whole hero here: an even wash keeps the video as texture behind it. */
-  .hero__scene::after {
-    background: color-mix(in oklab, var(--color-paper) 62%, transparent);
-  }
-}
-
-/* ---- scene ---- */
-.scene {
-  min-width: 0;
-}
-.scene__stage {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-/* The hero video: a recorded pass through the dashboard as the hero's background, laid back in 3D
-   (tipped 42 degrees away, turned 20 clockwise), its top running up behind the see-through nav,
-   behind the hero's opacity and fade. */
-.scene__stage .scene-video {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  top: 50%;
-  width: 95%;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  transform: translate(-38%, -45%) perspective(2200px) rotateX(42deg) rotateZ(20deg);
-  border-radius: var(--radius-card);
-}
-/* On a phone the text covers the hero, so the screen grows to fill it behind the text. */
-@media (max-width: 60rem) {
-  .scene__stage .scene-video {
-    width: 170%;
-  }
-}
-
 /* ---- sections ---- */
 .section {
   padding-block: var(--section-gap-s);
   border-top: 1px solid var(--color-rule);
-}
-/* Seams vary: workflows and functions on the canvas's dot grid, the Code view running straight
-   out of it, a wider breath before the two offers, and the questions on whitespace alone. */
-.kinds {
-  border-top: 0;
-  padding-block: var(--section-gap);
-}
-.build {
-  border-top: 0;
-}
-.editions {
-  padding-block: var(--section-gap-l) var(--section-gap);
-}
-.faq {
-  border-top: 0;
-  padding-top: var(--section-gap);
 }
 .head {
   display: grid;
@@ -888,233 +738,7 @@ html:not(.js) .nav {
   margin-top: 0;
 }
 
-/* How it works: four beats on one rule; each has its screen in the stage below. Without script the
-   screens show one after another; with it the section pins and scrolling steps through them. */
-.loop__beats {
-  display: grid;
-  grid-template-columns: repeat(var(--beats, 4), minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.loop__beats li {
-  display: grid;
-  gap: var(--space-xs);
-  align-content: start;
-}
-.loop__beats :is(h3, p, .loop__num) {
-  transition: color var(--dur-long) var(--ease-out);
-}
-.loop__bar {
-  display: block;
-  height: 2px;
-  margin-bottom: var(--space-md);
-  background: var(--color-rule);
-  overflow: hidden;
-}
-.loop__bar span {
-  display: block;
-  height: 100%;
-  background: var(--color-accent);
-  transform-origin: left;
-  transform: scaleX(var(--p, 0));
-}
-.loop__beats li:first-child {
-  --p: 1;
-}
-.loop__num {
-  font: var(--display-weight) var(--text-2xl)/1 var(--font-display);
-  color: var(--color-accent-text);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-display);
-}
-.loop__beats h3 {
-  margin-top: var(--space-sm);
-}
-.loop__beats p {
-  color: var(--color-ink-2);
-  max-width: 30ch;
-}
-.loop__now {
-  display: none;
-}
-.loop__stage {
-  display: grid;
-  gap: var(--space-xl);
-  margin-top: var(--space-2xl);
-}
-
-.loop {
-  border-top: 0;
-}
-.loop.is-pinned {
-  padding-block: var(--section-gap-s) 0;
-}
-/* A screen to pin, then half a screen of scroll per step after the first (`--beat-scroll`). */
-.loop.is-pinned .loop__track {
-  height: calc(100svh + (var(--beats, 4) - 1) * var(--beat-scroll, 50svh));
-}
-.loop.is-pinned .loop__pin {
-  position: sticky;
-  top: 68px;
-  display: flex;
-  flex-direction: column;
-  height: calc(100svh - 68px);
-  padding-block: var(--space-xl) 0;
-}
-.loop.is-pinned h2 {
-  font-size: var(--text-3xl);
-}
-.loop.is-pinned .loop__beats {
-  margin-top: var(--space-xl);
-}
-.loop.is-pinned .loop__beats li:not([aria-current]) :is(h3, p, .loop__num) {
-  color: var(--color-muted);
-}
-.loop.is-pinned .loop__beats li:first-child:not([aria-current]) {
-  --p: 0;
-}
-.loop.is-pinned .loop__stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  margin-top: var(--space-lg);
-}
-.loop.is-pinned .loop__shot {
-  position: absolute;
-  inset: 0;
-  /* The image's own height must not size the row: the stage does. */
-  grid-template-rows: minmax(0, 1fr);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--dur-long) var(--ease-out),
-    visibility 0s linear var(--dur-long);
-}
-.loop.is-pinned .loop__shot.is-active {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity var(--dur-long) var(--ease-out);
-}
-.loop.is-pinned .loop__shot .shot__frame {
-  height: 100%;
-  aspect-ratio: auto;
-}
-@media (max-width: 60rem) {
-  .loop__beats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--space-lg);
-  }
-  .loop.is-pinned .loop__pin {
-    padding-top: var(--space-xl);
-  }
-}
-@media (max-width: 40rem) {
-  .loop.is-pinned .loop__beats p {
-    display: none;
-  }
-  .loop.is-pinned .loop__now {
-    display: block;
-    min-height: 2lh;
-    margin-top: var(--space-md);
-    color: var(--color-ink-2);
-  }
-  .loop__beats h3 {
-    margin-top: var(--space-2xs);
-    font-size: var(--text-lg);
-  }
-  /* On a phone the screen fills the frame from its top-left corner, so it reads at a useful size. */
-  .loop.is-pinned .loop__shot .shot__frame {
-    object-fit: cover;
-    object-position: left top;
-  }
-  .loop.is-pinned .loop__stage {
-    margin-bottom: var(--space-lg);
-  }
-}
-
-/* Product screenshots. */
-.shot {
-  display: grid;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-/* The screenshots carry their own fade (transparent sides and bottom) and their 35 degree lean
-   back, baked into the files, so they sit on any background with no transform here. The image's
-   width and height attributes reserve its space before it loads. */
-.shot__frame {
-  display: block;
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-  object-position: top center;
-}
-.shot figcaption {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-/* Extra screens under a section's text. */
-/* Workflows and functions. */
-.kinds__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.kinds__col {
-  display: grid;
-  gap: var(--space-sm);
-  align-content: start;
-  padding: var(--space-xl);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
-  background: var(--color-paper-2);
-}
-.kinds__col > p {
-  color: var(--color-ink-2);
-}
-.ticks {
-  display: grid;
-  gap: var(--space-xs);
-  margin-top: var(--space-sm);
-}
-.ticks li {
-  display: flex;
-  gap: var(--space-sm);
-  align-items: baseline;
-}
-.ticks li::before {
-  content: '';
-  flex: none;
-  width: 8px;
-  height: 2px;
-  translate: 0 -0.3em;
-  background: var(--color-accent-text);
-}
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-md) var(--space-2xl);
-  margin-top: var(--space-2xl);
-}
-.facts strong {
-  font: var(--display-weight) var(--text-display-s)/1 var(--font-display);
-  letter-spacing: var(--tracking-display);
-  margin-right: var(--space-xs);
-}
-.facts p {
-  color: var(--color-ink-2);
-}
-.facts__more {
-  flex-basis: 100%;
-  max-width: 60ch;
-}
-@media (max-width: 60rem) {
-  .kinds__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Ship and watch. */
+/* Rows of a title and a line, on rules. */
 .rows {
   display: grid;
   border-top: 1px solid var(--color-rule);
@@ -1131,160 +755,6 @@ html:not(.js) .nav {
 .rows dd {
   color: var(--color-ink-2);
 }
-/* The overview's four points in a row under its screenshot. */
-.rows--across {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap-columns);
-  margin-top: var(--space-2xl);
-  border-top: 0;
-}
-.rows--across > div {
-  align-content: start;
-  padding-block: var(--space-md) 0;
-  border-top: 1px solid var(--color-rule);
-  border-bottom: 0;
-}
-@media (max-width: 60rem) {
-  .rows--across {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--space-lg);
-  }
-}
-@media (max-width: 40rem) {
-  .rows--across {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Teams and agents. */
-.teams__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--space-2xl);
-  align-items: start;
-}
-.teams__grid h2 + * {
-  margin-top: 0;
-}
-.rows--wide > div {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--gap-columns);
-  padding-block: var(--space-lg);
-}
-.rows--wide dt {
-  font-size: var(--text-title);
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-@media (max-width: 60rem) {
-  .teams__grid,
-  .rows--wide > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-xs);
-  }
-}
-
-/* Where it runs: Cloud and self-host side by side, Cloud first. */
-.editions__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-.edition {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: var(--space-md);
-  justify-items: start;
-  padding: var(--space-xl);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
-  background: var(--color-paper-2);
-}
-.edition--primary {
-  border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-rule));
-}
-.edition h3 {
-  font-size: var(--text-2xl);
-  letter-spacing: var(--tracking-display);
-}
-.edition__line {
-  color: var(--color-ink-2);
-  font-size: var(--text-lead);
-}
-.edition .ticks {
-  align-content: start;
-  margin: var(--space-sm) 0 var(--space-md);
-}
-@media (max-width: 60rem) {
-  .editions__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 40rem) {
-  .edition {
-    padding: var(--space-lg);
-  }
-}
-
-/* Questions. */
-.faq__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: var(--gap-columns);
-  align-items: start;
-}
-.faq__grid h2 + * {
-  margin-top: 0;
-}
-.faq__list {
-  border-top: 1px solid var(--color-rule);
-}
-.faq details {
-  border-bottom: 1px solid var(--color-rule);
-}
-.faq summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-md);
-  min-height: 64px;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  list-style: none;
-  transition: color var(--dur-short) var(--ease-out);
-}
-.faq summary::-webkit-details-marker {
-  display: none;
-}
-.faq summary::after {
-  content: '+';
-  color: var(--color-muted);
-  font-weight: 400;
-  transition: transform var(--dur-short) var(--ease-out);
-}
-.faq details[open] summary::after {
-  transform: rotate(45deg);
-}
-.faq summary:hover {
-  color: var(--color-accent-text);
-}
-.faq summary:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.faq details p {
-  padding-bottom: var(--space-lg);
-  color: var(--color-ink-2);
-  max-width: 62ch;
-}
-@media (max-width: 60rem) {
-  .faq__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* The canvas's dot grid behind a section, animated like the sign-in page's (apps/web styles.css,
    scene-dots and scene-glints): the grid drifts, and a brighter copy shows through two wandering
    spots. --dot-fade shapes where the grid shows. */
@@ -1392,9 +862,14 @@ html:not(.js) .nav {
     position: sticky;
     bottom: 0;
   }
+  /* A page shorter than a screen plus the footer (the 404) would open on the pinned footer's
+     bottom edge; there the footer sits in the flow and scrolls in whole, from its closing line. */
+  body:has(.space-head--tall) .footer {
+    position: static;
+  }
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-      .footer > .container {
+      body:not(:has(.space-head--tall)) .footer > .container {
         animation: footer-rise linear both;
         animation-timeline: --page-sheet;
         animation-range: exit 0px exit 520px;
@@ -1413,7 +888,7 @@ html:not(.js) .nav {
 }
 .footer__statement {
   max-width: 24ch;
-  font: var(--display-weight) var(--text-display-s)/1.05 var(--font-display);
+  font: var(--display-weight) var(--text-statement)/1.05 var(--font-display);
   letter-spacing: var(--tracking-display);
   text-wrap: balance;
 }

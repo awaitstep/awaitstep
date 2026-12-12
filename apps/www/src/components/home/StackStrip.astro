@@ -1,0 +1,24 @@
+---
+import { INTEGRATIONS } from '../../content/integrations'
+import { STACK } from '../../content/home'
+---
+
+<!-- The integrations as a slow, endless strip. The list is drawn twice so the loop has no seam;
+     the copy is hidden from assistive tech, which reads the label and the first list. -->
+<section class="stack" aria-label="Integrations">
+  <div class="container">
+    <p class="stack__label">{STACK.label}</p>
+  </div>
+  <div class="stack__belt" style={`--stack-count: ${INTEGRATIONS.length}`}>
+    {[false, true].map((copy) => (
+      <ul class="stack__row" aria-hidden={copy ? 'true' : undefined}>
+        {INTEGRATIONS.map((i) => (
+          <li>
+            <img src={i.icon} alt="" width="20" height="20" loading="lazy" decoding="async" />
+            <span>{i.name}</span>
+          </li>
+        ))}
+      </ul>
+    ))}
+  </div>
+</section>

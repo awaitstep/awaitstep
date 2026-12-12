@@ -1,0 +1,30 @@
+---
+import '../../styles/home/teams.css'
+import { TEAMS } from '../../content/home'
+---
+
+<!-- A break in the page: a band in the code colour, the agent session set large across it, and
+     what teams get in a ruled strip beneath. -->
+<section class="section teams" aria-labelledby="teams-title">
+  <div class="container">
+    <div class="head head--split">
+      <h2 id="teams-title">{TEAMS.title}</h2>
+      <p class="lead">{TEAMS.line}</p>
+    </div>
+    <div class="term">
+      <p class="term__label" aria-hidden="true">~/your-project</p>
+      <div class="term__body">
+        <p><span class="term__ps">$</span> {TEAMS.terminal.install}</p>
+        <p class="term__muted">Added the AwaitStep skills.</p>
+        <p class="term__gap"><span class="term__ps">›</span> {TEAMS.terminal.prompt}</p>
+        <p class="term__muted"><span class="term__ps">●</span> Reading the awaitstep skill</p>
+        <p class="term__muted"><span class="term__ps">●</span> Drafting the workflow: read cart → wait 2 hours → send reminder</p>
+        <p><span class="term__ok">✓</span> Saved. Open it on the canvas to review before you deploy.</p>
+        <p class="term__cursor"><span class="term__ps">›</span> <i></i></p>
+      </div>
+    </div>
+    <dl class="teams__rows">
+      {TEAMS.rows.map((r) => <div><dt>{r.title}</dt><dd>{r.body}</dd></div>)}
+    </dl>
+  </div>
+</section>

@@ -1,0 +1,182 @@
+/* ---- workflows and functions: one ruled panel, a drawing on each side, counts along its foot ---- */
+.kinds__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: var(--space-2xl);
+  margin-inline: calc(-1 * var(--rail-pad));
+  border: 1px solid var(--color-rule);
+  border-bottom: 0;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+.kind {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-lg) var(--rail-pad) var(--space-xl);
+  background: var(--card-ground);
+}
+.kind .art {
+  align-content: center;
+  height: 260px;
+  min-height: 0;
+}
+.kind h3 {
+  margin-top: var(--space-lg);
+  font-size: var(--text-panel);
+  letter-spacing: var(--tracking-display);
+}
+.kind > p {
+  max-width: 46ch;
+  color: var(--color-ink-2);
+}
+.kind__points {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs) var(--space-lg);
+  margin: var(--space-md) 0 0;
+  padding: var(--space-md) 0 0;
+  border-top: 1px solid var(--color-rule);
+  list-style: none;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.kind__points li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.kind__points li::before {
+  content: '';
+  flex: none;
+  width: 0.65em;
+  height: 0.35em;
+  border-left: 2px solid var(--color-accent);
+  border-bottom: 2px solid var(--color-accent);
+  transform: translateY(-0.15em) rotate(-45deg);
+}
+/* The foot: two counts and a line, as cells of the same panel. */
+.kinds__foot {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 1px;
+  background: var(--color-rule);
+}
+.kinds__foot p {
+  display: flex;
+  align-items: baseline;
+  align-self: stretch;
+  gap: var(--space-sm);
+  padding: var(--space-lg) var(--space-xl) var(--space-lg) var(--rail-pad);
+  background: var(--card-ground);
+  color: var(--color-ink-2);
+}
+.kinds__foot strong {
+  color: var(--color-ink);
+  font-size: clamp(1.375rem, 1.5vw + 1rem, var(--text-3xl));
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: var(--tracking-display);
+}
+.kinds__foot .kinds__more {
+  align-items: center;
+}
+/* The runs list: each run's id, its state, where it is and how long it has run. */
+.app-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-runs li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-border) 50%, transparent);
+  font-size: 0.875rem;
+}
+.app-runs li:last-child {
+  border-bottom: 0;
+}
+.app-runs b {
+  font-weight: 500;
+}
+.app-runs__at {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-muted-ink);
+  font: 0.75rem / 1.4 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-runs em {
+  color: var(--app-muted-ink);
+  font: normal 0.75rem / 1 var(--font-mono);
+}
+/* A run's state, as the dashboard's badge: complete in green, running and waiting in blue. */
+.app-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ok) 10%, transparent);
+  color: var(--ok);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.app-status--live {
+  background: color-mix(in oklab, var(--info) 10%, transparent);
+  color: var(--info);
+}
+.app-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-status i {
+    animation: app-pulse 2s ease-in-out infinite;
+  }
+}
+@keyframes app-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* The request card's method tag. */
+.app-method {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--info) 14%, transparent);
+  color: var(--info);
+  font: 600 0.6875rem / 1.45 var(--font-mono);
+}
+@media (max-width: 60rem) {
+  .kinds__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kinds__foot {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kinds__more {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 40rem) {
+  .kind__points {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kinds__foot p {
+    flex-direction: column;
+    gap: var(--space-2xs);
+    padding: var(--space-md) var(--space-lg);
+  }
+}

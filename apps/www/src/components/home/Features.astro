@@ -1,0 +1,176 @@
+---
+import '../../styles/home/features.css'
+import '../../styles/home/drawings.css'
+import CanvasGraph from './CanvasGraph.astro'
+import type { GraphEdge, GraphNode } from './CanvasGraph.astro'
+import { FEATURES as F } from '../../content/home'
+
+/** A sleep, then a wait for an event whose two paths run on past the card's edge. */
+const waits = {
+  nodes: [
+    { name: 'cool_off', kind: 'Sleep', tone: 'sleep', note: '3 days', x: 60, y: 16, w: 260 },
+    {
+      name: 'wait_for_reply',
+      kind: 'Wait for Event',
+      tone: 'wait',
+      note: 'reply (24 hours)',
+      x: 60,
+      y: 176,
+      w: 260,
+    },
+  ] satisfies GraphNode[],
+  edges: [
+    { d: 'M190 109 L190 168', from: [190, 109], to: [190, 176] },
+    { d: 'M190 269 C190 312, 100 305, 80 360', from: [190, 269], label: 'onEvent', at: [130, 308] },
+    {
+      d: 'M190 269 C190 312, 280 305, 300 360',
+      from: [190, 269],
+      label: 'onTimeout',
+      at: [252, 308],
+    },
+  ] satisfies GraphEdge[],
+}
+
+/** A parallel node and its three branches. */
+const paths = {
+  nodes: [
+    { name: 'enrich', kind: 'Parallel', tone: 'parallel', note: '3 branches', x: 60, y: 12, w: 260 },
+    { name: 'lookup', tone: 'step', compact: true, x: 0, y: 206, w: 118 },
+    { name: 'score', tone: 'step', compact: true, x: 131, y: 206, w: 118 },
+    { name: 'notify', tone: 'step', compact: true, x: 262, y: 206, w: 118 },
+  ] satisfies GraphNode[],
+  edges: [
+    { d: 'M190 105 C190 160, 59 150, 59 198', from: [190, 105], to: [59, 206] },
+    { d: 'M190 105 L190 198', from: [190, 105], to: [190, 206] },
+    { d: 'M190 105 C190 160, 321 150, 321 198', from: [190, 105], to: [321, 206] },
+  ] satisfies GraphEdge[],
+}
+---
+
+<!-- Six cards on one ruled grid, each with a small drawing of the product built from the
+     dashboard's own parts: its canvas, the run page's cards and rows. The drawings are pictures (hidden from assistive tech); each card's title and line
+     say what it shows. -->
+<section class="section features" aria-labelledby="features-title">
+  <div class="container">
+    <div class="head head--split">
+      <h2 id="features-title">{F.title}</h2>
+      <p class="lead">{F.line}</p>
+    </div>
+    <div class="features__grid">
+      <article class="feature feature--wide">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head">
+              <b>charge_card</b>
+              <span class="app-card__meta app-mono">charge card (p7x2kq)</span>
+            </div>
+            <div class="app-detail">
+              <div class="app-badges">
+                <span class="app-badge app-badge--ok">Succeeded</span>
+                <span class="app-badge">1.4s</span>
+                <span class="app-badge app-badge--warn">3 attempts</span>
+              </div>
+              <div class="app-section">
+                <span>Output</span>
+                <pre>{`{ "chargeId": "ch_3Pq8Lm2", "amount": 4900 }`}</pre>
+              </div>
+              <ul class="app-tries">
+                <li class="is-ok"><i></i><span>Attempt 3 · succeeded</span><time>10:42:13</time></li>
+                <li class="is-fail"><i></i><span>Attempt 2 · failed</span><time>10:42:09</time></li>
+                <li class="is-fail"><i></i><span>Attempt 1 · failed</span><time>10:42:05</time></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <h3>{F.retries.title}</h3>
+        <p>{F.retries.body}</p>
+      </article>
+
+      <article class="feature">
+        <div class="art art--canvas" aria-hidden="true">
+          <CanvasGraph id="waits" width={380} height={350} {...waits} />
+        </div>
+        <h3>{F.waits.title}</h3>
+        <p>{F.waits.body}</p>
+      </article>
+
+      <article class="feature">
+        <div class="art art--canvas" aria-hidden="true">
+          <CanvasGraph id="paths" width={380} height={262} {...paths} />
+        </div>
+        <h3>{F.paths.title}</h3>
+        <p>{F.paths.body}</p>
+      </article>
+
+      <article class="feature feature--wide">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head">
+              <b class="app-mono">Run 3a2fbe05</b>
+              <span class="app-pill app-pill--ok">Complete</span>
+              <span class="app-card__meta">Abandoned Cart · v5</span>
+              <span class="app-card__end">2h 0m 1s</span>
+            </div>
+            <ul class="app-steps">
+              <li class="is-done">
+                <i></i><span><b>read_cart</b><small>step</small></span>
+                <span class="app-track"><s style="left: 0; width: 2%"></s></span><em>120ms</em>
+              </li>
+              <li class="is-timed-out">
+                <i></i><span><b>wait_for_purchase</b><small>wait for event</small></span>
+                <span class="app-track"><s style="left: 2%; width: 86%"></s></span><em>2h 0m</em>
+              </li>
+              <li class="is-done">
+                <i></i><span><b>send_reminder</b><small>resend</small></span>
+                <span class="app-pill app-pill--warn">2 tries</span>
+                <span class="app-track"><s style="left: 88%; width: 8%"></s></span><em>1.2s</em>
+              </li>
+              <li class="is-done">
+                <i></i><span><b>log_outcome</b><small>step</small></span>
+                <span class="app-track"><s style="left: 96%; width: 4%"></s></span><em>48ms</em>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <h3>{F.runs.title}</h3>
+        <p>{F.runs.body}</p>
+      </article>
+
+      <article class="feature">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head"><b>Versions</b><span class="app-card__meta">Abandoned Cart</span></div>
+            <ul class="app-versions">
+              <li><b class="app-mono">v7</b><span class="app-pill app-pill--ok">Live</span><time>Today</time></li>
+              <li><b class="app-mono">v6</b><span class="app-button">Roll back</span><time>3 days ago</time></li>
+              <li><b class="app-mono">v5</b><span class="app-button">Roll back</span><time>Last week</time></li>
+            </ul>
+          </div>
+        </div>
+        <h3>{F.versions.title}</h3>
+        <p>{F.versions.body}</p>
+      </article>
+
+      <article class="feature">
+        <div class="art" aria-hidden="true">
+          <div class="app-card">
+            <div class="app-card__head"><b>Inbox</b><span class="app-card__meta">1 unread</span></div>
+            <div class="app-note is-unread">
+              <span class="app-note__icon"></span>
+              <span><b>Abandoned Cart failed</b><small>send_reminder · timed out</small></span>
+              <time>2m</time>
+            </div>
+            <div class="app-note">
+              <span class="app-note__icon app-note__icon--ok"></span>
+              <span><b>Abandoned Cart deployed</b><small>v7 is live</small></span>
+              <time>1h</time>
+            </div>
+            <p class="app-card__foot">Failures are also sent to your email.</p>
+          </div>
+        </div>
+        <h3>{F.alerts.title}</h3>
+        <p>{F.alerts.body}</p>
+      </article>
+    </div>
+  </div>
+</section>

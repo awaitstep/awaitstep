@@ -1,0 +1,285 @@
+/* Hallmark · checked: 2026-12-12 · genre: modern-minimal (inferred)
+ * floor: 0 FAIL · fixed: 8 (24b, 26b, 33, 38iii, 39b, 48, 63, 67) · structural: 1 printed (84) · open: 64 (mono notes copy the canvas)
+ * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · waive 84 · each drawing is one cropped part of the dashboard built to its component spec, and How it works shows real captures · a run card cut to one idea reads where a full-page capture would not */
+/* Hallmark · dismissed 58 · the window's count is the integrations marquee, whose duplicated names sit off screen to the side; about 55 words show */
+/* Hallmark · dismissed 40 · the Teams band's lime is painted by .teams::before, so the measure read the dark page under dark text; on screen it is dark on lime */
+/* Hallmark · dismissed 50 · every h2 and h3 takes overflow-wrap: break-word and min-width: 0 from the global head rule */
+/* Hallmark · waive 38iii · the hero's first word is set in the lime accent, by request: it names what the product is, in the same weight and face */
+/* Hallmark · answered F3 · every h2 and h3 takes text-wrap: balance from the global head rule */
+
+@import './frame.css';
+
+/* The home page's hero and integrations strip. The ruled frame every page sits in is frame.css;
+ * each other section keeps its own stylesheet in home/, imported by its component. */
+
+/* ---- the hero: left-aligned text over the delivery run, which plays on the right ---- */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: min(860px, 88svh);
+  margin-top: -68px;
+  padding-block: calc(68px + var(--space-3xl)) var(--space-3xl);
+}
+/* The text block spans the container but only its content takes the pointer, so the ships to its
+   right can be clicked. */
+.hero__text {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  pointer-events: none;
+}
+.hero__text > * {
+  pointer-events: auto;
+}
+/* A soft halo of the page colour keeps the copy clear of the ships and planets behind it. */
+.hero__text :is(h1, p) {
+  text-shadow:
+    0 0 12px var(--color-paper),
+    0 0 32px var(--color-paper);
+}
+/* The scene sits just inside the rails behind the hero, so it never paints over them. An oval
+   wash of the page colour sits behind the text, so the copy keeps its contrast. */
+.hero__scene {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: calc(var(--rail-w) - 2px);
+  margin: 0;
+  translate: -50% 0;
+  z-index: -1;
+  overflow: hidden;
+  /* It fades out under the nav and into the section below. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-ink) 16%,
+    var(--color-ink) 84%,
+    transparent
+  );
+}
+/* Space: a near-black mixed with the brand lime, with two faint lime clouds where the
+   workflows are busiest. The canvas draws over it with a clear background. */
+.hero {
+  --hero-space: color-mix(in oklab, var(--color-accent) 4%, var(--color-paper));
+}
+.hero__scene {
+  background:
+    radial-gradient(
+      ellipse 45% 55% at 72% 38%,
+      color-mix(in oklab, var(--color-accent) 9%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 40% 45% at 18% 85%,
+      color-mix(in oklab, var(--color-accent) 6%, transparent),
+      transparent 70%
+    ),
+    var(--hero-space);
+}
+.hero__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Drawn small and scaled up hard-edged, like an old arcade screen. */
+  image-rendering: pixelated;
+}
+/* Scanlines over the run, once it plays. */
+.hero__scene.is-live::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    color-mix(in oklab, var(--color-paper) 35%, transparent) 2px 3px
+  );
+  pointer-events: none;
+}
+.hero__labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.hero__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--app-muted-ink);
+  font: calc(var(--text-xs) * 0.8) / 1 var(--font-mono);
+  white-space: nowrap;
+  opacity: 0.6;
+  will-change: transform;
+}
+.hero__scene::after {
+  content: '';
+  z-index: 2;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 48% 44% at 28% 52%,
+    color-mix(in oklab, var(--hero-space) 90%, transparent) 0%,
+    color-mix(in oklab, var(--hero-space) 72%, transparent) 60%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+/* The canvas takes clicks only where the text is not. */
+.hero__scene,
+.hero__canvas {
+  pointer-events: auto;
+}
+/* Where the scene does not play (the same screens the script skips), a still frame of it stands
+   in. It is set only inside this query, so screens that play the scene never fetch it. */
+@media (max-width: 60rem), (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .hero__scene {
+    background: var(--hero-still) 70% center / cover no-repeat;
+  }
+}
+/* Where the text runs the full width, an even wash keeps the run as texture behind it. */
+@media (max-width: 60rem) {
+  .hero__scene::after {
+    background: color-mix(in oklab, var(--hero-space) 72%, transparent);
+  }
+}
+.hero h1 {
+  max-width: 16ch;
+  font-size: clamp(2.75rem, 5vw + 1rem, 5.5rem);
+  line-height: 0.98;
+}
+/* On a phone the headline scales with the screen, so each of its two lines stays on one. */
+@media (max-width: 40rem) {
+  .hero h1 {
+    font-size: clamp(1.75rem, 9.6vw, 2.75rem);
+  }
+}
+.hero__mark {
+  color: var(--color-accent);
+}
+.hero .lead {
+  max-width: 44ch;
+  margin-top: var(--space-lg);
+}
+.hero .actions {
+  margin-top: var(--space-xl);
+}
+.btn__icon {
+  fill: currentColor;
+}
+.hero__news {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  margin-bottom: var(--space-xl);
+  padding: var(--space-2xs) var(--space-sm) var(--space-2xs) var(--space-2xs);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--color-paper-2) 80%, transparent);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+.hero__news:hover {
+  border-color: color-mix(in oklab, var(--color-accent) 45%, var(--color-rule));
+  color: var(--color-ink);
+}
+.hero__news-tag {
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: 600;
+  font-size: var(--text-xs);
+}
+.hero__news-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hero__news svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+/* ---- the integrations strip, opening on a rail-to-rail rule like every section ---- */
+.stack {
+  background: linear-gradient(var(--color-rule), var(--color-rule)) top center / var(--rail-w) 1px
+    no-repeat;
+}
+.stack {
+  position: relative;
+  padding-block: var(--space-xl);
+  overflow: hidden;
+}
+.stack__label {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.stack__belt {
+  container-type: inline-size;
+  display: flex;
+  width: var(--rail-w);
+  margin: var(--space-lg) auto 0;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--color-ink) 12%,
+    var(--color-ink) 88%,
+    transparent
+  );
+}
+/* Each logo takes a fixed share of the rail, so 4 or 5 show at a time (2 or 3 on a phone). */
+.stack__row {
+  --stack-visible: 4.5;
+  display: flex;
+  flex: none;
+}
+.stack__row li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  width: calc(100cqi / var(--stack-visible));
+  color: var(--color-muted);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* Every icon in one light tone, as a strip of logos reads. */
+.stack__row img {
+  width: 32px;
+  height: 32px;
+  filter: grayscale(1) brightness(0) invert(0.8);
+}
+@media (max-width: 40rem) {
+  .stack__row {
+    --stack-visible: 2.5;
+  }
+}
+/* The loop's length follows the number of logos, so the belt keeps one pace as nodes are added. */
+@media (prefers-reduced-motion: no-preference) {
+  .stack__row {
+    animation: belt calc(var(--stack-count) * 3s) linear infinite;
+  }
+  .stack:hover .stack__row {
+    animation-play-state: paused;
+  }
+}
+@keyframes belt {
+  to {
+    transform: translateX(-100%);
+  }
+}

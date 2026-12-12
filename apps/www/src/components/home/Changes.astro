@@ -1,0 +1,37 @@
+---
+import '../../styles/home/changes.css'
+import { CHANGES, TAG_LABELS } from '../../content/changelog'
+import { CHANGES_SECTION } from '../../content/home'
+
+const latest = CHANGES.slice(0, 3)
+const date = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+---
+
+{
+  latest.length > 0 && (
+    <section class="section changes" aria-labelledby="changes-title">
+      <div class="container">
+        <div class="head head--row">
+          <h2 id="changes-title">{CHANGES_SECTION.title}</h2>
+          <a class="head-link" href="/changelog">{CHANGES_SECTION.more}</a>
+        </div>
+        <ol class="changes__list">
+          {latest.map((c) => (
+            <li>
+              <a class:list={['change', `change--${c.tag}`]} href={`/changelog#${c.id}`}>
+                <time class="change__date" datetime={c.date}>{date(c.date)}</time>
+                <span class="change__mark" aria-hidden="true" />
+                <span class="change__text">
+                  <span class="change__tag">{TAG_LABELS[c.tag]}</span>
+                  <span class="change__title">{c.title}</span>
+                  {c.body && <span class="change__body">{c.body}</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  )
+}

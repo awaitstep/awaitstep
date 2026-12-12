@@ -620,7 +620,13 @@ importers:
       astro:
         specifier: ^7.4.12
         version: 7.4.12(@types/node@26.6.5)(aws4fetch@1.0.20)(esbuild@0.28.2)(idb-keyval@6.3.0)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
     devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
       '@typescript/native':
         specifier: npm:typescript@^7.0.2
         version: typescript@7.0.2

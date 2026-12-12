@@ -9,3 +9,24 @@ import registryIndex from '../../../../registry/index.json'
 export const BUILTIN_NODE_COUNT = bundledNodeDefinitions.length
 
 export const INTEGRATION_COUNT = (registryIndex as { nodes: unknown[] }).nodes.length
+
+interface RegistryNode {
+  id: string
+  name: string
+}
+
+/** Each integration's icon, served as a file the build hashes, by node id. */
+const ICONS: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('../../../../registry/nodes/*/icon.svg', {
+      query: '?url&no-inline',
+      import: 'default',
+      eager: true,
+    }),
+  ).map(([path, url]) => [path.split('/').at(-2)!, url]),
+)
+
+/** The integrations with an icon, in the registry's order, for the home page's strip. */
+export const INTEGRATIONS: readonly { name: string; icon: string }[] = (
+  registryIndex as { nodes: RegistryNode[] }
+).nodes.flatMap((n) => (ICONS[n.id] ? [{ name: n.name, icon: ICONS[n.id]! }] : []))
