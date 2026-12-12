@@ -21,6 +21,7 @@ import { triggerDepthProblem, triggerProblems } from './trigger/trigger.js'
 import { graphSizeProblem } from './graph-size.js'
 import { workflowRuleProblems } from './workflow-rules.js'
 import { callTargetProblems } from './call-targets.js'
+import { callInputsDataProblems } from './trigger/call-inputs.js'
 
 /**
  * Names a loop item cannot take: the step module's own parameters, the
@@ -359,6 +360,14 @@ export function validateNodeData(
     errors.push({
       path: `nodes.${node.id}.data.timestamp`,
       message: `Sleep Until "${node.name}" ${SLEEP_UNTIL_TIMESTAMP_RULE}`,
+      nodeId: node.id,
+    })
+  }
+
+  for (const problem of callInputsDataProblems(node)) {
+    errors.push({
+      path: `nodes.${node.id}.data.inputs`,
+      message: `"${node.name}": ${problem}`,
       nodeId: node.id,
     })
   }

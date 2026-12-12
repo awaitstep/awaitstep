@@ -16,7 +16,14 @@ export { compileExpression, resolveExpressions } from './compile.js'
 export { resolveExpressionType } from './resolve-type.js'
 export type { NodeDefinitionLookup } from './resolve-type.js'
 export { findExpressions, containsExpressions } from './find.js'
-export { BUILTIN_TEXT_FIELDS, isTextMap, textFieldsOf } from './text-fields.js'
+export {
+  BUILTIN_TEXT_FIELDS,
+  BUILTIN_VALUE_MAPS,
+  isExpressionMap,
+  isTextMap,
+  isValueMap,
+  textFieldsOf,
+} from './text-fields.js'
 export type { TextFields } from './text-fields.js'
 export type { FoundExpression } from './find.js'
 export { RESERVED_EXPRESSION_REFS, validateExpressionRefs, expressionRefNodeId } from './refs.js'

@@ -10,6 +10,7 @@ export type FieldType =
   | 'expression'
   | 'textarea'
   | 'callTarget'
+  | 'callInputs'
 
 /** The languages a text field can say it holds: the editor highlights it. */
 export type FieldLanguage = 'sql' | 'json'
@@ -73,6 +74,12 @@ export interface ConfigField {
    * (`params.cf`).
    */
   targetKind?: CallTargetArtifact
+  /**
+   * A `callInputs` field: the code field it stands in for (`input`, `body`).
+   * When the picked target declares inputs, its value (one entry per input,
+   * a literal or a `{{ }}` expression) is sent instead of that field's code.
+   */
+  codeField?: string
   /**
    * A `json` field whose object has known keys, by dotted path into it: each
    * is drawn as its own text input, and keys not listed keep their values.
