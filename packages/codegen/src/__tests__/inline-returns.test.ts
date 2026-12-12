@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Edge, WorkflowIR, WorkflowNode } from '@awaitstep/ir'
-import { inlineReturnProblems, returnsFromBody } from '../inline-returns.js'
+import { generateUniversalWorkflow } from '../graph/universal.js'
+import { inlineReturnProblems, leavesUnconditionally, returnsFromBody } from '../inline-returns.js'
 
 const inline = (id: string, code: string): WorkflowNode => ({
   id,
@@ -46,6 +47,42 @@ describe('returnsFromBody', () => {
     ['a generic function with a return type', 'function f<T>(x: T): T { return x }', false],
   ])('%s', (_, code, expected) => {
     expect(returnsFromBody(code)).toBe(expected)
+  })
+})
+
+// Code after a statement that always leaves never runs: the end mark is left out
+// there (the run tracker closes the node when the run ends), kept everywhere else.
+describe('leavesUnconditionally', () => {
+  it.each([
+    ['a last return, no semicolons', 'console.log(1234, x)\nreturn x', true],
+    ['a return with a semicolon before', 'log(x); return x;', true],
+    ['a return after a block', 'if (a) { log() }\nreturn x', true],
+    ['a throw', "throw new Error('no')", true],
+    ['a break', 'if (done) { log() }\nbreak', true],
+    ['a continue', 'continue', true],
+    ['a return of an object over lines', 'return {\n  a: 1,\n}', true],
+    ['a return in a braceless if', 'if (a) return x\nlog()', false],
+    ['a return in a braceless if over lines', 'if (a)\n  return x', false],
+    ['a return in a braceless else', 'if (a) { log() } else return x', false],
+    ['a break in a braceless loop', 'for (const x of xs) break', false],
+    ['a break in a braceless for await', 'for await (const x of xs) break\nlog()', false],
+    ['a regular expression the masking misses', 'if (x) /break/.test(s) ? a() : b()', false],
+    ['else as a property', 'o.else\nreturn y', true],
+    ['a labelled break', 'done: break done\nlog()', false],
+    ['a return in a braced if', 'if (a) { return x }', false],
+    ['a return in a callback', 'xs.forEach((x) => { return x })', false],
+    ['a return in a function', 'function f() { return 1 }', false],
+    ['a return in a string or comment', "// return early\nconst s = 'return'", false],
+    ['return as a property', 'it.return(); const o = { return: 1 }', false],
+    ['a longer word', 'const returned = 1', false],
+  ])('%s', (_, code, expected) => {
+    expect(leavesUnconditionally(code)).toBe(expected)
+  })
+
+  it('generates no end mark after code that always leaves', () => {
+    const source = generateUniversalWorkflow(graph([inline('exit', 'log(x)\nreturn x')], []))
+    expect(source).toContain('flow.mark("exit (exit)", "start");')
+    expect(source).not.toContain('flow.mark("exit (exit)", "end");')
   })
 })
 
