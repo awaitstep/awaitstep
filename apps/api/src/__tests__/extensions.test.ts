@@ -165,7 +165,7 @@ describe('app extensions', () => {
     const note: ReleaseNote = {
       id: 'n',
       kind: 'short',
-      tag: 'new',
+      tag: 'fixed',
       date: '2026-12-01T00:00:00Z',
       title: 'T',
       body: 'B',

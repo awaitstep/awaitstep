@@ -9,11 +9,11 @@ import {
   type ReleaseNoteImage,
   type ReleaseTag,
 } from '@awaitstep/ir'
-import { MAX_HIGHLIGHTS, MAX_SECTION_ITEMS, readBody, type ParsedBody } from './body.js'
+import { MAX_HIGHLIGHTS, readBody, type ParsedBody } from './body.js'
 import { newestReleaseNotes, RELEASE_NOTES_LIMIT } from './newest.js'
 
 export const TAGS: readonly ReleaseTag[] = ['new', 'improved', 'fixed']
-export const KINDS: readonly ReleaseKind[] = ['launch', 'feature', 'short', 'fixes']
+export const KINDS: readonly ReleaseKind[] = ['launch', 'feature', 'short']
 const KEYS = ['kind', 'tag', 'date', 'title', 'link', 'linkLabel', 'image', 'imageAlt'] as const
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
 /** An instant with an explicit zone, so the server and every browser read it the same way. */
@@ -21,6 +21,21 @@ export const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+
 /** A short note says it in a sentence or two. */
 export const MAX_SHORT_LENGTH = 240
 export const IMAGE_FILE = /^[a-z0-9][a-z0-9-]*\.webp$/
+/** The changelog anchors each month by `YYYY-MM`, so no note's file name may take that form. */
+const MONTH_ID = /^\d{4}-\d{2}$/
+
+/**
+ * An instant with a zone, as UTC (`2026-10-30T12:00:00.000Z`), or null when it
+ * isn't one or falls outside years 0000-9999 once in UTC, where its month
+ * would no longer read `YYYY-MM`.
+ */
+export function readInstant(value: unknown): string | null {
+  if (typeof value !== 'string' || !ISO_INSTANT.test(value)) return null
+  const time = Date.parse(value)
+  if (Number.isNaN(time)) return null
+  const iso = new Date(time).toISOString()
+  return /^\d{4}-/.test(iso) ? iso : null
+}
 
 function fail(slug: string, reason: string): never {
   throw new Error(`release-notes/${slug}.md: ${reason}`)
@@ -75,10 +90,25 @@ function readImage(
 }
 
 /**
- * What each kind may hold: a launch shows a picture and its points, a short
- * note is a sentence or two, a fixes note is its lists. Fixes and smaller
- * improvements live only in a fixes note.
+ * Which tag a kind takes and when it needs a screenshot, for fragments and
+ * extension notes alike: a launch always shows one; a short note never does
+ * and is an improvement or a fix.
  */
+export function checkTagAndPicture(
+  kind: ReleaseKind,
+  tag: ReleaseTag,
+  hasImage: boolean,
+  fail: (reason: string) => never,
+): void {
+  if (kind === 'short') {
+    if (hasImage) fail('a short note has no picture; use a feature')
+    if (tag === 'new')
+      fail('a short note is tagged improved or fixed; something new is a launch or a feature')
+  }
+  if (kind === 'launch' && !hasImage) fail('a launch needs a screenshot (image, imageAlt)')
+}
+
+/** What each kind may hold: a launch shows a picture and its points, a short note is a sentence or two. */
 function checkKind(
   kind: ReleaseKind,
   tag: ReleaseTag,
@@ -87,23 +117,13 @@ function checkKind(
   link: string | undefined,
   fail: (reason: string) => never,
 ): void {
-  const { summary, items, sections } = body
-  if (kind !== 'fixes' && sections.length > 0)
-    fail('only a fixes note has "### Improvements" / "### Fixes" lists')
+  const { summary, items } = body
   if (kind !== 'launch' && items.some((item) => item.lead))
     fail('only a launch’s points have a **bold lead**')
   if ((kind === 'launch' || kind === 'feature') && !link) fail(`a ${kind} needs a link`)
-  // A note of its own is for something new or a major change; every fix and
-  // smaller improvement is a point in the open fixes note.
-  if (tag === 'fixed' && kind !== 'fixes')
-    fail('a fix is a point in the fixes note, not a note of its own')
-  if (tag === 'improved' && kind === 'short')
-    fail('a small improvement is a point in the fixes note, not a short note')
-  if (tag === 'improved' && kind === 'feature' && !image)
-    fail('an improved feature needs a screenshot; a smaller change is a point in the fixes note')
+  checkTagAndPicture(kind, tag, Boolean(image), fail)
   switch (kind) {
     case 'launch':
-      if (!image) fail('a launch needs a screenshot (image, imageAlt)')
       if (items.length < 2) fail('a launch needs at least 2 "- " points')
       if (items.length > MAX_HIGHLIGHTS)
         fail(`at most ${MAX_HIGHLIGHTS} points, found ${items.length}`)
@@ -112,19 +132,9 @@ function checkKind(
       if (items.length > 0) fail('a feature is a paragraph; a note with points is a launch')
       return
     case 'short':
-      if (image) fail('a short note has no picture; use a feature')
       if (items.length > 0) fail('a short note has no points')
       if (summary.length > MAX_SHORT_LENGTH)
         fail(`a short note is at most ${MAX_SHORT_LENGTH} characters, found ${summary.length}`)
-      return
-    case 'fixes':
-      if (tag === 'new') fail('a fixes note is tagged improved or fixed')
-      if (image) fail('a fixes note has no picture')
-      if (items.length > 0 || sections.length === 0)
-        fail('a fixes note lists its points under "### Improvements" or "### Fixes"')
-      for (const section of sections)
-        if (section.items.length > MAX_SECTION_ITEMS)
-          fail(`"${section.heading}" has more than ${MAX_SECTION_ITEMS} points`)
   }
 }
 
@@ -142,13 +152,17 @@ export function parseFragment(
   const { fields, body } = readFields(slug, raw)
   const kind = fields.get('kind')
   if (!kind) return fail(slug, `kind is required: one of ${KINDS.join(', ')}`)
+  if (kind === 'fixes')
+    return fail(slug, 'the fixes note is gone: a critical fix is a note of its own')
   if (!(KINDS as readonly string[]).includes(kind))
     return fail(slug, `kind "${kind}" is not one of ${KINDS.join(', ')}`)
   const tag = fields.get('tag')
   if (!tag || !(TAGS as readonly string[]).includes(tag)) return fail(slug, `unknown tag "${tag}"`)
+  if (MONTH_ID.test(slug))
+    return fail(slug, 'a note’s file name must not look like a month (YYYY-MM)')
   const date = fields.get('date')
-  if (!date || !ISO_INSTANT.test(date) || Number.isNaN(Date.parse(date)))
-    return fail(slug, `bad date "${date}" (want 2026-10-30T12:00:00.000Z)`)
+  const instant = readInstant(date)
+  if (!instant) return fail(slug, `bad date "${date}" (want 2026-10-30T12:00:00.000Z)`)
   const title = fields.get('title')
   if (!title) return fail(slug, 'title is required')
   const parsed = readBody(body, reject)
@@ -162,20 +176,20 @@ export function parseFragment(
     id: slug,
     kind: kind as ReleaseKind,
     tag: tag as ReleaseTag,
-    date: new Date(date).toISOString(),
+    date: instant,
     title,
     body: parsed.summary,
     ...(parsed.items.length > 0 && { highlights: parsed.items }),
-    ...(parsed.sections.length > 0 && { sections: parsed.sections }),
     ...(image && { image }),
     ...(page && label && { link: { label, page: readLink(slug, page) } }),
   }
 }
 
 /**
- * Fragment files (path to raw text) to the newest `limit` notes, newest first,
- * equal dates by id. A fragment that does not parse is handed to `onInvalid`
- * and left out; without one it throws, so tests fail loudly.
+ * Fragment files (path to raw text) to the notes of the newest whole months
+ * that fit within `limit`, newest first, equal dates by id. A fragment that
+ * does not parse is handed to `onInvalid` and left out; without one it throws,
+ * so tests fail loudly.
  */
 export function loadReleaseNotes(
   files: Record<string, string>,

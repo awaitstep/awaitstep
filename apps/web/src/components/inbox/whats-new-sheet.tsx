@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
 import { Sparkles } from 'lucide-react'
+import { releaseMonthLabel, releaseMonths } from '@awaitstep/ir'
 import { useRecordReleasesVisit, useReleases } from '../../data/dashboard/inbox'
 import { plural } from '../../lib/plural'
 import type { ReleaseFeed } from '../../types/dashboard/inbox'
@@ -98,9 +99,21 @@ export function WhatsNewSheet({ org, onClose }: WhatsNewSheetProps) {
               {view === 'nomatch' && show !== 'all' ? (
                 <NoMatchingNotes tag={show} onShowAll={handleShowAll} />
               ) : (
-                <div className="-mx-6 flex flex-col divide-y divide-border">
-                  {filterReleases(feed.releases, show).map((release) => (
-                    <ReleaseNote key={release.id} release={release} />
+                <div className="-mx-6 flex flex-col">
+                  {releaseMonths(filterReleases(feed.releases, show)).map(({ month, notes }) => (
+                    <section key={month} aria-labelledby={`whats-new-${month}`}>
+                      <h3
+                        id={`whats-new-${month}`}
+                        className="border-b border-border px-6 pb-2 pt-5 text-xs font-medium text-muted-foreground"
+                      >
+                        {releaseMonthLabel(month)}
+                      </h3>
+                      <div className="flex flex-col divide-y divide-border">
+                        {notes.map((release) => (
+                          <ReleaseNote key={release.id} release={release} />
+                        ))}
+                      </div>
+                    </section>
                   ))}
                 </div>
               )}

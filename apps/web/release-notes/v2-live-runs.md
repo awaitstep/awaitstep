@@ -13,5 +13,5 @@ A run's page shows the path it took on the canvas and its steps on one time axis
 
 - **Every step.** See what each step returned, and how often it was tried.
 - **Every source.** Runs started from Cloudflare, a schedule or another service are recorded too.
-- **Kept.** A finished run keeps its steps and output however long ago it ended.
+- **Kept.** A finished run keeps its steps and output for 90 days by default.
 - **Run again.** Start a failed run again with the same payload.
