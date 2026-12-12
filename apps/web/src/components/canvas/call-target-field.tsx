@@ -180,6 +180,10 @@ function AwaitStepPick({
       void queryClient.invalidateQueries({
         queryKey: itemPageKeys.callPicked(workflowId, kind, picked),
       })
+      // What it takes may have changed with it: the inputs form reads it again.
+      void queryClient.invalidateQueries({
+        queryKey: itemPageKeys.callInputs(workflowId, kind, picked),
+      })
     }
   }
 

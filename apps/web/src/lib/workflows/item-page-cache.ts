@@ -46,6 +46,9 @@ export const itemPageKeys = {
   /** The target a call node picked, for its closed picker. */
   callPicked: (id: string, kind: string, target: string) =>
     [...itemPageKey(id), 'call-picked', kind, target] as const,
+  /** What a call node's picked target takes, for its inputs form. */
+  callInputs: (id: string, kind: string, target: string) =>
+    [...itemPageKey(id), 'call-inputs', kind, target] as const,
   bindings: (id: string) => [...itemPageKey(id), 'bindings'] as const,
   envVars: (id: string) => [...itemPageKey(id), 'env-vars'] as const,
   removal: (id: string) => [...itemPageKey(id), 'removal'] as const,
