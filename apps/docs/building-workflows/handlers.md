@@ -41,7 +41,7 @@ Click **Add input** and give it a name and a type. A run is checked against the 
 | List         | **Each item**: anything, or a type                                                  |
 | Object       | None. It takes any object                                                           |
 
-For text, **Format** is **Email**, **URL** (web addresses, `http` or `https`, only), **UUID** or **Date and time** (ISO 8601, with an offset allowed). **Allowed values** replaces the other text rules, so set one or the other. **Pattern** is a regular expression the text must match. Lookarounds and backreferences are not supported, and the save says so.
+For text, **Format** is **Email**, **URL** (web addresses, `http` or `https`, only), **UUID** or **Date and time** (ISO 8601, with an offset allowed). **Allowed values** replaces the other text rules, so set one or the other. **Pattern** is a regular expression the text must match. Lookarounds and backreferences are not supported, and the save says so. A pattern holds up to 500 characters, and all of a Trigger node's patterns up to 1,000 together. A text checked against a pattern holds up to 1,000 characters, and one request or run checks up to 10,000 characters against patterns in all.
 
 The node's problems show beside the tab that can fix them, and on the node.
 

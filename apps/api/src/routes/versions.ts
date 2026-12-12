@@ -8,7 +8,7 @@ import {
   MAX_PROJECT_FILE_BYTES,
   projectFilePathError,
   validateArtifact,
-  triggerDepthProblem,
+  triggerSizeProblem,
   workflowTriggerSchema,
   migrateArtifact,
   type ArtifactIR,
@@ -338,9 +338,9 @@ versions.post(
     const body = c.req.valid('json')
     const workflow = c.get('workflow')
     if (!workflow) return c.json({ error: 'Workflow not found' }, 404)
-    // The schema recurses: a too-deep document is refused before it sees it.
-    const tooDeep = triggerDepthProblem(body.trigger)
-    if (tooDeep) return c.json({ error: 'Invalid trigger', details: [tooDeep] }, 400)
+    // The schema recurses, and the save compiles patterns: a too-deep or too-large document is refused first.
+    const tooLarge = triggerSizeProblem(body.trigger)
+    if (tooLarge) return c.json({ error: 'Invalid trigger', details: [tooLarge] }, 400)
     const parsed = workflowTriggerSchema.nullable().safeParse(body.trigger ?? null)
     if (!parsed.success) {
       return c.json({ error: 'Invalid trigger', details: parsed.error.issues }, 400)

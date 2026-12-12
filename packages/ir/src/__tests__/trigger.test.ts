@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { RE2JS } from 're2js'
 import {
   inputsTypeSource,
   NO_WAY_TO_START_MESSAGE,
@@ -93,6 +94,66 @@ describe('validateInputs', () => {
     expect(validateInputs(defaulted, { limit: '' }, 'query')).toEqual({
       ok: true,
       params: { limit: 10 },
+    })
+  })
+
+  it('gives an optional input sent as null its default, a fresh copy each time', () => {
+    const inputs: TriggerInput[] = [
+      { name: 'seats', type: 'integer', required: false, default: 1 },
+      { name: 'cfg', type: 'object', required: false, default: { a: { b: 1 } } },
+    ]
+    const first = validateInputs(inputs, { seats: null })
+    expect(first).toEqual({ ok: true, params: { seats: 1, cfg: { a: { b: 1 } } } })
+    ;(first as { params: { cfg: { a: { b: number } } } }).params.cfg.a.b = 99
+    expect(validateInputs(inputs, {})).toEqual({
+      ok: true,
+      params: { seats: 1, cfg: { a: { b: 1 } } },
+    })
+  })
+
+  describe('text checked against a pattern', () => {
+    const code: TriggerInput[] = [
+      { name: 'codes', type: 'array', items: { type: 'string', pattern: '^[a-z]+$' } },
+    ]
+    const read = (texts: string[]) => {
+      const compiled = validateInputs(code, { codes: ['warm'] })
+      expect(compiled.ok).toBe(true)
+      const test = vi.spyOn(RE2JS.prototype, 'matcher')
+      const result = validateInputs(code, { codes: texts })
+      const matched = test.mock.calls.length
+      test.mockRestore()
+      return { result, matched }
+    }
+
+    it('refuses a value past the limit without reading it', () => {
+      const { result, matched } = read(['a'.repeat(1001)])
+      expect(result).toEqual({
+        ok: false,
+        fields: [{ path: 'codes.0', message: expect.stringContaining('up to 1000 characters') }],
+      })
+      expect(matched).toBe(0)
+    })
+
+    it('stops matching once one check has read its allowance, and says so', () => {
+      const { result, matched } = read(Array.from({ length: 12 }, () => 'a'.repeat(1000)))
+      expect(matched).toBe(10)
+      expect(result).toEqual({
+        ok: false,
+        fields: [
+          { path: 'codes.10', message: 'Too much text to check against patterns at once' },
+          { path: 'codes.11', message: 'Too much text to check against patterns at once' },
+        ],
+      })
+      // The next check starts with its whole allowance again.
+      expect(read(['abc']).result).toEqual({ ok: true, params: { codes: ['abc'] } })
+    })
+
+    it('never matches a value its length rule already refused', () => {
+      const short: TriggerInput[] = [{ name: 'id', type: 'string', maxLength: 3, pattern: '^a' }]
+      expect(validateInputs(short, { id: 'bbbbb' })).toEqual({
+        ok: false,
+        fields: [{ path: 'id', message: expect.stringContaining('<=3') }],
+      })
     })
   })
 
@@ -324,6 +385,45 @@ describe('validateArtifact with deep inputs', () => {
       ok: false,
       errors: [{ path: 'trigger.inputs', message: expect.stringContaining('nest more than 8') }],
     })
+  })
+
+  // `a` holds 100 characters; the nested fields make up the rest of the total.
+  const patterned = (rest: number): WorkflowTrigger => ({
+    inputs: [
+      { name: 'a', type: 'string', pattern: 'x'.repeat(100) },
+      {
+        name: 'b',
+        type: 'object',
+        fields: [
+          { name: 'c', type: 'string', pattern: 'y'.repeat(rest - 400) },
+          { name: 'd', type: 'string', pattern: 'z'.repeat(400) },
+        ],
+      },
+    ],
+    http: { method: 'POST' },
+  })
+  const document = (trigger: WorkflowTrigger) => ({
+    metadata: { name: 'w', version: 1, createdAt: '', updatedAt: '' },
+    nodes: [],
+    edges: [],
+    entryNodeId: 'a',
+    trigger,
+  })
+  const tooLong = expect.stringContaining('more than 1000 characters')
+
+  it('takes patterns up to 1000 characters in all', () => {
+    expect(triggerProblems(patterned(900))).toEqual([])
+  })
+
+  it('refuses patterns past 1000 characters in all before compiling any, on save and in the editor', () => {
+    const compile = vi.spyOn(RE2JS, 'compile')
+    expect(validateArtifact(document(patterned(901)))).toEqual({
+      ok: false,
+      errors: [{ path: 'trigger.inputs', message: tooLong }],
+    })
+    expect(triggerProblems(patterned(901))).toEqual([{ path: 'trigger.inputs', message: tooLong }])
+    expect(compile).not.toHaveBeenCalled()
+    compile.mockRestore()
   })
 })
 

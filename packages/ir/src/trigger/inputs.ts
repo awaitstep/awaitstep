@@ -6,8 +6,10 @@ import { z } from 'zod'
 // whose workflow has a trigger (as `awaitstep/inputs.ts`), so the deployed
 // worker, the API and the canvas run the same rules. It imports nothing but
 // zod and re2js, and neither leaves it: callers see `{ path, message }`.
-// Patterns run on re2js, in time linear in the value: a person's pattern
-// can't stall the API, a browser or the worker, whatever it is sent.
+// Patterns run on re2js, in time linear in the value, and only on bounded
+// text: up to MAX_PATTERN_TEXT characters a value, MAX_PATTERN_TEXT_PER_CHECK
+// in one check. A person's pattern can't stall the API, a browser or the
+// worker, whatever it is sent.
 
 export type TriggerInputType = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array'
 
@@ -58,6 +60,16 @@ function requiredMessage(issue: { input?: unknown }): string | undefined {
   return issue.input === undefined ? REQUIRED : undefined
 }
 
+/** The longest text checked against a pattern: a longer value is refused unread. */
+export const MAX_PATTERN_TEXT = 1000
+
+/** The most text one check matches against patterns, across every value it reads. */
+export const MAX_PATTERN_TEXT_PER_CHECK = 10_000
+
+// What is left of the current check's allowance. A check runs synchronously,
+// start to end, so one counter serves every check in turn.
+let patternTextLeft = MAX_PATTERN_TEXT_PER_CHECK
+
 function stringSchema(input: TriggerInputShape): z.ZodType {
   if (input.enum && input.enum.length > 0) {
     return z.enum(input.enum as [string, ...string[]], { error: requiredMessage })
@@ -80,11 +92,27 @@ function stringSchema(input: TriggerInputShape): z.ZodType {
     default:
       schema = z.string({ error: requiredMessage })
   }
-  if (input.minLength !== undefined) schema = schema.min(input.minLength)
-  if (input.maxLength !== undefined) schema = schema.max(input.maxLength)
+  // A length refused stops the checks after it: the pattern never reads that text.
+  if (input.minLength !== undefined) schema = schema.min(input.minLength, { abort: true })
+  if (input.maxLength !== undefined) schema = schema.max(input.maxLength, { abort: true })
   if (input.pattern === undefined) return schema
   const pattern = RE2JS.compile(input.pattern)
-  return schema.refine((value) => pattern.matcher(value).find(), `Must match ${input.pattern}`)
+  const mismatch = `Must match ${input.pattern}`
+  return schema.superRefine((value, ctx) => {
+    if (value.length > MAX_PATTERN_TEXT) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Too long to check against its pattern: up to ${MAX_PATTERN_TEXT} characters`,
+      })
+      return
+    }
+    patternTextLeft -= value.length
+    if (patternTextLeft < 0) {
+      ctx.addIssue({ code: 'custom', message: 'Too much text to check against patterns at once' })
+      return
+    }
+    if (!pattern.matcher(value).find()) ctx.addIssue({ code: 'custom', message: mismatch })
+  })
 }
 
 function numberSchema(input: TriggerInputShape): z.ZodType {
@@ -139,10 +167,17 @@ function valueSchema(input: TriggerInputShape, source: InputSource): z.ZodType {
       break
   }
   let result: z.ZodType = schema
-  if (input.default !== undefined) result = schema.default(input.default as never)
-  else if (input.required === false) {
-    // An optional value sent as null is taken as not sent.
-    result = z.preprocess((value) => (value === null ? undefined : value), schema.optional())
+  // An optional value sent as null is taken as not sent, default or not. Each
+  // value gets its own copy of a default: an object one is never shared.
+  const absentIfNull = (value: unknown) => (value === null ? undefined : value)
+  if (input.default !== undefined) {
+    const fallback = input.default
+    result = z.preprocess(
+      absentIfNull,
+      schema.default(() => structuredClone(fallback) as never),
+    )
+  } else if (input.required === false) {
+    result = z.preprocess(absentIfNull, schema.optional())
   }
   // A query value is text, read as the type asks before anything else, so an
   // empty one reaches the default or the optional as not sent.
@@ -183,6 +218,7 @@ export function validateInputs(
   source: InputSource = 'body',
 ): InputsResult {
   if (inputs.length === 0) return { ok: true, params: value }
+  patternTextLeft = MAX_PATTERN_TEXT_PER_CHECK
   const parsed = schemaFor(inputs, source).safeParse(value === undefined ? {} : value)
   if (parsed.success) return { ok: true, params: parsed.data }
   return {

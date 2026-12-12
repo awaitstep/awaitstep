@@ -50,22 +50,34 @@ export function triggerSchedules(trigger: WorkflowTrigger | undefined): Schedule
  * Names an object already answers to (`toString`, `constructor`, …): an input
  * named so would read the inherited value when the request leaves it out.
  */
-const INHERITED_NAMES: ReadonlySet<string> = new Set(Object.getOwnPropertyNames(Object.prototype))
+export const INHERITED_NAMES: ReadonlySet<string> = new Set(
+  Object.getOwnPropertyNames(Object.prototype),
+)
 
 /** How deep lists and objects may nest inside one input. */
 export const MAX_INPUT_DEPTH = 8
 
 /**
- * Why a posted trigger nests its inputs too deep to check, or null. Walked
- * without recursion, before the schema (which recurses) ever sees it.
+ * How many characters a trigger's patterns may hold in all. Each pattern is
+ * compiled when the trigger is saved and when its inputs are checked, and a
+ * pattern's compile grows with what it expands to: this keeps one save, and
+ * one check, to a fraction of a second.
  */
-export function triggerDepthProblem(trigger: unknown): ValidationError | null {
+export const MAX_PATTERN_CHARACTERS = 1000
+
+/**
+ * Why a posted trigger is too large to check, or null: inputs nested too deep,
+ * or patterns too long in all. Walked without recursion, before the schema
+ * (which recurses, and compiles nothing) ever sees it.
+ */
+export function triggerSizeProblem(trigger: unknown): ValidationError | null {
   const inputs = (trigger as { inputs?: unknown } | null | undefined)?.inputs
   if (!Array.isArray(inputs)) return null
   const stack: Array<{ shape: unknown; depth: number }> = inputs.map((shape) => ({
     shape,
     depth: 1,
   }))
+  let patternCharacters = 0
   while (stack.length > 0) {
     const { shape, depth } = stack.pop()!
     if (shape === null || typeof shape !== 'object') continue
@@ -75,7 +87,18 @@ export function triggerDepthProblem(trigger: unknown): ValidationError | null {
         message: `Inputs nest more than ${MAX_INPUT_DEPTH} levels deep`,
       }
     }
-    const { items, fields } = shape as { items?: unknown; fields?: unknown }
+    const { items, fields, pattern } = shape as {
+      items?: unknown
+      fields?: unknown
+      pattern?: unknown
+    }
+    if (typeof pattern === 'string') patternCharacters += pattern.length
+    if (patternCharacters > MAX_PATTERN_CHARACTERS) {
+      return {
+        path: 'trigger.inputs',
+        message: `The inputs' patterns hold more than ${MAX_PATTERN_CHARACTERS} characters in all; shorten or drop some`,
+      }
+    }
     if (items !== undefined) stack.push({ shape: items, depth: depth + 1 })
     if (Array.isArray(fields))
       for (const field of fields) stack.push({ shape: field, depth: depth + 1 })
@@ -191,6 +214,9 @@ export const NO_WAY_TO_START_MESSAGE =
 
 /** Everything wrong with a trigger, as save would refuse it. */
 export function triggerProblems(trigger: WorkflowTrigger): ValidationError[] {
+  // Before anything compiles a pattern: the editor runs these checks as you type.
+  const tooLarge = triggerSizeProblem(trigger)
+  if (tooLarge) return [tooLarge]
   const errors: ValidationError[] = []
   // Refused here, so every saved version (and every deploy) has a way to start.
   if (!trigger.http && (trigger.schedules ?? []).length === 0) {
