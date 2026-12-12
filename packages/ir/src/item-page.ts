@@ -262,6 +262,13 @@ export interface ItemBindings {
   handlerModules: boolean
 }
 
+/** A binding the provider's own project file declares (`providers/cloudflare.ts`), for the Bindings panel. */
+export interface ItemProfileBinding {
+  name: string
+  kind: string
+  resourceName?: string
+}
+
 /** The editor's environment variables dialog. */
 export interface ItemEnvVars {
   /** As stored, secrets masked. */

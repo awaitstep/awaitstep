@@ -622,6 +622,7 @@ export type {
   ItemCodeChanges,
   ItemCustomNode,
   ItemEnvVars,
+  ItemProfileBinding,
   ItemNodes,
   ItemPlacedNodes,
   ItemHead,

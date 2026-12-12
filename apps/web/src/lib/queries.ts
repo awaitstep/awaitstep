@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import type { ItemDeployInFlight } from '@awaitstep/ir'
 import { api, type ApiClient } from './api-client'
 import { editorNodeKeys } from './workflows/editor-node-keys'
-import { itemPageKeys, refreshMovedHead } from './workflows/item-page-cache'
+import { itemPageKeys, profileBindingsKey, refreshMovedHead } from './workflows/item-page-cache'
 
 const infiniteDefaults = {
   initialPageParam: undefined as string | undefined,
@@ -184,6 +184,11 @@ export function createQueries(client: ApiClient) {
         queryOptions({
           queryKey: itemPageKeys.bindings(workflowId),
           queryFn: () => client.getItemBindings(workflowId),
+        }),
+      profileBindings: (workflowId: string) =>
+        queryOptions({
+          queryKey: profileBindingsKey(workflowId),
+          queryFn: () => client.getItemProfileBindings(workflowId),
         }),
       envVars: (workflowId: string) =>
         queryOptions({

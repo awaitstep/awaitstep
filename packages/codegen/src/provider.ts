@@ -1,5 +1,11 @@
 import type { ProcessLogEntry } from './types.js'
-import type { ArtifactIR, ProjectFile, ValidationError, Result } from '@awaitstep/ir'
+import type {
+  ArtifactIR,
+  ItemProfileBinding,
+  ProjectFile,
+  ValidationError,
+  Result,
+} from '@awaitstep/ir'
 import type { RequirementSupport, RuntimeRequirement } from './requirements.js'
 import type {
   GeneratedBundle,
@@ -91,8 +97,17 @@ export interface ProviderCapabilities {
   scheduleConfigKey?: string
 }
 
+/** The project file a provider reads bindings from (`providers/cloudflare.ts`), and how. */
+export interface BindingProfile {
+  path: string
+  /** The bindings `source` declares; none when it declares no profile. */
+  bindings(source: string): ItemProfileBinding[]
+}
+
 export interface WorkflowProvider {
   readonly name: string
+  /** Its own bindings file; absent = it has none. */
+  readonly bindingProfile?: BindingProfile
   /** Optional capability descriptor; shared UI reads it instead of provider names. */
   readonly capabilities?: ProviderCapabilities
 

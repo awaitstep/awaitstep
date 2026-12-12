@@ -171,11 +171,10 @@ export function BindingsPanel() {
   // Consuming writes project files: never on an older version or for a Viewer.
   const readOnly = useWorkflowStore((s) => s.readOnly)
   const canConsume = saved && !readOnly
-  const { data: profileFile } = useQuery({
-    queryKey: ['project-file', workflowId, PROVIDER_PROFILE_PATH],
-    queryFn: () => api.getProjectFile(workflowId!, PROVIDER_PROFILE_PATH),
+  // What the provider's own bindings file declares, parsed by the API: an empty list when there is none.
+  const { data: profileBindings } = useQuery({
+    ...queries.itemPage.profileBindings(saved ? workflowId : ''),
     enabled: saved,
-    retry: false,
   })
   // Closed, only the count shows, and that is worked out here; the rest is the open list's.
   const { data: onAccount } = useQuery({
@@ -228,9 +227,8 @@ export function BindingsPanel() {
         })
       }
     }
-    if (profileFile?.source) {
-      for (const binding of extractCloudflareSource(profileFile.source).profile?.bindings ?? []) {
-        if (!supportedKinds.has(binding.kind)) continue
+    for (const binding of profileBindings ?? []) {
+      if (isClientBindingType(binding.kind) && supportedKinds.has(binding.kind)) {
         const key = `${binding.kind}:${binding.name}`
         rows.set(key, {
           name: binding.name,
@@ -254,7 +252,7 @@ export function BindingsPanel() {
       })
     }
     return [...rows.values()]
-  }, [irNodes, profileFile, runtimeResources, supportedKinds, triggerCode])
+  }, [irNodes, profileBindings, runtimeResources, supportedKinds, triggerCode])
 
   // A consumer is a handler module (handlers/queue/<name>.ts) — the file
   // is the declaration. A project still on the annotation model (a stored

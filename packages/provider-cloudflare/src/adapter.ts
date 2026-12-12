@@ -23,6 +23,7 @@ import {
 } from './codegen/handler-modules.js'
 import { configSchedules, scheduleCrons, schedulesProblem } from './codegen/schedules.js'
 import type {
+  BindingProfile,
   FunctionCallRequest,
   RunFlushRequest,
   FunctionCallResult,
@@ -291,8 +292,20 @@ function goneOr(err: unknown): unknown {
   return what ? new RunGoneError(what) : err
 }
 
+/** The project file a Cloudflare profile lives in. */
+const CLOUDFLARE_PROFILE_PATH = 'providers/cloudflare.ts'
+
 export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevProvider {
   readonly name = 'cloudflare'
+  readonly bindingProfile: BindingProfile = {
+    path: CLOUDFLARE_PROFILE_PATH,
+    bindings: (source) =>
+      (extractCloudflareSource(source).profile?.bindings ?? []).map((binding) => ({
+        name: binding.name,
+        kind: binding.kind,
+        ...(binding.resourceName && { resourceName: binding.resourceName }),
+      })),
+  }
   readonly capabilities = {
     id: 'cloudflare',
     label: 'Cloudflare',

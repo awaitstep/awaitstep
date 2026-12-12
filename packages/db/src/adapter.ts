@@ -1276,6 +1276,11 @@ export interface DatabaseAdapter
   /** The paths of the workflow's files inside one folder, by path: for a reader that needs the file names alone. */
   listWorkflowFilePathsUnder(workflowId: string, folder: string): Promise<{ path: string }[]>
   getWorkflowFile(workflowId: string, path: string): Promise<WorkflowFile | null>
+  /** The text of those of `paths` the workflow has: one statement, path and text only. */
+  listWorkflowFileSources(
+    workflowId: string,
+    paths: readonly string[],
+  ): Promise<{ path: string; source: string }[]>
   /** The stored file's content hash, without its text; null when there is no such file. */
   getWorkflowFileHash(workflowId: string, path: string): Promise<string | null>
   /** Seeds files with no cap or precondition: a request writes through `writeWorkflowFile`. */

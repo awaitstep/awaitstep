@@ -1,4 +1,9 @@
-import type { ProviderCapabilities, TemplateResolver, WorkflowProvider } from '@awaitstep/codegen'
+import type {
+  BindingProfile,
+  ProviderCapabilities,
+  TemplateResolver,
+  WorkflowProvider,
+} from '@awaitstep/codegen'
 import type { ArtifactIR, DeployLogging } from '@awaitstep/ir'
 import { CloudflareWorkflowsAdapter, type WranglerDeployer } from '@awaitstep/provider-cloudflare'
 
@@ -158,6 +163,16 @@ export function providerCapabilities(): ProviderCapabilities[] {
       }
     )
   })
+}
+
+/** Each provider's own bindings file, once per path (a provider that runs another's work may share it). */
+export function bindingProfiles(): BindingProfile[] {
+  const byPath = new Map<string, BindingProfile>()
+  for (const id of providerIds()) {
+    const profile = createProvider(id, {}).bindingProfile
+    if (profile && !byPath.has(profile.path)) byPath.set(profile.path, profile)
+  }
+  return [...byPath.values()]
 }
 
 /**
