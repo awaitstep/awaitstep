@@ -1,0 +1,34 @@
+---
+import '../../styles/home/pair.css'
+import { Code } from 'astro:components'
+import CanvasGraph from './CanvasGraph.astro'
+import { PAIR } from '../../content/home'
+import { CODE_THEME } from '../../lib/code-theme'
+
+// Highlighted at build time in the site's code colours. Shiki writes one `.line` per line; the
+// page script tags each with the node it belongs to, from `links`, in the same order.
+const source = PAIR.code.map((l) => l.text).join('\n')
+const links = JSON.stringify(PAIR.code.map((l) => l.link ?? ''))
+---
+
+<section class="section pair" aria-labelledby="pair-title" data-pair>
+  <div class="container">
+    <div class="head head--split">
+      <h2 id="pair-title">{PAIR.title}</h2>
+      <p class="lead">{PAIR.line}</p>
+    </div>
+    <figure class="pair__grid">
+      <div class="pair__canvas" aria-hidden="true">
+        <div class="pair__bar"><span>Canvas</span></div>
+        <div class="pair__graph">
+          <CanvasGraph id="pair" width={600} height={560} nodes={PAIR.nodes} edges={PAIR.edges} />
+        </div>
+      </div>
+      <div class="pair__code" data-pair-links={links}>
+        <div class="pair__bar"><span>workflow.ts</span></div>
+        <Code code={source} lang="ts" theme={CODE_THEME} />
+      </div>
+      <figcaption>{PAIR.caption}</figcaption>
+    </figure>
+  </div>
+</section>

@@ -1,0 +1,52 @@
+---
+import { Code } from 'astro:components'
+import type { ComponentProps } from 'astro/types'
+import '../../styles/home/open-source.css'
+import { CODE_THEME } from '../../lib/code-theme'
+import { OPEN_SOURCE as OS } from '../../content/home'
+import { INSTALL_URL, REPO_URL } from '../../content/site'
+import { starCount } from '../../lib/github'
+
+const stars = await starCount()
+// A line that carries on the one before it (after a trailing backslash) gets no prompt and hangs
+// under the command; a long URL may break after a slash. The breaks are zero-width spaces, so the
+// Copy button copies the plain commands from data-copy-value, not the shown text.
+const lines = OS.install.split('\n')
+type Transformer = NonNullable<ComponentProps<typeof Code>['transformers']>[number]
+const prompts: Transformer = {
+  tokens(tokens) {
+    for (const t of tokens.flat()) t.content = t.content.replaceAll('/', '/\u200b')
+  },
+  line(node, n) {
+    if (lines[n - 2]?.endsWith('\\')) this.addClassToHast(node, 'is-cont')
+  },
+}
+const facts = stars ? [{ value: stars, label: 'GitHub stars' }, ...OS.facts] : OS.facts
+---
+
+<section class="section os" aria-labelledby="os-title">
+  <div class="container os__grid">
+    <div class="os__copy">
+      <h2 id="os-title">{OS.title}</h2>
+      <p class="lead">{OS.line}</p>
+      <div class="actions">
+        <a class="btn" href={INSTALL_URL}>Install guide</a>
+        <a class="btn btn--quiet" href={REPO_URL}>View on GitHub</a>
+      </div>
+    </div>
+    <div class="os__side">
+      <dl class="os__facts">
+        {facts.map((f) => <div><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+      </dl>
+      <div class="cmd" data-copy-root>
+        <div class="cmd__head">
+          <span>Install with Docker</span>
+          <button class="cmd__copy" type="button" data-copy aria-live="polite" hidden>Copy</button>
+        </div>
+        <div class="cmd__body" data-copy-text data-copy-value={OS.install}>
+          <Code code={OS.install} lang="bash" theme={CODE_THEME} transformers={[prompts]} />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,28 +1,7 @@
 import { isPlainClick } from './clicks'
-import { initScrollSteps } from './scroll-steps'
-
-/**
- * The hero video: a recorded pass through the dashboard. It plays and loops unless the visitor
- * prefers reduced motion, has asked to save data or is on a phone-sized screen (where the 700 KB
- * file would hold up the page on mobile data), and pauses while off screen. Otherwise, and
- * without script, the poster stands still.
- */
-function initHeroVideo() {
-  const video = document.querySelector<HTMLVideoElement>('[data-hero-video]')
-  if (!video || matchMedia('(prefers-reduced-motion: reduce), (max-width: 40rem)').matches) return
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  if (connection?.saveData) return
-  new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) void video.play().catch(() => undefined)
-    else video.pause()
-  }).observe(video)
-}
-
-/** The How it works section, pinned while scrolling picks its step. */
-function initSteps() {
-  const section = document.querySelector<HTMLElement>('[data-steps]')
-  if (section) initScrollSteps(section)
-}
+import { initCopy, initPair } from './home-sections'
+import { initHowTabs } from './how-tabs'
+import { initHeroScene } from './hero-scene'
 
 /**
  * The demo overlay: the hero's "Watch the demo" link opens the one-minute demo in a modal and
@@ -60,7 +39,10 @@ function initDemo() {
 }
 
 export function initPage() {
-  initSteps()
-  initHeroVideo()
+  initHeroScene()
   initDemo()
+  const how = document.querySelector<HTMLElement>('[data-how]')
+  if (how) initHowTabs(how)
+  initPair()
+  initCopy()
 }

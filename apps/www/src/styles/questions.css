@@ -1,0 +1,109 @@
+/* ---- questions (site/Questions): rail-to-rail rows like the What's new log. A row tints on hover; an open one
+   turns its marker lime and shows the answer beside a lime bar. ---- */
+.qa .head {
+  margin-bottom: var(--space-xl);
+}
+.qa__list {
+  margin-inline: calc(-1 * var(--rail-pad));
+  border-bottom: 1px solid var(--color-rule);
+}
+.qa__item {
+  border-top: 1px solid var(--color-rule);
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.qa__item[open] {
+  padding-bottom: var(--space-lg);
+}
+.qa__item:hover,
+.qa__item[open] {
+  background: color-mix(in oklab, var(--color-ink) 3%, transparent);
+}
+.qa__item summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-lg);
+  min-height: 76px;
+  padding: var(--space-sm) var(--rail-pad);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  list-style: none;
+}
+.qa__item summary::-webkit-details-marker {
+  display: none;
+}
+.qa__item summary:active {
+  color: var(--color-ink-2);
+}
+.qa__item summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+/* The marker: a + in a small square that turns into a lime × when the answer is open. */
+.qa__item summary i {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out);
+}
+.qa__item summary i::before,
+.qa__item summary i::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 1.5px;
+  translate: -50% -50%;
+  background: var(--color-ink-2);
+  transition: rotate var(--dur-short) var(--ease-out);
+}
+.qa__item summary i::after {
+  rotate: 90deg;
+}
+.qa__item summary:hover i {
+  border-color: var(--color-muted);
+}
+.qa__item[open] summary i {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+.qa__item[open] summary i::before {
+  rotate: 45deg;
+  background: var(--color-accent-ink);
+}
+.qa__item[open] summary i::after {
+  rotate: 135deg;
+  background: var(--color-accent-ink);
+}
+.qa__item p {
+  max-width: 62ch;
+  margin: 0 var(--rail-pad);
+  padding-left: var(--space-md);
+  border-left: 2px solid var(--color-accent);
+  color: var(--color-ink-2);
+  font-size: var(--text-lg);
+  line-height: 1.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qa__item summary i::before,
+  .qa__item summary i::after {
+    transition: none;
+  }
+}
+@media (max-width: 40rem) {
+  .qa__item summary {
+    min-height: 64px;
+    font-size: var(--text-lg);
+  }
+  .qa__item p {
+    font-size: var(--text-base);
+  }
+}

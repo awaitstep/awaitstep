@@ -1,0 +1,88 @@
+---
+import '../../styles/home/canvas.css'
+
+export interface GraphNode {
+  name: string
+  tone: 'step' | 'wait' | 'sleep' | 'parallel' | 'resend'
+  /** Top-left corner and width, in the drawing's grid units. */
+  x: number
+  y: number
+  w: number
+  kind?: string
+  note?: string
+  /** Name only, for small children. */
+  compact?: boolean
+  /** Marks this node together with whatever else on the page carries the same link. */
+  link?: string
+}
+
+export interface GraphEdge {
+  /** The SVG path, in grid units. */
+  d: string
+  from: readonly [number, number]
+  /** Where the arrow points: a handle is drawn there. Leave out for a link that runs off. */
+  to?: readonly [number, number]
+  label?: string
+  at?: readonly [number, number]
+}
+
+interface Props {
+  /** Unique on the page: names the arrowhead. */
+  id: string
+  width: number
+  height: number
+  nodes: readonly GraphNode[]
+  edges: readonly GraphEdge[]
+  class?: string
+}
+
+const { id, width, height, nodes, edges, class: className } = Astro.props
+const pct = (v: number, of: number) => `${(v / of) * 100}%`
+const arrow = `cv-arrow-${id}`
+---
+
+<div class:list={['cv', className]} style={`--w: ${width}; --h: ${height}`}>
+  <svg class="cv__edges" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
+    <defs>
+      <marker id={arrow} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 1L10 5L0 9z"></path>
+      </marker>
+    </defs>
+    {
+      edges.map((e) => (
+        <>
+          <path class="cv__edge" d={e.d} marker-end={e.to ? `url(#${arrow})` : undefined} />
+          <circle class="cv__handle" cx={e.from[0]} cy={e.from[1]} r="4" />
+          {e.to && <circle class="cv__handle" cx={e.to[0]} cy={e.to[1]} r="4" />}
+        </>
+      ))
+    }
+  </svg>
+  {
+    edges.map((e) =>
+      e.label && e.at ? (
+        <span class="cv__label" style={`left:${pct(e.at[0], width)};top:${pct(e.at[1], height)}`}>
+          {e.label}
+        </span>
+      ) : null,
+    )
+  }
+  {
+    nodes.map((n) => (
+      <div
+        class:list={['cv__node', `cv--${n.tone}`, n.compact && 'cv__node--compact']}
+        data-link={n.link}
+        style={`left:${pct(n.x, width)};top:${pct(n.y, height)};width:${pct(n.w, width)}`}
+      >
+        <div class="cv__head">
+          <span class="cv__icon" />
+          <span class="cv__text">
+            <span class="cv__name">{n.name}</span>
+            {n.kind && <span class="cv__kind">{n.kind}</span>}
+          </span>
+        </div>
+        {n.note && <div class="cv__note">{n.note}</div>}
+      </div>
+    ))
+  }
+</div>

@@ -1,0 +1,129 @@
+/* ---- open source: the case on the left, the facts and the install command on the right ---- */
+.os {
+  position: relative;
+  overflow: hidden;
+}
+.os::before {
+  content: '';
+  position: absolute;
+  bottom: -60%;
+  left: 50%;
+  right: calc((100% - var(--rail-w)) / 2);
+  height: 120%;
+  z-index: -1;
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    color-mix(in oklab, var(--color-accent) 10%, transparent),
+    transparent
+  );
+  pointer-events: none;
+}
+.os__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--space-2xl);
+  align-items: center;
+}
+.os__copy .lead {
+  margin-top: var(--space-lg);
+}
+.os__copy .actions {
+  margin-top: var(--space-xl);
+}
+.os__side {
+  display: grid;
+  gap: var(--space-lg);
+}
+.os__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-rule);
+  overflow: hidden;
+}
+.os__facts div {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--card-ground);
+}
+.os__facts dt {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.os__facts dd {
+  font-weight: 600;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+.cmd {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-code);
+  overflow: hidden;
+}
+.cmd__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 60px;
+  padding: 0 var(--space-xs) 0 var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.cmd__copy {
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.cmd__copy:hover {
+  border-color: var(--color-muted);
+}
+.cmd__copy:active {
+  background: var(--color-paper);
+}
+.cmd__copy:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.cmd pre {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  color: var(--color-code-ink);
+  font: 0.875rem / 1.8 var(--font-mono);
+}
+.cmd code {
+  display: grid;
+}
+/* Each command gets a prompt; a wrapped line hangs under its text, past the prompt. */
+.cmd .line {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+}
+.cmd .line::before {
+  content: '$ ';
+  color: var(--color-accent);
+  user-select: none;
+}
+.cmd .line.is-cont {
+  padding-left: 4ch;
+  text-indent: 0;
+}
+.cmd .line.is-cont::before {
+  content: '';
+}
+@media (max-width: 60rem) {
+  .os__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

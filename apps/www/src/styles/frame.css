@@ -1,0 +1,134 @@
+/* The ruled frame every page sits in: two rails run down the container's edges, every section opens
+ * on a rule from rail to rail, and panels run out to the rails. Pages wrap their content in
+ * `.frame`. Also the section heads and links the pages share. */
+
+/* The site's own colours beyond the theme, all in one place: the code tones, the dashboard's dark
+   theme the drawings are built in, the canvas's node colours, and the dark ink of the lime band. */
+:root {
+  --tone-lime: #e1ff41;
+  --tone-blue: oklch(0.72 0.13 245);
+  --tone-violet: oklch(0.7 0.15 300);
+  --tone-amber: oklch(0.8 0.14 70);
+
+  --app-bg: oklch(0.145 0 0);
+  --app-card: oklch(0.18 0 0);
+  --app-border: oklch(1 0 0 / 10%);
+  --app-border-strong: oklch(1 0 0 / 18%);
+  --app-muted: oklch(0.22 0 0);
+  --app-muted-ink: oklch(0.72 0 0);
+  --ok: oklch(0.72 0.14 155);
+  --fail: oklch(0.68 0.17 22);
+  --warn: oklch(0.78 0.12 75);
+  --info: oklch(0.7 0.1 230);
+
+  --cv-edge: #8f8f8f;
+  --cv-arrow: #9a9a9a;
+  --cv-label-edge: #333;
+  --cv-label-ground: #161616;
+  --cv-label-ink: #cfcfcf;
+  --cv-node-edge: oklch(1 0 0 / 12%);
+  --cv-node-marked: #2f2f2f;
+  --cv-note-rule: oklch(1 0 0 / 6%);
+  --cv-icon: #1f1f1f;
+  --cv-icon-resend: #262626;
+  --tone-step: oklch(0.7 0.12 250);
+  --tone-event: oklch(0.7 0.15 15);
+  --tone-resend: #c27a94;
+  --tone-timing: oklch(0.78 0.14 75);
+  --tone-parallel: oklch(0.72 0.12 185);
+
+  --band-ink: oklch(0.17 0 0);
+  --band-ink-2: oklch(0.3 0.02 115);
+  --band-muted: oklch(0.38 0.03 115);
+  --band-rule: oklch(0 0 0 / 15%);
+  --band-shadow: oklch(0.25 0.08 115 / 0.6);
+}
+
+.frame {
+  /* Cards here are squarer than the site's default, closer to the dashboard's. */
+  --radius-stage: 10px;
+  --radius-card: 6px;
+  --rail-pad: var(--space-xl);
+  --card-ground: color-mix(in oklab, var(--color-paper-2) 70%, var(--color-paper));
+  /* The width between the rails. Nothing on the page runs past them. */
+  --rail-w: min(100% - 2 * var(--gutter), var(--container) - 2 * var(--gutter));
+  position: relative;
+  isolation: isolate;
+}
+/* The rails, at the container's content edges. They fade in under the nav rather than cut
+   through it. */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: var(--rail-w);
+  margin-inline: auto;
+  border-inline: 1px solid var(--color-rule);
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent 40px, var(--color-ink) 420px);
+}
+/* Each section opens on a rule that runs from rail to rail, not past them. */
+.frame .section {
+  border-top: 0;
+  background: linear-gradient(var(--color-rule), var(--color-rule)) top center / var(--rail-w) 1px
+    no-repeat;
+}
+.frame .container {
+  padding-inline: calc(var(--gutter) + var(--rail-pad));
+}
+@media (max-width: 40rem) {
+  .frame {
+    --rail-pad: var(--space-md);
+  }
+}
+
+.frame .section {
+  padding-block: var(--space-3xl);
+}
+@media (max-width: 40rem) {
+  .frame .section {
+    padding-block: var(--space-2xl);
+  }
+}
+/* Sections that end on a rail-to-rail panel stop at it: the next section's rule closes the panel. */
+.frame .section:is(.pair, .features, .kinds, .changes, .section--panel) {
+  padding-bottom: 0;
+}
+.head--split {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  align-items: end;
+  gap: var(--space-md) var(--space-2xl);
+}
+.head--row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+@media (max-width: 60rem) {
+  .head--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.head-link {
+  color: var(--color-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent-text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  white-space: nowrap;
+}
+.head-link:hover {
+  color: var(--color-ink);
+  text-decoration-thickness: 2px;
+}
+.head-link:active {
+  color: var(--color-ink-2);
+}
+.head-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
