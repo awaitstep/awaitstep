@@ -6,13 +6,15 @@ import {
   type GenerateMode,
   type GenerationContext,
 } from '../internal.js'
+import { callTargetOptions } from './call-params.js'
 
 /**
  * A call to another deployed workflow, provider-neutrally. The generated code
  * asks the runtime adapter to start the child and, when asked, to read its
- * status inside a retrying step. Provider specifics (a Cloudflare binding
- * name, a Temporal namespace, …) arrive through the node's `params` object;
- * the provider adapter reads only its own key.
+ * status inside a retrying step. On AwaitStep the target is the picked
+ * workflow's id; on Cloudflare it is the typed workflow name, with the
+ * Worker and class in `params.cf`. Provider specifics arrive through the
+ * node's `params` object; the provider adapter reads only its own key.
  */
 export function generateSubWorkflow(
   node: WorkflowNode,
@@ -20,8 +22,7 @@ export function generateSubWorkflow(
   mode: GenerateMode = 'workflow',
 ): string {
   const varName = ctx.varName(node.id)
-  const workflowId = String(node.data.workflowId ?? '').trim()
-  const exportName = optionalString(node.data.workflowName)
+  const { target, params } = callTargetOptions(node, 'workflowName')
   const input = optionalString(node.data.input)
   // The generated code's own reading: only an explicit false means start-and-return.
   const waitForCompletion = node.data.waitForCompletion !== false
@@ -30,11 +31,9 @@ export function generateSubWorkflow(
   // checks do.
   const visible = visibleFields(subWorkflowDefinition, node.data)
   const timeout = Object.hasOwn(visible, 'timeout') ? optionalString(node.data.timeout) : undefined
-  const params = recordOf(node.data.params)
 
   const options = callOptions([
-    ['workflow', JSON.stringify(workflowId)],
-    ['exportName', exportName && JSON.stringify(exportName)],
+    ['workflow', JSON.stringify(target)],
     ['input', input],
     ['waitForCompletion', String(waitForCompletion)],
     ['timeout', timeout && JSON.stringify(timeout)],
@@ -82,10 +81,4 @@ function optionalString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : undefined
-}
-
-function recordOf(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
 }

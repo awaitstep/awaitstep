@@ -5,6 +5,8 @@ export type {
   GeneratedBundle,
   ProviderConfig,
   DeployResult,
+  ResolvedCallTarget,
+  ResolvedCallTargets,
   DeployProgressEvent,
   DeployRunOptions,
   WorkflowStatus,
@@ -249,6 +251,7 @@ export { generateStepConfig } from './graph/generators/config.js'
 export { collectBranchInlineTargets } from './graph/generators/branch.js'
 export { hasTemplateExpressions } from './graph/generators/state-tracking.js'
 export { appliedStepSettings } from './graph/generators/step-settings.js'
+export { callTargetOptions } from './graph/generators/call-params.js'
 export type { AppliedStepSettings } from './graph/generators/step-settings.js'
 export { assertStepPathsFree, moduleImportLine, modulePathOf } from './graph/module-files.js'
 export { boundVarNames, exportPlan, nodeYieldsValue } from './graph/export-plan.js'
@@ -274,6 +277,8 @@ export { generateBranch } from './graph/generators/branch.js'
 export { generateSleep, generateSleepUntil } from './graph/generators/sleep.js'
 export { generateHttp } from './graph/generators/http.js'
 export { generateWaitForEvent } from './graph/generators/wait-for-event.js'
+export { generateSubWorkflow } from './graph/generators/sub-workflow.js'
+export { generateSubScript } from './graph/generators/sub-script.js'
 export { generateTryCatch } from './graph/generators/try-catch.js'
 export { generateLoop } from './graph/generators/loop.js'
 export { generateBreak } from './graph/generators/break.js'

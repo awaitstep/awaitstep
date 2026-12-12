@@ -119,6 +119,26 @@ export interface ProviderConfig {
   envVars?: Record<string, { value: string; isSecret: boolean }>
 }
 
+/**
+ * A call node's AwaitStep target as it is live on the account a deploy goes
+ * to: its newest successful deploy there. The API resolves it at deploy and
+ * hands it to the provider in `ProviderConfig.options.callTargets`, keyed by
+ * the target's id.
+ */
+export interface ResolvedCallTarget {
+  /** Its name on AwaitStep, for what a refusal says. */
+  name?: string
+  /** What it is deployed as (a Cloudflare Worker's name). */
+  serviceName: string
+  /** The provider's name for its workflow (a Cloudflare workflow's name). Absent for a function. */
+  deployedName?: string
+  /** The class its entry exports, as that deploy recorded it. Absent for a function. */
+  entryClass?: string
+}
+
+/** The picked call targets a deploy resolved, by target id. */
+export type ResolvedCallTargets = Readonly<Record<string, ResolvedCallTarget>>
+
 export interface DeployResult {
   success: boolean
   deploymentId: string
@@ -128,6 +148,12 @@ export interface DeployResult {
    * deploy). Absent for a function.
    */
   deployedName?: string
+  /**
+   * The class the deployed entry exports, as the bundle stated it. A caller's
+   * deploy binds that class, so it never works one out from a display name,
+   * which a rename changes. Absent for a function.
+   */
+  entryClass?: string
   url?: string
   dashboardUrl?: string
   error?: string
