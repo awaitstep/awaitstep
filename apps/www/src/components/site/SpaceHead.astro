@@ -1,0 +1,64 @@
+---
+/**
+ * The opening of an inner page: its title, one line and its actions over the home page's space,
+ * here only its square pixel stars on the lime-tinted dark, a few of them twinkling. The stars are
+ * placed at build time from a fixed seed, so every build draws the same sky.
+ * The title is two short lines, split by a newline. `tall` fills most of the screen, for a page that is only its opening (the 404).
+ */
+import '../../styles/space.css'
+
+interface Props {
+  title: string
+  line: string
+  tall?: boolean
+}
+
+const { title, line, tall = false } = Astro.props
+
+/** A small seeded generator, so the sky is the same on every build and every page. */
+function seeded(seed: number) {
+  let s = seed
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296
+    return s / 4294967296
+  }
+}
+const rand = seeded(7)
+const stars = Array.from({ length: 110 }, () => {
+  const r = rand()
+  return {
+    x: (rand() * 100).toFixed(2),
+    y: (rand() * 100).toFixed(2),
+    // Most are faint 2px stars; a few are bright, and a few of those twinkle.
+    kind: r < 0.72 ? 'faint' : r < 0.92 ? 'bright' : 'twinkle',
+    delay: (rand() * 4).toFixed(2),
+  }
+})
+---
+
+<section class:list={['space-head', tall && 'space-head--tall']} aria-labelledby="page-title">
+  <div class="space-head__scene" aria-hidden="true">
+    {
+      stars.map((s) => (
+        <i
+          class={`star star--${s.kind}`}
+          style={`left: ${s.x}%; top: ${s.y}%; animation-delay: -${s.delay}s`}
+        />
+      ))
+    }
+  </div>
+  <div class="container space-head__text">
+    <h1 id="page-title">
+      {
+        title.split('\n').map((part, i) => (
+          <>
+            {i > 0 && <br />}
+            {part}
+          </>
+        ))
+      }
+    </h1>
+    <p class="lead">{line}</p>
+    <slot />
+  </div>
+</section>

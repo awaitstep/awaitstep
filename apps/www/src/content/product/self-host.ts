@@ -8,17 +8,17 @@ export const SELF_HOST: ProductPageCopy = {
   menuLine: 'Open source, on your own server',
   title: 'Self-hosted workflow engine, open source | AwaitStep',
   description:
-    'Run the open-source edition of AwaitStep on your own server with Docker, Node or Cloudflare, on SQLite or Postgres. Same dashboard as Cloud. AGPL-3.0.',
-  heading: 'Run AwaitStep on your own server.',
-  line: 'The open-source edition is the same dashboard as Cloud. Your data stays in your database, and workflows deploy to your Cloudflare account.',
+    'Run AwaitStep on your own server with Docker, Node or Cloudflare, on SQLite or Postgres. Open source, AGPL-3.0.',
+  heading: 'Your server.\nYour workflows.',
+  line: 'Open source, with your data in your own database and workflows on your Cloudflare account.',
   tour: {
-    title: 'The same dashboard, on your server.',
+    title: 'The whole dashboard, on your server.',
     beats: [
       {
         key: 'overview',
         title: 'See what is live',
         alt: 'A workflow’s overview in a self-hosted AwaitStep: the live version and its account, its run URL, its versions and recent runs.',
-        caption: 'The same dashboard, on your server.',
+        caption: 'The whole dashboard, on your server.',
       },
       {
         key: 'run',
@@ -80,8 +80,8 @@ curl -fsSL -o install.sh \\
     {
       id: 'product',
       name: 'What you get',
-      claim: 'The same product as Cloud.',
-      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys. Cloud adds the running of it for you.`,
+      claim: 'Everything, nothing held back.',
+      body: `The canvas, the Code view, all ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, test runs, run pages, versions and rollback, roles, the audit log and scoped API keys.`,
       parts: [
         {
           id: 'control',
@@ -106,7 +106,7 @@ curl -fsSL -o install.sh \\
   ],
   faq: [
     {
-      q: 'Is the self-hosted edition free?',
+      q: 'Is AwaitStep free?',
       a: 'Yes. It is open source under AGPL-3.0. Your workflows run on your Cloudflare account, on its plan.',
     },
     {

@@ -8,8 +8,8 @@ export const API: ProductPageCopy = {
   title: 'Workflow REST API and coding agent skills | AwaitStep',
   description:
     'Start runs and manage workflows over a REST API with scoped, expiring API keys, and let your coding agent build workflows with the AwaitStep skill pack.',
-  heading: 'Built for your systems, and your agents.',
-  line: 'Start runs from your own code with an API key. Give your coding agent the skill pack and a project key, and describe the job.',
+  heading: 'Build & run\nfrom anywhere.',
+  line: 'Your coding agent builds with the skill pack, and your own code starts runs with a scoped key.',
   tour: {
     title: 'A key that reaches only what it needs.',
     beats: [
@@ -32,7 +32,7 @@ export const API: ProductPageCopy = {
       id: 'rest',
       name: 'REST API',
       claim: 'Start a run with one request.',
-      body: 'POST to the run address on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same address sends an event to a run that is waiting. A self-hosted install serves it at /api/run/<workflow-id> on its own address.',
+      body: 'POST to the run address on the workflow’s overview with a key that may run it. The body is the run’s input, and the run shows in Runs like any other. The same address sends an event to a run that is waiting. Your install serves it at /api/run/<workflow-id> on its own address.',
       code: {
         label: 'Start a run',
         lang: 'sh',

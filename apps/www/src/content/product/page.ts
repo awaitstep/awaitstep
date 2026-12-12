@@ -83,6 +83,7 @@ export interface ProductPageCopy {
   title: string
   /** Meta description, at most 160 characters. */
   description: string
+  /** The h1: two short lines (about four words), split by a newline. */
   heading: string
   line: string
   tour: ProductTour
