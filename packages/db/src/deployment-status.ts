@@ -69,6 +69,8 @@ export interface SettleDeploymentData {
   serviceUrl?: string
   /** The provider's name for what was deployed, which its runs are found under. */
   deployedName?: string
+  /** The class the deployed entry exports (a workflow's); what a caller binds. */
+  entryClass?: string
   error?: string
   /** Its code reports its runs: with `success` its key (its id) becomes the workflow's only one there. */
   reports?: boolean

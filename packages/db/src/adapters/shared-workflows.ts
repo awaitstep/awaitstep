@@ -23,6 +23,7 @@ import { clampLimit, decodeCursor, paginateResults } from '../pagination.js'
 import type { Dialect } from './json-array.js'
 import { OverviewFields, type OverviewTables } from './overview-fields.js'
 import { writeChanging } from './projects.js'
+import { callReach } from './call-targets.js'
 
 /**
  * Sharing a workflow or function to its project (B6): the switch, and the
@@ -78,7 +79,8 @@ export class SharedWorkflowsAdapter {
   /**
    * Which of `names` a workflow may not call. A name is a workflow's or
    * function's id, or what one of its deployments is deployed as (never its
-   * display name, which two projects may share). One it may call is in its
+   * display name, which two projects may share). A Cloudflare workflow is
+   * named as its Worker is, so that one name covers both. One it may call is in its
    * own workspace, or shared to the project they are both in. A name is
    * `unreachable` only when everything it names is out of reach; a name that
    * is no workflow of the organization is `unknown` (it is not AwaitStep's:
@@ -94,14 +96,26 @@ export class SharedWorkflowsAdapter {
     names: readonly string[],
   ): Promise<CallTargetsOutOfReach> {
     const asked = [...new Set(names)]
-    if (asked.length === 0) return { unreachable: [], unknown: [], self: [] }
+    if (asked.length === 0) return { unreachable: [], unknown: [], self: [], ids: [] }
     const folded = [...new Set(asked.map((name) => name.toLowerCase()))]
     const wf = this.t.workflows
     const dep = this.t.deployments
     const caller = aliasedTable(wf, 'caller')
-    const reached = sql<number>`case when ${caller.projectId} = ${wf.projectId} and (${caller.workspaceId} = ${wf.workspaceId} or ${wf.sharedAt} is not null) then 1 else 0 end`
-    const rows: { id: string; serviceName: string | null; reached: number }[] = await this.db
-      .selectDistinct({ id: wf.id, serviceName: dep.serviceName, reached })
+    const reached = sql<number>`case when ${callReach(caller, wf)} then 1 else 0 end`
+    const rows: {
+      id: string
+      name: string
+      kind: string
+      serviceName: string | null
+      reached: number
+    }[] = await this.db
+      .selectDistinct({
+        id: wf.id,
+        name: wf.name,
+        kind: wf.kind,
+        serviceName: dep.serviceName,
+        reached,
+      })
       .from(wf)
       .innerJoin(this.t.projects, eq(this.t.projects.id, wf.projectId))
       .innerJoin(caller, eq(caller.id, workflowId))
@@ -130,7 +144,19 @@ export class SharedWorkflowsAdapter {
         if (row.id !== workflowId) others.add(key)
       }
     }
+    const askedIds = new Set(asked)
+    const ids = new Map<string, { id: string; name: string; kind: 'workflow' | 'script' }>()
+    for (const row of rows) {
+      if (askedIds.has(row.id)) {
+        ids.set(row.id, {
+          id: row.id,
+          name: row.name,
+          kind: row.kind === 'script' ? 'script' : 'workflow',
+        })
+      }
+    }
     return {
+      ids: [...ids.values()],
       self: asked.filter(
         (name) => named.has(name.toLowerCase()) && !others.has(name.toLowerCase()),
       ),

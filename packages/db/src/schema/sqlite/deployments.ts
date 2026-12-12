@@ -22,6 +22,9 @@ export const deployments = sqliteTable(
     // The provider's name for what was deployed, which its runs are found under (a Cloudflare
     // Workflow's name). Null on rows from before it was recorded: runs there are refused, not guessed.
     deployedName: text('deployed_name'),
+    // The class the deployed entry exports, as the bundle stated it: a workflow calling this one binds
+    // exactly that, never one worked out from a display name. Null for a function, and on older rows.
+    entryClass: text('entry_class'),
     status: text('status').notNull().default('success'),
     error: text('error'),
     configSnapshot: text('config_snapshot'),

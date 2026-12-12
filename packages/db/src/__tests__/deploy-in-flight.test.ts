@@ -150,6 +150,19 @@ describe.each([
     expect(rows[0]).toMatchObject({ id: 'd-orphan', status: 'failed' })
   })
 
+  it('stores the class a settled deploy exports, for the workflows that call it', async () => {
+    await start('d-run')
+    await h.adapter.settleDeployment('d-run', {
+      status: 'success',
+      serviceName: 'awaitstep-wf-enrich',
+      deployedName: 'awaitstep-wf-enrich',
+      entryClass: 'LeadEnrichment',
+    })
+    const d = h.schema.deployments
+    const [row] = await h.db.select({ entryClass: d.entryClass }).from(d).where(eq(d.id, 'd-run'))
+    expect(row).toEqual({ entryClass: 'LeadEnrichment' })
+  })
+
   it('throws a unique violation no running deploy explains, rather than answering busy', async () => {
     await start('d-run')
     await h.adapter.settleDeployment('d-run', { status: 'success', serviceName: 's' })

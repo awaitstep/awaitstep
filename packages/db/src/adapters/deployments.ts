@@ -83,6 +83,7 @@ export class DeploymentsAdapter {
       serviceName: data.serviceName,
       serviceUrl: data.serviceUrl ?? null,
       deployedName: data.deployedName ?? null,
+      entryClass: null,
       status: data.status,
       error: data.error ?? null,
       configSnapshot: data.configSnapshot ?? null,
@@ -267,6 +268,7 @@ export class DeploymentsAdapter {
       serviceName: '',
       serviceUrl: null,
       deployedName: null,
+      entryClass: null,
       status: 'deploying',
       error: null,
       configSnapshot: data.configSnapshot ?? null,
@@ -352,6 +354,7 @@ export class DeploymentsAdapter {
           serviceName: outcome.serviceName ?? '',
           serviceUrl: outcome.serviceUrl ?? null,
           deployedName: outcome.deployedName ?? null,
+          entryClass: outcome.entryClass ?? null,
           error: outcome.error ?? null,
           createdAt: new Date().toISOString(),
         })
