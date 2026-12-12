@@ -131,23 +131,29 @@ See [Wrangler Errors](./wrangler-errors.md) for the rest.
 
 ---
 
-## `Call Workflow node "X" has no workflow selected`
+## `<name> isn't deployed to <account>. Deploy it there first.`
 
-**Cause:** A Sub-Workflow node has no workflow chosen. The full message is `Call Workflow node "X" has no workflow selected — choose the deployed workflow (or set params.cf.binding)`.
+**Cause:** A Call Workflow or Call Function node picked a workflow or function on AwaitStep that has no successful deploy on the account you are deploying to. The deploy binds what is live there, so there is nothing to bind.
 
-**Fix:** Open the node and choose the workflow, then deploy again.
+**Fix:** Deploy the target to that account first, then deploy this one again. A save warns with the same message.
 
-## `Call Workflow nodes "A" and "B" both map to the Env binding "…"`
+## `<name> was deployed before AwaitStep kept its class`
 
-**Cause:** Two Sub-Workflow nodes resolve to the same Cloudflare binding name. The message ends with `rename one of the workflows`.
+**Cause:** The picked workflow's live deploy on that account is older than this version of AwaitStep, which now records the class each deploy exports. Cloudflare needs the class to bind it.
 
-**Fix:** Rename one of the two workflows, or set `params.cf.binding` on one node so the names differ. See [Sub-Workflows](../building-workflows/sub-workflows.md).
+**Fix:** Deploy the target to that account again, then this one.
+
+## `Call Workflow nodes "A" and "B" both use the binding "…" for different targets`
+
+**Cause:** Two call nodes reach different targets through the same Cloudflare binding name, usually because **Binding** under Advanced was set to the same name on both.
+
+**Fix:** Change **Binding** on one of them, or clear it to use the default, which never clashes. See [Call Workflow](../building-workflows/sub-workflows.md).
 
 ## `This calls "X", which is the one it is in`
 
 **Cause:** A Call Workflow or Call Function node names the workflow or function it sits in, by its id or by the name it is deployed as. Each run would start another run, with nothing to stop it. A save warns about it; a deploy, a test session and a local run refuse it.
 
-**Fix:** Point the node at a different workflow or function. To repeat work, use a [Loop](../building-workflows/loops.md) node instead. See [Sub-Workflows](../building-workflows/sub-workflows.md#calls-that-loop-back).
+**Fix:** Point the node at a different workflow or function. To repeat work, use a [Loop](../building-workflows/loops.md) node instead. See [Call Workflow](../building-workflows/sub-workflows.md#calls-that-loop-back).
 
 ---
 

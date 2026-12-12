@@ -155,7 +155,7 @@ export default withMermaid(
             { text: 'Triggering', link: '/building-workflows/triggering' },
             { text: 'Custom Routes', link: '/building-workflows/custom-routes' },
             {
-              text: 'Sub-Workflows',
+              text: 'Call Workflow',
               link: '/building-workflows/sub-workflows',
             },
           ],

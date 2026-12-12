@@ -332,20 +332,24 @@ const Fetch_user = await flow.step(
 
 ## sub_workflow
 
-Call another deployed workflow, optionally waiting for it to complete.
+Call another deployed workflow, optionally waiting for it to complete. The node is called **Call Workflow** on the canvas.
 
 **Config:**
 
-| Field               | Type         | Required | Default     | Description                                                                    |
-| ------------------- | ------------ | -------- | ----------- | ------------------------------------------------------------------------------ |
-| `workflowId`        | `string`     | yes      | none        | The target workflow's AwaitStep id or deployed name.                           |
-| `workflowName`      | `string`     | no       | none        | Provider export name, where the provider has one (Cloudflare: class name).     |
-| `input`             | `expression` | no       | none        | Expression for the params passed to the child workflow.                        |
-| `waitForCompletion` | `boolean`    | no       | `true`      | If true, blocks until the child workflow finishes.                             |
-| `timeout`           | `string`     | no       | `5 minutes` | Max time to wait for child completion (duration format).                       |
-| `params`            | `json`       | no       | none        | Provider-scoped settings, e.g. `{ "cf": { "binding": "ORDER_FULFILLMENT" } }`. |
-| `export`            | `boolean`    | no       | `true`      | **Return this value** in a function's response.                                |
-| `exportAs`          | `string`     | no       | none        | **Response key** for the returned value.                                       |
+| Field               | Type      | Required     | Default     | Description                                                                                   |
+| ------------------- | --------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
+| `target`            | `select`  | no           | `awaitstep` | **Deployed on**: `awaitstep` (picked here) or `cloudflare` (typed names).                     |
+| `workflowId`        | `string`  | on AwaitStep | none        | The picked workflow's AwaitStep id.                                                           |
+| `input`             | `code`    | no           | none        | **Sent as**: what the workflow starts with, written as an object.                             |
+| `waitForCompletion` | `boolean` | no           | `true`      | **Wait for it to finish.** Off, this workflow moves on once it starts.                        |
+| `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then this step fails.                                                      |
+| `params`            | `json`    | no           | none        | `params.cf`: `scriptName`, `workflowName`, `className` on Cloudflare; `binding`, `retention`. |
+| `export`            | `boolean` | no           | `true`      | **Return this value** in a function's response.                                               |
+| `exportAs`          | `string`  | no           | none        | **Response key** for the returned value.                                                      |
+
+**Deployed on.** On AwaitStep you pick a workflow from your workspace, or one another workspace of the project shares. A deploy binds it as its newest successful deploy on the same account left it, and is refused with "`<name>` isn't deployed to `<account>`. Deploy it there first." when it isn't live there; a save warns with the same message. On Cloudflare you type the Worker's name (Workers & Pages), the workflow's name (Workflows) and the class the Worker exports. Where the instance's call rules are strict there is no Cloudflare side.
+
+**Advanced.** `params.cf.binding` renames the variable the code calls it through (only to rename: the default never clashes). `params.cf.retention` is how long Cloudflare keeps its run records.
 
 **Output:** with `waitForCompletion` on, the child's output. With it off, the started instance (`{ instanceId }`).
 
@@ -354,8 +358,7 @@ Call another deployed workflow, optionally waiting for it to complete.
 ```typescript
 const Onboard__instance = await flow.step('Onboard (sub)--create', () =>
   flow.startWorkflow({
-    workflow: 'onboarding',
-    exportName: 'OnboardingWorkflow',
+    workflow: 'Vx3kPq9aBc2d',
     waitForCompletion: true,
   }),
 )
@@ -365,8 +368,7 @@ const Onboard = await flow.step(
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
     const status = await flow.workflowStatus(Onboard__instance.instanceId, {
-      workflow: 'onboarding',
-      exportName: 'OnboardingWorkflow',
+      workflow: 'Vx3kPq9aBc2d',
       waitForCompletion: true,
     })
     if (status.status === 'complete' || status.status === 'succeeded') return status.output
@@ -381,22 +383,23 @@ The provider's platform adapter maps those calls to its own primitive. On Cloudf
 
 ## sub_script
 
-Call another deployed function (`kind: 'script'`). The node is called **Call Script** on the canvas.
+Call another deployed function (`kind: 'script'`). The node is called **Call Function** on the canvas. Its **Deployed on** switch works as Call Workflow's: pick a function on AwaitStep, or type a Worker's name on Cloudflare.
 
 **Config:**
 
-| Field        | Type      | Required | Default           | Description                                                            |
-| ------------ | --------- | -------- | ----------------- | ---------------------------------------------------------------------- |
-| `scriptId`   | `string`  | yes      | none              | The target function's AwaitStep id or deployed name.                   |
-| `method`     | `select`  | yes      | `POST`            | HTTP method.                                                           |
-| `url`        | `string`  | yes      | `https://invoke/` | Placeholder URL. The called worker sees it as `request.url`.           |
-| `headers`    | `json`    | no       | none              | JSON object of request headers.                                        |
-| `body`       | `code`    | no       | none              | Request body. Used for POST, PUT, PATCH.                               |
-| `retryLimit` | `number`  | no       | `2`               | Max retry attempts.                                                    |
-| `timeout`    | `string`  | no       | none              | Per-attempt timeout.                                                   |
-| `params`     | `json`    | no       | none              | Provider-scoped settings, e.g. `{ "cf": { "binding": "MY_SCRIPT" } }`. |
-| `export`     | `boolean` | no       | `true`            | **Return this value** in a function's response.                        |
-| `exportAs`   | `string`  | no       | none              | **Response key** for the returned value.                               |
+| Field        | Type      | Required     | Default     | Description                                                                  |
+| ------------ | --------- | ------------ | ----------- | ---------------------------------------------------------------------------- |
+| `target`     | `select`  | no           | `awaitstep` | **Deployed on**: `awaitstep` (picked here) or `cloudflare` (a typed Worker). |
+| `scriptId`   | `string`  | on AwaitStep | none        | The picked function's AwaitStep id.                                          |
+| `method`     | `select`  | yes          | `POST`      | HTTP method.                                                                 |
+| `url`        | `string`  | yes          | `/`         | **Path**: the path the function sees on the request. A full URL also works.  |
+| `headers`    | `json`    | no           | none        | Sent with the request.                                                       |
+| `body`       | `code`    | no           | none        | Sent as JSON unless it is text. Used for POST, PUT, PATCH.                   |
+| `retryLimit` | `number`  | no           | `2`         | Max retry attempts (in a workflow; in a function it runs inline).            |
+| `timeout`    | `string`  | no           | none        | Per-attempt timeout.                                                         |
+| `params`     | `json`    | no           | none        | `params.cf.scriptName` (the Worker, on Cloudflare); `params.cf.binding`.     |
+| `export`     | `boolean` | no           | `true`      | **Return this value** in a function's response.                              |
+| `exportAs`   | `string`  | no           | none        | **Response key** for the returned value.                                     |
 
 **Generated code:**
 
@@ -404,6 +407,6 @@ Call another deployed function (`kind: 'script'`). The node is called **Call Scr
 const Pricing = await flow.step(
   'Pricing (call)',
   { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-  () => flow.callScript({ script: 'pricing-svc', method: 'GET', url: 'https://pricing/quote' }),
+  () => flow.callScript({ script: 'Pr1c1ngFn00x', method: 'GET', url: '/quote' }),
 )
 ```

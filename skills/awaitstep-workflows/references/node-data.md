@@ -263,7 +263,8 @@ most.
 {
   "type": "sub_workflow",
   "data": {
-    "workflowId": "awaitstep-onboarding",
+    "target": "awaitstep",
+    "workflowId": "Vx3kPq9aBc2d",
     "input": "fetch_order",
     "waitForCompletion": true,
     "timeout": "5 minutes"
@@ -271,12 +272,27 @@ most.
 }
 ```
 
-Calls another deployed workflow. `workflowId` is the target's AwaitStep id or
-deployed name, and `workflowName` the provider export name when it has one
-(Cloudflare: the exported workflow class). On Cloudflare `workflowId` names the
-target's Worker: `awaitstep-<id>` for an AwaitStep workflow; for one outside
-AwaitStep, the Worker that holds it, whose Cloudflare workflow must be named
-after `workflowName` in kebab case (`VendorPayments` → `Vendor-Payments`).
+Calls another deployed workflow. `target` says where it is deployed:
+
+- **`"awaitstep"`** (the default when left out): `workflowId` is the picked
+  workflow's AwaitStep id. A deploy binds the target as its newest successful
+  deploy on the same account left it (its Worker, workflow name and class),
+  and is refused with "<name> isn't deployed to <account>. Deploy it there
+  first." when it isn't live there. A save warns with the same message.
+- **`"cloudflare"`**: a workflow deployed outside AwaitStep, named in
+  `params.cf`: `scriptName` (the Worker's name in Workers & Pages),
+  `workflowName` (the workflow's name in Workflows) and `className` (the class
+  the Worker exports). All three are required; `workflowId` is ignored.
+
+```json
+{
+  "target": "cloudflare",
+  "params": {
+    "cf": { "scriptName": "billing", "workflowName": "charge-card", "className": "ChargeCard" }
+  }
+}
+```
+
 `input` is a code expression for the child's params. With the default
 `waitForCompletion: true` the node's value is the child's **output**; with
 `waitForCompletion: false` (or always in a Function) it is the instance handle
@@ -292,10 +308,9 @@ Without one the call resolves to `undefined`: use `waitForCompletion: false`
 when you only need the handle, or call a Function (`sub_script`) when you want
 a documented response.
 
-`params` carries provider settings the adapter reads: a Cloudflare binding name
-arrives as `params.cf.binding`, and other providers read their own key. Leave
-it out when the target is an AwaitStep workflow (`workflowId` names its Worker,
-`awaitstep-<id>`).
+`params.cf` also takes `binding`, to rename the variable the code calls it
+through (only to rename; the default never clashes), and `retention`, how long
+Cloudflare keeps the call's run records. Other providers read their own key.
 
 A call reaches what is in the caller's own workspace, and what another
 workspace of the same project has shared. It never reaches another project.
@@ -304,15 +319,18 @@ session and in a local run. The same holds for `sub_script`.
 
 ### `sub_script`
 
-Calls another deployed Function. Fields: `scriptId`, `method`, `url` (a
-placeholder the called Worker sees as its URL), `headers`, `body`, `retryLimit`,
-`timeout`, `params`. Provider settings live under `params.<provider>`; the
-Cloudflare adapter reads `params.cf.binding`. The value is the called
-Function's **parsed body** (JSON, else text). A reply that is not 2xx **throws** (`HttpError`, the status
-in its message) instead of returning the error body: in a workflow the step
-then retries (`retryLimit`, default 2), so the Function runs again; put the
-node in a `try_catch` to handle the failure. Exported from a Function by
-default.
+Calls another deployed Function. `target` works as for `sub_workflow`: on
+`"awaitstep"` (the default) `scriptId` is the picked Function's id; on
+`"cloudflare"` `params.cf.scriptName` is the Worker's name and nothing else is
+needed. Other fields: `method`, `url` (the path the Function sees, such as
+`/contacts`, default `/`; a full URL also works), `headers`, `body`,
+`retryLimit`, `timeout`, `params`. `params.cf.binding` renames its variable.
+The value is the called Function's **parsed body** (JSON, else text). A reply
+that is not 2xx **throws** (`HttpError`, the status in its message) instead of
+returning the error body: in a workflow the step then retries (`retryLimit`,
+default 2), so the Function runs again; put the node in a `try_catch` to handle
+the failure. In a Function it runs inline, with no retries. Exported from a
+Function by default.
 
 ### Registry and custom nodes
 

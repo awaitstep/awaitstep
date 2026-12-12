@@ -82,7 +82,7 @@ const My_step = await flow.step(
 )
 ```
 
-Retry settings exist on Step, durable HTTP, Call Script and registry nodes. See [Error Handling](./error-handling.md).
+Retry settings exist on Step, durable HTTP, Call Function and registry nodes. See [Error Handling](./error-handling.md).
 
 ## Inline steps
 

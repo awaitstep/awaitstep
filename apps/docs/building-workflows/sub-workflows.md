@@ -1,10 +1,10 @@
 ---
-title: Sub-Workflows
+title: Call Workflow
 ---
 
-# Sub-Workflows
+# Call Workflow
 
-The **Sub-Workflow** node spawns a separate deployed workflow as a child of the current one. This lets you compose large workflows from smaller, reusable pieces.
+The **Call Workflow** node starts a separate deployed workflow as a child of the current one. This lets you compose large workflows from smaller, reusable pieces.
 
 ## When to use sub-workflows
 
@@ -15,34 +15,30 @@ The **Sub-Workflow** node spawns a separate deployed workflow as a child of the 
 
 ## Configuration
 
-| Field               | Required | Description                                                                    |
-| ------------------- | -------- | ------------------------------------------------------------------------------ |
-| Workflow            | Yes      | The target workflow's AwaitStep id or deployed name.                           |
-| Export name         | No       | Provider export name, where the provider has one (Cloudflare: class name).     |
-| Input               | No       | The params passed to the child, written as an object literal.                  |
-| Wait for Completion | No       | Whether to pause the parent until the child finishes. On by default.           |
-| Timeout             | No       | Defaults to `5 minutes`. See the note below.                                   |
-| Provider params     | No       | Provider-scoped settings, e.g. `{ "cf": { "binding": "ORDER_FULFILLMENT" } }`. |
+The node's **Workflow** tab says where the workflow it calls is deployed. The other tabs open once it names one.
 
-The **Timeout** value is passed along with the call, but nothing in the generated code stops the wait when it passes. Do not rely on it to end a wait.
+**On AwaitStep** (the default): pick a workflow from this workspace, or one another workspace of the project shares. Each entry shows where it comes from and the accounts it is live on. Once picked, the line under the picker says which version is live where, with a link that opens it. The node stores the workflow's id, so renaming the target changes nothing.
 
-The canvas warns "Select a workflow to deploy" when **Workflow** is empty.
+**On Cloudflare**: a workflow deployed outside AwaitStep. Enter the **Worker name** (Workers & Pages), the **Workflow name** (Workflows) and the **Class name** the Worker exports. All three are needed. A Worker or workflow name AwaitStep deployed is refused here: pick it On AwaitStep instead. Where the instance's call rules are strict (Managed Cloud), there is no Cloudflare side.
+
+| Tab      | Field                 | Description                                                     |
+| -------- | --------------------- | --------------------------------------------------------------- |
+| Workflow | Deployed on           | On AwaitStep or On Cloudflare.                                  |
+| Input    | Sent as               | What the workflow starts with, written as an object.            |
+| Waiting  | Wait for it to finish | Off, this workflow moves on once it starts. On by default.      |
+| Waiting  | Give up after         | Defaults to `5 minutes`. See the note below.                    |
+| Advanced | Binding               | Renames the variable the code calls it through. Only to rename. |
+| Advanced | Retention             | How long Cloudflare keeps its run records.                      |
+
+The **Give up after** value is passed along with the call, but nothing in the generated code stops the wait when it passes. Do not rely on it to end a wait.
 
 The node is provider-neutral. The generated code calls the runtime's platform
 adapter (`flow.startWorkflow`, `flow.workflowStatus`); the provider decides how
 to start the child and read its status.
 
-### Cloudflare specifics
+### Deploying
 
-On Cloudflare the adapter derives a workflow binding from the **export name**
-(`OrderFulfillment` → `ORDER_FULFILLMENT`) unless `params.cf.binding` names it
-explicitly.
-
-**Workflow** names the target's Worker. For an AwaitStep workflow that is
-`awaitstep-<id>`, and its Cloudflare workflow has the same name, so renaming
-the target doesn't change it. For a workflow outside AwaitStep, name the Worker
-that holds it; its Cloudflare workflow must be named after the export name in
-kebab case (`VendorPayments` → `Vendor-Payments`).
+A workflow picked on AwaitStep is bound as its newest successful deploy on the account you deploy to. Deploy it there first: otherwise the deploy is refused with "`<name>` isn't deployed to `<account>`. Deploy it there first." A save warns with the same message, or with "`<name>` isn't deployed yet" when it is live nowhere.
 
 ## Generated code
 
@@ -51,8 +47,7 @@ kebab case (`VendorPayments` → `Vendor-Payments`).
 ```typescript
 const Order__instance = await flow.step('Order (s)--create', () =>
   flow.startWorkflow({
-    workflow: 'order-fulfillment',
-    exportName: 'OrderFulfillment',
+    workflow: 'Vx3kPq9aBc2d',
     input: { id: 1 },
     waitForCompletion: true,
   }),
@@ -63,8 +58,7 @@ const Order = await flow.step(
   { retries: { limit: 60, delay: '5 seconds', backoff: 'linear' } },
   async () => {
     const status = await flow.workflowStatus(Order__instance.instanceId, {
-      workflow: 'order-fulfillment',
-      exportName: 'OrderFulfillment',
+      workflow: 'Vx3kPq9aBc2d',
       input: { id: 1 },
       waitForCompletion: true,
     })
@@ -89,8 +83,7 @@ The second step polls the child. It retries up to 60 times with a 5-second delay
 ```typescript
 const Order__instance = await flow.step('Order (s)--create', () =>
   flow.startWorkflow({
-    workflow: 'order-fulfillment',
-    exportName: 'OrderFulfillment',
+    workflow: 'Vx3kPq9aBc2d',
     input: { id: 1 },
     waitForCompletion: false,
   }),
@@ -101,25 +94,23 @@ The parent continues immediately after creating the child instance, and the node
 
 ## Wrangler bindings <Badge type="warning" text="Cloudflare Only" />
 
-AwaitStep automatically generates the full Cloudflare Workflow binding in `wrangler.json` at deploy time. For a sub-workflow with class name `OrderFulfillment`, where the **Workflow** field holds `awaitstep-abc123`, the generated binding is:
+AwaitStep writes the Cloudflare Workflow binding into `wrangler.json` at deploy time. For a workflow picked on AwaitStep (id `Vx3kPq9aBc2d`, whose live deploy exports `OrderFulfillment`), the binding is named after its id, so two calls never clash:
 
 ```json
 {
   "workflows": [
-    { "binding": "WORKFLOW", "name": "parent-workflow", "class_name": "ParentWorkflow" },
+    { "binding": "WORKFLOW", "name": "awaitstep-parent", "class_name": "ParentWorkflow" },
     {
-      "binding": "ORDER_FULFILLMENT",
-      "name": "Order-Fulfillment",
+      "binding": "AWAITSTEP_WF_Vx3kPq9aBc2d",
+      "name": "awaitstep-vx3kpq9abc2d",
       "class_name": "OrderFulfillment",
-      "script_name": "awaitstep-abc123"
+      "script_name": "awaitstep-vx3kpq9abc2d"
     }
   ]
 }
 ```
 
-:::info
-`script_name` is whatever you entered in the **Workflow** field. Deploy the child before the parent: Cloudflare binds to a worker that exists. AwaitStep does not check this itself.
-:::
+On the Cloudflare side the binding comes from the class name (`ChargeCard` → `CHARGE_CARD`), with the Worker and workflow names you entered. **Binding** under Advanced renames either.
 
 ## Passing data in and out
 
@@ -139,7 +130,7 @@ When **Wait for Completion** is on, the node's value is the output Cloudflare re
 
 ## Error handling
 
-With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the sub-workflow node in a **Try/Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
+With **Wait for Completion** on, a child that errors or is terminated makes the parent's polling step throw a `NonRetryableError`, and the parent fails. Wrap the Call Workflow node in a **Try/Catch** node if you want to handle a failed child. With it off, the parent does not wait and does not see the child's failure.
 
 ## Calls that loop back
 

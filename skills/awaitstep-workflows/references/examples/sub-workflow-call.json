@@ -2,7 +2,7 @@
   "irVersion": 3,
   "metadata": {
     "name": "Billing sync",
-    "description": "Start billing detached and keep the handle.",
+    "description": "Start billing detached and keep the handle. workflowId is the billing workflow's id, from POST /workflows.",
     "version": 1,
     "createdAt": "2026-12-09T19:00:00.000Z",
     "updatedAt": "2026-12-09T19:00:00.000Z"
@@ -34,7 +34,8 @@
       "version": "1.0.0",
       "provider": "cloudflare",
       "data": {
-        "workflowId": "awaitstep-billing-sync",
+        "target": "awaitstep",
+        "workflowId": "Bq7xK2mNp4Rt",
         "input": "prepare.params",
         "waitForCompletion": false
       }

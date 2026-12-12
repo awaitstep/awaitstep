@@ -10,7 +10,7 @@ When a step throws an error, the platform retries it according to the step's ret
 
 ## Configuring retries on a step
 
-Retry settings exist on **Step**, durable **HTTP**, **Call Script** and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try/Catch take none. Open the node's settings and set the fields on its **Retries** tab:
+Retry settings exist on **Step**, durable **HTTP**, **Call Function** (in a workflow) and registry nodes. Branch, Loop, Parallel, Sleep, Wait for Event and Try/Catch take none. Open the node's settings and set the fields on its **Retries** tab:
 
 | Field       | Default       | Description                                   |
 | ----------- | ------------- | --------------------------------------------- |
