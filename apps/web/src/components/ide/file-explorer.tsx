@@ -23,7 +23,7 @@ import { useIdeLayoutStore } from '../../stores/ide-layout-store'
 import { useIdeExplorerStore } from '../../stores/ide-explorer-store'
 import { useIdeStore } from '../../stores/ide-store'
 import { useIdeStepsStore } from '../../stores/ide-steps-store'
-import { useWindowedRows } from '../../hooks/use-windowed-rows'
+import { useWindowedRows, windowedRowStyle } from '../../hooks/use-windowed-rows'
 import { appendsAfter } from '../../lib/ide/step-placements'
 import { RenameRow } from './file-explorer-rename'
 import { CreateRow } from './file-explorer-create'
@@ -546,8 +546,8 @@ export function FileExplorer({
                 key={row.key}
                 data-index={item.index}
                 ref={windowed.measureElement}
-                className="absolute left-0 top-0 w-full"
-                style={{ transform: `translateY(${item.start}px)` }}
+                className="absolute left-0 w-full"
+                style={windowedRowStyle(item.start)}
               >
                 {canEdit && row.kind === 'file' && row.path === renaming ? (
                   <RenameRow

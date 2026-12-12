@@ -71,6 +71,16 @@ interface WindowedRowsOptions {
 }
 
 /**
+ * Where a drawn row sits: set with `top`, never a `transform`. A transform
+ * makes the row the frame for anything `position: fixed` inside it, so a
+ * right-click menu anchored at the cursor would open offset by the row's
+ * own position.
+ */
+export function windowedRowStyle(start: number): { top: number } {
+  return { top: start }
+}
+
+/**
  * Draws only the rows in view (and a few either side), so a list of 2,000
  * steps puts a screenful of rows in the page rather than all of them. A row
  * found by its key can be scrolled into view and focused.
