@@ -8,7 +8,7 @@ AwaitStep deploys workflows to your Cloudflare account. You connect the account 
 
 ## Permissions
 
-The token needs these permissions. The **Add account** form lists the same ones, with **Write** where the dashboard shows **Edit**:
+The token needs these permissions. The **Add account** form lists the same ones:
 
 | Scope   | Resource           | Permission |
 | ------- | ------------------ | ---------- |
