@@ -7,18 +7,18 @@
 import { BUILTIN_NODE_COUNT, INTEGRATION_COUNT } from './integrations'
 
 export const META = {
-  title: 'AwaitStep: open-source durable workflows in TypeScript',
+  title: 'AwaitStep: the open-source visual builder for durable workflows',
   description:
-    'Move long-running work out of your app. Draw it on a canvas or write it in TypeScript, deploy it to your Cloudflare account and see every step of every run. Open source.',
+    'Build long-running work on a canvas and write TypeScript where you need it. Deploy it to your Cloudflare account, let failed steps retry on their own and see every step of every run. Open source.',
 }
 
 export const HERO = {
-  title: 'Durable workflows',
-  /** The word of the first line set in the accent: what the product is. */
-  titleMark: 'Durable',
+  title: 'Durable workflows,',
   /** The headline's second line. */
-  titleSecond: 'that finish.',
-  line: 'Failed steps retry on their own, on your Cloudflare account, until every run is done.',
+  titleSecond: 'by design.',
+  /** The word set in the accent, on either line: what sets the product apart. */
+  titleMark: 'design',
+  line: 'An open-source canvas for building long-running workflows, with TypeScript wherever you need it, deployed to your own Cloudflare account.',
   sceneSummary:
     'Ships launch from planets and fly through a line of space stations, one per step, the way runs move through a workflow. Most deliver; some fail at a step and retry on their own; a few are lost until you retry them.',
 }
@@ -32,7 +32,7 @@ export const STACK = {
  * lines it becomes (`link`), so pointing at one marks the other.
  */
 export const PAIR = {
-  title: 'Draw it, or write it. Same steps.',
+  title: 'Design it, or write it. Same steps.',
   line: 'The canvas and the code edit the same workflow. Switch whenever you like; nothing is lost.',
   /** The canvas, drawn as the dashboard draws it, on a 600 by 560 grid: each node's top-left
       corner, and the `link` that marks it and its lines in the code together. */
@@ -106,7 +106,7 @@ export const LOOP = {
   beats: [
     {
       title: 'Build it',
-      headline: 'Draw it, or write it.',
+      headline: 'Design it, or write it.',
       body: 'The canvas and the code edit the same steps, so you can switch at any time.',
       points: [
         'Built-in nodes and ready-made integrations',
