@@ -243,7 +243,10 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
   `enum` replaces the other text rules. `pattern` is RE2 syntax (no
   lookarounds or backreferences). `url` takes http(s) only. Names can't be
   `instanceId` or an object property such as `toString`; nesting stops at 8
-  levels.
+  levels. A pattern holds up to 500 characters, and a trigger's patterns up
+  to 1000 in all. A value checked against a pattern holds up to 1000
+  characters; one check matches up to 10000 in all.
+  An optional input sent as `null` counts as not sent and gets its default.
 - A trigger needs `http` or at least one schedule; save refuses one with
   neither. A workflow that needs no trigger leaves `trigger` out.
 - With `http`, the deployed URL takes that one method. POST, PUT and PATCH read
@@ -261,7 +264,12 @@ without one keeps the project's own `handlers/fetch.ts` and no schedules.
 - `schedules` replace the deploy configuration's `cronTriggers` on every
   deploy. Each schedule's `params` must pass the inputs.
 - The generated `awaitstep/trigger.ts` (read-only) exports `type Inputs`,
-  `readInputs(request)`, `runTrigger(env, params)` and the default handler.
+  `readInputs(request)`, `runTrigger(env, params)`, `runInputs(params)` and the
+  default handler.
+- A workflow checks every run's payload against the inputs in a first durable
+  step, `Check inputs`, defaults filled in, however the run starts: a Call Workflow node,
+  `env.WORKFLOW.create` in a handler, the API. A payload that breaks them fails
+  the run with `The inputs are not valid (<path>: <problem>)`.
 
 ## Runtime block
 

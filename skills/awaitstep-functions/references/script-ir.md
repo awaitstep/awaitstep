@@ -94,6 +94,9 @@ place imports. Do not import `#app/worker` from a handler; that creates a cycle.
   `retryLimit` and `timeout` do nothing, and the canvas shows no Retries tab
   for it. Pick what it calls (`target: "awaitstep"`, `scriptId`) or name a
   Worker (`target: "cloudflare"`, `params.cf.scriptName`), as in a workflow.
+  When the picked Function's trigger reads a JSON body and declares inputs,
+  `inputs` (one literal or `{{ }}` expression per input) is sent as the body
+  in place of `body`; see `sub_workflow` in the workflows skill's node data.
 - **Retry scope is one request.** `retryLimit`/`timeout` still apply to a step,
   but the request is the whole lifetime.
 - **Cloudflare only.** Deploying a Function needs the Cloudflare adapter.

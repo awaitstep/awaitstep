@@ -293,7 +293,29 @@ Calls another deployed workflow. `target` says where it is deployed:
 }
 ```
 
-`input` is a code expression for the child's params. With the default
+`input` is a code expression for the child's params. When the picked
+workflow's Trigger node declares inputs, set `inputs` instead: one entry per
+input, each a literal (`"pro"`, `3`, `true`, `["a"]`) or a `{{ }}` expression
+(`"{{lookup.email}}"`; a whole expression keeps its value's type, text around
+one makes a string). `inputs` wins over `input` when both are set, and only
+on `"awaitstep"`: on `"cloudflare"` the call sends `input`. The called
+workflow checks every run's inputs against its Trigger node and fills in
+defaults, however the run starts; inputs that break its rules fail the run
+before its first step. A save
+warns about a required input left out, a name the target doesn't take, and a
+literal its rules refuse; a deploy is refused when the call leaves out an
+input the target's version live on that account requires. Expressions are not
+checked. Keys must be input names (letters, digits, `_`, `$`).
+
+```json
+{
+  "target": "awaitstep",
+  "workflowId": "Vx3kPq9aBc2d",
+  "inputs": { "email": "{{lookup.email}}", "seats": 3 }
+}
+```
+
+With the default
 `waitForCompletion: true` the node's value is the child's **output**; with
 `waitForCompletion: false` (or always in a Function) it is the instance handle
 `{ instanceId }`. Set `export: true` (optionally `exportAs`) to return the
@@ -324,7 +346,10 @@ Calls another deployed Function. `target` works as for `sub_workflow`: on
 `"cloudflare"` `params.cf.scriptName` is the Worker's name and nothing else is
 needed. Other fields: `method`, `url` (the path the Function sees, such as
 `/contacts`, default `/`; a full URL also works), `headers`, `body`,
-`retryLimit`, `timeout`, `params`. `params.cf.binding` renames its variable.
+`inputs`, `retryLimit`, `timeout`, `params`. `inputs` works as on
+`sub_workflow` and becomes the JSON body (only for a method that sends one,
+and only for a Function whose trigger reads a JSON body; one that reads the
+query string takes its inputs in `url`). `params.cf.binding` renames its variable.
 The value is the called Function's **parsed body** (JSON, else text). A reply
 that is not 2xx **throws** (`HttpError`, the status in its message) instead of
 returning the error body: in a workflow the step then retries (`retryLimit`,
