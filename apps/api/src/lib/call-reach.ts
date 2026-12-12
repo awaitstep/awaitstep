@@ -13,6 +13,7 @@ import {
 } from '@awaitstep/ir'
 import type { ResolvedCallTargets } from '@awaitstep/codegen'
 import type { DatabaseAdapter } from '@awaitstep/db'
+import { callInputWarnings, missingInputsMessage, missingLiveInputs } from './call-inputs.js'
 import {
   deploymentNamesOf,
   instanceOperatedProviders,
@@ -166,24 +167,30 @@ export async function notLiveCalls(
 
 /**
  * What a save says of the workflow's calls: those out of its reach, then
- * picked targets not deployed where it is. Two statements, made together.
+ * picked targets not deployed where it is, then inputs a call set as a form
+ * leaves out or gets wrong. Three statements, made together.
  */
 export async function callWarnings(
   db: Pick<
     DatabaseAdapter,
-    'listUnreachableCallTargets' | 'hasAccountOutsideProviders' | 'listCallTargetsNotLive'
+    | 'listUnreachableCallTargets'
+    | 'hasAccountOutsideProviders'
+    | 'listCallTargetsNotLive'
+    | 'listCallTargetInputs'
   >,
   workflowId: string,
   organizationId: string,
   ir: Pick<ArtifactIR, 'nodes'>,
 ): Promise<UnreachableCall[]> {
-  const [unreachable, notLive] = await Promise.all([
+  const [unreachable, notLive, inputs] = await Promise.all([
     unreachableCalls(db, workflowId, organizationId, ir),
     notLiveCalls(db, workflowId, organizationId, ir),
+    callInputWarnings(db, workflowId, organizationId, ir),
   ])
   // A target out of reach is said once, as that.
   const refused = new Set(unreachable.map((call) => call.nodeId))
-  return [...unreachable, ...notLive.filter((call) => !refused.has(call.nodeId))]
+  const kept = (call: UnreachableCall) => !refused.has(call.nodeId)
+  return [...unreachable, ...notLive.filter(kept), ...inputs.filter(kept)]
 }
 
 /** What a deploy binds its picked call targets to, or why it can't. */
@@ -192,8 +199,9 @@ export type DeployCalls = { resolved: ResolvedCallTargets } | { problems: Unreac
 /**
  * Each picked call target of `ir` as its newest successful deploy on the
  * deploy's account left it: what it was deployed as and, for a workflow, the
- * class it exports. A target that isn't live there, or is the wrong kind, is
- * a problem the deploy is refused with. One statement, and none when nothing is picked.
+ * class it exports. A target that isn't live there, is the wrong kind, or
+ * whose live version requires an input a call set as a form leaves out, is a
+ * problem the deploy is refused with. One statement, and none when nothing is picked.
  */
 export async function resolveDeployCalls(
   db: Pick<DatabaseAdapter, 'resolveCallTargets'>,
@@ -230,6 +238,12 @@ export async function resolveDeployCalls(
     }
     if (!row.serviceName) {
       problem(notLiveCallMessage(row.name, account.name))
+      continue
+    }
+    // A call set as a form must send what the version live there requires.
+    const missing = node ? missingLiveInputs(node, row) : []
+    if (missing.length > 0) {
+      problem(missingInputsMessage(`${row.name} on ${account.name}`, missing))
       continue
     }
     // Whether the provider can bind it as it was deployed (a Cloudflare workflow needs its class) is the

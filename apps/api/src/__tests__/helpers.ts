@@ -641,6 +641,20 @@ function liveTriggerOf(versionId: string | null): string | null {
   return trigger === undefined ? null : JSON.stringify(trigger)
 }
 
+/** A stored version's Trigger node, as the call reads take it: its inputs and HTTP method. */
+function versionTrigger(versionId: string | null | undefined): {
+  inputs: unknown[] | null
+  method: string | null
+} {
+  const text = liveTriggerOf(versionId ?? null)
+  if (!text) return { inputs: null, method: null }
+  const trigger = JSON.parse(text) as { inputs?: unknown; http?: { method?: string } }
+  return {
+    inputs: Array.isArray(trigger.inputs) ? trigger.inputs : null,
+    method: trigger.http?.method ?? null,
+  }
+}
+
 /** What an installed bundle calls its node, as the real delete reads it from the stored JSON. */
 function bundleNodeName(bundle: string): string | null {
   try {
@@ -1455,6 +1469,7 @@ const mockDb: DatabaseAdapter = {
       const wf = store.workflows.get(id)
       if (!wf || !reaches(caller, wf)) return []
       const live = newestLive(id, connectionId)
+      const trigger = versionTrigger(live?.versionId)
       return [
         {
           id,
@@ -1463,8 +1478,20 @@ const mockDb: DatabaseAdapter = {
           serviceName: live?.serviceName ?? null,
           deployedName: live?.deployedName ?? null,
           entryClass: live?.entryClass ?? null,
+          liveInputs: trigger.inputs,
+          liveMethod: trigger.method,
         },
       ]
+    })
+  },
+  async listCallTargetInputs(workflowId, _organizationId, ids, kind) {
+    const caller = store.workflows.get(workflowId)
+    if (!caller) return []
+    return [...new Set(ids)].flatMap((id) => {
+      const wf = store.workflows.get(id)
+      if (!wf || !reaches(caller, wf) || (kind !== undefined && wf.kind !== kind)) return []
+      const trigger = versionTrigger(wf.currentVersionId)
+      return [{ id, name: wf.name, kind: wf.kind as 'workflow' | 'script', ...trigger }]
     })
   },
   async listCallTargetsNotLive(workflowId, _organizationId, ids) {

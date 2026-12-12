@@ -238,6 +238,62 @@ describe('prepareDeploy', () => {
       const refused = await deploy()
       expect(isDeployError(refused) && refused).toMatchObject({ status: 400, error: message })
     })
+
+    describe('whose live version requires inputs', () => {
+      const EMAIL = { name: 'email', type: 'string' }
+      // Score lead's version live on CF takes an email; its current one takes nothing.
+      beforeEach(async () => {
+        await mockDb.createVersion({
+          id: 'v-wf-score',
+          workflowId: 'wf-score',
+          ir: JSON.stringify({ ...validIR, trigger: { inputs: [EMAIL] } }),
+        })
+        await liveOnCf('wf-score', { deployedName: 'awaitstep-wf-score', entryClass: 'ScoreLead' })
+        await liveOnCf('fn-crm', {})
+      })
+
+      const callingWith = (data: Record<string, unknown>) => {
+        const ir = calling({})
+        Object.assign(ir.nodes[1]!.data, data)
+        patchStoredVersion('v-1', { ir: JSON.stringify(ir) })
+      }
+
+      it('refuses a call set as a form that leaves one out, naming it and the account', async () => {
+        callingWith({ inputs: { colour: 'red' } })
+        const refused = await deploy()
+        expect(isDeployError(refused) && refused).toMatchObject({
+          status: 400,
+          error: 'Score lead on CF needs "email", which this call leaves out.',
+        })
+      })
+
+      it.each([
+        ['reads a JSON body', 'POST', 'CRM push on CF needs "email", which this call leaves out.'],
+        ['reads the query string', 'GET', null],
+      ])('checks a Call Function to a function that %s', async (_, method, error) => {
+        await mockDb.createVersion({
+          id: 'v-fn-crm',
+          workflowId: 'fn-crm',
+          ir: JSON.stringify({ ...validIR, trigger: { inputs: [EMAIL], http: { method } } }),
+        })
+        await liveOnCf('fn-crm', {})
+        const ir = calling({})
+        Object.assign(ir.nodes[1]!.data, { inputs: { email: '{{trigger.email}}' } })
+        Object.assign(ir.nodes[2]!.data, { inputs: {} })
+        patchStoredVersion('v-1', { ir: JSON.stringify(ir) })
+        const prepared = await deploy()
+        expect(isDeployError(prepared) ? prepared.error : null).toBe(error)
+      })
+
+      it.each([
+        ['sends it', { inputs: { email: '{{trigger.email}}' } }],
+        ['is written as code', { input: '{ email: "a@b.co" }' }],
+      ])('deploys a call that %s', async (_, data) => {
+        callingWith(data)
+        const prepared = await deploy()
+        expect(isDeployError(prepared) ? prepared.error : null).toBeNull()
+      })
+    })
   })
 
   describe('where its runs are reported', () => {
