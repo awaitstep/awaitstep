@@ -76,7 +76,8 @@ function readImage(
 
 /**
  * What each kind may hold: a launch shows a picture and its points, a short
- * note is a sentence or two, a fixes note is its lists.
+ * note is a sentence or two, a fixes note is its lists. Fixes and smaller
+ * improvements live only in a fixes note.
  */
 function checkKind(
   kind: ReleaseKind,
@@ -92,6 +93,14 @@ function checkKind(
   if (kind !== 'launch' && items.some((item) => item.lead))
     fail('only a launch’s points have a **bold lead**')
   if ((kind === 'launch' || kind === 'feature') && !link) fail(`a ${kind} needs a link`)
+  // A note of its own is for something new or a major change; every fix and
+  // smaller improvement is a point in the open fixes note.
+  if (tag === 'fixed' && kind !== 'fixes')
+    fail('a fix is a point in the fixes note, not a note of its own')
+  if (tag === 'improved' && kind === 'short')
+    fail('a small improvement is a point in the fixes note, not a short note')
+  if (tag === 'improved' && kind === 'feature' && !image)
+    fail('an improved feature needs a screenshot; a smaller change is a point in the fixes note')
   switch (kind) {
     case 'launch':
       if (!image) fail('a launch needs a screenshot (image, imageAlt)')

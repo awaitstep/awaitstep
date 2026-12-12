@@ -238,6 +238,34 @@ describe('the four kinds of note', () => {
     ).toThrow(message)
   })
 
+  it.each([
+    [
+      'a short fix',
+      { kind: 'short', tag: 'fixed', link: '', linkLabel: '' },
+      'not a note of its own',
+    ],
+    ['a feature fix', { kind: 'feature', tag: 'fixed', ...shot }, 'not a note of its own'],
+    ['a launch fix', { kind: 'launch', tag: 'fixed', ...shot }, 'not a note of its own'],
+    [
+      'a short improvement',
+      { kind: 'short', tag: 'improved', link: '', linkLabel: '' },
+      'not a short note',
+    ],
+    [
+      'an improved feature without a screenshot',
+      { kind: 'feature', tag: 'improved' },
+      'needs a screenshot',
+    ],
+  ])('sends %s to the fixes note', (_name, overrides, message) => {
+    const body = overrides.kind === 'launch' ? 'S.\n\n- a\n- b' : 'S.'
+    expect(() => parseFragment('x', fragment(overrides, body), images)).toThrow(message)
+  })
+
+  it('keeps an improved feature with a screenshot as a note of its own', () => {
+    const note = parseFragment('x', fragment({ kind: 'feature', tag: 'improved', ...shot }), images)
+    expect(note).toMatchObject({ kind: 'feature', tag: 'improved' })
+  })
+
   it('rejects a link label without a link', () => {
     expect(() => parseFragment('x', fragment({ kind: 'short', link: '' }, 'S.'))).toThrow(
       'linkLabel without a link',
