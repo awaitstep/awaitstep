@@ -197,7 +197,7 @@ describe('source routes', () => {
   })
 
   describe('GET /source with an unconfigured node', () => {
-    // A sub_script with no worker selected no longer emits a syntax error —
+    // A sub_script with no function picked no longer emits a syntax error —
     // the primitive call is valid — but the workflow still has to open, with
     // the IR finding that names the node.
     const irWithEmptyBinding = {
@@ -211,7 +211,7 @@ describe('source routes', () => {
           position: { x: 200, y: 0 },
           version: '1.0.0',
           provider: 'cloudflare',
-          data: { workerName: '', method: 'POST', url: 'https://invoke/' },
+          data: { target: 'awaitstep', scriptId: '', method: 'POST', url: '/' },
         },
       ],
       edges: [{ id: 'e1', source: 'step-1', target: 'call' }],
@@ -241,7 +241,7 @@ describe('source routes', () => {
       // generated code is still shown, and names the binding it resolved.
       const ir = body.diagnostics.find((d) => d.source === 'ir')
       expect(ir).toMatchObject({ nodeId: 'call' })
-      expect(ir!.message).toContain('no script selected')
+      expect(ir!.message).toContain('Pick a function to call.')
 
       const workflow = body.files.find((f) => f.path === 'awaitstep/workflow.ts')!
       expect(workflow.source).toContain('flow.callScript({ script: "",')

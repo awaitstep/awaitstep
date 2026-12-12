@@ -211,6 +211,27 @@ function syncPlace(workflowId: string) {
   }
 }
 
+/** The call reach rule: the same project, and the same workspace or shared to it. */
+function reaches(
+  caller: { projectId: string; workspaceId: string },
+  wf: { projectId: string; workspaceId: string; sharedAt: string | null },
+): boolean {
+  return (
+    caller.projectId === wf.projectId &&
+    (caller.workspaceId === wf.workspaceId || wf.sharedAt !== null)
+  )
+}
+
+/** A workflow's newest successful deploy on an account: what is live there. */
+function newestLive(workflowId: string, connectionId: string) {
+  return [...store.deployments.values()]
+    .filter(
+      (d) =>
+        d.workflowId === workflowId && d.connectionId === connectionId && d.status === 'success',
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+}
+
 function now() {
   return new Date().toISOString()
 }
@@ -1390,6 +1411,10 @@ const mockDb: DatabaseAdapter = {
     const asked = [...new Set(names)]
     const known = (name: string) => (caller ? store.workflows.get(name) : undefined)
     return {
+      ids: asked.flatMap((name) => {
+        const wf = known(name)
+        return wf ? [{ id: wf.id, name: wf.name, kind: wf.kind }] : []
+      }),
       self: asked.filter((name) => name === workflowId && caller !== undefined),
       unknown: asked.filter((name) => !known(name)),
       unreachable: asked.filter((name) => {
@@ -1399,6 +1424,64 @@ const mockDb: DatabaseAdapter = {
         return !(target.projectId === caller.projectId && near)
       }),
     }
+  },
+  async listCallOptions(workflowId, _organizationId, kind) {
+    const caller = store.workflows.get(workflowId)
+    if (!caller) return []
+    return [...store.workflows.values()]
+      .filter((wf) => wf.id !== workflowId && wf.kind === kind && reaches(caller, wf))
+      .map((wf) => ({
+        id: wf.id,
+        name: wf.name,
+        sharedFrom:
+          wf.workspaceId === caller.workspaceId
+            ? null
+            : (store.workspaces.get(wf.workspaceId)?.name ?? null),
+        workspaceSlug: store.workspaces.get(wf.workspaceId)?.slug ?? '',
+        liveOn: [...store.connections.values()].flatMap((connection) => {
+          const live = newestLive(wf.id, connection.id)
+          return live ? [{ account: connection.name, version: live.versionNumber }] : []
+        }),
+      }))
+  },
+  async getCallOption(workflowId, organizationId, kind, id) {
+    const options = await this.listCallOptions(workflowId, organizationId, kind)
+    return options.find((option) => option.id === id) ?? null
+  },
+  async resolveCallTargets(workflowId, _organizationId, connectionId, ids) {
+    const caller = store.workflows.get(workflowId)
+    if (!caller) return []
+    return [...new Set(ids)].flatMap((id) => {
+      const wf = store.workflows.get(id)
+      if (!wf || !reaches(caller, wf)) return []
+      const live = newestLive(id, connectionId)
+      return [
+        {
+          id,
+          name: wf.name,
+          kind: wf.kind as 'workflow' | 'script',
+          serviceName: live?.serviceName ?? null,
+          deployedName: live?.deployedName ?? null,
+          entryClass: live?.entryClass ?? null,
+        },
+      ]
+    })
+  },
+  async listCallTargetsNotLive(workflowId, _organizationId, ids) {
+    const caller = store.workflows.get(workflowId)
+    if (!caller) return []
+    const accounts = [...store.connections.values()]
+    return [...new Set(ids)].flatMap((id) => {
+      const wf = store.workflows.get(id)
+      if (!wf || !reaches(caller, wf)) return []
+      const missingOn = accounts
+        .filter((c) => newestLive(workflowId, c.id) && !newestLive(id, c.id))
+        .map((c) => c.name)
+      const liveAnywhere = accounts.some((c) => newestLive(id, c.id))
+      return !liveAnywhere || missingOn.length > 0
+        ? [{ id, name: wf.name, missingOn, liveAnywhere }]
+        : []
+    })
   },
   async hasAccountOutsideProviders(workflowId, providers, connectionId) {
     // The fake keeps no project lists: one narrowed to some projects stands for this project's alone.
@@ -2564,6 +2647,7 @@ const mockDb: DatabaseAdapter = {
       connectionId: data.connectionId ?? null,
       serviceUrl: data.serviceUrl ?? null,
       deployedName: data.deployedName ?? null,
+      entryClass: null,
       error: data.error ?? null,
       configSnapshot: data.configSnapshot ?? null,
       createdBy: data.createdBy ?? null,
@@ -2611,6 +2695,7 @@ const mockDb: DatabaseAdapter = {
       serviceName: '',
       serviceUrl: null,
       deployedName: null,
+      entryClass: null,
       status: 'deploying',
       error: null,
       configSnapshot: data.configSnapshot ?? null,
@@ -2639,6 +2724,7 @@ const mockDb: DatabaseAdapter = {
       serviceName: outcome.serviceName ?? '',
       serviceUrl: outcome.serviceUrl ?? null,
       deployedName: outcome.deployedName ?? null,
+      entryClass: outcome.entryClass ?? null,
       error: outcome.error ?? null,
       createdAt: now(),
     })

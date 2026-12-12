@@ -29,7 +29,11 @@ describe('call warnings', () => {
         position: { x: 0, y: 0 },
         version: '1.0.0',
         provider: 'cloudflare',
-        data: { target: kind, workflowId: target },
+        data: {
+          target: kind,
+          workflowId: target,
+          params: { cf: { scriptName: 'billing', workflowName: 'charge', className: 'Charge' } },
+        },
       },
     ],
     edges: [],
@@ -65,6 +69,47 @@ describe('call warnings', () => {
     })
   }
 
+  // Typed on the Cloudflare side, a name AwaitStep deployed would be bound past the reach check: Order
+  // Flow's Worker or workflow name (on Cloudflare the same), or another project's, never reaches a deploy
+  // that way.
+  it.each([
+    [
+      'its Worker',
+      { scriptName: 'awaitstep-wf-order', workflowName: 'charge' },
+      'awaitstep-wf-order',
+      'which AwaitStep deploys',
+    ],
+    [
+      'its workflow name',
+      { scriptName: 'billing', workflowName: 'AwaitStep-WF-Order' },
+      'AwaitStep-WF-Order',
+      'which AwaitStep deploys',
+    ],
+    [
+      'another project’s workflow name',
+      { scriptName: 'billing', workflowName: 'awaitstep-wf-far' },
+      'awaitstep-wf-far',
+      'which it cannot reach',
+    ],
+  ])('warns when the Cloudflare side types %s', async (_, names, named, said) => {
+    await h.seed.workflow('wf-far', 'p-202', 'ws-202', 'Far Flow')
+    await h.db.insert(h.schema.deployments).values([
+      { id: 'd-order', workflowId: 'wf-order', serviceName: 'awaitstep-wf-order', deployedName: 'awaitstep-wf-order', status: 'success', createdAt: T0 }, // prettier-ignore
+      { id: 'd-far', workflowId: 'wf-far', serviceName: 'awaitstep-wf-far', deployedName: 'awaitstep-wf-far', status: 'success', createdAt: T0 }, // prettier-ignore
+    ])
+    const ir = callIr('', 'cloudflare')
+    ir.nodes[0]!.data.params = { cf: { ...names, className: 'Charge' } }
+    const res = await save({ ir })
+    expect(res.status).toBe(201)
+    const { warnings } = await res.json()
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        nodeId: 'call-1',
+        message: expect.stringContaining(`"${named}", ${said}`),
+      }),
+    ])
+  })
+
   it('records what a save picks on AwaitStep, replacing what the last save picked', async () => {
     expect((await save({ ir: callIr('wf-order') })).status).toBe(201)
     expect(await callers('wf-order')).toEqual({
@@ -75,6 +120,51 @@ describe('call warnings', () => {
     // The next save picks nothing the API records: the old call is gone.
     expect((await save({ ir: callIr('wf-order', 'cloudflare') })).status).toBe(200)
     expect(await callers('wf-order')).toEqual({ count: 0, first: [] })
+  })
+
+  it('lists what a call node may pick: its own workspace first, then what others share', async () => {
+    await share(true)
+    const ops = await read(
+      'u-ama',
+      '/workflows/wf-ops/page/call-options?projectId=p-101&kind=workflow',
+    )
+    expect(ops).toEqual({
+      status: 200,
+      body: [
+        {
+          id: 'wf-sales',
+          name: 'In sales',
+          sharedFrom: 'Sales',
+          workspaceSlug: 'sales',
+          liveOn: [],
+        },
+      ],
+    })
+    const sales = await read(
+      'u-ama',
+      '/workflows/wf-sales/page/call-options?projectId=p-101&kind=workflow',
+    )
+    // Order Flow is in Sales; Ops's workflow is not shared, and the caller is never listed.
+    expect(sales.body.map((option: { id: string }) => option.id)).toEqual(['wf-order'])
+    const picked = await read(
+      'u-ama',
+      '/workflows/wf-ops/page/call-picked?projectId=p-101&kind=workflow&id=wf-sales',
+    )
+    // Only what the closed picker shows.
+    expect(Object.keys(picked.body).sort()).toEqual(['id', 'liveOn', 'name', 'workspaceSlug'])
+    expect(picked.body).toMatchObject({ id: 'wf-sales', name: 'In sales', workspaceSlug: 'sales' })
+    // Out of reach once unshared: nothing to show.
+    await share(false)
+    const gone = await read(
+      'u-ama',
+      '/workflows/wf-ops/page/call-picked?projectId=p-101&kind=workflow&id=wf-sales',
+    )
+    expect(gone).toEqual({ status: 200, body: null })
+    const wrong = await read(
+      'u-ama',
+      '/workflows/wf-sales/page/call-options?projectId=p-101&kind=both',
+    )
+    expect(wrong.status).toBe(422)
   })
 
   it('leaves the recorded calls alone when a save is refused', async () => {

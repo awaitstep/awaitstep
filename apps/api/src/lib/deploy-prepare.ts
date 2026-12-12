@@ -13,6 +13,8 @@ import { workflowRowOf } from './workflow-row.js'
 import type { WranglerDeployer } from '@awaitstep/provider-cloudflare'
 import type { AppNodeRegistry } from './node-registry.js'
 import { prepareWorkflow, isPrepareError } from './workflow-prepare.js'
+import { resolveDeployCalls } from './call-reach.js'
+import { storedDocument } from './version-save.js'
 import { triggerSchedulesFromIr } from './schedule-config.js'
 import { resolveProvider } from './provider-resolver.js'
 import { signReportToken } from './run-report-token.js'
@@ -164,42 +166,65 @@ export async function prepareDeploy(
   // an earlier deploy was given stops with that deploy. No secret: the token is this API's signature over it.
   const deploymentId = nanoid()
   const reportKey = reports && rawVersion ? deploymentId : undefined
-  const prepared = await prepareWorkflow({
-    db,
-    workflow,
-    organizationId,
-    projectId,
-    nodeRegistry: input.nodeRegistry,
-    versionId: input.versionId,
-    // The row read above, the asked version or the current one, so the
-    // prepare reads it no second time. Null only when the id names no row,
-    // which the prepare answers with its own 404; passing it through would
-    // claim the row was never asked for.
-    ...(rawVersion && { version: rawVersion }),
-    provider: connection.provider,
-    connectionId: connection.id,
-    deploymentConfig: resolvedConfig.config,
-    ...(reports &&
-      rawVersion &&
-      reportKey && {
-        deployEnv: {
-          [REPORT_URL_VAR]: { value: reports.url, isSecret: false },
-          [REPORT_TOKEN_VAR]: {
-            value: await signReportToken(reports.secret, {
-              organizationId,
-              workflowId: workflow.id,
-              connectionId,
-              versionId: rawVersion.id,
-              versionNumber: rawVersion.version,
-              key: reportKey,
-            }),
-            isSecret: true,
+  // What its picked call targets are live as on this account waits on nothing the prepare does: their
+  // ids are in the version read above. Read beside it.
+  const storedIr = rawVersion ? storedDocument(rawVersion.ir) : null
+  const [prepared, calls] = await Promise.all([
+    prepareWorkflow({
+      db,
+      workflow,
+      organizationId,
+      projectId,
+      nodeRegistry: input.nodeRegistry,
+      versionId: input.versionId,
+      // The row read above, the asked version or the current one, so the
+      // prepare reads it no second time. Null only when the id names no row,
+      // which the prepare answers with its own 404; passing it through would
+      // claim the row was never asked for.
+      ...(rawVersion && { version: rawVersion }),
+      provider: connection.provider,
+      connectionId: connection.id,
+      deploymentConfig: resolvedConfig.config,
+      ...(reports &&
+        rawVersion &&
+        reportKey && {
+          deployEnv: {
+            [REPORT_URL_VAR]: { value: reports.url, isSecret: false },
+            [REPORT_TOKEN_VAR]: {
+              value: await signReportToken(reports.secret, {
+                organizationId,
+                workflowId: workflow.id,
+                connectionId,
+                versionId: rawVersion.id,
+                versionNumber: rawVersion.version,
+                key: reportKey,
+              }),
+              isSecret: true,
+            },
           },
-        },
-      }),
-  })
+        }),
+    }),
+    storedIr
+      ? resolveDeployCalls(
+          db,
+          workflow.id,
+          organizationId,
+          { id: connection.id, name: connection.name },
+          storedIr,
+        )
+      : Promise.resolve({ resolved: {} }),
+  ])
 
   if (isPrepareError(prepared)) return prepared
+  // Each target is bound as it is live on this account; one that isn't, Cloudflare can't bind.
+  if ('problems' in calls) {
+    const [first, ...rest] = calls.problems
+    return {
+      error: first!.message,
+      status: 400,
+      ...(rest.length > 0 && { details: calls.problems }),
+    }
+  }
 
   // The adapter the deploy itself runs through: same provider and the same
   // merged template resolver the prepare generated with, plus the deployer.
@@ -222,6 +247,7 @@ export async function prepareDeploy(
       ...(appName && { packageName: appName }),
       ...(prepared.ir.runtime?.triggerCode && { triggerCode: prepared.ir.runtime.triggerCode }),
       deploymentConfig: resolvedConfig.config,
+      callTargets: calls.resolved,
     },
     envVars: prepared.envVars,
   }

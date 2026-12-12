@@ -75,8 +75,8 @@ describe('a strict prepare', () => {
   })
 
   it('refuses a node the provider cannot deploy as configured', async () => {
-    // A sub_script with no worker selected: the graph is schema-valid, so
-    // only the provider's own validation catches it.
+    // A sub_script with no function picked: the graph is schema-valid, so
+    // only the IR's node checks catch it.
     const prepared = await prepareStoredIr({
       ...validIR,
       nodes: [
@@ -88,7 +88,7 @@ describe('a strict prepare', () => {
           position: { x: 200, y: 0 },
           version: '1.0.0',
           provider: 'cloudflare',
-          data: { workerName: '', method: 'POST', url: 'https://invoke/' },
+          data: { target: 'awaitstep', scriptId: '', method: 'POST', url: '/' },
         },
       ],
       edges: [{ id: 'e1', source: 'step-1', target: 'call' }],
@@ -96,7 +96,7 @@ describe('a strict prepare', () => {
     expect(isPrepareError(prepared) && prepared.error).toBe('IR validation failed')
     expect(isPrepareError(prepared) && prepared.status).toBe(400)
     const details = isPrepareError(prepared) ? (prepared.details as { message: string }[]) : []
-    expect(details.some((d) => d.message.includes('no script selected'))).toBe(true)
+    expect(details.some((d) => d.message.includes('Pick a function to call.'))).toBe(true)
   })
 
   it('names the file of code that will not compile', async () => {
@@ -330,6 +330,7 @@ describe('a strict prepare', () => {
     )
   })
   describe('a workflow that calls another', () => {
+    // A workflow id is picked on AwaitStep; anything else is a Worker typed on the Cloudflare side.
     const calling = (target: string) => ({
       ...validIR,
       nodes: [
@@ -338,7 +339,15 @@ describe('a strict prepare', () => {
           id: 'call',
           type: 'sub_workflow',
           name: 'Call it',
-          data: { workflowId: target, workflowName: 'OtherWorkflow', waitForCompletion: false },
+          data: target.startsWith('wf-')
+            ? { target: 'awaitstep', workflowId: target, waitForCompletion: false }
+            : {
+                target: 'cloudflare',
+                params: {
+                  cf: { scriptName: target, workflowName: 'other', className: 'OtherWorkflow' },
+                },
+                waitForCompletion: false,
+              },
         },
       ],
       entryNodeId: 'call',
@@ -400,6 +409,16 @@ describe('a strict prepare', () => {
 
     it('does not judge a name that is no workflow here', async () => {
       expect(isPrepareError(await prepareStoredIr(calling('someone-elses-worker')))).toBe(false)
+    })
+
+    it('refuses a picked id that is no workflow here any more, saying to pick again', async () => {
+      const refused = await prepareStoredIr(calling('wf-deleted'))
+      expect(isPrepareError(refused) && refused).toMatchObject({
+        status: 400,
+        error:
+          'This calls "wf-deleted", which isn’t on AwaitStep any more. Pick what to call again.',
+        diagnostics: [{ source: 'ir', nodeId: 'call' }],
+      })
     })
 
     describe('where calls are strict', () => {
@@ -475,6 +494,33 @@ describe('a strict prepare', () => {
         expect(isPrepareError(await prepareStoredIr(outside, 'cloudflare', onOrg))).toBe(true)
         const onOwn = { connectionId: 'conn-own' }
         expect(isPrepareError(await prepareStoredIr(outside, 'cloudflare', onOwn))).toBe(false)
+      })
+
+      // Workflow names are unique per Cloudflare account: a typed one could reach another tenant's workflow
+      // whatever Worker is typed beside it.
+      it('refuses a typed workflow name deployed as AwaitStep’s, beside a Worker it allows', async () => {
+        await connectOwnAccount()
+        const onOwn = { connectionId: 'conn-own' }
+        expect(isPrepareError(await prepareStoredIr(outside, 'cloudflare', onOwn))).toBe(false)
+        const ir = calling('someone-elses-worker')
+        ir.nodes[0]!.data = {
+          target: 'cloudflare',
+          waitForCompletion: false,
+          params: {
+            cf: {
+              scriptName: 'someone-elses-worker',
+              workflowName: 'awaitstep-tenant-b',
+              className: 'Other',
+            },
+          },
+        }
+        const refused = await prepareStoredIr(ir, 'cloudflare', onOwn)
+        expect(isPrepareError(refused) && refused).toMatchObject({
+          status: 400,
+          diagnostics: [
+            { nodeId: 'call', message: expect.stringContaining('"awaitstep-tenant-b"') },
+          ],
+        })
       })
 
       it('refuses an unknown name deployed as AwaitStep’s, even on the project’s own account', async () => {

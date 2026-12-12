@@ -124,7 +124,16 @@ describe('version routes', () => {
             id: 'call',
             type: 'sub_workflow',
             name: 'Call it',
-            data: { workflowId: target, workflowName: 'OtherWorkflow', waitForCompletion: false },
+            // A workflow id is picked on AwaitStep; anything else is a Worker typed on the Cloudflare side.
+            data: target.startsWith('wf-')
+              ? { target: 'awaitstep', workflowId: target, waitForCompletion: false }
+              : {
+                  target: 'cloudflare',
+                  params: {
+                    cf: { scriptName: target, workflowName: 'other', className: 'OtherWorkflow' },
+                  },
+                  waitForCompletion: false,
+                },
           },
         ],
         entryNodeId: 'call',
@@ -148,6 +157,101 @@ describe('version routes', () => {
         const far = (await mockDb.getWorkflowById('wf-far'))!
         // Another workspace of the same project.
         await mockDb.updateWorkflow('wf-far', { ...far, workspaceId: 'ws-other' } as never)
+        // Both are live on an account every project may use.
+        await mockDb.createConnection({
+          id: 'conn-live',
+          organizationId: TEST_ORG_ID,
+          createdBy: TEST_USER_ID,
+          provider: 'cloudflare',
+          credentials: '{}',
+          name: 'Acme production',
+          allProjects: true,
+        })
+        for (const id of ['wf-near', 'wf-far']) {
+          await mockDb.createDeployment({
+            id: `d-${id}`,
+            workflowId: id,
+            versionId: `v-${id}`,
+            versionNumber: 1,
+            connectionId: 'conn-live',
+            serviceName: `awaitstep-${id}`,
+            status: 'success',
+          })
+        }
+      })
+
+      it('warns when what it picks is not deployed where it is, or anywhere yet', async () => {
+        // The caller is live on Acme production; Near is not, once its deploy is gone.
+        await mockDb.createDeployment({
+          id: 'd-caller',
+          workflowId: 'wf-1',
+          versionId: 'v-caller',
+          versionNumber: 1,
+          connectionId: 'conn-live',
+          serviceName: 'awaitstep-wf-1',
+          status: 'success',
+        })
+        expect(await (await save('wf-near')).json()).not.toHaveProperty('warnings')
+        await mockDb.createConnection({
+          id: 'conn-staging',
+          organizationId: TEST_ORG_ID,
+          createdBy: TEST_USER_ID,
+          provider: 'cloudflare',
+          credentials: '{}',
+          name: 'Staging',
+          allProjects: true,
+        })
+        await mockDb.createDeployment({
+          id: 'd-caller-staging',
+          workflowId: 'wf-1',
+          versionId: 'v-caller',
+          versionNumber: 1,
+          connectionId: 'conn-staging',
+          serviceName: 'awaitstep-wf-1',
+          status: 'success',
+        })
+        const warned = await save('wf-near')
+        expect(warned.status).toBe(200)
+        expect((await warned.json()).warnings).toEqual([
+          {
+            nodeId: 'call',
+            nodeName: 'Call it',
+            message: 'wf-near isn’t deployed to Staging. Deploy it there first.',
+          },
+        ])
+
+        await mockDb.createWorkflow({
+          id: 'wf-new',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'New one',
+        })
+        expect((await (await save('wf-new')).json()).warnings).toEqual([
+          {
+            nodeId: 'call',
+            nodeName: 'Call it',
+            message: 'New one isn’t deployed yet. Deploy it before this one.',
+          },
+        ])
+      })
+
+      it('warns when Call Workflow picks a function', async () => {
+        await mockDb.createWorkflow({
+          id: 'wf-crm',
+          projectId: TEST_PROJECT_ID,
+          createdBy: TEST_USER_ID,
+          name: 'CRM push',
+          kind: 'script',
+        })
+        const warned = await save('wf-crm')
+        expect(warned.status).toBe(201)
+        expect((await warned.json()).warnings).toEqual([
+          {
+            nodeId: 'call',
+            nodeName: 'Call it',
+            message: 'CRM push is a function, not a workflow. Call it with Call Function.',
+          },
+        ])
       })
 
       it('saves and warns, naming the node, until the target is shared', async () => {
