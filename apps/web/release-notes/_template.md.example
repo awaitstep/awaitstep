@@ -6,6 +6,8 @@
 #     data shown to the wrong person (tag: fixed).
 # Small polish, copy, layout and minor fixes get no note. Related changes share one note.
 # Fixes and improvements go into the one unreleased fixes note as points, not notes of their own.
+# The parser enforces it: tag fixed only on a fixes note, never improved on a short note,
+# and an improved feature needs a screenshot.
 #
 # kind: pick the form that fits, so the changelog doesn't read as one template repeated.
 #   launch   a major capability: a screenshot, a paragraph and 2-6 "- " points,
