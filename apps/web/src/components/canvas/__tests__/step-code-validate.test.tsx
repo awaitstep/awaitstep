@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStepCodeErrorsStore } from '../../../stores/step-code-errors-store'
-import { StepFields } from '../step-fields'
+import { StepCode } from '../step-fields'
 
 // Monaco has no place in jsdom: the editor hands its onValidate out instead.
 const editor = vi.hoisted(() => ({
@@ -29,9 +29,8 @@ beforeEach(() => useStepCodeErrorsStore.setState({ checked: new Map() }))
 describe('a step editor’s errors', () => {
   it('are recorded against the code they were found in, for the save to read', () => {
     render(
-      <StepFields
+      <StepCode
         node={node as never}
-        kind="workflow"
         scope={{
           varName: 'log',
           upstream: [],
@@ -40,9 +39,9 @@ describe('a step editor’s errors', () => {
           returned: false,
           exportKey: 'log',
         }}
-        schema={{}}
         onChange={vi.fn()}
         onEnlarge={vi.fn()}
+        problems={[]}
       />,
     )
     editor.onValidate?.(1, 'return { result: "ok"')

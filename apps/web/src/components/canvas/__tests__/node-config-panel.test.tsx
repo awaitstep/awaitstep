@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkflowStore } from '../../../stores/workflow-store'
 import { NodeConfigPanel } from '../node-config-panel'
-import { StepFields } from '../step-fields'
+import { useCanvasLayoutStore } from '../../../stores/canvas-layout-store'
 
 // Monaco has no place in jsdom; the editor is a textarea here.
 vi.mock('../../ui/code-editor', () => ({
@@ -54,36 +54,48 @@ function select(irNode: ReturnType<typeof step>, kind: 'workflow' | 'script' = '
 
 beforeEach(() => {
   useWorkflowStore.getState().reset()
+  useCanvasLayoutStore.getState().setInspectorOpen(true)
 })
+
+/** The key the Return switch's hint names after `lead`. */
+function responseKey(lead: string): string | null | undefined {
+  return screen.getByText(lead).querySelector('code')?.textContent
+}
+
+/** Opens a settings tab; its name may carry a problem marker after the label. */
+async function openTab(label: string) {
+  await userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${label}`) }))
+}
 
 describe('NodeConfigPanel for a step', () => {
   it('hides retries and timeout once the step is inline, and brings them back when inline is off', async () => {
     select(step())
     render(<NodeConfigPanel />)
+    await openTab('Retries')
     await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.inline).toBe(true)
-    expect(screen.queryByText('Retry Limit')).toBeNull()
+    expect(screen.queryByRole('spinbutton', { name: 'Retries' })).toBeNull()
     await userEvent.click(screen.getByRole('switch', { name: 'Inline, no step' }))
-    expect(screen.getByLabelText('Retry Limit')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeInTheDocument()
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.inline).toBe(false)
   })
 
-  it('leaving an empty Retry delay sets nothing on the step', () => {
+  it('leaving an empty Retry delay sets nothing on the step', async () => {
     select(step(), 'script')
     render(<NodeConfigPanel />)
-    const delay = screen.getByLabelText('Retry Delay')
+    await openTab('Retries')
+    const delay = screen.getByLabelText('Retry delay')
     fireEvent.focus(delay)
     fireEvent.blur(delay)
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data).toEqual({ code: CHARGE_MODULE })
-    expect(screen.getByRole('button', { name: /Execution/ })).toHaveTextContent(/retries 2$/)
   })
 
-  it('keeps the node selected when Close is pressed in the enlarged editor on empty code', async () => {
+  it('hides the settings on Close and keeps the node selected, even with empty code', async () => {
     select(step({ code: '' }))
     render(<NodeConfigPanel />)
-    await userEvent.click(screen.getByRole('button', { name: 'Enlarge editor' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(useWorkflowStore.getState().selectedNodeId).toBe('k3j9x_a1b2c3')
+    expect(useCanvasLayoutStore.getState().inspectorOpen).toBe(false)
   })
 
   it('writes a name typed just before another node is picked into the first node, not the second', async () => {
@@ -101,7 +113,7 @@ describe('NodeConfigPanel for a step', () => {
       edges: [],
     } as never)
     render(<NodeConfigPanel />)
-    const name = screen.getByLabelText('Name')
+    const name = screen.getByLabelText('Node name')
     fireEvent.change(name, { target: { value: 'Charge card now' } })
     act(() => useWorkflowStore.getState().selectNode('second'))
     const nodes = useWorkflowStore.getState().nodes
@@ -113,13 +125,14 @@ describe('NodeConfigPanel for a step', () => {
     select(step({ retryLimit: 3 }))
     useWorkflowStore.setState({ readOnly: true })
     render(<NodeConfigPanel />)
-    expect(screen.getByLabelText('Name')).toBeDisabled()
-    expect(screen.getByLabelText('Retry Limit')).toBeDisabled()
-    expect(screen.getByRole('switch', { name: 'Inline, no step' })).toBeDisabled()
+    expect(screen.getByLabelText('Node name')).toHaveAttribute('readonly')
     expect(screen.getByRole('button', { name: 'Delete node' })).toBeDisabled()
     expect(screen.getByLabelText('code')).toHaveAttribute('data-readonly', 'true')
     fireEvent.change(screen.getByLabelText('code'), { target: { value: 'return 2;' } })
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.code).toBe(CHARGE_MODULE)
+    await openTab('Retries')
+    expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Inline, no step' })).toBeDisabled()
     expect(useWorkflowStore.getState().isDirty).toBe(false)
   })
 
@@ -163,27 +176,29 @@ describe('NodeConfigPanel: returning a value from a function', () => {
   it('offers the switch in a function only, with the key the value would come back under', async () => {
     selectTwo('workflow')
     const { unmount } = render(<NodeConfigPanel />)
+    await openTab('Output')
     expect(screen.queryByRole('switch', { name: 'Return this value' })).toBeNull()
     unmount()
     selectTwo('script')
     render(<NodeConfigPanel />)
+    await openTab('Output')
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
-    expect(screen.getByText('Would be in the response as')).toBeInTheDocument()
-    expect(screen.getByText('Second')).toBeInTheDocument()
+    expect(responseKey('Would be in the response as')).toBe('Second')
     await userEvent.click(toggle)
     expect(useWorkflowStore.getState().nodes[1]!.data.irNode.data.export).toBe(true)
     expect(screen.getByText('In the response as')).toBeInTheDocument()
     expect(screen.getByLabelText('Response key')).toHaveAttribute('placeholder', 'Second')
   })
 
-  it('writes the response key, and says when it is not an identifier', () => {
+  it('writes the response key, and says when it is not an identifier', async () => {
     selectTwo('script', { export: true })
     render(<NodeConfigPanel />)
+    await openTab('Output')
     const key = screen.getByLabelText('Response key')
     fireEvent.change(key, { target: { value: 'User' } })
     fireEvent.blur(key)
     expect(useWorkflowStore.getState().nodes[1]!.data.irNode.data.exportAs).toBe('User')
-    expect(screen.getByText('User')).toBeInTheDocument()
+    expect(responseKey('In the response as')).toBe('User')
     fireEvent.change(key, { target: { value: '2bad' } })
     fireEvent.blur(key)
     expect(screen.getByText(/cannot start with a digit/)).toBeInTheDocument()
@@ -192,7 +207,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     expect(useWorkflowStore.getState().nodes[1]!.data.irNode.data).not.toHaveProperty('exportAs')
   })
 
-  it('shows a legacy EXPORT_ name as returned, locked, with why', () => {
+  it('shows a legacy EXPORT_ name as returned, locked, with why', async () => {
     selectTwo('script')
     useWorkflowStore.setState((s) => ({
       nodes: s.nodes.map((n) =>
@@ -202,16 +217,18 @@ describe('NodeConfigPanel: returning a value from a function', () => {
       ),
     }))
     render(<NodeConfigPanel />)
+    await openTab('Output')
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(toggle).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByText('Result')).toBeInTheDocument()
+    expect(responseKey('In the response as')).toBe('Result')
     expect(screen.queryByLabelText('Response key')).toBeNull()
   })
 
-  it('hides the row for an inline step', () => {
+  it('hides the row for an inline step', async () => {
     selectTwo('script', { inline: true })
     render(<NodeConfigPanel />)
+    await openTab('Output')
     expect(screen.queryByRole('switch', { name: 'Return this value' })).toBeNull()
   })
 
@@ -242,10 +259,10 @@ describe('NodeConfigPanel: returning a value from a function', () => {
       'script',
     )
     render(<NodeConfigPanel />)
+    await openTab('Output')
     const toggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByText('Would be in the response as')).toBeInTheDocument()
-    expect(screen.getByText('Ping')).toBeInTheDocument()
+    expect(responseKey('Would be in the response as')).toBe('Ping')
     expect(screen.queryByLabelText('Response key')).toBeNull()
     await userEvent.click(toggle)
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.export).toBe(true)
@@ -265,15 +282,17 @@ describe('NodeConfigPanel: returning a value from a function', () => {
       'workflow',
     )
     render(<NodeConfigPanel />)
+    await openTab('Output')
     expect(screen.queryByRole('switch', { name: 'Return this value' })).toBeNull()
+    await openTab('Retries')
     const durable = screen.getByRole('switch', { name: 'Durable' })
     expect(durable).toHaveAttribute('aria-checked', 'false')
     // The retry policy only applies inside a step, so it is not offered yet.
-    expect(screen.queryByText('Retry Limit')).toBeNull()
+    expect(screen.queryByRole('spinbutton', { name: 'Retries' })).toBeNull()
     await userEvent.click(durable)
     expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.durable).toBe(true)
-    expect(screen.getByText('Retry Limit')).toBeInTheDocument()
-    expect(screen.getByText('Timeout')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Retries' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Timeout')).toBeInTheDocument()
   })
 
   it('returns a sub-workflow and a sub-script by default, and lets each opt out', async () => {
@@ -286,6 +305,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
     }
     select(sub as never, 'script')
     const { unmount } = render(<NodeConfigPanel />)
+    await openTab('Output')
     const workflowToggle = screen.getByRole('switch', { name: 'Return this value' })
     expect(workflowToggle).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('In the response as')).toBeInTheDocument()
@@ -305,6 +325,7 @@ describe('NodeConfigPanel: returning a value from a function', () => {
       'script',
     )
     render(<NodeConfigPanel />)
+    await openTab('Output')
     expect(screen.getByRole('switch', { name: 'Return this value' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -313,23 +334,26 @@ describe('NodeConfigPanel: returning a value from a function', () => {
 })
 
 describe('NodeConfigPanel: the step module', () => {
-  it('names the function the module must export, and refuses to close until it does', async () => {
+  it('names the function the module must export, and marks the Code tab until it does', () => {
     select(step({ code: 'export default async function other({ env }) {\n  return 1;\n}\n' }))
     render(<NodeConfigPanel />)
     expect(
-      screen.getByText(
-        'The function must be named `Charge_card`, the step’s name as code reads it (it is `other`).',
-      ),
-    ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }))
-    expect(useWorkflowStore.getState().selectedNodeId).toBe('k3j9x_a1b2c3')
+      screen.getByRole('alert', {
+        name: '',
+      }),
+    ).toHaveTextContent(
+      'The function must be named `Charge_card`, the step’s name as code reads it (it is `other`).',
+    )
+    expect(screen.getByRole('tab', { name: /^Code/ })).toContainElement(
+      screen.getByRole('img', { name: 'Has a problem' }),
+    )
   })
 
   it('renames the module’s function when the step is renamed, so the two stay in step', () => {
     select(step())
     render(<NodeConfigPanel />)
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Charge now' } })
-    fireEvent.blur(screen.getByLabelText('Name'))
+    fireEvent.change(screen.getByLabelText('Node name'), { target: { value: 'Charge now' } })
+    fireEvent.blur(screen.getByLabelText('Node name'))
     const node = useWorkflowStore.getState().nodes[0]!.data.irNode
     expect(node.name).toBe('Charge now')
     expect(node.data.code).toContain('export default async function Charge_now(')
@@ -337,34 +361,151 @@ describe('NodeConfigPanel: the step module', () => {
   })
 })
 
-describe('StepFields', () => {
-  it('still renders a step schema field it does not place by name', () => {
-    const node = step()
-    const schema = {
-      code: { type: 'code' as const, label: 'Step Code', required: true },
-      inline: { type: 'boolean' as const, label: 'Inline (no step)', default: false },
-      retryLimit: { type: 'number' as const, label: 'Retry Limit' },
-      region: { type: 'string' as const, label: 'Region', description: 'Where it runs.' },
+describe('NodeConfigPanel: a field that only shows for some values', () => {
+  function request(data: Record<string, unknown>) {
+    return {
+      ...step(),
+      id: 'req',
+      type: 'http_request',
+      name: 'Ping',
+      data,
     }
-    render(
-      <StepFields
-        node={node as never}
-        kind="workflow"
-        scope={{
-          varName: 'k3j9x_a1b2c3',
-          upstream: [],
-          bindings: [],
-          status: 'ok',
-          returned: false,
-          exportKey: 'k3j9x_a1b2c3',
-        }}
-        schema={schema}
-        onChange={vi.fn()}
-        onEnlarge={vi.fn()}
-      />,
+  }
+
+  it('hides Body for a GET, and shows it with its old value once the method is POST', async () => {
+    select(request({ method: 'GET', url: 'https://example.com', body: '{"a":1}' }))
+    render(<NodeConfigPanel />)
+    expect(screen.queryByRole('tab', { name: /^Body/ })).toBeNull()
+    // The hidden body keeps its value, so it can be cleared from here.
+    expect(screen.getByRole('button', { name: 'Clear Body' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Method' }))
+    await userEvent.click(screen.getByRole('option', { name: 'POST' }))
+
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.method).toBe('POST')
+    await openTab('Body')
+    expect(screen.getByLabelText('code')).toHaveValue('{"a":1}')
+  })
+
+  it('Clear empties a hidden value', async () => {
+    select(request({ method: 'GET', url: 'https://example.com', body: '{"a":1}' }))
+    render(<NodeConfigPanel />)
+    await userEvent.click(screen.getByRole('button', { name: 'Clear Body' }))
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data).not.toHaveProperty('body')
+    expect(screen.queryByRole('button', { name: 'Clear Body' })).toBeNull()
+  })
+})
+
+describe('NodeConfigPanel: values the controls must not rewrite', () => {
+  function sleepFor(duration: string) {
+    return { ...step(), id: 'nap', type: 'sleep', name: 'Nap', data: { duration } }
+  }
+
+  it('leaves a short-form duration as it is when its amount is passed over', () => {
+    select(sleepFor('30s'))
+    render(<NodeConfigPanel />)
+    const amount = screen.getByLabelText('Duration')
+    expect(amount).toHaveValue(30)
+    fireEvent.focus(amount)
+    fireEvent.blur(amount)
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.duration).toBe('30s')
+  })
+
+  it('shows a duration the amount and unit can’t hold as text, unchanged', () => {
+    select(sleepFor('2 weeks'))
+    render(<NodeConfigPanel />)
+    const field = screen.getByLabelText('Duration')
+    expect(field).toHaveValue('2 weeks')
+    fireEvent.focus(field)
+    fireEvent.blur(field)
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.duration).toBe('2 weeks')
+  })
+
+  it('keeps a header’s number a number when another header is edited', async () => {
+    select({
+      ...step(),
+      id: 'req',
+      type: 'http_request',
+      name: 'Ping',
+      data: { method: 'GET', url: 'https://example.com', headers: { 'X-Retry': 3, Accept: 'a' } },
+    })
+    render(<NodeConfigPanel />)
+    await openTab('Headers')
+    const accept = screen.getByDisplayValue('a')
+    fireEvent.change(accept, { target: { value: 'b' } })
+    fireEvent.blur(accept)
+    expect(useWorkflowStore.getState().nodes[0]!.data.irNode.data.headers).toEqual({
+      'X-Retry': 3,
+      Accept: 'b',
+    })
+  })
+})
+
+describe('NodeConfigPanel: a branch’s Otherwise', () => {
+  function branch(branches: { label: string; condition: string }[]) {
+    useWorkflowStore.setState({
+      kind: 'workflow',
+      selectedNodeId: 'b',
+      nodes: [
+        {
+          id: 'b',
+          type: 'branch',
+          position: { x: 0, y: 0 },
+          data: {
+            irNode: {
+              ...step(),
+              id: 'b',
+              type: 'branch',
+              name: 'Route',
+              data: { branches },
+            },
+          },
+        },
+      ],
+      edges: [
+        { id: 'e-a', source: 'b', target: 'x', label: 'a' },
+        { id: 'e-b', source: 'b', target: 'y', label: 'b' },
+      ],
+    } as never)
+  }
+
+  const conditions = () =>
+    useWorkflowStore.getState().nodes[0]!.data.irNode.data.branches as { label: string }[]
+
+  it('keeps a path whose condition is emptied as a path, not Otherwise', () => {
+    branch([
+      { label: 'a', condition: 'x > 1' },
+      { label: 'b', condition: 'x < 1' },
+    ])
+    render(<NodeConfigPanel />)
+    const editors = screen.getAllByLabelText('code')
+    fireEvent.change(editors[1]!, { target: { value: '' } })
+    expect(screen.getAllByLabelText('Path name')).toHaveLength(2)
+    expect(screen.getByRole('switch', { name: 'Otherwise' })).toHaveAttribute(
+      'aria-checked',
+      'false',
     )
-    expect(screen.getByLabelText('Region')).toBeInTheDocument()
-    expect(screen.getByText('Where it runs.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Retry Limit')).toBeInTheDocument()
+  })
+
+  it('turning Otherwise off keeps the path and where it goes', async () => {
+    branch([
+      { label: 'a', condition: 'x > 1' },
+      { label: 'b', condition: '' },
+    ])
+    render(<NodeConfigPanel />)
+    await userEvent.click(screen.getByRole('switch', { name: 'Otherwise' }))
+    expect(conditions()).toEqual([
+      { label: 'a', condition: 'x > 1' },
+      { label: 'b', condition: 'true' },
+    ])
+    expect(useWorkflowStore.getState().edges.map((e) => e.id)).toEqual(['e-a', 'e-b'])
+  })
+
+  it('writes no connection on a read-only version', async () => {
+    const { storeWriter } = await import('../node-settings/panel-context')
+    branch([{ label: 'a', condition: 'x' }])
+    useWorkflowStore.setState({ readOnly: true })
+    storeWriter.setOutgoing('b', () => [])
+    expect(useWorkflowStore.getState().edges).toHaveLength(2)
   })
 })

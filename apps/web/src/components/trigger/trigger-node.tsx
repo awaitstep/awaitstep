@@ -6,6 +6,7 @@ import { HANDLE_ID } from '../../lib/canvas/node-sides'
 import { TRIGGER_VISUALS } from '../../lib/node-icon-map'
 import { triggerIssue, triggerSummary } from '../../lib/trigger/trigger-view'
 import type { FlowNode } from '../../stores/workflow-store'
+import { NodeSettingsButton } from '../canvas/node-settings-button'
 
 /** The Trigger node: how the workflow starts. One per workflow, above the entry. */
 export const TriggerNode = memo(function TriggerNode({ data, selected }: NodeProps<FlowNode>) {
@@ -49,6 +50,7 @@ export const TriggerNode = memo(function TriggerNode({ data, selected }: NodePro
             How runs start
           </span>
         </div>
+        {selected && <NodeSettingsButton />}
       </div>
       <div className="truncate border-t border-border/60 py-1.5 pl-3 pr-2.5 font-mono text-2xs text-muted-foreground">
         {triggerSummary(trigger)}

@@ -19,6 +19,14 @@ export const SAVE_KEYS_ATTRIBUTE = 'data-save-keys'
  */
 export const OPEN_LAYER_ATTRIBUTE = 'data-open-layer'
 
+/**
+ * Marks a popover or sheet that stays open beside what it edits while the
+ * page is used (a canvas node's settings). Keys pressed inside it are as keys
+ * in a field: single keys are its own, chords (⌘S, ⌘↵) still save. It does
+ * not hold back the app's shortcuts elsewhere, as an open menu does.
+ */
+export const DOCKED_LAYER_ATTRIBUTE = 'data-docked-layer'
+
 /** Where the key landed, if inside one of these, it belongs there. */
 const OWNS_KEYS = [
   '[role="dialog"]',
@@ -51,10 +59,35 @@ function closest(target: EventTarget | null, selector: string): boolean {
   return typeof element?.closest === 'function' && element.closest(selector) !== null
 }
 
+/**
+ * Whether `target` sits in a layer that keeps its keys (`selector`, a dialog
+ * by default) other than a docked one. A docked popover is a dialog to
+ * assistive tech, but a key in it is a key in a field, not in a modal.
+ */
+export function inKeyOwningLayer(
+  target: EventTarget | null,
+  selector: string = OWNS_KEYS,
+): boolean {
+  const element = target as Element | null
+  if (typeof element?.closest !== 'function') return false
+  const owner = element.closest(selector)
+  if (!owner) return false
+  const docked = element.closest(`[${DOCKED_LAYER_ATTRIBUTE}]`)
+  return !(docked && owner.contains(docked))
+}
+
+/** Whether a popup that holds back the app's shortcuts is open: any but a docked one. */
+function hasOpenLayer(page: ParentNode): boolean {
+  for (const layer of page.querySelectorAll(OPEN_LAYERS)) {
+    if (!layer.querySelector(`[${DOCKED_LAYER_ATTRIBUTE}]`)) return true
+  }
+  return false
+}
+
 /** What the dispatcher needs to know about where a key was pressed. */
 export function keyContext(target: EventTarget | null, page: ParentNode): DispatchContext {
   return {
     typing: isTypingTarget(target) || closest(target, PICKS_WITH_KEYS),
-    inDialog: closest(target, OWNS_KEYS) || page.querySelector(OPEN_LAYERS) !== null,
+    inDialog: inKeyOwningLayer(target) || hasOpenLayer(page),
   }
 }

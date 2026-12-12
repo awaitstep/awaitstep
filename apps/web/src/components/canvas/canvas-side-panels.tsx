@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { OWN_KEYS_ATTRIBUTE } from '../../lib/shortcuts/key-context'
-import { useWorkflowStore } from '../../stores/workflow-store'
 import { useCanvasLayoutStore } from '../../stores/canvas-layout-store'
-import { NodeConfigPanel } from './node-config-panel'
+import { CanvasNodeSettings } from './canvas-node-settings'
 import { CodePreview } from './code-preview'
 import { cn } from '../../lib/utils'
 import { focusMoreActions } from '../workflows/top-bar-focus'
@@ -61,35 +60,34 @@ function SlideIn({
   )
 }
 
+/** The canvas's side panel (the code preview) and the selected node's settings beside it. */
 export function CanvasSidePanels() {
-  const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId)
-
-  const inspectorOpen = useCanvasLayoutStore((s) => s.inspectorOpen)
   const codePreviewOpen = useCanvasLayoutStore((s) => s.codePreviewOpen)
-  // The preview replaces the inspector's space.
-  const showInspector = !!selectedNodeId && inspectorOpen && !codePreviewOpen
 
   function handleCloseCodePreview() {
     useCanvasLayoutStore.getState().setCodePreviewOpen(false)
     focusMoreActions()
   }
 
-  const hasPanel = showInspector || codePreviewOpen
-  if (!hasPanel) return null
+  return (
+    <>
+      <CanvasNodeSettings />
+      {codePreviewOpen && <CodePreviewPanel onClose={handleCloseCodePreview} />}
+    </>
+  )
+}
 
+function CodePreviewPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="absolute right-0 top-0 z-10 flex h-full" onKeyDown={(e) => e.stopPropagation()}>
-      <SlideIn show={showInspector} width="w-screen-md">
-        <NodeConfigPanel />
-      </SlideIn>
       <SlideIn
-        show={codePreviewOpen}
+        show
         width="w-[min(760px,100vw)]"
         panel="code-preview"
         label="Code preview"
-        onEscape={handleCloseCodePreview}
+        onEscape={onClose}
       >
-        <CodePreview onClose={handleCloseCodePreview} />
+        <CodePreview onClose={onClose} />
       </SlideIn>
     </div>
   )

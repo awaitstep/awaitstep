@@ -9,6 +9,7 @@ import { useRunOverlayStore, type StepStatus } from '../../stores/run-overlay-st
 import { useShallow } from 'zustand/react/shallow'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { NodeHandles } from './node-handles'
+import { NodeSettingsButton } from './node-settings-button'
 
 interface NodeBaseProps {
   label: string
@@ -151,6 +152,7 @@ export function NodeBase({
           </span>
           <span className="truncate text-2xs leading-tight text-muted-foreground">{kindLine}</span>
         </div>
+        {selected && nodeId && !overlayActive && <NodeSettingsButton />}
         {statusChip ? (
           <span
             className={cn(
