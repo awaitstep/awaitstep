@@ -2360,6 +2360,12 @@ const mockDb: DatabaseAdapter = {
   async getWorkflowFile(workflowId, path) {
     return store.files.get(`${workflowId}|${path}`) ?? null
   },
+  async listWorkflowFileSources(workflowId, paths) {
+    return paths.flatMap((path) => {
+      const file = store.files.get(`${workflowId}|${path}`)
+      return file ? [{ path, source: file.source }] : []
+    })
+  },
   async upsertWorkflowFile(data) {
     const [row] = await this.upsertWorkflowFiles([data])
     return row!

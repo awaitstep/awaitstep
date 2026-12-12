@@ -5,6 +5,14 @@ import { isWorkspaceOverviewKey } from '../../data/dashboard/keys'
 /** Every item's page, for a change that may reach any of them (an account, a Library item). */
 export const ITEM_PAGES_KEY = ['dash', 'item'] as const
 
+/**
+ * The bindings the provider's own file declares. It changes only when project files are written, so it
+ * sits outside the item's page key and the file actions refresh it themselves.
+ */
+export function profileBindingsKey(workflowId: string) {
+  return ['profile-bindings', workflowId] as const
+}
+
 /** All an item's own page has read: its head and each tab's section. */
 export function itemPageKey(workflowId: string) {
   return [...ITEM_PAGES_KEY, workflowId] as const

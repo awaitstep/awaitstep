@@ -12,6 +12,7 @@ import type {
   ItemDeployInFlight,
   ItemEnvVars,
   ItemPlace,
+  ItemProfileBinding,
   ItemRunTarget,
 } from '@awaitstep/ir'
 import { deployConnections } from '../lib/connection-fields.js'
@@ -19,6 +20,7 @@ import { canCall } from '../lib/live-deployments.js'
 import { resolveProvider, resolveProviderForInstall } from '../lib/provider-resolver.js'
 import { deployPreview } from '../lib/deploy-preview.js'
 import { deployedSettings, shownSettings, storedDeployConfig } from '../lib/stored-deploy-config.js'
+import { bindingProfiles } from '../lib/provider-registry.js'
 import { zValidator } from '../lib/validation.js'
 import { declaredEnvVars, maskedWorkflowEnvVars } from '../lib/workflow-records.js'
 import type { AppEnv } from '../types.js'
@@ -200,6 +202,22 @@ itemDeploy.get('/:workflowId/page/bindings', async (c) => {
     consumedQueues: handlers.queues.map((queue) => queue.queue),
     handlerModules: hasHandlerModules(handlers),
   }
+  return c.json(bindings)
+})
+
+// The Bindings panel's list and count: what each provider's own bindings file declares, read and parsed
+// here. None when there is no such file, which is the usual case and no error.
+itemDeploy.get('/:workflowId/page/profile-bindings', async (c) => {
+  const profiles = bindingProfiles()
+  const files = await c.get('db').listWorkflowFileSources(
+    c.get('workflow')!.id,
+    profiles.map((profile) => profile.path),
+  )
+  const sources = new Map(files.map((file) => [file.path, file.source]))
+  const bindings: ItemProfileBinding[] = profiles.flatMap((profile) => {
+    const source = sources.get(profile.path)
+    return source === undefined ? [] : profile.bindings(source)
+  })
   return c.json(bindings)
 })
 

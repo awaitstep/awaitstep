@@ -1,4 +1,4 @@
-import { eq, and, asc, sql } from 'drizzle-orm'
+import { eq, and, asc, inArray, sql } from 'drizzle-orm'
 import type { UpsertWorkflowFileData, WorkflowFile, WorkflowFileSummary } from '../types.js'
 import { atomicallyReturning } from './atomic.js'
 import { chunked, rowsPerInsert } from './statement-params.js'
@@ -41,6 +41,18 @@ export class WorkflowFilesAdapter {
         ),
       )
       .orderBy(asc(this.table.path))
+  }
+
+  /** The text of those of `paths` the workflow has, and nothing else about them. */
+  async listSources(
+    workflowId: string,
+    paths: readonly string[],
+  ): Promise<{ path: string; source: string }[]> {
+    if (paths.length === 0) return []
+    return this.db
+      .select({ path: this.table.path, source: this.table.source })
+      .from(this.table)
+      .where(and(eq(this.table.workflowId, workflowId), inArray(this.table.path, [...paths])))
   }
 
   /** Every file's metadata, no text — a listing must not pull 2 MB of source. */

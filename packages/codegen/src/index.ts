@@ -39,6 +39,7 @@ export { DIAGNOSTIC_SOURCES } from './types.js'
 
 export type {
   WorkflowProvider,
+  BindingProfile,
   ProviderCapabilities,
   ProviderHandlerKind,
   CredentialsCheckResult,

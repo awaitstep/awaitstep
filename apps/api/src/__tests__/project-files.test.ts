@@ -669,4 +669,25 @@ describe('project file routes', () => {
     const res = await app.request(url('/api/workflows/wf-other/project'))
     expect(res.status).toBe(404)
   })
+
+  it('lists the bindings providers/cloudflare.ts declares, and none without the file', async () => {
+    const read = () => app.request(url('/api/workflows/wf-1/page/profile-bindings'))
+    const none = await read()
+    expect(none.status).toBe(200)
+    expect(await none.json()).toEqual([])
+
+    const profile = `import { defineCloudflare } from '#awaitstep/cloudflare'
+export default defineCloudflare({
+  bindings: {
+    KV_USERS: { kind: 'kv' },
+    BUCKET_ASSETS: { kind: 'r2', bucket: 'assets' },
+  },
+})
+`
+    expect((await putFile(app, 'providers/cloudflare.ts', profile)).status).toBe(201)
+    expect(await (await read()).json()).toEqual([
+      { name: 'KV_USERS', kind: 'kv' },
+      { name: 'BUCKET_ASSETS', kind: 'r2', resourceName: 'assets' },
+    ])
+  })
 })

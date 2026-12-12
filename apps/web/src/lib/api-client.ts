@@ -5,6 +5,7 @@ import type {
   ItemBindings,
   ItemCallOption,
   ItemCallPicked,
+  ItemProfileBinding,
   ItemCallTarget,
   ItemDeploy,
   ItemDeployAccounts,
@@ -798,6 +799,10 @@ export function createApiClient(scope: () => ApiScope) {
 
     getItemBindings(id: string): Promise<ItemBindings> {
       return request(withProject(`/workflows/${pathSegment(id)}/page/bindings`))
+    },
+
+    getItemProfileBindings(id: string): Promise<ItemProfileBinding[]> {
+      return request(withProject(`/workflows/${pathSegment(id)}/page/profile-bindings`))
     },
 
     getItemEnvVars(id: string): Promise<ItemEnvVars> {
