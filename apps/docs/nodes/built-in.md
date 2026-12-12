@@ -340,6 +340,7 @@ Call another deployed workflow, optionally waiting for it to complete. The node 
 | ------------------- | --------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
 | `target`            | `select`  | no           | `awaitstep` | **Deployed on**: `awaitstep` (picked here) or `cloudflare` (typed names).                     |
 | `workflowId`        | `string`  | on AwaitStep | none        | The picked workflow's AwaitStep id.                                                           |
+| `inputs`            | `object`  | no           | none        | **Inputs**: one value per input the picked workflow declares. Used over `input` when set.     |
 | `input`             | `code`    | no           | none        | **Sent as**: what the workflow starts with, written as an object.                             |
 | `waitForCompletion` | `boolean` | no           | `true`      | **Wait for it to finish.** Off, this workflow moves on once it starts.                        |
 | `timeout`           | `string`  | no           | `5 minutes` | **Give up after**: then this step fails.                                                      |
@@ -348,6 +349,8 @@ Call another deployed workflow, optionally waiting for it to complete. The node 
 | `exportAs`          | `string`  | no           | none        | **Response key** for the returned value.                                                      |
 
 **Deployed on.** On AwaitStep you pick a workflow from your workspace, or one another workspace of the project shares. A deploy binds it as its newest successful deploy on the same account left it, and is refused with "`<name>` isn't deployed to `<account>`. Deploy it there first." when it isn't live there; a save warns with the same message. On Cloudflare you type the Worker's name (Workers & Pages), the workflow's name (Workflows) and the class the Worker exports. Where the instance's call rules are strict there is no Cloudflare side.
+
+**Inputs.** When the picked workflow's Trigger node declares inputs, the **Input** tab shows one row per input, with its type, a required mark and its default. Each row takes a literal or a `{{ }}` expression; literals are checked against the input's rules, and a required input left out or a name the workflow doesn't take is flagged. A save warns about these; a deploy is refused when the call leaves out an input the workflow's version live on that account requires. The called workflow checks what it is sent against its Trigger node and fills in defaults, as it does for every run; a run whose inputs break the rules fails before its first step. Switch to **Code** to write the whole input as one expression instead. A workflow that declares no inputs, or one on Cloudflare, keeps the one **Sent as** box: on Cloudflare the call sends that box, whatever the form held.
 
 **Advanced.** `params.cf.binding` renames the variable the code calls it through (only to rename: the default never clashes). `params.cf.retention` is how long Cloudflare keeps its run records.
 
@@ -383,7 +386,7 @@ The provider's platform adapter maps those calls to its own primitive. On Cloudf
 
 ## sub_script
 
-Call another deployed function (`kind: 'script'`). The node is called **Call Function** on the canvas. Its **Deployed on** switch works as Call Workflow's: pick a function on AwaitStep, or type a Worker's name on Cloudflare.
+Call another deployed function (`kind: 'script'`). The node is called **Call Function** on the canvas. Its **Deployed on** switch works as Call Workflow's: pick a function on AwaitStep, or type a Worker's name on Cloudflare. Its **Inputs** work as Call Workflow's too, filling the JSON body, for a function whose trigger reads one; a function that reads its inputs from the query string takes them in the path.
 
 **Config:**
 
@@ -394,6 +397,7 @@ Call another deployed function (`kind: 'script'`). The node is called **Call Fun
 | `method`     | `select`  | yes          | `POST`      | HTTP method.                                                                 |
 | `url`        | `string`  | yes          | `/`         | **Path**: the path the function sees on the request. A full URL also works.  |
 | `headers`    | `json`    | no           | none        | Sent with the request.                                                       |
+| `inputs`     | `object`  | no           | none        | One value per input the picked function declares, sent as the JSON body.     |
 | `body`       | `code`    | no           | none        | Sent as JSON unless it is text. Used for POST, PUT, PATCH.                   |
 | `retryLimit` | `number`  | no           | `2`         | Max retry attempts (in a workflow; in a function it runs inline).            |
 | `timeout`    | `string`  | no           | none        | Per-attempt timeout.                                                         |
