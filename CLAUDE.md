@@ -195,7 +195,7 @@ Agents notice problems that have nothing to do with the task at hand. Don't let 
 
 ## QA Notes
 
-- When the PR opens, post the QA notes as a comment on its story, move the story to In Review, and add the `needs qa` label if a hand check is owed.
+- When the PR opens, add the QA notes to the story's description, never as a comment (agents can't read story comments): a **QA notes** section at the end, after Technical notes. Then move the story to In Review, and add the `needs qa` label if a hand check is owed. When review fixes change what to check, edit that section in place.
 - Notes must be runnable: exact commands, URLs, request bodies and expected responses. Never "verify it works".
 - Always state the prerequisites (migrations to run, env vars, which entry point — `pnpm dev` wires different runtimes than the deployed Worker) and anything destructive.
 - Always state what the notes do **not** cover: what needs a browser, a live Cloudflare account, or a deploy, and which failure modes are only reasoned about rather than observed.
