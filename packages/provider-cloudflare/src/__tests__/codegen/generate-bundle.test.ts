@@ -243,8 +243,8 @@ describe('generateWorkflowBundle sub-workflow calls', () => {
         version: '1.0.0',
         provider: 'cloudflare',
         data: {
+          target: 'awaitstep',
           workflowId: 'child-flow',
-          workflowName: 'ChildFlow',
           waitForCompletion: false,
         },
       },
@@ -257,7 +257,7 @@ describe('generateWorkflowBundle sub-workflow calls', () => {
     expect(bundle.files.some((f) => f.path === 'awaitstep/cloudflare.ts')).toBe(false)
     const workflow = workflowSource(bundle)
     expect(workflow).toContain(
-      'flow.startWorkflow({ workflow: "child-flow", exportName: "ChildFlow", waitForCompletion: false })',
+      'flow.startWorkflow({ workflow: "child-flow", waitForCompletion: false })',
     )
     expect(workflow).not.toContain('#awaitstep/cloudflare')
   })
@@ -370,13 +370,13 @@ describe('generateWorkflowBundle provider primitive emission', () => {
           position: { x: 0, y: 0 },
           version: '1.0.0',
           provider: 'cloudflare',
-          data: { workerName: 'my-func', url: 'https://invoke/', method: 'POST' },
+          data: { target: 'awaitstep', scriptId: 'fn_1', url: '/', method: 'POST' },
         },
       ],
       edges: [],
     }
     const env = bundleSource(generateWorkflowBundle(ir), 'awaitstep/env.ts')
-    expect(env).toContain('MY_FUNC: Fetcher;')
+    expect(env).toContain('AWAITSTEP_FN_fn__1: Fetcher;')
   })
 })
 

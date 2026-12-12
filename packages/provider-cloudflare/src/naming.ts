@@ -67,3 +67,17 @@ export function workflowClassName(workflowName: string): string {
 
   return result
 }
+
+/**
+ * The binding a call to an AwaitStep workflow or function reaches it through,
+ * derived from its id alone so it never changes on a rename and two targets
+ * never share one: letters and digits stay, `_` doubles, any other character
+ * becomes `_<hex>_`. The generated runtime (`awaitstepCallBinding` in
+ * `runtime-module.ts`) applies the same rule.
+ */
+export function awaitstepCallBinding(kind: 'workflow' | 'script', id: string): string {
+  const encoded = id
+    .trim()
+    .replace(/[^A-Za-z0-9]/g, (c) => (c === '_' ? '__' : `_${c.charCodeAt(0).toString(16)}_`))
+  return `${kind === 'workflow' ? 'AWAITSTEP_WF_' : 'AWAITSTEP_FN_'}${encoded}`
+}

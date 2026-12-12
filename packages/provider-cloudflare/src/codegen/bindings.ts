@@ -1,6 +1,14 @@
-import { isProjectCodePath } from '@awaitstep/ir'
+import {
+  callTargetProblems,
+  callTargetSide,
+  cloudflareCallParams,
+  isCallNodeType,
+  isProjectCodePath,
+  pickedCallTarget,
+} from '@awaitstep/ir'
 import type { ArtifactIR, ValidationError, WorkflowIR } from '@awaitstep/ir'
-import { workerNameToBinding } from './generators/sub-script.js'
+import { subScriptBindingName } from './generators/sub-script.js'
+import { subWorkflowBindingName } from './generators/sub-workflow.js'
 import { extractCloudflareSource } from './provider-profile.js'
 
 export type BindingType =
@@ -259,107 +267,87 @@ const KNOWN_BINDING_TYPES = new Set<string>([
   'browser',
 ])
 
+/** What a call node names, so two nodes naming one target may share a binding. */
+function calledName(node: { type: string; data: Record<string, unknown> }): string {
+  const cf = cloudflareCallParams(node.data)
+  return callTargetSide(node.data) === 'cloudflare'
+    ? `${node.type}:cloudflare:${cf.scriptName ?? ''}:${cf.workflowName ?? ''}:${cf.className ?? ''}`
+    : `${node.type}:awaitstep:${pickedCallTarget(node)}`
+}
+
+/** The deployed workflow's own binding: no call may take it. */
+const SELF_BINDING = 'WORKFLOW'
+
+/** AwaitStep's own names (its run tracker, report variables, the bindings it derives for picked targets). */
+const RESERVED_PREFIX = 'AWAITSTEP_'
+
+/**
+ * Every call node's Env binding: one there must be (a typed class or Worker
+ * name with no letters or digits gives none), a valid identifier, and its
+ * own. Two nodes of either kind reaching different targets through one name
+ * would both be emitted and one would call the other's target, or the upload
+ * would be refused; so would one taking the workflow's own binding or a
+ * declared resource's name, or one AwaitStep keeps for itself. A node naming
+ * no target yet is the IR's to report.
+ */
+export function validateCallBindings(ir: ArtifactIR): ValidationError[] {
+  const errors: ValidationError[] = []
+  const taken = new Map<string, string>([[SELF_BINDING, 'the workflow’s own binding']])
+  for (const resource of ir.runtime?.resources ?? []) {
+    taken.set(resource.name, `the resource "${resource.name}"`)
+  }
+  const claimed = new Map<string, { nodeName: string; target: string }>()
+  for (const node of ir.nodes) {
+    if (!isCallNodeType(node.type) || callTargetProblems(node).length > 0) continue
+    const what = node.type === 'sub_workflow' ? 'Call Workflow' : 'Call Function'
+    const binding =
+      node.type === 'sub_workflow' ? subWorkflowBindingName(node) : subScriptBindingName(node)
+    const error = (message: string) =>
+      errors.push({ path: `nodes.${node.id}.data.params`, message, nodeId: node.id })
+    if (!binding) {
+      error(
+        `${what} "${node.name}" has no binding: its ${node.type === 'sub_workflow' ? 'class' : 'Worker'} name has no letters or digits. Set one with cf.binding.`,
+      )
+      continue
+    }
+    if (!BINDING_NAME_PATTERN.test(binding)) {
+      error(
+        `${what} "${node.name}" can’t use the binding "${binding}": use letters, digits and underscores, not starting with a digit.`,
+      )
+      continue
+    }
+    if (cloudflareCallParams(node.data).binding?.toUpperCase().startsWith(RESERVED_PREFIX)) {
+      error(
+        `${what} "${node.name}" can’t use the binding "${binding}": names starting with ${RESERVED_PREFIX} are AwaitStep’s own.`,
+      )
+      continue
+    }
+    const reserved = taken.get(binding)
+    if (reserved) {
+      error(
+        `${what} "${node.name}" uses the binding "${binding}", which is ${reserved}. Rename it with cf.binding.`,
+      )
+      continue
+    }
+    const target = calledName(node)
+    const prior = claimed.get(binding)
+    if (prior && prior.target !== target) {
+      error(
+        `Call nodes "${prior.nodeName}" and "${node.name}" both use the binding "${binding}" for different targets. Rename one with cf.binding.`,
+      )
+      continue
+    }
+    claimed.set(binding, { nodeName: node.name, target })
+  }
+  return errors
+}
+
 /**
  * Validates runtime binding declarations against Cloudflare's rules: names
  * must be valid identifiers (they become fields on the Worker Env) and types
  * must be kinds this provider can provision. Declarations are new surface, so
  * strict validation here cannot reject any stored legacy workflow.
  */
-/** Cloudflare's workflow binding name for a class/export name. */
-function workflowBindingName(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
-    .toUpperCase()
-}
-
-/**
- * Cloudflare derives a Workflow binding from the child's export name. A node
- * with only an AwaitStep id cannot be wired, even though the neutral IR only
- * requires the id.
- */
-export function validateSubWorkflowBindings(ir: ArtifactIR): ValidationError[] {
-  const errors: ValidationError[] = []
-  const claimed = new Map<string, { nodeName: string; workflowName: string }>()
-
-  for (const node of ir.nodes) {
-    if (node.type !== 'sub_workflow') continue
-    const params = node.data.params as Record<string, unknown> | undefined
-    const cf =
-      params?.cf && typeof params.cf === 'object'
-        ? (params.cf as Record<string, unknown>)
-        : undefined
-    const explicit = typeof cf?.binding === 'string' ? cf.binding.trim() : ''
-    const workflowName = String(node.data.workflowName ?? '').trim()
-    const binding = explicit || (workflowName ? workflowBindingName(workflowName) : '')
-
-    if (!binding) {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowName`,
-        message: `Call Workflow node "${node.name}" has no workflow selected — choose the deployed workflow (or set params.cf.binding)`,
-        nodeId: node.id,
-      })
-      continue
-    }
-
-    const prior = claimed.get(binding)
-    if (prior && prior.workflowName !== workflowName) {
-      errors.push({
-        path: `nodes.${node.id}.data.workflowName`,
-        message: `Call Workflow nodes "${prior.nodeName}" and "${node.name}" both map to the Env binding "${binding}" — rename one of the workflows`,
-        nodeId: node.id,
-      })
-      continue
-    }
-    claimed.set(binding, { nodeName: node.name, workflowName })
-  }
-
-  return errors
-}
-
-export function validateSubScriptBindings(ir: ArtifactIR): ValidationError[] {
-  const errors: ValidationError[] = []
-  const claimed = new Map<string, { nodeName: string; workerName: string }>()
-
-  for (const node of ir.nodes) {
-    if (node.type !== 'sub_script') continue
-    const params = node.data.params as Record<string, unknown> | undefined
-    const cf =
-      params?.cf && typeof params.cf === 'object'
-        ? (params.cf as Record<string, unknown>)
-        : undefined
-    const explicit = typeof cf?.binding === 'string' ? cf.binding.trim() : ''
-    const workerName = String(node.data.scriptId ?? node.data.workerName ?? '')
-    const binding = explicit || workerNameToBinding(workerName)
-
-    if (!binding) {
-      errors.push({
-        path: `nodes.${node.id}.data.scriptId`,
-        message: workerName.trim()
-          ? `Call Script node "${node.name}" cannot use script "${workerName}": the name has no letters or digits to build an Env binding from`
-          : `Call Script node "${node.name}" has no script selected`,
-        nodeId: node.id,
-      })
-      continue
-    }
-
-    const prior = claimed.get(binding)
-    if (prior && prior.workerName !== workerName) {
-      // Both nodes would read `env.<binding>`, but only one service binding is
-      // emitted — one of them would silently call the other's function.
-      errors.push({
-        path: `nodes.${node.id}.data.scriptId`,
-        message: `Call Script nodes "${prior.nodeName}" and "${node.name}" both map to the Env binding "${binding}" ("${prior.workerName}" and "${workerName}") — rename one of the scripts`,
-        nodeId: node.id,
-      })
-      continue
-    }
-    claimed.set(binding, { nodeName: node.name, workerName })
-  }
-
-  return errors
-}
-
 export function validateBindingDeclarations(ir: WorkflowIR): ValidationError[] {
   const errors: ValidationError[] = []
   for (const declaration of ir.runtime?.resources ?? []) {

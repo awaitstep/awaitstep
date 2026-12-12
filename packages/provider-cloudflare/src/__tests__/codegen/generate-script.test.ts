@@ -799,15 +799,15 @@ describe('generateScript', () => {
         version: '1.0.0',
         provider: 'cloudflare',
         data: {
-          workflowId: 'awaitstep-send-mail',
-          workflowName: 'SendMail',
+          target: 'awaitstep',
+          workflowId: 'send-mail',
           waitForCompletion: false,
         },
       },
     ])
     const code = generateScript(ir)
     expect(code).toContain(
-      'const send_auth_email = await flow.startWorkflow({ workflow: "awaitstep-send-mail", exportName: "SendMail", waitForCompletion: false });',
+      'const send_auth_email = await flow.startWorkflow({ workflow: "send-mail", waitForCompletion: false });',
     )
     expect(code).toContain('return { send_auth_email };')
   })
@@ -842,7 +842,8 @@ describe('generateScript', () => {
         version: '1.0.0',
         provider: 'cloudflare',
         data: {
-          workerName: 'pricing-svc',
+          target: 'cloudflare',
+          params: { cf: { scriptName: 'pricing-svc' } },
           method: 'GET',
           url: 'https://pricing-svc.example/quote',
         },
@@ -850,7 +851,7 @@ describe('generateScript', () => {
     ])
     const code = generateScript(ir)
     expect(code).toContain(
-      'const pricing = await flow.callScript({ script: "pricing-svc", method: "GET", url: "https://pricing-svc.example/quote" });',
+      'const pricing = await flow.callScript({ script: "pricing-svc", method: "GET", url: "https://pricing-svc.example/quote", params: {"cf":{"scriptName":"pricing-svc"}} });',
     )
     expect(code).toContain('return { pricing };')
   })
@@ -866,8 +867,14 @@ describe('generateScript', () => {
         version: '1.0.0',
         provider: 'cloudflare',
         data: {
-          workflowId: 'awaitstep-onboarding',
-          workflowName: 'OnboardingWorkflow',
+          target: 'cloudflare',
+          params: {
+            cf: {
+              scriptName: 'onboarding',
+              workflowName: 'onboarding',
+              className: 'OnboardingWorkflow',
+            },
+          },
           input: 'transform',
           waitForCompletion: true,
         },
@@ -876,7 +883,7 @@ describe('generateScript', () => {
     ir.edges = [{ id: 'e1', source: 'transform', target: 'forward' }]
     const code = generateScript(ir)
     expect(code).toContain(
-      'flow.startWorkflow({ workflow: "awaitstep-onboarding", exportName: "OnboardingWorkflow", input: transform, waitForCompletion: true })',
+      'flow.startWorkflow({ workflow: "onboarding", input: transform, waitForCompletion: true, params: {"cf":{"scriptName":"onboarding","workflowName":"onboarding","className":"OnboardingWorkflow"}} })',
     )
     expect(code).not.toContain('--await') // no polling
     // The forward itself is not a step: the binding call is awaited directly.
