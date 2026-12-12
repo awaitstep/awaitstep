@@ -1,6 +1,8 @@
 ---
 import { Image } from 'astro:assets'
 import Base from '../layouts/Base.astro'
+import SpaceHead from '../components/site/SpaceHead.astro'
+import '../styles/frame.css'
 import '../styles/pages.css'
 import { CHANGELOG_PAGE as PAGE, CHANGES, TAG_LABELS } from '../content/changelog'
 
@@ -15,67 +17,72 @@ const newest = CHANGES[0]?.id
 ---
 
 <Base title={PAGE.title} description={PAGE.description} crumb="Changelog" image="changelog">
-  <section class="page-head" aria-labelledby="page-title">
-    <div class="container">
-      <h1 id="page-title">{PAGE.heading}</h1>
-      <p class="lead">{PAGE.line}</p>
-      <p><a class="text-link" href={PAGE.releasesUrl}>{PAGE.releasesLabel}</a></p>
-    </div>
-  </section>
+  <div class="frame">
+    <SpaceHead title={PAGE.heading} line={PAGE.line}>
+      <a class="head-link" href={PAGE.releasesUrl}>{PAGE.releasesLabel}</a>
+    </SpaceHead>
 
-  <section class="section log" aria-label="Release notes">
-    <div class="container">
-      <ol class="log__list" role="list">
-        {
-          CHANGES.map((c) => (
-            <li class={`log__item log__item--${c.kind}`} id={c.id}>
-              <p class="log__meta">
-                <time datetime={c.date}>{dateLabel(c.date)}</time>
-                <span class={`log__tag log__tag--${c.tag}`}>{TAG_LABELS[c.tag]}</span>
-                {c.id === newest && <span class="log__latest">Latest</span>}
-              </p>
-              <div class="log__entry">
-                <h2 class="log__title">
-                  <a href={`#${c.id}`}>{c.title}</a>
-                </h2>
-                {c.picture && (
-                  <Image
-                    class="log__shot"
-                    src={c.picture.src}
-                    alt={c.picture.alt}
-                    widths={[640, 960, 1360].filter((w) => w <= c.picture!.src.width)}
-                    sizes="(min-width: 60rem) 48rem, 100vw"
-                    format="webp"
-                    quality={70}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                )}
-                <p class="log__body">{c.body}</p>
-                {c.highlights && (
-                  <ul class="log__points">
-                    {c.highlights.map((point) => (
-                      <li>
-                        {point.lead && <strong>{point.lead}</strong>} {point.text}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {c.sections?.map((section) => (
-                  <div class="log__section">
-                    <h3>{section.heading}</h3>
+    <!-- The home page's What's new, in full: rail-to-rail rows, the date on the left, a mark on a
+         line that runs through every note, then the note laid out by its kind. -->
+    <section class="section section--panel log" aria-label="Release notes">
+      <div class="container">
+        <ol class="log__list" role="list">
+          {
+            CHANGES.map((c) => (
+              <li class={`log__item log__item--${c.kind} log__item--${c.tag}`} id={c.id}>
+                <p class="log__meta">
+                  <time datetime={c.date}>{dateLabel(c.date)}</time>
+                  {c.id === newest && <span class="log__latest">Latest</span>}
+                </p>
+                <span class="log__mark" aria-hidden="true" />
+                <div class="log__entry">
+                  <span class="log__tag">{TAG_LABELS[c.tag]}</span>
+                  <h2 class="log__title">
+                    <a href={`#${c.id}`}>{c.title}</a>
+                  </h2>
+                  {c.picture && (
+                    <Image
+                      class="log__shot"
+                      src={c.picture.src}
+                      alt={c.picture.alt}
+                      widths={[640, 960, 1360].filter((w) => w <= c.picture!.src.width)}
+                      sizes="(min-width: 60rem) 48rem, 100vw"
+                      format="webp"
+                      quality={70}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                  <p class="log__body">{c.body}</p>
+                  {c.highlights && (
                     <ul class="log__points">
-                      {section.items.map((item) => (
-                        <li>{item}</li>
+                      {c.highlights.map((point) => (
+                        <li>
+                          <span>
+                            {point.lead && <strong>{point.lead}</strong>} {point.text}
+                          </span>
+                        </li>
                       ))}
                     </ul>
-                  </div>
-                ))}
-              </div>
-            </li>
-          ))
-        }
-      </ol>
-    </div>
-  </section>
+                  )}
+                  {c.sections?.map((section) => (
+                    <div class="log__section">
+                      <h3>{section.heading}</h3>
+                      <ul class="log__points">
+                        {section.items.map((item) => (
+                          <li>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+  </div>
 </Base>

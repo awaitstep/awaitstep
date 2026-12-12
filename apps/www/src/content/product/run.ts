@@ -8,8 +8,8 @@ export const RUN: ProductPageCopy = {
   title: 'Deploy, run and monitor durable workflows | AwaitStep',
   description:
     'Deploy workflows to one or several Cloudflare accounts, roll back any version, and see every step of every run. Failed runs reach your inbox and email.',
-  heading: 'Ship it. Then see every step of every run.',
-  line: 'One page to deploy, a version for every deploy, and a page for every run: the path it took, what each step returned and the version that ran.',
+  heading: 'Ship it.\nWatch every run.',
+  line: 'Every deploy is a version you can roll back, and every run shows each step it took.',
   tour: {
     title: 'From deploy to every run.',
     beats: [
@@ -156,11 +156,11 @@ export const RUN: ProductPageCopy = {
   faq: [
     {
       q: 'Where do workflows run?',
-      a: 'On AwaitStep Cloud, or on your own Cloudflare account. More providers are on the way.',
+      a: 'On your own Cloudflare account. More providers are on the way.',
     },
     {
       q: 'How do I connect a Cloudflare account?',
-      a: 'On Cloud, sign in with Cloudflare. A self-hosted install uses a scoped API token, or Cloudflare sign-in once you add an OAuth app.',
+      a: 'With a scoped API token, or with Cloudflare sign-in once you add an OAuth app.',
     },
     {
       q: 'Can I undo a deploy?',

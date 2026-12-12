@@ -1,0 +1,119 @@
+/* ---- an inner page's opening: its title over the home page's space, inside the rails: square
+   pixel stars on the same lime-tinted near-black, fading into the page below. ---- */
+.space-head {
+  --space: color-mix(in oklab, var(--color-accent) 4%, var(--color-paper));
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: min(520px, 62svh);
+  margin-top: -68px;
+  padding-block: calc(68px + var(--space-3xl)) var(--space-2xl);
+}
+.space-head--tall {
+  align-items: center;
+  min-height: min(640px, 72svh);
+}
+.space-head__scene {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  z-index: -1;
+  width: calc(var(--rail-w) - 2px);
+  translate: -50% 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse 45% 60% at 78% 35%,
+      color-mix(in oklab, var(--color-accent) 7%, transparent),
+      transparent 70%
+    ),
+    var(--space);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-ink) 18%,
+    var(--color-ink) 70%,
+    transparent
+  );
+}
+/* The stars: square pixels, faint ones and brighter ones, and a few that twinkle. They thin out
+   toward the left, where the title sits. */
+.star {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: var(--color-ink);
+  opacity: 0.35;
+}
+.star--bright {
+  width: 3px;
+  height: 3px;
+  opacity: 0.7;
+}
+.star--twinkle {
+  width: 3px;
+  height: 3px;
+  background: var(--color-accent);
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .star--twinkle {
+    animation: twinkle 4s steps(4, end) infinite;
+  }
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+.space-head__scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    var(--space) 0%,
+    color-mix(in oklab, var(--space) 70%, transparent) 40%,
+    transparent 75%
+  );
+}
+.space-head__text {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-lg);
+}
+.space-head__text :is(h1, p) {
+  text-shadow:
+    0 0 12px var(--color-paper),
+    0 0 32px var(--color-paper);
+}
+.space-head h1 {
+  max-width: 18ch;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: var(--text-page);
+  line-height: 1;
+  text-wrap: balance;
+}
+/* On a small phone the title scales with the screen, so each of its two lines stays on one. */
+@media (max-width: 40rem) {
+  .space-head h1 {
+    font-size: clamp(1.875rem, 9.6vw, 2.25rem);
+  }
+}
+.space-head .lead {
+  max-width: 52ch;
+}
+.space-head .actions {
+  margin-top: var(--space-xs);
+}
+@media (max-width: 60rem) {
+  .space-head {
+    min-height: 0;
+  }
+  .space-head__scene::after {
+    background: color-mix(in oklab, var(--space) 55%, transparent);
+  }
+}

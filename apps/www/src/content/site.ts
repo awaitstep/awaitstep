@@ -1,4 +1,4 @@
-/** Where things live: the site, the dashboard, the repository and the docs. */
+/** Where things live: the site, the repository and the docs. */
 
 const SITE_URL = 'https://awaitstep.dev'
 
@@ -6,7 +6,6 @@ const SITE_URL = 'https://awaitstep.dev'
 export function isProductionSite(site: URL | undefined): boolean {
   return site?.origin === SITE_URL
 }
-export const APP_URL = 'https://app.awaitstep.dev'
 export const REPO_URL = 'https://github.com/awaitstep/awaitstep'
 export const DOCS_URL = 'https://docs.awaitstep.dev'
 export const INSTALL_URL = `${DOCS_URL}/installation/docker-compose`
@@ -19,7 +18,7 @@ export const DEFAULT_CLOSING = 'Get the slow work out of your app.'
 export const NOT_FOUND_PAGE = {
   title: 'Page not found | AwaitStep',
   description: 'There is no page at this address.',
-  heading: 'Page not found',
+  heading: 'This run\ngot lost.',
   line: 'There is no page at this address. It may have moved, or the link has a typo.',
   homeLabel: 'Go to the home page',
 }

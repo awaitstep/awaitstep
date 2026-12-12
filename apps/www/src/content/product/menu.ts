@@ -8,5 +8,5 @@ import { SELF_HOST } from './self-host'
 /** What AwaitStep does, page by page. */
 export const PRODUCT_PAGES: readonly ProductPageCopy[] = [BUILD, RUN, API]
 
-/** Every product page, the self-hosted edition last. */
+/** Every product page, Self-host last. */
 export const ALL_PRODUCT_PAGES: readonly ProductPageCopy[] = [...PRODUCT_PAGES, SELF_HOST]
