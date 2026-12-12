@@ -3,6 +3,14 @@ import { Slot } from '@radix-ui/react-slot'
 import { hasContent } from './has-content'
 import { Label } from './label'
 
+/**
+ * The id of a field's label. A control made of several parts (rows, chips,
+ * an editor) names its box with it, as `aria-labelledby` on a `group`.
+ */
+export function labelIdOf(controlId: string): string {
+  return `${controlId}-label`
+}
+
 /** Joins the ids that describe a control, or `undefined` when there are none. */
 export function joinIds(...ids: (string | false | undefined)[]): string | undefined {
   const joined = ids.filter(Boolean).join(' ')
@@ -71,7 +79,7 @@ export function FormField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={controlId} className={TITLE_SIZE_CLASS[size]}>
+      <Label id={labelIdOf(controlId)} htmlFor={controlId} className={TITLE_SIZE_CLASS[size]}>
         {label}
         {optional && <span className="ml-1.5 font-normal text-muted-foreground">Optional</span>}
       </Label>

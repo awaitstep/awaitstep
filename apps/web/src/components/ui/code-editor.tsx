@@ -1,5 +1,4 @@
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback, useId } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { debounce } from '../../lib/debounce'
 import { holdPendingEdit, releasePendingEdit } from '../../lib/pending-edits'
@@ -7,6 +6,7 @@ import { configureMonaco, snippetModelPath } from '../../lib/monaco/setup'
 import { BASE_EDITOR_OPTIONS, FULLSCREEN_EDITOR_OPTIONS } from '../../lib/monaco/options'
 import { useMonacoTheme } from '../../lib/monaco/theme'
 import { MonacoEditor } from '../../lib/monaco/runtime'
+import { EnlargedEditorBar, EnlargedEditorDialog, OpenLargerButton } from './enlarged-editor'
 
 interface CodeEditorProps {
   value: string
@@ -120,15 +120,6 @@ export function CodeEditor({
     setMounted(true)
   }, [])
 
-  useEffect(() => {
-    if (!fullscreen) return
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFullscreen(false)
-    }
-    document.addEventListener('keydown', handleEsc)
-    return () => document.removeEventListener('keydown', handleEsc)
-  }, [fullscreen])
-
   if (!mounted) {
     return (
       <div
@@ -143,82 +134,96 @@ export function CodeEditor({
     )
   }
 
-  if (fullscreen) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex flex-col bg-background"
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-card px-4">
-          <span className="text-xs font-medium text-foreground/60">{title ?? 'Code Editor'}</span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground/40">ESC to close</span>
-            <button
-              onClick={() => setFullscreen(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-            >
-              <Minimize2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1">
-          <Suspense fallback={null}>
-            <MonacoEditor
-              height="100%"
-              language={language}
-              value={displayValue}
-              path={modelPath}
-              onChange={(v) => handleChange(v ?? '')}
-              onMount={handleMount}
-              onValidate={handleValidate}
-              theme={monacoTheme}
-              beforeMount={configureMonaco}
-              options={{ ...FULLSCREEN_EDITOR_OPTIONS, readOnly }}
-            />
-          </Suspense>
-        </div>
-      </div>
-    )
+  function handleOpenLarger() {
+    setFullscreen(true)
+  }
+
+  function handleCollapse() {
+    setFullscreen(false)
   }
 
   return (
     <div
       // A definite height lets a percentage (`height="100%"` to fill a pane) resolve.
       style={{ height }}
-      className={cn('group relative overflow-hidden', bordered && 'rounded-lg border border-input')}
+      className={cn('relative overflow-hidden', bordered && 'rounded-lg border border-input')}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {expandable && (
-        <button
-          onClick={() => setFullscreen(true)}
-          className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md bg-muted text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
+      {/* Stays mounted while the larger editor is open, so focus comes back to it. */}
+      {expandable && <OpenLargerButton onClick={handleOpenLarger} />}
+      {fullscreen ? (
+        // One editor per model: the small one steps aside while the larger one is open.
+        <div style={{ height }} className="bg-editor" />
+      ) : (
+        <Suspense
+          fallback={
+            <div
+              style={{ height }}
+              className="flex items-center justify-center bg-editor text-xs text-muted-foreground/60"
+            >
+              Loading editor…
+            </div>
+          }
         >
-          <Maximize2 className="h-3 w-3" />
-        </button>
+          <MonacoEditor
+            height={height}
+            language={language}
+            value={displayValue}
+            path={modelPath}
+            onChange={(v) => handleChange(v ?? '')}
+            onMount={handleMount}
+            onValidate={handleValidate}
+            theme={monacoTheme}
+            beforeMount={configureMonaco}
+            options={{ ...editorOptions, readOnly }}
+          />
+        </Suspense>
       )}
-      <Suspense
-        fallback={
-          <div
-            style={{ height }}
-            className="flex items-center justify-center bg-editor text-xs text-muted-foreground/60"
-          >
-            Loading editor…
+      {expandable && (
+        <EnlargedEditorDialog
+          open={fullscreen}
+          onOpenChange={setFullscreen}
+          label={title ?? 'Code'}
+          description={readOnly ? 'Read-only.' : 'Edits apply as you type.'}
+        >
+          <EnlargedEditorBar
+            title={title ?? 'Code'}
+            meta={languageName(language)}
+            collapseLabel="Close larger editor"
+            onCollapse={handleCollapse}
+          />
+          <div className="min-h-0 flex-1 bg-background">
+            <Suspense fallback={null}>
+              <MonacoEditor
+                height="100%"
+                language={language}
+                value={displayValue}
+                path={modelPath}
+                onChange={(v) => handleChange(v ?? '')}
+                onMount={handleMount}
+                onValidate={handleValidate}
+                theme={monacoTheme}
+                beforeMount={configureMonaco}
+                options={{ ...FULLSCREEN_EDITOR_OPTIONS, readOnly }}
+              />
+            </Suspense>
           </div>
-        }
-      >
-        <MonacoEditor
-          height={height}
-          language={language}
-          value={displayValue}
-          path={modelPath}
-          onChange={(v) => handleChange(v ?? '')}
-          onMount={handleMount}
-          onValidate={handleValidate}
-          theme={monacoTheme}
-          beforeMount={configureMonaco}
-          options={{ ...editorOptions, readOnly }}
-        />
-      </Suspense>
+        </EnlargedEditorDialog>
+      )}
     </div>
   )
+}
+
+const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
+  json: 'JSON',
+  typescript: 'TypeScript',
+  javascript: 'JavaScript',
+  html: 'HTML',
+  sql: 'SQL',
+  markdown: 'Markdown',
+  yaml: 'YAML',
+}
+
+function languageName(language: string): string {
+  return Object.hasOwn(LANGUAGE_NAMES, language) ? LANGUAGE_NAMES[language]! : language
 }
