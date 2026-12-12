@@ -17,14 +17,10 @@ const RETURN_TYPE_REACH = 200
 const BLOCK_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'await'])
 
 /**
- * Whether inline code has a `return` outside any function it defines: one
- * that, pasted into the generated body, returns from the run itself. One
- * pass over the code with strings, comments and regular expressions blanked.
+ * Each `)` → its `(`, so the word before a `(…)` is found in one step, and
+ * the word ending at or before `end`.
  */
-export function returnsFromBody(code: string): boolean {
-  if (!/\breturn\b/.test(code)) return false
-  const text = maskRegexLiterals(maskNonCode(code))
-  // Each `)` → its `(`, so the word before a `(…) {` is found in one step.
+function parenScan(text: string) {
   const openOf = new Map<number, number>()
   const parens: number[] = []
   for (let i = 0; i < text.length; i++) {
@@ -38,6 +34,18 @@ export function returnsFromBody(code: string): boolean {
     while (i >= 0 && /[\w$]/.test(text[i]!)) i -= 1
     return text.slice(i + 1, last + 1)
   }
+  return { openOf, wordBefore }
+}
+
+/**
+ * Whether inline code has a `return` outside any function it defines: one
+ * that, pasted into the generated body, returns from the run itself. One
+ * pass over the code with strings, comments and regular expressions blanked.
+ */
+export function returnsFromBody(code: string): boolean {
+  if (!/\breturn\b/.test(code)) return false
+  const text = maskRegexLiterals(maskNonCode(code))
+  const { openOf, wordBefore } = parenScan(text)
   /** Whether the `{` at `at` opens a function's body. */
   const opensFunction = (at: number): boolean => {
     let i = at - 1
@@ -92,6 +100,75 @@ export function returnsFromBody(code: string): boolean {
     }
   }
   return false
+}
+
+/** Statements that leave the code they are in: nothing written after one runs. */
+const LEAVING_WORDS = new Set(['return', 'throw', 'break', 'continue'])
+/**
+ * Words whose `(…)` makes the statement after it conditional; `await` is
+ * `for await (…)`. A `while` that ends a `do … while` is read as a loop too,
+ * which only keeps an end mark that cannot run.
+ */
+const CONDITION_HEADS = new Set(['if', 'for', 'while', 'with', 'await'])
+
+/**
+ * Whether inline code always leaves before its end: a `return`, `throw`,
+ * `break` or `continue` outside every bracket it opens and not the body of
+ * a braceless `if`, `else` or loop. Whatever follows such a statement never
+ * runs. One pass over the code with strings, comments and regular
+ * expressions blanked.
+ */
+export function leavesUnconditionally(code: string): boolean {
+  if (!/\b(?:return|throw|break|continue)\b/.test(code)) return false
+  const text = maskRegexLiterals(maskNonCode(code))
+  const { openOf, wordBefore } = parenScan(text)
+  /** Whether the statement at `at` is the body of an `if (…)`, a loop's header, `else` or `do`. */
+  const conditional = (at: number): boolean => {
+    let before = at - 1
+    while (before >= 0 && /\s/.test(text[before]!)) before -= 1
+    // A labelled statement leaves only its label: `done: break done`.
+    if (text[before] === ':') return true
+    if (text[before] === ')') {
+      const open = openOf.get(before)
+      return open !== undefined && CONDITION_HEADS.has(wordBefore(open - 1))
+    }
+    const word = wordBefore(before)
+    // `x.else` is a property, not the keyword.
+    const property = text[before - word.length] === '.'
+    return (word === 'else' || word === 'do') && !property
+  }
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!
+    if (char === '(' || char === '[' || char === '{') depth += 1
+    else if (char === ')' || char === ']' || char === '}') depth -= 1
+    else if (/[A-Za-z_$]/.test(char) && !/[\w$]/.test(text[i - 1] ?? '')) {
+      let end = i
+      while (end < text.length && /[\w$]/.test(text[end]!)) end += 1
+      const word = text.slice(i, end)
+      if (
+        depth === 0 &&
+        LEAVING_WORDS.has(word) &&
+        // A regular expression the masking missed: `if (x) /break/.test(s)`.
+        text[i - 1] !== '/' &&
+        !isPropertyName(text, i, end) &&
+        !conditional(i)
+      ) {
+        return true
+      }
+      i = end - 1
+    }
+  }
+  return false
+}
+
+/** A keyword used as a name: `it.return()`, `{ return: 1 }`. */
+function isPropertyName(text: string, start: number, end: number): boolean {
+  let before = start - 1
+  while (before >= 0 && /\s/.test(text[before]!)) before -= 1
+  let after = end
+  while (after < text.length && /\s/.test(text[after]!)) after += 1
+  return text[before] === '.' || text[after] === ':'
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 import { STEP_ARGS } from '../../runtime.js'
 import { generateStepConfig } from './config.js'
 import { inlineMark } from './inline.js'
+import { leavesUnconditionally } from '../../inline-returns.js'
 
 /**
  * Builds a StepConfig from node.data fields (retryLimit, retryDelay, backoff, timeout).
@@ -94,13 +95,18 @@ export function generateStep(
  * An inline step's code as it goes into a workflow's body: between two marks,
  * so the run can say the node ran. Statements, not a callback: what the code
  * declares stays in scope for the nodes after it. A function reports no
- * steps, and code that is empty has nothing to report.
+ * steps, and code that is empty has nothing to report. Code that always
+ * leaves first (an Exit's `return`) gets no end mark, which could never run.
+ * The node is then left open, as it always was: when the run ends, the run
+ * tracker closes it (`closeInline`); one left by a loop's `break` or a
+ * caught `throw` stays open until then.
  */
 function inlineStatements(node: WorkflowNode, mode: GenerateMode): string {
   const code = String(node.data.code ?? '')
   if (mode === 'script' || !code.trim()) return code
   const label = stepLabel(node)
-  return [inlineMark(label, 'start'), code, inlineMark(label, 'end')].join('\n')
+  const end = leavesUnconditionally(code) ? [] : [inlineMark(label, 'end')]
+  return [inlineMark(label, 'start'), code, ...end].join('\n')
 }
 
 /**
