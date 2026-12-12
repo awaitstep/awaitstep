@@ -7,7 +7,7 @@ export const RUN: ProductPageCopy = {
   menuLine: 'Ship, roll back and see every step of every run',
   title: 'Deploy, run and monitor durable workflows | AwaitStep',
   description:
-    'Deploy workflows to one or several Cloudflare accounts, roll back any version, and see every step of every run. Failed runs reach your inbox and email.',
+    'Deploy workflows to one or several Cloudflare accounts, roll back any version and watch every step of every run. Failed runs reach your inbox and email.',
   heading: 'Ship it.\nWatch every run.',
   line: 'Every deploy is a version you can roll back, and every run shows each step it took.',
   tour: {

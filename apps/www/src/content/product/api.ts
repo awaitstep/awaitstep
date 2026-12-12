@@ -7,7 +7,7 @@ export const API: ProductPageCopy = {
   menuLine: 'Scoped keys, a REST API and agent skills',
   title: 'Workflow REST API and coding agent skills | AwaitStep',
   description:
-    'Start runs and manage workflows over a REST API with scoped, expiring API keys, and let your coding agent build workflows with the AwaitStep skill pack.',
+    'Build and run workflows from anywhere: start runs over a REST API with scoped, expiring keys, and let your coding agent build with the AwaitStep skill pack.',
   heading: 'Build & run\nfrom anywhere.',
   line: 'Your coding agent builds with the skill pack, and your own code starts runs with a scoped key.',
   tour: {

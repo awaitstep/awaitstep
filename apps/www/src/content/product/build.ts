@@ -7,7 +7,7 @@ export const BUILD: ProductPageCopy = {
   name: 'Build',
   menuLine: 'Design it on a canvas or write it in TypeScript',
   title: 'Visual workflow builder with TypeScript code | AwaitStep',
-  description: `Draw durable workflows on a canvas or write them in TypeScript: branches, waits, loops, ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, one typed editor.`,
+  description: `Design durable workflows on a canvas and write TypeScript where you need it: branches, waits, loops, ${BUILTIN_NODE_COUNT} built-in nodes and ${INTEGRATION_COUNT} integrations, one typed editor.`,
   heading: 'Canvas or code.\nSame workflow.',
   line: 'Add steps, branches and waits on the canvas, or open any step as the TypeScript module it runs.',
   tour: {

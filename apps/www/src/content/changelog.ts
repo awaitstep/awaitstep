@@ -50,7 +50,8 @@ export const TAG_LABELS: Record<ChangeTag, string> = {
 
 export const CHANGELOG_PAGE = {
   title: 'Changelog | AwaitStep',
-  description: 'What’s new in AwaitStep: new features, improvements and fixes, newest first.',
+  description:
+    'Every change to AwaitStep, newest first: new features, improvements and fixes for people building durable workflows.',
   heading: 'Every change,\nnewest first.',
   line: 'New features, improvements and fixes for people building with AwaitStep.',
   releasesLabel: 'Versions and full notes on GitHub',
