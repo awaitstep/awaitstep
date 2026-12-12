@@ -193,6 +193,21 @@ export function matchingBracket(text: string, open: number, start: string, end: 
   return -1
 }
 
+/**
+ * Every `start` bracket's matching `end`, by position (-1 when it never closes), in one pass: what
+ * `matchingBracket` answers for each, for a caller that asks about many brackets in one text.
+ */
+export function matchingBrackets(text: string, start: string, end: string): Int32Array {
+  const closes = new Int32Array(text.length).fill(-1)
+  const open: number[] = []
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === start) open.push(index)
+    else if (char === end && open.length > 0) closes[open.pop()!] = index
+  }
+  return closes
+}
+
 export function skipTrivia(source: string, start: number): number {
   let index = start
   while (index < source.length) {

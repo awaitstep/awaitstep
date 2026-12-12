@@ -237,4 +237,22 @@ describe('extractCloudflareSource', () => {
     expect(result.profile).toBeNull()
     expect(result.usage).toEqual([])
   })
+
+  // A project file may hold 512 KB, and the editor reads its bindings on every open: each of these took
+  // 1–60 s when every call or import re-read the source before it.
+  const KV = "import { kv } from '#awaitstep/cloudflare'\n"
+  const DEFINE = "import { defineCloudflare } from '#awaitstep/cloudflare'\n"
+  const fill = (head: string, unit: string) =>
+    head + unit.repeat(Math.floor((510_000 - head.length) / unit.length))
+  it.each([
+    ['skipped calls after a comma', fill(KV, ',kv(')],
+    ['skipped member calls', fill(KV, '.kv(')],
+    ['skipped profile calls', fill(DEFINE, ',defineCloudflare(')],
+    ['unclosed import braces', fill(KV, 'import{')],
+    ['calls that never close', fill(KV, ';kv(env,')],
+  ])('reads a 510 KB source of %s in linear time', (_shape, source) => {
+    const started = performance.now()
+    extractCloudflareSource(source)
+    expect(performance.now() - started).toBeLessThan(750)
+  })
 })
