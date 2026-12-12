@@ -1,10 +1,10 @@
 /**
  * The changelog page's data: every release note the dashboard's "What's new" is written from
- * (`apps/web/release-notes/*.md`), newest first. The site shows all of them; the dashboard bundles
- * only the newest 20. The front matter is the format `_template.md.example` there describes.
+ * (`apps/web/release-notes/*.md`), grouped by month, newest first. The site shows all of them; the
+ * dashboard bundles only the newest whole months within 20 notes. The front matter is the format `_template.md.example` there describes.
  */
 import type { ImageMetadata } from 'astro'
-import type { ReleaseNote, ReleaseTag } from '@awaitstep/ir'
+import { releaseMonths, type ReleaseNote, type ReleaseTag } from '@awaitstep/ir'
 import { parseFragment } from '@awaitstep/release-notes'
 import { RELEASES_URL } from './site'
 
@@ -51,20 +51,23 @@ export const TAG_LABELS: Record<ChangeTag, string> = {
 export const CHANGELOG_PAGE = {
   title: 'Changelog | AwaitStep',
   description:
-    'Every change to AwaitStep, newest first: new features, improvements and fixes for people building durable workflows.',
-  heading: 'Every change,\nnewest first.',
-  line: 'New features, improvements and fixes for people building with AwaitStep.',
+    'What changed in AwaitStep, month by month: the major features and critical fixes for people building durable workflows.',
+  heading: 'What changed,\nmonth by month.',
+  line: 'Major features and critical fixes, newest month first. GitHub lists every change.',
   releasesLabel: 'Versions and full notes on GitHub',
   releasesUrl: RELEASES_URL,
 }
 
-/** Every release note, newest first; the same instant sorts by id, as the dashboard does. */
-export const CHANGES: readonly Change[] = loadChanges(
-  import.meta.glob<string>('../../../web/release-notes/*.md', {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }),
-).sort(
-  (a, b) => Date.parse(b.date) - Date.parse(a.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+/** Every release note by UTC month, newest first; the same instant sorts by id, as the dashboard does. */
+export const CHANGE_MONTHS = releaseMonths(
+  loadChanges(
+    import.meta.glob<string>('../../../web/release-notes/*.md', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ),
 )
+
+/** Every release note, newest first, for the home page and the nav. */
+export const CHANGES: readonly Change[] = CHANGE_MONTHS.flatMap(({ notes }) => notes)
