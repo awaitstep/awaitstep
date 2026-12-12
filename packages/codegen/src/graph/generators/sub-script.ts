@@ -1,7 +1,7 @@
-import { subScriptDefinition, visibleFields } from '@awaitstep/ir'
+import { callInputsInUse, subScriptDefinition, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import { stepLabel, type GenerateMode, type GenerationContext } from '../internal.js'
-import { callTargetOptions } from './call-params.js'
+import { callInputsLiteral, callTargetOptions } from './call-params.js'
 import { generateStepConfig } from './config.js'
 import { FieldExpression } from './custom.js'
 import { DEFAULT_STEP_CONFIG, resolveStepConfig } from './step.js'
@@ -25,8 +25,11 @@ export function generateSubScript(
   const headers = recordOf(node.data.headers)
   // A GET or HEAD hides Body: its value stays on the node but is not sent.
   const visible = visibleFields(subScriptDefinition, node.data)
-  const body =
-    Object.hasOwn(visible, 'body') && typeof node.data.body === 'string'
+  // Set as a form (on AwaitStep), the body is its inputs, and Body hides; else Body's code.
+  const inputs = callInputsInUse(node)
+  const body = inputs
+    ? callInputsLiteral(inputs)
+    : Object.hasOwn(visible, 'body') && typeof node.data.body === 'string'
       ? node.data.body.trim()
       : ''
 

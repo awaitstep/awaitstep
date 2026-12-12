@@ -1,4 +1,4 @@
-import { subWorkflowDefinition, visibleFields } from '@awaitstep/ir'
+import { callInputsInUse, subWorkflowDefinition, visibleFields } from '@awaitstep/ir'
 import type { WorkflowNode } from '@awaitstep/ir'
 import {
   derivedStepLabel,
@@ -6,7 +6,7 @@ import {
   type GenerateMode,
   type GenerationContext,
 } from '../internal.js'
-import { callTargetOptions } from './call-params.js'
+import { callInputsLiteral, callTargetOptions } from './call-params.js'
 
 /**
  * A call to another deployed workflow, provider-neutrally. The generated code
@@ -23,7 +23,9 @@ export function generateSubWorkflow(
 ): string {
   const varName = ctx.varName(node.id)
   const { target, params } = callTargetOptions(node, 'workflowName')
-  const input = optionalString(node.data.input)
+  // Set as a form (on AwaitStep), the call sends its inputs; written as code, that code.
+  const inputs = callInputsInUse(node)
+  const input = inputs ? callInputsLiteral(inputs) : optionalString(node.data.input)
   // The generated code's own reading: only an explicit false means start-and-return.
   const waitForCompletion = node.data.waitForCompletion !== false
   // Not waiting hides Timeout: its value stays on the node but is not emitted.

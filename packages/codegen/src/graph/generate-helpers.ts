@@ -3,6 +3,7 @@ import {
   RESERVED_EXPRESSION_REFS,
   isBuiltinNodeType,
   isTextMap,
+  isValueMap,
   textFieldsOf,
   resolveExpressions,
   scanExpressions,
@@ -240,6 +241,13 @@ export function resolveNodeExpressions(
     } else if (!template && isTextMap(node.type, key, value)) {
       // header/query maps: each string value is text like the URL.
       resolvedData[key] = resolveRecord(value, key)
+    } else if (!template && isValueMap(node.type, key, value)) {
+      // A call's inputs: a whole `{{…}}` is its value, as a template node's field is.
+      const resolved: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(value)) {
+        resolved[k] = typeof v === 'string' ? compileFieldExpressions(v, refFor) : v
+      }
+      resolvedData[key] = resolved
     } else {
       resolvedData[key] = value
     }
