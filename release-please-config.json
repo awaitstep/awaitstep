@@ -6,7 +6,7 @@
       "component": "awaitstep",
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
-      "versioning": "always-bump-patch",
+      "versioning": "prerelease",
       "prerelease": true,
       "prerelease-type": "beta",
       "exclude-paths": ["apps/www", "apps/docs"],
