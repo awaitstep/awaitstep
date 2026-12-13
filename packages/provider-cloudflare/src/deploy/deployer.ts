@@ -197,6 +197,16 @@ export interface WorkerBuild {
 
 export interface WranglerDeployer {
   /**
+   * `false` for a deployer that puts nothing on an account: one that keeps the
+   * build for something else to run, or only builds. After its deploy the
+   * adapter asks the account nothing and names no page on it in the result.
+   * The config still carries an account id and token (the adapter requires
+   * both), which such a deployer is free to ignore. Absent, a deploy lands on
+   * the account the credentials name.
+   */
+  readonly deploysToAccount?: boolean
+
+  /**
    * Builds and checks the Worker exactly as `deploy` does, then stops before
    * the upload: no account, token or secret is used. Throws when the build
    * fails, and `DeployCancelledError` when `signal` aborts it.

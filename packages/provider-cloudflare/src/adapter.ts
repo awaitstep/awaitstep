@@ -882,12 +882,16 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
     report('WORKER_DEPLOYED', 'Worker deployed successfully', 80)
     report('UPDATING_WORKFLOW', 'Finalizing workflow configuration', 90)
     // wrangler attaches the consumers this deploy names and leaves the rest: a handler removed since the
-    // last deploy would go on being sent its queue's messages.
-    const tidied = await detachDroppedQueueConsumers(
-      new CloudflareAPI({ accountId, apiToken }),
-      result.workerName,
-      (queueConsumers ?? []).map((consumer) => consumer.queue),
-    )
+    // last deploy would go on being sent its queue's messages. A deployer that put nothing on an account
+    // attached none, and there may be no account to ask.
+    const onAccount = this.deployer.deploysToAccount !== false
+    const tidied = !onAccount
+      ? { detached: [], warnings: [] }
+      : await detachDroppedQueueConsumers(
+          new CloudflareAPI({ accountId, apiToken }),
+          result.workerName,
+          (queueConsumers ?? []).map((consumer) => consumer.queue),
+        )
     const warnings = [
       ...selfFedQueues(resolvedBindings ?? [], queueConsumers ?? []).map(selfFedQueueWarning),
       ...tidied.detached.map(detachedQueueNote),
@@ -909,7 +913,10 @@ export class CloudflareWorkflowsAdapter implements WorkflowProvider, LocalDevPro
       // The class this deploy bound as its entry: a caller deployed later binds exactly that.
       ...(kind === 'workflow' && generatedClassName && { entryClass: generatedClassName }),
       url: result.workerUrl,
-      dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
+      // Where the Worker is on the account: nowhere, for a deployer that put nothing there.
+      ...(onAccount && {
+        dashboardUrl: `https://dash.cloudflare.com/${accountId}/workers/services/view/${result.workerName}/production`,
+      }),
     }
   }
 
