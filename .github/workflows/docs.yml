@@ -4,22 +4,47 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # The `build-docs` check in ci.yml builds a pull request that touches the same paths: keep
+    # its list in step with this one.
     paths:
       - 'apps/docs/**'
       - 'skills/**'
       - 'scripts/skills.mjs'
+      - '.github/workflows/docs.yml'
 
+permissions:
+  contents: read
+
+# A newer deploy replaces one still running. The group is per branch, so a run started by hand
+# from another branch, which is refused below, cannot cancel main's deploy on its way in.
 concurrency:
-  group: docs-deploy
+  group: docs-deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   deploy:
+    # The docs are this project's own, so a fork's main does not deploy them.
+    if: github.repository == 'awaitstep/awaitstep'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The owner limits this environment to main (Settings → Environments → production →
+    # Deployment branches) and keeps the Cloudflare token as a secret of the environment, not of
+    # the repository: a repository secret can be read by a workflow on any branch, whatever this
+    # file says. The step below only stops a run started from the wrong branch by mistake.
+    environment: production
     # Nothing here writes to the repository: the checkout reads, wrangler deploys.
     permissions:
       contents: read
     steps:
+      # A run started by hand can name any branch. Stops here, before any step that holds the
+      # Cloudflare token; the `production` environment refuses other branches too, once its rule
+      # is set.
+      - name: Refuse to deploy from a branch other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The docs deploys from main only; this run is on $GITHUB_REF_NAME."
+          exit 1
+
       # Actions are pinned to commits (the release in the comment): a moved tag cannot change
       # what runs with the Cloudflare token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

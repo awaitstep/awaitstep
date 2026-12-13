@@ -1,0 +1,9 @@
+# The workflows, rules and Dependabot config, the scripts the workflows run, and the release
+# config: a pull request that changes them asks for the owner's review. This asks; it does not
+# block (the rules for main require no approval).
+/.github/ @f0wu5u
+/scripts/ @f0wu5u
+/registry/scripts/ @f0wu5u
+/Dockerfile @f0wu5u
+/release-please-config.json @f0wu5u
+/.release-please-manifest.json @f0wu5u

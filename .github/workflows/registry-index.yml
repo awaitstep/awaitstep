@@ -11,30 +11,46 @@ on:
       - 'pnpm-lock.yaml'
   workflow_dispatch:
 
+# Each job states what it needs.
+permissions: {}
+
 jobs:
+  # Builds the index with read-only access. Installing and running the registry scripts runs
+  # third-party package code, so this job can write nothing: what it builds goes to the next job
+  # as files.
   build-index:
+    # Only from main: a run started by hand from another branch would publish that branch's index.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
 
-      - uses: actions/setup-node@v5
+      # No package cache here. This job runs package code on main, and a cache it saved would be
+      # restored by the deploy workflows, which hold the Cloudflare token.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           check-latest: true
-          cache: pnpm
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 
+      # The registry scripts import @awaitstep/ir and @awaitstep/codegen, which need their own
+      # dependencies built too (ir imports the sdk's dist).
       - name: Build registry index
-        run: pnpm --filter @awaitstep/ir build && pnpm --filter @awaitstep/registry validate && pnpm --filter @awaitstep/registry build-index && pnpm exec prettier --write registry/index.json registry/nodes/*/*/node.json
+        run: pnpm --filter @awaitstep/codegen... build && pnpm --filter @awaitstep/registry validate && pnpm --filter @awaitstep/registry build-index && pnpm exec prettier --write registry/index.json registry/nodes/*/*/node.json
 
       - name: Check for changes
         id: diff
@@ -46,20 +62,93 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create PR and auto-merge
+      # Both paths sit under registry/, which becomes the root of the artifact.
+      - name: Hand the index to the publish job
         if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-index
+          path: |
+            registry/index.json
+            registry/nodes/*/*/node.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # Commits the index, opens its pull request and merges it. This job holds the write permissions
+  # and runs no package code: only git and gh, and two actions pinned to a commit. Of the files it
+  # is handed it commits only index.json and the node.json files.
+  publish:
+    needs: build-index
+    if: needs.build-index.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, so two pushes close together do not open two pull requests at once.
+    concurrency:
+      group: registry-index-publish
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      merged: ${{ steps.publish.outputs.merged }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: registry-index
+          path: registry
+
+      # A pull request opened with GITHUB_TOKEN starts no workflows, so the Tests workflow never
+      # reports `ci` on it, and a required `ci` check would block it for good. The index was
+      # validated and built by the job above, so `ci` is reported here, on the commit this job
+      # pushes. Auto-merge is off for this repository, so the job waits until GitHub has worked out
+      # that the pull request can merge, then merges it. If that takes over a minute the merge
+      # fails and the pull request stays open.
+      - name: Create PR and merge
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          git add registry/index.json registry/nodes/*/*/node.json
+          if git diff --cached --quiet; then
+            echo "The index handed over matches main: nothing to publish"
+            exit 0
+          fi
           BRANCH="chore/registry-index-$(date +%s)"
           git checkout -b "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           HUSKY=0 git commit -m "chore: rebuild registry index"
           git push origin "$BRANCH"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" -f state=success -f context=ci \
+            -f description='Generated pull request: the test suite does not run' >/dev/null
           PR_URL=$(gh pr create \
             --title "chore: rebuild registry index" \
             --body "Auto-generated from registry/nodes changes." \
             --base main \
             --head "$BRANCH")
-          gh pr merge "$PR_URL" --merge --auto
+          for _ in $(seq 1 30); do
+            state=$(gh pr view "$PR_URL" --json mergeStateStatus --jq .mergeStateStatus || true)
+            case "$state" in CLEAN | UNSTABLE | HAS_HOOKS) break ;; esac
+            sleep 2
+          done
+          gh pr merge "$PR_URL" --merge
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+
+  # A merge made with GITHUB_TOKEN starts no workflows, so the website, which lists the nodes from
+  # this index, would not redeploy: this job asks for it. It is a job of its own so that the one
+  # above, which can write to main, cannot also start workflows; this one runs gh and nothing else.
+  deploy-www:
+    needs: publish
+    if: needs.publish.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the website deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run www.yml --repo "$GITHUB_REPOSITORY" --ref main

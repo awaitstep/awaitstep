@@ -4,21 +4,85 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
-  packages: write
+# Each job states what it needs.
+permissions: {}
+
+# One at a time and never cancelled: a run stopped halfway can leave a tag without its release.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      # Pinned to a commit (the release in the comment): a moved tag cannot change what runs
+      # with the token that tags and releases.
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # A pull request opened with GITHUB_TOKEN starts no workflows, so the Tests workflow never
+  # reports `ci` on the release pull request, and a required `ci` check would block it for good.
+  # The pull request holds the version bump and the changelog, written from commits that were
+  # tested on their way into main, so `ci` is reported here, on the head of its branch.
+  #
+  # This is a job of its own so that the permission to report a status is held only here, where
+  # nothing runs but gh: not in the job that runs the release-please action.
+  report-ci:
+    needs: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # Only a pull request the Actions bot opened from a branch of this repository gets it: a fork
+      # can copy the branch name, and a status on its commit would pass its check. The commit is
+      # read from the branch, not the pull request, which can lag a push by a few seconds.
+      - name: Report ci on the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main \
+            --author 'app/github-actions' --label 'autorelease: pending' \
+            --json headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("release-please--"))) | .headRefName')
+          # What release-please writes. Keep in step with the same list in ci.yml.
+          generated='^(CHANGELOG\.md|\.release-please-manifest\.json|((apps|packages)/[^/]+/)?package\.json)$'
+          for branch in $branches; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)
+            # Someone who can push here can add a commit to the release branch. `ci` is reported
+            # only while the branch differs from main in generated files alone; with anything
+            # else on it, the pull request waits for a person to look. A moved file counts under
+            # its old name too. GitHub lists at most 300 files and has no next page, so a list
+            # that long is refused: a real release pull request changes about fifteen.
+            listed=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" \
+              --jq '(.files | length), (.files[] | .filename, (.previous_filename // empty))')
+            count=$(head -n 1 <<<"$listed")
+            files=$(tail -n +2 <<<"$listed")
+            if ! [ "$count" -lt 300 ]; then
+              echo "::warning::$branch changes $count or more files, too many to check, so ci is not reported on it."
+              continue
+            fi
+            other=$(grep -vE "$generated" <<<"$files" || true)
+            if [ -n "$other" ]; then
+              echo "::warning::$branch changes files release-please does not write, so ci is not reported on it:"
+              echo "$other"
+              continue
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context=ci \
+              -f description='Generated pull request: the test suite does not run' >/dev/null
+            echo "Reported ci on $branch at $sha"
+          done

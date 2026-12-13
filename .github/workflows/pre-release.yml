@@ -11,27 +11,34 @@ on:
           - beta
           - alpha
 
-permissions:
-  contents: write
-  packages: write
+# Each job states what it needs.
+permissions: {}
 
 jobs:
   pre-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.ref == 'refs/heads/dev'
+    # One at a time: two runs together would work out the same version number.
+    concurrency:
+      group: pre-release
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      # The token stays in .git/config: this job pushes the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Compute pre-release version
         id: version
+        env:
+          TYPE: ${{ inputs.pre_release_type }}
         run: |
           CURRENT=$(node -p "require('./package.json').version")
-          BASE=$(echo "$CURRENT" | sed 's/-.*//')
-          TYPE="${{ inputs.pre_release_type }}"
+          BASE="${CURRENT%%-*}"
 
           LATEST=$(git tag -l "v${BASE}-${TYPE}.*" | sort -V | tail -1)
           if [ -z "$LATEST" ]; then
@@ -45,25 +52,30 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create git tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.version.outputs.version }}" \
-            -m "Pre-release ${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          git tag -a "v$VERSION" -m "Pre-release $VERSION"
+          git push origin "v$VERSION"
 
       - name: Create GitHub pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
-            --title "${{ steps.version.outputs.version }}" \
+          gh release create "v$VERSION" \
+            --title "$VERSION" \
             --prerelease \
             --generate-notes \
             --target dev
 
   docker-publish:
     needs: pre-release
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/docker-publish.yml
     with:
       version: ${{ needs.pre-release.outputs.version }}

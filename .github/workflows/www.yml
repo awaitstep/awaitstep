@@ -6,7 +6,9 @@ on:
     branches: [main]
     # The site is built from more than apps/www: its pages read the node registry (integrations
     # and icons), the dashboard's release notes (changelog), the workflow templates (use cases),
-    # the IR's built-in nodes and the shared theme. A change to any of them redeploys it.
+    # the IR's built-in nodes and the shared theme. A change to any of them redeploys it. The
+    # `build-www` check in ci.yml builds a pull request that touches the same paths: keep its
+    # list in step with this one.
     paths:
       - 'apps/www/**'
       - 'apps/web/release-notes/*.md'
@@ -15,6 +17,7 @@ on:
       - 'registry/index.json'
       - 'registry/nodes/*/icon.svg'
       - 'packages/ir/**'
+      - 'packages/sdk/**'
       - 'packages/templates/**'
       - 'packages/theme/**'
       - 'pnpm-lock.yaml'
@@ -24,17 +27,36 @@ on:
 permissions:
   contents: read
 
+# A newer deploy replaces one still running. The group is per branch, so a run started by hand
+# from another branch, which is refused below, cannot cancel main's deploy on its way in.
 concurrency:
-  group: www-deploy
+  group: www-deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   deploy:
+    # The site is this project's own, so a fork's main does not deploy it.
+    if: github.repository == 'awaitstep/awaitstep'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The owner limits this environment to main (Settings → Environments → production →
+    # Deployment branches) and keeps the Cloudflare token as a secret of the environment, not of
+    # the repository: a repository secret can be read by a workflow on any branch, whatever this
+    # file says. The step below only stops a run started from the wrong branch by mistake.
+    environment: production
     steps:
+      # A run started by hand can name any branch. Stops here, before any step that holds the
+      # Cloudflare token; the `production` environment refuses other branches too, once its rule
+      # is set.
+      - name: Refuse to deploy from a branch other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The website deploys from main only; this run is on $GITHUB_REF_NAME."
+          exit 1
+
       # Actions are pinned to commits (the tag they were at in the comment): a moved tag cannot
       # change what runs with the Cloudflare token.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Nothing later pushes; don't leave the token in .git/config for the build to read.
           persist-credentials: false
@@ -45,7 +67,7 @@ jobs:
         with:
           run_install: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           check-latest: true
@@ -60,12 +82,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # wrangler is a devDependency of apps/www, so the action finds it there. Run from the
-          # workspace root, it would try `pnpm add wrangler` at the root, which pnpm refuses.
-          workingDirectory: apps/www
-          wranglerVersion: '4.166.0'
-          command: pages deploy dist --project-name=awaitstep-www
+      # The only step with the Cloudflare token in its environment: the install and build above
+      # run third-party package code, and the token can change the whole account. They still
+      # share this runner, so they can change what this step runs.
+      # The locked wrangler devDependency of apps/www, run directly. wrangler-action sets the
+      # token before it checks its wrangler, and on a version mismatch it installs one here,
+      # unlocked and with the token in the environment.
+      - name: Deploy to Cloudflare Pages
+        working-directory: apps/www
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler pages deploy dist --project-name=awaitstep-www

@@ -5,18 +5,37 @@ on:
     - cron: '0 12 * * 1' # Every Monday at noon UTC
   workflow_dispatch: {}
 
-permissions:
-  contents: write
-  packages: write
+# Each job states what it needs.
+permissions: {}
+
+# One at a time: two runs together would both try to create the stable tag. The group is per
+# branch, so a run started by hand from another branch, which is refused below, cannot take the
+# place of a promotion waiting its turn.
+concurrency:
+  group: promote-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   promote:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.stable }}
       skipped: ${{ steps.version.outputs.skipped }}
     steps:
-      - uses: actions/checkout@v5
+      # The schedule always runs on main. A run started by hand can name any branch, and would
+      # tag that branch as the stable release and deploy it.
+      - name: Refuse to promote from a branch other than main
+        if: github.event_name != 'schedule' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A release is promoted from main only; this run is on $GITHUB_REF_NAME."
+          exit 1
+
+      # Pinned to a commit (the release in the comment). The token stays in .git/config: this
+      # job pushes the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -31,7 +50,7 @@ jobs:
             exit 0
           fi
 
-          STABLE=$(echo "$CURRENT" | sed 's/-beta\..*//')
+          STABLE="${CURRENT%%-beta.*}"
 
           if git rev-parse "v${STABLE}" >/dev/null 2>&1; then
             echo "Stable tag v${STABLE} already exists — nothing to promote"
@@ -45,18 +64,20 @@ jobs:
 
       - name: Create stable git tag
         if: steps.version.outputs.skipped == 'false'
+        env:
+          STABLE: ${{ steps.version.outputs.stable }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.version.outputs.stable }}" \
-            -m "Release ${{ steps.version.outputs.stable }}"
-          git push origin "v${{ steps.version.outputs.stable }}"
+          git tag -a "v$STABLE" -m "Release $STABLE"
+          git push origin "v$STABLE"
 
       - name: Extract changelog notes
         if: steps.version.outputs.skipped == 'false'
         id: notes
+        env:
+          STABLE: ${{ steps.version.outputs.stable }}
         run: |
-          STABLE="${{ steps.version.outputs.stable }}"
 
           # Extract all beta sections for this stable version from CHANGELOG.md
           # e.g. for STABLE=1.4.4, matches ## [1.4.4-beta.0], ## [1.4.4-beta.1], etc.
@@ -86,15 +107,17 @@ jobs:
         if: steps.version.outputs.skipped == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ steps.version.outputs.stable }}
+          FALLBACK: ${{ steps.notes.outputs.fallback }}
         run: |
-          if [ "${{ steps.notes.outputs.fallback }}" = "true" ]; then
-            gh release create "v${{ steps.version.outputs.stable }}" \
-              --title "${{ steps.version.outputs.stable }}" \
+          if [ "$FALLBACK" = "true" ]; then
+            gh release create "v$STABLE" \
+              --title "$STABLE" \
               --generate-notes \
               --latest
           else
-            gh release create "v${{ steps.version.outputs.stable }}" \
-              --title "${{ steps.version.outputs.stable }}" \
+            gh release create "v$STABLE" \
+              --title "$STABLE" \
               --notes-file /tmp/release-notes.md \
               --latest
           fi
@@ -102,14 +125,20 @@ jobs:
   docker-publish:
     needs: promote
     if: ${{ needs.promote.outputs.skipped == 'false' }}
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/docker-publish.yml
     with:
       version: ${{ needs.promote.outputs.version }}
+      promoted: true
 
   # Called with no `target`: deploy-cf.yml reads a set target as someone running
   # it directly, which deploys with CF_DEPLOY_ENABLED off. Keep it unset here.
   cf-deploy:
     needs: promote
     if: ${{ needs.promote.outputs.skipped == 'false' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy-cf.yml
     secrets: inherit
