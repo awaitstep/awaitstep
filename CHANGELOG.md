@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.0](https://github.com/awaitstep/awaitstep/compare/v1.4.14...v2.0.0-beta.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* AwaitStep 2.0 changes the workflow format, the API and the deploy flow. Saved workflows are converted to the new format when they load, workflows now live in projects and workspaces, and deploys are made per Cloudflare account. Self-hosted installs need Node 22.23.4 or later. The database changes run once at startup and cannot be undone, so back up first and follow "Upgrading from 1.x" in the docs.
+* The Race node is removed: use Promise.race inside one step. Redeploy a workflow for its steps to run, retry and fail on their own.
+
+### Features
+
+* agent skill pack, so a coding agent can build workflows, functions and nodes ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* AwaitStep v2 ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* Call Workflow and Call Function pick their target and fill in its inputs ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* code workspace beside the canvas, with steps as files, an editor and a test runner ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* deploy on one page, to the Cloudflare account you choose, with roll back and take down per account ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* each step runs as its own durable step, retried twice by default ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* functions, HTTP endpoints built from the same steps as a workflow ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* inbox for notifications and invitations, and What's new ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* live run pages that show each step's output and retries as they happen ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* new dashboard with projects, workspaces, sharing, light and dark themes, and a command palette ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* node settings open beside the node, in tabs, with expressions checked as you type ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* passkeys, authenticator-app checks, and API keys that start a run with one request to /api/run ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* scripts, custom nodes and templates, versioned and shared across a project ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* self-hosting on one port, with instance settings for sign-up, organizations and features ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* test runs from the canvas or Code before you deploy ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* Trigger node for a workflow's inputs, HTTP method and cron schedules ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+
+
+### Bug Fixes
+
+* deployed Workers keep no paid-for Cloudflare logs unless you turn them on per workflow ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+* steps in a loop or parallel run as steps of their own, so a restart never repeats finished work ([ede3b3b](https://github.com/awaitstep/awaitstep/commit/ede3b3b591a8160adaf332b3606224d5632234c4))
+
 ## [1.4.14](https://github.com/awaitstep/awaitstep/compare/v1.4.13...v1.4.14) (2026-05-12)
 
 
