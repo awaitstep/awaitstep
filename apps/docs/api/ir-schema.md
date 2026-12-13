@@ -275,7 +275,7 @@ The generated workflow for this document sends the request as `flow.http({ metho
 Post the IR to save a version:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/workflows/wf_abc123/versions \
+curl -X POST http://localhost:8080/api/workflows/wf_abc123/versions \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "ir": { /* WorkflowIR object */ }, "baseGraphHash": "3f2a…" }'

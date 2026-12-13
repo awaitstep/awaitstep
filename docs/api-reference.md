@@ -14,7 +14,7 @@ Every endpoint below names the cell it needs as **Permission:** `resource:action
 
 A key acts with the standing of whoever minted it: a key minted by a Viewer cannot edit workflows, and a key minted by someone who does not manage a level cannot set its variables, whatever its grid; a key stops working (`401`) when its creator leaves the organization or can no longer open the key's project or workspace. Keys never manage keys: listing, minting and revoking them take a session (see the end of this document).
 
-Base URL: `https://app.awaitstep.dev/api` (cloud) or `http://localhost:8080/api` (self-hosted, adjust to match your instance URL)
+Base URL: `http://localhost:8080/api` (adjust to match your instance URL)
 
 ## Calling from a browser
 
@@ -1267,7 +1267,7 @@ A document's `runtime.files` seeds the project-file table only on a workflow's f
 How big a workflow or function may be is checked first:
 
 - **At most 300 nodes and 1,000 connections**, whatever the node limit: past either, `400 Invalid IR` with `details: [{ "path": "nodes", "message": "A workflow can have at most 300 nodes; this one has 301. Move part of it into a sub-workflow." }]` (or `"path": "edges"` and `…at most 1,000 connections…`). Branch conditions are capped at 1,000 across the document too (`…at most 1,000 branch conditions…`). Check and a deploy refuse the same. These ceilings are fixed.
-- **The node limit**: each organization's own, at or under the ceiling: 100 unless the install sets `WORKFLOW_NODE_LIMIT` or an instance owner sets one in Instance settings (50 to 300); on Cloud it follows the plan. Over it, `422 { "error": "Too many nodes", "details": [{ "path": "nodes", "message": "This workflow has 101 nodes, and the limit is 100. Remove 1 node, or move part of it into a sub-workflow." }] }`. A workflow already over a limit lowered since still saves while it has no more nodes than its latest version, and keeps deploying.
+- **The node limit**: each organization's own, at or under the ceiling: 100 unless the install sets `WORKFLOW_NODE_LIMIT` or an instance owner sets one in Instance settings (50 to 300). Over it, `422 { "error": "Too many nodes", "details": [{ "path": "nodes", "message": "This workflow has 101 nodes, and the limit is 100. Remove 1 node, or move part of it into a sub-workflow." }] }`. A workflow already over a limit lowered since still saves while it has no more nodes than its latest version, and keeps deploying.
 - **Nesting and rejoins**: containers nested more than 50 deep, or branches rejoining so often in a row that more than 2,000 extra node copies would be written, are `400 Invalid IR` with the messages in [A step is a module](#a-step-is-a-module).
 
 A Trigger node must start runs some way: with HTTP off and no schedules the save is `400` (`details[0].path` is `trigger`). A workflow that needs neither drops the node.
@@ -2552,7 +2552,7 @@ The body is capped at 100 KB (`400`). Calls share the per-user write limit
   and one that isn't up to 100 letters, digits, `-` or `_` is `422`. Answers `201`:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/run/wf_1 \
+curl -X POST http://localhost:8080/api/run/wf_1 \
   -H "Authorization: Bearer ask_..." \
   -H "content-type: application/json" \
   -d '{"instanceId":"order-42","email":"ama@example.com"}'
@@ -2589,7 +2589,7 @@ naming each field (a body that isn't JSON stays `400`):
 worker's built-in send-event route reads:
 
 ```bash
-curl -X POST https://app.awaitstep.dev/api/run/wf_1 \
+curl -X POST http://localhost:8080/api/run/wf_1 \
   -H "Authorization: Bearer ask_..." \
   -H "content-type: application/json" \
   -d '{"action":"send-event","instanceId":"order-42","type":"approval","payload":{"approved":true}}'
@@ -2611,7 +2611,7 @@ one run; the other is recorded as a call.
 run it, with the same checks as the `POST`, and starts nothing:
 
 ```bash
-curl https://app.awaitstep.dev/api/run/wf_1 \
+curl http://localhost:8080/api/run/wf_1 \
   -H "Authorization: Bearer ask_..."
 ```
 
@@ -2642,9 +2642,7 @@ built-in route left out by handling send-event there).
 (JSON when none is given) — and the answer **is the function's own**: its
 status, `Content-Type` and body bytes (the first 100 KB;
 `X-AwaitStep-Body-Truncated: true` past that), with the run in the
-`X-AwaitStep-Run-Id` header (on AwaitStep Cloud, a call is counted instead of
-kept as a run: the header names it among the function's recent calls, its last
-20 and last 20 failed, on the function's Overview). A redirect keeps its status, but its target comes
+`X-AwaitStep-Run-Id` header. A redirect keeps its status, but its target comes
 as `X-AwaitStep-Function-Location`, never `Location`: answered from the API's
 own origin, a followed redirect would carry your key to wherever it points.
 The answer carries `Content-Security-Policy: default-src 'none'; sandbox`.
@@ -3721,11 +3719,11 @@ More than 100 types returns `400`.
 ## Test Sessions
 
 Run a workflow before deploying it. A session is a disposable worker —
-a container in the cloud, a child process when self-hosting — running
+a Sandbox container on a Cloudflare Workers install, a child process otherwise — running
 `wrangler dev` over the same bundle a deploy would ship. Nothing is deployed
 and no provider credentials are involved.
 
-Sessions are **personal and billed**, so every endpoint is scoped to the user
+Sessions are **personal**, so every endpoint is scoped to the user
 who started one: another member of the same project gets `404`, the same as
 for a session that does not exist. Starting one takes the Editor role where
 the workflow sits, and so does every later request: someone who loses it, or

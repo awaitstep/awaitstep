@@ -4,8 +4,6 @@ title: Prerequisites
 
 # Prerequisites
 
-On [AwaitStep Cloud](https://app.awaitstep.dev) you need only a Cloudflare account to deploy to. The rest of this page is for a self-hosted install.
-
 ## Every setup
 
 | Requirement        | Notes                                                                                     |

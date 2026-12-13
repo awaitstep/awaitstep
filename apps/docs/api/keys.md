@@ -89,11 +89,11 @@ If your account has an [authenticator app or a passkey](../concepts/teams.md#pas
 Send the key as a bearer token.
 
 ```bash
-curl https://app.awaitstep.dev/api/workflows \
+curl http://localhost:8080/api/workflows \
   -H "Authorization: Bearer ask_your_api_key"
 ```
 
-Self-hosted, use `<your address>/api` in place of `https://app.awaitstep.dev/api`. To start a run, see [Run endpoint](./run).
+Use your instance's `<your address>/api` in place of `http://localhost:8080/api`. To start a run, see [Run endpoint](./run).
 
 A key works from any origin, so a page that holds one shows it to everyone who loads the page. Give such a key only what the page needs.
 

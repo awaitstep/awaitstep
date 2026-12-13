@@ -64,7 +64,7 @@ This handler is an example for you to adapt. It is not part of the template. The
 To try the workflow without a provider, post a payload to the run endpoint with an API key. The signature must match a base64 HMAC-SHA256 of `rawBody`, made with your `WEBHOOK_SECRET`:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "rawBody": "{\"id\":\"evt_1\",\"type\":\"user.created\"}", "signature": "<base64 HMAC>" }'

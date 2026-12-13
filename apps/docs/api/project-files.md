@@ -9,8 +9,8 @@ generates, you own files: handler modules, shared helpers, a `package.json`,
 data files. This page is what a person or an agent needs to read, write and
 verify them over the API.
 
-Every path below is relative to your instance's API root — `https://app.awaitstep.dev/api`
-on the cloud, or `<your address>/api` self-hosted — and every request carries
+Every path below is relative to your instance's API root, `<your address>/api`
+(`http://localhost:8080/api` on a default install), and every request carries
 `Authorization: Bearer ask_…`. Name the project with `?projectId=<id>`. A key
 that reaches exactly one project may leave it out, and a workspace key that
 reaches several workspaces names one with `?workspaceId=<id>` instead. See
