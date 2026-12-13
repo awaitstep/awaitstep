@@ -34,7 +34,7 @@ jobs:
     steps:
       # Actions are pinned to commits (the tag they were at in the comment): a moved tag cannot
       # change what runs with the Cloudflare token.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Nothing later pushes; don't leave the token in .git/config for the build to read.
           persist-credentials: false
