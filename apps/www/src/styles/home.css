@@ -213,12 +213,10 @@
 }
 /* ---- the integrations strip, opening on a rail-to-rail rule like every section ---- */
 .stack {
-  background: linear-gradient(var(--color-rule), var(--color-rule)) top center / var(--rail-w) 1px
-    no-repeat;
-}
-.stack {
   position: relative;
   padding-block: var(--space-xl);
+  background: linear-gradient(var(--color-rule), var(--color-rule)) top center / var(--rail-w) 1px
+    no-repeat;
   overflow: hidden;
 }
 .stack__label {
@@ -226,33 +224,50 @@
   font-size: var(--text-sm);
   text-align: center;
 }
-.stack__belt {
-  container-type: inline-size;
+/* Two belts between the rails, the top one running right to left and the bottom one left to
+   right. Their ends fade into the page: paint over them and not a mask, which would have the
+   browser redraw both belts through it every frame. */
+.stack__belts {
+  position: relative;
   display: flex;
-  width: var(--rail-w);
+  flex-direction: column;
+  gap: var(--space-lg);
+  /* Just inside the rails, so the fade never paints over them. */
+  width: calc(var(--rail-w) - 2px);
   margin: var(--space-lg) auto 0;
   overflow: hidden;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    var(--color-ink) 12%,
-    var(--color-ink) 88%,
-    transparent
-  );
 }
-/* Each logo takes a fixed share of the rail, so 4 or 5 show at a time (2 or 3 on a phone). */
+.stack__belts::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    var(--color-paper),
+    transparent 12%,
+    transparent 88%,
+    var(--color-paper)
+  );
+  pointer-events: none;
+}
+.stack__belt {
+  display: flex;
+}
+/* A row is at least as wide as its belt, so the loop joins even with only a few logos. */
 .stack__row {
-  --stack-visible: 4.5;
   display: flex;
   flex: none;
+  justify-content: space-around;
+  min-width: 100%;
 }
+/* Each logo keeps its own width and the same space after it, so a long name never runs into the
+   next icon and the loop joins without a seam. */
 .stack__row li {
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
   gap: var(--space-sm);
-  width: calc(100cqi / var(--stack-visible));
+  margin-right: var(--space-2xl);
   color: var(--color-muted);
   font-size: var(--text-lg);
   font-weight: 500;
@@ -260,19 +275,32 @@
 }
 /* Every icon in one light tone, as a strip of logos reads. */
 .stack__row img {
-  width: 32px;
-  height: 32px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   filter: grayscale(1) brightness(0) invert(0.8);
 }
 @media (max-width: 40rem) {
-  .stack__row {
-    --stack-visible: 2.5;
+  .stack__belts {
+    gap: var(--space-md);
+  }
+  .stack__row li {
+    margin-right: var(--space-xl);
+    font-size: var(--text-md);
+  }
+  .stack__row img {
+    width: 22px;
+    height: 22px;
   }
 }
-/* The loop's length follows the number of logos, so the belt keeps one pace as nodes are added. */
+/* A belt's loop lasts as long as it has logos, so both keep about the same pace as nodes are
+   added. */
 @media (prefers-reduced-motion: no-preference) {
   .stack__row {
-    animation: belt calc(var(--stack-count) * 3s) linear infinite;
+    animation: belt calc(var(--stack-count) * 3.5s) linear infinite;
+  }
+  .stack__belt:nth-child(even) .stack__row {
+    animation-direction: reverse;
   }
   .stack:hover .stack__row {
     animation-play-state: paused;
