@@ -4,7 +4,7 @@ title: Introduction
 
 # Introduction
 
-AwaitStep builds durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). Draw one on the canvas or write it in TypeScript in Code: both edit the same workflow. Use it on AwaitStep Cloud, or self-host the open-source edition.
+AwaitStep builds durable **Workflows** (multi-step, instance-based) and **Functions** (stateless, request-scoped). Draw one on the canvas or write it in TypeScript in Code: both edit the same workflow. AwaitStep is open source and runs on your own infrastructure.
 
 Every workflow compiles to readable TypeScript. The default codegen is provider-neutral: a workflow compiles to an `awaitstep/workflow.ts` module that imports `#awaitstep/runtime` and names no deploy target. A provider adapter wraps that module in its own bootstrap. Cloudflare is the first adapter.
 

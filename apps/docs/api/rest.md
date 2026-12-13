@@ -45,8 +45,7 @@ title: REST API
 
 This page lists the endpoints an API key can call. Every path is under `/api`.
 
-- **AwaitStep Cloud:** `https://app.awaitstep.dev/api`
-- **Self-hosted:** `<your address>/api`
+Your instance serves it at `<your address>/api`. The examples use `http://localhost:8080/api`.
 
 The dashboard also uses endpoints that keys cannot reach: sign-in, the account, the Inbox, API key management, members and invitations, and the data behind each page. They are not part of the public API, can change with the screen, and are not listed here. A key that calls one gets `403` `{ "error": "This endpoint is not available to API keys" }`. A path that exists only for other methods answers `405`. A path nothing answers is `404`.
 
@@ -55,7 +54,7 @@ The dashboard also uses endpoints that keys cannot reach: sign-in, the account, 
 Send the key as a bearer token. Keys start with `ask_`.
 
 ```bash
-curl https://app.awaitstep.dev/api/workflows \
+curl http://localhost:8080/api/workflows \
   -H "Authorization: Bearer ask_your_api_key"
 ```
 
@@ -336,7 +335,7 @@ Start a workflow, call a function, or send an event to a waiting run. This is th
 - **Call a function.** The answer is the function's own status, `Content-Type` and body, with the run's id in `X-AwaitStep-Run-Id`.
 - **Send an event.** Send `{ "action": "send-event", "instanceId", "type", "payload" }`. Answers `200` `{ "ok": true }`.
 
-On AwaitStep Cloud it is served at `https://run.awaitstep.dev/run/<workflow-id>`. Self-hosted, it is `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
+It is served at `<your address>/api/run/<workflow-id>`. `?account=<connectionId>` picks the account. Without it, the account of the newest live deploy is used. The full request, every answer and the error statuses are on [Run endpoint](./run). A polling example is in [Triggers](./triggers).
 
 ### <span class="api-method get">GET</span> <span class="api-endpoint">/run/:workflowId</span> <span class="api-scope">workflows:run</span>
 

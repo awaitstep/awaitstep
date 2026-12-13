@@ -174,4 +174,4 @@ If the deploy fails, the UI shows the stage that failed and its error. Common ca
 - **Invalid credentials:** the account's token is wrong, expired or missing a scope.
 - **Missing binding mapping:** a KV, D1 or Hyperdrive binding has no resource ID for this account.
 - **Compile error:** a file could not be compiled. The compile step strips types and does not type-check, so a type error does not fail a deploy. Type errors are reported in the Code view.
-- **Wrangler timeout:** the `wrangler deploy` call took longer than 2 minutes. On AwaitStep Cloud the whole deploy also has a 5-minute limit.
+- **Wrangler timeout:** the `wrangler deploy` call took longer than 2 minutes. On a [Cloudflare Workers install](/installation/cloudflare-workers) the whole deploy also has a limit, 5 minutes unless `CF_SANDBOX_DEPLOY_TIMEOUT` sets another.

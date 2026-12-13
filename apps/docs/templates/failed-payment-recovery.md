@@ -46,7 +46,7 @@ Set it in **⋮ → Environment variables…** or at a higher level. See [Secret
 The template sets nothing on the Trigger node, which takes any payload until you declare inputs. The first step reads `event.payload.data.object`, so the run needs Stripe's event as its payload. After you deploy, start a run from the dashboard, or with an API key:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "data": { "object": { "id": "in_123", "customer": "cus_123", "customer_email": "ada@example.com" } } }'
@@ -57,7 +57,7 @@ In the dashboard, click **Run** in the workflow's header and paste the same JSON
 The answer holds the run's `instanceId`. While the run waits, send the event to it:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{

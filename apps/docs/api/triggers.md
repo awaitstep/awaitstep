@@ -12,10 +12,7 @@ A function (`kind: "script"`) has no instance lifecycle. `POST /api/workflows/:w
 
 ## Endpoint
 
-| Where           | Address                                       |
-| --------------- | --------------------------------------------- |
-| AwaitStep Cloud | `https://run.awaitstep.dev/run/<workflow-id>` |
-| Self-hosted     | `<your address>/api/run/<workflow-id>`        |
+Every API is served at `<your address>/api`, so the run endpoint is `<your address>/api/run/<workflow-id>`. The examples use `http://localhost:8080`.
 
 The endpoint needs `workflows:run` on a project or workspace key. The request, every answer and the error statuses are on [Run endpoint](./run).
 
@@ -24,7 +21,7 @@ The endpoint needs `workflows:run` on a project or workspace key. The request, e
 The JSON body is the run's params, up to 100 KB. Add `?account=<connection id>` to pick the account and `instanceId` in the body to name the instance.
 
 ```bash
-curl -X POST "https://run.awaitstep.dev/run/wf_abc123?account=conn_xyz789" \
+curl -X POST "http://localhost:8080/api/run/wf_abc123?account=conn_xyz789" \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "orderId": "ord_001", "userId": "usr_42", "amount": 4999 }'
@@ -39,7 +36,7 @@ Poll with the `runId`, not the `instanceId`.
 For a workflow with no URL of its own, the answer is JSON with a `runId`. For one with its own URL, the answer is the handler's, so read the run's ID from the header instead.
 
 ```javascript
-const response = await fetch('https://run.awaitstep.dev/run/wf_abc123', {
+const response = await fetch('http://localhost:8080/api/run/wf_abc123', {
   method: 'POST',
   headers: {
     Authorization: 'Bearer ask_yourkey',
@@ -65,7 +62,7 @@ GET /api/workflows/:workflowId/runs/:runId
 ```
 
 ```bash
-curl https://app.awaitstep.dev/api/workflows/wf_abc123/runs/run_7 \
+curl http://localhost:8080/api/workflows/wf_abc123/runs/run_7 \
   -H "Authorization: Bearer ask_yourkey"
 ```
 
@@ -93,7 +90,7 @@ A run can sit in `waiting` for a long time, such as a sleep of days. A polling l
 ```javascript
 async function waitForCompletion(workflowId, runId, apiKey, maxAttempts = 60) {
   for (let i = 0; i < maxAttempts; i++) {
-    const res = await fetch(`https://app.awaitstep.dev/api/workflows/${workflowId}/runs/${runId}`, {
+    const res = await fetch(`http://localhost:8080/api/workflows/${workflowId}/runs/${runId}`, {
       headers: { Authorization: `Bearer ${apiKey}` },
     })
     const run = await res.json()
@@ -117,7 +114,7 @@ The steps of a run are at `GET /workflows/:workflowId/runs/:runId/steps`, and a 
 If the workflow has a **Wait for Event** node, the run waits for an event. Send it with the same endpoint, using `action: "send-event"`:
 
 ```bash
-curl -X POST https://run.awaitstep.dev/run/wf_abc123 \
+curl -X POST http://localhost:8080/api/run/wf_abc123 \
   -H "Authorization: Bearer ask_yourkey" \
   -H "Content-Type: application/json" \
   -d '{ "action": "send-event", "instanceId": "order-42", "type": "approval-decision", "payload": { "approved": true } }'
