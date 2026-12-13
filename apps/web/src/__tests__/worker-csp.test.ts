@@ -68,6 +68,27 @@ describe('the web Worker’s page policy', () => {
     expect(plain.headers.get('Content-Security-Policy')).toContain("frame-src 'self';")
   })
 
+  // The default export is made as the module loads. Cloudflare refuses a Worker that generates
+  // random values, sets a timer or fetches there, and the upload fails.
+  it('loads and makes the Worker without random values, timers or requests', async () => {
+    const random = vi.spyOn(crypto, 'getRandomValues')
+    const uuid = vi.spyOn(crypto, 'randomUUID')
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    const fetched = vi.spyOn(globalThis, 'fetch')
+    try {
+      // Loaded again, so what the module and its imports run as they load is watched too.
+      vi.resetModules()
+      const fresh = await import('../worker')
+      fresh.createWebWorker(Date.now, undefined, { scripts: ['https://challenges.example.com'] })
+      expect(random).not.toHaveBeenCalled()
+      expect(uuid).not.toHaveBeenCalled()
+      expect(timer).not.toHaveBeenCalled()
+      expect(fetched).not.toHaveBeenCalled()
+    } finally {
+      for (const spy of [random, uuid, timer, fetched]) spy.mockRestore()
+    }
+  })
+
   it('refuses an origin that is no https origin when the Worker is made, not on every page', () => {
     expect(() => createWebWorker(Date.now, undefined, { scripts: ["'unsafe-inline'"] })).toThrow(
       /https origin/,

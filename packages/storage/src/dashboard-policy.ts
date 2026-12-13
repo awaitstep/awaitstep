@@ -46,6 +46,17 @@ function extraSources(origins: readonly string[] | undefined): string {
     .join('')
 }
 
+/**
+ * Throws when an extensions package's origins hold one the policy would
+ * refuse. For a web entry to call as it starts, so a bad source stops it
+ * there and not on every page. It makes no nonce: a Cloudflare Worker may
+ * not generate random values while its module loads.
+ */
+export function checkDashboardPolicyExtra(extra: DashboardPolicyExtra | undefined): void {
+  extraSources(extra?.scripts)
+  extraSources(extra?.frames)
+}
+
 // One host, named in full: no wildcard, path, keyword or second source.
 const HTTPS_ORIGIN = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/
 

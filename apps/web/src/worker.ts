@@ -1,9 +1,5 @@
 import tanstackServer from '@tanstack/react-start/server-entry'
-import {
-  createCspNonce,
-  dashboardContentSecurityPolicy,
-  withDashboardPolicy,
-} from '@awaitstep/storage'
+import { checkDashboardPolicyExtra, withDashboardPolicy } from '@awaitstep/storage'
 import { runWithCfContext } from './lib/cf-context'
 import * as extensionsModule from 'virtual:awaitstep/extensions'
 import { readInstance, type StatedInstance } from './extensions/instance-features'
@@ -31,8 +27,9 @@ export function createWebWorker(
   stated: StatedInstance | undefined = extensionsModule.instanceInfo,
   extra: ExtensionContentSecurity | undefined = extensionsModule.contentSecurity,
 ) {
-  // A source the policy would refuse stops the Worker here, not on every page.
-  dashboardContentSecurityPolicy({ nonce: createCspNonce(), extra })
+  // A source the policy would refuse stops the Worker here, not on every page. This runs as the
+  // module loads, where Cloudflare allows no random values: nothing here may make a nonce.
+  checkDashboardPolicyExtra(extra)
   let chosenRegistry: { url: string | null; at: number } | null = null
 
   async function registryFor(env: Env): Promise<string | undefined> {
