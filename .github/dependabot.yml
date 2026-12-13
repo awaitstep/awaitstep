@@ -7,6 +7,9 @@ version: 2
 updates:
   - package-ecosystem: "npm" # See documentation for possible values
     directory: "/" # Location of package manifests
+    # Version updates open against dev, like every other pull request, and reach main with the
+    # next release. Security updates ignore this and still open against main.
+    target-branch: "dev"
     schedule:
       interval: "weekly"
     # Group related packages so peer-aligned deps stay in lockstep across
@@ -36,6 +39,7 @@ updates:
   # breaking change shows up only at the next deploy, and it should not hide among patches.
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "weekly"
     # A release is proposed only once it is a week old, so a compromised release or moved tag is
