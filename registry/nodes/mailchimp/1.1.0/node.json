@@ -1,0 +1,184 @@
+{
+  "id": "mailchimp",
+  "name": "Mailchimp",
+  "category": "Email",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/mailchimp/icon.svg",
+  "tags": ["mailchimp", "email", "marketing", "newsletter", "audience"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "subscriber": {
+      "label": "Subscriber",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Add Subscriber",
+            "Update Subscriber",
+            "Get Subscriber",
+            "List Members",
+            "Create Campaign",
+            "Delete Subscriber",
+            "Add Tag",
+            "Send Campaign",
+            "List Campaigns"
+          ],
+          "description": "The Mailchimp action to perform."
+        },
+        "listId": {
+          "type": "string",
+          "label": "List ID",
+          "required": true,
+          "description": "Audience/list ID.",
+          "showWhen": {
+            "field": "action",
+            "in": [
+              "Add Subscriber",
+              "Update Subscriber",
+              "Get Subscriber",
+              "List Members",
+              "Create Campaign",
+              "Delete Subscriber",
+              "Add Tag"
+            ]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "subscriber@example.com",
+          "description": "Subscriber email address."
+        },
+        "mergeFields": {
+          "type": "json",
+          "label": "Merge Fields",
+          "description": "Merge fields e.g. {\"FNAME\": \"John\"}.",
+          "flatObject": true
+        },
+        "status": {
+          "type": "select",
+          "label": "Status",
+          "options": ["subscribed", "unsubscribed", "pending", "cleaned"],
+          "description": "Subscriber status.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Subscriber", "Update Subscriber"]
+          }
+        },
+        "tag": {
+          "type": "string",
+          "label": "Tag Name",
+          "placeholder": "customer",
+          "description": "Tag to apply to the subscriber.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Tag"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 10,
+          "validation": {
+            "min": 1,
+            "max": 1000
+          },
+          "description": "Maximum results to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Campaigns"]
+          }
+        }
+      }
+    },
+    "campaign": {
+      "label": "Campaign",
+      "fields": {
+        "campaignType": {
+          "type": "select",
+          "label": "Campaign Type",
+          "options": ["regular", "plaintext"],
+          "description": "Campaign type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Campaign subject line.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "fromName": {
+          "type": "string",
+          "label": "From Name",
+          "description": "Sender name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "label": "Reply-To",
+          "placeholder": "reply@example.com",
+          "description": "Reply-to email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Campaign"]
+          }
+        },
+        "campaignId": {
+          "type": "string",
+          "label": "Campaign ID",
+          "placeholder": "abc123",
+          "description": "Campaign ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Campaign"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "MAILCHIMP_API_KEY",
+          "description": "Mailchimp API key."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Resource status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage audiences, subscribers, tags, and campaigns in Mailchimp",
+  "docsUrl": "https://mailchimp.com/developer/marketing/api/"
+}

@@ -1,0 +1,146 @@
+{
+  "id": "paddle",
+  "name": "Paddle",
+  "category": "Payments",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/paddle/icon.svg",
+  "tags": ["paddle", "payments", "subscriptions", "billing", "customers"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "transaction": {
+      "label": "Transaction",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "List Transactions",
+            "Get Transaction",
+            "List Subscriptions",
+            "Get Customer",
+            "List Products",
+            "Create Customer",
+            "Create Transaction",
+            "Cancel Subscription",
+            "List Customers"
+          ],
+          "description": "The Paddle action to perform."
+        },
+        "transactionId": {
+          "type": "string",
+          "label": "Transaction ID",
+          "description": "Transaction ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Transaction"]
+          }
+        },
+        "priceId": {
+          "type": "string",
+          "label": "Price ID",
+          "description": "Price ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Transaction"]
+          }
+        },
+        "quantity": {
+          "type": "number",
+          "label": "Quantity",
+          "default": 1,
+          "validation": {
+            "min": 1
+          },
+          "description": "Item quantity.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Transaction"]
+          }
+        }
+      }
+    },
+    "customer": {
+      "label": "Customer",
+      "fields": {
+        "customerId": {
+          "type": "string",
+          "label": "Customer ID",
+          "description": "Customer ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Customer", "Create Transaction"]
+          }
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "description": "Customer email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "description": "Customer name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Customer"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "sandbox": {
+          "type": "boolean",
+          "label": "Sandbox",
+          "default": false,
+          "description": "Use sandbox environment."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "PADDLE_API_KEY",
+          "description": "Paddle API key."
+        }
+      }
+    },
+    "subscription": {
+      "label": "Subscription",
+      "fields": {
+        "subscriptionId": {
+          "type": "string",
+          "label": "Subscription ID",
+          "description": "Subscription ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Cancel Subscription"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Paddle customers, transactions, subscriptions, and products",
+  "docsUrl": "https://developer.paddle.com/api-reference/overview"
+}

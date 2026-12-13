@@ -1,0 +1,93 @@
+{
+  "id": "replicate",
+  "name": "Replicate",
+  "category": "AI",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/replicate/icon.svg",
+  "tags": ["replicate", "ai", "ml", "models", "predictions"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "prediction": {
+      "label": "Prediction",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Prediction",
+            "Get Prediction",
+            "Cancel Prediction",
+            "List Predictions",
+            "List Models",
+            "Get Model",
+            "List Deployments"
+          ],
+          "description": "The Replicate API action to perform."
+        },
+        "model": {
+          "type": "string",
+          "label": "Model",
+          "description": "Model version string (e.g. \"stability-ai/sdxl:abc123\").",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Prediction", "Get Model"]
+          }
+        },
+        "input": {
+          "type": "json",
+          "label": "Input",
+          "description": "Model input parameters as JSON.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Prediction"]
+          }
+        },
+        "predictionId": {
+          "type": "string",
+          "label": "Prediction ID",
+          "description": "Prediction ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Prediction", "Cancel Prediction"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "REPLICATE_API_TOKEN",
+          "description": "Replicate API token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Prediction ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Prediction status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "60 seconds"
+  },
+  "version": "2.0.0",
+  "description": "Run Replicate predictions and inspect models and deployments",
+  "docsUrl": "https://replicate.com/docs/reference/http"
+}

@@ -1,0 +1,212 @@
+{
+  "id": "datadog",
+  "name": "Datadog",
+  "category": "Analytics",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/datadog/icon.svg",
+  "tags": ["datadog", "monitoring", "metrics", "logs", "events"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "metrics": {
+      "label": "Metrics",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Submit Metrics",
+            "Create Event",
+            "Send Logs",
+            "List Monitors",
+            "Query Metrics",
+            "List Events",
+            "Mute Monitor"
+          ],
+          "description": "The Datadog action to perform."
+        },
+        "metricName": {
+          "type": "string",
+          "label": "Metric Name",
+          "placeholder": "my.metric",
+          "description": "Metric name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Submit Metrics"]
+          }
+        },
+        "metricValue": {
+          "type": "number",
+          "label": "Metric Value",
+          "description": "Metric value.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Submit Metrics"]
+          }
+        },
+        "metricType": {
+          "type": "select",
+          "label": "Metric Type",
+          "options": ["gauge", "count", "rate"],
+          "description": "Metric type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Submit Metrics"]
+          }
+        },
+        "hostname": {
+          "type": "string",
+          "label": "Hostname",
+          "description": "Hostname.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Submit Metrics", "Create Event", "Send Logs"]
+          }
+        },
+        "tags": {
+          "type": "string",
+          "label": "Tags",
+          "placeholder": "env:prod,service:web",
+          "description": "Comma-separated tags.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Submit Metrics", "Create Event", "Send Logs"]
+          }
+        },
+        "query": {
+          "type": "string",
+          "label": "Metrics Query",
+          "placeholder": "avg:system.cpu.user{*}",
+          "description": "Datadog metrics query.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Metrics"]
+          }
+        },
+        "fromTime": {
+          "type": "number",
+          "label": "From (unix seconds)",
+          "description": "Start timestamp.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Metrics", "List Events"]
+          }
+        },
+        "toTime": {
+          "type": "number",
+          "label": "To (unix seconds)",
+          "description": "End timestamp.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Query Metrics", "List Events"]
+          }
+        }
+      }
+    },
+    "events": {
+      "label": "Events",
+      "fields": {
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Event title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Event"]
+          }
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Text",
+          "description": "Event text or log message.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Event", "Send Logs"]
+          }
+        },
+        "alertType": {
+          "type": "select",
+          "label": "Alert Type",
+          "options": ["info", "warning", "error", "success"],
+          "description": "Event alert type.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Event"]
+          }
+        },
+        "source": {
+          "type": "string",
+          "label": "Source",
+          "placeholder": "my-app",
+          "description": "Log source.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Logs"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "site": {
+          "type": "select",
+          "label": "Datadog Site",
+          "options": [
+            "datadoghq.com",
+            "datadoghq.eu",
+            "us3.datadoghq.com",
+            "us5.datadoghq.com",
+            "ap1.datadoghq.com"
+          ],
+          "description": "Datadog site/region. Defaults to datadoghq.com (US1)."
+        },
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "DATADOG_API_KEY",
+          "description": "Datadog API key."
+        },
+        "appKey": {
+          "type": "secret",
+          "label": "Application Key",
+          "envVarName": "DATADOG_APP_KEY",
+          "description": "Datadog application key. Required for: List Monitors."
+        }
+      }
+    },
+    "monitors": {
+      "label": "Monitors",
+      "fields": {
+        "monitorId": {
+          "type": "string",
+          "label": "Monitor ID",
+          "description": "Monitor ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Mute Monitor"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "status": {
+      "type": "string",
+      "description": "Response status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Response data"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "2.0.0",
+  "description": "Submit metrics and logs and query Datadog monitors and events",
+  "docsUrl": "https://docs.datadoghq.com/api/latest/"
+}

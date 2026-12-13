@@ -1,0 +1,171 @@
+{
+  "id": "jira",
+  "name": "Jira",
+  "category": "Utilities",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/jira/icon.svg",
+  "tags": ["jira", "issues", "project-management", "atlassian"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Issue",
+            "Get Issue",
+            "Add Comment",
+            "Transition Issue",
+            "Update Issue",
+            "Delete Issue",
+            "Search Issues",
+            "List Projects"
+          ],
+          "description": "The Jira API action to perform."
+        },
+        "domain": {
+          "type": "string",
+          "label": "Domain",
+          "required": true,
+          "placeholder": "your-company.atlassian.net",
+          "description": "Jira Cloud domain."
+        },
+        "projectKey": {
+          "type": "string",
+          "label": "Project Key",
+          "placeholder": "PROJ",
+          "description": "Jira project key.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "issueType": {
+          "type": "select",
+          "label": "Issue Type",
+          "options": ["Task", "Bug", "Story", "Epic"],
+          "description": "Type of issue to create.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue"]
+          }
+        },
+        "summary": {
+          "type": "string",
+          "label": "Summary",
+          "description": "Issue summary/title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "description": {
+          "type": "string",
+          "label": "Description",
+          "description": "Issue description.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "issueKey": {
+          "type": "string",
+          "label": "Issue Key",
+          "placeholder": "PROJ-123",
+          "description": "Jira issue key.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Add Comment", "Transition Issue", "Update Issue", "Delete Issue"]
+          }
+        },
+        "commentBody": {
+          "type": "string",
+          "label": "Comment Body",
+          "description": "Comment text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        },
+        "transitionId": {
+          "type": "string",
+          "label": "Transition ID",
+          "description": "Target transition ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Transition Issue"]
+          }
+        },
+        "jql": {
+          "type": "textarea",
+          "label": "JQL",
+          "placeholder": "project = ABC AND status = \"To Do\"",
+          "description": "Jira Query Language expression.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Issues"]
+          }
+        },
+        "maxResults": {
+          "type": "number",
+          "label": "Max Results",
+          "default": 50,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Maximum issues to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Search Issues"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "jiraEmail": {
+          "type": "secret",
+          "label": "Jira Email",
+          "required": true,
+          "envVarName": "JIRA_EMAIL",
+          "description": "Atlassian account email for authentication."
+        },
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "JIRA_API_TOKEN",
+          "description": "Jira API token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Issue or comment ID",
+      "nullable": true
+    },
+    "key": {
+      "type": "string",
+      "description": "Issue key"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Jira issues, comments, transitions, and projects",
+  "docsUrl": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/"
+}

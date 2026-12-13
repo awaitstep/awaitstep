@@ -1,0 +1,113 @@
+{
+  "id": "typeform",
+  "name": "Typeform",
+  "category": "Forms",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/typeform/icon.svg",
+  "tags": ["typeform", "forms", "surveys", "responses", "workspaces"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "form": {
+      "label": "Form",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "List Forms",
+            "Get Form",
+            "List Responses",
+            "Create Form",
+            "Delete Form",
+            "List Workspaces",
+            "Get Response"
+          ],
+          "description": "The Typeform action to perform."
+        },
+        "formId": {
+          "type": "string",
+          "label": "Form ID",
+          "description": "Form ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Form", "List Responses", "Delete Form", "Get Response"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Form title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Form"]
+          }
+        },
+        "fields": {
+          "type": "json",
+          "label": "Fields",
+          "description": "Form fields array.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Form"]
+          }
+        },
+        "responseId": {
+          "type": "string",
+          "label": "Response ID",
+          "description": "Response ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Response"]
+          }
+        }
+      }
+    },
+    "responses": {
+      "label": "Responses",
+      "fields": {
+        "pageSize": {
+          "type": "number",
+          "label": "Page Size",
+          "default": 25,
+          "description": "Number of responses per page.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Responses"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accessToken": {
+          "type": "secret",
+          "label": "Access Token",
+          "required": true,
+          "envVarName": "TYPEFORM_ACCESS_TOKEN",
+          "description": "Typeform personal access token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Typeform forms and responses",
+  "docsUrl": "https://www.typeform.com/developers/"
+}

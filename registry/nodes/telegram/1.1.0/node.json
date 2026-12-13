@@ -1,0 +1,167 @@
+{
+  "id": "telegram",
+  "name": "Telegram",
+  "category": "Messaging",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/telegram/icon.svg",
+  "tags": ["telegram", "messaging", "bot", "chat", "documents"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Message",
+            "Edit Message",
+            "Delete Message",
+            "Send Photo",
+            "Send Document",
+            "Send Location",
+            "Get Chat"
+          ],
+          "description": "The Telegram Bot API action to perform."
+        },
+        "chatId": {
+          "type": "string",
+          "label": "Chat ID",
+          "required": true,
+          "placeholder": "123456789",
+          "description": "Telegram chat ID."
+        },
+        "text": {
+          "type": "string",
+          "label": "Text",
+          "description": "Message text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Edit Message"]
+          }
+        },
+        "messageId": {
+          "type": "number",
+          "label": "Message ID",
+          "description": "ID of the message to edit or delete.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Edit Message", "Delete Message"]
+          }
+        },
+        "parseMode": {
+          "type": "select",
+          "label": "Parse Mode",
+          "options": ["Markdown", "MarkdownV2", "HTML"],
+          "description": "Text formatting mode.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Edit Message", "Send Photo", "Send Document"]
+          }
+        },
+        "disableNotification": {
+          "type": "boolean",
+          "label": "Disable Notification",
+          "default": false,
+          "description": "Send silently.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Send Photo"]
+          }
+        }
+      }
+    },
+    "media": {
+      "label": "Media",
+      "fields": {
+        "photoUrl": {
+          "type": "string",
+          "label": "Photo URL",
+          "placeholder": "https://example.com/photo.jpg",
+          "description": "URL of the photo to send.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Photo"]
+          }
+        },
+        "caption": {
+          "type": "string",
+          "label": "Caption",
+          "description": "Photo caption.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Photo", "Send Document"]
+          }
+        },
+        "documentUrl": {
+          "type": "string",
+          "label": "Document URL",
+          "placeholder": "https://example.com/file.pdf",
+          "description": "URL of the document to send.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Document"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "botToken": {
+          "type": "secret",
+          "label": "Bot Token",
+          "required": true,
+          "envVarName": "TELEGRAM_BOT_TOKEN",
+          "description": "Telegram bot token from @BotFather."
+        }
+      }
+    },
+    "location": {
+      "label": "Location",
+      "fields": {
+        "latitude": {
+          "type": "number",
+          "label": "Latitude",
+          "description": "Location latitude.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Location"]
+          }
+        },
+        "longitude": {
+          "type": "number",
+          "label": "Longitude",
+          "description": "Location longitude.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Location"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "messageId": {
+      "type": "number",
+      "description": "Sent or edited message ID"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "Whether the request succeeded"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Send and manage Telegram messages, photos, documents, and locations",
+  "docsUrl": "https://core.telegram.org/bots/api"
+}

@@ -1,0 +1,146 @@
+{
+  "id": "twilio",
+  "name": "Twilio",
+  "category": "Messaging",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/twilio/icon.svg",
+  "tags": ["twilio", "sms", "whatsapp", "voice", "messaging"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send SMS",
+            "Send WhatsApp",
+            "Make Call",
+            "Get Message Status",
+            "List Messages",
+            "Get Call",
+            "List Calls"
+          ],
+          "description": "The Twilio API action to perform."
+        },
+        "to": {
+          "type": "string",
+          "label": "To",
+          "placeholder": "+15551234567",
+          "description": "Recipient phone number in E.164 format.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send SMS", "Send WhatsApp", "Make Call"]
+          }
+        },
+        "from": {
+          "type": "string",
+          "label": "From",
+          "placeholder": "+15559876543",
+          "description": "Twilio phone number in E.164 format.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send SMS", "Send WhatsApp", "Make Call"]
+          }
+        },
+        "body": {
+          "type": "string",
+          "label": "Body",
+          "description": "Message body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send SMS", "Send WhatsApp"]
+          }
+        },
+        "statusCallbackUrl": {
+          "type": "string",
+          "label": "Status Callback URL",
+          "placeholder": "https://example.com/callback",
+          "description": "URL for delivery status webhooks.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send SMS", "Send WhatsApp"]
+          }
+        },
+        "messageSid": {
+          "type": "string",
+          "label": "Message SID",
+          "placeholder": "SM...",
+          "description": "Twilio message SID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Message Status"]
+          }
+        }
+      }
+    },
+    "call": {
+      "label": "Call",
+      "fields": {
+        "twiml": {
+          "type": "string",
+          "label": "TwiML",
+          "placeholder": "<Response><Say>Hello!</Say></Response>",
+          "description": "TwiML instructions for the call.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Make Call"]
+          }
+        },
+        "callSid": {
+          "type": "string",
+          "label": "Call SID",
+          "placeholder": "CA...",
+          "description": "Twilio call SID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Call"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "accountSid": {
+          "type": "secret",
+          "label": "Account SID",
+          "required": true,
+          "envVarName": "TWILIO_ACCOUNT_SID",
+          "description": "Twilio account SID."
+        },
+        "authToken": {
+          "type": "secret",
+          "label": "Auth Token",
+          "required": true,
+          "envVarName": "TWILIO_AUTH_TOKEN",
+          "description": "Twilio auth token."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "sid": {
+      "type": "string",
+      "description": "Twilio resource SID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Message or call status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Send SMS, WhatsApp, and calls, and inspect Twilio messages and calls",
+  "docsUrl": "https://www.twilio.com/docs/usage/api"
+}

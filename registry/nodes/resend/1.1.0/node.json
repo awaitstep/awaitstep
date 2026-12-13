@@ -1,0 +1,189 @@
+{
+  "id": "resend",
+  "name": "Resend",
+  "category": "Email",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/resend/icon.svg",
+  "tags": ["resend", "email", "transactional", "audiences"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "email": {
+      "label": "Email",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Email",
+            "Get Email",
+            "Cancel Email",
+            "List Emails",
+            "Update Email",
+            "List Audiences",
+            "Create Audience"
+          ],
+          "description": "The Resend API action to perform."
+        },
+        "from": {
+          "type": "string",
+          "label": "From",
+          "placeholder": "you@example.com",
+          "description": "Sender email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "to": {
+          "type": "string",
+          "label": "To",
+          "placeholder": "recipient@example.com",
+          "description": "Recipient email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "description": "Email subject line.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "html": {
+          "type": "code",
+          "label": "HTML Body",
+          "description": "HTML email body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "label": "Reply To",
+          "placeholder": "reply@example.com",
+          "description": "Reply-to email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "cc": {
+          "type": "string",
+          "label": "CC",
+          "placeholder": "cc@example.com",
+          "description": "CC recipient email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "bcc": {
+          "type": "string",
+          "label": "BCC",
+          "placeholder": "bcc@example.com",
+          "description": "BCC recipient email address.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "emailId": {
+          "type": "string",
+          "label": "Email ID",
+          "description": "Resend email ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Email", "Cancel Email", "Update Email"]
+          }
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Plain Text Body",
+          "description": "Plain text body.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email"]
+          }
+        },
+        "scheduledAt": {
+          "type": "string",
+          "label": "Scheduled At",
+          "placeholder": "2026-11-12T10:00:00Z",
+          "description": "ISO timestamp to schedule the email.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Email", "Update Email"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 20,
+          "validation": {
+            "min": 1,
+            "max": 100
+          },
+          "description": "Maximum results.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Emails"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "RESEND_API_KEY",
+          "description": "Resend API key."
+        }
+      }
+    },
+    "audience": {
+      "label": "Audience",
+      "fields": {
+        "audienceName": {
+          "type": "string",
+          "label": "Audience Name",
+          "description": "Audience name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Audience"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Email ID"
+    },
+    "status": {
+      "type": "string",
+      "description": "Email status"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Send transactional email and manage emails and audiences in Resend",
+  "docsUrl": "https://resend.com/docs/api-reference/introduction"
+}

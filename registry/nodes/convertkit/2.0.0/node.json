@@ -1,0 +1,130 @@
+{
+  "id": "convertkit",
+  "name": "Kit (ConvertKit)",
+  "category": "Email",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/convertkit/icon.svg",
+  "tags": ["convertkit", "kit", "email", "marketing", "creators", "subscribers"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "subscriber": {
+      "label": "Subscriber",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Add Subscriber",
+            "Tag Subscriber",
+            "List Subscribers",
+            "Remove Tag",
+            "Add to Sequence",
+            "Get Subscriber",
+            "List Tags",
+            "List Forms"
+          ],
+          "description": "The ConvertKit action to perform."
+        },
+        "email": {
+          "type": "string",
+          "label": "Email",
+          "placeholder": "subscriber@example.com",
+          "description": "Subscriber email."
+        },
+        "firstName": {
+          "type": "string",
+          "label": "First Name",
+          "description": "First name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Subscriber"]
+          }
+        },
+        "statusFilter": {
+          "type": "select",
+          "label": "Subscriber Status",
+          "default": "active",
+          "options": ["active", "inactive", "bounced", "complained", "cancelled", "all"],
+          "description": "Status filter.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Subscribers"]
+          }
+        },
+        "limit": {
+          "type": "number",
+          "label": "Limit",
+          "default": 50,
+          "validation": {
+            "min": 1,
+            "max": 1000
+          },
+          "description": "Maximum results to return.",
+          "showWhen": {
+            "field": "action",
+            "in": ["List Subscribers"]
+          }
+        }
+      }
+    },
+    "tag": {
+      "label": "Tag",
+      "fields": {
+        "tagId": {
+          "type": "string",
+          "label": "Tag ID",
+          "description": "Tag ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Tag Subscriber", "Remove Tag"]
+          }
+        }
+      }
+    },
+    "sequence": {
+      "label": "Sequence",
+      "fields": {
+        "sequenceId": {
+          "type": "string",
+          "label": "Sequence ID",
+          "description": "Sequence ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add to Sequence"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiSecret": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "KIT_API_KEY",
+          "description": "Kit V4 API key from the Developer settings tab."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Resource ID"
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "2.0.0",
+  "description": "Manage Kit subscribers, tags, sequences, and forms",
+  "docsUrl": "https://developers.kit.com/api-reference/overview"
+}

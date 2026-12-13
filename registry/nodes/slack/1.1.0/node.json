@@ -1,0 +1,169 @@
+{
+  "id": "slack",
+  "name": "Slack",
+  "category": "Messaging",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/slack/icon.svg",
+  "tags": ["slack", "messaging", "chat", "notifications", "reactions"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "message": {
+      "label": "Message",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Send Message",
+            "Update Message",
+            "Delete Message",
+            "Set Channel Topic",
+            "Invite to Channel",
+            "Schedule Message",
+            "List Channels",
+            "Add Reaction"
+          ],
+          "description": "The Slack action to perform."
+        },
+        "channel": {
+          "type": "string",
+          "label": "Channel",
+          "required": true,
+          "placeholder": "C01234ABCDE",
+          "description": "Channel ID (e.g. C01234ABCDE). Use a channel ID, not a channel name.",
+          "showWhen": {
+            "field": "action",
+            "in": [
+              "Send Message",
+              "Update Message",
+              "Delete Message",
+              "Set Channel Topic",
+              "Invite to Channel",
+              "Schedule Message",
+              "Add Reaction"
+            ]
+          }
+        },
+        "text": {
+          "type": "textarea",
+          "label": "Message Text",
+          "description": "Message text (supports Slack markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message", "Update Message", "Schedule Message"]
+          }
+        },
+        "messageTs": {
+          "type": "string",
+          "label": "Message Timestamp",
+          "placeholder": "1234567890.123456",
+          "description": "Timestamp of the message.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Message", "Delete Message", "Add Reaction"]
+          }
+        },
+        "topic": {
+          "type": "string",
+          "label": "Topic",
+          "description": "Channel topic text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Set Channel Topic"]
+          }
+        },
+        "userId": {
+          "type": "string",
+          "label": "User ID",
+          "placeholder": "U01234ABCDE",
+          "description": "Slack user ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Invite to Channel"]
+          }
+        },
+        "username": {
+          "type": "string",
+          "label": "Bot Username",
+          "placeholder": "AwaitStep Bot",
+          "description": "Override the bot's username.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "iconEmoji": {
+          "type": "string",
+          "label": "Icon Emoji",
+          "placeholder": ":robot_face:",
+          "description": "Override the bot's icon.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Send Message"]
+          }
+        },
+        "postAt": {
+          "type": "string",
+          "label": "Post At",
+          "placeholder": "2026-11-12T10:00:00Z",
+          "description": "When to post the scheduled message.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Schedule Message"]
+          }
+        },
+        "emoji": {
+          "type": "string",
+          "label": "Emoji",
+          "placeholder": "thumbsup",
+          "description": "Emoji name without colons.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Reaction"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "token": {
+          "type": "secret",
+          "label": "Bot Token",
+          "required": true,
+          "envVarName": "SLACK_BOT_TOKEN",
+          "description": "Slack Bot OAuth token (xoxb-...)."
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "ok": {
+      "type": "boolean",
+      "description": "Whether the action succeeded"
+    },
+    "ts": {
+      "type": "string",
+      "description": "Message timestamp (for send/update)",
+      "nullable": true
+    },
+    "channel": {
+      "type": "string",
+      "description": "Channel ID",
+      "nullable": true
+    },
+    "channels": {
+      "type": "array",
+      "description": "Channels returned by List Channels"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Send, schedule, and react to Slack messages and inspect channels",
+  "docsUrl": "https://api.slack.com/methods"
+}

@@ -1,0 +1,159 @@
+{
+  "id": "linear",
+  "name": "Linear",
+  "category": "Utilities",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/linear/icon.svg",
+  "tags": ["linear", "issues", "project-management", "graphql"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "issue": {
+      "label": "Issue",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Issue",
+            "Get Issue",
+            "Update Issue",
+            "List Issues",
+            "Delete Issue",
+            "Add Comment",
+            "List Teams",
+            "List Projects"
+          ],
+          "description": "The Linear API action to perform."
+        },
+        "teamId": {
+          "type": "string",
+          "label": "Team ID",
+          "description": "Linear team ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "List Issues"]
+          }
+        },
+        "title": {
+          "type": "string",
+          "label": "Title",
+          "description": "Issue title.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "description": {
+          "type": "string",
+          "label": "Description",
+          "description": "Issue description (Markdown).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "issueId": {
+          "type": "string",
+          "label": "Issue ID",
+          "description": "Linear issue ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Issue", "Update Issue", "Delete Issue", "Add Comment"]
+          }
+        },
+        "stateId": {
+          "type": "string",
+          "label": "State ID",
+          "description": "Workflow state ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Update Issue"]
+          }
+        },
+        "priority": {
+          "type": "number",
+          "label": "Priority",
+          "description": "Priority level (0=none, 1=urgent, 2=high, 3=medium, 4=low).",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        },
+        "assigneeId": {
+          "type": "string",
+          "label": "Assignee ID",
+          "description": "User ID to assign.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "LINEAR_API_KEY",
+          "description": "Linear API key."
+        }
+      }
+    },
+    "comment": {
+      "label": "Comment",
+      "fields": {
+        "commentBody": {
+          "type": "textarea",
+          "label": "Comment Body",
+          "description": "Comment text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Comment"]
+          }
+        }
+      }
+    },
+    "project": {
+      "label": "Project",
+      "fields": {
+        "projectId": {
+          "type": "string",
+          "label": "Project ID",
+          "description": "Project ID filter.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Issue", "Update Issue", "List Issues", "List Projects"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Issue ID",
+      "nullable": true
+    },
+    "identifier": {
+      "type": "string",
+      "description": "Issue identifier (e.g. TEAM-123)",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage Linear issues, comments, teams, and projects",
+  "docsUrl": "https://developers.linear.app/docs/graphql/working-with-the-graphql-api"
+}

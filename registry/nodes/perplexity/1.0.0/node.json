@@ -1,54 +1,62 @@
 {
   "id": "perplexity",
   "name": "Perplexity",
-  "version": "1.0.0",
-  "description": "Run AI-powered search queries with Perplexity",
   "category": "AI",
   "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/perplexity/icon.svg",
   "tags": ["perplexity", "ai", "search", "research"],
   "author": "awaitstep",
   "license": "Apache-2.0",
   "configSchema": {
-    "action": {
-      "type": "select",
-      "label": "Action",
-      "required": true,
-      "options": ["Chat Completion"],
-      "description": "The Perplexity API action to perform."
+    "request": {
+      "label": "Request",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": ["Chat Completion"],
+          "description": "The Perplexity API action to perform."
+        },
+        "model": {
+          "type": "string",
+          "label": "Model",
+          "default": "sonar",
+          "description": "Model name."
+        },
+        "prompt": {
+          "type": "textarea",
+          "label": "Prompt",
+          "required": true,
+          "description": "User message."
+        },
+        "systemPrompt": {
+          "type": "textarea",
+          "label": "System Prompt",
+          "description": "System prompt."
+        },
+        "temperature": {
+          "type": "number",
+          "label": "Temperature",
+          "description": "Sampling temperature."
+        },
+        "maxTokens": {
+          "type": "number",
+          "label": "Max Tokens",
+          "description": "Maximum tokens in the response."
+        }
+      }
     },
-    "model": {
-      "type": "string",
-      "label": "Model",
-      "default": "sonar",
-      "description": "Model name. Used by: Chat Completion."
-    },
-    "prompt": {
-      "type": "textarea",
-      "label": "Prompt",
-      "required": true,
-      "description": "User message. Used by: Chat Completion."
-    },
-    "systemPrompt": {
-      "type": "textarea",
-      "label": "System Prompt",
-      "description": "System prompt. Used by: Chat Completion."
-    },
-    "temperature": {
-      "type": "number",
-      "label": "Temperature",
-      "description": "Sampling temperature. Used by: Chat Completion."
-    },
-    "maxTokens": {
-      "type": "number",
-      "label": "Max Tokens",
-      "description": "Maximum tokens in the response. Used by: Chat Completion."
-    },
-    "apiKey": {
-      "type": "secret",
-      "label": "API Key",
-      "required": true,
-      "envVarName": "PERPLEXITY_API_KEY",
-      "description": "Perplexity API key."
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiKey": {
+          "type": "secret",
+          "label": "API Key",
+          "required": true,
+          "envVarName": "PERPLEXITY_API_KEY",
+          "description": "Perplexity API key."
+        }
+      }
     }
   },
   "outputSchema": {
@@ -69,5 +77,7 @@
   "runtime": {
     "defaultRetries": 3,
     "defaultTimeout": "60 seconds"
-  }
+  },
+  "version": "1.0.0",
+  "description": "Run AI-powered search queries with Perplexity"
 }

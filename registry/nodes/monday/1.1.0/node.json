@@ -1,0 +1,133 @@
+{
+  "id": "monday",
+  "name": "Monday.com",
+  "category": "Project Management",
+  "icon": "https://raw.githubusercontent.com/awaitstep/awaitstep/main/registry/nodes/monday/icon.svg",
+  "tags": ["monday", "project-management", "boards", "items"],
+  "author": "awaitstep",
+  "license": "Apache-2.0",
+  "configSchema": {
+    "item": {
+      "label": "Item",
+      "fields": {
+        "action": {
+          "type": "select",
+          "label": "Action",
+          "required": true,
+          "options": [
+            "Create Item",
+            "Get Item",
+            "Update Item",
+            "List Items",
+            "Delete Item",
+            "List Boards",
+            "Create Board",
+            "Add Update"
+          ],
+          "description": "The Monday.com action to perform."
+        },
+        "boardId": {
+          "type": "string",
+          "label": "Board ID",
+          "required": true,
+          "description": "Monday.com board ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item", "Update Item", "List Items"]
+          }
+        },
+        "groupId": {
+          "type": "string",
+          "label": "Group ID",
+          "description": "Group ID within the board.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item"]
+          }
+        },
+        "itemId": {
+          "type": "string",
+          "label": "Item ID",
+          "description": "Item ID.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Get Item", "Update Item", "Delete Item", "Add Update"]
+          }
+        },
+        "itemName": {
+          "type": "string",
+          "label": "Item Name",
+          "description": "Item name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item"]
+          }
+        },
+        "columnValues": {
+          "type": "json",
+          "label": "Column Values",
+          "description": "Column values as JSON object.",
+          "flatObject": true,
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Item", "Update Item"]
+          }
+        },
+        "updateBody": {
+          "type": "textarea",
+          "label": "Update Body",
+          "description": "Update text.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Add Update"]
+          }
+        }
+      }
+    },
+    "account": {
+      "label": "Account",
+      "fields": {
+        "apiToken": {
+          "type": "secret",
+          "label": "API Token",
+          "required": true,
+          "envVarName": "MONDAY_API_TOKEN",
+          "description": "Monday.com API token."
+        }
+      }
+    },
+    "board": {
+      "label": "Board",
+      "fields": {
+        "boardName": {
+          "type": "string",
+          "label": "Board Name",
+          "description": "New board name.",
+          "showWhen": {
+            "field": "action",
+            "in": ["Create Board"]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "id": {
+      "type": "string",
+      "description": "Item ID",
+      "nullable": true
+    },
+    "data": {
+      "type": "object",
+      "description": "Full API response object"
+    }
+  },
+  "providers": ["cloudflare"],
+  "runtime": {
+    "defaultRetries": 2,
+    "defaultTimeout": "30 seconds"
+  },
+  "version": "1.1.0",
+  "description": "Manage monday.com items, boards, and updates",
+  "docsUrl": "https://developer.monday.com/api-reference/"
+}
