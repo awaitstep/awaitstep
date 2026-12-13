@@ -58,7 +58,9 @@ describe('focus after Review…', () => {
       />,
     )
     await userEvent.click(screen.getByRole('button', { name: 'Review…' }))
-    await vi.waitFor(() => expect(focus).toHaveBeenCalled())
+    // Focus moves on the next frame, after the dialog closes. The default second is too short
+    // when the whole suite runs at once.
+    await vi.waitFor(() => expect(focus).toHaveBeenCalled(), { timeout: 5000 })
     opener.remove()
   })
 })

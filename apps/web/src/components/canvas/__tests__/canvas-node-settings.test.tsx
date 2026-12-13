@@ -34,10 +34,16 @@ beforeEach(() => {
   useCanvasLayoutStore.getState().setInspectorOpen(true)
 })
 
-/** A main-button press: Radix judges it outside once the click lands. */
-function press(element: Element) {
-  fireEvent.pointerDown(element)
-  fireEvent.click(element)
+/**
+ * A main-button press: Radix judges it outside once the click lands. A click made by a test is
+ * not a trusted one, and Radix acts on those a microtask later, so the press waits for that.
+ */
+async function press(element: Element) {
+  await act(async () => {
+    fireEvent.pointerDown(element)
+    fireEvent.click(element)
+    await Promise.resolve()
+  })
 }
 
 function settings() {
@@ -72,10 +78,10 @@ describe('a node’s settings beside it on the canvas', () => {
     expect(settings()).toBeInTheDocument()
     // Radix arms its outside-press listener on the next tick.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
-    press(canvas)
+    await press(canvas)
     expect(useCanvasLayoutStore.getState().inspectorOpen).toBe(true)
     const toolbar = document.body.appendChild(document.createElement('div'))
-    press(toolbar)
+    await press(toolbar)
     expect(useCanvasLayoutStore.getState().inspectorOpen).toBe(false)
     canvas.remove()
     toolbar.remove()
