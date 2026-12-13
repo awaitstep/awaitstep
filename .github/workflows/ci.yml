@@ -14,13 +14,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether this pull request can change a test's result. The suite is skipped when every
+  # changed file is one no test reads: the marketing site, the docs, agent skills, repo docs and
+  # images, and the files under .github (this workflow excepted). Anything else runs it, so a new
+  # kind of file is tested until it is listed here.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.paths.outputs.tests }}
+    steps:
+      # A pull request is checked out as its merge commit, whose first parent is the base branch.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Find changes that tests cover
+        id: paths
+        run: |
+          untested='^(apps/www/|apps/docs/|docs/|skills/|\.claude-plugin/|\.claude/|\.husky/|\.github/|[^/]+\.(md|png)$|LICENSE$)'
+          # Inside those folders, these still count: this workflow, and any package.json, which the
+          # install reads.
+          always='^\.github/workflows/ci\.yml$|(^|/)package\.json$'
+          # --no-renames lists a moved file under its old path too, so moving a tested file into
+          # one of those folders still runs the suite.
+          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          covered=$(grep -vE "$untested" <<<"$changed" || true)
+          forced=$(grep -E "$always" <<<"$changed" || true)
+          if [ -n "$covered$forced" ]; then tests=true; else tests=false; fi
+          # Without a second parent this is not a pull request's merge commit, and the diff above
+          # is not the pull request's.
+          git rev-parse --verify --quiet HEAD^2 >/dev/null || tests=true
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "Run the test suite: $tests"
+
+      # Reads the skills, their copies under apps/docs and the docs pages they link. It needs no
+      # install and takes under a second, so it runs on every pull request, docs-only ones included.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Validate agent skills
+        run: node scripts/skills.mjs validate
+
+  # The generated pull requests below skip the suite by branch name. A fork chooses its own branch
+  # names, so the name counts only on a branch of this repository.
   test:
+    needs: changes
     if: >-
-      ${{ !startsWith(github.head_ref, 'chore/registry-index-') &&
-          !startsWith(github.head_ref, 'release-please--') }}
+      ${{ needs.changes.outputs.tests == 'true' &&
+          !(github.event.pull_request.head.repo.full_name == github.repository &&
+            (startsWith(github.head_ref, 'chore/registry-index-') ||
+             startsWith(github.head_ref, 'release-please--'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
         with:
@@ -33,9 +83,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      - name: Validate agent skills
-        run: pnpm skills:check
 
       - name: Test root scripts
         run: pnpm test:scripts
@@ -52,19 +99,29 @@ jobs:
   # Auto-pass for registry index and release-please PRs
   test-skip:
     if: >-
-      ${{ startsWith(github.head_ref, 'chore/registry-index-') ||
-          startsWith(github.head_ref, 'release-please--') }}
+      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+          (startsWith(github.head_ref, 'chore/registry-index-') ||
+           startsWith(github.head_ref, 'release-please--')) }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "Skipping tests for auto-generated PR"
 
-  # Single required status check — always reports regardless of which job ran
+  # Single required status check — always reports regardless of which job ran. It passes when the
+  # suite succeeded, or was skipped for a reason: no changed file is one a test reads, or the pull
+  # request is a generated one. A failed or cancelled job fails it, `changes` included.
   ci:
     if: always()
-    needs: [test, test-skip]
+    needs: [changes, test, test-skip]
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          if [[ "${{ needs.test.result }}" == "failure" ]]; then
-            exit 1
-          fi
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          WANTED: ${{ needs.changes.outputs.tests }}
+          TEST: ${{ needs.test.result }}
+          GENERATED: ${{ needs.test-skip.result }}
+        run: |
+          echo "changes=$CHANGES wanted=$WANTED test=$TEST generated=$GENERATED"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$TEST" = success ] && exit 0
+          [ "$TEST" = skipped ] || exit 1
+          [ "$WANTED" = false ] || [ "$GENERATED" = success ] || exit 1
